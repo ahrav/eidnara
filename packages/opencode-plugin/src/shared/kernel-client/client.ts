@@ -7,10 +7,11 @@
 import { createHash } from "node:crypto";
 import type { MemoryOffSource } from "../../config/project-security";
 import { clip } from "../error-message";
+import { caughtField } from "../guarded-read";
 import { Deadline, isConnectTransient, isHostCallError, type MonotonicClock } from "../host-client";
-import { unconfirmedDaemonOf } from "../host-lifecycle/unconfirmed-daemon";
+import { startRefusalOf } from "../host-lifecycle/unconfirmed-daemon";
 import { sessionLog } from "../logger";
-import { isRecord } from "../record-type-guard";
+import type { NamedPerson } from "../named-person";
 import { stableStringify } from "../stable-json";
 import {
     cancelled,
@@ -66,6 +67,8 @@ export interface KernelTransport {
     connectionFileExists(): boolean;
     /** An opaque token that changes whenever the connection `call` would send on changes, so the daemon behind it may differ. Tokens and `as_of` positions are only valid against the daemon they were read from, so a body built under one identity must not be sent under another. */
     connectionIdentity?(): string;
+    /** The person whose name the session's route to `projectRoot` was opened with; without a route, the one whom the next route names. */
+    personOf?(sessionId: string, projectRoot: string): NamedPerson | undefined;
     /** Resolves the daemon's raw response. Rejects with `StoreLifecycleError` when the daemon is reachable but its store is not ready to serve, with `ConnectionIdentityChangedError` when the body's `connectionIdentity` no longer matches and nothing was sent, with `LaneFullError` when the call found no place to wait and nothing was sent; any other rejection is a transport failure. */
     call(args: KernelTransportCall): Promise<unknown>;
     /** Rebinds the session route after the daemon reports `route_unbound`. The transport settles within `timeoutMs` and on `signal` exactly as `call` does, so a stalled rebind cannot hold a read or commit past the caller's deadline. */
@@ -359,13 +362,19 @@ interface InvokeOptions {
 }
 
 function errorCodeOf(error: unknown): string | undefined {
-    return isRecord(error) && typeof error.code === "string" ? error.code : undefined;
+    const code = caughtField(error, "code");
+    return typeof code === "string" ? code : undefined;
 }
 
 /** host-client owns which connect-time failures are transient; a terminal `ConnectionFileError` falls through to `invalid(internal)` rather than reading as an absent daemon. */
 function isDaemonAbsent(error: unknown): boolean {
     return isConnectTransient(error) || errorCodeOf(error) === "EIDNARA_HOST_CONNECTION_BACKOFF";
 }
+
+/** The code of a call that the transport ended with its time over while it waited, ahead of any send, for a place in its lane, a connection or a route. */
+const WAIT_EXPIRED_CODE = "ETIMEDOUT";
+/** How far ahead of the call's deadline such a wait can end: the lane turns a call away that has less than this left (`SERIAL_LANE_MIN_REMAINING_MS` of the module transport). With more left, the code is of another wait. */
+const WAIT_EXPIRED_EARLY_MS = 25;
 
 /** The host ends a cancelled request with this code. A commit that was under way can have gone through behind it (host wire protocol §9.2). */
 const CANCELLED_CODE = "cancelled";
@@ -482,13 +491,15 @@ export class KernelClient {
         const absent = (): Invoked => failed(unavailable("daemon_absent"));
         // The identity is read once, so every attempt — the first send, a reissue, a rebound route — carries the identity the call began under; a transport whose connection moved refuses it instead of delivering another daemon's tokens.
         const connectionIdentity = this.transport.connectionIdentity?.();
-        // The caller's signal or the deadline ended the attempt. After a reissued unknown outcome on a write, or when the interrupted attempt itself threw one, the request may still be applied; a plain cancellation would invite a retry under a fresh identity.
+        // The caller's signal or the deadline ended the attempt. After a reissued unknown outcome on a write, or when the interrupted attempt itself threw one, the request may still be applied; a definitive cancellation or a passed deadline would invite a retry under a fresh identity. The signal is asked first, so an abort reads as one with the deadline over too.
         const interrupted = (unknownOutcome = false): Invoked => ({
             ok: false,
             state:
                 (unknownOutcome || reissued) && options.mutating
                     ? nonAvailable(unavailable("outcome_unknown"))
-                    : nonAvailable(cancelled()),
+                    : nonAvailable(
+                          options.signal?.aborted ? cancelled() : unavailable("deadline_passed"),
+                      ),
         });
         const bounds = (): Pick<KernelTransportCall, "signal" | "timeoutMs"> => ({
             ...(options.signal ? { signal: options.signal } : {}),
@@ -524,8 +535,20 @@ export class KernelClient {
                 const unknownOutcome =
                     isWriteEndedByHost ||
                     (isHostCallError(error) && error.kind === "outcome_unknown");
-                if (options.signal?.aborted || options.deadline.isExpired()) {
-                    return interrupted(unknownOutcome);
+                // What the daemon said, or the check of it ahead of the send, holds also where it came as the time ended.
+                const refusal = startRefusalOf(error);
+                const isConclusive =
+                    refusal !== undefined ||
+                    error instanceof StoreLifecycleError ||
+                    (isHostCallError(error) && error.kind === "terminal");
+                if (options.signal?.aborted) return interrupted(unknownOutcome);
+                // The transport's timer can end a wait ahead of the send a moment before this clock reads the end.
+                const code = errorCodeOf(error);
+                const earlyMs = code === WAIT_EXPIRED_CODE ? WAIT_EXPIRED_EARLY_MS : 0;
+                if (options.deadline.remainingMs() <= earlyMs && !isConclusive) {
+                    // The transport says `session_closed` in the place of the host's `cancelled`, so a write that ends so can have been sent.
+                    const isClosed = code === "session_closed" && !isHostCallError(error);
+                    return interrupted(unknownOutcome || isClosed);
                 }
                 if (identityChanged) return failed(unavailable("snapshot_diverged"));
                 // Whoever cancelled it wants no second send.
@@ -543,6 +566,7 @@ export class KernelClient {
                     }
                     if (error.code === "route_unbound") {
                         if (rebound) return absent();
+                        if (options.deadline.isExpired()) return interrupted();
                         rebound = true;
                         try {
                             await this.transport.ensureRoute({
@@ -551,7 +575,7 @@ export class KernelClient {
                                 ...bounds(),
                             });
                         } catch {
-                            // A rebind cut short by the caller or the budget is a cancellation; any other failure leaves the route unbound and the daemon unreachable.
+                            // A rebind cut short by the caller or the budget is an interruption; any other failure leaves the route unbound and the daemon unreachable.
                             if (options.signal?.aborted || options.deadline.isExpired()) {
                                 return interrupted();
                             }
@@ -567,7 +591,7 @@ export class KernelClient {
                     }
                     return failed(this.internal(method, error));
                 }
-                if (unconfirmedDaemonOf(error)) return failed(unavailable("daemon_unconfirmed"));
+                if (refusal) return failed({ kind: "unavailable", ...refusal });
                 if (isDaemonAbsent(error)) return absent();
                 if (error instanceof StoreLifecycleError) return failed(unavailable(error.reason));
                 if (error instanceof LaneFullError) {
@@ -592,7 +616,7 @@ export class KernelClient {
                 : { connectionIdentity: invoked.connectionIdentity };
         const parsed = parse(invoked.raw);
         if (parsed.state.kind !== "available" || parsed.payload === null) {
-            // A daemon-produced negative state is taken as proof that a mutating request was not applied, but for three answers where a definitive-looking error would invite a fresh-identity retry. An undecodable response proves nothing: the commit may have succeeded and only its receipt was lost to a malformed payload. An `admission_policy` behind a reissue proves nothing of the first send: a route whose memory is off refuses ahead of the receipt lookup. Nor does an `operation_key_reused` behind a reissue, which sends the same digest: it says that the key is used, as where the first send was applied and its memory erased since. An `unavailable` behind a reissue is still returned as it came, though a store that is not open looked for no receipt either.
+            // A daemon-produced negative state is taken as proof that a mutating request was not applied, but for four answers where a definitive-looking error would invite a fresh-identity retry. An undecodable response proves nothing: the commit may have succeeded and only its receipt was lost to a malformed payload. An `admission_policy` behind a reissue proves nothing of the first send: a route whose memory is off refuses ahead of the receipt lookup, and so does one with a transient result that waits (`unsupported_retention`). Nor does an `operation_key_reused` behind a reissue, which sends the same digest: it says that the key is used, as where the first send was applied and its memory erased since. An `unavailable` behind a reissue is still returned as it came, though a store that is not open looked for no receipt either.
             const undecodable =
                 (parsed.state.kind === "invalid" && parsed.state.reason === "unrecognized_state") ||
                 (parsed.state.kind === "available" && parsed.payload === null);
@@ -600,6 +624,7 @@ export class KernelClient {
                 invoked.reissued &&
                 parsed.state.kind === "invalid" &&
                 (parsed.state.reason === "admission_policy" ||
+                    parsed.state.reason === "unsupported_retention" ||
                     parsed.state.reason === "operation_key_reused");
             if ((undecodable || refusedBehindReissue) && options.mutating) {
                 return { result: { state: nonAvailable(unavailable("outcome_unknown")) } };
@@ -665,9 +690,19 @@ export class KernelClient {
         return await this.readAt(args, null, deadline);
     }
 
-    /** The daemon connection the next call would send on; a change between two calls means a different daemon may have answered them. */
+    /**
+     * The daemon connection the next call would send on, and the name that it would send under; a change between two
+     * calls means that a different daemon, or the same one for a different reader, may have answered them.
+     */
     connectionIdentity(): string | undefined {
-        return this.transport.connectionIdentity?.();
+        const connection = this.transport.connectionIdentity?.();
+        const person = this.person();
+        return person === undefined ? connection : `${connection} ${person.name}`;
+    }
+
+    /** The person whose name this session's route was opened with; without a route, the one whom the next route names. `undefined` where that is nobody. */
+    person(): NamedPerson | undefined {
+        return this.transport.personOf?.(this.sessionId, this.projectRoot);
     }
 
     /** A budget on this client's clock, for calls that share it. */

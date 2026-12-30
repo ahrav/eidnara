@@ -37,7 +37,7 @@ use crate::project_docs::{DocumentPath, DocumentRead};
 use crate::repository_identity::{
     DerivationFailure, MAX_ROOT_WALK_COMMITS, RepositoryIdentity, derive,
 };
-use crate::transient::TransientTools;
+use crate::transient::{TransientAnswers, TransientTools};
 
 /// The cooperative budget of one publication, from handoff acceptance.
 pub(crate) const CAPTURE_BUDGET: Duration = Duration::from_secs(5);
@@ -62,7 +62,7 @@ const MAX_ANSWER_OR_COMMENT_AGE_MS: i64 = 48 * 60 * 60 * 1_000;
 
 /// The domain every captured descriptor belongs to; one lineage lives in one domain.
 const CAPTURE_DOMAIN_ID: &str = "harness-capture";
-const PRODUCER: &str = "eidnara-daemon/source-capture";
+pub(crate) const PRODUCER: &str = "eidnara-daemon/source-capture";
 
 /// Declares the closed vocabulary with each variant's report and log name.
 macro_rules! counts {
@@ -375,6 +375,8 @@ pub(crate) struct Offer {
     pub candidates: bool,
     /// The bound route's transient tools, of whose results the job publishes no unit.
     pub transient_tools: TransientTools,
+    /// The answers in the window, of which the job publishes none either.
+    pub transient_answers: TransientAnswers,
 }
 
 /// What a `Completed` job that published at least one unit hands to the candidate pass once the slot is released: each published unit's exact text with its receipt, the project, and the job's retained charge, which stays charged until the pass drops this.
@@ -396,6 +398,8 @@ pub(crate) struct CaptureHandoff {
     documents: PendingDocuments,
     candidates: bool,
     transient_tools: TransientTools,
+    /// How many messages hold an answer that was cut.
+    answers: usize,
 }
 
 /// The document reads a capture holds until its documents batch takes them. A handoff or job dropped with reads still held dropped them before the batch, so the drop counts them as `documents_refused`; the reads wait for the next pass that composes the block.
@@ -513,6 +517,8 @@ impl SourceCapture {
         if offer.window.is_empty() && documents.reads.is_empty() {
             return None;
         }
+        let (window, answers) =
+            (offer.transient_answers).cut_from(offer.window, &offer.transient_tools);
         // What a transient result holds is neither kept nor counted, so no gauge shows its size.
         let without = |record: Arc<Value>| {
             offer
@@ -520,7 +526,7 @@ impl SourceCapture {
                 .without_results(&record)
                 .map_or(record, Arc::new)
         };
-        let window: Vec<_> = offer.window.into_iter().map(without).collect();
+        let window: Vec<_> = window.into_iter().map(without).collect();
         let window_bytes: usize = window
             .iter()
             .map(|value| crate::retained_size::value_retained_bytes(value))
@@ -561,6 +567,7 @@ impl SourceCapture {
             documents,
             candidates: offer.candidates,
             transient_tools: offer.transient_tools,
+            answers,
         })
     }
 
@@ -597,12 +604,12 @@ impl SourceCapture {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Counts the `results` of transient tools that `path` left out. The log gets the path's name alone, once for the route that `tools` is of.
-    pub(crate) fn leave_out(&self, path: Count, tools: &TransientTools, results: usize) {
-        self.counters.add(path, results);
-        if results > 0 && tools.note_told(path.name()) {
+    /// Counts the `skips` of `path`: results of transient tools, and what is withheld with an answer to one. The log gets the path's name alone, once for the route that `tools` is of.
+    pub(crate) fn leave_out(&self, path: Count, tools: &TransientTools, skips: usize) {
+        self.counters.add(path, skips);
+        if skips > 0 && tools.note_told(path.name()) {
             reportln!(
-                "daemon: left out the result of a transient tool: {}",
+                "daemon: left out a transient tool's result or the answer to one: {}",
                 path.name()
             );
         }
@@ -796,6 +803,7 @@ impl CaptureHandoff {
             documents: self.documents,
             kept_for_pass: self.candidates.then(std::cell::RefCell::default),
             transient_tools: self.transient_tools,
+            answers: self.answers,
         })
     }
 }
@@ -819,6 +827,8 @@ pub(crate) struct CaptureJob {
     /// The text and receipt of each unit this job published, kept only when the route consents to candidates.
     kept_for_pass: Option<std::cell::RefCell<Vec<(String, Published)>>>,
     transient_tools: TransientTools,
+    /// How many messages hold an answer that was cut.
+    answers: usize,
 }
 
 impl CaptureJob {
@@ -1417,7 +1427,7 @@ impl CaptureJob {
     /// Every unit of the window, in record order, but for the results of transient tools, which are counted, and answers and comments older than [`MAX_ANSWER_OR_COMMENT_AGE_MS`], with the charges for copies beyond the window share the offer charged; a record the adapter refuses contributes none and is counted. `None` once the budget refuses a unit's copy, which the adapter drops before building the next one.
     fn units(&self) -> Option<(Vec<SourceUnit>, CopyCharge<'_>)> {
         let mut units = Vec::new();
-        let (mut refused, mut left_out) = (0, 0);
+        let (mut refused, mut left_out) = (0, self.answers);
         let mut copies = CopyCharge {
             capture: &self.capture,
             granted: self.window_bytes,
@@ -1524,6 +1534,8 @@ pub(crate) const SESSION_RETIREMENT_PAGE: usize = 128;
 const SESSION_INVENTORY_PAGES: usize = 16;
 /// How long a session-retirement or document preview waits for a pooled reader, and each hand-over of an artifact to the collector for the writer. No longer than the Kernel's `BUSY_TIMEOUT_MS` (`crates/kernel/src/open.rs`), its wait for a lock that another process holds: [`hand_over`] ends its hand-overs at one that this wait has passed.
 const PREVIEW_WAIT: Duration = Duration::from_secs(5);
+/// The kind of a session-retirement page, which leads its operation key.
+pub(crate) const SESSION_RETIRE: &str = "source-session-retire";
 /// Leads the bytes a session-retirement page's receipt key binds.
 const SESSION_RETIREMENT_FORMAT: &str = "source-session-retire.v1";
 
@@ -1538,7 +1550,7 @@ pub(crate) struct CapturedSession<'a> {
 /// One page of a session's retirement: descriptors in creation order, and the evidence they cite, each as its object id and its artifact's digest.
 type SessionPage = (Vec<String>, Vec<(String, String)>);
 
-/// Hands each artifact that a session's retirement named ([`retire_session_pages`]) to the collector ([`KernelStore::reclaim_artifact`]), each with a wait of its own for the writer. The caller has let go of the capture commit gate: a hand-over runs two write transactions and unlinks durably, and under the gate every capture of another session would wait for all of them. Behind it a capture that commits to the Kernel waits for the writer, which one hand-over holds at a time. The retirement that named the artifacts has ended its lister; the lister of another deletion can run beside a hand-over and holds one of the two pooled readers while it waits for a page to be taken, and a hand-over that finds no reader within its wait ends the hand-overs as any that used up its whole wait. An artifact that the collector leaves, as under a live row of another session, a pin, which a current search projection keeps on each capture it took up, or a descriptor that a registered consumer has yet to pass or that no consumer is registered to pass, or whose hand-over never came, as behind one that used up its whole wait, stays until the collector's own run behind the latest clock of its digest: a repeated deletion does not hand it over again. A hand-over that fails is logged, changes no answer, and may have removed the file already.
+/// Hands each artifact that a session's retirement named ([`retire_session_pages`]) to the collector ([`KernelStore::reclaim_artifact`]), each with a wait of its own for the writer. The caller has let go of the capture commit gate: a hand-over runs two write transactions and unlinks durably, and under the gate every capture of another session would wait for all of them. Behind it a capture that commits to the Kernel waits for the writer, which one hand-over holds at a time. The retirement that named the artifacts has ended its lister; the lister of another deletion can run beside a hand-over and holds one of the two pooled readers while it waits for a page to be taken, and a hand-over that finds no reader within its wait ends the hand-overs as any that used up its whole wait. An artifact that the collector leaves, as under a live row of another session, a pin, which a current search projection keeps on each capture it took up, or a descriptor that a registered consumer has yet to pass or that no consumer is registered to pass, or whose hand-over never came, as behind one that used up its whole wait, is asked for again by the maintenance pass and stays for as long as the collector keeps it; a repeated deletion does not hand it over again. A hand-over that fails is logged, changes no answer, and may have removed the file already.
 pub(crate) fn hand_over(store: &KernelStore, artifacts: &HashSet<String>) {
     let (mut left, mut failed) = (artifacts.len(), 0);
     for digest in artifacts {
@@ -1559,18 +1571,19 @@ pub(crate) fn hand_over(store: &KernelStore, artifacts: &HashSet<String>) {
     }
 }
 
-/// Retires the live `messages` and `raw_tool_spans` descriptors of `session` in at most `pages` pages of at most `page_rows` descriptors, and in each page's commit the evidence its descriptors name that no live row cites ([`retire_page`]). Behind them it retires, in pages that `pages` does not count, the uncited captures whose descriptors ended earlier. The artifacts that the pages name join `artifacts`, those of a page whose commit failed too, and the caller hands them to the collector once it has let go of the capture commit gate ([`hand_over`]). Returns `true` once the inventory has passed both classes and no such uncited capture is left, and `false` when the page bound ends first. The inventory makes one keyset pass over each class; each snapshot lists up to [`SESSION_INVENTORY_PAGES`] pages and the next snapshot resumes where it stopped. A scoped thread lists while this thread commits: full pages leave as soon as they are listed, each class's descriptors in creation order, so commits of one class overlap the listing of the next. Creation order keeps one page's writes on neighbouring registry and observation rows. The caller holds the capture commit gate, which serializes capture publication with retirement, so the one pass lists every descriptor the session holds. Each page is one commit. A retry starts a fresh pass. The session and the page's sorted object ids determine the page's receipt key ([`session_page_intent`]), and for a page of captures without a live descriptor their evidence object ids and the tip it was read at; a replayed receipt means the inventory listed rows a committed page retired, which is [`KernelError::Conflict`]. The maintenance expiry sweep can retire listed rows first, and the page then retires the remaining rows. Evidence that a live row outside the session cites stays live and readable, and a later deletion retires it once that citation has ended.
+/// Retires the live `messages` and `raw_tool_spans` descriptors of `session` in at most `pages` pages of at most `page_rows` descriptors, and in each page's commit the evidence its descriptors name that no live row cites ([`retire_page`]). Behind them it retires, in pages that `pages` does not count, the uncited captures whose descriptors ended earlier. The artifacts that the pages name join `artifacts`, those of a page whose commit failed too, and the caller hands them to the collector once it has let go of the capture commit gate ([`hand_over`]). Returns `true` once the inventory has passed both classes and no such uncited capture is left, and `false` when the page bound ends first. The inventory makes one keyset pass over each class; each snapshot lists up to [`SESSION_INVENTORY_PAGES`] pages and the next snapshot resumes where it stopped. A scoped thread lists while this thread commits: full pages leave as soon as they are listed, each class's descriptors in creation order, so commits of one class overlap the listing of the next. Creation order keeps one page's writes on neighbouring registry and observation rows. The caller holds the capture commit gate, which serializes capture publication with retirement, so the one pass lists every descriptor the session holds. Each page is one commit, and `ahead` runs ahead of each. A retry starts a fresh pass. The session and the page's sorted object ids determine the page's receipt key ([`session_page_intent`]), and for a page of captures without a live descriptor their evidence object ids and the tip it was read at; a replayed receipt means the inventory listed rows a committed page retired, which is [`KernelError::Conflict`]. The maintenance expiry sweep can retire listed rows first, and the page then retires the remaining rows. Evidence that a live row outside the session cites stays live and readable, and a later deletion retires it once that citation has ended.
 ///
 /// # Errors
 ///
-/// Returns the first commit error, or else the first inventory error; pages committed before it stay retired. A listing thread that the system does not start is [`KernelError::Io`], with nothing retired.
-pub(crate) fn retire_session_pages(
+/// Returns the first error of `ahead` or of a commit, or else the first inventory error; pages committed before it stay retired. A listing thread that the system does not start is [`KernelError::Io`], with nothing retired.
+pub(crate) fn retire_session_pages<E: From<KernelError>>(
     store: &KernelStore,
     session: CapturedSession<'_>,
     page_rows: std::num::NonZeroUsize,
     pages: usize,
     artifacts: &mut HashSet<String>,
-) -> Result<bool, KernelError> {
+    ahead: &mut dyn FnMut() -> Result<(), E>,
+) -> Result<bool, E> {
     let listed = std::thread::scope(|scope| {
         let (sender, receiver) =
             std::sync::mpsc::sync_channel::<SessionPage>(SESSION_INVENTORY_PAGES);
@@ -1583,11 +1596,13 @@ pub(crate) fn retire_session_pages(
             let mut page = created.clone();
             page.sort_unstable();
             let intent = session_page_intent(session, &page);
+            ahead()?;
             retire_page(store, intent, &created, &evidence, artifacts)?;
         }
         lister
             .join()
             .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+            .map_err(E::from)
     })?;
     if !listed {
         return Ok(false);
@@ -1604,6 +1619,7 @@ pub(crate) fn retire_session_pages(
         let mut page: Vec<String> = left.iter().map(|(id, _)| id.clone()).collect();
         page.push(format!("@{tip}"));
         let intent = session_page_intent(session, &page);
+        ahead()?;
         retire_page(store, intent, &[], &left, artifacts)?;
         if left.len() < page_rows.get() {
             return Ok(true);
@@ -1743,7 +1759,7 @@ pub(crate) fn session_page_intent(session: CapturedSession<'_>, page: &[String])
     let digest = kernel::source_identity::identity_digest(&bytes);
     CommitIntent {
         producer: PRODUCER.to_owned(),
-        operation_key: format!("source-session-retire:{digest}"),
+        operation_key: format!("{SESSION_RETIRE}:{digest}"),
         request_digest: digest,
         actor: session.harness.to_owned(),
         cause: "session deleted".to_owned(),

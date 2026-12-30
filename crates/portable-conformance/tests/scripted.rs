@@ -1,6 +1,7 @@
 //! The case files of the release against the scripted provider: every case passes, the `stale` cases, the cautions
-//! file, the hide file and the files of the host's own records alone go unserved on a provider that lists `memory`
-//! alone, a provider that breaks a rule fails the file that holds it, and the files reach every outcome word, gap and
+//! file, the hide file, shared case 3's file behind a hide and the files of the host's own records alone go unserved on
+//! a provider that lists `memory` alone, a provider that breaks a rule fails the file that holds it, and the files reach
+//! every outcome word, gap and
 //! refusal that a case can build. Direct tests through the provider interface show what a case file cannot send
 //! or state. A case file cannot send a request with an empty request id, a query that is a record's key or the handle
 //! of a binding that was closed, and it runs on one store. It cannot state the capability list, the served versions, a
@@ -88,8 +89,8 @@ fn on_a_provider_that_lists_memory_alone_the_cases_that_need_another_source_alon
         .map(|case| case.name)
         .collect();
     assert_eq!(hosted, HashSet::from(HOST_RECORDS_FILES.map(named_in)));
-    // The cases that state a caution or hide a memory are the cautions file, the hide file and one of those four, which
-    // lacks the capability it names first.
+    // The cases that state a caution or hide a memory are the cautions file, the hide file, shared case 3's file behind a
+    // hide and one of those four, which lacks the capability it names first.
     let marked: HashSet<String> = (fixtures().into_iter())
         .filter(marks)
         .map(|case| case.name)
@@ -99,6 +100,7 @@ fn on_a_provider_that_lists_memory_alone_the_cases_that_need_another_source_alon
             "label-cautioned.json",
             "hide.json",
             "host-records-beside-hidden.json",
+            "shared-case-3-fresh-run-behind-a-hide.json",
         ]
         .map(named_in),
     );
@@ -382,6 +384,17 @@ fn a_write_is_listed_and_served_in_its_mode_alone() {
         };
         match answered(&mut provider) {
             WriteBody::Answered(WriteOutcome::Written { key, revision }) if serves => {
+                // The deadline is no part of what tells the `write` sent again.
+                let mut later = sent(request.clone());
+                later.request.request_id = "w-2".into();
+                later.request.deadline_ms = 9;
+                let again = provider.write("g", &later).expect("an answer");
+                assert_eq!(again.request_id.as_deref(), Some("w-2"));
+                let first = WriteOutcome::Written {
+                    key: key.clone(),
+                    revision,
+                };
+                assert_eq!(again.body, WriteBody::Answered(first));
                 let answer = read(&mut provider, &handle, &key, revision).body;
                 let ReadBody::Answered(ReadOutcome::Content { provenance, .. }) = answer else {
                     panic!("the record is read: {answer:?}");
@@ -415,12 +428,7 @@ fn opened() -> ScriptedProvider {
 fn reopened<P: Provider>(mut provider: P) -> P {
     provider.open(None).expect("a store opens");
     for workspace in ["a", "b"] {
-        let statement = Statement::Workspace {
-            workspace: workspace.into(),
-            directory: None,
-            existing_project: false,
-            resolves: true,
-        };
+        let statement = Statement::workspace(workspace);
         provider.seed(&statement).expect("the workspace applies");
     }
     provider
@@ -705,12 +713,7 @@ fn an_unavailable_store_takes_no_memory_write() {
     for statement in &writes {
         assert!(provider.seed(statement).is_err(), "{statement:?}");
     }
-    let workspace = Statement::Workspace {
-        workspace: "c".into(),
-        directory: None,
-        existing_project: false,
-        resolves: true,
-    };
+    let workspace = Statement::workspace("c");
     assert_eq!(provider.seed(&workspace), Ok(None));
 }
 
@@ -1299,7 +1302,11 @@ fn a_stated_caution_holds_the_memory_source_alone_and_a_copy_answers_its_record_
 
 #[test]
 fn a_copy_behind_fills_the_place_of_a_retired_or_hidden_record_with_the_next_record_it_copied() {
-    let gone: [(&str, Gone); 2] = [
+    let gone: [(&str, Gone); 3] = [
+        ("an erase", |stored| Statement::Erase {
+            key: stored.key.clone(),
+            revision: stored.revision,
+        }),
         ("a retirement", |stored| Statement::Retire {
             key: stored.key.clone(),
             revision: stored.revision,
@@ -1369,12 +1376,7 @@ fn a_copy_behind_fills_the_place_of_a_record(statement: &str, gone: Gone) {
     );
     let mut provider = ScriptedProvider::new();
     provider.open(Some(2)).expect("a store opens");
-    let workspace = Statement::Workspace {
-        workspace: "a".into(),
-        directory: None,
-        existing_project: false,
-        resolves: true,
-    };
+    let workspace = Statement::workspace("a");
     provider.seed(&workspace).expect("the workspace applies");
     let stored: Vec<Stored> = (0..3).map(|_| put(&mut provider, "a", "tango")).collect();
     let handle = handle_on(&mut provider, &["memory", DERIVED_SOURCE]);
@@ -1444,6 +1446,8 @@ enum Rule {
     ChangedBetween,
     /// A gateway bound again that serves the workspace of its first binding.
     RebindsFirst,
+    /// A Bind's workspace id with this text in it folded to the other.
+    FoldsAWorkspace(&'static str, &'static str),
     /// Where nothing is clamped: a Find's limit past this end of its range served at that end.
     ClampsLimit(End),
     /// A Find's deadline past this end of its range served at that end.
@@ -1804,6 +1808,9 @@ impl Provider for Broken {
     ) -> Result<BindAnswer, ProviderError> {
         let mut sent = sent.clone();
         let asked = sent.request.workspace.clone();
+        if let Rule::FoldsAWorkspace(text, other) = self.rule {
+            sent.request.workspace = asked.replace(text, other);
+        }
         match self.first.get(gateway) {
             Some(first) if self.rule == Rule::RebindsFirst => {
                 sent.request.workspace.clone_from(&first.workspace);
@@ -2189,6 +2196,30 @@ fn a_provider_that_breaks_a_rule_fails_the_case_file_that_holds_it_at_the_step_t
             Rule::RebindsFirst,
             "rebind-to-another-workspace.json",
             8,
+            "the binding does not reach",
+        ),
+        (
+            Rule::FoldsAWorkspace("e\u{301}", "\u{e9}"),
+            "workspaces-that-read-alike.json",
+            6,
+            "the binding does not reach",
+        ),
+        (
+            Rule::FoldsAWorkspace("\u{20}", ""),
+            "workspaces-that-read-alike.json",
+            18,
+            "the binding does not reach",
+        ),
+        (
+            Rule::FoldsAWorkspace("C", "c"),
+            "workspaces-that-read-alike.json",
+            30,
+            "the binding does not reach",
+        ),
+        (
+            Rule::FoldsAWorkspace("\u{43e}", "o"),
+            "workspaces-that-read-alike.json",
+            42,
             "the binding does not reach",
         ),
         (

@@ -65,17 +65,20 @@ import {
 } from "../shared/kernel-client";
 import { getLoggerDiagnostics, sessionLog } from "../shared/logger";
 import {
+    captureNoStands,
     captureStatusText,
+    currentExtractionNotice,
     isMemoryOffUnread,
-    memoryAutoCaptureEnabled,
-    memoryExtractionNotice,
     memoryOffNotice,
     memoryStatusText,
     projectCaptureOffText,
+    unreadCommandLinesText,
 } from "../shared/memory-capture";
 import { beginsWithMemories, blockMemoryCount, countMemories } from "../shared/memory-list";
 import { memoryRoots, shownRootEnd, youngCheckoutNotice } from "../shared/memory-project";
 import { modelUsageLines } from "../shared/model-usage";
+import { getSdkWindowUnderFloor } from "../shared/models-dev-cache";
+import { type NamedPerson, personLine } from "../shared/named-person";
 import type { EidnaraRpcServer } from "../shared/rpc-server";
 import type { SidebarSnapshot, StatusDetail } from "../shared/rpc-types";
 import { awsCredentialsHealth, formatAwsCredentialsHealth } from "../shared/source-health";
@@ -124,6 +127,8 @@ let registrations = 0;
 interface DaemonAnswers {
     moduleStatus?: RustSessionStatus;
     memory: KernelMemorySnapshot;
+    /** The person whose name the session's route was opened with, for a user who asks. */
+    person: NamedPerson | undefined;
 }
 
 /**
@@ -140,8 +145,9 @@ interface SessionOwner {
     projectCaptureOff: string | undefined;
     /** That memory is off since a settings file could not be read. Where somebody wrote a `false`, this is absent. */
     memoryOffUnread: string | undefined;
-    /** Whether this instance hands in what is said in its sessions, its subagents aside. */
-    offersCapture: boolean;
+    /** Whether this instance hands in what is said in a session that it runs, its subagents aside, as the files stand now.
+     * `route` is the folder under which the session's text goes to the daemon. */
+    offersCapture: (route: string) => boolean;
     ownership: CompactionOwnership;
     foldAuthority?: PluginFoldAuthority;
     /** What the daemon of this instance says of the session; it throws where the daemon does not answer. */
@@ -785,6 +791,10 @@ export function buildStatusDetail(
                 activeModel.modelID,
                 liveSessionState.modelLimits,
             );
+            detail.windowUnderFloor = getSdkWindowUnderFloor(
+                liveSessionState.modelLimits,
+                activeModel,
+            );
         }
 
         const contextLimitForTokens =
@@ -924,7 +934,9 @@ export function registerRpcHandlers(
                 loadRustSessionStatus(rustModeModuleClient, sessionId, dir, registration, looks),
                 readMemory(),
             ]);
-            return { moduleStatus, memory: { ...memory, projectRoot } };
+            // The sidebar shows no name.
+            const person = looks ? rustModeModuleClient?.personOf?.(sessionId, dir) : undefined;
+            return { moduleStatus, memory: { ...memory, projectRoot }, person };
         };
     // RPC results serialize to JSON, so handler-map values use the JSON-object envelope.
     // SAFETY: the loaded config is a plain data object; the RPC layer reads it by key for the sidebar.
@@ -933,12 +945,15 @@ export function registerRpcHandlers(
         liveSessionState,
         config: rawConfig,
         get memoryNotice() {
-            const waits = memoryExtractionNotice(config, args.admission);
+            const waits = currentExtractionNotice(config, args.admission, directory);
             return waits ?? liveSessionState.unlistedReader;
         },
         projectCaptureOff: projectCaptureOffText(config),
         memoryOffUnread: isMemoryOffUnread(config) ? memoryOffNotice(config) : undefined,
-        offersCapture: memoryAutoCaptureEnabled(config) && !projectConfigDisabled(),
+        // A session has this owner only where OpenCode named this very directory for it. Its text can still go under another
+        // folder's route, where the read of the session had failed.
+        offersCapture: (route) =>
+            !projectConfigDisabled() && !captureNoStands(config, directory, directory, route),
         ownership: {
             enabled: isCompactionEnabled(config),
             nativeActive: args.nativeCompaction?.auto,
@@ -1054,10 +1069,13 @@ export function registerRpcHandlers(
         const { dir, owner } = await locate(sessionId, params.directory);
         const inputs = await loadPollInputs(sessionId, dir, owner, false);
         const standing = owner?.liveSessionState.standingNotices.get(sessionId);
+        const unreadLines = unreadCommandLinesText(
+            owner?.liveSessionState.unreadCommandLines.get(sessionId)?.size,
+        );
         const cause = owner?.foldAuthority && compactionOffText(owner.foldAuthority.startup);
         const compactionOff = cause && `Compaction is disabled: ${cause}`;
         if (typeof inputs === "string") {
-            const stillHolds = [owner?.memoryOffUnread, standing, compactionOff]
+            const stillHolds = [owner?.memoryOffUnread, standing, unreadLines, compactionOff]
                 .filter(Boolean)
                 .join("\n\n");
             const error = inputs || "status detail unavailable";
@@ -1086,15 +1104,17 @@ export function registerRpcHandlers(
         if (compactionOff) detail.foldAuthorityLines?.push(`- ${compactionOff}`);
         // What is said in a subagent's session is never taken, whatever a file says.
         const projectOff = detail.isSubagent ? undefined : owner?.projectCaptureOff;
+        const offers = detail.isSubagent ? undefined : owner?.offersCapture(dir);
         const memory = [
             owner?.memoryOffUnread,
             standing,
-            memoryStatusText(inputs.moduleStatus, owner?.memoryNotice, projectOff),
+            unreadLines,
+            memoryStatusText(inputs.moduleStatus, owner?.memoryNotice, projectOff, offers),
         ].filter((text) => text !== undefined);
         if (memory.length > 0) detail.memoryNotice = memory.join(" ");
-        const offers = owner?.offersCapture === true && !detail.isSubagent;
-        const capture = captureStatusText(inputs.moduleStatus, offers);
+        const capture = captureStatusText(inputs.moduleStatus, offers === true);
         if (capture !== undefined) detail.captureStatus = capture;
+        detail.personLine = personLine(inputs.person);
         // SAFETY: same JSON-serializable status-detail record as the snapshot above.
         return detail as unknown as Record<string, unknown>;
     });

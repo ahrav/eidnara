@@ -1162,6 +1162,19 @@ impl Envelope<'_> {
             .collect())
     }
 
+    /// The serving row of `object`, a registry's object. For one that a commit invalidated: its admissions as they stood
+    /// ahead of that commit, with the class that its evidence has today. `None` where no admission serves it or `identity`
+    /// rejects its id.
+    pub fn last_served_row(&self, object: &ObjectRow) -> Result<Option<ServedRow>, KernelError> {
+        let Ok(id) = identity(&object.object_id) else {
+            return Ok(None);
+        };
+        let ids = serde_json::to_string(&[id]).map_err(|_| KernelError::InvalidInput)?;
+        let ended = object.invalidated_commit_seq;
+        let requested = ended.map_or(self.commit_seq, |ended| ended - 1);
+        Ok(served_classes(self.tx, requested, &ids, None)?.pop())
+    }
+
     /// Whether a stale or disputed mark bars `object_id` from a contest in this envelope.
     pub fn contest_observation_marked(&self, object_id: &str) -> Result<bool, KernelError> {
         Ok(
@@ -1179,6 +1192,19 @@ impl Envelope<'_> {
         let object_id = identity(object_id)?;
         Ok(load_prior_for_key(self, &AdmissionKey::Object(object_id))?
             .map(|stored| (stored.decision, stored.approval_object_id)))
+    }
+
+    /// Whether the commit that created `object_id` rejected it as well, as a writer does that stores a row to be hidden.
+    pub fn is_rejected_at_birth(&self, object_id: &str) -> Result<bool, KernelError> {
+        self.tx
+            .query_row_cached(
+                "SELECT EXISTS(SELECT 1 FROM object_registry o JOIN admission_decisions a
+                   ON a.subject_object_id=o.object_id AND a.commit_seq=o.created_commit_seq
+                 WHERE o.object_id=?1 AND a.disposition=?2)",
+                [object_id, Disposition::Rejected.as_str()],
+                |row| row.get(0),
+            )
+            .map_err(map_sqlite)
     }
 
     /// Reads the seed and ancestors with the policy's own-row and lineage traversal.

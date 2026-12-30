@@ -212,7 +212,7 @@ impl PreparedArtifact {
             request.asserted_sensitivity
         };
         let digest = format!("{:x}", Sha256::digest(&bytes));
-        let artifact_reference = format!("objects/{}/{}", &digest[..2], &digest[2..]);
+        let artifact_reference = super::artifact_reference(&digest);
         let redaction_metadata = detection_metadata(&payload_redaction.detections)?;
         // `clear` would keep the allocation; the payload's bytes now live in
         // `bytes` and the original buffer is released.
@@ -551,6 +551,12 @@ impl KernelStore {
         check_fence(&reservation, self.lease_epoch())
             .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))?;
         refuse_withdrawn(&reservation, &prepared.digest)?;
+        // Ahead of the publication: the cleanup behind it keeps an object that any other row names, a retired one too.
+        if names_forgotten(&reservation, &prepared.request.intent)
+            .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))?
+        {
+            return Err(ArtifactError::new(ArtifactErrorKind::InvalidInput));
+        }
         let refused = |error| {
             crate::note_corrupt(&error);
             ArtifactError::new(self.refused_commit_kind(Noted::of(&error)))
@@ -712,7 +718,7 @@ impl KernelStore {
         );
         match commit_result {
             Ok(receipt) if receipt.replayed => {
-                let committed = committed_digest(&mut writer, &receipt);
+                let committed = committed_digest(&writer, &receipt);
                 match committed {
                     Ok(Some(digest)) if digest == prepared.digest => {
                         if let Err(error) =
@@ -991,6 +997,10 @@ impl KernelStore {
             }
             if artifact_is_blocked(&reservation, &prepared.digest)? {
                 let kind = ArtifactErrorKind::ReAdmissionBlocked;
+                return Err(refuse(kind, KernelError::Conflict));
+            }
+            if names_forgotten(&reservation, &prepared.request.intent)? {
+                let kind = ArtifactErrorKind::InvalidInput;
                 return Err(refuse(kind, KernelError::Conflict));
             }
             reservation
@@ -1721,7 +1731,8 @@ impl MergedClassification {
 /// Folds `sensitivity` and `egress` with every stored class for `digest`; a class
 /// only ever tightens. Invalidated rows contribute their class and receive the
 /// merged one, so a label asserted while no reference is live still governs the
-/// next reference to the same bytes; only live rows are reported as tightened.
+/// next reference to the same bytes; only live rows are reported as tightened. A row whose address was forgotten
+/// ([`KernelStore::forget_artifact_address`]) names no bytes and takes no part.
 fn load_merged_classification(
     tx: &rusqlite::Transaction<'_>,
     digest: &str,
@@ -1787,10 +1798,10 @@ fn load_merged_classification(
 /// The digest of the evidence that the commit of `receipt` wrote and names as its result. An
 /// operation of another kind can name evidence of an earlier commit, which proves no ingest.
 fn committed_digest(
-    writer: &mut Connection,
+    connection: &Connection,
     receipt: &crate::CommitReceipt,
 ) -> Result<Option<String>, ArtifactError> {
-    writer
+    connection
         .query_row(
             "SELECT artifact_digest FROM evidence_meta
              WHERE evidence_id=?1 AND created_commit_seq=?2",
@@ -1798,6 +1809,7 @@ fn committed_digest(
             |row| row.get(0),
         )
         .optional()
+        .map_err(crate::map_sqlite_to_io)
         .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))
 }
 
@@ -1815,6 +1827,23 @@ fn unmarked_digest(
     )
     .optional()
     .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))
+}
+
+/// Whether `intent` stands with a receipt whose own evidence had its address forgotten: no bytes are those it committed.
+fn names_forgotten(
+    tx: &rusqlite::Transaction<'_>,
+    intent: &crate::CommitIntent,
+) -> Result<bool, KernelError> {
+    let Ok(intent) = PreparedIntent::new(intent.clone()) else {
+        return Ok(false);
+    };
+    let receipt = match recorded_receipt(tx, &intent) {
+        Ok(Some(receipt)) => receipt,
+        Ok(None) | Err(KernelError::Conflict) => return Ok(false),
+        Err(error) => return Err(error),
+    };
+    let stored = committed_digest(tx, &receipt).map_err(|_| KernelError::Io)?;
+    Ok(stored.is_some_and(|digest| super::is_forgotten_address(&digest)))
 }
 
 /// A digest that is being reclaimed, or whose bytes were purged, takes no reference.

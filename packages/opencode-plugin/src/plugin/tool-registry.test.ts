@@ -74,6 +74,21 @@ describe("createToolRegistry — registered tool set", () => {
         expect(Object.keys(tools)).toContain("eidnara_search");
     });
 
+    it("hands a note's write and read to the daemon with memory off, and gives its answer", async () => {
+        const asked: string[] = [];
+        const note: RustToolBackends["note"] = async ({ action }) => {
+            asked.push(action);
+            return `The answer to ${action}`;
+        };
+        const tools = buildRegistry({ memory: { enabled: false } as never }, { note });
+        const context = { sessionID: "ses-note", directory: "/project", callID: "call-1" } as never;
+        for (const args of [{ action: "write", content: "Ask again." }, { action: "read" }])
+            expect(await tools.eidnara_note?.execute(args, context)).toBe(
+                `The answer to ${args.action}`,
+            );
+        expect(asked).toEqual(["write", "read"]);
+    });
+
     it("advertises only real ctx_* fields", () => {
         const tools = buildRegistry({});
         const expectedFields: Record<string, string[]> = {
