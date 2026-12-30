@@ -960,7 +960,10 @@ fn native_turns(harness: &str, turns: &[(&str, &str, &str)], member: Option<bool
 }
 
 /// Marks the project's read report, which a served read clears, and tells whether one came since the last mark.
-fn read_since_mark(handler: &Handler, project: &crate::kernel_routes::ProjectBinding) -> bool {
+pub(super) fn read_since_mark(
+    handler: &Handler,
+    project: &crate::kernel_routes::ProjectBinding,
+) -> bool {
     let marked = Observed::Withheld("no read behind this one".to_owned());
     let reads = handler.kernel.memory_read_report();
     reads.observe(project, marked).is_some()

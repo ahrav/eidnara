@@ -36230,34 +36230,30 @@ mod tests {
     async fn handler_beside_a_memory(
         state: Arc<ProducerState>,
         config: DaemonConfig,
-    ) -> (Handler, tempfile::TempDir) {
+    ) -> (Handler, tempfile::TempDir, kernel_routes::ProjectBinding) {
         let (handler, _store, dir, project) =
             handler_with_store_and_kernel(state, default_test_config()).await;
-        let kernel = handler.kernel.kernel_store().unwrap();
-        let session = binding(project.to_str().unwrap(), "ses");
-        kernel
-            .commit(kernel_route_fixtures::intent("scope"), |envelope| {
-                kernel_route_fixtures::ensure_route_scope(envelope, &project)?;
-                Ok(String::new())
-            })
-            .unwrap();
-        kernel_route_fixtures::commit_verified_memory(
-            &kernel,
-            "rule",
-            "mem-rule",
-            &session.kernel_project.scope_id(),
-            "PROJECT_RULES",
-            "Keep the public contract.",
+        use_outcome_writer_tests::seed_memories(
+            &handler.kernel.kernel_store().unwrap(),
+            &project,
+            &[("mem-rule", "Keep the public contract.")],
         );
+        let session = binding(project.to_str().unwrap(), "ses");
+        let memory_project = session.kernel_project.clone();
         handler.bind_route(test_route(7), SessionBinding { config, ..session });
-        (handler, dir)
+        (handler, dir, memory_project)
     }
 
-    async fn answer_beside_a_memory(config: DaemonConfig) -> Value {
-        let (handler, _dir) = handler_beside_a_memory(Arc::default(), config).await;
+    /// The answer of one pass that fires no summarizer, and whether the pass read the project's memory.
+    async fn answer_beside_a_memory(config: DaemonConfig) -> (Value, bool) {
+        let (handler, _dir, project) = handler_beside_a_memory(Arc::default(), config).await;
+        memory_off_tests::read_since_mark(&handler, &project);
         let response = call_transform(&handler, vec![ck("m1", 1, "turn 1")]).await;
         assert_eq!(response["status"], "ok", "{response}");
-        response
+        (
+            response,
+            memory_off_tests::read_since_mark(&handler, &project),
+        )
     }
 
     fn delivers_the_memory(response: &Value) -> bool {
@@ -36269,8 +36265,8 @@ mod tests {
     /// A pass that delivers memory says what its one read of the project's memory cost.
     #[tokio::test(flavor = "current_thread")]
     async fn the_read_of_memory_has_its_own_timing_bucket() {
-        let response = answer_beside_a_memory(default_test_config()).await;
-        assert!(delivers_the_memory(&response), "{response}");
+        let (response, reads) = answer_beside_a_memory(default_test_config()).await;
+        assert!(reads && delivers_the_memory(&response), "{response}");
         let timings = &response["timings"];
         let read = timings["project_memory_read"]
             .as_f64()
@@ -36295,7 +36291,8 @@ mod tests {
             ..default_test_config()
         };
         for (case, config) in [("injection off", injection_off), ("memory off", memory_off)] {
-            let response = answer_beside_a_memory(config).await;
+            let (response, reads) = answer_beside_a_memory(config).await;
+            assert!(!reads, "{case}: the store");
             assert!(!delivers_the_memory(&response), "{case}: {response}");
             assert_eq!(
                 response["timings"]["project_memory_read"], 0.0,
@@ -49432,12 +49429,17 @@ mod tests {
             memory_auto_inject: false,
             ..default_test_config()
         };
-        let (handler, _dir) = handler_beside_a_memory(Arc::clone(&producer), config).await;
+        let (handler, _dir, _project) =
+            handler_beside_a_memory(Arc::clone(&producer), config).await;
         let response = call_transform(&handler, big_messages()).await;
         assert_eq!(response["history_summarizer"]["fired"], true, "{response}");
         assert_eq!(
             response["history_summarizer"]["project_memory"]["kind"], "canonical",
             "{response}"
+        );
+        assert_eq!(
+            response["timings"]["project_memory_read"], 0.0,
+            "the firing's own read is not the pass's: {response}"
         );
         assert!(
             !serde_json::to_string(&response["messages"])
@@ -49519,6 +49521,10 @@ mod tests {
             withheld["history_summarizer"]["project_memory"],
             empty["history_summarizer"]["project_memory"]
         );
+        for response in [&withheld, &empty] {
+            let read = response["timings"]["project_memory_read"].as_f64();
+            assert!(read > Some(0.0), "a read that gives no row: {response}");
+        }
 
         wait_for_count(&withheld_producer.starts, 1).await;
         wait_for_count(&empty_producer.starts, 1).await;

@@ -1360,8 +1360,8 @@ pub struct TransformTimings {
     pub pass_state_load: f64,
     #[serde(default)]
     pub side_channel_drain: f64,
-    /// The read of the project's memory that the pass injects from; 0 where it makes none. A
-    /// summarizer firing's own read is in `trigger_ms`.
+    /// The elapsed time of the read of the project's memory that the pass injects from, its waits
+    /// among it; 0 where it makes none. A summarizer firing's own read is in `trigger_ms`.
     #[serde(default)]
     pub project_memory_read: f64,
     #[serde(default)]
@@ -14775,7 +14775,7 @@ pub(crate) mod tests {
     #[test]
     fn pass_timing_line_is_parseable_for_an_empty_session() {
         let timings = TransformTimings {
-            project_memory_read: 12.5,
+            project_memory_read: 12.34,
             ..TransformTimings::default()
         };
         let line = format_pass_timing_line("", &timings, 0.0);
@@ -14786,7 +14786,8 @@ pub(crate) mod tests {
             .collect::<BTreeMap<_, _>>();
         assert_eq!(line.split_whitespace().next(), Some("eidnara-pass-timing"));
         assert_eq!(fields.get("session"), Some(&"-"));
-        assert_eq!(fields["project_memory_read"], "12.5");
+        assert_eq!(fields.len(), line.split_whitespace().skip(1).count());
+        assert_eq!(fields["project_memory_read"], "12.3");
         for key in [
             "total",
             "handler_total",
