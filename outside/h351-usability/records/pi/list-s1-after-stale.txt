@@ -1,0 +1,36 @@
+===== page 1 =====
+## Eidnara Memory
+
+5 memories of /data/tsw/tmp/opencode-e2e-myadfl91b6gv/work, page 1 of 2.
+
+- mem_242b3f077ba9574e205b058e76abd20a
+  block: User stated: Always run the quokka-7141 suite before a commit.
+- mem_5da7730d45993a47105dd76ae472adc4
+  not in block: Assistant reported: The deploy script needs the flag --numbat-5522.
+- mem_8b389c28b15e2301e6957e854dc2754e
+  not in block (written with the memory tool; a search finds it): The cache must be cleared with --possum-6464 before a release.
+
+Next page:
+/eidnara-memory-mark list 2
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+===== page 2 =====
+## Eidnara Memory
+
+5 memories of /data/tsw/tmp/opencode-e2e-myadfl91b6gv/work, page 2 of 2.
+
+- mem_af5a0b864246c4ffd4ecb8f58dd34915
+  not in block: Relayed text: Never run migrations without the flag --wombat-8833.
+- mem_dd4388619278a41068c6b25c1c81d178
+  stale, not in block: User stated: Always sign commits with the key bilby-3030.
+
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+"stale": you marked it so. To have it back, state the rule again.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID

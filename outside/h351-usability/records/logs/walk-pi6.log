@@ -1,0 +1,5 @@
+{"label":"print-plain","command":"pi -p \"How do I commit, migrate, deploy and release here?\"","exit":0,"ms":2796,"stdoutBytes":20,"stderrBytes":0,"researcherRequests":0,"mainModelRequestsWithThePrompt":1,"answerOnStdout":true}
+{"label":"print-aug","command":"pi -p \"/eidnara-aug How do I commit, migrate, deploy and release here?\"","exit":0,"ms":3478,"stdoutBytes":0,"stderrBytes":456,"researcherRequests":2,"mainModelRequestsWithThePrompt":0,"answerOnStdout":false}
+{"label":"json-plain","command":"pi --mode json \"How do I commit, migrate, deploy and release here?\"","exit":0,"ms":2793,"stdoutBytes":58898,"stderrBytes":0,"researcherRequests":0,"mainModelRequestsWithThePrompt":1,"answerOnStdout":true}
+{"label":"json-aug","command":"pi --mode json \"/eidnara-aug How do I commit, migrate, deploy and release here?\"","exit":0,"ms":3482,"stdoutBytes":167,"stderrBytes":456,"researcherRequests":2,"mainModelRequestsWithThePrompt":0,"answerOnStdout":false}
+exit 0: Daemon stop: stopped (stopped)

@@ -1,0 +1,20 @@
+[
+ {
+  "caller": "conversation",
+  "model": "global.anthropic.claude-haiku-5-5",
+  "status": 200,
+  "lastUser": "Generate a title for this conversation:\n\nGood morning."
+ },
+ {
+  "caller": "conversation",
+  "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+  "status": 200,
+  "lastUser": "<session-history></session-history>\n(no new content since last materialization)\n§1§ Good morning."
+ },
+ {
+  "caller": "memory_capture",
+  "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+  "status": 200,
+  "lastUser": "{\"existing_memories\":[],\"messages\":[{\"id\":\"source_1\",\"role\":\"user\",\"text\":\"Good morning.\"},{\"id\":\"source_2\",\"role\":\"assistant\",\"text\":\"bedrock peer answer\"}]}"
+ }
+]

@@ -1,0 +1,43 @@
+17:13:41 data root /data/tsw/tmp/opencode-e2e-myae9c2p6i6f/data project /data/tsw/tmp/opencode-e2e-myae9c2p6i6f/work
+17:13:47 session 1 ses_d380e6e25ffeMykTJmBu4gXYLc
+17:14:05 session 1 queue read: 12 queued
+17:14:05   request 0 conversation -title 200 
+17:14:05   request 1 conversation  200 
+17:14:05   request 2 memory_capture  200 
+17:14:05   request 3 conversation  200 
+17:14:05   request 4 conversation  200 
+17:14:05   request 5 memory_capture  200 
+17:14:05   request 6 conversation  200 
+17:14:05   request 7 conversation  200 
+17:14:05   request 8 conversation  200 eidnara_memory
+17:14:05   request 9 memory_capture  200 
+17:14:05   request 10 conversation  200 
+17:14:05   request 11 memory_capture  200 
+17:14:12   request 12 context_researcher  200 eidnara_search
+17:14:12   request 13 context_researcher  200 
+17:14:12   request 14 conversation  200 
+17:14:12   request 15 memory_capture  200 
+17:14:21 session 1 fillers queue read: 34 queued
+17:14:27 wrapup round 1 summaries 6 reached the augmented turn: true
+17:14:27   request 16 conversation  200 
+17:14:27   request 17 conversation  200 
+17:14:27   request 18 memory_capture  200 
+17:14:27   request 19 conversation  200 
+17:14:27   request 20 conversation  200 
+17:14:27   request 21 conversation  200 
+17:14:27   request 22 memory_capture  200 
+17:14:27   request 23 conversation  200 
+17:14:27   request 24 conversation  200 
+17:14:27   request 25 conversation  200 
+17:14:27   request 26 conversation  200 
+17:14:27   request 27 memory_capture  200 
+17:14:27   request 28 conversation  200 
+17:14:27   request 29 memory_capture  200 
+17:14:27   request 30 history_summarizer  200 
+17:14:27   request 31 conversation  200 
+17:14:27 WALK DONE
+17:14:27 exit 0: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+17:14:27 left for reading: /data/tsw/tmp/opencode-e2e-myae9c2p6i6f

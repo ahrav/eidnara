@@ -1,0 +1,22 @@
+Eidnara Memory: Confirmation Needed
+
+Nothing was written. To apply it, run:
+/eidnara-memory-mark mark_stale mem_b9102a487a7095e3286572861cb19fe7 --yes
+Or, from a shell in this project's directory:
+opencode run --command eidnara-memory-mark -- mark_stale mem_b9102a487a7095e3286572861cb19fe7 --yes
+
+The memory, as the list shows it:
+- mem_b9102a487a7095e3286572861cb19fe7
+  block: User stated: Always sign commits with the key bilby-3030.
+
+mark_stale on mem_b9102a487a7095e3286572861cb19fe7 changes what is served (active -> stale):
+- auto_inject: visible -> hidden
+- auto_search: visible -> hidden
+- explicit_search: visible -> labeled
+=====
+Eidnara Memory: Applied
+
+mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.
+Disposition active -> stale, by mark_stale on mem_b9102a487a7095e3286572861cb19fe7
+To have it back, state the rule again. A rule stored again has a new id.
+Receipt #17.

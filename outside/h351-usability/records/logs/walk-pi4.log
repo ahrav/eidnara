@@ -1,0 +1,6 @@
+bare-id took 856 ms; told: ["This request went out without the project's memory: Eidnara's daemon is not up yet.","🔍 Preparing augmentation… 2-10s depending on your context_researcher provider."] ; researcher calls: 2 ; prompt reached the main model: true
+exit 0: Daemon stop: stopped (stopped)
+short-name took 533 ms; told: ["This request went out without the project's memory: Eidnara's daemon is not up yet.","🔍 Preparing augmentation… 2-10s depending on your context_researcher provider.","/eidnara-aug: context_researcher failed (non_zero_exit). Sending prompt without augmentation."] ; researcher calls: 0 ; prompt reached the main model: true
+exit 0: Daemon stop: stopped (stopped)
+no-such-provider took 530 ms; told: ["This request went out without the project's memory: Eidnara's daemon is not up yet.","🔍 Preparing augmentation… 2-10s depending on your context_researcher provider.","/eidnara-aug: context_researcher failed (non_zero_exit). Sending prompt without augmentation."] ; researcher calls: 0 ; prompt reached the main model: true
+exit 0: Daemon stop: stopped (stopped)

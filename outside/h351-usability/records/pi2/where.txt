@@ -1,0 +1,4 @@
+data root /data/tsw/tmp/opencode-e2e-myadnl69m8sf/data
+project /data/tsw/tmp/opencode-e2e-myadnl69m8sf/work
+pi /home/tsw/.cache/eidnara/e2e/pi-285c8a7ba623724392db6d3a2582e0f2f3082495f5dfc8d45d18cbb549314f72/lib/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js
+base /data/tsw/tmp/pi-e2e-1798649806834-358evw

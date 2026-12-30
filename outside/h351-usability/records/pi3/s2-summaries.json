@@ -1,0 +1,6 @@
+[
+ "I answered a question about committing and deploying.\nU: Always sign commits with the key bilby-3030.\nConstraint (commit.signing): Always sign commits with the key bilby-3030.",
+ "bedrock peer answer; Filler turn 2: go on with the next step.; bedrock peer answer; Filler turn 3: go on with the next step.; bedrock peer answer",
+ "Filler turn 4: go on with the next step.; bedrock peer answer; Filler turn 5: go on with the next step.; bedrock peer answer; Filler turn 6: go on with the next step.",
+ "bedrock peer answer; Filler turn 7: go on with the next step.; bedrock peer answer; Filler turn 8: go on with the next step.; bedrock peer answer"
+]

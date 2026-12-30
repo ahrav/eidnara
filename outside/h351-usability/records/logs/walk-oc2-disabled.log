@@ -1,0 +1,21 @@
+17:13:41 data root /data/tsw/tmp/opencode-e2e-myae9c2pds94/data project /data/tsw/tmp/opencode-e2e-myae9c2pds94/work
+17:13:47 session 1 ses_d380e6de2ffe04udwmeCJwyzl4
+17:14:04 session 1 queue read: 12 queued
+17:14:04   request 0 conversation -title 200 
+17:14:04   request 1 conversation  200 
+17:14:04   request 2 memory_capture  200 
+17:14:04   request 3 conversation  200 
+17:14:05   request 4 conversation  200 
+17:14:05   request 5 memory_capture  200 
+17:14:05   request 6 conversation  200 
+17:14:05   request 7 conversation  200 
+17:14:05   request 8 conversation  200 eidnara_memory
+17:14:05   request 9 memory_capture  200 
+17:14:05   request 10 conversation  200 
+17:14:05   request 11 memory_capture  200 
+17:17:11 WALK DONE
+17:17:11 exit 0: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+17:17:11 left for reading: /data/tsw/tmp/opencode-e2e-myae9c2pds94

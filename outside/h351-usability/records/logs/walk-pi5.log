@@ -1,0 +1,29 @@
+17:25:28 data root /data/tsw/tmp/opencode-e2e-myaeohamnc52/data project /data/tsw/tmp/opencode-e2e-myaeohamnc52/work
+17:25:40 session 1 queue read: 12 queued
+17:25:57 session 2 01a2c7fc-b3cf-73c7-b59d-fc579ec56002
+17:25:58   request 0 conversation 200 
+17:25:58   request 1 memory_capture 200 
+17:25:58   request 2 conversation 200 
+17:25:58   request 3 memory_capture 200 
+17:25:58   request 4 conversation 200 
+17:25:58   request 5 conversation 200 
+17:25:58   request 6 memory_capture 200 
+17:25:58   request 7 conversation 200 
+17:25:58   request 8 memory_capture 200 
+17:25:58   request 9 conversation 200 eidnara_memory
+17:25:58   request 10 conversation 200 
+17:25:58   request 11 memory_capture 200 
+17:25:58   request 12 memory_capture 200 
+17:25:58   request 13 conversation 200 
+17:25:58   request 14 memory_capture 200 
+17:26:18 session 2 queue read: 6 queued
+17:26:26   request 15 conversation 200 
+17:26:26   request 16 context_researcher 200 eidnara_search
+17:26:26   request 17 context_researcher 200 
+17:26:26   request 18 conversation 200 
+17:26:26   request 19 memory_capture 200 
+17:26:54 WALK DONE
+17:26:55 exit 0: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0

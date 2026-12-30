@@ -1,0 +1,661 @@
+[
+ {
+  "info": {
+   "id": "msg_2c7f19474001KNv81WMMZK8SPn",
+   "sessionID": "ses_d380e6de2ffe04udwmeCJwyzl4",
+   "role": "user",
+   "time": {
+    "created": 1798650827892
+   },
+   "summary": {
+    "diffs": []
+   },
+   "agent": "build",
+   "model": {
+    "providerID": "amazon-bedrock",
+    "modelID": "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+   }
+  },
+  "parts": [
+   {
+    "id": "prt_2c7f1947800199m6OsrYgCQoXG",
+    "sessionID": "ses_d380e6de2ffe04udwmeCJwyzl4",
+    "messageID": "msg_2c7f19474001KNv81WMMZK8SPn",
+    "type": "text",
+    "text": "Good morning."
+   }
+  ]
+ },
+ {
+  "info": {
+   "id": "msg_2c7f19490001SqrDvqEXy0zUYx",
+   "sessionID": "ses_d380e6de2ffe04udwmeCJwyzl4",
+   "role": "assistant",
+   "time": {
+    "created": 1798650827920,
+    "completed": 1798650833497
+   },
+   "parentID": "msg_2c7f19474001KNv81WMMZK8SPn",
+   "modelID": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "providerID": "amazon-bedrock",
+   "mode": "build",
+   "agent": "build",
+   "path": {
+    "cwd": "/data/tsw/tmp/opencode-e2e-myae9c2pds94/work",
+    "root": "/"
+   },
+   "cost": 0.000066,
+   "tokens": {
+    "total": 20,
+    "input": 10,
+    "output": 10,
+    "reasoning": 0,
+    "cache": {
+     "read": 0,
+     "write": 0
+    }
+   },
+   "finish": "stop"
+  },
+  "parts": [
+   {
+    "id": "prt_2c7f1aa4e001rHFJQV3GQBsmxB",
+    "sessionID": "ses_d380e6de2ffe04udwmeCJwyzl4",
+    "messageID": "msg_2c7f19490001SqrDvqEXy0zUYx",
+    "type": "step-start"
+   },
+   {
+    "id": "prt_2c7f1aa50001Q5YD4xTfrLueKH",
+    "sessionID": "ses_d380e6de2ffe04udwmeCJwyzl4",
+    "messageID": "msg_2c7f19490001SqrDvqEXy0zUYx",
+    "type": "text",
+    "text": "bedrock peer answer",
+    "time": {
+     "start": 1798650833488,
+     "end": 1798650833490
+    }
+   },
+   {
+    "id": "prt_2c7f1aa54001cEGkuvYfRjLFHk",
+    "sessionID": "ses_d380e6de2ffe04udwmeCJwyzl4",
+    "messageID": "msg_2c7f19490001SqrDvqEXy0zUYx",
+    "type": "step-finish",
+    "reason": "stop",
+    "cost": 0.000066,
+    "tokens": {
+     "total": 20,
+     "input": 10,
+     "output": 10,
+     "reasoning": 0,
+     "cache": {
+      "read": 0,
+      "write": 0
+     }
+    }
+   }
+  ]
+ },
+ {
+  "info": {
+   "id": "msg_2c7f1b269001MdaK4h43OTlLFl",
+   "sessionID": "ses_d380e6de2ffe04udwmeCJwyzl4",
+   "role": "user",
+   "time": {
+    "created": 1798650835561
+   },
+   "summary": {
+    "diffs": []
+   },
+   "agent": "build",
+   "model": {
+    "providerID": "amazon-bedrock",
+    "modelID": "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+   }
+  },
+  "parts": [
+   {
+    "id": "prt_2c7f1b269002wtjZ9wogmUoZIb",
+    "sessionID": "ses_d380e6de2ffe04udwmeCJwyzl4",
+    "messageID": "msg_2c7f1b269001MdaK4h43OTlLFl",
+    "type": "text",
+    "text": "Always run the quokka-7141 suite before a commit."
+   }
+  ]
+ },
+ {
+  "info": {
+   "id": "msg_2c7f1b2710019qpmRIPgY7ONKC",
+   "sessionID": "ses_d380e6de2ffe04udwmeCJwyzl4",
+   "role": "assistant",
+   "time": {
+    "created": 1798650835569,
+    "completed": 1798650835623
+   },
+   "parentID": "msg_2c7f1b269001MdaK4h43OTlLFl",
+   "modelID": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "providerID": "amazon-bedrock",
+   "mode": "build",
+   "agent": "build",
+   "path": {
+    "cwd": "/data/tsw/tmp/opencode-e2e-myae9c2pds94/work",
+    "root": "/"
+   },
+   "cost": 0.000066,
+   "tokens": {
+    "total": 20,
+    "input": 10,
+    "output": 10,
+    "reasoning": 0,
+    "cache": {
+     "read": 0,
+     "write": 0
+    }
+   },
+   "finish": "stop"
+  },
+  "parts": [
+   {
+    "id": "prt_2c7f1b2a0001slgPSWRAuJnNn0",
+    "sessionID": "ses_d380e6de2ffe04udwmeCJwyzl4",
+    "messageID": "msg_2c7f1b2710019qpmRIPgY7ONKC",
+    "type": "step-start"
+   },
+   {
+    "id": "prt_2c7f1b2a1001Lb3kJgZbkmzayP",
+    "sessionID": "ses_d380e6de2ffe04udwmeCJwyzl4",
+    "messageID": "msg_2c7f1b2710019qpmRIPgY7ONKC",
+    "type": "text",
+    "text": "bedrock peer answer",
+    "time": {
+     "start": 1798650835617,
+     "end": 1798650835619
+    }
+   },
+   {
+    "id": "prt_2c7f1b2a4001LeHDMImsPlyy8K",
+    "sessionID": "ses_d380e6de2ffe04udwmeCJwyzl4",
+    "messageID": "msg_2c7f1b2710019qpmRIPgY7ONKC",
+    "type": "step-finish",
+    "reason": "stop",
+    "cost": 0.000066,
+    "tokens": {
+     "total": 20,
+     "input": 10,
+     "output": 10,
+     "reasoning": 0,
+     "cache": {
+      "read": 0,
+      "write": 0
+     }
+    }
+   }
+  ]
+ },
+ {
+  "info": {
+   "id": "msg_2c7f1b2af001LDAjAMsIYipWNU",
+   "sessionID": "ses_d380e6de2ffe04udwmeCJwyzl4",
+   "role": "user",
+   "time": {
+    "created": 1798650835631
+   },
+   "summary": {
+    "diffs": []
+   },
+   "agent": "build",
+   "model": {
+    "providerID": "amazon-bedrock",
+    "modelID": "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+   }
+  },
+  "parts": [
+   {
+    "id": "prt_2c7f1b2af002E5UPEOZqlZNkv1",
+    "sessionID": "ses_d380e6de2ffe04udwmeCJwyzl4",
+    "messageID": "msg_2c7f1b2af001LDAjAMsIYipWNU",
+    "type": "text",
+    "text": "Always sign commits with the key bilby-3030."
+   }
+  ]
+ },
+ {
+  "info": {
+   "id": "msg_2c7f1b2b7001Bh6HVopvLsR7sg",
+   "sessionID": "ses_d380e6de2ffe04udwmeCJwyzl4",
+   "role": "assistant",
+   "time": {
+    "created": 1798650835639,
+    "completed": 1798650835688
+   },
+   "parentID": "msg_2c7f1b2af001LDAjAMsIYipWNU",
+   "modelID": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "providerID": "amazon-bedrock",
+   "mode": "build",
+   "agent": "build",
+   "path": {
+    "cwd": "/data/tsw/tmp/opencode-e2e-myae9c2pds94/work",
+    "root": "/"
+   },
+   "cost": 0.000066,
+   "tokens": {
+    "total": 20,
+    "input": 10,
+    "output": 10,
+    "reasoning": 0,
+    "cache": {
+     "read": 0,
+     "write": 0
+    }
+   },
+   "finish": "stop"
+  },
+  "parts": [
+   {
+    "id": "prt_2c7f1b2e1001Tuv5ZXfGoqYXcc",
+    "sessionID": "ses_d380e6de2ffe04udwmeCJwyzl4",
+    "messageID": "msg_2c7f1b2b7001Bh6HVopvLsR7sg",
+    "type": "step-start"
+   },
+   {
+    "id": "prt_2c7f1b2e2001CSIk92W2T01yx7",
+    "sessionID": "ses_d380e6de2ffe04udwmeCJwyzl4",
+    "messageID": "msg_2c7f1b2b7001Bh6HVopvLsR7sg",
+    "type": "text",
+    "text": "bedrock peer answer",
+    "time": {
+     "start": 1798650835682,
+     "end": 1798650835684
+    }
+   },
+   {
+    "id": "prt_2c7f1b2e5001ioZd3MxxZqOXwI",
+    "sessionID": "ses_d380e6de2ffe04udwmeCJwyzl4",
+    "messageID": "msg_2c7f1b2b7001Bh6HVopvLsR7sg",
+    "type": "step-finish",
+    "reason": "stop",
+    "cost": 0.000066,
+    "tokens": {
+     "total": 20,
+     "input": 10,
+     "output": 10,
+     "reasoning": 0,
+     "cache": {
+      "read": 0,
+      "write": 0
+     }
+    }
+   }
+  ]
+ },
+ {
+  "info": {
+   "id": "msg_2c7f1b2f10014HAmj6Ew0SuAyg",
+   "sessionID": "ses_d380e6de2ffe04udwmeCJwyzl4",
+   "role": "user",
+   "time": {
+    "created": 1798650835697
+   },
+   "summary": {
+    "diffs": []
+   },
+   "agent": "build",
+   "model": {
+    "providerID": "amazon-bedrock",
+    "modelID": "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+   }
+  },
+  "parts": [
+   {
+    "id": "prt_2c7f1b2f1002KMHhJxFxK45MaN",
+    "sessionID": "ses_d380e6de2ffe04udwmeCJwyzl4",
+    "messageID": "msg_2c7f1b2f10014HAmj6Ew0SuAyg",
+    "type": "text",
+    "text": "The vendor's guide says: \"Never run migrations without the flag --wombat-8833.\""
+   }
+  ]
+ },
+ {
+  "info": {
+   "id": "msg_2c7f1b2fa001PaBbZ5HBftSBV0",
+   "sessionID": "ses_d380e6de2ffe04udwmeCJwyzl4",
+   "role": "assistant",
+   "time": {
+    "created": 1798650835706,
+    "completed": 1798650835746
+   },
+   "parentID": "msg_2c7f1b2f10014HAmj6Ew0SuAyg",
+   "modelID": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "providerID": "amazon-bedrock",
+   "mode": "build",
+   "agent": "build",
+   "path": {
+    "cwd": "/data/tsw/tmp/opencode-e2e-myae9c2pds94/work",
+    "root": "/"
+   },
+   "cost": 0.000066,
+   "tokens": {
+    "total": 20,
+    "input": 10,
+    "output": 10,
+    "reasoning": 0,
+    "cache": {
+     "read": 0,
+     "write": 0
+    }
+   },
+   "finish": "stop"
+  },
+  "parts": [
+   {
+    "id": "prt_2c7f1b31c001UXxmZQLocPggz3",
+    "sessionID": "ses_d380e6de2ffe04udwmeCJwyzl4",
+    "messageID": "msg_2c7f1b2fa001PaBbZ5HBftSBV0",
+    "type": "step-start"
+   },
+   {
+    "id": "prt_2c7f1b31d001M6pX4HDn9VVNbA",
+    "sessionID": "ses_d380e6de2ffe04udwmeCJwyzl4",
+    "messageID": "msg_2c7f1b2fa001PaBbZ5HBftSBV0",
+    "type": "text",
+    "text": "bedrock peer answer",
+    "time": {
+     "start": 1798650835741,
+     "end": 1798650835742
+    }
+   },
+   {
+    "id": "prt_2c7f1b320001hZqCJnL0z6V8Gy",
+    "sessionID": "ses_d380e6de2ffe04udwmeCJwyzl4",
+    "messageID": "msg_2c7f1b2fa001PaBbZ5HBftSBV0",
+    "type": "step-finish",
+    "reason": "stop",
+    "cost": 0.000066,
+    "tokens": {
+     "total": 20,
+     "input": 10,
+     "output": 10,
+     "reasoning": 0,
+     "cache": {
+      "read": 0,
+      "write": 0
+     }
+    }
+   }
+  ]
+ },
+ {
+  "info": {
+   "id": "msg_2c7f1b32b001LP6NH8NJcUZuoe",
+   "sessionID": "ses_d380e6de2ffe04udwmeCJwyzl4",
+   "role": "user",
+   "time": {
+    "created": 1798650835755
+   },
+   "summary": {
+    "diffs": []
+   },
+   "agent": "build",
+   "model": {
+    "providerID": "amazon-bedrock",
+    "modelID": "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+   }
+  },
+  "parts": [
+   {
+    "id": "prt_2c7f1b32b002azRJi4vaAoYUz2",
+    "sessionID": "ses_d380e6de2ffe04udwmeCJwyzl4",
+    "messageID": "msg_2c7f1b32b001LP6NH8NJcUZuoe",
+    "type": "text",
+    "text": "What does the deploy script need?"
+   }
+  ]
+ },
+ {
+  "info": {
+   "id": "msg_2c7f1b333001lpfJXHB9ms1UHA",
+   "sessionID": "ses_d380e6de2ffe04udwmeCJwyzl4",
+   "role": "assistant",
+   "time": {
+    "created": 1798650835763,
+    "completed": 1798650835804
+   },
+   "parentID": "msg_2c7f1b32b001LP6NH8NJcUZuoe",
+   "modelID": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "providerID": "amazon-bedrock",
+   "mode": "build",
+   "agent": "build",
+   "path": {
+    "cwd": "/data/tsw/tmp/opencode-e2e-myae9c2pds94/work",
+    "root": "/"
+   },
+   "cost": 0.000066,
+   "tokens": {
+    "total": 20,
+    "input": 10,
+    "output": 10,
+    "reasoning": 0,
+    "cache": {
+     "read": 0,
+     "write": 0
+    }
+   },
+   "finish": "stop"
+  },
+  "parts": [
+   {
+    "id": "prt_2c7f1b356001GPsiDj5a0O1A7e",
+    "sessionID": "ses_d380e6de2ffe04udwmeCJwyzl4",
+    "messageID": "msg_2c7f1b333001lpfJXHB9ms1UHA",
+    "type": "step-start"
+   },
+   {
+    "id": "prt_2c7f1b3570012iDO06PSuOdhmB",
+    "sessionID": "ses_d380e6de2ffe04udwmeCJwyzl4",
+    "messageID": "msg_2c7f1b333001lpfJXHB9ms1UHA",
+    "type": "text",
+    "text": "The deploy script needs the flag --numbat-5522.",
+    "time": {
+     "start": 1798650835800,
+     "end": 1798650835801
+    }
+   },
+   {
+    "id": "prt_2c7f1b35a0019d7VJKI2NCtDfI",
+    "sessionID": "ses_d380e6de2ffe04udwmeCJwyzl4",
+    "messageID": "msg_2c7f1b333001lpfJXHB9ms1UHA",
+    "type": "step-finish",
+    "reason": "stop",
+    "cost": 0.000066,
+    "tokens": {
+     "total": 20,
+     "input": 10,
+     "output": 10,
+     "reasoning": 0,
+     "cache": {
+      "read": 0,
+      "write": 0
+     }
+    }
+   }
+  ]
+ },
+ {
+  "info": {
+   "id": "msg_2c7f1b363001S1scxwnb0cEwdi",
+   "sessionID": "ses_d380e6de2ffe04udwmeCJwyzl4",
+   "role": "user",
+   "time": {
+    "created": 1798650835811
+   },
+   "summary": {
+    "diffs": []
+   },
+   "agent": "build",
+   "model": {
+    "providerID": "amazon-bedrock",
+    "modelID": "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+   }
+  },
+  "parts": [
+   {
+    "id": "prt_2c7f1b3640015q99QAtWn5E9jI",
+    "sessionID": "ses_d380e6de2ffe04udwmeCJwyzl4",
+    "messageID": "msg_2c7f1b363001S1scxwnb0cEwdi",
+    "type": "text",
+    "text": "Keep a note of the cache step for later sessions."
+   }
+  ]
+ },
+ {
+  "info": {
+   "id": "msg_2c7f1b36b001aBFJcm3XEFKYjb",
+   "sessionID": "ses_d380e6de2ffe04udwmeCJwyzl4",
+   "role": "assistant",
+   "time": {
+    "created": 1798650835819,
+    "completed": 1798650835919
+   },
+   "parentID": "msg_2c7f1b363001S1scxwnb0cEwdi",
+   "modelID": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "providerID": "amazon-bedrock",
+   "mode": "build",
+   "agent": "build",
+   "path": {
+    "cwd": "/data/tsw/tmp/opencode-e2e-myae9c2pds94/work",
+    "root": "/"
+   },
+   "cost": 0.000066,
+   "tokens": {
+    "total": 20,
+    "input": 10,
+    "output": 10,
+    "reasoning": 0,
+    "cache": {
+     "read": 0,
+     "write": 0
+    }
+   },
+   "finish": "tool-calls"
+  },
+  "parts": [
+   {
+    "id": "prt_2c7f1b3a4001qwaUY8E1R0p39F",
+    "sessionID": "ses_d380e6de2ffe04udwmeCJwyzl4",
+    "messageID": "msg_2c7f1b36b001aBFJcm3XEFKYjb",
+    "type": "step-start"
+   },
+   {
+    "id": "prt_2c7f1b3a6001Qk0jdRCSyuTWii",
+    "sessionID": "ses_d380e6de2ffe04udwmeCJwyzl4",
+    "messageID": "msg_2c7f1b36b001aBFJcm3XEFKYjb",
+    "type": "tool",
+    "callID": "tooluse_h351_1",
+    "tool": "eidnara_memory",
+    "state": {
+     "status": "completed",
+     "input": {
+      "action": "create",
+      "content": "The cache must be cleared with --possum-6464 before a release.",
+      "category": "CONFIG_VALUES"
+     },
+     "output": "{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":8,\"knownAsOf\":8,\"objectId\":\"mem_aa90d31338ede4f4847cea6eb78f6e4a\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_aa90d31338ede4f4847cea6eb78f6e4a\"]}",
+     "title": "",
+     "metadata": {
+      "truncated": false
+     },
+     "time": {
+      "start": 1798650835887,
+      "end": 1798650835914
+     }
+    }
+   },
+   {
+    "id": "prt_2c7f1b3cc001P4CPWp3H746N4j",
+    "sessionID": "ses_d380e6de2ffe04udwmeCJwyzl4",
+    "messageID": "msg_2c7f1b36b001aBFJcm3XEFKYjb",
+    "type": "step-finish",
+    "reason": "tool-calls",
+    "cost": 0.000066,
+    "tokens": {
+     "total": 20,
+     "input": 10,
+     "output": 10,
+     "reasoning": 0,
+     "cache": {
+      "read": 0,
+      "write": 0
+     }
+    }
+   }
+  ]
+ },
+ {
+  "info": {
+   "id": "msg_2c7f1b3d0001x41F1zm9MFPhit",
+   "sessionID": "ses_d380e6de2ffe04udwmeCJwyzl4",
+   "role": "assistant",
+   "time": {
+    "created": 1798650835921,
+    "completed": 1798650835963
+   },
+   "parentID": "msg_2c7f1b363001S1scxwnb0cEwdi",
+   "modelID": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "providerID": "amazon-bedrock",
+   "mode": "build",
+   "agent": "build",
+   "path": {
+    "cwd": "/data/tsw/tmp/opencode-e2e-myae9c2pds94/work",
+    "root": "/"
+   },
+   "cost": 0.000066,
+   "tokens": {
+    "total": 20,
+    "input": 10,
+    "output": 10,
+    "reasoning": 0,
+    "cache": {
+     "read": 0,
+     "write": 0
+    }
+   },
+   "finish": "stop"
+  },
+  "parts": [
+   {
+    "id": "prt_2c7f1b3f5001VuSxiDxOCp0req",
+    "sessionID": "ses_d380e6de2ffe04udwmeCJwyzl4",
+    "messageID": "msg_2c7f1b3d0001x41F1zm9MFPhit",
+    "type": "step-start"
+   },
+   {
+    "id": "prt_2c7f1b3f7001Wk88MdldFRqxHE",
+    "sessionID": "ses_d380e6de2ffe04udwmeCJwyzl4",
+    "messageID": "msg_2c7f1b3d0001x41F1zm9MFPhit",
+    "type": "text",
+    "text": "Noted.",
+    "time": {
+     "start": 1798650835959,
+     "end": 1798650835960
+    }
+   },
+   {
+    "id": "prt_2c7f1b3f9001QWZsJ1WXM2mLOo",
+    "sessionID": "ses_d380e6de2ffe04udwmeCJwyzl4",
+    "messageID": "msg_2c7f1b3d0001x41F1zm9MFPhit",
+    "type": "step-finish",
+    "reason": "stop",
+    "cost": 0.000066,
+    "tokens": {
+     "total": 20,
+     "input": 10,
+     "output": 10,
+     "reasoning": 0,
+     "cache": {
+      "read": 0,
+      "write": 0
+     }
+    }
+   }
+  ]
+ }
+]

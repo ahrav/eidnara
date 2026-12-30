@@ -1,0 +1,24 @@
+pi: /home/tsw/.cache/eidnara/e2e/pi-285c8a7ba623724392db6d3a2582e0f2f3082495f5dfc8d45d18cbb549314f72/lib/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js
+dataDir: /data/tsw/tmp/opencode-e2e-myad59jdsgly/data workdir: /data/tsw/tmp/opencode-e2e-myad59jdsgly/work
+queued 2 after 5254 ms; told: 1
+queue: {
+  queued: 2,
+  waiting: 0,
+}
+0 conversation 200 ["read","bash","edit","write","eidnara_search","eidnara_memory","eidnara_note","eidnara_reduce","todowrite"]
+1 memory_capture 200 []
+2 context_researcher 200 ["read","grep","find","ls","eidnara_search"]
+3 context_researcher 200 ["read","grep","find","ls","eidnara_search"]
+4 conversation 200 ["read","bash","edit","write","eidnara_search","eidnara_memory","eidnara_note","eidnara_reduce","todowrite"]
+5 memory_capture 200 []
+told: [
+ "This request went out without the project's memory: Eidnara's daemon is not up yet.",
+ "🔍 Preparing augmentation… 2-10s depending on your context_researcher provider."
+]
+session file: /data/tsw/tmp/pi-e2e-1798648951945-t02zsx/.pi/agent/sessions/--data-tsw-tmp-opencode-e2e-myad59jdsgly-work--/2026-12-30T16-42-32-226Z_01a2c7d4-f5a1-71a3-8774-a7652e627c01.jsonl
+exit 0: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+left for reading: /data/tsw/tmp/pi-e2e-1798648951945-t02zsx /data/tsw/tmp/opencode-e2e-myad59jdsgly/data
+exit 0

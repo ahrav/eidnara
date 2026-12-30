@@ -1,0 +1,8 @@
+17:19:24 no-key answer: /eidnara-aug: Off |  | ContextResearcher is off, since no `context_researcher.model` is set in the settings it was started with. To use /eidnara-aug, change that in eidnara.jsonc and restart your harness. researcher calls: 0
+17:19:33 empty-object answer: [no error text] error=undefined data={} researcher calls: 2
+17:19:43 disable-false answer: [no error text] error=undefined data={} researcher calls: 2
+17:19:43 WALK DONE
+17:19:43 exit 0: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0

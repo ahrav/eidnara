@@ -1,0 +1,3 @@
+/eidnara-aug: Off
+
+ContextResearcher is off, since no `context_researcher.model` is set in the settings it was started with. To use /eidnara-aug, change that in eidnara.jsonc and restart your harness.

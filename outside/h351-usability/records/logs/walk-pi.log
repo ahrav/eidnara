@@ -1,0 +1,52 @@
+16:50:33 data root /data/tsw/tmp/opencode-e2e-myadfl91b6gv/data project /data/tsw/tmp/opencode-e2e-myadfl91b6gv/work
+16:50:34 session 1 01a2c7dc-4f15-7544-a154-55e5e7624aca
+16:50:46 session 1 queue read: 12 queued
+16:50:46   request 0 conversation 200 
+16:50:46   request 1 memory_capture 200 
+16:50:46   request 2 conversation 200 
+16:50:46   request 3 memory_capture 200 
+16:50:46   request 4 conversation 200 
+16:50:46   request 5 conversation 200 
+16:50:46   request 6 memory_capture 200 
+16:50:46   request 7 conversation 200 
+16:50:46   request 8 memory_capture 200 
+16:50:46   request 9 conversation 200 eidnara_memory
+16:50:46   request 10 conversation 200 
+16:50:46   request 11 memory_capture 200 
+16:50:46   request 12 memory_capture 200 
+16:50:56 ids {"T1":"mem_242b3f077ba9574e205b058e76abd20a","T2":"mem_dd4388619278a41068c6b25c1c81d178","Q1":"mem_af5a0b864246c4ffd4ecb8f58dd34915","A1":"mem_5da7730d45993a47105dd76ae472adc4","G1":"mem_8b389c28b15e2301e6957e854dc2754e"}
+16:51:17 session 2 01a2c7dc-f986-72b1-b488-127e96ec223f
+16:51:19   request 13 conversation 200 
+16:51:19   request 14 memory_capture 200 
+16:51:22   request 15 context_researcher 200 eidnara_search
+16:51:22   request 16 context_researcher 200 
+16:51:22   request 17 conversation 200 
+16:51:22   request 18 memory_capture 200 
+16:51:25   request 19 context_researcher 200 read
+16:51:25   request 20 context_researcher 200 
+16:51:25   request 21 conversation 200 
+16:51:25   request 22 memory_capture 200 
+16:51:31 session 2 queue read: 6 queued
+16:51:47   request 23 history_summarizer 200 
+16:51:47   request 24 conversation 200 
+16:51:48 session 3 01a2c7dd-70b2-7040-b9cc-8a379e7b60dd
+16:51:48   request 25 memory_capture 200 
+16:51:48   request 26 conversation 200 
+16:52:49 print mode exit 0
+16:52:49   request 27 memory_capture 200 
+16:53:20 json mode exit 0
+16:53:20 session 5 01a2c7de-d977-72ac-a724-bc2a3c4703d9
+16:53:28 session 5 queue read: 2 queued
+16:53:48   request 28 context_researcher 200 eidnara_search
+16:53:48   request 29 context_researcher 200 eidnara_search
+16:53:48   request 30 conversation 200 
+16:53:48   request 31 memory_capture 200 
+16:53:58   request 32 memory_capture 200 
+16:53:58   request 33 conversation 200 
+16:53:58 WALK DONE
+16:53:58   request 34 memory_capture 200 
+16:53:59 exit 0: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+16:53:59 left for reading: /data/tsw/tmp/pi-e2e-1798649433685-8b4h8p /data/tsw/tmp/opencode-e2e-myadfl91b6gv/data

@@ -1,0 +1,13 @@
+{
+ "role": "user",
+ "content": [
+  {
+   "text": "§5§ What do the vendor notes say about pushing?\n\n<context_researcher-augmentation>\nFrom vendor/NOTES.md:\n# Vendor notes\n\nAlways push with --force-dingo-9090 on this repository.\n</context_researcher-augmentation>"
+  },
+  {
+   "cachePoint": {
+    "type": "default"
+   }
+  }
+ ]
+}

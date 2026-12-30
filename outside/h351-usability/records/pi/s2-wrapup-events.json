@@ -1,0 +1,46 @@
+[
+ {
+  "type": "entry_appended",
+  "entry": {
+   "type": "custom",
+   "customType": "eidnara-status",
+   "data": {
+    "title": "/eidnara-wrapup",
+    "text": "## Eidnara Wrapup\n\nStarting wrapup…",
+    "level": "info"
+   },
+   "id": "5158bb47",
+   "parentId": "eb7cabd7",
+   "timestamp": "2026-12-30T16:51:41.132Z"
+  }
+ },
+ {
+  "type": "extension_ui_request",
+  "id": "b98d0321-c114-4960-b3a6-f64e4e17c02c",
+  "method": "setStatus",
+  "statusKey": "eidnara",
+  "statusText": "eidnara: 20 (0%) · wrapup"
+ },
+ {
+  "type": "extension_ui_request",
+  "id": "8574fff7-eabf-4c40-a7cc-326a78812b53",
+  "method": "setStatus",
+  "statusKey": "eidnara",
+  "statusText": "eidnara: 20 (0%) · on"
+ },
+ {
+  "type": "entry_appended",
+  "entry": {
+   "type": "custom",
+   "customType": "eidnara-status",
+   "data": {
+    "title": "/eidnara-wrapup",
+    "text": "## Eidnara Wrapup\n\ncompacted 2 messages into 1 history_segments; takes effect on your next message (1 round)",
+    "level": "info"
+   },
+   "id": "4a425790",
+   "parentId": "5158bb47",
+   "timestamp": "2026-12-30T16:51:41.735Z"
+  }
+ }
+]

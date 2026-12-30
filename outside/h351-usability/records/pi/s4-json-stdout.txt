@@ -1,0 +1,1 @@
+{"type":"session","version":3,"id":"01a2c7de-616f-770b-8848-c5080ca2019c","timestamp":"2026-12-30T16:52:49.648Z","cwd":"/data/tsw/tmp/opencode-e2e-myadfl91b6gv/work"}

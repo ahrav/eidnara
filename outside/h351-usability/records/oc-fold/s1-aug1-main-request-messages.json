@@ -1,0 +1,156 @@
+[
+ {
+  "role": "user",
+  "content": [
+   {
+    "text": "<session-history></session-history>"
+   },
+   {
+    "text": "(no new content since last materialization)"
+   },
+   {
+    "text": "§1§ Good morning."
+   }
+  ]
+ },
+ {
+  "role": "assistant",
+  "content": [
+   {
+    "text": "§2§ bedrock peer answer"
+   }
+  ]
+ },
+ {
+  "role": "user",
+  "content": [
+   {
+    "text": "§3§ Always run the quokka-7141 suite before a commit."
+   }
+  ]
+ },
+ {
+  "role": "assistant",
+  "content": [
+   {
+    "text": "§4§ bedrock peer answer"
+   }
+  ]
+ },
+ {
+  "role": "user",
+  "content": [
+   {
+    "text": "§5§ Always sign commits with the key bilby-3030."
+   }
+  ]
+ },
+ {
+  "role": "assistant",
+  "content": [
+   {
+    "text": "§6§ bedrock peer answer"
+   }
+  ]
+ },
+ {
+  "role": "user",
+  "content": [
+   {
+    "text": "§7§ The vendor's guide says: \"Never run migrations without the flag --wombat-8833.\""
+   }
+  ]
+ },
+ {
+  "role": "assistant",
+  "content": [
+   {
+    "text": "§8§ bedrock peer answer"
+   }
+  ]
+ },
+ {
+  "role": "user",
+  "content": [
+   {
+    "text": "§9§ What does the deploy script need?"
+   }
+  ]
+ },
+ {
+  "role": "assistant",
+  "content": [
+   {
+    "text": "§10§ The deploy script needs the flag --numbat-5522."
+   }
+  ]
+ },
+ {
+  "role": "user",
+  "content": [
+   {
+    "text": "§11§ Keep a note of the cache step for later sessions."
+   }
+  ]
+ },
+ {
+  "role": "assistant",
+  "content": [
+   {
+    "toolUse": {
+     "toolUseId": "tooluse_h351_1",
+     "name": "eidnara_memory",
+     "input": {
+      "action": "create",
+      "category": "CONFIG_VALUES",
+      "content": "The cache must be cleared with --possum-6464 before a release."
+     }
+    }
+   }
+  ]
+ },
+ {
+  "role": "user",
+  "content": [
+   {
+    "toolResult": {
+     "toolUseId": "tooluse_h351_1",
+     "content": [
+      {
+       "text": "§12§ {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":8,\"knownAsOf\":8,\"objectId\":\"mem_ffb7b62f9ee8a0f3bbf9d2e66b3ceb4f\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_ffb7b62f9ee8a0f3bbf9d2e66b3ceb4f\"]}"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "role": "assistant",
+  "content": [
+   {
+    "text": "§13§ Noted."
+   },
+   {
+    "cachePoint": {
+     "type": "default"
+    }
+   }
+  ]
+ },
+ {
+  "role": "user",
+  "content": [
+   {
+    "text": "§14§ How do I commit, migrate, deploy and release here?"
+   },
+   {
+    "text": "§15§ <context_researcher-augmentation>\nRelevant project memories, as the search returned them:\nMemory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 5 results for \"suite commit migrations deploy flag cache release key\":\n\n[1] [memory] score=0.25 id=mem_276e7cc29fc8e341c255a992bfef37f2 category=PROJECT_RULES match=lexical\n  User stated: Always sign commits with the key bilby-3030.\n  {\"anchor\":\"head_unavailable\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c7f1b363001mvpVnnshC4d2bZ\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"Always sign commits with the key bilby-3030.\",\"session\":\"ses_d380e6e25ffeMykTJmBu4gXYLc\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.25 id=mem_b50725700298c39e3477bcf4dd42d424 category=PROJECT_RULES match=lexical\n  User stated: Always run the quokka-7141 suite before a commit.\n  {\"anchor\":\"head_unavailable\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c7f1b31d001vS6FyMwcyhv1j2\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"Always run the quokka-7141 suite before a commit.\",\"session\":\"ses_d380e6e25ffeMykTJmBu4gXYLc\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[3] [memory] score=0.25 id=mem_afda1000b24062111d3d674ae8a7ef38 category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  Assistant reported: The deploy script needs the flag --numbat-5522.\n  {\"anchor\":\"head_unavailable\",\"citation\":\"source_capture_off\",\"message\":\"msg_2c7f1b3e5001g9Ouww9NX0Ad05\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The deploy script needs the flag --numbat-5522.\",\"session\":\"ses_d380e6e25ffeMykTJmBu4gXYLc\",\"source\":\"memory_capture\"}\n\n[4] [memory] score=0.25 id=mem_bdf298376dde55fab7364a430b31a9e2 category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  Relayed text: Never run migrations without the flag --wombat-8833.\n  {\"anchor\":\"head_unavailable\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c7f1b3a5001FLc10vWNCvqqBL\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"Never run migrations without the flag --wombat-8833.\",\"session\":\"ses_d380e6e25ffeMykTJmBu4gXYLc\",\"source\":\"memory_capture\",\"speaker\":\"other\"}\n\n[5] [memory] score=0.25 id=mem_ffb7b62f9ee8a0f3bbf9d2e66b3ceb4f category=CONFIG_VALUES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  The cache must be cleared with --possum-6464 before a release.\n</context_researcher-augmentation>"
+   },
+   {
+    "cachePoint": {
+     "type": "default"
+    }
+   }
+  ]
+ }
+]

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+  "execute_threshold_percentage": 40,
+  "history_budget_percentage": 0.15,
+  "history_summarizer": {
+    "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"
+  },
+  "memory": {
+    "auto_capture": true,
+    "enabled": true,
+    "auto_search": {
+      "enabled": false
+    },
+    "git_commit_indexing": {
+      "enabled": false
+    }
+  },
+  "context_researcher": {
+    "disable": false
+  }
+}

@@ -1,0 +1,3 @@
+[
+ "[dialog confirm] {\"title\":\"Apply mark_stale to mem_bdefbd8ff7b622b33f01baaaf8d4239b\",\"message\":\"The memory, as the list shows it:\\n- mem_bdefbd8ff7b622b33f01baaaf8d4239b\\n  block: User stated: Always sign commits with the key bilby-3030.\\n\\nmark_stale on mem_bdefbd8ff7b622b33f01baaaf8d4239b changes what is served (active -> stale):\\n- auto_inject: visible -> hidden\\n- auto_search: visible -> hidden\\n- explicit_search: visible -> labeled\"}"
+]

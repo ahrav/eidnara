@@ -1,0 +1,39 @@
+17:03:45 data root /data/tsw/tmp/opencode-e2e-myadwkji0zfe/data project /data/tsw/tmp/opencode-e2e-myadwkji0zfe/work
+17:03:51 session 1 ses_d38178467ffe64ticrPdL4Gw2w
+17:04:07 session 1 queue read: 12 queued
+17:04:07   request 0 conversation -title 200 
+17:04:07   request 1 conversation  200 
+17:04:07   request 2 memory_capture  200 
+17:04:07   request 3 conversation  200 
+17:04:07   request 4 conversation  200 
+17:04:07   request 5 memory_capture  200 
+17:04:07   request 6 conversation  200 
+17:04:07   request 7 conversation  200 
+17:04:07   request 8 conversation  200 eidnara_memory
+17:04:07   request 9 memory_capture  200 
+17:04:07   request 10 conversation  200 
+17:04:07   request 11 memory_capture  200 
+17:04:07 ids {"T1":"mem_11c1fc6d2b1622e21c0da748ec20b280","T2":"mem_b9102a487a7095e3286572861cb19fe7","Q1":"mem_357e86f444176f33ef733d180a11021c","A1":"mem_c2127a4318bd1ca859ab448303261698","G1":"mem_ab2aeaccf2ce300d1956fa6c92df6971"}
+17:04:10 session 2 ses_d38173ae2ffe1q3au7m650tgaR
+17:04:13   request 12 conversation -title 200 
+17:04:13   request 13 conversation  200 
+17:04:13   request 14 memory_capture  200 
+17:04:20   request 15 context_researcher  200 eidnara_search
+17:04:20   request 16 context_researcher  200 
+17:04:20   request 17 conversation  200 
+17:04:20   request 18 memory_capture  200 
+17:04:27   request 19 context_researcher  200 read
+17:04:27   request 20 context_researcher  200 
+17:04:27   request 21 conversation  200 
+17:04:27   request 22 memory_capture  200 
+17:04:35 session 2 queue read: 6 queued
+17:04:48 session 3 ses_d3816a4c7ffe3C3ANtJfI4v28e
+17:04:53   request 23 conversation -title 200 
+17:04:53   request 24 conversation  200 
+17:04:53   request 25 memory_capture  200 
+17:04:53 WALK DONE
+17:04:53 exit 0: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+17:04:53 left for reading: /data/tsw/tmp/opencode-e2e-myadwkji0zfe

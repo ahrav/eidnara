@@ -1,0 +1,51 @@
+17:21:35 data root /data/tsw/tmp/opencode-e2e-myaejhyp4sjv/data project /data/tsw/tmp/opencode-e2e-myaejhyp4sjv/work
+17:21:48 session 1 queue read: 12 queued
+17:22:14 session 2 01a2c7f9-4f29-76d4-8200-2e060a8ec3c4
+17:22:24 session 2 queue read: 24 queued
+17:22:31 wrapup round 1 summaries 4 reached the augmented turn: true
+17:22:31   request 0 conversation 200 
+17:22:31   request 1 memory_capture 200 
+17:22:31   request 2 conversation 200 
+17:22:31   request 3 memory_capture 200 
+17:22:31   request 4 conversation 200 
+17:22:31   request 5 conversation 200 
+17:22:31   request 6 memory_capture 200 
+17:22:31   request 7 conversation 200 
+17:22:31   request 8 memory_capture 200 
+17:22:31   request 9 conversation 200 eidnara_memory
+17:22:31   request 10 conversation 200 
+17:22:31   request 11 memory_capture 200 
+17:22:31   request 12 memory_capture 200 
+17:22:31   request 13 conversation 200 
+17:22:31   request 14 memory_capture 200 
+17:22:31   request 15 context_researcher 200 eidnara_search
+17:22:31   request 16 context_researcher 200 
+17:22:31   request 17 conversation 200 
+17:22:31   request 18 memory_capture 200 
+17:22:31   request 19 conversation 200 
+17:22:31   request 20 memory_capture 200 
+17:22:31   request 21 conversation 200 
+17:22:31   request 22 memory_capture 200 
+17:22:31   request 23 conversation 200 
+17:22:31   request 24 memory_capture 200 
+17:22:31   request 25 conversation 200 
+17:22:31   request 26 conversation 200 
+17:22:31   request 27 memory_capture 200 
+17:22:31   request 28 conversation 200 
+17:22:31   request 29 memory_capture 200 
+17:22:31   request 30 conversation 200 
+17:22:31   request 31 memory_capture 200 
+17:22:31   request 32 conversation 200 
+17:22:31   request 33 memory_capture 200 
+17:22:31   request 34 conversation 200 
+17:22:31   request 35 conversation 200 
+17:22:31   request 36 memory_capture 200 
+17:22:31   request 37 memory_capture 200 
+17:22:31   request 38 history_summarizer 200 
+17:22:31   request 39 conversation 200 
+17:22:31 WALK DONE
+17:22:31   request 40 memory_capture 200 
+17:22:31 exit 0: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0

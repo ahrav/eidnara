@@ -1,0 +1,39 @@
+---- screen before keys "/eidnara-aug How do I commit here?" ----
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────                                                                                                                                                      ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────/data/tsw/tmp/h351-m5DNhH/p/proj (master)0.0%/200k (auto)                                                                                  us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium ▀▀█  v1.10.0                                                                                                                                          █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more                                                                  Press ctrl+o to show full startup help and loaded resources.                                                                                                                                                                                                                                                Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.                                                                [Extensions]                                                                                                                                            dist                                                                                                                                                ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────                                                                                                                                                      ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────/data/tsw/tmp/h351-m5DNhH/p/proj (master)0.0%/200k (auto)                                                                                  us.anthropic.claude-haiku-4-5-20251001-v1:0 • mediumeidnara: 0 (0%)────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── Update Available                                                                                                                                      New version 1.12.0 is available. Run pi update                                                                                                        Changelog: https://pi.dev/changelog                                                                                                                  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+---- screen before keys "\r" ----
+/eidnara-aug How do I commit here?                                                                                                                    
+---- screen before keys "\u0003" ----
+                                                                                                                                                       Warning: /eidnara-aug: ContextResearcher is off, since no `context_researcher.model` is set in the settings it was started with. To use               /eidnara-aug, change that in eidnara.jsonc and restart your harness.                                                                                 
+---- screen before keys "\u0003" ----
+
+---- screen before keys "" ----
+
+ ▀▀█  v1.10.0                                                                                                                                         
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more                                                                 
+ Press ctrl+o to show full startup help and loaded resources.                                                                                         
+                                                                                                                                                      
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.                                                                
+
+[Extensions]                                                                                                                                          
+  dist                                                                                                                                                
+
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Update Available                                                                                                                                     
+ New version 1.12.0 is available. Run pi update                                                                                                       
+ Changelog: https://pi.dev/changelog                                                                                                                  
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+ Warning: /eidnara-aug: ContextResearcher is off, since no `context_researcher.model` is set in the settings it was started with. To use              
+ /eidnara-aug, change that in eidnara.jsonc and restart your harness.                                                                                 
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+                                                                                                                                                      
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h351-m5DNhH/p/proj (master)
+0.0%/200k (auto)                                                                                  us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 0 (0%) 
+
+---- screen at the end ----
+
+exit: 0

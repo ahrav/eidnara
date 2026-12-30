@@ -1,0 +1,20 @@
+{
+ "mem_d41bf172974ae46e4c6c5e2b4ce6b27a": [
+  "## Eidnara Memory\n\n- mem_d41bf172974ae46e4c6c5e2b4ce6b27a\n  block: User stated: Always tag a release with the word koala-1212.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c7fc-b3cf-73c7-b59d-fc579ec56002\n  message: c49cc730\n  quoted sentence: \"Always tag a release with the word koala-1212.\"\n\nIt can enter the block.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`."
+ ],
+ "mem_94c0e944c4786f6f661fab2061beffb9": [
+  "## Eidnara Memory\n\n- mem_94c0e944c4786f6f661fab2061beffb9\n  block: User stated: Always run the quokka-7141 suite before a commit.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c7fc-444d-7690-946d-d0fa3d5696da\n  message: 819d3db8\n  quoted sentence: \"Always run the quokka-7141 suite before a commit.\"\n\nIt can enter the block.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`."
+ ],
+ "mem_3809080f01d23115fbdb17d6c8dc218d": [
+  "## Eidnara Memory\n\n- mem_3809080f01d23115fbdb17d6c8dc218d\n  not in block: Assistant reported: The deploy script needs the flag --numbat-5522.\n\nSource, as the stored line names it:\n  who spoke: the assistant (by capture's label)\n  session: 01a2c7fc-444d-7690-946d-d0fa3d5696da\n  message: af5739b2\n  quoted sentence: \"The deploy script needs the flag --numbat-5522.\"\n\nIt is not approved for the block; the row does not say why. See the bullet \"What stays out of the block\" in the README.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`."
+ ],
+ "mem_a2d0ed9580ddc8748f18139fb0f24356": [
+  "## Eidnara Memory\n\n- mem_a2d0ed9580ddc8748f18139fb0f24356\n  not in block (written with the memory tool; a search finds it): The cache must be cleared with --possum-6464 before a release.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`."
+ ],
+ "mem_d9f5ea60ecd229dbd9340ac3b3f376ad": [
+  "## Eidnara Memory\n\n- mem_d9f5ea60ecd229dbd9340ac3b3f376ad\n  not in block: Relayed text: Never run migrations without the flag --wombat-8833.\n\nSource, as the stored line names it:\n  who spoke: not the user\n  session: 01a2c7fc-444d-7690-946d-d0fa3d5696da\n  message: 1e8f0296\n  quoted sentence: \"Never run migrations without the flag --wombat-8833.\"\n\nIt is not approved for the block; the row does not say why. See the bullet \"What stays out of the block\" in the README.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`."
+ ],
+ "mem_bdefbd8ff7b622b33f01baaaf8d4239b": [
+  "## Eidnara Memory\n\n- mem_bdefbd8ff7b622b33f01baaaf8d4239b\n  stale, not in block: User stated: Always sign commits with the key bilby-3030.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c7fc-444d-7690-946d-d0fa3d5696da\n  message: 893b69e6\n  quoted sentence: \"Always sign commits with the key bilby-3030.\"\n\nIt cannot enter the block: you marked it stale.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`."
+ ]
+}

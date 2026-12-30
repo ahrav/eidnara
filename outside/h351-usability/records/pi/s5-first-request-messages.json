@@ -1,0 +1,47 @@
+[
+ {
+  "role": "user",
+  "content": [
+   {
+    "text": "<session-history></session-history>\n\n<project-memory>\n<PROJECT_RULES>\nmem_242b3f077ba9574e205b058e76abd20a: User stated: Always run the quokka-7141 suite before a commit.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>"
+   }
+  ]
+ },
+ {
+  "role": "user",
+  "content": [
+   {
+    "text": "(no new content since last materialization)"
+   }
+  ]
+ },
+ {
+  "role": "user",
+  "content": [
+   {
+    "text": "§1§ Good morning."
+   }
+  ]
+ },
+ {
+  "role": "assistant",
+  "content": [
+   {
+    "text": "§2§ bedrock peer answer"
+   }
+  ]
+ },
+ {
+  "role": "user",
+  "content": [
+   {
+    "text": "§3§ What is left to do here?"
+   },
+   {
+    "cachePoint": {
+     "type": "default"
+    }
+   }
+  ]
+ }
+]

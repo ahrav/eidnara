@@ -1,0 +1,17 @@
+---- screen before keys "" ----
+┌  Eidnara setup
+│
+◇  Configuring Pi (@eidnara/pi)…
+┌  Eidnara for Pi: Setup
+│
+◇  Pi 1.10.0 detected at /data/tsw/tmp/h351-m5DNhH/p/bin/pi
+│
+◇  Found 211 model choices
+│
+◆  Configure Pi to load Eidnara?
+│  ● Yes / ○ No
+└
+
+---- screen at the end ----
+
+exit: null

@@ -1,0 +1,48 @@
+{
+ "model": "nosuch/claude-haiku-4-5",
+ "tookMs": 530,
+ "told": [
+  "This request went out without the project's memory: Eidnara's daemon is not up yet.",
+  "🔍 Preparing augmentation… 2-10s depending on your context_researcher provider.",
+  "/eidnara-aug: context_researcher failed (non_zero_exit). Sending prompt without augmentation."
+ ],
+ "requests": [
+  {
+   "caller": "conversation",
+   "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "status": 200,
+   "last": "Good morning."
+  },
+  {
+   "caller": "memory_capture",
+   "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "status": 200,
+   "last": "{\"existing_memories\":[],\"messages\":[{\"id\":\"source_1\",\"role\":\"user\",\"text\":\"Good morning.\"},{\"id\":\"source_2\",\"role\":\"assistant\",\"text\":\"bedrock peer answer\"}]}"
+  },
+  {
+   "caller": "conversation",
+   "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "status": 200,
+   "last": "§3§ How do I commit, migrate, deploy and release here?"
+  },
+  {
+   "caller": "memory_capture",
+   "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "status": 200,
+   "last": "{\"existing_memories\":[],\"messages\":[{\"id\":\"source_1\",\"role\":\"user\",\"text\":\"How do I commit, migrate, deploy and release here?\"},{\"id\":\"source_2\",\"role\":\"assista"
+  }
+ ],
+ "sentLastMessage": {
+  "role": "user",
+  "content": [
+   {
+    "text": "§3§ How do I commit, migrate, deploy and release here?"
+   },
+   {
+    "cachePoint": {
+     "type": "default"
+    }
+   }
+  ]
+ }
+}

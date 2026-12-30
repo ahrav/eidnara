@@ -1,0 +1,9 @@
+{
+ "id": "pi-e2e-4",
+ "type": "response",
+ "command": "prompt",
+ "success": true,
+ "data": {
+  "disposition": "handled"
+ }
+}

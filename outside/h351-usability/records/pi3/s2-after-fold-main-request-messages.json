@@ -1,0 +1,63 @@
+[
+ {
+  "role": "user",
+  "content": [
+   {
+    "text": "<session-history>\n## 1-5 · commit and deploy\nI answered a question about committing and deploying.\nU: Always sign commits with the key bilby-3030.\nConstraint (commit.signing): Always sign commits with the key bilby-3030.\n\n## 6-10 · messages 6 to 10\nbedrock peer answer; Filler turn 2: go on with the next step.; bedrock peer answer; Filler turn 3: go on with the next step.; bedrock peer answer\n\n## 11-15 · messages 11 to 15\nFiller turn 4: go on with the next step.; bedrock peer answer; Filler turn 5: go on with the next step.; bedrock peer answer; Filler turn 6: go on with the next step.\n\n## 16-20 · messages 16 to 20\nbedrock peer answer; Filler turn 7: go on with the next step.; bedrock peer answer; Filler turn 8: go on with the next step.; bedrock peer answer\n</session-history>\n\n<project-memory>\n<PROJECT_RULES>\nmem_0a9e55c4c2d1515a77fa4686f8fb04a8: User stated: Always run the quokka-7141 suite before a commit.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>"
+   }
+  ]
+ },
+ {
+  "role": "user",
+  "content": [
+   {
+    "text": "(no new content since last materialization)"
+   }
+  ]
+ },
+ {
+  "role": "user",
+  "content": [
+   {
+    "text": "§21§ Filler turn 9: go on with the next step."
+   }
+  ]
+ },
+ {
+  "role": "assistant",
+  "content": [
+   {
+    "text": "§22§ bedrock peer answer"
+   }
+  ]
+ },
+ {
+  "role": "user",
+  "content": [
+   {
+    "text": "§23§ Filler turn 10: go on with the next step."
+   }
+  ]
+ },
+ {
+  "role": "assistant",
+  "content": [
+   {
+    "text": "§24§ bedrock peer answer"
+   }
+  ]
+ },
+ {
+  "role": "user",
+  "content": [
+   {
+    "text": "§25§ What is left to do here?"
+   },
+   {
+    "cachePoint": {
+     "type": "default"
+    }
+   }
+  ]
+ }
+]

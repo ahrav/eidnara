@@ -1,0 +1,6 @@
+<project-memory>
+<PROJECT_RULES>
+mem_242b3f077ba9574e205b058e76abd20a: User stated: Always run the quokka-7141 suite before a commit.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.
+</project-memory>

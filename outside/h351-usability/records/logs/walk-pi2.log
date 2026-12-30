@@ -1,0 +1,65 @@
+16:56:46 data root /data/tsw/tmp/opencode-e2e-myadnl69m8sf/data project /data/tsw/tmp/opencode-e2e-myadnl69m8sf/work
+16:56:47 session 1 01a2c7e2-00b0-747c-97b4-e36f19337756
+16:56:59 session 1 queue read: 12 queued
+16:57:25   request 0 conversation 200 
+16:57:25   request 1 memory_capture 200 
+16:57:25   request 2 conversation 200 
+16:57:25   request 3 memory_capture 200 
+16:57:25   request 4 conversation 200 
+16:57:25   request 5 conversation 200 
+16:57:25   request 6 memory_capture 200 
+16:57:25   request 7 conversation 200 
+16:57:25   request 8 memory_capture 200 
+16:57:25   request 9 conversation 200 eidnara_memory
+16:57:25   request 10 conversation 200 
+16:57:25   request 11 memory_capture 200 
+16:57:25   request 12 memory_capture 200 
+16:57:25 session 2 01a2c7e2-9783-7581-ae8b-bcb729eacfee
+16:57:35 session 2 queue read: 24 queued
+16:57:35   request 13 conversation 200 
+16:57:35   request 14 memory_capture 200 
+16:57:35   request 15 context_researcher 200 eidnara_search
+16:57:35   request 16 context_researcher 200 
+16:57:35   request 17 conversation 200 
+16:57:35   request 18 memory_capture 200 
+16:57:35   request 19 conversation 200 
+16:57:35   request 20 conversation 200 
+16:57:35   request 21 memory_capture 200 
+16:57:35   request 22 conversation 200 
+16:57:35   request 23 memory_capture 200 
+16:57:35   request 24 conversation 200 
+16:57:35   request 25 conversation 200 
+16:57:35   request 26 memory_capture 200 
+16:57:35   request 27 conversation 200 
+16:57:35   request 28 conversation 200 
+16:57:36   request 29 memory_capture 200 
+16:57:36   request 30 conversation 200 
+16:57:36   request 31 memory_capture 200 
+16:57:36   request 32 conversation 200 
+16:57:36   request 33 memory_capture 200 
+16:57:36   request 34 conversation 200 
+16:57:36   request 35 memory_capture 200 
+16:57:42 wrapup round 1 summaries 4 reached the augmented turn: true
+16:57:42   request 36 history_summarizer 200 
+16:57:42   request 37 conversation 200 
+16:57:46   request 38 memory_capture 200 
+16:57:46   request 39 context_researcher 200 eidnara_search
+16:57:46   request 40 context_researcher 200 
+16:57:46   request 41 conversation 200 
+16:57:46   request 42 memory_capture 200 
+16:57:48 s4-print exit 0 stdout bytes 0 stderr bytes 456
+16:57:50   request 43 context_researcher 200 eidnara_search
+16:57:50   request 44 context_researcher 200 
+16:57:51 s4-json exit 0 stdout bytes 167 stderr bytes 456
+16:57:53   request 45 context_researcher 200 eidnara_search
+16:57:53   request 46 context_researcher 200 
+16:57:54 session 5 01a2c7e3-0572-70b6-b57d-f3f64425360e
+16:58:01 session 5 queue read: 2 queued
+16:58:16   request 47 conversation 200 
+16:58:16   request 48 memory_capture 200 
+16:58:42 WALK DONE
+16:58:42 exit 0: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+16:58:42 left for reading: /data/tsw/tmp/pi-e2e-1798649806834-358evw /data/tsw/tmp/opencode-e2e-myadnl69m8sf/data
