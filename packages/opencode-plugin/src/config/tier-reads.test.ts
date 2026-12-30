@@ -34,11 +34,19 @@ it("a_name_in_utf_8_is_read_as_it_is_typed", () => {
 }, 60_000);
 
 // Rejects a loader that reads both names as one with U+FFFD in it, one that drops the byte and keeps the rest, one that
-// checks a part of the file's bytes or sees a lost byte at one end of a name alone, and one that names a name file as the
-// cause of a typed name. In a file that is not UTF-8 a U+FFFD that is meant looks like a lost byte.
+// leaves the first byte of a name file or what stands behind its first 256 unchecked, one that sees a lost byte at one end
+// of a name alone, and one that names a name file as the cause of a typed name. In a file that is not UTF-8 a U+FFFD that
+// is meant looks like a lost byte.
 it("two_names_in_files_that_are_not_utf_8_are_refused", () => {
-    // The byte that is no UTF-8 stands at the name's end, at its start and inside it.
-    for (const name of ["Jos\u{e9}", "Jos\u{e8}", "\u{c9}ric", "Ren\u{e9}e"]) {
+    // The byte that is no UTF-8 stands at the name's end, at its start, inside it, and behind 300 spaces.
+    const names = [
+        "Jos\u{e9}",
+        "Jos\u{e8}",
+        "\u{c9}ric",
+        "Ren\u{e9}e",
+        `${" ".repeat(300)}Jos\u{e9}`,
+    ];
+    for (const name of names) {
         for (const token of ["{file:./name}", "{file:{env:EIDNARA_TEST_DIR}/name}"])
             expect(latin1Reads(loader, `{"principal":"${token}"}`, name)).toBe(
                 "refused: names a file",
@@ -64,7 +72,7 @@ it("a_plain_name_beside_a_byte_that_is_not_utf_8_is_read", () => {
 }, 60_000);
 
 // Rejects a loader that keeps a name with U+FFFD in it, where an earlier token's braces hide the place of the name's own, and
-// one that refuses a good name for a token that another member lost, also a member under a key that is spelled `principal`.
+// one that refuses a good name for a token that another member lost, also a member whose own key is spelled `principal`.
 it("two_names_behind_a_token_with_braces_of_its_own_are_refused", () => {
     const user = (more: string) =>
         `{"temporal_awareness":{file:{env:EIDNARA_TEST_DIR}},"principal":${more}}`;
@@ -74,7 +82,7 @@ it("two_names_behind_a_token_with_braces_of_its_own_are_refused", () => {
         );
     for (const lost of [
         '"language":"{file:./none}"',
-        '"command":{"principal":{"template":"{file:./none}"}}',
+        '"context_researcher":{"permission":{"principal":"al{file:./none}low"}}',
     ])
         expect(latin1Reads(loader, user(`"alice",${lost}`))).toMatchObject({ principal: "alice" });
 }, 60_000);

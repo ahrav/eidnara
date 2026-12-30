@@ -66,14 +66,17 @@ function load(
         console.log(JSON.stringify({ config, admission, warnings: said }));`;
     const child = spawnSync(process.execPath, ["-e", script], {
         encoding: "utf8",
+        // The loader warns of a target in a credential directory of the home, and prints an error in colors where the
+        // host asks for them.
         env: {
             ...process.env,
-            // The loader warns of a target in a credential directory of the home.
             HOME: root,
             USERPROFILE: root,
             XDG_CONFIG_HOME: root,
             EIDNARA_TEST_DIR: join(root, "eidnara"),
             EIDNARA_TEST_NAME: name,
+            NO_COLOR: "1",
+            FORCE_COLOR: undefined,
         },
         killSignal: "SIGKILL",
         maxBuffer: 1 << 23,
