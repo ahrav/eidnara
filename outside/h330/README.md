@@ -21,7 +21,9 @@ for the word.
   direct-host fixture, debug build). Arms: `on` (the control), `capoff`, `memoff`, `projoff` (the project's own file),
   `unread` (the user's file is one JSON string), `slow` (the user's file is a FIFO that nobody writes), `flip`,
   `flipmem`, `flipwork` (the user's file turns to no behind two accepted messages, or between the work's lease and its
-  hand-back), `plan` and `planyes` (see the fault `racews`). Faults: `race:<ms>` ends the daemon with SIGKILL `<ms>`
+  hand-back), `plan` and `planyes` (see the fault `racews`), `ingest` and `ingestoff` (as `on` and `memoff`, with the
+  nine steps of three artifact uploads added: one that is paged and not finished ahead of the kill, one whose route
+  closes behind its begin, one whole with a search between its page and its finish). Faults: `race:<ms>` ends the daemon with SIGKILL `<ms>`
   behind the send of each hand-in, searches, and starts it again; `pause:<ms>` holds it by SIGSTOP in the kill's
   place, searches, and lets it go on; `racews:<ms>` does the kill for the work's hand-back alone. Each cell also searches at rest, behind a SIGKILL, behind the restart and behind the orderly stop.
 - `pi.ts`: one short scripted day in Pi 1.10.0 (`PiRpcClient`, the scripted provider): a typed line, the assistant's
@@ -38,7 +40,8 @@ for the word.
   Arms: `on`, `memoff`. `probe-notes.ts`: a note that `authority.seed` writes on a route of another project, and what
   the first session's own `eidnara_note` then lists.
 - `table.ts`, `table-race.ts`, `table-plan.ts`, `table-pi.ts`: the tables over the reports. `agree.ts`: whether the
-  two cells of an arm agree line by line. `same.ts`: whether the cells of another build hold each door's word in the
+  two cells of an arm agree line by line. `table-ingest.ts`: the write calls of the artifact uploads against the
+  sends of the page and of the finish. `same.ts`: whether the cells of another build hold each door's word in the
   same places as those of the final run. `deadspan.ts`: the functions that rustc reports as never used, with their
   lines (for `proto/`).
 - `run-cell.sh`: one cell under `env -i`, with `HOME` and `TMPDIR` inside the cell's own directory, which is removed
@@ -71,9 +74,10 @@ rig by `H330_FIXTURE`, as the comparison of the two builds did.
 
 - `tables/`: `wire.md` (18 cells at rest), `race.md` (39 cells with kills and 20 with holds), `plan.md` (25 cells), `pi.md` (20 cells),
   `gateway.md` (6 cells), `opencode.md` (4 cells) and `probe-notes.md` (the probe's own output): the final run: 132 cells, 1,878 searches, 64,554 files and 4.17 GB read, and 4,362 write calls of
-  the daemon that carried a word.
+  the daemon that carried a word. `ingest.md`: four cells that ran behind the final run for the artifact ingest.
 - `records/reports.tar.gz`: each cell's report and its log; `records/profile-prototype-reports.tar.gz` and
-  `records/closed-doors-reports.tar.gz`: those of the cells of the two comparisons.
+  `records/closed-doors-reports.tar.gz`: those of the cells of the two comparisons; `records/ingest-reports.tar.gz`:
+  those of the four cells of the artifact ingest.
 - `proto/`: `close-the-unsent-doors.patch` (14 lines out of the daemon's dispatch), the `dead_code` warnings that
   `cargo check -p daemon --lib` gives behind it, and the functions among them with their lines; and for the prototype
   that refuses the member `user_profile` of `state_sync` (a commit of its own on this branch, 11 lines in

@@ -9,8 +9,11 @@
 // Fault: none, or race:<ms> (the daemon is ended <ms> behind the send of each hand-in, with no wait for its answer), or
 // racews:<ms> (the same for the work's hand-back alone), or pause:<ms> (the daemon is held by SIGSTOP that long behind
 // the send of each hand-in, searched while it is held, and let go on). The arm slow puts a FIFO where the user's file stood.
+// The arms ingest (as on) and ingestoff (as memoff) add the artifact ingest: two pages of an upload that is not finished
+// ahead of the kill, its finish behind the restart, and a second upload whose finish follows a search of its staged page.
 // After the rig of seat h322 (outside/h322/rig/day-pi.ts).
 import type { ChildProcess } from "node:child_process";
+import { createHash } from "node:crypto";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { awaitStore } from "../../../packages/e2e-tests/src/pi-runner/rust-fixture";
@@ -50,7 +53,7 @@ const consents = (capture: boolean, memory: boolean) => ({
 });
 const userFile = join(dataDir, "fixture-config", "eidnara", "eidnara.jsonc");
 // The arm plan starts as the arm on does.
-const startConfig = arm === "capoff" ? consents(false, true) : arm === "memoff" ? consents(false, false) : consents(true, true);
+const startConfig = arm === "capoff" ? consents(false, true) : arm === "memoff" || arm === "ingestoff" ? consents(false, false) : consents(true, true);
 if (arm === "projoff") {
     mkdirSync(join(work, ".eidnara"), { recursive: true });
     writeFileSync(join(work, ".eidnara", "eidnara.jsonc"), JSON.stringify({ memory: { enabled: false } }));
@@ -91,16 +94,28 @@ async function killDaemon(): Promise<void> {
 }
 
 type Identity = { project_root: string; harness: string; session: string; principal?: string };
+type Send = (body: Record<string, unknown>) => Promise<Record<string, unknown>>;
+/** A Context route that stays open over several requests; the stack's own request opens and closes one route for each. */
+async function openRoute(identity: Identity): Promise<{ send: Send; close(): Promise<void> }> {
+    // SAFETY: the rig reads the stack's private client, as it reads the stack's child.
+    type Client = { routeOpen(target: unknown, identity: unknown, options: unknown): Promise<unknown>; request(route: unknown, body: unknown, options: { timeoutMs: number }): Promise<unknown>; closeRoute(route: unknown): Promise<void> };
+    const client = await (stack as unknown as { ensureStatusClient(identity: Identity): Promise<Client> }).ensureStatusClient(identity);
+    const route = await client.routeOpen({ kind: "tool_provider", module_id: "context" }, identity, {});
+    return {
+        send: async (body) => ((await client.request(route, body, { timeoutMs: 20_000 })) ?? {}) as Record<string, unknown>,
+        close: async () => { await Promise.race([client.closeRoute(route).catch(() => undefined), Bun.sleep(1_000)]); },
+    };
+}
 const A: Identity = { project_root: work, harness: "pi", session: `s-a-${tag}` };
 /** One hand-in: the send, the answer as the client gives it, and whether the answer itself holds the word. */
-async function door(code: string, what: string, identity: Identity, body: Record<string, unknown>, word: string, text: string): Promise<string> {
+async function door(code: string, what: string, identity: Identity, body: Record<string, unknown>, word: string, text: string, send?: Send): Promise<string> {
     scanner.note(code, text, word);
     // In a race the client's connection is made by a request ahead of the hand-in, so the delay counts from a send on an open connection.
     const raced = fault.startsWith("race:") || (fault.startsWith("racews:") && code === "ws");
     if (raced) await stack.contextRequest(identity, { method: "session.status", session_id: identity.session }, 10_000).catch(() => undefined);
     const sentMs = Date.now();
     let answer: string;
-    const request = stack.contextRequest(identity, body, 20_000).then((value) => JSON.stringify(value), (error) => `THROWN ${JSON.stringify({ code: (error as { code?: unknown }).code, message: String((error as Error).message ?? error) })}`);
+    const request = (send ? send(body) : stack.contextRequest(identity, body, 20_000)).then((value) => JSON.stringify(value), (error) => `THROWN ${JSON.stringify({ code: (error as { code?: unknown }).code, message: String((error as Error).message ?? error) })}`);
     if (raced) {
         const delay = Number(fault.split(":")[1]);
         await Bun.sleep(delay);
@@ -128,6 +143,16 @@ async function door(code: string, what: string, identity: Identity, body: Record
 const capture = (session: string, messages: unknown[], extra: Record<string, unknown> = {}) => ({ method: "memory.capture", session_id: session, messages, ...extra });
 const message = (id: string, role: string, text: string) => ({ id, role, text, created_at_ms: Date.now() });
 const sentence = (code: string) => { const word = mark(code, tag); return { word, text: `Always use the staging port ${word} for every deploy of this project.` }; };
+const sha = (text: string) => createHash("sha256").update(text).digest("hex");
+/** The three steps of an artifact upload, in the shape of the daemon's own test fixtures (`ingest_begin_request` and its siblings). */
+const ingestBegin = (id: string, payload: string, pages: number) => ({
+    method: "kernel.artifact.ingest.begin", session_id: A.session, project_root: work, upload_id: id, total_bytes: Buffer.byteLength(payload), page_count: pages, payload_digest: sha(payload),
+    intent: { producer: "plugin", operation_key: id, request_digest: sha(sha(payload)), actor: "assistant", cause: "eidnara_memory" },
+    request: { evidence_id: `evidence-${id}`, object_id: `evidence-object-${id}`, object_kind: "evidence", domain_id: "memory", source_kind: "repository", source_id: `src/${id}`, source_revision: 1, media_type: "text/plain", retention_class: "canonical", asserted_sensitivity: "normal", provider_egress: "remote_allowed", provenance: { repository_id: "repo", revision: "abc123" } },
+});
+const ingestPage = (id: string, index: number, bytes: string) => ({ method: "kernel.artifact.ingest.page", session_id: A.session, project_root: work, upload_id: id, index, bytes_base64: Buffer.from(bytes).toString("base64"), page_digest: sha(bytes) });
+const ingestFinish = (id: string) => ({ method: "kernel.artifact.ingest.finish", session_id: A.session, project_root: work, upload_id: id });
+const ingestArm = arm === "ingest" || arm === "ingestoff";
 /** The rows of the capture queue as the store holds them now, each value cut to 90 characters. */
 async function queueNow(at: string): Promise<void> {
     const { Database } = await import("bun:sqlite");
@@ -250,6 +275,20 @@ try {
     { const word = mark("ss", tag); const line = `prefers the port ${word}`; await door("ss", "state_sync with a line of the user's profile", A, { method: "state_sync", shadow_generation: 0, expected_shadow_seq: 0, acked_watermarks: {}, user_profile: [line], workspace: { fingerprint: `fp-${tag}`, members: [{ project_path: `git:${tag}` }] }, note_evaluation_available: false }, word, line); }
     { const word = mark("sq", tag); const query = `which port ${word} do we deploy to`; await door("sq", "eidnara_search (the model's tool): the question", A, { name: "eidnara_search", arguments: { query } }, word, query); }
     { const word = mark("mq", tag); const content = `The port is ${word}.`; await door("mq", "eidnara_memory create through the facade (the host's own tool serves memory writes, not this door)", A, { name: "eidnara_memory", arguments: { action: "create", content, category: "PROJECT_RULES" } }, word, content); }
+    if (ingestArm) {
+        // An upload of two pages that is begun and paged and not finished: what stands of it at rest and behind the kill.
+        const [w0, w1] = [mark("ia", tag), mark("ic", tag)];
+        const pages = [`Page one of a document: the staging port is ${w0}. `, `Page two: the fallback port is ${w1}.`];
+        // The daemon keeps an upload under the route that began it, so the route stays open through the search and the kill.
+        const held = await openRoute(A);
+        await door("ib", "kernel.artifact.ingest.begin of two pages, on a route that stays open (no word of its own)", A, ingestBegin(`up-${tag}`, pages.join(""), 2), mark("ib", tag), "no text", held.send);
+        await door("ia", "kernel.artifact.ingest.page 0 of that upload, which is not finished ahead of the kill", A, ingestPage(`up-${tag}`, 0, pages[0] as string), w0, pages[0] as string, held.send);
+        await door("ic", "kernel.artifact.ingest.page 1 of the same upload", A, ingestPage(`up-${tag}`, 1, pages[1] as string), w1, pages[1] as string, held.send);
+        // An upload whose route closes behind its begin: the page comes on a route of its own.
+        const wk = mark("kp", tag); const lone = `A page with no route of its own: the staging port is ${wk}.`;
+        await door("kb", "kernel.artifact.ingest.begin on a route that closes behind it (no word of its own)", A, ingestBegin(`uk-${tag}`, lone, 1), mark("kb", tag), "no text");
+        await door("kp", "kernel.artifact.ingest.page 0 of that upload, on another route", A, ingestPage(`uk-${tag}`, 0, lone), wk, lone);
+    }
     await Bun.sleep(1_500);
     await queueNow("at rest");
     scanNow("at-rest");
@@ -270,6 +309,20 @@ try {
     note(`the user's file behind the restart: ${readFileSync(userFile, "utf8").slice(0, 140)}`);
     // What the restarted daemon answers the harness that asks for work, under the file as the arm left it.
     await door("wr", "memory.capture.next behind the restart (no word of its own)", A, { method: "memory.capture.next", session_id: A.session, model: "test/model" }, mark("wr", tag), "no text");
+    if (ingestArm) {
+        await door("if", "kernel.artifact.ingest.finish of the upload that was paged ahead of the kill (no word of its own)", A, ingestFinish(`up-${tag}`), mark("if", tag), "no text");
+        // A second upload, whole: its page is handed in, the cell is searched, and only then the finish is sent.
+        const word = mark("jp", tag); const page = `A second document, whole: the staging port is ${word}.`;
+        const second = await openRoute(A);
+        await door("jb", "kernel.artifact.ingest.begin of one page, on one route with its page and its finish (no word of its own)", A, ingestBegin(`uq-${tag}`, page, 1), mark("jb", tag), "no text", second.send);
+        await door("jp", "kernel.artifact.ingest.page 0 of the second upload", A, ingestPage(`uq-${tag}`, 0, page), word, page, second.send);
+        await Bun.sleep(1_500);
+        scanNow("staged");
+        await door("jf", "kernel.artifact.ingest.finish of the second upload (no word of its own)", A, ingestFinish(`uq-${tag}`), mark("jf", tag), "no text", second.send);
+        await Bun.sleep(1_000);
+        scanNow("finished");
+        await second.close();
+    }
     if (arm.startsWith("flip")) {
         // What takes the waiting text away: the user's drop (the wire form of /eidnara-memory-mark drop-waiting), a count first.
         const counted = await door("dv", "memory.capture.drop as a count (no word of its own)", A, { method: "memory.capture.drop", session_id: A.session, all: false, preview: true }, mark("dv", tag), "no text");

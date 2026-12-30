@@ -13,7 +13,7 @@ Nothing. This is an outside seat's finding for the lead.
 | family | the judge in front of its write | from |
 | --- | --- | --- |
 | `MemoryCapture` | capture's consent (the route's switches and a look at the user's file), at the hand-in and again at the hand-back | run: 100 refused hand-ins, 0 write calls |
-| the five Kernel families | the route's memory switch (a `cli` route passes it), and for source capture `source_capture.enabled` with memory on | run for the memory tool, the seeding mode and source capture; read for the artifact ingest |
+| the five Kernel families | the route's memory switch (a `cli` route passes it), and for source capture `source_capture.enabled` with memory on | run for the memory tool, the seeding mode, source capture and, behind the final run, the artifact ingest (4 cells) |
 | `Tags`, `HistorySegments` | Eidnara's folding, as the daemon's own file has it | run: 0 write calls with folding off, also where the plugin's file says yes |
 | `CacheState` | the session's lineage alone: the stored session-start message, with the project's documents in it, is written in all 20 Pi cells, memory and folding off among them | run |
 | `Notes` | the session's lineage alone for a session's own note; **none** for `authority.seed`, which writes into the list of a session that its route does not hold | run |
