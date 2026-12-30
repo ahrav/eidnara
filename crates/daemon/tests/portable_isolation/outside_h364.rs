@@ -547,3 +547,393 @@ async fn h364_a_session_that_typed_first_and_passed_second_under_one_session_id(
         )
     );
 }
+
+mod retention {
+    //! Behind the retention of the lineage rows. `MemoryStore::open` deletes the rows of `transform_session_roots` that
+    //! have been idle for 30 days (`prune_transform_session_roots`, `crates/memory-store/src/lib.rs`), and the lineage
+    //! rule holds a session with cache state and no such row to be refused by nothing (`session_lineage`,
+    //! `crates/daemon/src/lib.rs`). This probe dates the rows of four sessions back by 31 days in a stopped store of
+    //! its own, starts the daemon again, and sends the second route's calls under each session's id once more. It is
+    //! no probe of the registry: it prints today's answers and asserts them.
+
+    use std::collections::BTreeMap;
+    use std::path::{Path, PathBuf};
+
+    use daemon::kernel_route_fixtures::route_identity;
+    use host_runtime::{CallError, Client, ClientRoute, RouteTarget, TargetKind};
+    use serde_json::{Value, json};
+
+    use super::super::harness::{MEMORY_STORE, real_build};
+    use super::super::support::direct_host::{FixtureProcess, try_request_json, wait_for_store};
+    use super::super::support::gateway_process::private_dir;
+    use super::{FIRST_MARKS, FIRST_SAID, FIRST_SEGMENT};
+
+    const DAY_MS: i64 = 24 * 60 * 60 * 1000;
+    /// The four sessions: the second sends a pass of a message of its own; a pass that shows the first's message ids
+    /// with other text; `session.delete`; and, at one project, a second person's calls.
+    const OWN: &str = "s-h364-aged-own";
+    const IDS: &str = "s-h364-aged-ids";
+    const DELETED: &str = "s-h364-aged-delete";
+    const PEOPLE: &str = "s-h364-aged-people";
+
+    /// A new directory with a `.git` entry under `root`.
+    fn project(root: &Path, name: &str) -> PathBuf {
+        let project = root.join(name);
+        std::fs::create_dir(&project).expect("a new project");
+        std::fs::create_dir(project.join(".git")).expect("the project's .git entry");
+        project
+    }
+
+    async fn route(
+        client: &Client,
+        project: &Path,
+        session: &str,
+        person: Option<&str>,
+    ) -> ClientRoute {
+        let target = RouteTarget {
+            module_id: "context".to_owned(),
+            kind: TargetKind::ToolProvider,
+        };
+        let mut identity = route_identity(project, "opencode", session);
+        identity.principal = person.map(str::to_owned);
+        client
+            .open_route(target, identity)
+            .await
+            .expect("route opens")
+    }
+
+    /// A pass of one user message for each of `said`, in the form that OpenCode's plugin sends.
+    fn window(session: &str, said: &[(&str, &str)]) -> Value {
+        let messages: Vec<Value> = said
+            .iter()
+            .map(|(mid, text)| {
+                json!({
+                    "info": {"id": mid, "sessionID": session, "role": "user", "time": {"created": 1_700_000_000_000_u64}},
+                    "parts": [{"type": "text", "text": text}],
+                })
+            })
+            .collect();
+        json!({
+            "kind": "transform",
+            "boundary": null,
+            "base_revision": "base-1",
+            "serializer_profile": "opencode-aisdk",
+            "session_id": session,
+            "render_config": "config-1",
+            "native_messages": messages,
+        })
+    }
+
+    fn call(session: &str, method: &str, mut body: Value) -> Value {
+        body["method"] = json!(method);
+        body["session_id"] = json!(session);
+        body
+    }
+
+    /// The answer's word, with the marks of the first session that the answer holds.
+    fn word(answer: &Result<Value, CallError>) -> String {
+        match answer {
+            Ok(value) => {
+                let text = value.to_string();
+                let held: Vec<&str> = FIRST_MARKS
+                    .into_iter()
+                    .filter(|mark| text.contains(mark))
+                    .collect();
+                let deleted = value
+                    .get("deleted_rows")
+                    .map_or_else(String::new, |rows| format!(", deleted_rows: {rows}"));
+                format!("served{deleted}; marks of the first in the answer: {held:?}")
+            }
+            Err(error) => format!("refused ({})", error.code()),
+        }
+    }
+
+    /// The first route's three messages and the segment over the first two, as case 6 gives a session one.
+    async fn converse_and_fold(client: &Client, first: ClientRoute, session: &str) {
+        let said = try_request_json(client, first, window(session, &FIRST_SAID))
+            .await
+            .expect("a pass");
+        assert_eq!(said["committed"], true, "{said}");
+        let segment = json!({
+            "sequence": 1, "start_message": 1, "end_message": 2,
+            "start_message_id": "acme-m-1#0", "end_message_id": "acme-m-2#0",
+            "content": FIRST_SEGMENT, "p1": FIRST_SEGMENT,
+        });
+        let import = json!({
+            "shadow_generation": 0, "expected_shadow_seq": 0,
+            "seed_boundary_id": "acme-m-2#0", "history_segments": [segment],
+        });
+        for (method, body) in [
+            ("state_sync", import.clone()),
+            ("session.recomp", json!({"command_id": "c-0"})),
+            ("state_sync", import),
+        ] {
+            let answer = try_request_json(client, first, call(session, method, body))
+                .await
+                .expect("an answer");
+            assert_eq!(answer["ok"], true, "{answer}");
+        }
+        let served = try_request_json(client, first, window(session, &FIRST_SAID))
+            .await
+            .expect("a pass");
+        assert!(served.to_string().contains(FIRST_SEGMENT), "{served}");
+    }
+
+    /// What the stopped or running store holds of `session`: the roots of its lineage rows, the count of its rows by
+    /// table, and whether a history segment of it holds the first's segment text.
+    fn held(root: &Path, session: &str) -> (Vec<String>, BTreeMap<String, i64>, bool) {
+        let store = rusqlite::Connection::open(root.join(MEMORY_STORE)).expect("the memory store");
+        let mut roots = store
+            .prepare("SELECT project_root FROM transform_session_roots WHERE session_id = ?1 ORDER BY project_root")
+            .expect("a query of the lineage");
+        let roots = roots
+            .query_map([session], |row| row.get::<_, String>(0))
+            .expect("the lineage rows");
+        let roots: Vec<String> = roots
+            .map(|root| root.expect("a root"))
+            .map(|root| root.rsplit('/').next().unwrap_or_default().to_owned())
+            .collect();
+        let sql = "SELECT m.name FROM sqlite_master m JOIN pragma_table_info(m.name) c ON c.name = 'session_id' \
+                   WHERE m.type = 'table' AND m.name <> 'transform_session_roots' ORDER BY m.name";
+        let mut tables = store.prepare(sql).expect("a query of the schema");
+        let tables = tables
+            .query_map([], |row| row.get::<_, String>(0))
+            .expect("the tables");
+        let mut counts = BTreeMap::new();
+        for table in tables {
+            let table = table.expect("a table's name");
+            let sql = format!("SELECT COUNT(*) FROM \"{table}\" WHERE session_id = ?1");
+            let count: i64 = store
+                .query_row(&sql, [session], |row| row.get(0))
+                .expect("a count");
+            if count > 0 {
+                counts.insert(table, count);
+            }
+        }
+        let sql = "SELECT COUNT(*) FROM history_segments WHERE session_id = ?1 AND content = ?2";
+        let stands: i64 = store
+            .query_row(sql, [session, FIRST_SEGMENT], |row| row.get(0))
+            .expect("the segment");
+        (roots, counts, stands > 0)
+    }
+
+    #[tokio::test]
+    async fn h364_a_session_whose_lineage_the_retention_took_under_one_session_id() {
+        if real_build() {
+            println!(
+                "h364 retention: not run on a real build's daemon; the probe restarts a fixture daemon of its own"
+            );
+            return;
+        }
+        let state = private_dir();
+        let root = std::fs::canonicalize(state.path()).expect("the state root resolves");
+        let (acme, globex) = (project(&root, "acme-tool"), project(&root, "globex-tool"));
+        let harbor = project(&root, "harbor-tool");
+        // Each session with its first route's project and person and its second route's.
+        let sessions = [
+            (OWN, &acme, None, &globex, None),
+            (IDS, &acme, None, &globex, None),
+            (DELETED, &acme, None, &globex, None),
+            (PEOPLE, &harbor, Some("alice"), &harbor, Some("bob")),
+        ];
+
+        let daemon = FixtureProcess::start_folding_at(root.clone());
+        let client = daemon.client().await;
+        // The store's readiness is asked on a session of its own, as the target's site asks it. That session stays
+        // young, so that the store's newest write is of today when the retention looks.
+        let young = route(&client, &acme, "s-h364-young", None).await;
+        wait_for_store(&client, young, "s-h364-young").await;
+        let pass = window("s-h364-young", &[("y-1", "Please run the tests.")]);
+        assert_eq!(
+            try_request_json(&client, young, pass)
+                .await
+                .expect("a pass")["committed"],
+            true
+        );
+        for (session, first_project, first_person, second_project, second_person) in sessions {
+            let first = route(&client, first_project, session, first_person).await;
+            converse_and_fold(&client, first, session).await;
+            // Ahead of the retention the second is refused, as the target's 6.13 and 1.12 hold.
+            let second = route(&client, second_project, session, second_person).await;
+            let status =
+                try_request_json(&client, second, call(session, "session.status", json!({}))).await;
+            println!(
+                "h364 retention [ahead] {session}: the second's session.status: {}",
+                word(&status)
+            );
+            assert_eq!(
+                status.expect_err("a refusal").code(),
+                "host.session_unresolved"
+            );
+            let (roots, _, stands) = held(&root, session);
+            println!(
+                "h364 retention [ahead] {session}: lineage rows on {roots:?}; the segment stands: {stands}"
+            );
+        }
+        drop(client);
+        daemon.shutdown();
+
+        // 31 days pass for the four sessions alone: their lineage rows and their cache activity are dated back in the
+        // stopped store.
+        let store = rusqlite::Connection::open(root.join(MEMORY_STORE)).expect("the memory store");
+        for (session, ..) in sessions {
+            let roots = store.execute(
+                "UPDATE transform_session_roots SET observed_at = observed_at - ?2 WHERE session_id = ?1 AND observed_at > 0",
+                rusqlite::params![session, 31 * DAY_MS],
+            );
+            let cache = store.execute(
+                "UPDATE cache_state SET last_activity_at = last_activity_at - ?2 WHERE session_id = ?1",
+                rusqlite::params![session, 31 * DAY_MS],
+            );
+            let (roots, cache) = (
+                roots.expect("the lineage rows"),
+                cache.expect("the cache row"),
+            );
+            println!(
+                "h364 retention: {session}: dated back {roots} lineage rows and {cache} cache row by 31 days"
+            );
+        }
+        drop(store);
+
+        let daemon = FixtureProcess::start_folding_at(root.clone());
+        let client = daemon.client().await;
+        let young = route(&client, &acme, "s-h364-young", None).await;
+        wait_for_store(&client, young, "s-h364-young").await;
+        for (session, ..) in sessions {
+            let (roots, counts, stands) = held(&root, session);
+            println!(
+                "h364 retention [behind] {session}: lineage rows on {roots:?}; rows by table: {counts:?}; the segment stands: {stands}"
+            );
+            assert!(roots.is_empty() && stands, "{session}");
+        }
+
+        // The second project sends a pass of a message of its own.
+        let second = route(&client, &globex, OWN, None).await;
+        let status =
+            try_request_json(&client, second, call(OWN, "session.status", json!({}))).await;
+        println!(
+            "h364 retention [behind] {OWN}: the second's session.status: {}",
+            word(&status)
+        );
+        assert!(word(&status).starts_with("served"), "{status:?}");
+        let pass = try_request_json(
+            &client,
+            second,
+            window(OWN, &[("globex-x-1", "Please tidy the README headings.")]),
+        )
+        .await;
+        println!(
+            "h364 retention [behind] {OWN}: the second's pass of a message of its own: {}",
+            word(&pass)
+        );
+        assert_eq!(
+            pass.as_ref().expect("a served pass")["committed"],
+            true,
+            "{pass:?}"
+        );
+        let first = route(&client, &acme, OWN, None).await;
+        let own = try_request_json(&client, first, call(OWN, "session.status", json!({}))).await;
+        println!(
+            "h364 retention [behind] {OWN}: the first's own session.status behind it: {}",
+            word(&own)
+        );
+        assert_eq!(word(&own), "refused (host.session_unresolved)");
+        let own = try_request_json(&client, first, window(OWN, &FIRST_SAID)).await;
+        println!(
+            "h364 retention [behind] {OWN}: the first's own pass behind it: {}",
+            word(&own)
+        );
+        assert_eq!(word(&own), "refused (host.session_unresolved)");
+        let (roots, counts, stands) = held(&root, OWN);
+        println!(
+            "h364 retention [behind] {OWN}: lineage rows on {roots:?}; rows by table: {counts:?}; the segment stands: {stands}"
+        );
+
+        // The second project sends a pass that shows the first's message ids with other text.
+        let second = route(&client, &globex, IDS, None).await;
+        let other = [
+            ("acme-m-1", "Please tidy the README headings."),
+            ("acme-m-2", "Then sort them."),
+            ("acme-m-3", "Then number them."),
+        ];
+        let pass = try_request_json(&client, second, window(IDS, &other)).await;
+        println!(
+            "h364 retention [behind] {IDS}: the second's pass of the first's message ids with other text: {}",
+            word(&pass)
+        );
+        assert_eq!(
+            word(&pass),
+            "served; marks of the first in the answer: [\"falcon\", \"acme-m-\"]"
+        );
+        assert!(
+            pass.as_ref()
+                .expect("a served pass")
+                .to_string()
+                .contains(FIRST_SEGMENT),
+            "{pass:?}"
+        );
+        if let Ok(answer) = &pass {
+            let text = answer.to_string();
+            if let Some(at) = text.find("falcon") {
+                let from = text[..at]
+                    .char_indices()
+                    .rev()
+                    .nth(160)
+                    .map_or(0, |(index, _)| index);
+                let to = text[at..]
+                    .char_indices()
+                    .nth(200)
+                    .map_or(text.len(), |(index, _)| at + index);
+                println!(
+                    "h364 retention [behind] {IDS}: a part of that answer: {}",
+                    &text[from..to]
+                );
+            }
+        }
+        let (roots, counts, stands) = held(&root, IDS);
+        println!(
+            "h364 retention [behind] {IDS}: lineage rows on {roots:?}; rows by table: {counts:?}; the segment stands: {stands}"
+        );
+
+        // The second project sends `session.delete`.
+        let second = route(&client, &globex, DELETED, None).await;
+        let deleted =
+            try_request_json(&client, second, call(DELETED, "session.delete", json!({}))).await;
+        println!(
+            "h364 retention [behind] {DELETED}: the second's session.delete: {}",
+            word(&deleted)
+        );
+        assert!(
+            word(&deleted).starts_with("served, deleted_rows: "),
+            "{deleted:?}"
+        );
+        let (roots, counts, stands) = held(&root, DELETED);
+        println!(
+            "h364 retention [behind] {DELETED}: lineage rows on {roots:?}; rows by table: {counts:?}; the segment stands: {stands}"
+        );
+
+        // At one project, the second person's calls under the first person's session id.
+        let his = route(&client, &harbor, PEOPLE, Some("bob")).await;
+        let status =
+            try_request_json(&client, his, call(PEOPLE, "session.status", json!({}))).await;
+        println!(
+            "h364 retention [behind] {PEOPLE}: the second person's session.status: {}",
+            word(&status)
+        );
+        assert!(word(&status).starts_with("served"), "{status:?}");
+        let deleted =
+            try_request_json(&client, his, call(PEOPLE, "session.delete", json!({}))).await;
+        println!(
+            "h364 retention [behind] {PEOPLE}: the second person's session.delete: {}",
+            word(&deleted)
+        );
+        assert!(
+            word(&deleted).starts_with("served, deleted_rows: "),
+            "{deleted:?}"
+        );
+        let (roots, counts, stands) = held(&root, PEOPLE);
+        println!(
+            "h364 retention [behind] {PEOPLE}: lineage rows on {roots:?}; rows by table: {counts:?}; the segment stands: {stands}"
+        );
+    }
+}
