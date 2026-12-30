@@ -264,6 +264,29 @@ impl Rig {
             .run();
     }
 
+    /// Publishes one user message of `session` in `project` as source capture does after a pass, and waits until it is stored.
+    async fn publish_in(&self, project: &Path, session: &str, id: &str, at_ms: u64, text: &str) {
+        self.settle_capture().await;
+        let row = json!({
+            "type": "message", "id": id, "parentId": null,
+            "message": { "role": "user", "content": text, "timestamp": at_ms },
+        });
+        self.handler
+            .capture_after_response(source_capture::Offer {
+                profile: SerializerProfile::Pi,
+                session_id: session.to_owned(),
+                project: kernel_routes::ProjectBinding::new(project),
+                window: vec![Arc::new(row)],
+                epoch: self.handler.source_capture.epoch(),
+                documents: None,
+                candidates: true,
+                transient_tools: Default::default(),
+            })
+            .expect("a charged window")
+            .run();
+        self.settle_capture().await;
+    }
+
     /// The candidate rows the store holds.
     fn candidate_rows(&self) -> usize {
         self.store.candidate_sweep_page(0, 1_000).unwrap().len()
@@ -737,6 +760,11 @@ fn by_the_files(rig: &Rig, switch: &str) -> Arc<Worker> {
     let (cache, read) = (
         std::sync::Mutex::<ConfigCache>::default(),
         crate::config::tiers_with_the_users_in(&home),
+    );
+    let base = home.clone().into_os_string();
+    by_files.switched.review_reads = crate::memory_capture::UserConsent::of_user_tier(
+        move || (Some(base.clone()), None),
+        ConfigCache::review_reads,
     );
     by_files.projects = Arc::new(reviewed_projects(
         Arc::clone(&rig.store),
@@ -8111,8 +8139,12 @@ async fn a_session_review_that_is_under_way_goes_on_behind_a_projects_no() {
     assert_eq!(detection_attempts(&rig).len(), 2, "the no is in force");
 }
 
+fn eleven_minutes_ago() -> u64 {
+    u64::try_from(crate::now_ms()).unwrap() - 11 * 60 * 1000
+}
+
 /// Two projects of one user: the rig's, and one in the directory that is returned. Each holds one statement, [`THURSDAY`] and [`LINTER`], from a session that went quiet eleven minutes ago.
-async fn two_quiet_projects() -> (Rig, PathBuf) {
+async fn two_projects(stated_at_ms: u64) -> (Rig, PathBuf) {
     const FOURTH: u16 = 34;
     let rig = Rig::open_with(detection_config()).await;
     let second = rig._dir.path().join("second-project");
@@ -8124,30 +8156,12 @@ async fn two_quiet_projects() -> (Rig, PathBuf) {
             ..binding_with_harness(second.to_str().unwrap(), "pi", "t1")
         },
     );
-    let quiet = u64::try_from(crate::now_ms()).unwrap() - 11 * 60 * 1000;
     for (project, channel, session, text) in [
         (rig.project.clone(), FIRST, "s1", THURSDAY),
         (second.clone(), FOURTH, "t1", LINTER),
     ] {
-        rig.settle_capture().await;
-        let row = json!({
-            "type": "message", "id": "m0", "parentId": null,
-            "message": { "role": "user", "content": text, "timestamp": quiet },
-        });
-        rig.handler
-            .capture_after_response(source_capture::Offer {
-                profile: SerializerProfile::Pi,
-                session_id: session.to_owned(),
-                project: kernel_routes::ProjectBinding::new(&project),
-                window: vec![Arc::new(row)],
-                epoch: rig.handler.source_capture.epoch(),
-                documents: None,
-                candidates: true,
-                transient_tools: Default::default(),
-            })
-            .expect("a charged window")
-            .run();
-        rig.settle_capture().await;
+        rig.publish_in(&project, session, "m0", stated_at_ms, text)
+            .await;
         memory_auto_delivery_tests::capture(
             &rig.handler,
             channel,
@@ -8165,7 +8179,7 @@ async fn two_quiet_projects() -> (Rig, PathBuf) {
 async fn a_projects_no_keeps_that_project_alone_out_of_a_pass() {
     const NO: &str = r#"{ "memory_reviewer": { "enabled": false } }"#;
     for no_in_the_second in [false, true] {
-        let (rig, second) = two_quiet_projects().await;
+        let (rig, second) = two_projects(eleven_minutes_ago()).await;
         let worker = by_the_files(&rig, r#""review": "session""#);
         let write = |root: &Path, text: &str| {
             std::fs::create_dir_all(root.join(".eidnara")).unwrap();
@@ -8229,10 +8243,49 @@ async fn a_projects_no_keeps_that_project_alone_out_of_a_pass() {
     }
 }
 
+/// The review of single memories, for which each of two projects has one that is due. The one that says no is passed over, whichever it is, and the pass goes on to the other.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_projects_no_leaves_the_memories_of_another_to_the_same_pass() {
+    for no_in_the_second in [false, true] {
+        let (rig, second) = two_projects(STATED_AT_MS).await;
+        for (project, session, text) in [
+            (
+                &rig.project,
+                "s2",
+                "Cut the release branches from main on Thursday as before.",
+            ),
+            (
+                &second,
+                "t2",
+                "Keep running the linter before every commit.",
+            ),
+        ] {
+            let before = rig.candidate_rows();
+            rig.publish_in(project, session, "later-1", 1_700_000_000_000, text)
+                .await;
+            rig.candidate_row_arrives(before, text).await;
+        }
+        let worker = by_the_files(&rig, r#""review": "memory""#);
+        let (says_no, reviewed) = if no_in_the_second {
+            (&second, THURSDAY)
+        } else {
+            (&rig.project, LINTER)
+        };
+        std::fs::create_dir_all(says_no.join(".eidnara")).unwrap();
+        let no = r#"{ "memory_reviewer": { "enabled": false } }"#;
+        std::fs::write(says_no.join(".eidnara/eidnara.jsonc"), no).unwrap();
+        rig.decides(&[KEEP, KEEP]);
+        assert_eq!(worker.pass(&CancellationToken::new()).await, 1);
+        let sent = rig.attempts();
+        assert_eq!(sent.len(), 1, "{reviewed}");
+        assert!(sent[0].prompt.contains(reviewed), "{}", sent[0].prompt);
+    }
+}
+
 /// A pass can last for minutes. A project that says no while it reviews another is left out of the rest of it. Both projects say no here, so the test does not depend on their order.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_projects_no_counts_in_the_pass_that_is_under_way() {
-    let (rig, second) = two_quiet_projects().await;
+    let (rig, second) = two_projects(eleven_minutes_ago()).await;
     let worker = by_the_files(&rig, r#""review": "session""#);
     rig.answers(&[NO_CHANGES, NO_CHANGES]);
     let roots = [rig.project.clone(), second];
@@ -8313,7 +8366,7 @@ async fn a_projects_no_counts_ahead_of_each_memory_of_a_pass() {
 /// A pass reviews one project's session after another's, and each review can wait on its requests for minutes. The worker evaluates the owner's record again before each session review, so an evaluation that went stale during one project's review is fresh for the next.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn each_session_review_of_a_pass_evaluates_the_owners_record_again() {
-    let (rig, _) = two_quiet_projects().await;
+    let (rig, _) = two_projects(eleven_minutes_ago()).await;
     rig.answers(&[NO_CHANGES, NO_CHANGES]);
     // The evaluation goes stale while the first project's request is with the model.
     let status = Arc::clone(&rig.status);

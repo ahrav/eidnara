@@ -9406,6 +9406,23 @@ mod memory_switch {
         assert_eq!(warnings, [ROOT_UNREAD]);
     }
 
+    /// An earlier version of the user's file stands in for one that the daemon refuses, below a checkout's root as elsewhere. The refused one turns no review on, and a merge of the root's file with that one would take back what the earlier one turned on.
+    #[test]
+    fn a_users_file_that_is_refused_takes_no_consent_back_below_a_checkouts_root() {
+        const REFUSED: &str = r#"{ "history_summarizer": { "disabled": true } }"#;
+        let nested = Nested::new();
+        let own = r#"{ "history_summarizer": { "model": "one/a" }, "memory_reviewer": { "enabled": true } }"#;
+        write_tier(nested.checkout.join(".eidnara"), Some("{}"), 1_000);
+        let mut cache = ConfigCache::default();
+        for (user, mtime) in [(own, 1_000), (REFUSED, 2_000)] {
+            write_tier(nested.home.join("eidnara"), Some(user), mtime);
+            let (config, _) = cache.effective_for_env(nested.home.to_str(), None, &nested.project);
+            let is_admitted = config.admission == ConfigAdmission::Admitted;
+            assert_eq!(is_admitted, user == own);
+            assert!(config.source_capture_enabled && config.contradiction_candidates_enabled);
+        }
+    }
+
     /// What `config` reads of the four switches: memory, promotion, capture and the search hint.
     fn switches(config: &DaemonConfig) -> [bool; 4] {
         [
