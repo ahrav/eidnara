@@ -1,73 +1,73 @@
-file	scripted-both.v2dir	scripted-write.v2dir	real.v2dir	scripted-both.v2dir-as-1	scripted-write.v2dir-as-1	real.v2dir-as-1
-author-of-a-note	P	P	P	P	P	P
-candidates-under-both-versions	P	P	P	P	P	P
-capture-alone	n:memory	P	n:memory	n:memory	P	n:memory
-capture-answered	n:memory	P	n:memory	X	X	X
-capture-before-bind	P	P	P	P	P	P
-capture-by-no-author	n:memory	P	n:memory	X	X	X
-capture-by-tool-and-assistant	n:memory	P	n:memory	X	X	X
-capture-by-user	n:memory	P	n:memory	X	X	X
-capture-not-listed	P	P	P	P	P	P
-capture-of-an-alias-binding	P	P	P	X	X	X
-capture-offer-twice	n:memory	P	n:memory	X	X	X
-capture-on-version-1	P	P	P	P	P	P
-capture-result-twice	n:memory	P	n:memory	X	X	X
-capture-with-a-member-that-turns-a-word-on	P	P	P	P	P	P
-capture-without-infer	n:memory	P	n:memory	X	X	X
-capture-work-of-another-binding	n:memory	P	n:memory	X	X	X
-class-of-each-source	P	P	P	X	X	X
-coverage-of-each-source	P	P	P	X	X	X
-deleted-beside-a-workspace	P	P	P	P	P	P
-edit-alone	n:memory	P	n:memory	n:memory	P	n:memory
-end-ahead-of-a-reach	P	P	P	X	X	X
-end-denied	P	P	P	X	X	X
-end-of-a-binding	P	P	P	X	X	X
-end-of-an-alias	P	P	P	X	X	X
-erased-behind-a-restart	P	P	P	P	P	P
-existing-project	P	P	P	X	X	X
-four-workspaces	P	P	P	X	X	X
-host-records-change-between-finds	P	P	P	X	X	X
-host-records-key-and-revision	P	P	P	P	P	P
-members-name-no-workspace	P	P	P	X	X	X
-own-note	P	P	P	X	X	X
-principals-that-read-alike	P	P	P	X	X	X
-reach-denied	P	P	P	X	X	X
-reach-once	P	P	P	X	X	X
-reach-refused-sets-nothing	P	P	P	X	X	X
-records-of-an-alias	P	P	P	X	X	X
-select-alone	n:memory	P	n:memory	n:memory	P	n:memory
-select-and-edit-without-infer	n:memory	P	n:memory	n:memory	P	n:memory
-shared-case-2-in-a-repository-under-a-scan-bound	P	P	P	X	X	X
-shared-case-2-in-a-repository	P	P	P	X	X	X
-shared-case-2-second-harness-write	n:memory	P	n:memory	X	X	X
-shared-case-3-fresh-run-behind-an-end	P	P	P	X	X	X
-shared-case-3-transient-input	P	P	P	X	X	X
-sources-not-reached	P	P	P	X	X	X
-summarize-alone	n:memory	P	n:memory	n:memory	P	n:memory
-summarize-without-infer	n:memory	P	n:memory	X	X	X
-version-1-binding	P	P	P	X	X	X
-words-on-version-1	n:memory	P	n:memory	n:memory	P	n:memory
-write-acceptance-in-a-repository	n:memory	P	n:memory	X	X	X
-write-acceptance-of-an-unmapped-workspace	n:memory	P	n:memory	X	X	X
-write-acceptance-reversed	n:memory	P	n:memory	X	X	X
-write-acceptance-without-a-repository	n:memory	P	n:memory	X	X	X
-write-again-behind-a-later-correct	n:memory	P	n:memory	X	X	X
-write-again-by-two-principals	n:memory	P	n:memory	X	X	X
-write-again-correct	n:memory	P	n:memory	X	X	X
-write-again-put	n:memory	P	n:memory	X	X	X
-write-again-retire	n:memory	P	n:memory	X	X	X
-write-again-with-other-members	n:memory	P	n:memory	X	X	X
-write-at-a-later-revision	n:memory	P	n:memory	X	X	X
-write-at-an-older-revision	n:memory	P	n:memory	X	X	X
-write-before-bind	P	P	P	P	P	P
-write-behind-an-end	P	P	P	X	X	X
-write-correct	n:memory	P	n:memory	X	X	X
-write-not-listed	P	P	P	P	P	P
-write-of-a-key-out-of-reach	n:memory	P	n:memory	X	X	X
-write-of-an-alias	P	P	P	X	X	X
-write-of-host-records	P	P	P	P	P	P
-write-of-memory-not-listed	P	P	P	P	P	P
-write-on-version-1	P	P	P	P	P	P
-write-put	n:memory	P	n:memory	X	X	X
-write-retire	n:memory	P	n:memory	X	X	X
-write-under-another-handle	P	P	P	P	P	P
+file	scripted-both.v2dir	scripted-write.v2dir	real.v2dir	release-2026.12.29.v2dir	scripted-both.v2dir-as-1	scripted-write.v2dir-as-1	real.v2dir-as-1
+author-of-a-note	P	P	P	P	P	P	P
+candidates-under-both-versions	P	P	P	P	P	P	P
+capture-alone	n:memory	P	n:memory	n:memory	n:memory	P	n:memory
+capture-answered	n:memory	P	n:memory	n:memory	X	X	X
+capture-before-bind	P	P	P	P	P	P	P
+capture-by-no-author	n:memory	P	n:memory	n:memory	X	X	X
+capture-by-tool-and-assistant	n:memory	P	n:memory	n:memory	X	X	X
+capture-by-user	n:memory	P	n:memory	n:memory	X	X	X
+capture-not-listed	P	P	P	P	P	P	P
+capture-of-an-alias-binding	P	P	P	P	X	X	X
+capture-offer-twice	n:memory	P	n:memory	n:memory	X	X	X
+capture-on-version-1	P	P	P	P	P	P	P
+capture-result-twice	n:memory	P	n:memory	n:memory	X	X	X
+capture-with-a-member-that-turns-a-word-on	P	P	P	P	P	P	P
+capture-without-infer	n:memory	P	n:memory	n:memory	X	X	X
+capture-work-of-another-binding	n:memory	P	n:memory	n:memory	X	X	X
+class-of-each-source	P	P	P	P	X	X	X
+coverage-of-each-source	P	P	P	P	X	X	X
+deleted-beside-a-workspace	P	P	P	P	P	P	P
+edit-alone	n:memory	P	n:memory	n:memory	n:memory	P	n:memory
+end-ahead-of-a-reach	P	P	P	P	X	X	X
+end-denied	P	P	P	P	X	X	X
+end-of-a-binding	P	P	P	P	X	X	X
+end-of-an-alias	P	P	P	P	X	X	X
+erased-behind-a-restart	P	P	P	P	P	P	P
+existing-project	P	P	P	P	X	X	X
+four-workspaces	P	P	P	P	X	X	X
+host-records-change-between-finds	P	P	P	P	X	X	X
+host-records-key-and-revision	P	P	P	P	P	P	P
+members-name-no-workspace	P	P	P	P	X	X	X
+own-note	P	P	P	P	X	X	X
+principals-that-read-alike	P	P	P	P	X	X	X
+reach-denied	P	P	P	P	X	X	X
+reach-once	P	P	P	P	X	X	X
+reach-refused-sets-nothing	P	P	P	P	X	X	X
+records-of-an-alias	P	P	P	P	X	X	X
+select-alone	n:memory	P	n:memory	n:memory	n:memory	P	n:memory
+select-and-edit-without-infer	n:memory	P	n:memory	n:memory	n:memory	P	n:memory
+shared-case-2-in-a-repository-under-a-scan-bound	P	P	P	P	X	X	X
+shared-case-2-in-a-repository	P	P	P	P	X	X	X
+shared-case-2-second-harness-write	n:memory	P	n:memory	n:memory	X	X	X
+shared-case-3-fresh-run-behind-an-end	P	P	P	P	X	X	X
+shared-case-3-transient-input	P	P	P	P	X	X	X
+sources-not-reached	P	P	P	P	X	X	X
+summarize-alone	n:memory	P	n:memory	n:memory	n:memory	P	n:memory
+summarize-without-infer	n:memory	P	n:memory	n:memory	X	X	X
+version-1-binding	P	P	P	P	X	X	X
+words-on-version-1	n:memory	P	n:memory	n:memory	n:memory	P	n:memory
+write-acceptance-in-a-repository	n:memory	P	n:memory	n:memory	X	X	X
+write-acceptance-of-an-unmapped-workspace	n:memory	P	n:memory	n:memory	X	X	X
+write-acceptance-reversed	n:memory	P	n:memory	n:memory	X	X	X
+write-acceptance-without-a-repository	n:memory	P	n:memory	n:memory	X	X	X
+write-again-behind-a-later-correct	n:memory	P	n:memory	n:memory	X	X	X
+write-again-by-two-principals	n:memory	P	n:memory	n:memory	X	X	X
+write-again-correct	n:memory	P	n:memory	n:memory	X	X	X
+write-again-put	n:memory	P	n:memory	n:memory	X	X	X
+write-again-retire	n:memory	P	n:memory	n:memory	X	X	X
+write-again-with-other-members	n:memory	P	n:memory	n:memory	X	X	X
+write-at-a-later-revision	n:memory	P	n:memory	n:memory	X	X	X
+write-at-an-older-revision	n:memory	P	n:memory	n:memory	X	X	X
+write-before-bind	P	P	P	P	P	P	P
+write-behind-an-end	P	P	P	P	X	X	X
+write-correct	n:memory	P	n:memory	n:memory	X	X	X
+write-not-listed	P	P	P	P	P	P	P
+write-of-a-key-out-of-reach	n:memory	P	n:memory	n:memory	X	X	X
+write-of-an-alias	P	P	P	P	X	X	X
+write-of-host-records	P	P	P	P	P	P	P
+write-of-memory-not-listed	P	P	P	P	P	P	P
+write-on-version-1	P	P	P	P	P	P	P
+write-put	n:memory	P	n:memory	n:memory	X	X	X
+write-retire	n:memory	P	n:memory	n:memory	X	X	X
+write-under-another-handle	P	P	P	P	P	P	P

@@ -1,50 +1,50 @@
-file	scripted-1.offer-1	scripted-1.offer-1-2	scripted-both.offer-1	scripted-both.offer-2	scripted-both.offer-1-2	scripted-both.offer-2.first	pinned.offer-1	pinned.offer-1-2	pinned.offer-2	real.offer-1	real.offer-2	real.offer-1-2	real.offer-2.first	real-told.offer-1	real-told.offer-2.first
-authority	P	P	P	P	P	P	P	P	F7	P	P	P	P	P	P
-behind-the-end	P	P	P	P	P	P	P	P	F2	P	P	P	P	P	P
-bind-accepted	P	P	P	P	P	P	P	P	F2	P	P	P	P	P	P
-bind-second	P	P	P	P	P	P	P	P	F3	P	P	P	P	P	P
-bind-unknown-version	P	P	P	P	P	P	P	P	P	P	P	P	P	P	P
-changed-after-two-corrections	P	P	P	P	P	P	P	P	F4	P	P	P	P	P	P
-denied	P	P	P	P	P	P	P	P	F4	P	P	P	P	P	P
-find-expiry	P	P	P	P	P	P	P	P	F6	P	P	P	P	P	P
-find-limit	P	P	P	P	P	P	P	P	F7	P	P	P	P	P	P
-find-matched-text	P	P	P	P	P	P	P	P	F6	P	P	P	P	P	P
-find-no-match	P	P	P	P	P	P	P	P	F3	P	P	P	P	P	P
-find-no-term	P	P	P	P	P	P	P	P	F2	P	P	P	P	P	P
-find-prefix	P	P	P	P	P	P	P	P	F7	P	P	P	P	P	P
-find-scan-bound-lifted	P	P	P	P	P	P	P	P	F7	P	P	P	P	P	P
-find-scan-bound-visible	P	P	P	P	P	P	P	P	F9	P	P	P	P	P	P
-find-scan-bound	P	P	P	P	P	P	P	P	F7	P	P	P	P	P	P
-find-stale-corrected	P	P	P	X	X	X	n:derived	n:derived	X	n:derived	X	X	X	n:derived	X
-find-stale-retired	P	P	P	X	X	X	n:derived	n:derived	X	n:derived	X	X	X	n:derived	X
-find-stale-scan-bound	P	P	P	X	X	X	n:derived	n:derived	X	n:derived	X	X	X	n:derived	X
-find-stale	P	P	P	X	X	X	n:derived	n:derived	X	n:derived	X	X	X	n:derived	X
-find-term-ranks-ahead	P	P	P	P	P	P	P	P	F4	P	P	P	P	P	P
-hide	P	P	P	X	X	P	n:cautioned	n:cautioned	X	n:cautioned	X	X	n:cautioned	F6	F8
-host-records-behind-a-restart	P	P	P	P	P	P	n:host_records	n:host_records	F1	P	P	P	P	P	P
-host-records-beside-hidden	P	P	P	X	X	P	n:host_records	n:host_records	X	n:cautioned	X	X	n:cautioned	P	P
-host-records-beside-memory	P	P	P	P	P	P	n:host_records	n:host_records	F3	P	P	P	P	P	P
-host-records-withheld	P	P	P	P	P	P	n:host_records	n:host_records	F2	P	P	P	P	P	P
-identity-project	P	P	P	P	P	P	P	P	F4	P	P	P	P	P	P
-label-cautioned	P	P	P	X	X	P	n:cautioned	n:cautioned	X	n:cautioned	X	X	n:cautioned	P	P
-label-inferred	P	P	P	P	P	P	P	P	F2	P	P	P	P	P	P
-out-of-range	P	P	P	P	P	P	P	P	F2	P	P	P	P	P	P
-pair-equal-directories	P	P	P	P	P	P	P	P	F4	P	P	P	P	P	P
-pair-no-directory	P	P	P	P	P	P	P	P	F4	P	P	P	P	P	P
-pair-one-mapped	P	P	P	P	P	P	P	P	F4	P	P	P	P	P	P
-read-changed	P	P	P	P	P	P	P	P	F2	P	P	P	P	P	P
-read-missing	P	P	P	P	P	P	P	P	F3	P	P	P	P	P	P
-read-out-of-bounds	P	P	P	P	P	P	P	P	F4	P	P	P	P	P	P
-read-restart	P	P	P	P	P	P	P	P	F2	P	P	P	P	P	P
-rebind-to-another-workspace	P	P	P	P	P	P	P	P	F4	P	P	P	P	P	P
-retired-behind-a-restart	P	P	P	P	P	P	P	P	F4	P	P	P	P	P	P
-round-trip	P	P	P	P	P	P	P	P	F2	P	P	P	P	P	P
-shared-case-2-delayed-search	P	P	P	X	X	X	n:derived	n:derived	X	n:derived	X	X	X	n:derived	X
-shared-case-2-in-a-repository-shared-record	P	P	P	P	P	P	P	P	F3	P	P	P	P	P	P
-shared-case-2-outside-a-repository	P	P	P	P	P	P	P	P	F3	P	P	P	P	P	P
-shared-case-3-fresh-run-behind-a-hide	P	P	P	X	X	P	n:cautioned	n:cautioned	X	n:cautioned	X	X	n:cautioned	P	P
-shared-case-3-fresh-run-behind-a-retirement	P	P	P	P	P	P	P	P	F2	P	P	P	P	P	P
-shared-case-3-replay-and-fresh-work	P	P	P	P	P	P	P	P	F2	P	P	P	P	P	P
-unavailable	P	P	P	P	P	P	P	P	F2	P	P	P	P	P	P
-workspaces-that-read-alike	P	P	P	P	P	P	P	P	F4	P	P	P	P	P	P
-writers	P	P	P	P	P	P	P	P	F3	P	P	P	P	P	P
+file	scripted-1.offer-1	scripted-1.offer-1-2	scripted-both.offer-1	scripted-both.offer-2	scripted-both.offer-1-2	scripted-both.offer-2.first	pinned.offer-1	pinned.offer-1-2	pinned.offer-2	real.offer-1	real.offer-2	real.offer-1-2	real.offer-2.first	real-told.offer-1	real-told.offer-2.first	release-2026.12.29.offer-1	release-2026.12.29.offer-2
+authority	P	P	P	P	P	P	P	P	F7	P	P	P	P	P	P	P	P
+behind-the-end	P	P	P	P	P	P	P	P	F2	P	P	P	P	P	P	P	P
+bind-accepted	P	P	P	P	P	P	P	P	F2	P	P	P	P	P	P	P	P
+bind-second	P	P	P	P	P	P	P	P	F3	P	P	P	P	P	P	P	P
+bind-unknown-version	P	P	P	P	P	P	P	P	P	P	P	P	P	P	P	P	P
+changed-after-two-corrections	P	P	P	P	P	P	P	P	F4	P	P	P	P	P	P	P	P
+denied	P	P	P	P	P	P	P	P	F4	P	P	P	P	P	P	P	P
+find-expiry	P	P	P	P	P	P	P	P	F6	P	P	P	P	P	P	P	P
+find-limit	P	P	P	P	P	P	P	P	F7	P	P	P	P	P	P	P	P
+find-matched-text	P	P	P	P	P	P	P	P	F6	P	P	P	P	P	P	P	P
+find-no-match	P	P	P	P	P	P	P	P	F3	P	P	P	P	P	P	P	P
+find-no-term	P	P	P	P	P	P	P	P	F2	P	P	P	P	P	P	P	P
+find-prefix	P	P	P	P	P	P	P	P	F7	P	P	P	P	P	P	P	P
+find-scan-bound-lifted	P	P	P	P	P	P	P	P	F7	P	P	P	P	P	P	P	P
+find-scan-bound-visible	P	P	P	P	P	P	P	P	F9	P	P	P	P	P	P	P	P
+find-scan-bound	P	P	P	P	P	P	P	P	F7	P	P	P	P	P	P	P	P
+find-stale-corrected	P	P	P	X	X	X	n:derived	n:derived	X	n:derived	X	X	X	n:derived	X	n:derived	X
+find-stale-retired	P	P	P	X	X	X	n:derived	n:derived	X	n:derived	X	X	X	n:derived	X	n:derived	X
+find-stale-scan-bound	P	P	P	X	X	X	n:derived	n:derived	X	n:derived	X	X	X	n:derived	X	n:derived	X
+find-stale	P	P	P	X	X	X	n:derived	n:derived	X	n:derived	X	X	X	n:derived	X	n:derived	X
+find-term-ranks-ahead	P	P	P	P	P	P	P	P	F4	P	P	P	P	P	P	P	P
+hide	P	P	P	X	X	P	n:cautioned	n:cautioned	X	n:cautioned	X	X	n:cautioned	F6	F8	n:cautioned	X
+host-records-behind-a-restart	P	P	P	P	P	P	n:host_records	n:host_records	F1	P	P	P	P	P	P	P	P
+host-records-beside-hidden	P	P	P	X	X	P	n:host_records	n:host_records	X	n:cautioned	X	X	n:cautioned	P	P	n:cautioned	X
+host-records-beside-memory	P	P	P	P	P	P	n:host_records	n:host_records	F3	P	P	P	P	P	P	P	P
+host-records-withheld	P	P	P	P	P	P	n:host_records	n:host_records	F2	P	P	P	P	P	P	P	P
+identity-project	P	P	P	P	P	P	P	P	F4	P	P	P	P	P	P	P	P
+label-cautioned	P	P	P	X	X	P	n:cautioned	n:cautioned	X	n:cautioned	X	X	n:cautioned	P	P	n:cautioned	X
+label-inferred	P	P	P	P	P	P	P	P	F2	P	P	P	P	P	P	P	P
+out-of-range	P	P	P	P	P	P	P	P	F2	P	P	P	P	P	P	P	P
+pair-equal-directories	P	P	P	P	P	P	P	P	F4	P	P	P	P	P	P	P	P
+pair-no-directory	P	P	P	P	P	P	P	P	F4	P	P	P	P	P	P	P	P
+pair-one-mapped	P	P	P	P	P	P	P	P	F4	P	P	P	P	P	P	P	P
+read-changed	P	P	P	P	P	P	P	P	F2	P	P	P	P	P	P	P	P
+read-missing	P	P	P	P	P	P	P	P	F3	P	P	P	P	P	P	P	P
+read-out-of-bounds	P	P	P	P	P	P	P	P	F4	P	P	P	P	P	P	P	P
+read-restart	P	P	P	P	P	P	P	P	F2	P	P	P	P	P	P	P	P
+rebind-to-another-workspace	P	P	P	P	P	P	P	P	F4	P	P	P	P	P	P	P	P
+retired-behind-a-restart	P	P	P	P	P	P	P	P	F4	P	P	P	P	P	P	P	P
+round-trip	P	P	P	P	P	P	P	P	F2	P	P	P	P	P	P	P	P
+shared-case-2-delayed-search	P	P	P	X	X	X	n:derived	n:derived	X	n:derived	X	X	X	n:derived	X	n:derived	X
+shared-case-2-in-a-repository-shared-record	P	P	P	P	P	P	P	P	F3	P	P	P	P	P	P	P	P
+shared-case-2-outside-a-repository	P	P	P	P	P	P	P	P	F3	P	P	P	P	P	P	P	P
+shared-case-3-fresh-run-behind-a-hide	P	P	P	X	X	P	n:cautioned	n:cautioned	X	n:cautioned	X	X	n:cautioned	P	P	n:cautioned	X
+shared-case-3-fresh-run-behind-a-retirement	P	P	P	P	P	P	P	P	F2	P	P	P	P	P	P	P	P
+shared-case-3-replay-and-fresh-work	P	P	P	P	P	P	P	P	F2	P	P	P	P	P	P	P	P
+unavailable	P	P	P	P	P	P	P	P	F2	P	P	P	P	P	P	P	P
+workspaces-that-read-alike	P	P	P	P	P	P	P	P	F4	P	P	P	P	P	P	P	P
+writers	P	P	P	P	P	P	P	P	F3	P	P	P	P	P	P	P	P

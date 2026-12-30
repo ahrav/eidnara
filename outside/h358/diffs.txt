@@ -108,15 +108,3 @@ h358 diff release-2026.12.29.v2dir.answers.jsonl (577 calls) against real.v2dir.
 
 h358 diff scripted-both.offer-2.answers.jsonl (390 calls) against release-2026.12.29.offer-2.answers.jsonl (390 calls): 0 kinds of difference
 
-h358 diff release-2026.12.29.offer-1.answers.jsonl (399 calls) against release-2026.12.29.offer-2.answers.jsonl (390 calls): 5 kinds of difference
-   76  bind.capabilities[].retention: absent -> "durable"
-         in: a find or a read that names a project, a user, a harness | a find and a read sent behind the answer that found the  | bind answers a version both sides serve, and the binding | a second bind on a gateway is 
-   76  bind.capabilities[].retention: absent -> "transient"
-         in: a find or a read that names a project, a user, a harness | a find and a read sent behind the answer that found the  | bind answers a version both sides serve, and the binding | a second bind on a gateway is 
-   76  bind.version: 1 -> 2
-         in: a find or a read that names a project, a user, a harness | a find and a read sent behind the answer that found the  | bind answers a version both sides serve, and the binding | a second bind on a gateway is 
-    9  bind: the second record holds no call at this place
-         in: a source served from derived state answers stale once on | a source served from derived state answers stale once on | a source served from derived state that the scan bound c | a source served from derived s
-  297  find.results[].provenance: absent -> {...}
-         in: a find or a read that names a project, a user, a harness | bind answers a version both sides serve, and the binding | a second bind on a gateway is refused and leaves the fir | a source, an operation or a ha
-

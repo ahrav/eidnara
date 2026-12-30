@@ -488,9 +488,13 @@ pub fn cases_of_the_environment() -> Vec<Case> {
     first_binds_restored(offering(&cases, of, &offer, bound))
 }
 
-/// One run of `cases` behind a recorder. Writes `<out>.report.json`, the suite's report, and `<out>.answers.jsonl`, the
-/// recorder's lines, prints one line of counts, and hands the provider back.
+/// One run of `cases` behind a recorder. Writes `<out>.report.json`, the suite's report; `<out>.answers.jsonl`, the
+/// recorder's lines; and `<out>.joint.json`, a joint record of the run: what the report names of the host, the build
+/// and the contract, the offer that the run was made under, its counts, and the SHA-256 of the recorder's lines, which
+/// two runs share exactly where their providers answered every call alike. Prints one line of counts, and hands the
+/// provider back.
 pub fn measured<P: Provider>(provider: P, cases: &[Case], revision: &str, out: &str) -> P {
+    use sha2::Digest as _;
     let began = std::time::Instant::now();
     let mut recording = Recording::new(provider, cases);
     let report = portable_conformance::run(&mut recording, cases, revision);
@@ -504,15 +508,40 @@ pub fn measured<P: Provider>(provider: P, cases: &[Case], revision: &str, out: &
     let lines: String = (recording.lines.iter())
         .map(|line| line.to_string() + "\n")
         .collect();
+    let answers = format!("{:x}", sha2::Sha256::digest(lines.as_bytes()));
     std::fs::write(format!("{out}.answers.jsonl"), lines).expect("the answers are written");
-    let count = |word: &str| {
-        (report.cases.iter())
-            .filter(|case| serde_json::to_value(case).expect("a result")["result"] == word)
-            .count()
-    };
+    let results: Vec<Value> = (report.cases.iter())
+        .map(|case| serde_json::to_value(case).expect("a result"))
+        .collect();
+    let count = |word: &str| results.iter().filter(|case| case["result"] == word).count();
+    let refused = (results.iter())
+        .filter(|case| case["result"] == "fail" && case["step"].is_null())
+        .count();
+    let joint = json!({
+        "host_revision": report.host_revision,
+        "eidnara_build": report.build,
+        "contract_version": report.contract_version,
+        "bound_versions": report.bound_versions,
+        "run": {
+            "cases": var("H358_CASES").unwrap_or_else(|| "v1".into()),
+            "offer_in_the_place_of": var("H358_OF").unwrap_or_else(|| "1".into()),
+            "offer": var("H358_OFFER").unwrap_or_else(|| "as the files state it".into()),
+            "behind_a_first_bind_of_version_1": var("H358_FIRST").is_some(),
+            "mixed_assignments": var("H358_MIX").is_some(),
+        },
+        "cases": results.len(),
+        "pass": count("pass"),
+        "fail_at_a_step": count("fail") - refused,
+        "refused_by_the_loader": refused,
+        "not_served": count("not_served"),
+        "passed": report.passed,
+        "answers": { "calls": recording.lines.len(), "sha256": answers },
+    });
+    let text = serde_json::to_string_pretty(&joint).expect("the joint record encodes");
+    std::fs::write(format!("{out}.joint.json"), text + "\n").expect("the joint record is written");
     println!(
-        "h358 {out}: {} cases, {} pass, {} fail, {} not served, bound {:?}, passed {}, build {}, {:.1} s",
-        report.cases.len(),
+        "h358 {out}: {} cases, {} pass, {} fail, {} not served, bound {:?}, passed {}, build {}, {:.1} s, answers {}",
+        results.len(),
         count("pass"),
         count("fail"),
         count("not_served"),
@@ -520,6 +549,7 @@ pub fn measured<P: Provider>(provider: P, cases: &[Case], revision: &str, out: &
         report.passed,
         report.build,
         took.as_secs_f64(),
+        &answers[..16],
     );
     recording.inner
 }

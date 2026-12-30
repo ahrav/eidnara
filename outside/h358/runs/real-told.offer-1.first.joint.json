@@ -1,0 +1,25 @@
+{
+  "answers": {
+    "calls": 465,
+    "sha256": "76d19916abc7783c5f0941382f99941f86aeb772de07cc5efa56d26816400e49"
+  },
+  "bound_versions": [
+    1
+  ],
+  "cases": 49,
+  "contract_version": 1,
+  "eidnara_build": "50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608",
+  "fail_at_a_step": 1,
+  "host_revision": "outside-h358",
+  "not_served": 5,
+  "pass": 43,
+  "passed": false,
+  "refused_by_the_loader": 0,
+  "run": {
+    "behind_a_first_bind_of_version_1": true,
+    "cases": "v1",
+    "mixed_assignments": false,
+    "offer": "1",
+    "offer_in_the_place_of": "1"
+  }
+}

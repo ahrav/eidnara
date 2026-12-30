@@ -1,77 +1,77 @@
-h358 scripted-1.offer-1: 49 cases, 49 pass, 0 fail, 0 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s
-h358 scripted-1.offer-2: 49 cases, 1 pass, 48 fail, 0 not served, bound {}, passed false, build scripted-provider-0.1.0, 0.2 s
-h358 scripted-1.offer-1-2: 49 cases, 49 pass, 0 fail, 0 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s
-h358 scripted-memory-1.offer-1: 49 cases, 37 pass, 0 fail, 12 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s
-h358 scripted-memory-1.offer-2: 49 cases, 1 pass, 48 fail, 0 not served, bound {}, passed false, build scripted-provider-0.1.0, 0.2 s
-h358 scripted-memory-1.offer-1-2: 49 cases, 37 pass, 0 fail, 12 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s
-h358 scripted-both.offer-1: 49 cases, 49 pass, 0 fail, 0 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s
-h358 scripted-both.offer-2: 49 cases, 40 pass, 9 fail, 0 not served, bound {2}, passed false, build scripted-provider-0.1.0, 0.3 s
-h358 scripted-both.offer-1-2: 49 cases, 40 pass, 9 fail, 0 not served, bound {2}, passed false, build scripted-provider-0.1.0, 0.3 s
-h358 scripted-both.offer-2-1: 49 cases, 40 pass, 9 fail, 0 not served, bound {2}, passed false, build scripted-provider-0.1.0, 0.3 s
-h358 scripted-memory-both.offer-1: 49 cases, 37 pass, 0 fail, 12 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s
-h358 scripted-memory-both.offer-2: 49 cases, 37 pass, 9 fail, 3 not served, bound {2}, passed false, build scripted-provider-0.1.0, 0.3 s
-h358 scripted-memory-both.offer-1-2: 49 cases, 37 pass, 9 fail, 3 not served, bound {2}, passed false, build scripted-provider-0.1.0, 0.3 s
-h358 scripted-memory-both.offer-2-1: 49 cases, 37 pass, 9 fail, 3 not served, bound {2}, passed false, build scripted-provider-0.1.0, 0.3 s
-h358 scripted-write.offer-1: 49 cases, 49 pass, 0 fail, 0 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s
-h358 scripted-write.offer-2: 49 cases, 40 pass, 9 fail, 0 not served, bound {2}, passed false, build scripted-provider-0.1.0, 0.3 s
-h358 scripted-write.offer-1-2: 49 cases, 40 pass, 9 fail, 0 not served, bound {2}, passed false, build scripted-provider-0.1.0, 0.3 s
-h358 scripted-write.offer-2-1: 49 cases, 40 pass, 9 fail, 0 not served, bound {2}, passed false, build scripted-provider-0.1.0, 0.3 s
-h358 real.offer-1: 49 cases, 40 pass, 0 fail, 9 not served, bound {1}, passed true, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 12.0 s
-h358 real.offer-2: 49 cases, 40 pass, 9 fail, 0 not served, bound {2}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 11.2 s
-h358 real.offer-1-2: 49 cases, 40 pass, 9 fail, 0 not served, bound {2}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 11.3 s
-h358 real.offer-2-1: 49 cases, 40 pass, 9 fail, 0 not served, bound {2}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 11.3 s
-h358 pinned.offer-1: 49 cases, 37 pass, 0 fail, 12 not served, bound {1}, passed true, build 560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13, 9.3 s
-h358 pinned.offer-1-2: 49 cases, 37 pass, 0 fail, 12 not served, bound {1}, passed true, build 560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13, 9.3 s
-h358 pinned.offer-2-1: 49 cases, 37 pass, 0 fail, 12 not served, bound {1}, passed true, build 560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13, 9.2 s
-h358 pinned.offer-2: 49 cases, 1 pass, 48 fail, 0 not served, bound {}, passed false, build 560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13, 2.4 s
-h358 scripted-1.offer-1.first: 49 cases, 49 pass, 0 fail, 0 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s
-h358 scripted-1.offer-2.first: 49 cases, 1 pass, 48 fail, 0 not served, bound {1}, passed false, build scripted-provider-0.1.0, 0.2 s
-h358 scripted-1.offer-1-2.first: 49 cases, 49 pass, 0 fail, 0 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s
-h358 scripted-memory-1.offer-1.first: 49 cases, 37 pass, 0 fail, 12 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s
-h358 scripted-memory-1.offer-2.first: 49 cases, 1 pass, 41 fail, 7 not served, bound {1}, passed false, build scripted-provider-0.1.0, 0.2 s
-h358 scripted-memory-1.offer-1-2.first: 49 cases, 37 pass, 0 fail, 12 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s
-h358 scripted-both.offer-1.first: 49 cases, 49 pass, 0 fail, 0 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s
-h358 scripted-both.offer-2.first: 49 cases, 44 pass, 5 fail, 0 not served, bound {1, 2}, passed false, build scripted-provider-0.1.0, 0.3 s
-h358 scripted-both.offer-1-2.first: 49 cases, 44 pass, 5 fail, 0 not served, bound {1, 2}, passed false, build scripted-provider-0.1.0, 0.3 s
-h358 scripted-both.offer-2-1.first: 49 cases, 44 pass, 5 fail, 0 not served, bound {1, 2}, passed false, build scripted-provider-0.1.0, 0.3 s
-h358 scripted-memory-both.offer-1.first: 49 cases, 37 pass, 0 fail, 12 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s
-h358 scripted-memory-both.offer-2.first: 49 cases, 37 pass, 5 fail, 7 not served, bound {1, 2}, passed false, build scripted-provider-0.1.0, 0.3 s
-h358 scripted-memory-both.offer-1-2.first: 49 cases, 37 pass, 5 fail, 7 not served, bound {1, 2}, passed false, build scripted-provider-0.1.0, 0.3 s
-h358 scripted-memory-both.offer-2-1.first: 49 cases, 37 pass, 5 fail, 7 not served, bound {1, 2}, passed false, build scripted-provider-0.1.0, 0.3 s
-h358 scripted-write.offer-1.first: 49 cases, 49 pass, 0 fail, 0 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s
-h358 scripted-write.offer-2.first: 49 cases, 44 pass, 5 fail, 0 not served, bound {1, 2}, passed false, build scripted-provider-0.1.0, 0.3 s
-h358 scripted-write.offer-1-2.first: 49 cases, 44 pass, 5 fail, 0 not served, bound {1, 2}, passed false, build scripted-provider-0.1.0, 0.3 s
-h358 scripted-write.offer-2-1.first: 49 cases, 44 pass, 5 fail, 0 not served, bound {1, 2}, passed false, build scripted-provider-0.1.0, 0.3 s
-h358 real.offer-1.first: 49 cases, 40 pass, 0 fail, 9 not served, bound {1}, passed true, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 12.8 s
-h358 real.offer-2.first: 49 cases, 40 pass, 5 fail, 4 not served, bound {1, 2}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 12.5 s
-h358 real.offer-1-2.first: 49 cases, 40 pass, 5 fail, 4 not served, bound {1, 2}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 12.5 s
-h358 real.offer-2-1.first: 49 cases, 40 pass, 5 fail, 4 not served, bound {1, 2}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 12.5 s
-h358 scripted-both.mixes: 156 cases, 153 pass, 3 fail, 0 not served, bound {1, 2}, passed false, build scripted-provider-0.1.0, 2.2 s
-h358 scripted-memory-both.mixes: 156 cases, 150 pass, 3 fail, 3 not served, bound {1, 2}, passed false, build scripted-provider-0.1.0, 2.2 s
-h358 real.mixes: 156 cases, 150 pass, 3 fail, 3 not served, bound {1, 2}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 92.7 s
-h358 scripted-both.v2dir: 72 cases, 40 pass, 0 fail, 32 not served, bound {1, 2}, passed true, build scripted-provider-0.1.0, 0.4 s
-h358 scripted-both.v2dir-as-1: 72 cases, 15 pass, 51 fail, 6 not served, bound {1}, passed false, build scripted-provider-0.1.0, 0.2 s
-h358 scripted-write.v2dir: 72 cases, 72 pass, 0 fail, 0 not served, bound {1, 2}, passed true, build scripted-provider-0.1.0, 0.4 s
-h358 scripted-write.v2dir-as-1: 72 cases, 21 pass, 51 fail, 0 not served, bound {1}, passed false, build scripted-provider-0.1.0, 0.2 s
-h358 scripted-memory-both.v2dir: 72 cases, 34 pass, 0 fail, 38 not served, bound {1, 2}, passed true, build scripted-provider-0.1.0, 0.3 s
-h358 scripted-memory-both.v2dir-as-1: 72 cases, 12 pass, 51 fail, 9 not served, bound {1}, passed false, build scripted-provider-0.1.0, 0.1 s
-h358 real.v2dir: 72 cases, 40 pass, 0 fail, 32 not served, bound {1, 2}, passed true, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 31.5 s
-h358 real.v2dir-as-1: 72 cases, 15 pass, 51 fail, 6 not served, bound {1}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 22.5 s
-h358 real-told.offer-1: 49 cases, 43 pass, 1 fail, 5 not served, bound {1}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 12.7 s
-h358 real-told.offer-1.first: 49 cases, 43 pass, 1 fail, 5 not served, bound {1}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 13.6 s
-h358 real-told.offer-2.first: 49 cases, 43 pass, 6 fail, 0 not served, bound {1, 2}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 13.2 s
-h358 real-told.offer-1-2.first: 49 cases, 43 pass, 6 fail, 0 not served, bound {1, 2}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 13.3 s
-h358 scripted-both.cases-under-2: 4 cases, 4 pass, 0 fail, 0 not served, bound {1, 2}, passed true, build scripted-provider-0.1.0, 0.0 s
-h358 scripted-1.cases-under-2: 4 cases, 0 pass, 4 fail, 0 not served, bound {1}, passed false, build scripted-provider-0.1.0, 0.0 s
-h358 scripted-lagging.cases-stale: 2 cases, 2 pass, 0 fail, 0 not served, bound {1, 2}, passed true, build scripted-provider-0.1.0, 0.0 s
-h358 scripted-both.cases-stale: 2 cases, 0 pass, 2 fail, 0 not served, bound {1, 2}, passed false, build scripted-provider-0.1.0, 0.0 s
-h358 real.cases-under-2: 4 cases, 0 pass, 0 fail, 4 not served, bound {1}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 0.6 s
-h358 real-told.cases-under-2: 4 cases, 3 pass, 1 fail, 0 not served, bound {1, 2}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 1.6 s
-h358 real.cases-stale: 2 cases, 0 pass, 2 fail, 0 not served, bound {1, 2}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 0.4 s
+h358 scripted-1.offer-1: 49 cases, 49 pass, 0 fail, 0 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s, answers cee773056f2d0c4e
+h358 scripted-1.offer-2: 49 cases, 1 pass, 48 fail, 0 not served, bound {}, passed false, build scripted-provider-0.1.0, 0.2 s, answers 3de90eab347f0fa8
+h358 scripted-1.offer-1-2: 49 cases, 49 pass, 0 fail, 0 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s, answers cee773056f2d0c4e
+h358 scripted-memory-1.offer-1: 49 cases, 37 pass, 0 fail, 12 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s, answers ddc8c9d899d1490c
+h358 scripted-memory-1.offer-2: 49 cases, 1 pass, 48 fail, 0 not served, bound {}, passed false, build scripted-provider-0.1.0, 0.2 s, answers 3de90eab347f0fa8
+h358 scripted-memory-1.offer-1-2: 49 cases, 37 pass, 0 fail, 12 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s, answers ddc8c9d899d1490c
+h358 scripted-both.offer-1: 49 cases, 49 pass, 0 fail, 0 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s, answers 248fab0d5e385251
+h358 scripted-both.offer-2: 49 cases, 40 pass, 9 fail, 0 not served, bound {2}, passed false, build scripted-provider-0.1.0, 0.3 s, answers a21d28ad7c252c28
+h358 scripted-both.offer-1-2: 49 cases, 40 pass, 9 fail, 0 not served, bound {2}, passed false, build scripted-provider-0.1.0, 0.3 s, answers a21d28ad7c252c28
+h358 scripted-both.offer-2-1: 49 cases, 40 pass, 9 fail, 0 not served, bound {2}, passed false, build scripted-provider-0.1.0, 0.3 s, answers a21d28ad7c252c28
+h358 scripted-memory-both.offer-1: 49 cases, 37 pass, 0 fail, 12 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s, answers 9d1edcad27138e0c
+h358 scripted-memory-both.offer-2: 49 cases, 37 pass, 9 fail, 3 not served, bound {2}, passed false, build scripted-provider-0.1.0, 0.3 s, answers 1873b4e2355bd627
+h358 scripted-memory-both.offer-1-2: 49 cases, 37 pass, 9 fail, 3 not served, bound {2}, passed false, build scripted-provider-0.1.0, 0.3 s, answers 1873b4e2355bd627
+h358 scripted-memory-both.offer-2-1: 49 cases, 37 pass, 9 fail, 3 not served, bound {2}, passed false, build scripted-provider-0.1.0, 0.3 s, answers 1873b4e2355bd627
+h358 scripted-write.offer-1: 49 cases, 49 pass, 0 fail, 0 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s, answers 5efa4c46882aded9
+h358 scripted-write.offer-2: 49 cases, 40 pass, 9 fail, 0 not served, bound {2}, passed false, build scripted-provider-0.1.0, 0.3 s, answers c4a11b545e3ba702
+h358 scripted-write.offer-1-2: 49 cases, 40 pass, 9 fail, 0 not served, bound {2}, passed false, build scripted-provider-0.1.0, 0.3 s, answers c4a11b545e3ba702
+h358 scripted-write.offer-2-1: 49 cases, 40 pass, 9 fail, 0 not served, bound {2}, passed false, build scripted-provider-0.1.0, 0.3 s, answers c4a11b545e3ba702
+h358 real.offer-1: 49 cases, 40 pass, 0 fail, 9 not served, bound {1}, passed true, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 12.1 s, answers 8632591d2d6cf960
+h358 real.offer-2: 49 cases, 40 pass, 9 fail, 0 not served, bound {2}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 11.2 s, answers a21d28ad7c252c28
+h358 real.offer-1-2: 49 cases, 40 pass, 9 fail, 0 not served, bound {2}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 11.2 s, answers a21d28ad7c252c28
+h358 real.offer-2-1: 49 cases, 40 pass, 9 fail, 0 not served, bound {2}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 11.2 s, answers a21d28ad7c252c28
+h358 pinned.offer-1: 49 cases, 37 pass, 0 fail, 12 not served, bound {1}, passed true, build 560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13, 9.1 s, answers ddc8c9d899d1490c
+h358 pinned.offer-1-2: 49 cases, 37 pass, 0 fail, 12 not served, bound {1}, passed true, build 560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13, 9.3 s, answers ddc8c9d899d1490c
+h358 pinned.offer-2-1: 49 cases, 37 pass, 0 fail, 12 not served, bound {1}, passed true, build 560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13, 9.3 s, answers ddc8c9d899d1490c
+h358 pinned.offer-2: 49 cases, 1 pass, 48 fail, 0 not served, bound {}, passed false, build 560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13, 2.4 s, answers 3de90eab347f0fa8
+h358 scripted-1.offer-1.first: 49 cases, 49 pass, 0 fail, 0 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s, answers 459c575c13602977
+h358 scripted-1.offer-2.first: 49 cases, 1 pass, 48 fail, 0 not served, bound {1}, passed false, build scripted-provider-0.1.0, 0.2 s, answers a5ac85b181be5d99
+h358 scripted-1.offer-1-2.first: 49 cases, 49 pass, 0 fail, 0 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s, answers 459c575c13602977
+h358 scripted-memory-1.offer-1.first: 49 cases, 37 pass, 0 fail, 12 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s, answers 212ee8ce81e8cb81
+h358 scripted-memory-1.offer-2.first: 49 cases, 1 pass, 41 fail, 7 not served, bound {1}, passed false, build scripted-provider-0.1.0, 0.2 s, answers d36f9dce63cb5696
+h358 scripted-memory-1.offer-1-2.first: 49 cases, 37 pass, 0 fail, 12 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s, answers 212ee8ce81e8cb81
+h358 scripted-both.offer-1.first: 49 cases, 49 pass, 0 fail, 0 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s, answers b9f64e5508d0cc18
+h358 scripted-both.offer-2.first: 49 cases, 44 pass, 5 fail, 0 not served, bound {1, 2}, passed false, build scripted-provider-0.1.0, 0.3 s, answers 17ca19deda4a375a
+h358 scripted-both.offer-1-2.first: 49 cases, 44 pass, 5 fail, 0 not served, bound {1, 2}, passed false, build scripted-provider-0.1.0, 0.3 s, answers 17ca19deda4a375a
+h358 scripted-both.offer-2-1.first: 49 cases, 44 pass, 5 fail, 0 not served, bound {1, 2}, passed false, build scripted-provider-0.1.0, 0.3 s, answers 17ca19deda4a375a
+h358 scripted-memory-both.offer-1.first: 49 cases, 37 pass, 0 fail, 12 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s, answers 494790204fa6e60b
+h358 scripted-memory-both.offer-2.first: 49 cases, 37 pass, 5 fail, 7 not served, bound {1, 2}, passed false, build scripted-provider-0.1.0, 0.3 s, answers 4ef3648ae5b151e2
+h358 scripted-memory-both.offer-1-2.first: 49 cases, 37 pass, 5 fail, 7 not served, bound {1, 2}, passed false, build scripted-provider-0.1.0, 0.3 s, answers 4ef3648ae5b151e2
+h358 scripted-memory-both.offer-2-1.first: 49 cases, 37 pass, 5 fail, 7 not served, bound {1, 2}, passed false, build scripted-provider-0.1.0, 0.3 s, answers 4ef3648ae5b151e2
+h358 scripted-write.offer-1.first: 49 cases, 49 pass, 0 fail, 0 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s, answers 4757e751b0fec2b6
+h358 scripted-write.offer-2.first: 49 cases, 44 pass, 5 fail, 0 not served, bound {1, 2}, passed false, build scripted-provider-0.1.0, 0.3 s, answers 123ca3accd5e65ed
+h358 scripted-write.offer-1-2.first: 49 cases, 44 pass, 5 fail, 0 not served, bound {1, 2}, passed false, build scripted-provider-0.1.0, 0.3 s, answers 123ca3accd5e65ed
+h358 scripted-write.offer-2-1.first: 49 cases, 44 pass, 5 fail, 0 not served, bound {1, 2}, passed false, build scripted-provider-0.1.0, 0.3 s, answers 123ca3accd5e65ed
+h358 real.offer-1.first: 49 cases, 40 pass, 0 fail, 9 not served, bound {1}, passed true, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 13.0 s, answers d3a521020eba4672
+h358 real.offer-2.first: 49 cases, 40 pass, 5 fail, 4 not served, bound {1, 2}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 12.5 s, answers bc6200cd21c71191
+h358 real.offer-1-2.first: 49 cases, 40 pass, 5 fail, 4 not served, bound {1, 2}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 12.5 s, answers bc6200cd21c71191
+h358 real.offer-2-1.first: 49 cases, 40 pass, 5 fail, 4 not served, bound {1, 2}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 12.3 s, answers bc6200cd21c71191
+h358 scripted-both.mixes: 156 cases, 153 pass, 3 fail, 0 not served, bound {1, 2}, passed false, build scripted-provider-0.1.0, 2.2 s, answers 75773ae9b125c691
+h358 scripted-memory-both.mixes: 156 cases, 150 pass, 3 fail, 3 not served, bound {1, 2}, passed false, build scripted-provider-0.1.0, 2.2 s, answers 934fe6af122e9184
+h358 real.mixes: 156 cases, 150 pass, 3 fail, 3 not served, bound {1, 2}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 93.3 s, answers 4d510f8978c92cff
+h358 scripted-both.v2dir: 72 cases, 40 pass, 0 fail, 32 not served, bound {1, 2}, passed true, build scripted-provider-0.1.0, 0.4 s, answers cb630983802fd391
+h358 scripted-both.v2dir-as-1: 72 cases, 15 pass, 51 fail, 6 not served, bound {1}, passed false, build scripted-provider-0.1.0, 0.2 s, answers 5150ac095c773d5b
+h358 scripted-write.v2dir: 72 cases, 72 pass, 0 fail, 0 not served, bound {1, 2}, passed true, build scripted-provider-0.1.0, 0.4 s, answers a066fabf46060d9d
+h358 scripted-write.v2dir-as-1: 72 cases, 21 pass, 51 fail, 0 not served, bound {1}, passed false, build scripted-provider-0.1.0, 0.2 s, answers 56fc9e1fc52836f1
+h358 scripted-memory-both.v2dir: 72 cases, 34 pass, 0 fail, 38 not served, bound {1, 2}, passed true, build scripted-provider-0.1.0, 0.3 s, answers 9549f6bb29ee2125
+h358 scripted-memory-both.v2dir-as-1: 72 cases, 12 pass, 51 fail, 9 not served, bound {1}, passed false, build scripted-provider-0.1.0, 0.1 s, answers 1e44f06b660436e3
+h358 real.v2dir: 72 cases, 40 pass, 0 fail, 32 not served, bound {1, 2}, passed true, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 31.5 s, answers 67b1cd900466d2b8
+h358 real.v2dir-as-1: 72 cases, 15 pass, 51 fail, 6 not served, bound {1}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 22.8 s, answers 83dbd2686cdeded7
+h358 real-told.offer-1: 49 cases, 43 pass, 1 fail, 5 not served, bound {1}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 12.8 s, answers e38ba57310a70221
+h358 real-told.offer-1.first: 49 cases, 43 pass, 1 fail, 5 not served, bound {1}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 13.6 s, answers 76d19916abc7783c
+h358 real-told.offer-2.first: 49 cases, 43 pass, 6 fail, 0 not served, bound {1, 2}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 13.2 s, answers 880b584e121e8e1c
+h358 real-told.offer-1-2.first: 49 cases, 43 pass, 6 fail, 0 not served, bound {1, 2}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 13.2 s, answers 880b584e121e8e1c
+h358 scripted-both.cases-under-2: 4 cases, 4 pass, 0 fail, 0 not served, bound {1, 2}, passed true, build scripted-provider-0.1.0, 0.0 s, answers 969006f68c5cbed1
+h358 scripted-1.cases-under-2: 4 cases, 0 pass, 4 fail, 0 not served, bound {1}, passed false, build scripted-provider-0.1.0, 0.0 s, answers 075bb2637a72c2dd
+h358 scripted-lagging.cases-stale: 2 cases, 2 pass, 0 fail, 0 not served, bound {1, 2}, passed true, build scripted-provider-0.1.0, 0.0 s, answers c4b54f80f72ac771
+h358 scripted-both.cases-stale: 2 cases, 0 pass, 2 fail, 0 not served, bound {1, 2}, passed false, build scripted-provider-0.1.0, 0.0 s, answers 272ad7e709edef5f
+h358 real.cases-under-2: 4 cases, 0 pass, 0 fail, 4 not served, bound {1}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 0.6 s, answers e22babfa797c9f94
+h358 real-told.cases-under-2: 4 cases, 3 pass, 1 fail, 0 not served, bound {1, 2}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 1.6 s, answers 43cd53fbac0a4671
+h358 real.cases-stale: 2 cases, 0 pass, 2 fail, 0 not served, bound {1, 2}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 0.4 s, answers 22d540a5d05c8be4
+h358 real-told.cases-under-2.hide-by-explicit_reject: 4 cases, 3 pass, 1 fail, 0 not served, bound {1, 2}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 1.6 s, answers 43cd53fbac0a4671
+h358 real-told.cases-under-2.hide-by-quarantine: 4 cases, 3 pass, 1 fail, 0 not served, bound {1, 2}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 1.6 s, answers 43cd53fbac0a4671
+h358 real-told.mixes: 156 cases, 152 pass, 4 fail, 0 not served, bound {1, 2}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 94.0 s, answers 77dcf8a4a81e4d00
 
-real	6m15.478s
-user	1m45.863s
-sys	0m49.012s
-h358 real-told.cases-under-2.hide-by-explicit_reject: 4 cases, 3 pass, 1 fail, 0 not served, bound {1, 2}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 1.6 s
-h358 real-told.cases-under-2.hide-by-quarantine: 4 cases, 3 pass, 1 fail, 0 not served, bound {1, 2}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 1.6 s
-h358 real-told.mixes: 156 cases, 152 pass, 4 fail, 0 not served, bound {1, 2}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 93.8 s
+real	7m56.602s
+user	2m9.926s
+sys	1m2.821s
