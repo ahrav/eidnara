@@ -23,13 +23,15 @@ page and the capture case files of `crates/portable-conformance/fixtures-version
   answer of each, and the lines that they wrote as files for `host/replay.ts <lines file> <gateway command>`, which
   sends a reader's Bind, offer and work and then each tested line on a gateway of its own.
 - `v2_through_program.rs` ran version 2's 72 case files on the scripted provider at the interface and behind
-  `ThroughProgram`. It was built as an example of the conformance crate (copied into
+  `ThroughProgram`, and `v2_on_build.rs` ran them against the tip's real build behind a launcher of the seat's own
+  (`BuildProvider::new`). Each was built as an example of the conformance crate (copied into
   `crates/portable-conformance/examples/` for the build, then taken out again).
 - `runs/` holds what each run wrote. `real-*` ran against `eidnara-host gateway` of a release build of `e39478d2b`
   beside a daemon of the same build that was started by hand under a data root of the seat's own; `pinned-probe.out`
   against the pinned build of release 1; `scripted-*` against the prototype `scripted_gateway`; `v2-through-*` are the
   two runs of `v2_through_program.rs`, with the crate's example `client_filter` and with `/usr/bin/env` as the program;
-  `replay-*` are the readers' lines on the prototype and on the real gateway.
+  `replay-*` are the readers' lines on the prototype and on the real gateway; `v2-on-build.json` is the report of
+  `v2_on_build.rs`.
   Lines of `scripted-bill.out`, `scripted-overbound.out`, `scripted-sentences.out` and the `replay-*` files are cut at
   700 characters, since a piece's prompt held up to 252,912 bytes. The files name the seat's scratch paths.
 
