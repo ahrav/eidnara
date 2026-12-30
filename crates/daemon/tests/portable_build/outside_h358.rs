@@ -290,3 +290,71 @@ fn the_release_cases_answer_under_version_2_as_under_version_1_and_as_on_the_scr
         );
     }
 }
+
+/// The run of [`h358_run_on_a_real_build`] on a build of another commit: `H358_HOST_BIN` names its `eidnara-host`, and
+/// the seeder that the lane's own variable names is that commit's too, since a seeder writes its own commit's store. The
+/// launcher is made as the lane makes its own, with the binary's path and digest in its text, so the report's `build`
+/// moves with the binary. With no `H358_HOST_BIN` the test does nothing.
+#[test]
+fn h358_run_on_a_build_of_another_commit() {
+    let (Some(out), Some(host)) = (shared::var("H358_OUT"), shared::var("H358_HOST_BIN")) else {
+        return;
+    };
+    let cases = shared::cases_of_the_environment();
+    let revision = shared::var("H358_HOST_REVISION").unwrap_or_else(|| "outside-h358".into());
+    let build = Build::new();
+    let scratch = build.scratch.path();
+    let config = scratch.join("config");
+    (std::fs::DirBuilder::new().mode(0o700).create(&config)).expect("a configuration directory");
+    let digest = std::process::Command::new("sha256sum").arg(&host).output();
+    let digest = String::from_utf8(digest.expect("`sha256sum` runs").stdout).expect("a digest");
+    let digest = digest
+        .split_whitespace()
+        .next()
+        .expect("a digest")
+        .to_owned();
+    let seeder = super::shell_word(super::test_seeder().to_str().expect("a UTF-8 path"));
+    let text = format!(
+        "#!/bin/sh\n# eidnara-host: sha256 {digest}\nif [ \"$1 $2\" = 'gateway --seed' ]; then\n  exec {seeder} \"$@\"\nfi\nexec {} \"$@\"\n",
+        super::shell_word(&host)
+    );
+    let (written, launcher) = (
+        scratch.join("h358-launcher.sh"),
+        scratch.join("h358-launcher"),
+    );
+    std::fs::write(&written, text).expect("the launcher's text");
+    // Another process makes the program, as the lane's own launcher is made.
+    let made = (std::process::Command::new("install").args(["-T", "-m", "700"]))
+        .args([&written, &launcher])
+        .status();
+    assert!(made.expect("`install` runs").success());
+    let launch = portable_conformance::Launch {
+        launcher,
+        start_args: vec![
+            "--payload-dir".into(),
+            scratch.join("payload").into_os_string(),
+        ],
+        env: vec![
+            ("EIDNARA_HOST_TEST_PHASE_CAP_MS".into(), "30000".into()),
+            ("EIDNARA_HOST_TEST_ALLOW_SELF_EXEC".into(), "1".into()),
+            ("XDG_CONFIG_HOME".into(), config.into_os_string()),
+        ],
+    };
+    let provider = BuildProvider::new(launch, &scratch.join("link"));
+    let mut provider = shared::measured(provider.expect("the provider"), &cases, &revision, &out);
+    provider
+        .stop()
+        .expect("the last case's gateways close and the daemon stops");
+    let status = std::process::Command::new(&host)
+        .arg("status")
+        .env_clear()
+        .env("XDG_DATA_HOME", build.data_root())
+        .output()
+        .expect("status runs");
+    let status: serde_json::Value =
+        serde_json::from_slice(&status.stdout).expect("status prints JSON");
+    assert_eq!(
+        status["state"], "stopped",
+        "the run left its daemon running"
+    );
+}

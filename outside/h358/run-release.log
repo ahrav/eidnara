@@ -1,0 +1,4 @@
+h358 release-2026.12.29.offer-1: 49 cases, 40 pass, 0 fail, 9 not served, bound {1}, passed true, build e05037e7ae82a9c6c2340dccfeb48049b17c153f746680d207dea22127508265, 12.2 s
+h358 release-2026.12.29.offer-2: 49 cases, 40 pass, 9 fail, 0 not served, bound {2}, passed false, build e05037e7ae82a9c6c2340dccfeb48049b17c153f746680d207dea22127508265, 11.4 s
+h358 release-2026.12.29.offer-1-2: 49 cases, 40 pass, 9 fail, 0 not served, bound {2}, passed false, build e05037e7ae82a9c6c2340dccfeb48049b17c153f746680d207dea22127508265, 10.9 s
+h358 release-2026.12.29.v2dir: 72 cases, 40 pass, 0 fail, 32 not served, bound {1, 2}, passed true, build e05037e7ae82a9c6c2340dccfeb48049b17c153f746680d207dea22127508265, 31.4 s
