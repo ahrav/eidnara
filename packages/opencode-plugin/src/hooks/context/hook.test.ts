@@ -3980,6 +3980,7 @@ describe("eidnara hook", () => {
         // Rejects a pause that drains under a deleted session, and one whose claim can read what a deletion was to take.
         it.each([
             ["claims nothing for a session that is deleted inside it", SESSION, "taken", 2],
+            ["claims nothing for a session that proves a subagent's", SESSION, "child", 2],
             ["sends another session's deletion again ahead of its claim", "ses-gone", "taken", 3],
             ["claims where that deletion is refused again", "ses-gone", "refused", 3],
             ["claims nothing where a close comes during that", "ses-gone", "closed", 2],
@@ -4009,12 +4010,57 @@ describe("eidnara hook", () => {
                 sent.push(`answered behind ${claims().length} claims`);
                 if (again === "refused") throw new Error("storage_unavailable");
             });
-            const gone = { info: { id, directory: "/project" } };
-            await hook.event({ event: { type: "session.deleted", properties: gone } });
+            const parentID = again === "child" ? "ses-parent" : undefined;
+            const type = parentID ? "session.updated" : "session.deleted";
+            const info = { ...hostSession(id, "/project"), parentID };
+            await hook.event({ event: { type, properties: { info } } });
             await hook.memoryCaptureDrain.settle();
             expect(claims()).toHaveLength(claimed);
             if (id === SESSION) return;
             expect(sent.slice(1)).toEqual(["asked behind 2 claims", "answered behind 2 claims"]);
+        });
+
+        // Rejects a resend for the drain as a whole, and one that holds the claims back while the deletion stands.
+        it("sends a deletion that is refused each time once ahead of each claim of the drain at a pause's end", async () => {
+            useTempDataHome("capture-paused-two-claims-");
+            let isBack = false;
+            const executor = spyOn(nativeCapture, "openCodeMemoryCaptureExecutor").mockReturnValue(
+                async ({ model }) => {
+                    if (!isBack) throw new NativeCaptureError("provider_unavailable");
+                    return { model, text: "[]" };
+                },
+            );
+            const order: string[] = [];
+            const answers: unknown[] = [extractionWork, extractionWork, { state: "ready" }];
+            const fake = createFakeModuleClient(({ method, body }) => {
+                if (method === "memory.capture.next") {
+                    order.push("claim");
+                    return answers.shift();
+                }
+                const isRefused = (body as { error?: unknown }).error !== undefined;
+                if (method !== "memory.capture.submit") return { state: "accepted" };
+                return { state: isRefused ? "pending" : "processed" };
+            });
+            fake.deleteSession.mockImplementation(async () => {
+                order.push("delete");
+                throw new Error("storage_unavailable");
+            });
+            const { hook } = createCaptureHook(fake, [
+                assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
+            ]);
+            try {
+                await hook.event({
+                    event: { type: "session.idle", properties: { sessionID: SESSION } },
+                });
+                await hook.memoryCaptureDrain.settle();
+                isBack = true;
+                const gone = { info: { id: "ses-gone", directory: "/project" } };
+                await hook.event({ event: { type: "session.deleted", properties: gone } });
+                await hook.memoryCaptureDrain.settle();
+                expect(order).toEqual(["claim", "delete", "delete", "claim", "delete", "claim"]);
+            } finally {
+                executor.mockRestore();
+            }
         });
 
         it("tells of failed extractions once in a process, and again where nobody could see it", async () => {

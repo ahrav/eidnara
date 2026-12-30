@@ -993,7 +993,7 @@ describe("memory capture drain", () => {
     });
 
     describe("behind a provider that refuses", () => {
-        type End = "answered" | NativeCaptureError["code"];
+        type End = "answered" | "answered at length" | NativeCaptureError["code"];
 
         const REST_MS = 30 * 60 * 1000;
 
@@ -1048,6 +1048,8 @@ describe("memory capture drain", () => {
                     const isBack = clock.now() >= backAtMs;
                     const end = ends.shift() ?? (isBack ? "answered" : "provider_unavailable");
                     if (end === "answered") return { model, text: "[]" };
+                    if (end === "answered at length")
+                        return { model, text: "x".repeat(work.max_output_bytes + 1) };
                     throw new NativeCaptureError(end);
                 },
                 {
@@ -1132,6 +1134,7 @@ describe("memory capture drain", () => {
             ["cancelled", false],
             ["model_failed", true],
             ["output_limit", true],
+            ["answered at length", true],
         ])("makes no pause of an end %s", async (end, isAnswer) => {
             const { ends, asked, trigger, endPause } = refusing({ ends: [end, end] });
             await trigger();
@@ -1318,6 +1321,33 @@ describe("memory capture drain", () => {
             }
             expect(calls).toEqual(["model_failed", "provider_unavailable"]);
             expect(clock.leftMs()).toBeLessThan(NONE);
+        });
+
+        // Rejects a pause that hangs on the daemon's receipt of the failure.
+        it("pauses where its report to the daemon is lost", async () => {
+            let calls = 0;
+            const drain = createMemoryCaptureDrain(
+                {
+                    call: async ({ method }) => {
+                        if (method === "memory.capture.next") return work;
+                        throw new Error("the connection is gone");
+                    },
+                },
+                async () => {
+                    calls += 1;
+                    throw new NativeCaptureError("provider_unavailable");
+                },
+                {
+                    onSettled: () => undefined,
+                    onFailed: () => undefined,
+                    onGivenUp: ignoreGivenUp,
+                },
+            );
+            for (let turn = 0; turn < 2; turn++) {
+                drain.schedule(scope);
+                await drain.settle();
+            }
+            expect(calls).toBe(1);
         });
     });
 });

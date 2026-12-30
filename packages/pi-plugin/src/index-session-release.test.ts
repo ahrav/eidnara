@@ -1116,6 +1116,136 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    /** A model whose provider answers with nothing to save once `isBack` says so, and refuses each request until then. */
+    const refusingUntil = (isBack: () => boolean) => ({
+        find: () => ({ provider: "provider", id: "summarizer", api: "fixture" }),
+        getApiKeyAndHeaders: async () => ({ ok: true }),
+        streamSimple: () => ({
+            async *[Symbol.asyncIterator]() {
+                yield isBack()
+                    ? { type: "text_delta", delta: "{}" }
+                    : { type: "error", error: { errorMessage: "529 Overloaded" } };
+            },
+            result: async () => ({
+                provider: "provider",
+                model: "summarizer",
+                stopReason: "stop",
+            }),
+            end: () => undefined,
+        }),
+    });
+    const leased = {
+        state: "work",
+        lease: "a".repeat(32),
+        model: "provider/summarizer",
+        system: "Extract facts.",
+        max_output_tokens: 100,
+        max_output_bytes: 512,
+        max_duration_ms: 1_000,
+    };
+
+    // Rejects a claim for each trigger that a pause held, and one with the scope that was refused in the last one's place.
+    it("at the end of an opening's pause asks once, with the model of the prompt that came inside it", async () => {
+        const claims: unknown[] = [];
+        const { call, handler, shutdown } = await openingRuntime(SUMMARIZER, ({ method, body }) => {
+            if (method !== "memory.capture.next") return { state: "pending" };
+            claims.push((body as { model?: unknown }).model);
+            return claims.length === 1 ? { ...leased, prompt: "A fact." } : { state: "ready" };
+        });
+        const modelRegistry = refusingUntil(() => false);
+        const ctx = {
+            ...captureContext({ model: { provider: "openai", id: "opened" } }),
+            mode: "tui",
+            modelRegistry,
+        };
+        jest.useFakeTimers();
+        try {
+            await handler("session_start")({ reason: "startup" }, ctx);
+            await advanceCapture(250);
+            await advanceCapture(2_250);
+            jest.useRealTimers();
+            ctx.model = { provider: "openai", id: "prompted" };
+            await handler("before_agent_start")({ systemPromptOptions: {} }, ctx);
+            await __test.settleMemoryCapture();
+            expect(claims).toEqual(["openai/opened"]);
+            await pause.move(pause.leftMs());
+            await __test.settleMemoryCapture();
+            expect(claims).toEqual(["openai/opened", "openai/prompted"]);
+        } finally {
+            jest.useRealTimers();
+            try {
+                await shutdown({ reason: "quit" }, ctx);
+            } finally {
+                call.mockRestore();
+            }
+        }
+    });
+
+    // Rejects a closed drain that claims at its pause's end, and a held message that goes with its session.
+    it("leaves a message that a pause held as its session closed to the opening of a later one", async () => {
+        const queue = [{ text: "The first message.", dueAt: 0 }];
+        const claims: [string, string | undefined][] = [];
+        const respond = ({
+            method,
+            body,
+            sessionId,
+        }: Parameters<HostModuleTransport["call"]>[0]) => {
+            if (method === "memory.capture") return { state: "accepted" };
+            if (method === "memory.capture.next") {
+                const due = queue.find(({ dueAt }) => dueAt <= pause.now());
+                claims.push([sessionId, due?.text]);
+                return due
+                    ? { ...leased, prompt: due.text }
+                    : { state: queue.length > 0 ? "pending" : "ready" };
+            }
+            if ((body as { error?: unknown }).error === undefined) {
+                queue.shift();
+                return { state: "processed" };
+            }
+            // A text whose call failed is due again a second later, as at the daemon.
+            Object.assign(queue[0] ?? {}, { dueAt: pause.now() + 1_000 });
+            return { state: "pending" };
+        };
+        let isBack = false;
+        const contextOf = (id: string) => {
+            const ctx = captureContext({ model: { provider: "openai", id: "test" } });
+            Object.assign(ctx.sessionManager, { getSessionId: () => id });
+            return { ...ctx, mode: "tui", modelRegistry: refusingUntil(() => isBack) };
+        };
+        const first = await openingRuntime(SUMMARIZER, respond);
+        try {
+            const ctx = contextOf("ses-closed");
+            await first.handler("agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            queue.push({ text: "The last message.", dueAt: 0 });
+            await first.handler("agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            await first.shutdown({ reason: "quit" }, ctx);
+            isBack = true;
+            await pause.move(pause.leftMs());
+            await __test.settleMemoryCapture();
+            expect(claims).toEqual([["ses-closed", "The first message."]]);
+
+            const later = await openingRuntime(SUMMARIZER, respond);
+            const next = contextOf("ses-later");
+            jest.useFakeTimers();
+            try {
+                await later.handler("session_start")({ reason: "startup" }, next);
+                await advanceCapture(250);
+            } finally {
+                jest.useRealTimers();
+                await later.shutdown({ reason: "quit" }, next);
+            }
+            expect(claims.slice(1)).toEqual([
+                ["ses-later", "The first message."],
+                ["ses-later", "The last message."],
+                ["ses-later", undefined],
+            ]);
+        } finally {
+            first.call.mockRestore();
+        }
+    });
+
     it("a status interface that fails ahead of a prompt costs that prompt's drain nothing", async () => {
         const { call, drains, handler, shutdown } = await openingRuntime(SUMMARIZER);
         const setStatus = mock(() => undefined).mockImplementationOnce(() => {
