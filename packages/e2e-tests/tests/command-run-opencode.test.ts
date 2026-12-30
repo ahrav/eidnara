@@ -12,6 +12,8 @@ const prereqs = RustTestHarness.detectPrereqs();
 const ENDS_WITHIN_MS = 60_000;
 /** A process that the run left behind can hold its pipes open, so their end is not waited for without a bound. */
 const CLOSES_WITHIN_MS = 5_000;
+/** The limit of a test with this many runs: what each may take, and a minute for the tool call and the rows ahead of them. */
+const withinRuns = (runs: number) => runs * (ENDS_WITHIN_MS + CLOSES_WITHIN_MS) + 60_000;
 
 describe.skipIf(!prereqs.ok)("a command of Eidnara in a script", () => {
     let h: RustTestHarness<HermeticHostStack>;
@@ -105,77 +107,91 @@ describe.skipIf(!prereqs.ok)("a command of Eidnara in a script", () => {
         ]);
     }, 90_000);
 
-    it("the list takes a page in the form of its footer, and `--all` behind the two hyphens", async () => {
-        const { resultText } = await runScriptedToolCall(h, await h.createSession(), {
-            tool: "eidnara_memory",
-            input: { action: "create", content: "Spaces indent.", category: "PROJECT_RULES" },
-            prompt: "Record this convention.",
-        });
-        const anchor = createdId(resultText);
-        h.resetMock();
-        const number = "55007731";
-        const seeded = ["c", "d", "e", "f"].map((digit) => `mem_${digit.repeat(32)}`);
-        for (const id of seeded)
-            await h.host.memorySeed(anchor, id, "PROJECT_RULES", `${id}: ${number}.`);
-        const list = async (...words: string[]) =>
-            (await runCommand("eidnara-memory-mark", "--", "list", ...words)).stderr;
-        const idsOf = (text: string) => [...text.matchAll(/^- (\S+)$/gm)].map((match) => match[1]);
+    it(
+        "the list takes a page in the form of its footer, and `--all` behind the two hyphens",
+        async () => {
+            const { resultText } = await runScriptedToolCall(h, await h.createSession(), {
+                tool: "eidnara_memory",
+                input: { action: "create", content: "Spaces indent.", category: "PROJECT_RULES" },
+                prompt: "Record this convention.",
+            });
+            const anchor = createdId(resultText);
+            h.resetMock();
+            const number = "55007731";
+            const seeded = ["c", "d", "e", "f"].map((digit) => `mem_${digit.repeat(32)}`);
+            for (const id of seeded)
+                await h.host.memorySeed(anchor, id, "PROJECT_RULES", `${id}: ${number}.`);
+            const list = async (...words: string[]) =>
+                (await runCommand("eidnara-memory-mark", "--", "list", ...words)).stderr;
+            const idsOf = (text: string) =>
+                [...text.matchAll(/^- (\S+)$/gm)].map((match) => match[1]);
 
-        const first = await list();
-        const next = /^\/eidnara-memory-mark list (0\d+)$/m.exec(first)?.[1] ?? "";
-        expect(next, first).toBe("02");
-        // README says it of this version alone. A later one can take a bare number behind `--`, and then its sentence goes.
-        const version = Bun.spawnSync(["opencode", "--version"], {
-            env: openCodeChildEnv(h.env, { fixtureKey: true }),
-        })
-            .stdout.toString()
-            .trim();
-        for (const words of version === "1.19.6" ? [["2"], ["--all", number]] : [])
-            expect(await list(...words)).not.toContain("Eidnara Memory");
-        const second = await list(next);
-        expect(second).toMatch(/, page 2 of \d+\.\n/);
-        const all = idsOf(await list("--all"));
-        expect(all).toEqual(expect.arrayContaining([...seeded, anchor]));
-        expect(all.slice(0, 6)).toEqual([...idsOf(first), ...idsOf(second)]);
-        // A page of two digits passes in the same form.
-        expect(await list("010")).toContain("\nNo page 010: there are ");
+            const first = await list();
+            const next = /^\/eidnara-memory-mark list (0\d+)$/m.exec(first)?.[1] ?? "";
+            expect(next, first).toBe("02");
+            // README says it of this version alone. A later one can take a bare number behind `--`, and then its sentence goes.
+            const version = Bun.spawnSync(["opencode", "--version"], {
+                env: openCodeChildEnv(h.env, { fixtureKey: true }),
+            })
+                .stdout.toString()
+                .trim();
+            for (const words of version === "1.19.6" ? [["2"], ["--all", number]] : [])
+                expect(await list(...words)).not.toContain("Eidnara Memory");
+            const second = await list(next);
+            expect(second).toMatch(/, page 2 of \d+\.\n/);
+            const all = idsOf(await list("--all"));
+            expect(all).toEqual(expect.arrayContaining([...seeded, anchor]));
+            expect(all.slice(0, 6)).toEqual([...idsOf(first), ...idsOf(second)]);
+            // A page of two digits passes in the same form.
+            expect(await list("010")).toContain("\nNo page 010: there are ");
 
-        const holding = await runCommand("eidnara-memory-mark", "list", number, "--", "--all");
-        expect(idsOf(holding.stderr)).toEqual([...seeded].reverse());
-    }, 180_000);
+            const holding = await runCommand("eidnara-memory-mark", "list", number, "--", "--all");
+            expect(idsOf(holding.stderr)).toEqual([...seeded].reverse());
+        },
+        withinRuns(7),
+    );
 
-    it("a mark in the form that its answer gives keeps each flag", async () => {
-        const { resultText } = await runScriptedToolCall(h, await h.createSession(), {
-            tool: "eidnara_memory",
-            input: { action: "create", content: "Tabs indent.", category: "PROJECT_RULES" },
-            prompt: "Record this convention.",
-        });
-        const anchor = createdId(resultText);
-        h.resetMock();
-        const [stale, disputed] = [`mem_${"a".repeat(32)}`, `mem_${"b".repeat(32)}`];
-        for (const id of [stale, disputed]) {
-            const { visibility } = await h.host.memorySeed(anchor, id, "PROJECT_RULES", `${id}.`);
-            expect(visibility).toBe("automatic");
-        }
-        const mark = async (...words: string[]) =>
-            (await runCommand("eidnara-memory-mark", "--", ...words)).stderr;
+    it(
+        "a mark in the form that its answer gives keeps each flag",
+        async () => {
+            const { resultText } = await runScriptedToolCall(h, await h.createSession(), {
+                tool: "eidnara_memory",
+                input: { action: "create", content: "Tabs indent.", category: "PROJECT_RULES" },
+                prompt: "Record this convention.",
+            });
+            const anchor = createdId(resultText);
+            h.resetMock();
+            const [stale, disputed] = [`mem_${"a".repeat(32)}`, `mem_${"b".repeat(32)}`];
+            for (const id of [stale, disputed]) {
+                const { visibility } = await h.host.memorySeed(
+                    anchor,
+                    id,
+                    "PROJECT_RULES",
+                    `${id}.`,
+                );
+                expect(visibility).toBe("automatic");
+            }
+            const mark = async (...words: string[]) =>
+                (await runCommand("eidnara-memory-mark", "--", ...words)).stderr;
 
-        const path = `src/lib.rs@${"0".repeat(40)}`;
-        for (const [words, change] of [
-            [["mark_stale", stale], "active -> stale"],
-            [["mark_disputed", disputed, "--path", path], "active -> disputed"],
-        ] as const) {
-            const asked = await mark(...words);
-            expect(asked).toContain("Error: Eidnara Memory: Confirmation Needed\n");
-            const run = "opencode run --command eidnara-memory-mark -- ";
-            const line = asked.split("\n").find((text) => text.startsWith(run)) ?? "";
-            expect(line).toBe(`${run}${words.join(" ")} --yes`);
-            const applied = await mark(...line.slice(run.length).split(" "));
-            expect(applied).toContain("Error: Eidnara Memory: Applied\n");
-            expect(applied).toContain(`Disposition ${change}, by ${words[0]} on ${words[1]}`);
-        }
-        const unknown = await mark("contradict", stale, "--evidence", "ev-unknown", "--yes");
-        expect(unknown).toContain("Error: Eidnara Memory: Preview Refused\n");
-        expect(await mark("contradict", stale, "--yes")).toContain("Invalid Arguments");
-    }, 180_000);
+            const path = `src/lib.rs@${"0".repeat(40)}`;
+            for (const [words, change] of [
+                [["mark_stale", stale], "active -> stale"],
+                [["mark_disputed", disputed, "--path", path], "active -> disputed"],
+            ] as const) {
+                const asked = await mark(...words);
+                expect(asked).toContain("Error: Eidnara Memory: Confirmation Needed\n");
+                const run = "opencode run --command eidnara-memory-mark -- ";
+                const line = asked.split("\n").find((text) => text.startsWith(run)) ?? "";
+                expect(line).toBe(`${run}${words.join(" ")} --yes`);
+                const applied = await mark(...line.slice(run.length).split(" "));
+                expect(applied).toContain("Error: Eidnara Memory: Applied\n");
+                expect(applied).toContain(`Disposition ${change}, by ${words[0]} on ${words[1]}`);
+            }
+            const unknown = await mark("contradict", stale, "--evidence", "ev-unknown", "--yes");
+            expect(unknown).toContain("Error: Eidnara Memory: Preview Refused\n");
+            expect(await mark("contradict", stale, "--yes")).toContain("Invalid Arguments");
+        },
+        withinRuns(6),
+    );
 });
