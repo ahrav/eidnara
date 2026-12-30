@@ -50,7 +50,7 @@ use host_runtime::RouteHandle;
 use host_runtime::wire::ByteCharge;
 use memory_store::MemoryStore;
 use memory_store::memory_capture::{
-    BesideFragment, CaptureEnqueue, CaptureJob, CaptureSource, GIVEN_UP_ERRORS,
+    BesideFragment, CAPTURE_HARNESSES, CaptureEnqueue, CaptureJob, CaptureSource, GIVEN_UP_ERRORS,
 };
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
@@ -227,7 +227,7 @@ fn offered_time<'de, D: serde::Deserializer<'de>>(
 }
 
 /// A proposed project memory anchored to the exact source message text.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CapturedMemory {
     pub category: String,
@@ -3175,10 +3175,14 @@ struct PreparedCapture {
     #[serde(default)]
     existing: Vec<ExistingCaptureMemory>,
     memories: Vec<CapturedMemory>,
-    /// The rows of `existing` that a statement of the plan was taken to repeat
-    /// and is written beside; no link of it names them. Where one moved since the
-    /// claim read it, the user can have changed what the statement says, so the
-    /// commit is a conflict and the source is extracted and judged again.
+    /// The rows of `existing` that no link of the plan names and that the commit
+    /// must find as the claim read them: those that a statement of the plan was
+    /// taken to repeat and is written beside, and the later statement that a
+    /// memory of the plan names under `typed_before`, which the plan's source
+    /// would have replaced and which can be contested. Where one moved since the
+    /// claim read it, the user can have changed what the statement says or
+    /// whether the later statement stands, so the commit is a conflict and the
+    /// source is extracted and judged again.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     beside: Vec<String>,
     /// Absent from plans frozen without a head observation, which read as
@@ -3379,12 +3383,33 @@ impl CaptureWork {
             deadline,
             statement_scan: self.statement_scan,
         };
+        // A repeat of a stored statement is recorded only while a message that was queued ahead of it still waits
+        // for its extraction or its commit, since no other message can be read late. It is judged against the
+        // messages queued behind the last message that waits: a statement that one of those states stands behind
+        // each message that can still be read late, the repeat's own message among them. A queue that cannot be
+        // read keeps the plan for another try.
+        let observed = [crate::OBSERVATIONAL_HARNESS];
+        let behind = || {
+            let mut last = None;
+            for harness in CAPTURE_HARNESSES.into_iter().chain(observed) {
+                let queued = (self.store).queued_memory_capture_rowids(&job.project, harness)?;
+                last = last.max(queued.into_iter().filter(|&row| row < job.rowid).max());
+            }
+            let behind =
+                last.map(|row| self.store.memory_captures_queued_behind(&job.project, row));
+            behind.transpose()
+        };
+        let repeats = (output.memories.iter()).any(|memory| memory.duplicate_of.is_some());
+        let Ok(behind) = repeats.then(behind).transpose().map(Option::flatten) else {
+            return Err((Unpublished::Retained, Some(frozen)));
+        };
         let committed = publish_captured_memories(
             &kernel,
             &self.reader,
             job,
             output,
             prepared,
+            behind.as_ref(),
             settlement,
             self.pasted_text.enabled(),
             time,
@@ -6012,12 +6037,11 @@ fn select_existing_memories(
                 .flatten()
                 .map(|lead| served(&lead).into_owned()),
                 stated_in: (is_capture_memory(&row.object)
-                    && after_user_label(&decision.payload.summary).is_some()
-                    && capture_rationale(decision).source.as_deref() == Some(CAPTURE_SOURCE_ID))
-                .then(|| capture_source(decision))
+                    && after_user_label(&decision.payload.summary).is_some())
+                .then(|| newest_statement(decision))
                 .and_then(|source| {
                     Some(StatedIn {
-                        message: (source.session?, source.message?),
+                        message: source?,
                         ahead: Vec::new(),
                     })
                 }),
@@ -6099,7 +6123,8 @@ pub(crate) struct CaptureRationale {
     #[serde(default)]
     pub(crate) contested_by: Option<Contest>,
     /// The commit that first recorded this statement, kept when a contest
-    /// is settled so a later contest dates the statement from it.
+    /// is settled or a repeat is recorded as the statement's newest, so a
+    /// later contest dates the statement from it.
     #[serde(default)]
     stated_seq: Option<i64>,
     /// The writer of the row: capture's own source id on a capture row.
@@ -6237,8 +6262,8 @@ pub(crate) struct Change {
 }
 
 /// The commit that first recorded a statement: the one its contest record
-/// or its settled record names, and the row's own commit for a statement no
-/// contest has rewritten.
+/// or its settled record names, and the row's own commit for a statement
+/// that neither a contest nor a recorded repeat has rewritten.
 pub(crate) fn stated_commit(decision: &kernel::DecisionRow) -> i64 {
     let recorded = capture_rationale(decision);
     recorded
@@ -6305,14 +6330,28 @@ pub(crate) fn capture_source(decision: &kernel::DecisionRow) -> RowSource {
     }
 }
 
+/// The rationale key under which a user statement names the session and the message that stated it again last.
+const STATED_AGAIN: &str = "stated_again";
+
+/// The session and the message of the newest statement of the rule that capture row `decision` records: those of
+/// the repeat that a rewrite recorded under [`STATED_AGAIN`], and with none recorded those the row was stored from.
+fn newest_statement(decision: &kernel::DecisionRow) -> Option<(String, String)> {
+    let record: Value = serde_json::from_str(&decision.payload.rationale).ok()?;
+    (record.get("source")?.as_str()? == CAPTURE_SOURCE_ID).then_some(())?;
+    let named = record.get(STATED_AGAIN).unwrap_or(&record);
+    let field = |name: &str| Some(named.get(name)?.as_str()?.to_owned());
+    Some((field("session")?, field("message")?))
+}
+
 /// Whether an observation contests the statement `decision` records.
 pub(crate) fn is_contested(decision: &kernel::DecisionRow) -> bool {
     decision.payload.rationale.contains("contested_by")
         && capture_rationale(decision).contested_by.is_some()
 }
 
-/// Whether `decision` is a statement the user settled after a contest: the
-/// settlement rewrote its row, which keeps the commit that first recorded the
+/// Whether `decision` is a statement whose row a word-for-word repeat of the
+/// user rewrote, to settle a contest or as the statement's newest
+/// ([`Rewrite::Settled`]): the rewrite keeps the commit that first recorded the
 /// statement.
 pub(crate) fn is_settled(decision: &kernel::DecisionRow) -> bool {
     let recorded = capture_rationale(decision);
@@ -6419,7 +6458,10 @@ const CARRIED_CITATIONS: std::num::NonZeroUsize = std::num::NonZeroUsize::new(25
 /// The record a rewrite leaves on the row that supersedes a statement.
 enum Rewrite {
     Contested(Contest),
-    Settled,
+    /// Lifts a contest, where the statement holds one. `Some` is the session and the message of a repeat that is the
+    /// statement's newest: the superseding row names them under [`STATED_AGAIN`] and keeps the commit that first
+    /// recorded the statement.
+    Settled(Option<(String, String)>),
     /// The superseding row records `End` in its `ended_by` rationale field,
     /// is admitted without approval, and the statement record is retired.
     Ended(End),
@@ -6473,7 +6515,7 @@ fn rewrite_statement(
         Rewrite::Contested(contest) => {
             format!("{}:contested:{}", statement.object_id, contest.memory)
         }
-        Rewrite::Settled => format!("{}:settled:{job_id}", statement.object_id),
+        Rewrite::Settled(_) => format!("{}:settled:{job_id}", statement.object_id),
         Rewrite::Ended(end) => format!("{}:ended:{}", statement.object_id, end.memory),
         Rewrite::Changed(change) => format!(
             "{}:changed:{}:{}",
@@ -6494,8 +6536,13 @@ fn rewrite_statement(
             rationale.insert("contested_by".to_owned(), json!(contest));
             Some(approval)
         }
-        Rewrite::Settled => {
+        Rewrite::Settled(again) => {
             uncontest(&mut rationale);
+            if let Some((session, message)) = again {
+                rationale.insert("stated_seq".to_owned(), json!(stated_commit(statement)));
+                let repeat = json!({"session": session, "message": message});
+                rationale.insert(STATED_AGAIN.to_owned(), repeat);
+            }
             Some(approval)
         }
         Rewrite::Ended(end) => {
@@ -7709,6 +7756,7 @@ fn publish_captured_memories(
     job: &CaptureJob,
     mut output: PreparedCapture,
     frozen: &str,
+    behind: Option<&HashMap<(String, String), i64>>,
     settlement: SettlementOutcome,
     pasted_text: bool,
     time: PublicationTime,
@@ -7803,6 +7851,7 @@ fn publish_captured_memories(
                 approval,
                 approval_refused: &approval_refused,
                 earlier: &earlier,
+                behind,
                 recorded,
                 notes: &notes,
             };
@@ -7895,6 +7944,10 @@ struct Publication<'a> {
     /// targets, and of the notes the replaced statements were recorded
     /// beside.
     earlier: &'a HashMap<String, kernel::DecisionRow>,
+    /// The messages, each by its session and its id, that the capture queue holds behind the last message that waits
+    /// ahead of the source, with their rows. `None` where no message queued ahead of the source waits to be read, so
+    /// that no repeat is recorded.
+    behind: Option<&'a HashMap<(String, String), i64>>,
     /// See [`recorded_statements`].
     recorded: &'a StatementRecords,
     notes: &'a std::cell::RefCell<CommitNotes>,
@@ -7919,6 +7972,7 @@ fn write_captured_memories(
         approval,
         approval_refused,
         earlier,
+        behind,
         recorded,
         notes,
     } = plan;
@@ -8340,12 +8394,21 @@ fn write_captured_memories(
         if passed_over.contains(target) {
             continue;
         }
+        // A repeat is recorded as the statement's newest where the statement
+        // is one that capture stored for the user, a message queued ahead of
+        // the repeat can still be read late, and the queue holds no message
+        // that the statement's record names behind the last such message.
+        let stated = earlier.get(target).and_then(newest_statement);
+        let again = (behind.zip(stated))
+            .filter(|(behind, stated)| !behind.contains_key(stated))
+            .map(|_| (job.session_id.clone(), job.message_id.clone()));
         // A queued repeat settles a contest only when the target is still
         // contested, its text equals the repeat's under `statement_text`,
         // and the rewrite succeeds, which needs the target live and served
-        // as approved at normal sensitivity.
+        // as approved at normal sensitivity. The same rewrite records the
+        // statement's newest repeat.
         if let Some(statement) = earlier.get(target)
-            && capture_rationale(statement).contested_by.is_some()
+            && (again.is_some() || capture_rationale(statement).contested_by.is_some())
             && statement_text(&statement.payload.summary) == statement_text(text)
             && let Some(revision) =
                 checked_capture_target(envelope, project, output, target, false)?
@@ -8354,7 +8417,7 @@ fn write_captured_memories(
                 envelope,
                 (plan.project, &plan.job.job_id),
                 (statement, revision),
-                Rewrite::Settled,
+                Rewrite::Settled(again),
                 recorded_at,
             )? {
                 renamed.insert(target.clone(), id);
@@ -8443,6 +8506,7 @@ mod tests {
             job,
             output.clone(),
             frozen,
+            None,
             settlement,
             false,
             PublicationTime {
@@ -17766,6 +17830,7 @@ mod tests {
                 &source,
                 plan,
                 &frozen,
+                None,
                 SettlementOutcome::Settled,
                 false,
                 PublicationTime {
@@ -17825,6 +17890,7 @@ mod tests {
                     &source,
                     plan,
                     &frozen,
+                    None,
                     SettlementOutcome::Settled,
                     false,
                     PublicationTime {
@@ -17994,6 +18060,7 @@ mod tests {
                 &source,
                 plan.clone(),
                 &serde_json::to_string(&plan).unwrap(),
+                None,
                 SettlementOutcome::Settled,
                 false,
                 PublicationTime {

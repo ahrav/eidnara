@@ -2211,3 +2211,539 @@ async fn a_statement_read_again_behind_a_conflict_replaces_no_rule_typed_behind_
     assert!(!block.contains("port 4321"), "{block}");
     daemon.shutdown().await;
 }
+
+/// The rule that the tests below state twice.
+const RULE: &str = "Use port 5000 for the staging server.";
+/// The rule as a person pastes it under a prompt.
+const PASTED: &str = "Tidy the notes.\n\nUse port 5000 for the staging server.";
+/// A report that contests the rule.
+const SEEN: &str = "The staging server listens on port 6000.";
+/// What an answer says of the memories that its request offers ([`extract_on`]).
+type Answer<'a> = &'a dyn Fn(&Value) -> Value;
+
+/// The answer that names the offered rule as the copy of the words [`RULE`].
+fn copy(offered: &Value) -> Value {
+    json!({"content": RULE, "quote": RULE, "duplicate_of": offered_id(offered, RULE)})
+}
+
+/// The answer that holds no memory, as the request asks for a repeat of an uncontested rule.
+fn none(_: &Value) -> Value {
+    json!([])
+}
+
+/// The user types an unrelated sentence in OpenCode, a rule in Pi, and another port in OpenCode, where both messages
+/// wait, and then the rule again in Pi. The repeat
+/// writes no fact beside the rule that stands, and the rule's record names the repeat's message as the one that stated
+/// it again, with the commit that first recorded the rule. A second repeat behind the same waiting message leaves that
+/// record. OpenCode's statement is then read, and its answer names the rule as replaced. The user's last word is the
+/// repeat, typed behind it, so it replaces nothing: it is kept for search as typed before the rule, which stands in the
+/// block.
+///
+/// The repeat's answer names the rule as its copy; or holds no memory, where the daemon finds the rule's words in the
+/// message, here pasted under another paragraph, in one case typed without their closing mark, and in one typed so
+/// above a quoted line that holds the mark, where the words as they are stored are no statement of the message. In
+/// the last case a
+/// report contests the rule first, and the repeat
+/// settles that contest. A record that names the rule's first message alone lets the late statement replace the rule
+/// in each case, and so does a daemon that judges the repeat by the first message that waits, which was typed ahead
+/// of the rule. A daemon that records every repeat while a message waits writes the row a second time.
+#[tokio::test]
+async fn a_statement_read_late_replaces_no_rule_that_a_later_message_states_again() {
+    if ran_in_a_child("a_statement_read_late_replaces_no_rule_that_a_later_message_states_again") {
+        return;
+    }
+    let answers: [(&str, Answer, &str, bool); 5] = [
+        ("names the rule as its copy", &copy, RULE, false),
+        ("holds no memory", &none, PASTED, false),
+        (
+            "holds no memory, and the words stand without their closing mark",
+            &none,
+            "Use port 5000 for the staging server",
+            false,
+        ),
+        (
+            "holds no memory, and the words stand as a paragraph above a quotation that holds their mark",
+            &none,
+            "Use port 5000 for the staging server\n\n> Use port 5000 for the staging server.",
+            false,
+        ),
+        ("names the contested rule as its copy", &copy, RULE, true),
+    ];
+    for (case, answer, typed, contested) in answers {
+        let daemon = start().await;
+        let opencode = (bind_opencode(&daemon).await, SECOND);
+        offer_on(&daemon, opencode, ("typed-0", "user", OTHER)).await;
+        offer_on(&daemon, PI_SESSION, ("typed-1", "user", RULE)).await;
+        extract_on(&daemon, PI_SESSION, no_links).await;
+        let first = memories_of(&daemon, "explicit_search", RULE).await;
+        let first = &first[0]["object"]["created_commit_seq"];
+        offer_on(&daemon, opencode, ("typed-2", "user", FIRST)).await;
+        if contested {
+            offer_on(&daemon, PI_SESSION, ("observed", "assistant", SEEN)).await;
+            extract_on(
+                &daemon,
+                PI_SESSION,
+                |offered| json!({"contests": [offered_id(offered, RULE)]}),
+            )
+            .await;
+            assert_eq!(stored_of(&daemon, "contested_by").await, 1);
+        }
+        offer_on(&daemon, PI_SESSION, ("typed-3", "user", typed)).await;
+        extract_on(&daemon, PI_SESSION, answer).await;
+        assert_eq!(
+            (
+                delivered_of(&daemon, RULE).await,
+                stored_of(&daemon, "contested_by").await
+            ),
+            (1, 0),
+            "the repeat writes no fact beside the rule and leaves no contest; its answer {case}"
+        );
+        let (rule, stated) = record_of(&daemon, RULE).await;
+        assert_eq!(
+            (&stated["stated_again"], &stated["stated_seq"]),
+            (&json!({"session": SESSION, "message": "typed-3"}), first),
+            "the record names the repeat's message and the commit that first recorded the rule; the repeat's \
+             answer {case}: {stated}"
+        );
+        offer_on(&daemon, PI_SESSION, ("typed-4", "user", typed)).await;
+        extract_on(&daemon, PI_SESSION, answer).await;
+        assert_eq!(
+            record_of(&daemon, RULE).await,
+            (rule.clone(), stated),
+            "a second repeat behind the same waiting message leaves the row; its answer {case}"
+        );
+        let prompt = extract_on(
+            &daemon,
+            opencode,
+            |offered| json!({"replaces": offered_id(offered, RULE)}),
+        )
+        .await;
+        let read = prompt["messages"].as_array().unwrap();
+        assert!(
+            read.iter().any(|message| message["text"] == FIRST),
+            "{prompt}"
+        );
+        let (_, record) = record_of(&daemon, FIRST).await;
+        assert_eq!(
+            (&record["typed_before"], &record["lifetime"]),
+            (&rule, &json!("request")),
+            "the late statement is kept for search as typed before the rule that stands; the repeat's answer \
+             {case}: {record}"
+        );
+        assert_eq!(
+            (
+                delivered_of(&daemon, RULE).await,
+                delivered_of(&daemon, FIRST).await
+            ),
+            (1, 0),
+            "{case}"
+        );
+        let block = next_block(&daemon).await;
+        assert!(
+            block.contains(RULE) && !block.contains("port 4321"),
+            "{case}: {block}"
+        );
+        offer_on(&daemon, opencode, ("typed-5", "user", OTHER)).await;
+        offer_on(&daemon, PI_SESSION, ("typed-6", "user", typed)).await;
+        extract_on(&daemon, PI_SESSION, answer).await;
+        let (_, stated) = record_of(&daemon, RULE).await;
+        assert_eq!(
+            (&stated["stated_again"]["message"], &stated["stated_seq"]),
+            (&json!("typed-6"), first),
+            "a repeat behind a further waiting message is recorded in the first one's place; its answer {case}"
+        );
+        daemon.shutdown().await;
+    }
+}
+
+/// A repeat that is read late, behind a later statement of the same rule, is not the rule's newest statement. The rule
+/// stands, stored from a message in OpenCode. The user then types an unrelated sentence in OpenCode, which waits there, the
+/// rule again in Pi, where the call reaches no provider, another port in OpenCode, and the rule once more in Pi, which
+/// is read at once and recorded as the rule's newest statement. Pi's waiting repeat is read next and leaves that
+/// record, whatever its answer says of it. OpenCode's statement of the other port was typed ahead of the recorded
+/// repeat, so it replaces nothing. A daemon that judges the late repeat by the rule's first message, or that records
+/// each repeat as the newest, names the waiting repeat, and the statement typed behind it replaces the rule.
+#[tokio::test]
+async fn a_repeat_read_late_leaves_the_rule_the_message_that_stated_it_last() {
+    if ran_in_a_child("a_repeat_read_late_leaves_the_rule_the_message_that_stated_it_last") {
+        return;
+    }
+    let plain = |_: &Value| json!({"content": RULE, "quote": RULE});
+    let answers: [(&str, Answer); 3] = [
+        ("names the rule as its copy", &copy),
+        ("gives the statement with no link", &plain),
+        ("holds no memory", &none),
+    ];
+    for (case, answer) in answers {
+        let daemon = start().await;
+        let opencode = (bind_opencode(&daemon).await, SECOND);
+        offer_on(&daemon, opencode, ("typed-a", "user", RULE)).await;
+        extract_on(&daemon, opencode, no_links).await;
+        offer_on(&daemon, opencode, ("typed-0", "user", OTHER)).await;
+        offer_on(&daemon, PI_SESSION, ("typed-1", "user", PASTED)).await;
+        fail_the_next_call(&daemon).await;
+        kernel::test_clock::step(-MINUTE_MS);
+        offer_on(&daemon, opencode, ("typed-2", "user", FIRST)).await;
+        offer_on(&daemon, PI_SESSION, ("typed-3", "user", RULE)).await;
+        let prompt = extract_on(&daemon, PI_SESSION, copy).await;
+        assert_eq!(
+            prompt["messages"].as_array().map(Vec::len),
+            Some(1),
+            "{prompt}"
+        );
+        let row = record_of(&daemon, RULE).await;
+        assert_eq!(row.1["stated_again"]["message"], "typed-3", "{row:?}");
+        kernel::test_clock::step(MINUTE_MS + PAST_THE_BACKOFF_MS);
+        let prompt = extract_on(&daemon, PI_SESSION, answer).await;
+        assert_eq!(prompt["messages"][0]["text"], PASTED, "{prompt}");
+        assert_eq!(
+            record_of(&daemon, RULE).await,
+            row,
+            "the rule's record keeps the message typed last; the late repeat's answer {case}"
+        );
+        extract_on(
+            &daemon,
+            opencode,
+            |offered| json!({"replaces": offered_id(offered, RULE)}),
+        )
+        .await;
+        let (_, record) = record_of(&daemon, FIRST).await;
+        assert_eq!(
+            (
+                &record["typed_before"],
+                delivered_of(&daemon, RULE).await,
+                delivered_of(&daemon, FIRST).await
+            ),
+            (&row.0, 1, 0),
+            "the late repeat's answer {case}: {record}"
+        );
+        daemon.shutdown().await;
+    }
+}
+
+/// A message that holds a stored statement's words, and whose answer holds no memory, states no standing rule again in
+/// six cases, and the statement's one row stays as it is, also while a message of the other harness waits between the
+/// statement and that message, where a repeat would be recorded. A
+/// contested rule keeps its contest, which only a repeat that the answer names settles. A statement kept for search
+/// alone gets no second row. Words on a quoted line are not the user's statement. The message that the rule was stored
+/// from, edited behind the rule's sentence, is no later message. Work in progress is no rule that a lasting repeat
+/// states again. The rule's words under a question mark are a question. A daemon that takes each message that holds
+/// the words for a later repeat settles the contest, writes a second row, or writes the row anew.
+#[tokio::test]
+async fn a_message_that_states_no_standing_rule_again_leaves_its_row() {
+    if ran_in_a_child("a_message_that_states_no_standing_rule_again_leaves_its_row") {
+        return;
+    }
+    let quoted = format!("> {RULE}\n\nWho wrote this?");
+    let edited = format!("{RULE} Thanks.");
+    for (case, class, contested, (id, typed)) in [
+        ("the rule is contested", json!({}), true, ("typed-2", RULE)),
+        (
+            "the statement is kept for search alone",
+            json!({"lifetime": "request"}),
+            false,
+            ("typed-2", RULE),
+        ),
+        (
+            "the words stand on a quoted line",
+            json!({}),
+            false,
+            ("typed-2", &quoted),
+        ),
+        (
+            "the rule's own message is edited",
+            json!({}),
+            false,
+            ("typed-1", &edited),
+        ),
+        (
+            "the statement is work in progress",
+            json!({"lifetime": "current_work"}),
+            false,
+            ("typed-2", RULE),
+        ),
+        (
+            "the words are asked as a question",
+            json!({}),
+            false,
+            ("typed-2", "Use port 5000 for the staging server?"),
+        ),
+    ] {
+        let daemon = start().await;
+        let opencode = (bind_opencode(&daemon).await, SECOND);
+        offer_on(&daemon, PI_SESSION, ("typed-1", "user", RULE)).await;
+        extract_on(&daemon, PI_SESSION, |_| class.clone()).await;
+        if contested {
+            offer_on(&daemon, PI_SESSION, ("observed", "assistant", SEEN)).await;
+            extract_on(
+                &daemon,
+                PI_SESSION,
+                |offered| json!({"contests": [offered_id(offered, RULE)]}),
+            )
+            .await;
+        }
+        let row = record_of(&daemon, RULE).await;
+        let delivered = delivered_of(&daemon, RULE).await;
+        assert_eq!(
+            (
+                row.1.get("contested_by").is_some(),
+                row.1.get("stated_again"),
+                delivered
+            ),
+            (
+                contested,
+                None,
+                usize::from(class != json!({"lifetime": "request"}))
+            ),
+            "{case}: {row:?}"
+        );
+        offer_on(&daemon, opencode, ("waits", "user", OTHER)).await;
+        offer_on(&daemon, PI_SESSION, (id, "user", typed)).await;
+        extract_on(&daemon, PI_SESSION, none).await;
+        assert_eq!(record_of(&daemon, RULE).await, row, "{case}");
+        assert_eq!(delivered_of(&daemon, RULE).await, delivered, "{case}");
+        daemon.shutdown().await;
+    }
+}
+
+/// A message holds the words of a stored rule and then corrects it, and its answer names the rule as replaced. The rule
+/// is named once, as the one replaced: the correction stands and the rule is gone. A daemon that also takes the
+/// message for a repeat of the rule names the rule a second time, and the plan cannot commit.
+#[tokio::test]
+async fn a_message_that_corrects_the_rule_it_holds_replaces_it() {
+    if ran_in_a_child("a_message_that_corrects_the_rule_it_holds_replaces_it") {
+        return;
+    }
+    const CHANGE: &str = "Use port 6000 for the staging server from now on.";
+    let daemon = start().await;
+    let opencode = (bind_opencode(&daemon).await, SECOND);
+    offer_on(&daemon, opencode, ("typed-0", "user", OTHER)).await;
+    offer_on(&daemon, PI_SESSION, ("typed-1", "user", RULE)).await;
+    extract_on(&daemon, PI_SESSION, no_links).await;
+    let both = format!("{RULE} {CHANGE}");
+    offer_on(&daemon, PI_SESSION, ("typed-2", "user", &both)).await;
+    extract_on(
+        &daemon,
+        PI_SESSION,
+        |offered| json!({"content": CHANGE, "quote": CHANGE, "replaces": offered_id(offered, RULE)}),
+    )
+    .await;
+    assert_eq!(
+        (
+            delivered_of(&daemon, CHANGE).await,
+            delivered_of(&daemon, "port 5000").await
+        ),
+        (1, 0)
+    );
+    assert_drained(&daemon, 2).await;
+    daemon.shutdown().await;
+}
+
+/// The user pastes one rule under each of sixteen prompts in one harness, and each message is read before the next is
+/// typed. No message waits ahead of a repeat, so none can be read late behind it, and the rule's row stays as it was
+/// stored, under its id, whatever the answer says of the repeat: that it is the rule's copy, the statement with no
+/// link, or nothing. A daemon that writes the row anew for each repeat changes the rule's id sixteen times and reaches
+/// the bound on the rows that replace a statement.
+#[tokio::test]
+async fn a_rule_pasted_under_each_prompt_keeps_its_row() {
+    if ran_in_a_child("a_rule_pasted_under_each_prompt_keeps_its_row") {
+        return;
+    }
+    let plain = |_: &Value| json!({"content": RULE, "quote": RULE});
+    let answers: [Answer; 3] = [&copy, &plain, &none];
+    let daemon = start().await;
+    offer_on(&daemon, PI_SESSION, ("typed-0", "user", RULE)).await;
+    extract_on(&daemon, PI_SESSION, no_links).await;
+    let row = record_of(&daemon, RULE).await;
+    for pasted in 1..=16 {
+        let typed = format!("Tidy the notes of week {pasted}.\n\n{RULE}");
+        let id = format!("typed-{pasted}");
+        offer_on(&daemon, PI_SESSION, (&id, "user", &typed)).await;
+        extract_on(&daemon, PI_SESSION, answers[pasted % 3]).await;
+        assert_eq!(record_of(&daemon, RULE).await, row, "the repeat {pasted}");
+    }
+    // Two more are read as one batch: the message that waits behind the first is none that can be read late.
+    for pasted in 17..=18 {
+        let typed = format!("Tidy the notes of week {pasted}.\n\n{RULE}");
+        let id = format!("typed-{pasted}");
+        offer_on(&daemon, PI_SESSION, (&id, "user", &typed)).await;
+    }
+    extract_on(&daemon, PI_SESSION, none).await;
+    assert_eq!(record_of(&daemon, RULE).await, row, "a batch of two");
+    assert_drained(&daemon, 19).await;
+    daemon.shutdown().await;
+}
+
+/// Two messages that paste the rule are typed in Pi and read as one batch whose answers hold no memory. A message of
+/// OpenCode waits ahead of the first, and OpenCode's statement of another port waits between the two. The first repeat
+/// is recorded and writes the rule's row anew. The second was offered the row as it stood before, which that commit
+/// moved: its plan meets a conflict, its message is read again against the row that stands, and it is recorded as the
+/// rule's newest statement, since the other port was typed behind the first repeat. That statement then replaces
+/// nothing. A daemon that adds no repeat for a row that a commit of the pass moved leaves the rule with the first
+/// repeat, and the statement typed behind it replaces the rule.
+#[tokio::test]
+async fn a_repeat_of_a_batch_is_read_again_behind_a_repeat_that_moved_the_row() {
+    if ran_in_a_child("a_repeat_of_a_batch_is_read_again_behind_a_repeat_that_moved_the_row") {
+        return;
+    }
+    let daemon = start().await;
+    let opencode = (bind_opencode(&daemon).await, SECOND);
+    offer_on(&daemon, PI_SESSION, ("typed-a", "user", RULE)).await;
+    extract_on(&daemon, PI_SESSION, no_links).await;
+    offer_on(&daemon, opencode, ("typed-0", "user", OTHER)).await;
+    offer_on(&daemon, PI_SESSION, ("typed-1", "user", PASTED)).await;
+    offer_on(&daemon, opencode, ("typed-2", "user", FIRST)).await;
+    offer_on(&daemon, PI_SESSION, ("typed-3", "user", RULE)).await;
+    let prompt = extract_on(&daemon, PI_SESSION, none).await;
+    assert_eq!(
+        prompt["messages"].as_array().map(Vec::len),
+        Some(2),
+        "{prompt}"
+    );
+    let (_, stated) = record_of(&daemon, RULE).await;
+    assert_eq!(stated["stated_again"]["message"], "typed-1", "{stated}");
+    kernel::test_clock::step(PAST_THE_BACKOFF_MS);
+    let prompt = extract_on(&daemon, PI_SESSION, none).await;
+    assert_eq!(prompt["messages"][0]["text"], RULE, "{prompt}");
+    let (rule, stated) = record_of(&daemon, RULE).await;
+    assert_eq!(stated["stated_again"]["message"], "typed-3", "{stated}");
+    extract_on(
+        &daemon,
+        opencode,
+        |offered| json!({"replaces": offered_id(offered, RULE)}),
+    )
+    .await;
+    let (_, record) = record_of(&daemon, FIRST).await;
+    assert_eq!(
+        (
+            &record["typed_before"],
+            delivered_of(&daemon, RULE).await,
+            delivered_of(&daemon, FIRST).await
+        ),
+        (&rule, 1, 0),
+        "{record}"
+    );
+    daemon.shutdown().await;
+}
+
+/// A message that waits in the queue of an observational route can be read late as one of a harness can. The rule
+/// stands, the user states another port on such a route, where it waits, and the rule again in Pi: the repeat is
+/// recorded. A daemon that looks for waiting messages in the queues of the two harnesses alone records nothing.
+#[tokio::test]
+async fn a_message_that_waits_on_an_observed_route_counts_as_waiting() {
+    if ran_in_a_child("a_message_that_waits_on_an_observed_route_counts_as_waiting") {
+        return;
+    }
+    const OBSERVED: &str = "observed-session";
+    let daemon = start().await;
+    let route = RouteHandle {
+        channel: 13,
+        epoch: 1,
+    };
+    let identity = route_identity(daemon.project(), daemon::OBSERVATIONAL_HARNESS, OBSERVED);
+    assert!(matches!(
+        daemon.handler().bind(route, identity).await,
+        BindOutcome::Accept
+    ));
+    offer_on(&daemon, PI_SESSION, ("typed-1", "user", RULE)).await;
+    extract_on(&daemon, PI_SESSION, no_links).await;
+    offer_on(&daemon, (route, OBSERVED), ("typed-2", "user", FIRST)).await;
+    offer_on(&daemon, PI_SESSION, ("typed-3", "user", RULE)).await;
+    extract_on(&daemon, PI_SESSION, copy).await;
+    let (_, stated) = record_of(&daemon, RULE).await;
+    assert_eq!(stated["stated_again"]["message"], "typed-3", "{stated}");
+    daemon.shutdown().await;
+}
+
+/// The message that waits last can stand in the queue that is read first. The user types an unrelated sentence in
+/// Pi, whose call reaches no provider, then the rule in OpenCode, which is stored, then another port in OpenCode,
+/// which waits, and then pastes the rule in Pi. OpenCode's other port waits behind the rule and ahead of the repeat,
+/// so the repeat is recorded, and the other port, read next, replaces nothing. A daemon that keeps the waiting message
+/// of the queue it read last judges the repeat behind Pi's first message, records nothing, and the late statement
+/// replaces the rule. The rule here ends in two marks: the daemon's repeat quotes it as it is stored, since the
+/// statement rule takes a quotation that stops ahead of its marks for a whole sentence only where one mark follows.
+#[tokio::test]
+async fn the_message_that_waits_last_is_found_in_whichever_queue_holds_it() {
+    if ran_in_a_child("the_message_that_waits_last_is_found_in_whichever_queue_holds_it") {
+        return;
+    }
+    const KEPT: &str = "Use port 5000 for the staging server!!";
+    let daemon = start().await;
+    let opencode = (bind_opencode(&daemon).await, SECOND);
+    offer_on(&daemon, PI_SESSION, ("typed-1", "user", OTHER)).await;
+    fail_the_next_call(&daemon).await;
+    kernel::test_clock::step(-MINUTE_MS);
+    offer_on(&daemon, opencode, ("typed-2", "user", KEPT)).await;
+    extract_on(&daemon, opencode, no_links).await;
+    offer_on(&daemon, opencode, ("typed-3", "user", FIRST)).await;
+    offer_on(&daemon, PI_SESSION, ("typed-4", "user", KEPT)).await;
+    extract_on(&daemon, PI_SESSION, none).await;
+    let (rule, stated) = record_of(&daemon, KEPT).await;
+    assert_eq!(
+        stated["stated_again"],
+        json!({"session": SESSION, "message": "typed-4"}),
+        "{stated}"
+    );
+    let prompt = extract_on(
+        &daemon,
+        opencode,
+        |offered| json!({"replaces": offered_id(offered, KEPT)}),
+    )
+    .await;
+    assert_eq!(prompt["messages"][0]["text"], FIRST, "{prompt}");
+    let (_, record) = record_of(&daemon, FIRST).await;
+    assert_eq!(
+        (
+            &record["typed_before"],
+            delivered_of(&daemon, KEPT).await,
+            delivered_of(&daemon, FIRST).await
+        ),
+        (&rule, 1, 0),
+        "{record}"
+    );
+    daemon.shutdown().await;
+}
+
+/// The case inside one harness. A message of OpenCode waits ahead of everything. The rule is stored in Pi, the user
+/// types another port there, whose call reaches no provider, and then pastes the rule again, which is read at once:
+/// the message that waits last ahead of the repeat is Pi's own, typed behind the rule, so the repeat is recorded. The
+/// other port is read next and replaces nothing. A daemon that looks for waiting messages in the other queues alone,
+/// or stops at the first queue that holds one, judges the repeat behind OpenCode's message, records nothing, and the
+/// late statement replaces the rule.
+#[tokio::test]
+async fn a_statement_whose_call_failed_replaces_no_rule_stated_again_meanwhile() {
+    if ran_in_a_child("a_statement_whose_call_failed_replaces_no_rule_stated_again_meanwhile") {
+        return;
+    }
+    let daemon = start().await;
+    let opencode = (bind_opencode(&daemon).await, SECOND);
+    offer_on(&daemon, opencode, ("typed-0", "user", OTHER)).await;
+    offer_on(&daemon, PI_SESSION, ("typed-1", "user", RULE)).await;
+    extract_on(&daemon, PI_SESSION, no_links).await;
+    offer_on(&daemon, PI_SESSION, ("typed-2", "user", FIRST)).await;
+    fail_the_next_call(&daemon).await;
+    kernel::test_clock::step(-MINUTE_MS);
+    offer_on(&daemon, PI_SESSION, ("typed-3", "user", PASTED)).await;
+    extract_on(&daemon, PI_SESSION, none).await;
+    let (rule, stated) = record_of(&daemon, RULE).await;
+    assert_eq!(stated["stated_again"]["message"], "typed-3", "{stated}");
+    kernel::test_clock::step(MINUTE_MS + PAST_THE_BACKOFF_MS);
+    let prompt = extract_on(
+        &daemon,
+        PI_SESSION,
+        |offered| json!({"replaces": offered_id(offered, RULE)}),
+    )
+    .await;
+    assert_eq!(prompt["messages"][0]["text"], FIRST, "{prompt}");
+    let (_, record) = record_of(&daemon, FIRST).await;
+    assert_eq!(
+        (
+            &record["typed_before"],
+            delivered_of(&daemon, RULE).await,
+            delivered_of(&daemon, FIRST).await
+        ),
+        (&rule, 1, 0),
+        "{record}"
+    );
+    daemon.shutdown().await;
+}

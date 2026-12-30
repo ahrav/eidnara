@@ -1163,6 +1163,37 @@ fn class_earlier_repeats(memories: &mut [CapturedMemory], plan: &NativePlan, ind
     }
 }
 
+/// The repeats that the user message at `index` holds and that its answer, which brought no memory, passes over: a
+/// memory for each stored statement of the user among the rows offered to its request whose words are whole sentences
+/// of the message that read as statements ([`super::states_whole_sentences`]): the stored quotation as it stands,
+/// and otherwise as [`super::statement_text`] compares a repeat, without its closing
+/// marks. The statement is served as
+/// approved, is neither contested nor work in progress, and is one that the route's capture may change. The memory
+/// quotes the words and names the statement as its copy, so the commit judges it as a repeat that an answer names: it
+/// writes no fact for it while the statement is served as approved, judges whether the message states the words and
+/// whether the repeat is recorded as the statement's newest, and meets a conflict where a commit of the pass moved the
+/// statement, so that the message is read again against the row that stands.
+fn held_repeats(plan: &NativePlan, index: usize) -> Vec<CapturedMemory> {
+    let text = &plan.messages[index].text;
+    let repeat = |row: &ExistingCaptureMemory| {
+        let stored = super::after_user_label(&row.content)?.trim();
+        let forms = [stored, super::statement_text(stored)];
+        let quote = forms
+            .into_iter()
+            .find(|form| super::states_whole_sentences(text, form))?;
+        let stands = row.automatic && row.can_replace && !row.contested && !row.current_work;
+        (stands && !quote.is_empty()).then(|| CapturedMemory {
+            category: row.category.clone(),
+            content: format!("{}: {quote}", super::USER_STATED),
+            quote: quote.to_owned(),
+            duplicate_of: Some(row.id.clone()),
+            speaker: Some(super::Speaker::User),
+            ..CapturedMemory::default()
+        })
+    };
+    plan.existing.iter().filter_map(repeat).collect()
+}
+
 /// Settles the links of one source's memories after collapse and conversion
 /// have joined or moved them, so the frozen plan names each target for one
 /// purpose. A memory contests no memory it replaces, retires, or duplicates,
@@ -2764,6 +2795,9 @@ impl CaptureWork {
             // not read the source, and the blocks add to the plan's size.
             let freeze_with_blocks = |memories: Vec<CapturedMemory>| {
                 let mut memories = finish(memories);
+                if memories.is_empty() && states_whole {
+                    memories = held_repeats(plan, index);
+                }
                 class_earlier_repeats(&mut memories, plan, index);
                 let existing = referenced(&memories);
                 let extracted = memories.len();

@@ -18480,7 +18480,11 @@ async fn a_read_statement_meets_an_earlier_messages_move_behind_a_refused_later_
 /// which gave way to the correction. The Kernel refuses the correction. The
 /// repeat follows it and nothing else, so it freezes ahead of the later
 /// question, names the statement as it still stands and commits. The
-/// question keeps its contest and commits behind it, as in message order.
+/// correction still waits ahead of the repeat, so the repeat is recorded as
+/// the release day's newest statement and the day's row is written anew. The
+/// question had given way on that row, and a row that a plan of the pass
+/// moved restores no contest, so the question commits behind the repeat, as
+/// in message order, and the release day holds no contest.
 #[tokio::test]
 async fn a_repeat_waits_for_no_later_source_that_contests_its_row() {
     let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
@@ -18523,10 +18527,10 @@ async fn a_repeat_waits_for_no_later_source_that_contests_its_row() {
         committed_at(&store, &jobs[1]) < committed_at(&store, &jobs[2]),
         "the repeat commits ahead of the later question"
     );
-    let line = line_of(&block, &stated(THURSDAY));
+    let line = (block.lines()).find(|line| line.ends_with(&stated(THURSDAY)));
     assert!(
-        line.ends_with(&format!(": \"{}\")", stated(DOUBTED_THURSDAY))),
-        "the question contests the release day: {block}"
+        line.is_some_and(|line| !line.starts_with(&day)),
+        "the release day's row is written anew and holds no contest: {block}"
     );
 }
 
