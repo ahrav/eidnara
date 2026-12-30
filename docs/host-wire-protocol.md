@@ -2324,8 +2324,9 @@ server, including one that resumes a session. OpenCode skips the opening drain
 if the session's directory or its Git root is the home directory and the user
 has not set `allow_home_project` to true. It does the same while a deletion of
 one of the project's sessions is still noted, neither confirmed nor given up, for
-the connection file that the plugin uses, or by an earlier build, whose notes
-name none; a deletion note the plugin cannot read holds back opening drains for every
+the connection file that the plugin uses, by an earlier build, whose notes name
+none, or for a connection file that resolves to no file while the plugin's own
+resolves to none either; a deletion note the plugin cannot read holds back opening drains for every
 project. An opening that a note holds back does not count, so the next time that
 a terminal names the session is its opening. Neither the opening nor a prompt
 waits for that drain, and its calls of `memory.capture.next` name no `model`. A
