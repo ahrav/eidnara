@@ -93,7 +93,11 @@ struct Found {
 impl Found {
     /// The rows of the team's records, which are dead once the reader's access has ended, and those of the reader's own.
     fn counts(&self) -> (usize, usize) {
-        let team = self.keys.iter().filter(|key| key.starts_with("doc/")).count();
+        let team = self
+            .keys
+            .iter()
+            .filter(|key| key.starts_with("doc/"))
+            .count();
         (team, self.keys.len() - team)
     }
 }
@@ -231,7 +235,14 @@ async fn h349_access_end() {
     found_line(&arm, n, p, "find_before reader=0 route=own", &found, median);
     if arm == "audience" {
         let (found, median) = team.find_timed(COMMON).await;
-        found_line(&arm, n, p, "find_before reader=0 route=team", &found, median);
+        found_line(
+            &arm,
+            n,
+            p,
+            "find_before reader=0 route=team",
+            &found,
+            median,
+        );
     }
 
     // The access end of reader 0.
@@ -241,7 +252,10 @@ async fn h349_access_end() {
         for record in 0..n {
             if n >= 10 && record > 0 && record % (n / 10) == 0 {
                 let found = readers[0].find(COMMON).await;
-                let what = format!("find_during retired={record} seconds_in={:.3}", spent.as_secs_f64());
+                let what = format!(
+                    "find_during retired={record} seconds_in={:.3}",
+                    spent.as_secs_f64()
+                );
                 found_line(&arm, n, p, &what, &found, found.took);
             }
             let started = Instant::now();
@@ -319,7 +333,10 @@ async fn h349_access_end() {
     if let Ok(keep) = std::env::var("H349_KEEP") {
         std::fs::copy(root.join(KERNEL_STORE), keep).unwrap();
     }
-    let live = count(root, "SELECT COUNT(*) FROM decisions d JOIN object_registry o ON o.object_id=d.object_id WHERE o.invalidated_commit_seq IS NULL");
+    let live = count(
+        root,
+        "SELECT COUNT(*) FROM decisions d JOIN object_registry o ON o.object_id=d.object_id WHERE o.invalidated_commit_seq IS NULL",
+    );
     let rest = format!(
         "bytes={bytes} store_bytes={store} rows={rows} live_rows={live} tip={}",
         daemon.tip()
@@ -333,14 +350,20 @@ async fn h349_access_end() {
 #[tokio::test]
 #[ignore = "a measurement of the outside seat h349"]
 async fn h349_what_stands() {
-    use sha2::Digest as _;
     use super::support::data_files::holding;
+    use sha2::Digest as _;
 
     const RECORDS: usize = 40;
     let body = "umbraldrift ".repeat(4_000);
     let digest = format!("{:x}", sha2::Sha256::digest(body.as_bytes()));
     let length = "271828183";
-    let needles = ["kestrelvault", "quillbrook", "umbraldrift", digest.as_str(), length];
+    let needles = [
+        "kestrelvault",
+        "quillbrook",
+        "umbraldrift",
+        digest.as_str(),
+        length,
+    ];
     for arm in ["ruled", "setwise", "audience"] {
         let daemon = KernelDaemon::start().await;
         let root = daemon.data_home();
@@ -366,7 +389,9 @@ async fn h349_what_stands() {
             let sql = "SELECT COUNT(*) FROM decisions WHERE CAST(decision_payload AS TEXT) LIKE '%quillbrook%'";
             let rows = count(root, sql);
             let files: Vec<String> = (holding(root, &needles).iter().zip(needles))
-                .map(|(files, needle)| format!("{}={}", &needle[..needle.len().min(12)], files.len()))
+                .map(|(files, needle)| {
+                    format!("{}={}", &needle[..needle.len().min(12)], files.len())
+                })
                 .collect();
             println!(
                 "H349 what_stands arm={arm} phase={phase} rows_with_field_word={rows} files_holding: {}",
@@ -396,7 +421,11 @@ async fn h349_what_stands() {
         }
         report("reader_0_ended");
         let found = readers[0].find("quillbrook").await;
-        let other = if arm == "audience" { &team } else { &readers[1] };
+        let other = if arm == "audience" {
+            &team
+        } else {
+            &readers[1]
+        };
         let stands = other.find("quillbrook").await;
         println!(
             "H349 what_stands arm={arm} reader_0_finds={} the_other_finds={}",
@@ -425,5 +454,43 @@ async fn h349_what_stands() {
             }
         }
         report("every_holder_ended");
+    }
+}
+
+/// Churn: `H349_N` records of one reader, each handed in `H349_H` times, as a host does that hands a record in again at
+/// each new revision of it. Printed behind the rounds 1, 2, 4, 8 and so on: what a hand-in costs, what the store holds,
+/// and what a Find of the reader costs.
+#[tokio::test]
+#[ignore = "a measurement of the outside seat h349"]
+async fn h349_churn() {
+    let (n, h) = (env("H349_N", 1_000), env("H349_H", 16));
+    let daemon = KernelDaemon::start().await;
+    let reader = Host::open(&daemon, 100, "reader-0").await;
+    let (_, store, rows) = settled(&daemon);
+    for round in 1..=h {
+        let started = Instant::now();
+        for record in 0..n {
+            let title = format!("title{record} {COMMON} round{round}");
+            let fields = [title.as_str(), "team alpha"];
+            let order = round as i64;
+            reader
+                .send(refer(&format!("doc/{record}"), order, order, &fields))
+                .await;
+        }
+        let took = started.elapsed().as_secs_f64();
+        if round.is_power_of_two() || round == h {
+            let (_, store_now, rows_now) = settled(&daemon);
+            let (found, median) = reader.find_timed(COMMON).await;
+            println!(
+                "H349 churn n={n} round={round} ms_per_hand_in={:.3} store_bytes={} rows={} find_rows={} find_pages={} \
+                 find_median_ms={:.3}",
+                took * 1e3 / n as f64,
+                store_now - store,
+                rows_now - rows,
+                found.keys.len(),
+                found.pages,
+                median.as_secs_f64() * 1e3
+            );
+        }
     }
 }
