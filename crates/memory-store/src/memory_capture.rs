@@ -771,7 +771,8 @@ pub fn queue_project(key: &str) -> &str {
 
 /// The projects on which `session_id` has transform lineage, as [`queue_project`] names them: the host makes a project's
 /// name of its canonical root, by the SHA-256 of the root's bytes, and the lineage table holds that root as text. A root
-/// that is no UTF-8 stands there with other bytes, so its lineage names no project here.
+/// that is no UTF-8 stands there with other bytes, and an earlier store can hold a link's spelling: such lineage names no
+/// project here.
 fn lineage_projects(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<BTreeSet<String>> {
     let mut statement =
         tx.prepare_cached("SELECT project_root FROM transform_session_roots WHERE session_id=?1")?;
@@ -813,11 +814,12 @@ pub(crate) struct DeletedCaptures {
 }
 
 /// The one rule of which rows of the queue a deletion of `session_id` takes, sent on a route whose queues are `own`. Where
-/// the host's lineage rule has proven the session on the route's project, `is_proven`, it is every row of the session.
-/// Where it has not, nothing shows that the route's session is the one of another project's rows, and it is the rows of
-/// `own`, with those of the same project that name nobody, which the route's person can have queued ahead of their name.
+/// the host's lineage rule has proven the session on the route's project, `is_proven`, and the store still holds its
+/// lineage, it is every row of the session. Another deletion can have taken the lineage since the host asked. Else
+/// nothing shows that the route's session is the one of another project's rows, and it is the rows of `own`, with those
+/// of the same project that name nobody, which the route's person can have queued ahead of their name.
 /// These alone are the route's own rows, whichever others it takes. The call stands ahead of the session's sweep, which
-/// takes the lineage that names the projects.
+/// takes the lineage.
 pub(crate) fn captures_of_deletion(
     tx: &GuardedConn<'_>,
     session_id: &str,
@@ -833,10 +835,10 @@ pub(crate) fn captures_of_deletion(
         Ok((row.get(0)?, row.get(1)?, row.get(2)?))
     })?;
     let mut rows: Vec<_> = rows.collect::<rusqlite::Result<_>>()?;
-    rows.retain(|row| is_proven || is_own(row));
-    let own_rows = rows.iter().filter(|row| is_own(row)).count();
     let lineage = is_proven.then(|| lineage_projects(tx, session_id));
     let mut projects = lineage.transpose()?.unwrap_or_default();
+    rows.retain(|row| !projects.is_empty() || is_own(row));
+    let own_rows = rows.iter().filter(|row| is_own(row)).count();
     let waiting = rows.iter().filter(|(.., waits)| *waits);
     let queues = own.iter().chain(waiting.map(|(queue, ..)| queue));
     projects.extend(queues.map(|key| queue_project(key).to_owned()));
@@ -6333,7 +6335,8 @@ mod tests {
     /// rows, with those of the project that name nobody where the route names a person. It counts these alone, also where
     /// it takes others. The first is for its own project, each of the lineage and each whose waiting source it took, and
     /// the row of `/initech` is finished; the second is for its own project alone, also where another project's first
-    /// pass has given the session lineage since the question. Fails for a deletion by the id alone, one of the route's own
+    /// pass has given the session lineage since the question. One that was proven and finds the lineage gone, as behind
+    /// another deletion, is as the second. Fails for a deletion by the id alone, one of the route's own
     /// rows alone, one that takes another person's rows, and a count of another person's or another project's.
     #[test]
     fn a_deletion_takes_every_queue_of_a_proven_session_and_else_its_own() {
@@ -6346,35 +6349,52 @@ mod tests {
             (GLOBEX, true),
             (INITECH, false),
         ];
-        for (roots, own, counted, kept, projects) in [
+        for (roots, is_proven, own, counted, kept, projects) in [
             (
                 &[][..],
+                false,
                 ACME,
                 1,
                 &[INITECH, &acme_alice, &acme_bob, GLOBEX][..],
                 &[ACME][..],
             ),
-            (&[], &acme_alice, 2, &[INITECH, &acme_bob, GLOBEX], &[ACME]),
+            (
+                &[],
+                false,
+                &acme_alice,
+                2,
+                &[INITECH, &acme_bob, GLOBEX],
+                &[ACME],
+            ),
+            (
+                &[],
+                true,
+                &acme_alice,
+                2,
+                &[INITECH, &acme_bob, GLOBEX],
+                &[ACME],
+            ),
             (
                 &["/globex"],
+                false,
                 ACME,
                 1,
                 &[INITECH, &acme_alice, &acme_bob, GLOBEX],
                 &[ACME],
             ),
-            (&["/acme"], ACME, 1, &[], &[ACME, GLOBEX]),
-            (&["/acme"], &acme_alice, 2, &[], &[ACME, GLOBEX]),
+            (&["/acme"], true, ACME, 1, &[], &[ACME, GLOBEX]),
+            (&["/acme"], true, &acme_alice, 2, &[], &[ACME, GLOBEX]),
             (
                 &["/acme", "/initech"],
+                true,
                 ACME,
                 1,
                 &[],
                 &[INITECH, ACME, GLOBEX],
             ),
         ] {
-            let case = format!("lineage on {roots:?}, a route of {own}");
+            let case = format!("lineage on {roots:?}, proven {is_proven}, a route of {own}");
             let (_dir, store) = session_of(roots, &queues);
-            let is_proven = roots.contains(&"/acme");
             let deleted = store
                 .delete_session_of("session", "/notes", &[own.to_owned()], is_proven)
                 .unwrap();

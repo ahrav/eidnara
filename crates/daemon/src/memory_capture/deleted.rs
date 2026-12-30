@@ -63,7 +63,7 @@ impl DeletedSessions {
             let is_named = projects.len() <= MAX_DELETED_PROJECTS;
             is_named.then(|| projects.into_iter().map(String::into_boxed_str).collect())
         });
-        (self.0).push_back(Deletion {
+        self.0.push_back(Deletion {
             session: session.to_owned(),
             number,
             projects,

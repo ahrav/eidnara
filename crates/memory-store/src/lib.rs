@@ -9683,8 +9683,9 @@ impl MemoryStore {
     /// Delete every row whose ownership is expressed by an exact `session_id` column.
     /// Project memories and conditional notes survive because their ownership is project-scoped;
     /// session notes and every cache/overlay/producer ledger row are removed atomically. Of the capture queue goes every
-    /// row where `is_proven`, the host's word that the session has lineage on the project of the route that asks. Else go
-    /// the rows of `queues`, which are that route's, and those of the same project that name nobody.
+    /// row where the store holds lineage of the session and `is_proven`, the host's word that some is on the project of
+    /// the route that asks. Else go the rows of `queues`, which are that route's, and those of the same project that name
+    /// nobody.
     /// The rows' text stands in the write-ahead log until [`Self::truncate_write_ahead_log`], and
     /// a note's text also in rows of `changefeed`, `facade_mutation_ledger` and, for a note that an
     /// authority seed carried, `authority_seed_rows`, which stay.
