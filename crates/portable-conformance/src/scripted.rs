@@ -149,7 +149,8 @@ struct Store {
     rows: Vec<Row>,
     /// How many puts and corrections the store has applied.
     writes: u64,
-    /// What each `write` that took effect sent and was answered, by the memory, the principal and the `write_id`.
+    /// What each `write` of `memory` that took effect sent and was answered, by the memory, the principal and the
+    /// `write_id`.
     receipts: HashMap<(Owner, String, String), (WriteForm, Stored)>,
     /// The references handed in, by the memory of the binding's own workspace, its principal and the host's key. A
     /// `write_id` tells none of them. Each stands on any gateway and behind a restart, as the order of a retired one does.

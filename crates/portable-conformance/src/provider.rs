@@ -59,8 +59,9 @@ pub const MAX_ROOT_BYTES: usize = MAX_DIRECTORY_BYTES - 1 - MAX_DIRECTORY_NAME_B
 /// latest or, only where the answer reports `memory` as `stale`, the one it held when a store state last put a copy of
 /// `memory` behind. The key and revision pairs of such results in one answer all fit the latest revisions, or all fit
 /// those of that copy: the run compares the pairs, and does not see which state the provider searched. Once the store is
-/// unavailable the run takes no such result of `memory`, nor of a source that a store state put behind, and no report of
-/// either as `partial` or `stale`. A result of an alias that a `reach` mapped is held as one of `memory` with no copy is,
+/// unavailable the run takes no such result of `memory`, none of `host_references` and none of a source that a store state
+/// put behind, and no report of any of them as `partial` or `stale`. A result of an alias that a `reach` mapped is held as
+/// one of `memory` with no copy is,
 /// to the memories of the workspace the alias reaches, until an `end` names the alias: then it reaches none.
 pub trait Provider {
     /// The identity of the build behind this provider, which the report names.

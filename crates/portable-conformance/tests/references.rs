@@ -29,6 +29,8 @@ enum Fault {
     SearchesAHostName,
     /// A Read of an alias that a denied `reach` named beside a `host_` name answers `missing`.
     TellsAnUnmappedAlias,
+    /// A `reach` of a workspace that another gateway has named, its `reach` denied or not, is denied.
+    BarsAWorkspace,
     /// A `reach` is denied where a name holds `host`, or begins so.
     DeniesHostAnywhere,
     DeniesHostWithNoUnderscore,
@@ -41,8 +43,10 @@ enum Fault {
     /// The revision stands in the place of the `order`, or the count of the `write`s sent so far.
     OrdersByRevision,
     OrdersByArrival,
-    /// A Bind of a workspace that names an existing project binds the workspace by its own name.
+    /// A Bind of a workspace that names an existing project binds the workspace by its own name, or a `retire` of a key that
+    /// was handed in under the project's other name is `missing`.
     BindsByTheName,
+    RetiresByTheName,
     /// A `write` whose `write_id` its gateway has sent before is answered as the first of them.
     TellsByWriteId,
     /// A `write` that is `written` names this key, or a revision so far above the one sent.
@@ -234,6 +238,14 @@ fn refer(key: &str, revision: u64, order: u64, fields: &[&str]) -> WriteForm {
     })
 }
 
+fn hands_in(form: &WriteForm, key: &str) -> bool {
+    matches!(form, WriteForm::Refer(it) if it.key == key)
+}
+
+fn same_fields(one: &WriteForm, other: &WriteForm) -> bool {
+    matches!((one, other), (WriteForm::Refer(one), WriteForm::Refer(other)) if one.fields == other.fields)
+}
+
 fn retire(key: &str, revision: u64) -> WriteForm {
     let key = key.to_owned();
     WriteForm::Retire(RetireForm { key, revision })
@@ -317,6 +329,8 @@ impl Provider for Faulty {
         let named = || sent.request.sources.iter().map(|entry| &entry.source);
         self.reached.extend(named().cloned());
         let entries = sent.request.sources.iter();
+        let is_barred = (self.maps.iter())
+            .any(|(on, of)| on != gateway && entries.clone().any(|entry| entry.workspace == *of));
         (self.maps).extend(entries.map(|entry| (gateway.to_owned(), entry.workspace.clone())));
         let own = self.binds[gateway].0.workspace.clone();
         let is_own = |entry: &ReachSource| entry.workspace == own;
@@ -338,6 +352,7 @@ impl Provider for Faulty {
                 let refusal = Refusal::DirectoryUnresolved;
                 answer.body = ReachBody::Refused { refusal };
             }
+            Fault::BarsAWorkspace if is_barred => answer.body = denied,
             Fault::DeniesHostAnywhere if named().any(|source| source.contains("host")) => {
                 answer.body = denied;
             }
@@ -380,14 +395,7 @@ impl Provider for Faulty {
             let request_id = Some(request.request_id.clone());
             return Ok(WriteAnswer { request_id, body });
         }
-        let of_the_key = |form: &WriteForm| match (form, &request.form) {
-            (WriteForm::Refer(first), WriteForm::Refer(sent)) => first.key == sent.key,
-            _ => false,
-        };
         let own = self.binds[gateway].0.clone();
-        let in_session = self.writes.iter().any(|(on, write, _)| {
-            self.binds[on].0.host_session == own.host_session && of_the_key(&write.form)
-        });
         let is_again = earlier(&|write| write.form == request.form).is_some();
         let has_its_order = earlier(&|write| match (&write.form, &request.form) {
             (WriteForm::Refer(first), WriteForm::Refer(sent)) => {
@@ -403,8 +411,10 @@ impl Provider for Faulty {
                 Fault::TakesACandidatesBytes if form.fields.len() <= 16 => form.fields.clear(),
                 Fault::TakesASeventeenthField => form.fields.truncate(16),
                 Fault::KeepsEarlierFields(from) if self.writes.len() >= from => {
-                    for (_, write, _) in
-                        self.writes.iter().filter(|(_, it, _)| of_the_key(&it.form))
+                    for (_, write, _) in self
+                        .writes
+                        .iter()
+                        .filter(|(_, it, _)| hands_in(&it.form, &form.key))
                     {
                         if let WriteForm::Refer(first) = &write.form {
                             form.fields.extend(first.fields.clone());
@@ -440,24 +450,24 @@ impl Provider for Faulty {
             &answer.body,
             WriteBody::Answered(WriteOutcome::Changed { .. })
         );
+        let shares = |of: fn(&BindRequest) -> &String| {
+            (self.writes.iter()).any(|(on, write, _)| {
+                of(&self.binds[on].0) == of(&own) && hands_in(&write.form, &key)
+            })
+        };
         let is_restarted = self.restarted.is_some();
         let forgets = match self.fault {
             Fault::ForgetsTheOrder => answer.body == missing,
             Fault::ForgetsAtARestart => answer.body == missing && is_restarted,
             Fault::ForgetsAStandingOrderAtARestart => is_changed && is_restarted,
-            Fault::OrdersForItsSessionAlone => answer.body == missing && !in_session,
+            Fault::OrdersForItsSessionAlone => {
+                answer.body == missing && !shares(|bind| &bind.host_session)
+            }
             _ => false,
         };
-        let is_above = !matches!(&answer.body, WriteBody::Answered(WriteOutcome::Changed { revision: stands, .. }) if *stands > revision);
-        let is_taken =
-            |body: &WriteBody| matches!(body, WriteBody::Answered(WriteOutcome::Written { .. }));
-        let last = self
-            .writes
-            .iter()
-            .rev()
-            .find(|(_, write, body)| of_the_key(&write.form) && is_taken(body));
-        let is_the_last = matches!((last.map(|(_, write, _)| &write.form), &request.form),
-            (Some(WriteForm::Refer(last)), WriteForm::Refer(sent)) if (last.revision, &last.fields) == (sent.revision, &sent.fields));
+        let is_below = matches!(&answer.body, WriteBody::Answered(WriteOutcome::Changed { revision: stands, .. }) if *stands > revision);
+        let last = self.writes.last().filter(|(_, _, body)| *body == written);
+        let is_the_last = last.is_some_and(|(_, last, _)| same_fields(&last.form, &request.form));
         match self.fault {
             Fault::ChangesAtAResend if is_again && is_reused && is_written => answer.body = stands,
             Fault::ComparesTheWriteId if is_refer && is_again && is_written && !is_reused => {
@@ -474,7 +484,7 @@ impl Provider for Faulty {
                     let theirs = &self.binds[on].0;
                     theirs.workspace != own.workspace
                         && theirs.principal == own.principal
-                        && matches!(&write.form, WriteForm::Refer(it) if it.key == key)
+                        && hands_in(&write.form, &key)
                 });
                 if ahead.is_some() {
                     answer.body = stands;
@@ -501,7 +511,7 @@ impl Provider for Faulty {
             Fault::KeepsAnUnknownRetired if is_retire && is_again && answer.body == missing => {
                 answer.body = written;
             }
-            Fault::RetiresBelow if is_retire && is_changed && !is_above => answer.body = written,
+            Fault::RetiresBelow if is_retire && is_below => answer.body = written,
             Fault::PassesOverTheOrder if is_changed && is_the_last => answer.body = written,
             Fault::SharesTheFields if is_refer && is_written => {
                 let WriteForm::Refer(form) = &request.form else {
@@ -539,7 +549,7 @@ impl Provider for Faulty {
                     let theirs = &self.binds[&on].0;
                     if theirs.principal == own.principal
                         && theirs.workspace != own.workspace
-                        && matches!(&write.form, WriteForm::Refer(it) if it.key == key)
+                        && hands_in(&write.form, &key)
                     {
                         self.sends(&on, &write, request.form.clone())?;
                     }
@@ -557,6 +567,11 @@ impl Provider for Faulty {
             }
             Fault::MissesARetired if is_retire && is_again && is_written => answer.body = missing,
             Fault::RetiresAtAnyRevision if is_retire && is_changed => answer.body = written,
+            Fault::RetiresByTheName
+                if is_retire && is_written && !shares(|bind| &bind.workspace) =>
+            {
+                answer.body = missing
+            }
             Fault::RetiresAnUnknownKey if is_retire && answer.body == missing => {
                 answer.body = written;
             }
@@ -648,10 +663,9 @@ impl Provider for Faulty {
         let handed_in = self.writes.iter().filter(referred);
         if self.fault == Fault::FindsForItsGatewayAlone {
             results.retain(|result| {
-                handed_in.clone().any(|(on, write, _)| {
-                    on == gateway
-                        && matches!(&write.form, WriteForm::Refer(it) if it.key == result.key)
-                })
+                handed_in
+                    .clone()
+                    .any(|(on, write, _)| on == gateway && hands_in(&write.form, &result.key))
             });
         }
         for report in sources.iter_mut() {
@@ -778,7 +792,7 @@ impl Provider for Faulty {
 }
 
 /// Each fault with the case it fails and the step.
-const ROWS: [(Fault, &str, usize); 84] = {
+const ROWS: [(Fault, &str, usize); 86] = {
     use Operation::{Find, Write};
     let malformed = Refusal::MalformedRequest;
     let name = "reach-of-a-host-name";
@@ -799,6 +813,7 @@ const ROWS: [(Fault, &str, usize); 84] = {
         (Fault::TellsAnUnmappedAlias, name, 14),
         (Fault::ResolvesAheadOfTheName, name, 15),
         (Fault::ResolvesTheDirectoryFirst, name, 20),
+        (Fault::BarsAWorkspace, name, 22),
         (Fault::DeniesHostAnywhere, name, 16),
         (Fault::DeniesHostWithNoUnderscore, name, 16),
         (
@@ -873,6 +888,7 @@ const ROWS: [(Fault, &str, usize); 84] = {
         (Fault::SharesTheFields, own, 22),
         (Fault::TakesADenied("retire", "version 2"), own, 27),
         (Fault::BindsByTheName, own, 35),
+        (Fault::RetiresByTheName, own, 36),
         (Fault::TellsAKeyBehind(0), read, 2),
         (Fault::TellsAKeyBehind(1), read, 5),
         (Fault::TellsAKeyBehind(2), read, 8),
@@ -1059,10 +1075,9 @@ fn bind_lists_host_references_under_version_2_alone() {
 /// `host_` loads, which this crate need not know.
 #[test]
 fn the_loader_refuses_a_reference_that_no_answer_can_meet() {
-    let mut named = serde_json::to_value(case_of("reference-capability")).expect("it encodes");
-    named["capability"] = json!({"source": "host_x", "operation": "find"});
-    let named: Case = serde_json::from_value(named).expect("it decodes");
-    assert_eq!(named.check(), Ok(()));
+    let host_x = json!({"source": "host_x", "operation": "find"});
+    let named = changed(encoded("reference-capability"), "/capability", host_x);
+    assert_eq!(decoded(named).check(), Ok(()));
     let (order, own) = ("reference-order", "reference-of-its-principal");
     let read = "reference-read";
     let pair = json!([{"key": "doc-9", "revision": 7}]);
@@ -1130,7 +1145,7 @@ fn the_loader_refuses_a_reference_that_no_answer_can_meet() {
         (stale, "5/find/expect/sources/1", lost, "finds no reference"),
         // A pair that another principal, or the principal in another workspace, handed in, two revisions of one key in one
         // answer, more results than the references where no other source gives one, a `retire` that is `changed` to its own
-        // pair or `written` under a key that no `refer` handed in, and a reference of a lost store.
+        // pair or `written` under the unwritten key, and a reference of a lost store.
         (
             order,
             "15/write/form/retire/key",

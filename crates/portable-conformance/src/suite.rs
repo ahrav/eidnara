@@ -1301,11 +1301,8 @@ impl CaseState {
             }
             (WriteExpect::WrittenReference, WriteOutcome::Written { key, revision }) => {
                 let is_refer = matches!(write.form, WriteCallForm::Refer { .. });
-                let (names, stands) = (
-                    self.grants[&write.gateway].names(),
-                    is_refer.then_some(*revision),
-                );
-                self.references.push((names, key.clone(), stands));
+                let names = self.grants[&write.gateway].names();
+                (self.references).push((names, key.clone(), is_refer.then_some(*revision)));
             }
             (WriteExpect::Changed { memory }, WriteOutcome::Changed { key, revision }) => {
                 let head = &self.memories[memory];

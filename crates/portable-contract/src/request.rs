@@ -290,7 +290,7 @@ pub struct ReferForm {
     pub key: String,
     pub revision: u64,
     /// The host's count of its hand-ins of the key for the binding's principal, in the range of a revision. It rises with
-    /// each, also where the revision stays.
+    /// each new one, also where the revision stays, and one sent again keeps it.
     pub order: u64,
     /// The text the query is matched against, which no answer returns.
     #[serde(deserialize_with = "bounded::<MAX_CANDIDATE_FIELDS, _, _>")]
