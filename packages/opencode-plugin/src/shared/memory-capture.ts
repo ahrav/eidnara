@@ -353,7 +353,8 @@ export function captureNoStands(
  * and the reviews do goes by switches of their own, of which this says nothing.
  * With `offers` at `false` this process hands in nothing of what the user says in the session. The text then begins with
  * that where `capture` is `"on"`, `"refused"` or `"unanswered"`, and `notice` does not stand. A caller leaves `offers` out where it
- * says nothing of that, as for a subagent's session.
+ * says nothing of that, as for a subagent's session. Where `capture` is `"refused"`, the notice of a summarizer that the
+ * user turned off does not stand: it says that what is said still waits, and nothing said in the session now is queued.
  */
 export function memoryStatusText(
     status: unknown,
@@ -367,7 +368,8 @@ export function memoryStatusText(
         return `${waitingStatusText({ capture: "off" }, undefined)} ${memoryStatusText(status, undefined) ?? ""}`.trimEnd();
     const lost = givenUpIn(status);
     const loss = lost && wholeNotice(givenUpParts(lost, undefined, true));
-    const texts = [waitingStatusText(status, notice, projectOff), loss];
+    const isUntrue = capture === "refused" && notice?.startsWith(SUMMARIZER_DISABLED_NOTICE);
+    const texts = [waitingStatusText(status, isUntrue ? undefined : notice, projectOff), loss];
     return texts.filter((text) => text !== undefined).join(" ") || undefined;
 }
 

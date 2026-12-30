@@ -1373,7 +1373,7 @@ async fn a_refused_session_says_so_from_its_first_status() {
 /// A drop of what waits keeps the session's capture identity, and so does a message that a model has read: the session stays
 /// refused under another name.
 #[tokio::test]
-async fn a_session_whose_waiting_messages_were_all_dropped_is_still_refused() {
+async fn a_session_with_no_waiting_message_is_still_refused() {
     // Fails where the status asks for a message that waits, or for one that no model has read.
     let rig = Rig::new().await;
     assert_eq!(rig.offer(NOBODY, "m1", RULE).await["state"], "accepted");
@@ -1393,10 +1393,11 @@ async fn a_session_whose_waiting_messages_were_all_dropped_is_still_refused() {
 }
 
 /// A refused session is called that also where the user's file gave no answer in time, and where the session's keys are not
-/// the daemon's, of which a status says nothing otherwise.
+/// the daemon's, of which a status says nothing otherwise. Capture is off for such keys ahead of the store's question, so its
+/// messages are answered `disabled`, and nothing is queued. Where the store does not answer, the status says nothing.
 #[tokio::test]
 async fn a_refusal_stands_ahead_of_a_look_with_no_answer_and_of_keys_that_are_not_the_daemons() {
-    // Fails where the store is asked behind the word of the look.
+    // Fails where the store is asked behind the word of the look, or where a question that failed counts as no refusal.
     use crate::memory_capture::switch::CaptureWord;
     let rig = Rig::new().await;
     assert_eq!(rig.offer(NOBODY, "m1", RULE).await["state"], "accepted");
@@ -1415,6 +1416,24 @@ async fn a_refusal_stands_ahead_of_a_look_with_no_answer_and_of_keys_that_are_no
         let said = HandlerCore::capture_says(Some(yes.clone()), &rig.store, &binding);
         assert_eq!(said, with_other_keys, "{session}");
     }
+    let resumed = (41, NOBODY.1, Some("alice"));
+    let mut config = capture_config();
+    config.keep_text_from_models();
+    rig.open_with(resumed, config);
+    let said = capture_said(&rig.handler, resumed).await;
+    assert_eq!(said, [json!("refused"), json!("refused")]);
+    let disabled = json!({"state": "disabled"});
+    assert_eq!(rig.offer(resumed, "m2", PNPM).await, disabled);
+    assert_eq!(rig.status(resumed)["pending"], 0);
+
+    let says = || {
+        let own = binding_at(&rig.project, NOBODY, capture_config());
+        HandlerCore::capture_says(Some(yes.clone()), &rig.store, &own)
+    };
+    assert_eq!(says(), Some("on"));
+    let lost = "ALTER TABLE memory_capture_jobs RENAME TO lost";
+    rig.store.execute_tag_sql_for_test(lost).unwrap();
+    assert_eq!(says(), None);
 }
 
 /// The lease of a route that is gone waits for a claim of its own queue. A claim of another name's queue, or of the one

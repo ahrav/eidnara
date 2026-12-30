@@ -859,6 +859,24 @@ describe("what a status says of memory", () => {
         }
     });
 
+    it("says of a refused session no word that what is said still waits, and keeps every other word on a model", () => {
+        // Fails where "what you say still waits" stands behind "its messages are not queued", and where a refused session is
+        // not told why the messages of others wait.
+        const chain = { history_summarizer: { model: "provider/model", disable: true } };
+        const turnedOff = memoryExtractionNotice(chain, { status: "admitted" });
+        expect(turnedOff).toContain("What you say still waits");
+        const waiting = { count: 3, oldest_at_ms: Date.UTC(2026, 11, 23) };
+        for (const waits of [{}, { waiting_messages: waiting, given_up: 2 }]) {
+            const on = { ...waits, capture: "on" };
+            const refused = { ...waits, capture: "refused" };
+            expect(memoryStatusText(on, turnedOff)).toContain("What you say still waits");
+            expect(memoryStatusText(refused, turnedOff)).toBe(memoryStatusText(on, undefined));
+            const unset = MEMORY_EXTRACTION_WAITS_NOTICE;
+            expect(memoryStatusText(refused, unset)).toBe(memoryStatusText(on, unset));
+            expect(memoryStatusText(refused, unset)).toContain(unset);
+        }
+    });
+
     it("still counts what waits and what is lost where this process hands nothing in, with no word on a model", () => {
         const waits = {
             waiting_messages: { count: 3, oldest_at_ms: Date.UTC(2026, 11, 23) },
