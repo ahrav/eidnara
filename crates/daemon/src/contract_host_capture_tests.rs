@@ -1,6 +1,7 @@
 //! Capture on the route of a contract host. The portable gateway opens it under the harness `cli`, and the host runs the
 //! work that it takes on a model of its own.
 
+use super::memory_off_tests::set_archive;
 use super::*;
 use crate::config::{CaptureModels, StatementReadingConfig};
 use crate::memory_capture::{
@@ -744,6 +745,37 @@ async fn the_answer_under_an_ended_lease_stores_nothing_and_the_later_one_publis
     assert_eq!(summaries(&handler, &project), [STATED_BY_THE_USER]);
     let status = store.memory_capture_status(&capture_key(&project)).unwrap();
     assert_eq!((status.completed, status.pending), (1, 0));
+}
+
+/// Alone here: an archive that outlasts a host's lease. Under the archive the answer is refused at 100 seconds of the
+/// lease and again once its 180 have run out, and behind the restore the same answer is stale and stores nothing; the
+/// gateway reads that word as `expired`. An archive that ends 10 seconds short of the lease's end is the control: behind
+/// its restore the answer is processed, and the statement stands.
+#[tokio::test]
+async fn the_answer_under_a_lease_that_ran_out_under_an_archive_is_stale_behind_the_restore() {
+    for (further, state, stored) in [
+        (80, "stale", &[][..]),
+        (70, "processed", &[STATED_BY_THE_USER][..]),
+    ] {
+        let (handler, _store, _dir, project) = handler_on_a_kernel().await;
+        let binding = binding_of(&project, OBSERVATIONAL_HARNESS, "ses");
+        let host = Host::bind(&handler, 7, binding);
+        host.offer("m1", "user", STATED).await;
+        let work = host.work().await;
+        let output = extraction(&work, said_by_the_user(STATED));
+        set_archive(&handler, &project, true).await;
+        for seconds in [100, further] {
+            let aged = Duration::from_secs(seconds);
+            (handler.native_capture.lock().unwrap()).age_leases_for_test(aged);
+            let refused = host.answer(&work, &output).await;
+            assert_eq!(refused, json!({"state": "disabled"}), "{seconds}");
+        }
+        assert_eq!(summaries(&handler, &project), [""; 0], "{further}");
+        set_archive(&handler, &project, false).await;
+        let answered = host.answer(&work, &output).await;
+        assert_eq!(answered["state"], state, "{further}: {answered}");
+        assert_eq!(summaries(&handler, &project), stored, "{further}");
+    }
 }
 
 /// Alone here: a host's answer lays the words of a message of the role `assistant` to the user, and the memory is the

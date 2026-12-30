@@ -604,12 +604,24 @@ async fn a_result_behind_the_users_no_stores_nothing_and_ends_its_lease() {
     assert_eq!(host.summaries("delta").await, [stated(KITE)]);
 }
 
+/// Sends the order `act` of an operator for the workspace of [`ALPHA_ROOT`], which the daemon carries out.
+async fn order(daemon: &Daemon, act: MemoryAct) {
+    let order = MemoryOrder {
+        act,
+        workspace: "ws-alpha".to_owned(),
+        directory: None,
+        operator: "operator-1".to_owned(),
+    };
+    let (_, done) = order.send(&daemon.config()).await.expect("the order");
+    assert!(done, "{act:?}");
+}
+
 /// An operator archives the workspace while a lease stands. Each form of a `capture` is then `denied`, to the binding made
 /// ahead of the archive and to one made under it, and none moves the queue or the store: an `offer` queues no part, a `work`
 /// leases none and the `result` of the lease stores nothing. The tip is read through another workspace's route. Behind the
 /// restore the same `result` is `taken`, since such a `denied` left its lease standing, its statement is found once, and
 /// the binding made under the archive hands a part in: these are the control. Rejects a build whose capture goes by the
-/// memory switch as the route read it at its open, which queues, leases and stores under an archive.
+/// memory switch as the route read it at its open: its first `offer` under an archive is `accepted`.
 #[tokio::test]
 async fn a_capture_of_an_archived_workspace_is_denied_and_moves_nothing() {
     let daemon = Daemon::start().await;
@@ -618,17 +630,7 @@ async fn a_capture_of_an_archived_workspace_is_denied_and_moves_nothing() {
     let host = Host::bind(&daemon, names).await;
     assert_eq!(host.offer(&[("a-kite", "user", KITE)]).await, "accepted");
     let leased = host.work().await;
-    let order = async |act| {
-        let order = MemoryOrder {
-            act,
-            workspace: "ws-alpha".to_owned(),
-            directory: None,
-            operator: "operator-1".to_owned(),
-        };
-        let (_, done) = order.send(&daemon.config()).await.expect("the order");
-        assert!(done, "{act:?}");
-    };
-    order(MemoryAct::Archive).await;
+    order(&daemon, MemoryAct::Archive).await;
     let under_the_archive = Host::bind(&daemon, names).await;
     let moved = async || {
         let read = daemon.read(Path::new(BETA_ROOT), Some(&["no-such-object"]));
@@ -643,11 +645,53 @@ async fn a_capture_of_an_archived_workspace_is_denied_and_moves_nothing() {
             assert_eq!(moved().await, before, "{case}, {form}");
         }
     }
-    order(MemoryAct::Restore).await;
+    order(&daemon, MemoryAct::Restore).await;
     assert_eq!(host.hands_back(&leased, &[KITE]).await, "taken");
     assert_eq!(host.summaries("delta").await, [stated(KITE)]);
     assert_eq!(under_the_archive.word(lamp).await, "accepted");
     assert_eq!(queued(&root).last(), Some(&waits(LAMP)));
+}
+
+/// A binding is made while its workspace is archived and the user's file turns capture off. The user turns capture on,
+/// then the operator restores the workspace, and the binding's `offer` is `denied` and queues nothing: a restore puts
+/// back what the binding read at Bind, which was a no. The same `offer` of a binding made behind both is `accepted`, and
+/// its part waits: that is the control.
+#[tokio::test]
+async fn a_restore_gives_no_capture_to_a_binding_whose_bind_read_the_users_no() {
+    let daemon = Daemon::start_beside(Some(CAPTURE_OFF)).await;
+    let root = daemon.fixture.root().to_owned();
+    let names = ["ws-alpha", "p-1", "s-1"];
+    order(&daemon, MemoryAct::Archive).await;
+    let bound_under_both = Host::bind(&daemon, names).await;
+    std::fs::write(user_tier(&daemon, Path::new("")), CAPTURE_ON).unwrap();
+    order(&daemon, MemoryAct::Restore).await;
+    let kite = [("a-kite", "user", KITE)];
+    assert_eq!(bound_under_both.offer(&kite).await, "denied");
+    assert_eq!(rows(&root), [""; 0]);
+    let fresh = Host::bind(&daemon, names).await;
+    assert_eq!(fresh.offer(&kite).await, "accepted");
+    assert_eq!(queued(&root), [waits(KITE)]);
+}
+
+/// A binding is made with capture on, and the user turns capture off while the workspace is archived. Behind the restore
+/// the binding's `offer` is `denied` and queues nothing, since a restore lifts the archive's refusal and not the user's.
+/// Once the file says yes the same `offer` of the same binding is `accepted`, and its part waits: that is the control.
+#[tokio::test]
+async fn a_restore_leaves_the_users_no_that_came_under_the_archive_standing() {
+    let daemon = Daemon::start().await;
+    let root = daemon.fixture.root().to_owned();
+    let host = Host::bind(&daemon, ["ws-alpha", "p-1", "s-1"]).await;
+    order(&daemon, MemoryAct::Archive).await;
+    let users_file = user_tier(&daemon, Path::new(""));
+    std::fs::create_dir_all(users_file.parent().unwrap()).unwrap();
+    std::fs::write(&users_file, CAPTURE_OFF).unwrap();
+    order(&daemon, MemoryAct::Restore).await;
+    let kite = [("a-kite", "user", KITE)];
+    assert_eq!(host.offer(&kite).await, "denied");
+    assert_eq!(rows(&root), [""; 0]);
+    std::fs::write(&users_file, CAPTURE_ON).unwrap();
+    assert_eq!(host.offer(&kite).await, "accepted");
+    assert_eq!(queued(&root), [waits(KITE)]);
 }
 
 /// A part whose date is not later than the last change of the user's file is left out, though its `offer` is `accepted` and
