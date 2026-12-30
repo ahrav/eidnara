@@ -60,7 +60,7 @@ export function openCodeUser(
                 modelContextLimit: window,
                 bedrock: { region: CREDENTIALS.region, model: MODEL },
                 eidnaraConfig,
-                openCodeConfigExtra: {},
+                openCodeConfigExtra: process.env.H351_OC_MODEL ? { model: process.env.H351_OC_MODEL } : {},
                 extraEnv: { ...AWS_ENV, ...front.env, EIDNARA_LOG_PATH: logFile },
             });
             const log = () =>

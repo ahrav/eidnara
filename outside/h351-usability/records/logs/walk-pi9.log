@@ -1,0 +1,40 @@
+17:58:30 data root /data/tsw/tmp/opencode-e2e-myafuyupt1wf/data project /data/tsw/tmp/opencode-e2e-myafuyupt1wf/work
+17:58:42 session 1 queue read: 12 queued
+17:59:09 session 2 01a2c81b-1a5a-752b-8760-827395309cc1
+17:59:19 session 2 queue read: 4 queued
+17:59:19   request 0 conversation 200 
+17:59:19   request 1 memory_capture 200 
+17:59:19   request 2 conversation 200 
+17:59:19   request 3 memory_capture 200 
+17:59:19   request 4 conversation 200 
+17:59:19   request 5 conversation 200 
+17:59:19   request 6 memory_capture 200 
+17:59:19   request 7 conversation 200 
+17:59:19   request 8 memory_capture 200 
+17:59:19   request 9 conversation 200 eidnara_memory
+17:59:19   request 10 memory_capture 200 
+17:59:19   request 11 conversation 200 
+17:59:19   request 12 memory_capture 200 
+17:59:19   request 13 conversation 200 
+17:59:19   request 14 memory_capture 200 
+17:59:19   request 15 context_researcher 200 eidnara_search
+17:59:19   request 16 context_researcher 200 
+17:59:19   request 17 conversation 200 
+17:59:19   request 18 memory_capture 200 
+17:59:29 the editor is given 2778 characters; it holds the block: true
+17:59:29 the fork is session 01a2c81b-6888-752b-8760-82750bc9db8a
+17:59:42   request 19 conversation 200 
+17:59:42   request 20 memory_capture 200 
+18:00:42 WALK DONE
+18:00:42   request 21 conversation 200 
+18:00:42   request 22 memory_capture 200 
+18:00:42   request 23 context_researcher 200 eidnara_search
+18:00:42   request 24 context_researcher 200 
+18:00:42   request 25 conversation 200 
+18:00:42   request 26 memory_capture 200 
+18:00:42   request 27 conversation 200 
+18:00:42   request 28 memory_capture 200 
+18:00:43 exit 0: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0

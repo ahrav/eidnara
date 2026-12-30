@@ -42,3 +42,8 @@ Added later in the bet:
 | `walk-oc5.ts` | OpenCode: the command by an `opencode run` of its own, beside a plain prompt | `records/oc-run/` |
 | `walk-pi7.ts`, `walk-pi8.ts` | Pi: back to the augmented prompt (`fork`), one word changed, sent again; one round with every record, three rounds with counts | `records/pi7/`, `records/pi8/` |
 | `pty.ts` with `steps-oc*.json` | `eidnara setup --harness opencode` at a terminal, as far as its question on conflict fixes | `records/newcomer-opencode/` |
+| `walk-pi9.ts` | Pi: as `walk-pi7.ts`, and the next `/eidnara-aug` behind the resend | `records/pi9/` |
+| `walk-oc6.ts` with `H351_OC_MODEL` | OpenCode: `context_researcher: {}` where `opencode.json` names a model | `records/oc-model-set/` |
+
+The seat's findings stand as requests to the campaign's lead (`OUTSIDE-use-aug-user-turn`, `-fold`, `-go-back`,
+`-print-mode`, `-opencode-model`, `-documents`) with the result table in two parts (`OUTSIDE-use-result-table`, `-2`).
