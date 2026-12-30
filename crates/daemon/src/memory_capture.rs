@@ -711,11 +711,11 @@ pub struct CapturedMessage {
     pub given_way: Vec<(String, String)>,
     /// The validated repeat targets that were matched to only part of the final quotation.
     repeated_parts: Vec<RepeatPart>,
-    /// The targets that quotations without standing would replace or retire if they had it.
+    /// The targets that quotations would replace or retire if they were whole statements with standing.
     unlinked: Vec<Unlinked>,
 }
 
-/// A quotation without standing, and a memory that it names as replaced.
+/// A quotation, and a memory that it names as replaced and cannot replace.
 type Unlinked = (String, String);
 
 #[derive(Clone)]
@@ -1122,8 +1122,12 @@ fn parse_capture_batch(
             if message.role == CaptureRole::User {
                 let prose = Prose::of(&message.text);
                 for memory in &mut decision.memories {
-                    if !has_standing(message.own_id, &prose, memory) {
+                    let has_standing = has_standing(message.own_id, &prose, memory);
+                    // The release below turns what other words than a whole statement replace into contests.
+                    if !(has_standing && states(index, memory)) {
                         unlinked.extend(dropped_links(memory, message, &prose, existing));
+                    }
+                    if !has_standing {
                         clear_links(memory, existing);
                     }
                 }
@@ -1749,7 +1753,7 @@ fn release_unsupported_targets(
     released
 }
 
-/// The replacements that `memory`, a quotation without standing, would make if it had it. Words that are not the user's
+/// The replacements that `memory`, a quotation that is no whole statement with standing, would make if it were one. Words that are not the user's
 /// own correct nothing, nor does a question, and a link that fails another check of a replacement is that of no
 /// correction. The links are checked on a copy, which claims no target.
 fn dropped_links(
@@ -1777,18 +1781,21 @@ fn dropped_links(
 
 /// Whether `quote` can be a statement at each of its places in `text`. Where it leaves the end of its sentence out, the
 /// next word of its line that closes on a terminator, with any marks behind that, says whether the sentence asks. So a dot
-/// in a version, a name or an abbreviation ends none. An ellipsis reads as an end.
+/// in a version, a name or an abbreviation ends none. A line feed, an ellipsis, the dot of `No. 2` and one that ends a
+/// word of code read as an end.
 fn states_on(text: &str, quote: &str) -> bool {
     let is_mark = |ch: char| !ch.is_alphanumeric() && !is_terminator(ch);
-    let ends = |words: &str| words.trim_end_matches(is_mark).ends_with(is_terminator);
     let is_short = |word: &str| !asks(word) && is_abbreviation(word, "");
+    let ends =
+        |word: &str| word.trim_end_matches(is_mark).ends_with(is_terminator) && !is_short(word);
     let parts = |ch: char| ch.is_whitespace() || (!ch.is_ascii() && is_terminator(ch));
     let asks_on = |(at, _): (usize, &str)| {
         let mut words = text[at + quote.len()..].split_inclusive(parts).take(1024);
-        let closes = words.find(|it| it.ends_with('\n') || (ends(it) && !is_short(it)));
+        let closes = words.find(|word| word.ends_with('\n') || ends(word));
         closes.is_some_and(asks)
     };
-    paragraph_reads_as_statement(quote) && (ends(quote) || !text.match_indices(quote).any(asks_on))
+    let last = quote.split_whitespace().next_back().unwrap_or_default();
+    paragraph_reads_as_statement(quote) && (ends(last) || !text.match_indices(quote).any(asks_on))
 }
 
 /// The target shapes one memory may carry: further targets only beside a
@@ -8385,9 +8392,8 @@ fn write_captured_memories(
         let stands = renamed.get(target).unwrap_or(target);
         let served = envelope.served_rows_for(&[stands.as_str()], None)?;
         let served = served.get(stands.as_str());
-        // A row that was taken out since it was offered is not named.
-        let hidden = kernel::SurfaceVisibility::Hidden;
-        if served.is_some_and(|row| row.visibility(kernel::Surface::ExplicitSearch) != hidden) {
+        // A row that is no approved rule, or was taken out since it was offered, is none that stands.
+        if served.is_some_and(is_approved) {
             tell("not_replaced", stands, "", None);
         }
     }

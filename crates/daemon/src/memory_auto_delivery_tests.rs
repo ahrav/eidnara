@@ -3582,7 +3582,7 @@ async fn a_correction_without_standing_is_told_by_the_rule_it_did_not_replace() 
 async fn a_listed_correction_is_told_by_each_rule_it_named() {
     let echo = "Noted: release branches are cut from main every Thursday.";
     let (handler, _store, _dir, project) = two_sessions().await;
-    let stored = [("m1", "user", THURSDAY), ("m2", "assistant", echo)];
+    let stored = [("m1", "user", THURSDAY), ("m2", "user", echo)];
     capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
     let rows = memory_rows(&handler, &project);
     let id = |text: &str| {
@@ -3672,6 +3672,21 @@ async fn neither_anothers_words_nor_a_hidden_rule_is_told() {
         assert_eq!(corrected(&handler, 32, "says").await, told);
     }
 
+    // An assistant's report is no rule that stands, and neither is a rule that the user marked stale.
+    let echo = "Noted: release branches are cut from main every Thursday.";
+    for (role, stored) in [("assistant", echo), ("user", THURSDAY)] {
+        let (handler, _store, _dir, project) = two_sessions().await;
+        let messages = [("m1", role, stored)];
+        capture(&handler, FIRST, "s1", &messages, |text, _| vec![fact(text)]).await;
+        if role == "user" {
+            let id = memory_id(&handler, &project, &stated(stored));
+            mark(&handler, &project, &id, "mark_stale").await;
+        }
+        correct(&handler, "m2", LISTED, (TUESDAY, &[stored])).await;
+        assert_eq!(memory_rows(&handler, &project).len(), 2);
+        assert_eq!(corrected(&handler, 32, "says").await, UNTOLD, "{role}");
+    }
+
     let (handler, _store, _dir, project) = two_sessions().await;
     let first = say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
     enqueue(&handler, 32, "says", &[("m2", "user", LISTED)]).await;
@@ -3691,6 +3706,119 @@ async fn neither_anothers_words_nor_a_hidden_rule_is_told() {
     assert_eq!(corrected(&handler, 32, "says").await, UNTOLD);
 }
 
+/// A correction that has standing and is no whole statement, behind a colon in its paragraph or cut out of its sentence, is
+/// recorded as a contest and replaces nothing. Its session is told so, by the row that the contest wrote.
+#[tokio::test]
+async fn a_correction_that_is_no_whole_statement_is_told_by_the_rule_it_did_not_replace() {
+    let rule = "We cut release branches from main every Thursday.";
+    let behind_a_colon = format!("Correction on the release schedule: the plan changed. {TUESDAY}");
+    let cut = "We moved the release cut from Thursday to Tuesday";
+    let cut_out = format!("{cut}, so tell the others (they asked");
+    for (message, quote) in [(&behind_a_colon, TUESDAY), (&cut_out, cut)] {
+        let (handler, _store, _dir, project) = two_sessions().await;
+        say_whole(&handler, (FIRST, "s1"), "m1", rule).await;
+        correct(&handler, "m2", message, (quote, &[rule])).await;
+        let stands = memory_id(&handler, &project, &stated(rule));
+        assert_eq!(live_statement_records(&handler, &project), [stated(rule)]);
+        assert_eq!(
+            corrected(&handler, 32, "says").await,
+            [Value::Null, json!([stands])],
+            "{message}"
+        );
+        assert_eq!(corrected(&handler, 32, "says").await, UNTOLD, "{message}");
+    }
+}
+
+/// A rule that waits to be told of as left standing is told only where it stands as the answer is made. A session review
+/// that replaced it, the user's mark and an erase write to the store without a word to capture.
+#[tokio::test]
+async fn a_rule_that_went_while_its_notice_waited_is_not_told() {
+    for gone in [
+        "replaced",
+        "mark_stale",
+        "explicit_reject",
+        "erased",
+        "nothing",
+    ] {
+        let (handler, _store, _dir, project) = two_sessions().await;
+        bind(&handler, SECOND, &project, "s2", capture_config());
+        let first = say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+        correct(&handler, "m2", LISTED, (TUESDAY, &[THURSDAY])).await;
+        let run = json!({ "unattended": true });
+        let told = [Value::Null, json!([first])];
+        assert_eq!(
+            corrected_by(&handler, 32, "says", run).await,
+            told,
+            "{gone}"
+        );
+        match gone {
+            "replaced" => {
+                let kernel = handler.kernel.kernel_store().unwrap();
+                let binding = kernel_routes::ProjectBinding::new(&project);
+                let rows = kernel
+                    .decisions_for_objects_as_of(&[first], kernel.tip().unwrap())
+                    .unwrap();
+                let change = memory_capture::Change {
+                    effect: "replaced".into(),
+                    memory: memory_id(&handler, &project, &stated(TUESDAY)),
+                    session: "says".into(),
+                    message: "m2".into(),
+                };
+                let intent = kernel::CommitIntent {
+                    producer: "test".into(),
+                    operation_key: binding.operation_key("test", "review").unwrap(),
+                    request_digest: "0".repeat(64),
+                    actor: "test".into(),
+                    cause: "a session review".into(),
+                };
+                let review = |envelope: &mut kernel::Envelope<'_>| {
+                    memory_capture::retire_reviewed_statement(
+                        envelope, &binding, &rows[0], change, 0,
+                    )
+                    .map(Option::unwrap)
+                };
+                kernel.commit(intent, review).unwrap();
+            }
+            "erased" => {
+                let operation =
+                    json!({"op": "erase_decision", "object_id": first, "operator_id": "operator"});
+                let answer = commit_operation(&handler, &project, "erase", operation).await;
+                assert_eq!(answer["state"]["kind"], "available", "{answer}");
+            }
+            "nothing" => {}
+            event => {
+                mark(&handler, &project, &first, event).await;
+            }
+        }
+        let expected = if gone == "nothing" { told } else { UNTOLD };
+        assert_eq!(corrected(&handler, 32, "says").await, expected, "{gone}");
+        assert_eq!(corrected(&handler, 32, "says").await, UNTOLD, "{gone}");
+    }
+}
+
+/// An answer that ends a drain at once, since another session's drain has the queue, looks at no rule. What was replaced
+/// is told in it, and a rule left standing waits for the session's next one.
+#[tokio::test]
+async fn a_rule_left_standing_waits_for_an_answer_that_looked_at_it() {
+    let (handler, _store, _dir, _project) = two_sessions().await;
+    let pnpm = say_whole(&handler, (FIRST, "s1"), "m0", PNPM).await;
+    let thursday = say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+    let npm = "Use npm for installs in this repository.";
+    correct(&handler, "m2", npm, (npm, &[PNPM])).await;
+    correct(&handler, "m3", LISTED, (TUESDAY, &[THURSDAY])).await;
+    let messages = [("m4", "user", "Logs rotate at midnight.")];
+    enqueue(&handler, 33, "works", &messages).await;
+    let (work, prompt) = issue(&handler, 33, "works").await;
+    let answer = end_of_drain(&handler, 32, "says", json!({})).await;
+    assert_eq!(answer["state"], "pending");
+    assert_eq!(members_of(&answer), [json!([pnpm]), Value::Null]);
+    let id = &prompt["messages"][0]["id"];
+    let output = json!({"version": 1, "decisions": [{"message_id": id, "memories": []}]});
+    submit_capture(&handler, 33, "works", &work, output.to_string()).await;
+    let told = corrected(&handler, 32, "says").await;
+    assert_eq!(told, [Value::Null, json!([thursday])]);
+}
+
 /// A turn in which nothing was corrected gains no member: a new rule, a question that contests a stored one, as a
 /// sentence and as an item of a list, where it contests nothing, and a link that fails another check, from a sentence
 /// and from an item, and words in a fence, which are nobody's statement. A question corrects nothing either where the row that it names is an assistant's report.
@@ -3703,6 +3831,7 @@ async fn a_turn_without_a_correction_is_told_nothing() {
     // A dot that ends no sentence stands ahead of the question mark.
     let dotted = "- Did we move the release cut from Thursday in v1.2 of the plan?";
     let shortened = "- Did we move the release cut from Thursday, e.g. to a day in the U.S.?";
+    let cut_short = "move the release cut from Thursday, e.g.";
     let asked = format!("{}?", TUESDAY.trim_end_matches('.'));
     let asked_again = format!("{LISTED_ALONE}\n- {asked}");
     let bold_question = format!("- **{question}**");
@@ -3733,6 +3862,7 @@ async fn a_turn_without_a_correction_is_told_nothing() {
         // Which of the two places it was quoted from cannot be told.
         (&asked_again, asked.trim_end_matches('?'), &[THURSDAY], 2),
         (&fenced, TUESDAY, &[THURSDAY], 2),
+        (shortened, cut_short, &[THURSDAY], 2),
     ] {
         let (handler, _store, _dir, project) = two_sessions().await;
         say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
@@ -3832,14 +3962,6 @@ async fn a_rule_left_standing_is_told_by_the_row_that_a_later_commit_gave_it() {
     correct(&handler, "m3", ends, (ends, &[RETRY_PLAN])).await;
     assert_eq!(waits(&handler), 0);
     assert_eq!(corrected(&handler, 32, "says").await, UNTOLD);
-
-    // A note that goes with the statement recorded beside it.
-    let (handler, _store, _dir, project) = two_sessions().await;
-    store_a_note_beside_the_release_day(&handler, &project).await;
-    correct(&handler, "listed", LISTED, (TUESDAY, &[THURSDAY_NOTE])).await;
-    assert_eq!(waits(&handler), 1);
-    correct(&handler, "plain", TUESDAY, (TUESDAY, &[THURSDAY])).await;
-    assert_eq!(waits(&handler), 0);
 
     // A question of a named person contests no rule of the workspace, so the rule stands as it did.
     let (handler, _store, _dir, project) = two_sessions().await;

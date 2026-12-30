@@ -159,6 +159,7 @@ impl NativeCaptureState {
                 row,
                 start: start.filter(|_| erases == self.erases),
                 is_logged: false,
+                stands: false,
             };
             let mut held = self.held.iter_mut();
             if let Some(held) = held.find(|held| held.is_of(&id)) {
@@ -187,6 +188,10 @@ impl NativeCaptureState {
         let mut starts = serde_json::Map::new();
         self.held.retain_mut(|held| {
             let theirs = held.key == *key && held.session == session;
+            // A rule that was not looked at just now waits on ([`CaptureWork::look_at_left`]).
+            let is_sure =
+                held.member != "not_replaced" || (theirs && std::mem::take(&mut held.stands));
+            let theirs = theirs && is_sure;
             if theirs && !(is_unattended && held.is_logged) {
                 (told.entry(held.member).or_default()).push(held.memory.clone());
                 if let Some(start) = &held.start {
@@ -313,6 +318,7 @@ impl NativeCaptureState {
             row: "row".to_owned(),
             start: Some("Use port 4321".to_owned()),
             is_logged: false,
+            stands: false,
         });
     }
 
@@ -352,6 +358,8 @@ struct HeldId {
     start: Option<String>,
     /// Whether an unattended caller was answered with it.
     is_logged: bool,
+    /// Whether a look for the answer at hand found a memory left standing to be an approved rule.
+    stands: bool,
 }
 
 impl HeldId {
@@ -775,6 +783,7 @@ impl HandlerCore {
                     return respond(answer);
                 }
                 NextStep::Done(answer) => {
+                    work.look_at_left(&guard.key, &session);
                     return state
                         .lock()
                         .expect("native capture leases mutex")
@@ -1522,6 +1531,32 @@ impl CaptureWork {
         if let Ok((_, Some(oldest))) = queue {
             answer["oldest_unread_at_ms"] = json!(oldest);
         }
+    }
+
+    /// Looks at the memories that `session` is to be told of as left standing. One that the store serves as no approved
+    /// rule any more, since a review, a mark or an erase took it, is dropped. Where the store does not answer in time they
+    /// wait on.
+    fn look_at_left(&self, key: &LeaseKey, session: &str) {
+        let native = || self.native.lock().expect("native capture leases mutex");
+        let is_left = |held: &&HeldId| {
+            held.member == "not_replaced" && held.key == *key && held.session == session
+        };
+        let left: Vec<String> = (native().held.iter().filter(is_left))
+            .map(|held| held.memory.clone())
+            .collect();
+        let ids: Vec<&str> = left.iter().map(String::as_str).collect();
+        let kernel = self.kernel.kernel_store().ok().filter(|_| !ids.is_empty());
+        let Some(kernel) = kernel else { return };
+        let deadline = Instant::now() + super::STATEMENT_SCAN;
+        let read = kernel.preview(deadline, |preview| preview.served_rows_for(&ids, None));
+        let Ok((_, rows)) = read else { return };
+        native().held.retain_mut(|held| {
+            let is_looked = is_left(&&*held) && left.contains(&held.memory);
+            if is_looked {
+                held.stands = rows.get(&held.memory).is_some_and(super::is_approved);
+            }
+            held.stands || !is_looked
+        });
     }
 
     fn claim(&self, compact_references: bool) -> NextStep {
