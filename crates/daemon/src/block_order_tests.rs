@@ -3476,7 +3476,7 @@ fn convention_ids(indexes: impl IntoIterator<Item = usize>) -> Vec<String> {
 /// A pass behind no change of memory takes the list that the pass before it read, and a commit that writes a row or
 /// withdraws one ends that list. It rejects a list that outlives a change, a memo that keeps none, and a replay that
 /// selects the rows again. A read of the facts alone, which a summarizer's prompt makes, takes no kept list and leaves
-/// none.
+/// none, and the page of memories without room takes none.
 #[tokio::test]
 async fn a_pass_behind_no_change_takes_the_kept_list_and_a_change_ends_it() {
     let (handler, _producer, _dir, project) = project().await;
@@ -3501,6 +3501,9 @@ async fn a_pass_behind_no_change_takes_the_kept_list_and_a_change_ends_it() {
     assert_eq!((second, replays()), (convention_ids(0..3), 1));
     assert!(readers_of_the_second < readers_of_the_first);
     assert_eq!((facts().rows().len(), replays()), (3, 1));
+    let handle = RowHandle::ObjectId;
+    let left_out = canonical_memory::without_room(&handler.kernel, &reader, UNBOUNDED, handle);
+    assert_eq!((left_out.unwrap().1, replays()), (Vec::new(), 1));
 
     seed(&handler, &project, 3..4);
     assert_eq!(passed(&handler, &reader), convention_ids([3, 0, 1, 2]));
@@ -3726,6 +3729,35 @@ async fn a_serve_record_ends_no_kept_list_and_a_served_fact_ends_it_under_any_na
             "{name}"
         );
         assert_eq!(replays(), before, "{name}");
+    }
+}
+
+/// A change commits behind the tip that a pass captured, behind its fresh read of a list and ahead of its lookup of one.
+/// The pass delivers the rows of the captured tip and says that tip. It rejects a pass that says the tip behind its read.
+#[tokio::test]
+async fn a_pass_says_the_tip_it_captured_where_a_change_commits_behind_it() {
+    let (handler, _producer, _dir, project) = project().await;
+    let store = handler.kernel.kernel_store().unwrap();
+    let reader = scope(&project);
+    seed(&handler, &project, 0..3);
+    for (retired, point) in ["listed", "kept"].into_iter().enumerate() {
+        let (tip, writer) = (store.tip().unwrap(), std::sync::Arc::clone(&store));
+        canonical_memory::cut_read_for_test(point, move || {
+            let commit = writer.commit(kernel_route_fixtures::intent(point), |envelope| {
+                envelope.retire_decision(&convention_id(retired))?;
+                Ok(String::new())
+            });
+            commit.unwrap();
+        });
+        let snapshot = pass(&handler, &reader);
+        assert_eq!(store.tip().unwrap(), tip + 1, "{point}");
+        assert_eq!(snapshot.known_as_of(), tip, "{point}");
+        assert_eq!(memory_ids(&snapshot), convention_ids(retired..3), "{point}");
+        assert_eq!(
+            passed(&handler, &reader),
+            convention_ids(retired + 1..3),
+            "{point}"
+        );
     }
 }
 
