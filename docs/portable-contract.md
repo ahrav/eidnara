@@ -1293,7 +1293,8 @@ A client keeps these rules whatever the provider does:
 - A `written` answer fits where it names a key and a revision within their bounds and, for a `correct`, the request's
   key and another revision than the request's or, for a `retire` or a `refer`, the request's pair. A `changed`
   answer fits only for a `correct`, a `retire` or a `refer`: for the first two only where it names another key or
-  another revision than the request, and for a `refer` only where it names the request's key. `missing` fits only for a
+  another revision than the request, for a `retire` of `host_references` only the request's key at another revision, and
+  for a `refer` only where it names the request's key. `missing` fits only for a
   `correct`, a `retire` or a `refer`, and `record_protected` only for a `correct` or a `retire`. Every other answer of
   a `write` that decodes fits. At a `write`'s deadline plus the same grace, measured as for a Read, the client
   answers a still pending `write` that holds no answer `unavailable` itself and drops a later answer. When the gateway's
