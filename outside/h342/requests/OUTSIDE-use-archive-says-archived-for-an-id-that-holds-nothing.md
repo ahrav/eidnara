@@ -53,3 +53,5 @@ The word names no next step, and the archive paragraph has none. The way stands 
 **Limits.** One host, one run of each command. Records: `~/research/outside/walk.log` (acts 2.0, 2.6 and 2.7), on the branch `eid-outside/eid-1/outside-h342-usability` under `outside/h342/`.
 
 **Replay.** Part 1 walked once more on a fresh data root (`replay.log` beside `walk.log`, part R2): the same two lines and exit 0 for `--workspace alpha`, and `show --directory` read `"memories":2,"state":"open"`.
+
+**At the head of ticket #2270's branch** (`eid/eid-1/2270-intake-under-archive`, 96044ef09, the open change to what an archive takes in; `replay-2270.log`, part R2) the same: the two lines, exit 0, and `show --directory` `"memories":2,"state":"open"`.

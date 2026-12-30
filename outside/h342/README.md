@@ -28,7 +28,7 @@ README's Install block on an x86_64 host, Pi 1.12.0, OpenCode 1.19.6, over a scr
 - `rig/dump.ts`, `rig/cmp.ts`: every row of the two SQLite stores of a data root as one JSON line, read-only, and two
   such dumps laid side by side with each row labelled by whose names it holds.
 - `out/walk.log`: every command of the walk with its output and exit status, in order, under one heading an act.
-  `out/stage.jsonl`: every operation of the stage with its answer. `out/replay.log`: the findings walked a second time on a fresh data root, by `rig/replay.sh`. `out/dumps.tar.xz`: the 52 row dumps (47 of the walk, 5 of the replay);
+  `out/stage.jsonl`: every operation of the stage with its answer. `out/replay.log`: the findings walked a second time on a fresh data root, by `rig/replay.sh`; `out/replay-2270.log`: the same against a build of the head of the open branch `eid/eid-1/2270-intake-under-archive` (96044ef09). `out/dumps.tar.xz`: the 52 row dumps (47 of the walk, 5 of the replay);
   `out/diffs.tar.xz`: the rows that differ between the two dumps of each pair; `out/blocks.tar.xz`: the
   `<project-memory>` block of each probe; `out/session-records.tar.xz`: what each session told its person.
 - `requests/`: the seat's requests as filed.

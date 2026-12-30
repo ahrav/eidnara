@@ -28,3 +28,5 @@ So the count that the operator is told to read (`show`) says that all 8 are back
 **Limits.** One host, one run, one project of 8 rules, none kept for one principal (`own` and `author` were not exercised). The same walk to a clone of the project at another path (two rules) gave the same result: `show` 2, block 0 bytes. Records: `~/research/outside/walk.log` (acts 4.5 and 5.6), the block files in `outside/h342/out/blocks.tar.xz` on the branch `eid-outside/eid-1/outside-h342-usability`.
 
 **Replay.** Walked once more on a fresh data root with 4 rules (`replay.log` beside `walk.log`, part R6): behind the delete and four seeding `put`s `show` read `"memories":4` and the next session's block was 0 bytes.
+
+**At the head of ticket #2270's branch** (96044ef09; `replay-2270.log`, part R6) the same: `show` `"memories":2` behind two seeding `put`s, block 0 bytes.

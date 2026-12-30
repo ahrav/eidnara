@@ -1,4 +1,4 @@
-OUTSIDE use: archived, then deleted, then restored: the delete says done, `show` reads 0, and 2 of 2 sentences typed before the delete are memories of the workspace once its sessions go on
+OUTSIDE use: on the default branch, archived, then deleted, then restored: the delete says done, `show` reads 0, and 4 of 4 sentences typed before the delete are memories once their sessions go on; at the head of ticket #2270's branch 0 of 2
 
 ## What I need
 
@@ -7,6 +7,8 @@ Nothing. This is an outside seat's finding for the lead.
 ## What I have
 
 Seat h342 (use, usability), x86_64, build of the default branch at f5f554ed3 installed by the README's Install block, Pi 1.12.0, OpenCode 1.19.6, scripted model. Project `alpha` on a data root with a neighbour; a Pi and an OpenCode session of alpha open throughout. This is the order in which an operator winds a workspace down: take it out of use first, delete later, and give the path back to whoever uses it next.
+
+**Where the campaign stands on this: closed by ticket #2270's branch, as far as one replay shows.** The open branch `eid/eid-1/2270-intake-under-archive` (head 96044ef09) keeps what is typed under an archive from being read later. The same replay against a build of that head (15:58 UTC, `replay-2270.log` beside `walk.log`, part R5): archived, zq1e1 and zq1e2 typed, delete `pending` then `done`, `show` `"memories":0,"state":"archived"`, restore, zq1e3 and zq1e4 typed: `show` read `"memories":2`, and the next session's block held zq1e3 and zq1e4 alone. 0 of 2 there against 4 of 4 on the default branch. What follows describes the default branch at f5f554ed3.
 
 **What the documents say.** README, "Deleting one project's memory": the delete "erases every memory of one workspace [...]. It also deletes the statements and the waiting messages that are kept under a name [...]. The delete also removes the messages that it finds waiting to be read for new memories. Close the project's harness sessions first: a session that runs goes on saving." The contract: an archived workspace takes "an erase and a delete [...] as any other".
 

@@ -32,3 +32,5 @@ In a loop that typed a sentence into alpha and ran the delete within a second (a
 **Limits.** One host, eight deletes, one run each, none with search set up or source capture on; the wait was not measured finer than the seconds between two runs.  Records: `~/research/outside/walk.log` (acts 4.4, 5.1, 5.5, 5.6, 5.7, 5.8, 5.9, 7).
 
 **Replay.** Two more deletes of a workspace with 4 memories on a fresh data root (`replay.log` beside `walk.log`, parts R5 and R6): `pending` with `claim_artifacts` at the first run, `done` at the second, 3 s later. With them, 10 of 10.
+
+**At the head of ticket #2270's branch** (96044ef09; `replay-2270.log`, parts R5 and R6) the same twice more: `pending` with `claim_artifacts` at the first run, `done` 3 s later.
