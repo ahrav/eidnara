@@ -565,7 +565,8 @@ const NEWEST_RECORDED_WRITE_SQL: &str = "SELECT MAX(at) FROM (
 /// A session's rows say whose its stored state is, so they stand as long as that state does. `NOT EXISTS` and not `NOT IN`:
 /// a `cache_state` row whose session id is NULL would keep every root under the second. A row without that state holds no
 /// copied activity, so its time is `observed_at`; the expression is the one that `transform_session_roots_by_retention`
-/// indexes.
+/// indexes. The comment on `transform_session_roots` in `baseline.sql` states the rule of an earlier build, by which the times
+/// alone decide about a root; it stays, since the bytes of that file are the store's identity.
 const PRUNE_IDLE_TRANSFORM_ROOTS_SQL: &str = "DELETE FROM transform_session_roots
   WHERE MAX(observed_at, COALESCE(session_activity_at, observed_at)) < ?1
     AND NOT EXISTS (SELECT 1 FROM cache_state
@@ -599,7 +600,9 @@ fn log_transform_root_prune(prune: TransformRootPrune) {
     match prune {
         TransformRootPrune::Pruned(0) => {}
         TransformRootPrune::Pruned(rows) => {
-            reportln!("memory-store: pruned {rows} rows of idle transform session roots at open");
+            reportln!(
+                "memory-store: pruned {rows} old rows of transform session roots with no stored state at open"
+            );
         }
         TransformRootPrune::ClockUnreadable => {
             reportln!(
@@ -8948,6 +8951,9 @@ impl MemoryStore {
     }
 
     /// Retention deletes the roots of sessions with no stored state whose observation precedes the 30-day window ending at `now_ms`. Retention keeps every root when `now_ms` is unreadable, or when the newest recorded root observation or cache activity is later than `now_ms` or more than 30 days before it.
+    /// Each write of a root commits beside its session's stored state, and `session.delete` takes both, so a sound store holds
+    /// nothing to delete here. A row that damage or a hand left with no state would speak for its old root and person in a later
+    /// session of that id.
     fn prune_transform_session_roots(
         &self,
         now_ms: Option<i64>,
@@ -9025,8 +9031,8 @@ impl MemoryStore {
     /// the caller hands over the root as its route's bind resolved it, and a fresh resolution would put the mark elsewhere
     /// once a link has taken the place of that root or of a directory above it. A session with no cache row gets neither,
     /// and the answer is `false`.
-    /// The transform is activity of the session, dated `observed_at`, so that the retention of an earlier build, which goes
-    /// by the times alone, takes the root's row and the mark at once. A scan receipt is of the root's text: where that row
+    /// The transform is activity of the session, dated `observed_at`: the retention of an earlier build goes by the times
+    /// alone, and without that activity it could delete the mark and leave the root's row. A scan receipt is of the root's text: where that row
     /// stands already, the mark is written and no receipt.
     pub fn mark_transform_session_root(
         &self,
@@ -24200,26 +24206,6 @@ mod tests {
         );
         assert!(
             reopened
-                .knows_transform_session_root("refreshed", "/root-a")
-                .unwrap()
-        );
-        assert!(
-            !reopened
-                .knows_transform_session_root("refreshed", "/root-b")
-                .unwrap()
-        );
-        assert!(
-            reopened
-                .knows_transform_session_root_other_than("refreshed", Path::new("/root-b"))
-                .unwrap()
-        );
-        assert!(
-            !reopened
-                .knows_transform_session_root_other_than("refreshed", Path::new("/root-a"))
-                .unwrap()
-        );
-        assert!(
-            reopened
                 .knows_transform_session_root("idle-live", "/root-a")
                 .unwrap()
         );
@@ -24231,19 +24217,14 @@ mod tests {
         );
         assert!(!reopened.has_cache_state("deleted").unwrap());
         assert!(reopened.has_cache_state("idle-stored").unwrap());
-        for (root, own) in [("/root-a", true), ("/root-b", false)] {
-            assert_eq!(
-                reopened
-                    .knows_transform_session_root("idle-stored", root)
-                    .unwrap(),
-                own
-            );
-            assert_eq!(
-                reopened
-                    .knows_transform_session_root_other_than("idle-stored", Path::new(root))
-                    .unwrap(),
-                !own
-            );
+        for session in ["refreshed", "idle-stored"] {
+            for (root, own) in [("/root-a", true), ("/root-b", false)] {
+                let known = reopened.knows_transform_session_root(session, root);
+                assert_eq!(known.unwrap(), own, "{session} {root}");
+                let other =
+                    reopened.knows_transform_session_root_other_than(session, Path::new(root));
+                assert_eq!(other.unwrap(), !own, "{session} {root}");
+            }
         }
     }
 
@@ -24333,7 +24314,7 @@ mod tests {
         keeps_all(&rows, now_ms + 365 * DAY_MS);
         keeps_all(
             &[
-                ("live", now_ms - DAY_MS),
+                ("stale", now_ms - 40 * DAY_MS),
                 ("fast-write", now_ms + 365 * DAY_MS),
             ],
             now_ms,
@@ -24597,8 +24578,8 @@ mod tests {
     }
 
     /// A pass that commits nothing on a session whose last commit is older than the window is activity of the session, and
-    /// the root's row and the mark both hold its time: the retention of an earlier build goes by the times alone and takes
-    /// them at once. In a session that such a build pruned, here by hand, the pass brings both rows. A pass under a clock
+    /// the root's row and the mark both hold its time, which is the later one for each here: the retention of an earlier
+    /// build goes by the times alone and takes these two at once. In a session that such a build pruned, here by hand, the pass brings both rows. A pass under a clock
     /// that went back takes no activity from the session. It rejects a mark that leaves the session's activity as it was: an
     /// earlier build then deletes the mark and keeps the root's row, by which another person is served.
     #[test]

@@ -43504,13 +43504,14 @@ mod tests {
         dir: &tempfile::TempDir,
     ) -> Arc<MemoryStore> {
         passes_settled(&handler).await;
+        const DAY_MS: i64 = 24 * 60 * 60 * 1000;
         let now = now_ms();
-        let idle = now - 40 * 24 * 60 * 60 * 1000;
+        let idle = now - 40 * DAY_MS;
         let dated = store.with_fenced_conn_for_test(|conn| {
             conn.execute(
                 "INSERT INTO transform_session_roots(session_id, project_root, observed_at)
                  VALUES ('recent', '/recent', ?1)",
-                [now],
+                [now - DAY_MS],
             )?;
             let observed = conn.execute(
                 "UPDATE transform_session_roots SET observed_at = ?1
@@ -43523,12 +43524,18 @@ mod tests {
         assert_eq!(dated.unwrap(), (1, 1));
         drop((handler, store));
         let data = dir.path().join("data");
-        let store = MemoryStore::open(&dev_descriptor_at(data.to_str().unwrap())).unwrap();
+        let store = reopen_store_after_restart(data.to_str().unwrap()).await;
         let prune = store.transform_root_prune();
         assert!(
             matches!(prune, memory_store::TransformRootPrune::Pruned(_)),
             "{prune:?}"
         );
+        let inside = "SELECT COUNT(*) FROM transform_session_roots WHERE session_id = 'ses'
+             AND MAX(observed_at, COALESCE(session_activity_at, observed_at)) >= ?1";
+        let inside: Result<i64, _> = store.with_conn_for_test(|conn| {
+            conn.query_row(inside, [now - 30 * DAY_MS], |row| row.get(0))
+        });
+        assert_eq!(inside.unwrap(), 0, "no time of the session is a recent one");
         Arc::new(store)
     }
 
@@ -43552,8 +43559,8 @@ mod tests {
         }
         assert_eq!(rows_of(&store, "ses"), rows);
         assert_served_both_segments(&handler, HERS).await;
-        let deleted = answer_on(&handler, HERS, delete_ses()).await;
-        assert!(deleted.contains("\"ok\":true"), "{deleted}");
+        let deleted = call_dispatch_request_on_channel(&handler, HERS, delete_ses()).await;
+        assert_eq!(deleted["ok"], json!(true), "{deleted}");
         assert_eq!(rows_of(&store, "ses"), (None, 0, Vec::new()));
     }
 
@@ -43562,6 +43569,9 @@ mod tests {
     #[tokio::test(flavor = "current_thread")]
     async fn an_idle_sessions_lineage_still_refuses_a_second_root() {
         let (handler, store, dir, roots) = session_routed_at_a_second_root().await;
+        accepted_pass(&handler, 7, stored_window()).await;
+        let folded = store.load("ses").unwrap().meta.coverage_ordinal;
+        assert_eq!(folded, Some(4), "the pass folds both segments");
         let rows = rows_of(&store, "ses");
         assert_eq!(rows.1, 2);
         let store = reopened_after_40_idle_days(handler, store, &dir).await;
@@ -43572,8 +43582,8 @@ mod tests {
         }
         assert_eq!(rows_of(&store, "ses"), rows);
         assert_served_both_segments(&handler, 7).await;
-        let deleted = answer_on(&handler, 7, delete_ses()).await;
-        assert!(deleted.contains("\"ok\":true"), "{deleted}");
+        let deleted = call_dispatch_request_on_channel(&handler, 7, delete_ses()).await;
+        assert_eq!(deleted["ok"], json!(true), "{deleted}");
         assert_eq!(rows_of(&store, "ses"), (None, 0, Vec::new()));
     }
 
@@ -44353,7 +44363,7 @@ mod tests {
         }
 
         let resolver = FakeSessionResolver::with(&[("ses", FakeResolve::None)]);
-        let store = Arc::new(MemoryStore::open(&descriptor).unwrap());
+        let store = Arc::new(reopen_store_after_restart(data_home.to_str().unwrap()).await);
         assert!(store.has_cache_state("ses").unwrap());
         assert!(
             !store

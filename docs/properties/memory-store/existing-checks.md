@@ -285,7 +285,8 @@ Clustered:
   the copy, and the set that the prune's statement takes against the window and
   the missing state, under random writes, and
   `the_transform_root_prune_reads_only_indexes` (unaudited)
-  pins the query plans. The
+  pins the query plans. The plan is no bound on the work: each open whose clock
+  agrees visits every row of that range, the rows it keeps among them. The
   refusal at `lib.rs:1375-1385` is asymmetric: it errors on `recorded <
   OLDEST_ADOPTABLE_MIGRATION_VERSION` and falls through to `_ => Ok(())` for
   everything else, and `OLDEST_ADOPTABLE_MIGRATION_VERSION` is
