@@ -12,8 +12,8 @@ sessions, and a long session keeps working inside its context window where the h
 
 - **Project memory.** After turns the plugin uses the summarizer chain to extract what the user stated: standing rules
   and open work. In OpenCode, an answer that you type when the agent asks you something and a comment that you write
-  on a line count as your words too; an option that you choose does not. Eligible text already queued is also tried
-  when a session opens: a TUI or RPC session of Pi, a new session in OpenCode, one that you open again in
+  on a line count as your words too; an option that you choose does not. Eligible text already queued in the
+  same harness is also tried when a session opens: a TUI or RPC session of Pi, a new session in OpenCode, one that you open again in
   OpenCode's terminal, or an `opencode run` of its own that goes on with a session. In a Pi session working in the
   project's root, the daemon also records the project files that a user message named and the agent then opened with
   `read` or named in a `bash` command: paths of at most 256 bytes of
@@ -82,8 +82,9 @@ sessions, and a long session keeps working inside its context window where the h
   rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. To
   have a value out of the block, mark the rule that holds it stale and state the new rule without the value. The text of
   a replaced rule stays in the store. Where memory reads a statement of yours late and takes it as the correction of a
-  rule that you stated after it, it replaces nothing while Eidnara still holds the record of the later rule's message:
-  it is kept for search, and the list says that it was typed before the rule that stands.
+  rule that you stated after it, it replaces nothing while Eidnara still holds the record of the later rule's message or
+  the time at which you typed it, the daemon was not started again between the two and no clock was set back: it is
+  kept for search, and the list says that it was typed before the rule that stands.
   A rule stays in memory where you undo the message in which you typed it, or go
   back ahead of that message in Pi's tree: mark it stale. After `explicit_reject` or `quarantine` no read shows the
   memory. If it is a rule of yours that capture had approved for the block, the same words stated again are normally
@@ -672,7 +673,7 @@ What a fresh install does:
   A later session can receive a statement once background capture has saved it, if its block
   [takes it](#what-it-does). With capture on and a summarizer configured, opening a Pi TUI or RPC session, a new
   session in OpenCode or one that you open again in its terminal, or an `opencode run` of its own that goes on with a
-  session, tries text already queued for the project under the same `principal`, if any, and due
+  session, tries text already queued for the project in the same harness and under the same `principal`, if any, and due
   to be read. Text that never reached the queue is not read by the opening polls.
   Work in backoff can wait longer, and the first request does not wait for a read or its memory.
   A rule typed as a plain paragraph counts beside other text, such as a task, a list or a code fence, with an empty line between. The common exception is a line of yours that ends in a colon anywhere above it: the rule is then kept for search at most. A list item, a quoted line, a rule between a pair of tag lines such as `<rules>` and `</rules>`, and a sentence that touches a code fence or a file that Pi puts into the prompt from its command line are kept for search at most: one that the summarizer model says repeats a stored fact can be left to that fact. They are not delivered as statements of their own and replace no earlier one. Paste other people's prose inside a code fence: without one the summarizer model can take it for your own words, and it is then delivered as yours and can replace a rule of yours. When Pi's adapter pairs an `/eidnara-aug` send as typed, it offers only the prompt for capture, so a rule typed there alone can count as your own.
@@ -1937,7 +1938,7 @@ session. Where OpenCode's entry for the model also states a limit on the input a
 
 | Call | When | Model |
 |---|---|---|
-| Memory extraction | in the background after turns; queued, due text is also tried when a Pi TUI or RPC session, a new session in OpenCode, one that you open again in its terminal, or an `opencode run` of its own that goes on with a session opens | the summarizer chain |
+| Memory extraction | in the background after turns; queued, due text of the same harness is also tried when a Pi TUI or RPC session, a new session in OpenCode, one that you open again in its terminal, or an `opencode run` of its own that goes on with a session opens | the summarizer chain |
 | Standing or remark sorting | when a poll finds the capture queue drained and the project's lasting statements take more than three quarters of the smallest memory block of its open sessions, in the background; up to 40 statements a call | the same |
 | History summarization | when a session's history is folded | the same |
 | Hosted memory review | when an enabled reviewer reads a session or a stored memory | the configured review models |
