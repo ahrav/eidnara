@@ -175,16 +175,20 @@ export async function takeRoads({ name, host, workdir, open }: RoadHarness) {
     model.install(first.mock);
     const identity = { project_root: workdir, harness: name, session: first.id };
     /**
-     * Waits until capture offered the extractor `text`, where one is given, and has nothing left to read. A drain of the
-     * queue that ended early leaves the rest to the session's next turn, so the wait takes up to four of its own.
+     * Waits until capture offered the extractor `text`, where one is given, and has nothing left to read. A drain that
+     * ended early leaves the rest to the session's next turn, so the wait takes a turn of its own each 30 seconds.
      */
     const settled = async (text?: string) => {
-        const turnsAt = [30_000, 60_000, 90_000, 120_000].map((behind) => Date.now() + behind);
+        let turnAt = Date.now() + 30_000;
         let status: Record<string, unknown> = {};
         const said = () => `${JSON.stringify(status)}, offered: ${[...model.offered.keys()]}`;
         await waitFor(
             `memory's reading of ${text ?? "what was said"}`,
             async () => {
+                if (Date.now() > turnAt) {
+                    await first.prompt("Please go on.");
+                    turnAt = Date.now() + 30_000;
+                }
                 // Read ahead of the status: an idle queue counts only behind the offer.
                 const isOffered = text === undefined || model.offered.has(text);
                 status = await host.contextRequest(identity, {
@@ -193,11 +197,7 @@ export async function takeRoads({ name, host, workdir, open }: RoadHarness) {
                 });
                 if (status.state !== "available" || status.failed !== 0)
                     throw new Error(`a message was not read: ${JSON.stringify(status)}`);
-                if (isOffered && status.pending === 0) return true;
-                if (Date.now() > (turnsAt[0] ?? Number.POSITIVE_INFINITY)) {
-                    turnsAt.shift();
-                    await first.prompt("Please go on.");
-                }
+                return (isOffered && status.pending === 0) || undefined;
             },
             180_000,
             () => `${said()}\n${host.hostLog().slice(-6_000)}`,
