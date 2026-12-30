@@ -1,0 +1,9 @@
+<project-memory>
+<PROJECT_RULES>
+mem_00c1d9ed8b8026eed91bfa0ce778db19: User stated: We always write the changelog by hand zq6b04.
+mem_1811a739a71f13db2d6fa33b4024c6c7: User stated: We always rebase before a push zq6b02.
+mem_42fe5ddc457338968f179ef7767c0c33: User stated: We always deploy from the main branch zq6b03.
+mem_5c799f4bb06e70e18d55a01508506816: User stated: We always squash merges zq6b01.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.
+</project-memory>

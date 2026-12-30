@@ -1,4 +1,4 @@
-OUTSIDE use: the hand-over's table, part 3 of 4 (a project that a harness works in, and the far side at the head of ticket #2304's branch)
+OUTSIDE use: the hand-over's table, part 3 of 5 (a project that a harness works in)
 
 ## What I need
 
@@ -31,6 +31,10 @@ What a next Pi session of a place is given (a new session types "hello probe"; t
 | `e-beta-3` | root `e`, `$W/beta`, behind two marks of its own, its archive, export and restore (G07, G08) | 656 bytes | zq2b01 zq2b02 zq2b03 |
 
 The file `w-alpha.mem` (G03): 3 records in 4 revisions, the made-up words zq1a01, zq1a02 (the corrected text), zq1a04, zq1a05; 0 of the 2 typed sentences that are no rule (zq1n01, zq1n02); the rule marked stale (zq1a03) left out and counted. The file `w-beta.mem` (G07): 3 records, the two that the person had rejected and quarantined left out and counted as `"hidden":2`.
+
+The second hand-over of the project (G10, G11), with its Pi session left open: one rule typed before the archive (zq1a11) and one under it (zq1a12). The file `w-alpha-2.mem` holds zq1a11 alone, and its line counts the 4 records of the project's first life as `"erased":4`. Behind the delete and the restore the session took two more turns: `workspace show` read 0 memories 6 and 14 seconds later, and the next session's block was 0 bytes (`e-alpha-3`). So what is typed under an archive is not read into memory behind the hand-over's end, as the README's archive paragraph says since ticket #2270 landed (1 of 1).
+
+The harness walk ran a second time from its start on fresh data roots, homes and projects (`rig/harness-replay.sh`, `rig/harness-replay-far.sh`, `out/harness-replay.log`), with the made-up words zq5, zq6, zq7: again 4 memories and a block of 681 bytes before; 3 records in 4 revisions and `"stale":1` in the file, 0 of the 2 typed sentences that are no rule; on the receiving root `show` 3 and a block of 0 bytes behind the put-back, `show` 6 and 681 bytes behind stating the rules again, 586 bytes behind the mark, and a Find for "friday" with two results, one `outdated` and its twin `inferred`; the neighbours' blocks the same bytes at every probe (753 bytes three times on the giving root, 658 bytes three times on the receiving one); the delete `done` at its first run. The first put-back of that pass sent 4 statements of which none was answered, a fault of the rig (its shell function had lost the program's path); the rules were then stated on a project that held nothing, where `show` read 3 and the same Find behind the same mark answered 1 result, `outdated`: the control for the twin.
 
 ```
 G01 [e] look at the project before the hand-over (its Pi session is closed; the neighbour's is open)
@@ -78,51 +82,14 @@ G09 [e] the section's command typed as it stands, in the shell of the installed 
     out: Unknown command: workspace |   Eidnara CLI
     err: bash: line 1: eidnara-host: command not found
     exit 0; show moved: nothing; neighbours e: rows equal; f: rows equal;
-```
-
-### The far side at the head of the open branch `eid/eid-1/2304-workspace-import` (960b51ea0 of 18:42 UTC; a replay of the seat's findings alone)
-
-A release build of that head by the README's Install block in a worktree of its own (`eidnara-host --version`: `sha256: 2e76f2556c4a032148c0c84496c28c27e8452b6ae30a130ac7d08f85186f6285`), a data root `d` served by a daemon of that build, with the host's workspaces `alpha` (4 memories, another organization's) and `gamma` (3) and the project `$Q/alpha` (2). The files are the ones that the default branch's build wrote in the walk. I read the branch's change of the README and of two source files with `git diff`, and no page of a pull request. In R05 the act's own workspace is `alpha` of root `d`, by the person's choice of id. In R06 the rows of `alpha` that differ are 18 rows of the daemon's outbox for the 6 records of R05, gone from it; no row of a memory changed. The whole records: `out/replay-2304.log`.
-
-```
-R01 [d] read the carried file in under an id that holds nothing, as the branch's README says
-    $ host workspace import --workspace alpha-from-a --operator op-h370 --from $F/alpha.mem
-    out: {"records":13,"revisions":16,"carried_for_one_person":0,"left_behind":2,"state":"done"}
-    err: each memory stands here as a seeded statement does: a read labels it as inferred; a search finds it, and it stands in no session's project-memory block; 1 of them without their author, since no `--principal` names that person | left behind are records kept for a person whom no --principal named
-    exit 0; show moved: d:alpha-from-a=0/0o->12/0o; neighbours d: rows equal;
-R02 [d] the same import once more, now with the two people named, as the first run's line asks
-    $ host workspace import --workspace alpha-from-a --operator op-h370 --from $F/alpha.mem --principal alice=alice --principal bob=robert
-    out: {"records":15,"revisions":18,"carried_for_one_person":2,"left_behind":0,"state":"done"}
-    err: each memory stands here as a seeded statement does: a read labels it as inferred; a search finds it, and it stands in no session's project-memory block
-    exit 0; show moved: d:alpha-from-a=12/0o->14/2o; neighbours d: rows equal;
-R03 [d] the same file to a second id of the same root, with the names at the first run (a copy for a second team)
-    $ host workspace import --workspace alpha-named --operator op-h370 --from $F/alpha.mem --principal alice=alice --principal bob=robert
-    out: (nothing)
-    err: import stopped at line 1: this data root already holds that memory's id, in another workspace or in a record that is hidden here; 0 lines are stored
-    exit 1; show moved: nothing; neighbours d: rows equal;
-R04 [d] the file read in under the id that the other organization already uses on this root (alpha, 4 memories of its own)
-    $ host workspace import --workspace alpha --operator op-h370 --from $F/alpha.mem
-    out: (nothing)
-    err: import stopped at line 1: this data root already holds that memory's id, in another workspace or in a record that is hidden here; 0 lines are stored
-    exit 1; show moved: nothing; neighbours d: rows equal;
-R05 [d] the project's file read in under the id that the other organization already uses on this root (alpha, 4 memories of its own), no look before
-    $ host workspace import --workspace alpha --operator op-h370 --from $F/p-alpha.mem
-    out: {"records":6,"revisions":6,"carried_for_one_person":0,"left_behind":1,"state":"done"}
-    err: each memory stands here as a seeded statement does: a read labels it as inferred; a search finds it, and it stands in no session's project-memory block | left behind are records kept for a person whom no --principal named
-    exit 0; show moved: d:alpha=4/0o->10/0o; neighbours d: DIFFER ( D-alpha 40->94 DIFFER );
-R06 [d] the largest file that the export writes (8,192 revisions, 2,585,496 bytes) read in
-    $ time host workspace import --workspace big --operator op-h370 --from $F/big.mem
-    out: {"records":8192,"revisions":8192,"carried_for_one_person":0,"left_behind":0,"state":"done"}
-    err: each memory stands here as a seeded statement does: a read labels it as inferred; a search finds it, and it stands in no session's project-memory block | real	0m53.168s | user	0m0.451s | sys	0m0.343s
-    exit 0; show moved: d:big=0/0o->8192/0o; neighbours d: DIFFER ( D-alpha 112->94 DIFFER );
-R07 [d] the empty file of the mistyped id read in
-    $ host workspace import --workspace empty --operator op-h370 --from $F/alhpa.mem
-    out: {"records":0,"revisions":0,"carried_for_one_person":0,"left_behind":0,"state":"done"}
-    err: each memory stands here as a seeded statement does: a read labels it as inferred; a search finds it, and it stands in no session's project-memory block
-    exit 0; show moved: nothing; neighbours d: rows equal;
-R08 [d] the file that was written for the id beta beside the project alpha, read in as beta
-    $ host workspace import --workspace beta --operator op-h370 --from $F/beta.mem
-    out: (nothing)
-    err: import stopped at line 1: this data root already holds that memory's id, in another workspace or in a record that is hidden here; 0 lines are stored
-    exit 1; show moved: nothing; neighbours d: rows equal;
+G10 [e] a second hand-over of the project, this time with its Pi session left open: archive
+    $ host workspace archive --workspace alpha --directory $W/alpha --operator op-h370
+    out: {"state":"archived","at":"2026-12-30T21:13:41Z"}
+    err: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+    exit 0; show moved: e:w/alpha=1/0o->1/0a; neighbours e: rows equal; f: rows equal;
+G11 [e] write the file, delete, restore (the session has typed one rule under the archive)
+    $ host workspace export --workspace alpha --directory $W/alpha --operator op-h370 --to $C/w-alpha-2.mem; host workspace delete-memory --workspace alpha --directory $W/alpha --operator op-h370; host workspace restore --workspace alpha --directory $W/alpha --operator op-h370
+    out: {"records":1,"revisions":1,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":4,"joined":0,"daemon_written":0},"state":"written"} | {"joined":[],"state":"done"} | {"state":"open"}
+    err: the file holds this workspace's memories and nothing of another; keep it as you keep the data root | the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes [...] that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file | the workspace is open again; the memory that it holds is served as before the archive
+    exit 0; show moved: e:w/alpha=1/0a->0/0o; neighbours e: rows equal; f: rows equal;
 ```

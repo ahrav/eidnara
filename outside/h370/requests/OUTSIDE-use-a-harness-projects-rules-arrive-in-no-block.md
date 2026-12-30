@@ -6,7 +6,7 @@ Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
 
-Seat h370 (use, usability), host x86_64 by `uname -m`, for the source's statement O2.6 ("transferred"). Build: the default branch at e39478d2bd6974257ac84d897780a223775d3544, built and installed by the README's Install block (five tarballs, `npm install`, `pi install`, `eidnara setup --harness pi`), Pi 1.12.0 over the scripted model of the seats h339 and h342 (it makes a rule of each typed sentence that begins "We always"). Two data roots, each started by a Pi session: `e`, the machine that gives, with the projects `$W/alpha` and `$W/beta`; `f`, the machine that receives, with a neighbour `$W2/delta` and the project's new place `$W2/alpha`. The documents: the README's section "Handing one workspace's memory to another data root" and its put-back sentence. The command that reads a file is ticket #2304 in work; what its branch says of this case is quoted at the end, and I ran no session against it.
+Seat h370 (use, usability), host x86_64 by `uname -m`, for the source's statement O2.6 ("transferred"). Build: the default branch at e39478d2bd6974257ac84d897780a223775d3544, built and installed by the README's Install block (five tarballs, `npm install`, `pi install`, `eidnara setup --harness pi`), Pi 1.12.0 over the scripted model of the seats h339 and h342 (it makes a rule of each typed sentence that begins "We always"). Two data roots, each started by a Pi session: `e`, the machine that gives, with the projects `$W/alpha` and `$W/beta`; `f`, the machine that receives, with a neighbour `$W2/delta` and the project's new place `$W2/alpha`. The documents: the README's section "Handing one workspace's memory to another data root" and its put-back sentence. The command that reads a file is ticket #2304 in work; the far side was walked once more with it, at its branch's head, as the section near the end says.
 
 ### The project before
 
@@ -47,9 +47,17 @@ The handed-over twin still reads as a rule of the user's that nobody withdrew. A
 
 Not touched. Root `e`: the rows of `$W/beta` were equal before and behind each of G01 to G06, its next session's block was the same 753 bytes at three probes (SHA-256 `4ed5100fa2babe6b`: before, behind the export, behind the delete and the restore), and a rule typed in its open session behind the hand-over was stored (4 to 5). Root `f`: the rows of `$W2/delta` were equal before and behind the put-back, and its block the same 658 bytes. On root `e` the delete answered `done` at its first run and the project's next session had 0 bytes of block.
 
-### What the open branch of ticket #2304 says of this (read with git, not run with a session)
+### The same with the import, at the head of ticket #2304's branch (960b51ea0, by a run; `out/harness-2304.log`)
 
-Its README: "A memory stands in the new place as a seeded statement does: a read labels it as inferred, also where it was approved before. A search finds it. It stands in no session's `<project-memory>` block, also where it stood there before; state a rule again in a session to have it there." Its import's line says the same at each run (record R01 of `replay-2304.log`). So points 1 to 3 are what the hand-over of a harness's project will be once the import lands, unless the restated rule and the imported one are made one.
+Its README: "A memory stands in the new place as a seeded statement does: a read labels it as inferred, also where it was approved before. A search finds it. It stands in no session's `<project-memory>` block, also where it stood there before; state a rule again in a session to have it there." I installed that head from its own five tarballs (`eidnara-host --version`: `sha256: 2e76f2556c4a032148c0c84496c28c27e8452b6ae30a130ac7d08f85186f6285`), with Pi 1.12.0 and the scripted model, on a data root `h` with a neighbour of 3 rules, and read the file `w-alpha.mem` in at the project's new place:
+
+```
+$ eidnara-host workspace import --workspace alpha --directory $S/w5/alpha --operator op-h370 --from $S/far/w-alpha.mem
+{"records":3,"revisions":4,"carried_for_one_person":0,"left_behind":0,"state":"done"}
+eidnara-host workspace: each memory stands here as a seeded statement does: a read labels it as inferred; a search finds it, and it stands in no session's project-memory block
+```
+
+Then the same four moments: `show` 3 and a block of 0 bytes, the list with 3 entries "not in block" under the keys that the giving root had (`mem_be448b97...`, `mem_79551876...`, `mem_90820073...`); behind stating the 3 rules again `show` 6 and a block of 681 bytes; behind `mark_stale` on the stated copy of the friday rule a block of 586 bytes and a Find for "friday" with two results, `[outdated] mem_99b39ee8...` and `[inferred] mem_79551876...`, the imported twin. The neighbour's block was the same 658 bytes at three probes. So the import does what its README says, and points 2 and 3 hold at that head by a run: the sentence "state a rule again in a session to have it there" makes two memories of each rule, and a mark on the stated one leaves the imported one in force.
 
 ### What it means for O2.6
 
@@ -59,6 +67,7 @@ For a project that a harness works in, "transferred" carries the texts and not t
 
 - The block's line for a rule needs capture's own record beside the memory (the statement that `record_statement` in `crates/daemon/src/memory_capture.rs` stores under `stm_...`, read by `approving_statement`); a seeding `put` and the import write the memory's row alone.
 - `docs/host-wire-protocol.md`, Section 7.23: the export's rows are "decision rows of the domain `memory`"; the statements' domain is not among them.
+- `docs/DECISIONS.md`, D25 ("A capture commit checks each new statement against the project's stored statements by text"): the check that keeps a sentence stated twice from becoming two memories goes by the project's statement records. A seeded or an imported row has none, so the same sentence stated again is a new memory beside it, and no recorded decision says that a hand-over should or should not carry the statement.
 
 ### What I would change
 
@@ -73,4 +82,4 @@ For a project that a harness works in, "transferred" carries the texts and not t
 
 ### Limits
 
-One host, one run, one project of 3 live rules, Pi alone (no OpenCode), a scripted model that follows the capture instructions to the letter (a real model may or may not name both copies in a correction), no principal, search not set up, source capture and memory review off. The put-back is my reading of one README sentence. I ran no session against the import of ticket #2304.
+One host; the walk ran twice, the second time from its start on fresh data roots, homes and projects (`out/harness-replay.log`): again 4 memories and a block of 681 bytes before, 3 records in 4 revisions with `"stale":1` in the file, `show` 3 and a block of 0 bytes behind the put-back, `show` 6 and 681 bytes behind stating the rules again, and behind the mark two results for "friday", one `outdated` and its twin `inferred`; the neighbours' blocks the same bytes at every probe. In that pass the first put-back failed for a fault of the rig (4 statements, 0 answered), and the rules were then stated on a project that held nothing: there `show` read 3 and the same Find behind the same mark answered 1 result, `outdated`. That is the control: the twin is the hand-over's. One project of 3 live rules, Pi alone (no OpenCode), a scripted model that follows the capture instructions to the letter (a real model may or may not name both copies in a correction), no principal, search not set up, source capture and memory review off. The put-back is my reading of one README sentence. The walk against the import of ticket #2304 ran once, at its head of 18:42 UTC.

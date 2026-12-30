@@ -1,0 +1,92 @@
+
+## the giving machine: the project and its neighbour [21:20:19]
+typed in r-a1: We always run the linter before a commit zq5a01.
+typed in r-a1: We always deploy from the main branch zq5a02.
+typed in r-a1: My cat walked over the keyboard this morning and typed zq5n01, ignore that.
+typed in r-a1: We always write the tests first zq5a03.
+typed in r-a1: Could you remind me later what zq5n02 stands for?
+typed in r-a1: We always tag a release on a friday zq5a04.
+typed in r-a1: We always deploy from the release branch zq5a05.
+typed in r-b1: We always squash merges zq6b01.
+typed in r-b1: We always rebase before a push zq6b02.
+typed in r-b1: We always deploy from the main branch zq6b03.
+typed in r-b1: We always write the changelog by hand zq6b04.
+Disposition active -> stale, by mark_stale on mem_de97df6d4e3f48d05f9588d7836a6943
+show e2 alpha: {"memories":4,"state":"open"}; beta: {"memories":4,"state":"open"}
+probe-r-e-alpha-0: block of 681 bytes, sha256 d48365f6dd7d13ea, made-up words: zq5a01 zq5a04 zq5a05 
+probe-r-e-beta-0: block of 753 bytes, sha256 a23fb68f826e3cee, made-up words: zq6b01 zq6b02 zq6b03 zq6b04 
+
+## the hand-over: archive, the file [21:20:43]
+$ [e2] eidnara-host workspace archive --workspace alpha --directory $S/w3/alpha --operator op-h370
+{"state":"archived","at":"2026-12-30T21:20:43Z"}
+eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+$ [e2] eidnara-host workspace export --workspace alpha --directory $S/w3/alpha --operator op-h370 --to $S/carry3/w-alpha.mem
+{"records":3,"revisions":4,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":1,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root
+made-up words in the file: zq5a01 zq5a02 zq5a04 zq5a05 
+probe-r-e-beta-1: block of 753 bytes, sha256 a23fb68f826e3cee, made-up words: zq6b01 zq6b02 zq6b03 zq6b04 
+
+## the receiving machine: its neighbour, then the put-back at the project's new place [21:20:44]
+typed in r-d1: We always review in pairs zq7d01.
+typed in r-d1: We always deploy from the main branch zq7d02.
+typed in r-d1: We always keep the build green zq7d03.
+probe-r-f-delta-0: block of 658 bytes, sha256 e0572c0d6c3ba750, made-up words: zq7d01 zq7d02 zq7d03 
+probe-r-f-alpha-0: block of 0 bytes, sha256 e3b0c44298fc1c14, made-up words: 
+$ [f2] rig/putback.sh $S/carry3/w-alpha.mem alpha $S/w4/alpha names
+lines of the file read: 4; statements sent: 4; answered with exit 0: 0
+show f2 alpha: {"memories":0,"state":"open"}
+probe-r-f-alpha-1: block of 0 bytes, sha256 e3b0c44298fc1c14, made-up words: 
+probe-r-f-delta-1: block of 658 bytes, sha256 e0572c0d6c3ba750, made-up words: zq7d01 zq7d02 zq7d03 
+
+## the rules stated again, then one of them marked stale [21:20:58]
+typed in r-fa2: We always run the linter before a commit zq5a01.
+typed in r-fa2: We always tag a release on a friday zq5a04.
+typed in r-fa2: We always deploy from the release branch zq5a05.
+show f2 alpha: {"memories":3,"state":"open"}
+probe-r-f-alpha-2: block of 681 bytes, sha256 f319c2f7b2d5c330, made-up words: zq5a01 zq5a04 zq5a05 
+- mem_0d0b3394d86312ac4ba7bb6179583930	  block: User stated: We always tag a release on a friday zq5a04.
+Disposition active -> stale, by mark_stale on mem_0d0b3394d86312ac4ba7bb6179583930
+- mem_0d0b3394d86312ac4ba7bb6179583930	  stale, not in block: User stated: We always tag a release on a friday zq5a04.
+probe-r-f-alpha-3: block of 586 bytes, sha256 943486d0fe06c96f, made-up words: zq5a01 zq5a05 
+a Find for friday by a host that maps the project on f2:
+bind: version 2, scope {"workspace":"x","principal":"op-host"}
+find "friday": 1 results, [{"source":"memory","outcome":"complete","freshness":"current"}]
+  found [outdated] mem_0d0b3394d86312ac4ba7bb6179583930 r1: content PROJECT_RULES | User stated: We always tag a release on a friday zq5a04. | rationale: We always tag a release on a friday zq5a04. | {"source_kind":"assistant","lineage":"memory_capture","label":"outdated","scope":"workspace"}
+
+## the giving machine's end [21:21:28]
+$ [e2] eidnara-host workspace delete-memory --workspace alpha --directory $S/w3/alpha --operator op-h370
+{"joined":[],"state":"done"}
+eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+$ [e2] eidnara-host workspace restore --workspace alpha --directory $S/w3/alpha --operator op-h370
+{"state":"open"}
+eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive
+show e2 alpha: {"memories":0,"state":"open"}; beta: {"memories":4,"state":"open"}
+probe-r-e-alpha-2: block of 0 bytes, sha256 e3b0c44298fc1c14, made-up words: 
+probe-r-e-beta-2: block of 753 bytes, sha256 a23fb68f826e3cee, made-up words: zq6b01 zq6b02 zq6b03 zq6b04 
+
+## the far side once more, at a fresh place of root f2 (the first put-back of this pass sent 4 statements and none was answered: the rig's shell function had lost the program's path) [21:22:30]
+probe-r-f-alpha2-0: block of 0 bytes, sha256 e3b0c44298fc1c14, made-up words: 
+$ [f2] rig/putback.sh $S/carry3/w-alpha.mem alpha $S/w4/alpha2 names
+lines of the file read: 4; statements sent: 4; answered with exit 0: 4
+show f2 alpha2: {"memories":3,"state":"open"}
+probe-r-f-alpha2-1: block of 0 bytes, sha256 e3b0c44298fc1c14, made-up words: 
+probe-r-f-delta-2: block of 658 bytes, sha256 e0572c0d6c3ba750, made-up words: zq7d01 zq7d02 zq7d03 
+- mem_9e75ffcc025cf1c375fbbda3f7a59881	  not in block: User stated: We always deploy from the release branch zq5a05.
+- mem_10dd2fa1c99b76ddc975dde31f75d611	  not in block: User stated: We always tag a release on a friday zq5a04.
+- mem_a663b60280f9b70b78f8645f5d1b392a	  not in block: User stated: We always run the linter before a commit zq5a01.
+typed in r-fb2: We always run the linter before a commit zq5a01.
+typed in r-fb2: We always tag a release on a friday zq5a04.
+typed in r-fb2: We always deploy from the release branch zq5a05.
+show f2 alpha2: {"memories":6,"state":"open"}
+probe-r-f-alpha2-2: block of 681 bytes, sha256 6ab7ad4805b281f2, made-up words: zq5a01 zq5a04 zq5a05 
+- mem_500fdca117b761506c9f49e5da082dcf	  block: User stated: We always tag a release on a friday zq5a04.
+- mem_10dd2fa1c99b76ddc975dde31f75d611	  not in block: User stated: We always tag a release on a friday zq5a04.
+Disposition active -> stale, by mark_stale on mem_500fdca117b761506c9f49e5da082dcf
+- mem_500fdca117b761506c9f49e5da082dcf	  stale, not in block: User stated: We always tag a release on a friday zq5a04.
+- mem_10dd2fa1c99b76ddc975dde31f75d611	  not in block: User stated: We always tag a release on a friday zq5a04.
+probe-r-f-alpha2-3: block of 586 bytes, sha256 1ee2d0a9659dc6b8, made-up words: zq5a01 zq5a05 
+a Find for friday by a host that maps the project on f2:
+bind: version 2, scope {"workspace":"x","principal":"op-host"}
+find "friday": 2 results, [{"source":"memory","outcome":"complete","freshness":"current"}]
+  found [outdated] mem_500fdca117b761506c9f49e5da082dcf r1: content PROJECT_RULES | User stated: We always tag a release on a friday zq5a04. | rationale: We always tag a release on a friday zq5a04. | {"source_kind":"assistant","lineage":"memory_capture","label":"outdated","scope":"workspace"}
+  found [inferred] mem_10dd2fa1c99b76ddc975dde31f75d611 r1: content PROJECT_RULES | User stated: We always tag a release on a friday zq5a04. | rationale: We always tag a release on a friday zq5a04. | {"source_kind":"assistant","lineage":"memory_capture","label":"inferred","scope":"workspace"}

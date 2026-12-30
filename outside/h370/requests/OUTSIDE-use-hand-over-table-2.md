@@ -1,4 +1,4 @@
-OUTSIDE use: the hand-over's table, part 2 of 4 (the giving root's end, the lines beside the path, and what a host is served)
+OUTSIDE use: the hand-over's table, part 2 of 5 (the giving root's end, the lines beside the path, and what a host is served)
 
 ## What I need
 

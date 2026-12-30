@@ -1,0 +1,8 @@
+<project-memory>
+<PROJECT_RULES>
+mem_27d4a7404c4fe4ac9841d8e7990bb6cf: User stated: We always review in pairs zq8d01.
+mem_5a21158a55d3c8efe491d6cbb043b473: User stated: We always deploy from the main branch zq8d02.
+mem_fe2f5074592fa984110a5bfb700fba18: User stated: We always keep the build green zq8d03.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.
+</project-memory>

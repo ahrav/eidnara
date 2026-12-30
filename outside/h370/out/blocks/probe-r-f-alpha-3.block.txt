@@ -1,0 +1,7 @@
+<project-memory>
+<PROJECT_RULES>
+mem_27e996b3bc03de33c8b59042567f9eae: User stated: We always deploy from the release branch zq5a05.
+mem_6d54492b8c5bb76b3129aa55c1a306f1: User stated: We always run the linter before a commit zq5a01.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.
+</project-memory>

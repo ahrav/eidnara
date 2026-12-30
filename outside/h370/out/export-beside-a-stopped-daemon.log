@@ -1,0 +1,19 @@
+# the export beside a daemon that is stopped, and right behind its start (root c2 of the second pass: one workspace big, archived, 8,192 revisions carried) [21:20:34]
+$ [c2] host status | grep -o "\"state\":\"[a-z]*\",\"reason\":\"[a-z_]*\""; host workspace export --workspace big --operator op-h370 --to $S/carry2/big-stopped.mem
+stdout: "state":"stopped","reason":"not_running"
+stderr: eidnara-host workspace: export refused with daemon_unreachable; nothing was written
+exit: 1
+
+$ [c2] host start < /dev/null | grep -o "\"state\":\"[a-z]*\",\"reason\":\"[a-z_]*\""; host workspace export --workspace big --operator op-h370 --to $S/carry2/big-started.mem; sleep 2; host workspace export --workspace big --operator op-h370 --to $S/carry2/big-started.mem; ls -la $S/carry2/ | grep -c big-started
+stdout: "state":"running","reason":"started"
+{"records":8192,"revisions":8192,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":1,"joined":0,"daemon_written":0},"state":"written"}
+1
+stderr: eidnara-host workspace: export refused with store_starting; nothing was written
+eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root
+exit: 0
+
+$ [c2] host stop | grep -o "\"state\":\"[a-z]*\""
+stdout: "state":"stopped"
+stderr: 
+exit: 0
+

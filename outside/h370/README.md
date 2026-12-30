@@ -32,12 +32,18 @@ second data root, and ended on the first.
   `rig/names-f.json`: the harness walk. The scripted model, the Pi session over its RPC mode and the stage are the rig
   of the seats h339 and h342 (`eid-outside/eid-1/outside-h342-usability`, `outside/h342/rig/`) with this seat's paths
   and Pi alone.
-- `rig/table.sh`: a walk log as the table of the requests. `rig/checks.sh`: the checks of the prototype commit.
-- `out/walk.log` (34 records), `out/harness-walk.log` (8), `out/replay.log` (23, the second pass),
-  `out/replay-2304.log` (8): every line with its output. `out/table-*.txt`: the same in the form of the table
+- `rig/harness-replay.sh`, `rig/harness-replay-far.sh`: the harness walk a second time on fresh data roots, homes and
+  projects. `rig/install-2304.sh`, `rig/setup-home-2304.sh`, `rig/stage-2304.ts`, `rig/harness-2304.sh`: the receiving
+  side of the harness walk at the head of ticket #2304's branch, installed from its own five tarballs.
+- `rig/table.sh`: a walk log as the table of the requests. `rig/checks.sh`, `rig/checks2.sh`: the checks of the
+  prototype commit. `rig/keep.sh`, `rig/tobranch.sh`: the records to `~/research/outside/` and to this directory.
+- `out/walk.log` (34 records), `out/harness-walk.log` (11), `out/replay.log` (23, the second pass),
+  `out/replay-2304.log` (8), `out/harness-replay.log` (the harness walk's second pass), `out/harness-2304.log` (its
+  receiving side with the import of ticket #2304's head), `out/replay-prototype.log` (the prototype's lines),
+  `out/export-beside-a-stopped-daemon.log`: every line with its output. `out/table-*.txt`: the same in the form of the table
   requests. `out/served-*.txt`, `out/keys-read-on-the-far-roots.txt`: what a host is served. `out/harness-probes.txt`
   and `out/blocks/`: the `<project-memory>` block of each probe. `out/far-*.txt`: what the list and a Find say on the
-  receiving root. `out/stage.jsonl`: every operation of the Pi sessions with its answer. `out/keys.txt`: the answers
+  receiving root. `out/stage.jsonl`, `out/stage-2304.jsonl`: every operation of the Pi sessions with its answer. `out/keys.txt`: the answers
   of the seeding statements. `out/diffs.tar.xz`, `out/dumps.tar.xz`: the rows that differ around each record, and the
   row dumps themselves (without the three dumps of root `d` behind its import of 8,192 records, 132,598 rows each).
   `out/checks.out`: the checks of the prototype.
@@ -79,7 +85,7 @@ ignores. Each daemon is stopped with `eidnara-host stop` or `eidnara daemon stop
 
 ## Limits
 
-One host; the lines of the default branch's build typed twice, the lines against ticket #2304's head and the harness
-walk once; workspaces of at most 207 memories but for the one of 8,193; a scripted model that follows the capture
+One host; the lines of the default branch's build and the harness walk typed twice, the lines against ticket #2304's head
+once; workspaces of at most 207 memories but for the one of 8,193; a scripted model that follows the capture
 instructions to the letter; Pi alone; no principal in a harness's configuration; search not set up; source capture and
 memory review off. A row dump does not see a freed page or a file's unused bytes.

@@ -1,0 +1,40 @@
+
+## the receiving machine at 960b51ea0: its neighbour [21:27:10]
+{"opened":"i-d1","error":null}
+typed in i-d1: We always review in pairs zq8d01.
+typed in i-d1: We always deploy from the main branch zq8d02.
+typed in i-d1: We always keep the build green zq8d03.
+eidnara-host --version: eidnara-host 0.1.0 (eidnara-host/0.1.0) sha256: 2e76f2556c4a032148c0c84496c28c27e8452b6ae30a130ac7d08f85186f6285 
+show h delta: {"memories":3,"state":"open"}; alpha: {"memories":0,"state":"open"}
+probe-i-delta-0: block of 658 bytes, sha256 ed0ecd4017d677b9, made-up words: zq8d01 zq8d02 zq8d03 
+probe-i-alpha-0: block of 0 bytes, sha256 e3b0c44298fc1c14, made-up words: 
+
+## the file read in at the project's new place [21:27:23]
+$ [h] eidnara-host workspace import --workspace alpha --directory $S/w5/alpha --operator op-h370 --from $S/far/w-alpha.mem
+{"records":3,"revisions":4,"carried_for_one_person":0,"left_behind":0,"state":"done"}
+eidnara-host workspace: each memory stands here as a seeded statement does: a read labels it as inferred; a search finds it, and it stands in no session's project-memory block
+show h alpha: {"memories":3,"state":"open"}
+probe-i-alpha-1: block of 0 bytes, sha256 e3b0c44298fc1c14, made-up words: 
+probe-i-delta-1: block of 658 bytes, sha256 ed0ecd4017d677b9, made-up words: zq8d01 zq8d02 zq8d03 
+
+## the rules stated again, then one of them marked stale [21:27:25]
+- mem_be448b979bef41d69f5e6fcc63d1fcc6	  not in block: User stated: We always deploy from the release branch zq1a05.
+- mem_7955187601ca9b4c9ba0ca4f44b6f8cd	  not in block: User stated: We always tag a release on a friday zq1a04.
+- mem_908200739b2b2dfa6e23f82048bd6f86	  not in block: User stated: We always run the linter before a commit zq1a01.
+typed in i-a2: We always run the linter before a commit zq1a01.
+typed in i-a2: We always tag a release on a friday zq1a04.
+typed in i-a2: We always deploy from the release branch zq1a05.
+show h alpha: {"memories":6,"state":"open"}
+probe-i-alpha-2: block of 681 bytes, sha256 7b6fce565c5b2f2b, made-up words: zq1a01 zq1a04 zq1a05 
+- mem_99b39ee8b6f42ef714d992c403193a75	  block: User stated: We always tag a release on a friday zq1a04.
+- mem_7955187601ca9b4c9ba0ca4f44b6f8cd	  not in block: User stated: We always tag a release on a friday zq1a04.
+Disposition active -> stale, by mark_stale on mem_99b39ee8b6f42ef714d992c403193a75
+- mem_99b39ee8b6f42ef714d992c403193a75	  stale, not in block: User stated: We always tag a release on a friday zq1a04.
+- mem_7955187601ca9b4c9ba0ca4f44b6f8cd	  not in block: User stated: We always tag a release on a friday zq1a04.
+probe-i-alpha-3: block of 586 bytes, sha256 1a36d582e765d26e, made-up words: zq1a01 zq1a05 
+probe-i-delta-2: block of 658 bytes, sha256 ed0ecd4017d677b9, made-up words: zq8d01 zq8d02 zq8d03 
+a Find for friday by a host that maps the project on root h:
+bind: version 2, scope {"workspace":"x","principal":"op-host"}
+find "friday": 2 results, [{"source":"memory","outcome":"complete","freshness":"current"}]
+  found [outdated] mem_99b39ee8b6f42ef714d992c403193a75 r1: content PROJECT_RULES | User stated: We always tag a release on a friday zq1a04. | rationale: We always tag a release on a friday zq1a04. | {"source_kind":"assistant","lineage":"memory_capture","label":"outdated","scope":"workspace"}
+  found [inferred] mem_7955187601ca9b4c9ba0ca4f44b6f8cd r1: content PROJECT_RULES | User stated: We always tag a release on a friday zq1a04. | rationale: We always tag a release on a friday zq1a04. | {"source_kind":"assistant","lineage":"memory_capture","label":"inferred","scope":"workspace"}
