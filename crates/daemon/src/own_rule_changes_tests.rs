@@ -637,18 +637,8 @@ async fn a_new_rule_that_nobody_approved_is_not_quoted() {
 #[tokio::test(flavor = "current_thread")]
 async fn sixty_four_own_rules_have_a_line_at_most() {
     let s = OwnSession::new().await;
-    let scope = s.0.bound.kernel_project.scope_id();
     let id = |n: usize| format!("m{n}");
-    for n in 1..=66 {
-        s.0.change(&id(n), |envelope| {
-            kernel_route_fixtures::ensure_domain(envelope, kernel_route_fixtures::MEMORY_DOMAIN)?;
-            let mut spec = statement(&scope, &id(n), n as i64);
-            spec.payload.summary = format!("User stated: {n}.");
-            spec.payload.rationale = OwnSession::said_in(1).to_string();
-            envelope.insert_decision(spec)?;
-            verify_on(envelope, &id(n), ("assistant", "memory_capture", n as i64))
-        });
-    }
+    (1..=66).for_each(|n| s.store(&id(n), n as i64, OwnSession::said_in(1), &format!("{n}.")));
     let ids: Vec<String> = (1..=66).rev().map(id).collect();
     let read = look(&s, &ids, &[]);
     assert_eq!(read.served_ids().len(), 64);
