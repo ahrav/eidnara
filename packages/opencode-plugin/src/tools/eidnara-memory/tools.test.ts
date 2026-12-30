@@ -2507,7 +2507,7 @@ describe("eidnara_memory on an install whose user file names a person", () => {
         expect(plain.args).not.toHaveProperty("forProject");
         const { description, args } = install(true).definition;
         expect(description).toBe(
-            `${plain.description}\n\nIn this session a memory that you create is kept for this user alone unless forProject is true; a search may not find such a memory, so read it with get by its id.`,
+            `${plain.description}\n\nWhere this session's route names the user, a memory that you create is kept for this user alone unless forProject is true; a search may not find such a memory, so read it with get by its id.`,
         );
         const { forProject, ...others } = args as typeof args & {
             forProject: { isOptional(): boolean; unwrap(): { type: string }; description?: string };

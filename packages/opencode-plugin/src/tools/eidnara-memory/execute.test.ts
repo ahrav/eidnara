@@ -1695,6 +1695,30 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         }
     });
 
+    // Rejects an answer that calls the store busy and hides that the first send, whose answer was lost, stored the note.
+    test("an own create that meets a busy store behind a lost answer names its id, which reads it back", async () => {
+        const { client, kernel, transport, answer } = route({});
+        const send = transport.call.bind(transport);
+        let commits = 0;
+        transport.call = async (call) => {
+            if (call.method !== "kernel.commit") return send(call);
+            commits += 1;
+            if (commits > 1) return { state: { kind: "unavailable", reason: "store_busy" } };
+            await send(call);
+            throw new HostCallError("outcome_unknown", "dropped", "connection_dropped");
+        };
+        const said = await run(client, "create", NOTE, "call-1");
+        const objectId = "mem_e609cdb2b2ea179231f1b66430647244";
+        expect(commits).toBe(2);
+        expect(said).toStartWith("Error: ");
+        expect(said).toEndWith(
+            ` If an earlier delivery of this call was stored, its memory is \`${objectId}\`: read it before you send the call again.`,
+        );
+        const { memories } = await answer("get", { objectIds: [objectId] });
+        expect(memories).toMatchObject([{ objectId, content: NOTE.content }]);
+        expect(kernel.liveRows()).toHaveLength(3);
+    });
+
     // Rejects an own note's answer that has the sentence for a lost answer in place of the one for a call that found no place.
     test("the busy answer of an own create names its id", async () => {
         const { client, transport } = route({});

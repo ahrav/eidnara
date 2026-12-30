@@ -107,7 +107,7 @@ export function eidnaraMemoryDescription(
         description = `${description}\n${EIDNARA_MEMORY_DISPUTE_DESCRIPTION}`;
     }
     if (namesPerson)
-        description = `${description}\n\nIn this session a memory that you create is kept for this user alone unless forProject is true; a search may not find such a memory, so read it with get by its id.`;
+        description = `${description}\n\nWhere this session's route names the user, a memory that you create is kept for this user alone unless forProject is true; a search may not find such a memory, so read it with get by its id.`;
     return description;
 }
 export const GET_MAX_CLAIMS = 20;
