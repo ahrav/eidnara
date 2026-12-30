@@ -190,6 +190,80 @@ fn names(tier: Option<&Value>) -> Result<Vec<String>, String> {
     Ok(names)
 }
 
+/// The pointers of the user's list and of its block in the user's file.
+pub(crate) const LIST_POINTERS: [&str; 2] = ["/retention", "/retention/transient_tools"];
+
+/// The first of [`LIST_POINTERS`] whose key the document `json` holds more than once, the block's ahead of the list's.
+/// The last block alone would stand, and the tools that an earlier one lists would be kept, so a list that stands twice
+/// is one that cannot be read. The read of a tier tells of its first eight repeated keys alone, so this reads the two by
+/// itself. Of a block that stands once it reads the list. The plugins find the same in `listTwice` of
+/// `config/fold-authority.ts`.
+pub(crate) fn list_twice(json: &str) -> Option<&'static str> {
+    use serde::de::{DeserializeSeed, Deserializer, IgnoredAny, MapAccess, Visitor};
+    /// The document's own object where `0` is `true`, and a `retention` block of it otherwise.
+    struct Block(bool);
+    impl<'de> DeserializeSeed<'de> for Block {
+        type Value = Option<&'static str>;
+        fn deserialize<D: Deserializer<'de>>(self, from: D) -> Result<Self::Value, D::Error> {
+            from.deserialize_any(self)
+        }
+    }
+    impl<'de> Visitor<'de> for Block {
+        type Value = Option<&'static str>;
+        fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+            formatter.write_str("a JSON value")
+        }
+        fn visit_bool<E>(self, _: bool) -> Result<Self::Value, E> {
+            Ok(None)
+        }
+        fn visit_i64<E>(self, _: i64) -> Result<Self::Value, E> {
+            Ok(None)
+        }
+        fn visit_u64<E>(self, _: u64) -> Result<Self::Value, E> {
+            Ok(None)
+        }
+        fn visit_f64<E>(self, _: f64) -> Result<Self::Value, E> {
+            Ok(None)
+        }
+        fn visit_str<E>(self, _: &str) -> Result<Self::Value, E> {
+            Ok(None)
+        }
+        fn visit_unit<E>(self) -> Result<Self::Value, E> {
+            Ok(None)
+        }
+        fn visit_seq<A: serde::de::SeqAccess<'de>>(
+            self,
+            mut seq: A,
+        ) -> Result<Self::Value, A::Error> {
+            while seq.next_element::<IgnoredAny>()?.is_some() {}
+            Ok(None)
+        }
+        fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+            let [block, list] = LIST_POINTERS;
+            let (name, own) = match self.0 {
+                true => ("retention", block),
+                false => ("transient_tools", list),
+            };
+            let (mut seen, mut inside) = (0, None);
+            while let Some(key) = map.next_key::<String>()? {
+                if key != name {
+                    map.next_value::<IgnoredAny>()?;
+                    continue;
+                }
+                seen += 1;
+                if self.0 {
+                    inside = map.next_value_seed(Block(false))?;
+                } else {
+                    map.next_value::<IgnoredAny>()?;
+                }
+            }
+            Ok(if seen > 1 { Some(own) } else { inside })
+        }
+    }
+    let mut document = serde_json::Deserializer::from_str(json);
+    Block(true).deserialize(&mut document).ok().flatten()
+}
+
 fn is_admissible(entry: &str) -> bool {
     let name = entry.strip_suffix('*').unwrap_or(entry);
     !name.is_empty()

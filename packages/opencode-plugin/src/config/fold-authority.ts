@@ -236,11 +236,27 @@ export function readTierFile(
 /** So many repeated keys of a file are told of, as at the daemon (`TOLD_REPEATS`). A project's file can hold any number. */
 const TOLD_REPEATS = 8;
 
+/** The pointers of the user's list of transient tools and of its block, the block's first, as the daemon has them (`LIST_POINTERS`). */
+const LIST_POINTERS = ["/retention", "/retention/transient_tools"];
+const pointerOf = (path: readonly (string | number)[]): string => `/${path.join("/")}`;
+
+/**
+ * The first of {@link LIST_POINTERS} whose key `writtenText`, a JSONC document, holds more than once. The last block
+ * alone would stand, and the tools that an earlier one lists would be kept, so `takeUnreadTransientTools` takes such a
+ * list for one that cannot be read. The daemon finds the same in `list_twice`.
+ */
+export function listTwice(writtenText: string): string | undefined {
+    const repeated = new Set(repeatedKeyPaths(parseJsoncTree(writtenText)).map(pointerOf));
+    return LIST_POINTERS.find((pointer) => repeated.has(pointer));
+}
+
 /** Whoever writes a second "memory" to turn one switch off loses the first, or is not heard where theirs stands ahead. */
-function repeatedKeyWarnings(rawText: string): string[] {
-    const keys = repeatedKeyPaths(parseJsoncTree(rawText)).map((path) =>
-        redactConfigIssuePath(path).join("."),
-    );
+function repeatedKeyWarnings(rawText: string, tier: "user" | "project"): string[] {
+    // The line on a user's list that stands twice takes the place of the key's own warning.
+    const ofTheList = tier === "user" && listTwice(rawText) !== undefined;
+    const keys = repeatedKeyPaths(parseJsoncTree(rawText))
+        .filter((path) => !(ofTheList && LIST_POINTERS.includes(pointerOf(path))))
+        .map((path) => redactConfigIssuePath(path).join("."));
     return [...new Set(keys)]
         .slice(0, TOLD_REPEATS)
         .map(
@@ -251,7 +267,12 @@ function repeatedKeyWarnings(rawText: string): string[] {
 
 /** Throws where the text is no JSONC, as its parse behind this does. */
 export function screenProjectTier(rawText: string): ReturnType<typeof screenUserTier> {
-    return { text: rawText, unread: false, rejections: [], warnings: repeatedKeyWarnings(rawText) };
+    return {
+        text: rawText,
+        unread: false,
+        rejections: [],
+        warnings: repeatedKeyWarnings(rawText, "project"),
+    };
 }
 
 /** What the daemon's JSON reader takes. Its own test and the loaders' go by `__fixtures__/tier-nesting.json`. */
@@ -293,7 +314,7 @@ export function screenUserTier(rawText: string): {
         };
     }
     let text = rawText;
-    const warnings = repeatedKeyWarnings(rawText);
+    const warnings = repeatedKeyWarnings(rawText, "user");
     for (const { offset, length, warning, replacement } of excludedModelValues(rawText).reverse()) {
         text = `${text.slice(0, offset)}${JSON.stringify(replacement)}${text.slice(offset + length)}`;
         if (warning !== undefined) warnings.push(warning);

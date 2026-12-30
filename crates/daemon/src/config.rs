@@ -666,6 +666,9 @@ pub struct TierConfig {
     warning: Option<String>,
     /// A warning for each key that `value` held more than once, up to [`TOLD_REPEATS`].
     repeated_keys: Vec<String>,
+    /// `/retention` or `/retention/transient_tools` where a user's file holds that key more than once ([`transient::list_twice`]):
+    /// its list cannot be read as the user wrote it, and the line on that takes the place of the key's own warning.
+    list_twice: Option<&'static str>,
     /// On a held document, when the lookup by which a route's load first found its file gone began and ended; see [`Admitted::misses_file`]. On the tier a load answers with, any value only keeps that tier from replacing an admission: it is a held document that stands in for its file, or a file found ahead of a miss. Whatever sets this clears `settled`, so the next load reads the file again.
     missed: Option<(Instant, Instant)>,
 }
@@ -685,7 +688,12 @@ impl TierConfig {
             return Ok(TransientTools::default());
         }
         // A file that could not be looked up can have a value that a file beside it gave.
-        TransientTools::read(self.value.as_ref().filter(|_| self.warning.is_none()))
+        let tier = self.value.as_ref().filter(|_| self.warning.is_none());
+        // The last block alone would stand, and the tools that an earlier one lists would be kept.
+        if let (Some(key), true) = (self.list_twice, tier.is_some_and(Value::is_object)) {
+            return Err(format!("{key} stands more than once"));
+        }
+        TransientTools::read(tier)
     }
 
     /// Adds the tools that this read of the user's file lists to `effective`, or lists every tool, with the warning, where the list cannot be read.
@@ -2399,6 +2407,7 @@ fn read_tier_cached(
     cache.path = path.to_path_buf();
     cache.shown = shown.to_string();
     cache.repeated_keys.clear();
+    cache.list_twice = None;
     (cache.value, cache.stamp, cache.warning) = match read_bounded_config(path, link) {
         Ok((raw, stamp)) => match parse_tier(&strip_jsonc(&raw)) {
             Ok(TierDocument(value, repeated)) => {
@@ -2407,7 +2416,15 @@ fn read_tier_cached(
                         "config file {shown}: {key} stands more than once. Only the last one counts, and nothing of the others does."
                     )
                 };
-                cache.repeated_keys = repeated.into_iter().map(told).collect();
+                // The user's list is the one key whose repeat costs more than its earlier values.
+                if link == FinalLink::Followed {
+                    cache.list_twice = transient::list_twice(&strip_jsonc(&raw));
+                }
+                let twice = cache.list_twice.is_some();
+                let of_the_list =
+                    |key: &String| twice && transient::LIST_POINTERS.contains(&key.as_str());
+                let repeated = repeated.into_iter().filter(|key| !of_the_list(key));
+                cache.repeated_keys = repeated.map(told).collect();
                 (Some(value), Some(stamp), None)
             }
             Err(error) => (

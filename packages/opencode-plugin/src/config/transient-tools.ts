@@ -1,6 +1,6 @@
 import { parseConfigJsonc } from "../shared/jsonc-parser";
 import { isRecord } from "../shared/record-type-guard";
-import { checkNesting, hasVariableReference } from "./fold-authority";
+import { checkNesting, hasVariableReference, listTwice } from "./fold-authority";
 import { MAX_TRANSIENT_TOOL_BYTES, MAX_TRANSIENT_TOOLS } from "./schema/eidnara";
 
 /** A tool's name, or the beginning of one with a single `*` behind it, without control characters. */
@@ -25,6 +25,8 @@ function faultOf(writtenText: string | undefined): string | undefined {
         // No object, as below.
     }
     if (!isRecord(written)) return "the file does not read as a JSON object";
+    const twice = listTwice(writtenText ?? "");
+    if (twice !== undefined) return `${twice} stands more than once`;
     if (!Object.hasOwn(written, "retention")) return undefined;
     const retention = written.retention;
     if (!isRecord(retention)) return "/retention is not an object";
