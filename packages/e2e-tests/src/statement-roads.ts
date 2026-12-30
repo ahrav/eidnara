@@ -195,7 +195,8 @@ export async function takeRoads({ name, host, workdir, open }: RoadHarness) {
                     method: "memory.capture.status",
                     session_id: first.id,
                 });
-                if (status.state !== "available" || status.failed !== 0)
+                // A source that will be tried again counts as failed too, for as long as it is pending.
+                if (status.state !== "available" || (status.pending === 0 && status.failed !== 0))
                     throw new Error(`a message was not read: ${JSON.stringify(status)}`);
                 return (isOffered && status.pending === 0) || undefined;
             },
