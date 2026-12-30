@@ -8478,6 +8478,45 @@ async fn a_disable_is_refused_while_a_temp_that_cannot_be_removed_stands() {
     }
 }
 
+/// Where a disable sweeps: behind the look at its budget, so that one that is cancelled at the removal leaves a temp that
+/// comes to stand there, and not inside the receipt's transaction, so that a temp which comes to stand ahead of the
+/// receipt's commit is met by the sweep behind it. Each temp can be removed.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_disable_sweeps_behind_its_look_at_the_budget_and_outside_the_receipts_transaction() {
+    for cancelled in [true, false] {
+        let root = tempfile::tempdir().unwrap();
+        let home = root.path();
+        let corpus = Corpus::open(home);
+        corpus.seed();
+        let owner = current_owner(home, &corpus);
+        let recorded = owner.request_rebuild(Cause::OperatorRequest, now(), &slice_budget());
+        recorded.unwrap().expect("the attempt is recorded");
+        advance(&owner, RecoveryProgress::Selected).await;
+        let temp = home.join(SEEDS).join(TEMP);
+        let budget = slice_budget();
+        let mut behind_the_receipt = None;
+        let mut note = |event| match event {
+            DisableEvent::Retirement(RetirementEvent::Removed) if cancelled => {
+                std::fs::create_dir(&temp).unwrap();
+                budget.cancel();
+            }
+            DisableEvent::Retirement(RetirementEvent::BeforeReceiptCommit) => {
+                std::fs::create_dir(&temp).unwrap();
+            }
+            DisableEvent::Retirement(RetirementEvent::LocalReleased) => {
+                behind_the_receipt = Some(temp.exists());
+            }
+            _ => {}
+        };
+        let ended = owner.disable(&budget, &mut note).await;
+        let expired = matches!(ended, Err(BuildError::Expired));
+        assert_eq!(expired, cancelled, "{ended:?}");
+        assert_eq!(behind_the_receipt, (!cancelled).then_some(true));
+        assert_eq!(temp.exists(), cancelled);
+        owner.shutdown().await.unwrap();
+    }
+}
+
 /// An expired rebuild persisted across a daemon restart is renewed by the restarted daemon's slice loop, which drives it to Current with its consumer at the kernel tip.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn the_slice_loop_renews_an_expired_rebuild_found_after_a_restart() {

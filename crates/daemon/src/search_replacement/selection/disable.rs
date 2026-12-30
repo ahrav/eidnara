@@ -391,6 +391,7 @@ impl SearchSelection {
                         budget,
                         transaction: &transaction,
                         check: &|| {
+                            settled(&disabled, history)?;
                             if just_removed.get() {
                                 let store = GenerationStore::open(Some(&self.data_home))?;
                                 if !store.remove_staging_temps(&transaction)?.is_empty() {
