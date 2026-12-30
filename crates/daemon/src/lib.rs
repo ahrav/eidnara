@@ -21819,6 +21819,8 @@ mod tests {
     mod tool_vocabulary_tests;
     #[path = "transient_answer_tests.rs"]
     mod transient_answer_tests;
+    #[path = "transient_repeat_tests.rs"]
+    mod transient_repeat_tests;
     #[path = "transient_tests.rs"]
     mod transient_tests;
     #[path = "unknown_shape_tests.rs"]
