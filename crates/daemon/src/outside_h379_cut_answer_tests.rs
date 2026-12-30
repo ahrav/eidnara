@@ -216,6 +216,11 @@ enum Arm {
     Keep,
     /// As `Keep`, and the request behind a cut holds what the cut answer had room for. Both prototypes.
     KeepSized,
+    /// The host hands back the text and names the cut beside it, and the daemon answers as the tip does: the text
+    /// is dropped and the word stands.
+    TextWord(&'static str),
+    /// As `TextWord`, and the daemon keeps the whole decisions; where there is none, the word stands.
+    KeepWord(&'static str),
 }
 
 impl Arm {
@@ -225,11 +230,13 @@ impl Arm {
             Self::Text => "tip:text".to_owned(),
             Self::Keep => "keep".to_owned(),
             Self::KeepSized => "keep+size".to_owned(),
+            Self::TextWord(word) => format!("tip:text+{word}"),
+            Self::KeepWord(word) => format!("keep+{word}"),
         }
     }
 
     fn keeps(self) -> bool {
-        matches!(self, Self::Keep | Self::KeepSized)
+        matches!(self, Self::Keep | Self::KeepSized | Self::KeepWord(_))
     }
 }
 
@@ -248,6 +255,9 @@ enum Cut {
     First(usize),
     /// Every answer that is longer, as a time limit or an output limit cuts it.
     Each(usize),
+    /// No answer, and the host takes the first one for cut all the same, as where its limit ran out behind the
+    /// answer's last byte.
+    Called,
 }
 
 /// What one run asked of the host's model and what came of it.
@@ -397,18 +407,24 @@ async fn run_on(arm: Arm, shape: Shape, cut: Cut, seeded: usize, harness: &str) 
             Cut::Each(bytes) => bytes,
             _ => usize::MAX,
         };
-        if answer.len() <= limit {
+        let called = matches!(cut, Cut::Called) && tally.calls == 1;
+        if answer.len() <= limit && !called {
             tally.output_paid += answer.len();
             tally.output_used += answer.len();
             let told = host.submit(&work, json!({"output": answer})).await;
             assert_eq!(told["state"], "processed", "{told}");
             continue;
         }
+        let limit = limit.min(answer.len());
         let text = &answer[..limit];
         tally.cut_calls += 1;
         tally.output_paid += text.len();
         let told = match arm {
             Arm::Word(word) => host.submit(&work, json!({"error": word})).await,
+            Arm::TextWord(word) | Arm::KeepWord(word) => {
+                host.submit(&work, json!({"output": text, "cut": word}))
+                    .await
+            }
             _ => host.submit(&work, json!({"output": text})).await,
         };
         if arm.keeps() {
@@ -746,6 +762,76 @@ async fn h379_table_d_stored_rules_and_a_contract_host() {
                     tally.last
                 );
             }
+        }
+    }
+}
+
+/// Table E: the host names the cut beside the text that it hands back (`cut`), by the place of one cut, at a whole
+/// answer that the host takes for cut, and under a limit that no typed message's decision fits.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "a measurement of the outside seat h379, run by hand"]
+async fn h379_table_e_the_cut_named_beside_the_text() {
+    let shape = Shape {
+        turns: 8,
+        rules: 2,
+        reply_bytes: 600,
+    };
+    let (uncut, layout) = run(Arm::Text, shape, Cut::Never).await;
+    assert_eq!(uncut.stored_rules, shape.stated());
+    println!(
+        "H379|E|arm|place|cut_bytes|whole_at_cut|told|taken_behind_cut|calls|sources_asked|input_bytes|output_paid|output_used|stored_rules|stored_sources|given_up|pending|failures|attempts|waited_ms|same_as_uncut|last"
+    );
+    let edge = |k: usize| k.checked_sub(1).map_or(HEAD, |before| layout.edges[before]);
+    let inside = |k: usize| (edge(k) + layout.edges[k]) / 2;
+    let n = shape.sources();
+    let places = [
+        ("inside-1".to_owned(), Cut::First(inside(0))),
+        ("behind-1".to_owned(), Cut::First(edge(1))),
+        ("behind-8".to_owned(), Cut::First(edge(8))),
+        (format!("inside-{n}"), Cut::First(inside(n - 1))),
+        ("last-byte".to_owned(), Cut::First(layout.bytes - 1)),
+        ("whole-called-cut".to_owned(), Cut::Called),
+        ("each-under-one".to_owned(), Cut::Each(120)),
+    ];
+    let arms = [
+        Arm::Word("provider_unavailable"),
+        Arm::TextWord("provider_unavailable"),
+        Arm::KeepWord("provider_unavailable"),
+        Arm::Word("output_limit"),
+        Arm::TextWord("output_limit"),
+        Arm::KeepWord("output_limit"),
+        Arm::Word("cancelled"),
+        Arm::TextWord("cancelled"),
+        Arm::KeepWord("cancelled"),
+    ];
+    for arm in arms {
+        for (place, cut) in &places {
+            let (tally, first) = run(arm, shape, *cut).await;
+            let bytes = match cut {
+                Cut::First(bytes) | Cut::Each(bytes) => *bytes,
+                _ => layout.bytes,
+            };
+            println!(
+                "H379|E|{}|{place}|{bytes}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+                arm.name(),
+                layout.edges.iter().filter(|&&edge| edge <= bytes).count(),
+                told(&tally),
+                first.taken_behind_cut.unwrap_or(-1),
+                tally.calls,
+                tally.sources_asked,
+                tally.input_bytes,
+                tally.output_paid,
+                tally.output_used,
+                tally.stored_rules,
+                tally.stored_sources,
+                tally.given_up,
+                tally.pending,
+                tally.failures,
+                tally.attempts,
+                tally.waited_ms,
+                tally.summaries == uncut.summaries,
+                tally.last
+            );
         }
     }
 }

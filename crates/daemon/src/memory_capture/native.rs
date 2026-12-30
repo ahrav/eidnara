@@ -1005,7 +1005,15 @@ impl HandlerCore {
             channel,
             request,
             "memory.capture.submit",
-            &["lease", "model", "output", "error", "unattended", "usage"],
+            &[
+                "lease",
+                "model",
+                "output",
+                "error",
+                "unattended",
+                "usage",
+                "cut",
+            ],
         ) {
             Ok(bound) => bound,
             Err(error) => return error,
@@ -1045,6 +1053,30 @@ impl HandlerCore {
                 "native capture requires bounded output or a recognized error",
             );
         }
+        // Outside seat h379, prototype: `cut` beside an output says that the answer ended early, and names the word
+        // that the harness has for such an end. Where the daemon keeps no decision of that output, the submit stands
+        // as that word alone, as the tip's harness sends it, so a cut answer is never worse handed back than named.
+        let cut = request.get("cut").and_then(Value::as_str);
+        if request.get("cut").is_some()
+            && (output.is_none()
+                || !matches!(
+                    cut,
+                    Some("cancelled" | "provider_unavailable" | "output_limit")
+                ))
+        {
+            return invalid_params_error(
+                "native capture names a cut beside its output, by a recognized word",
+            );
+        }
+        let keeps_cut = (self.native_capture.lock())
+            .expect("native capture leases mutex")
+            .keeps_cut();
+        let (output, error) = match (output, cut) {
+            (Some(text), Some(word)) if !(keeps_cut && super::holds_a_whole_decision(text)) => {
+                (None, Some(word))
+            }
+            _ => (output, error),
+        };
         let key = (capture_project(&binding), binding.harness.clone());
         let plan = loop {
             let decided = {

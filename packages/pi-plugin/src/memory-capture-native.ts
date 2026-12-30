@@ -15,6 +15,7 @@ import {
 } from "@eidnara/opencode/features/context/overflow-detection";
 import { resolveModelRefForPi } from "@eidnara/opencode/shared/harness-provider-map";
 import {
+    keepsCutAnswers,
     NativeCaptureError,
     type NativeCaptureExecutor,
 } from "@eidnara/opencode/shared/memory-capture";
@@ -238,6 +239,8 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
         signal.addEventListener("abort", abort, { once: true });
         let asked: Model<Api> | undefined;
         let status: number | undefined;
+        // The answer as far as it came, for a cut that ends the call behind some of it (outside seat h379, prototype).
+        let answered = "";
         try {
             const model = await leasedModel(ctx, work.model, signal);
             // A capture that has ended by now asks for no credential, which Pi could refresh for it.
@@ -322,6 +325,7 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
                         if (bytes > work.maxOutputBytes)
                             throw new NativeCaptureError("output_limit");
                         text += event.delta;
+                        answered = text;
                     }
                     if (event.type === "error") {
                         if (refusedPrompt || isModelFailure(event.error, status))
@@ -351,14 +355,27 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
             return await withTimeout(read(), work.maxDurationMs, "native capture timed out");
         } catch (error) {
             controller.abort();
+            // Outside seat h379, prototype: the word for a cut carries the answer as far as it came. A failure of
+            // the model carries none, since what it wrote is no answer cut short.
+            const cut = (failure: NativeCaptureError) =>
+                keepsCutAnswers() && answered.length > 0 && failure.code !== "model_failed"
+                    ? new NativeCaptureError(
+                          failure.code,
+                          failure.obstacle,
+                          failure.isKeyRefused,
+                          answered,
+                      )
+                    : failure;
             // A caller's abort outranks what the interrupted stream reported.
-            if (signal.aborted) throw new NativeCaptureError("cancelled");
+            if (signal.aborted) throw cut(new NativeCaptureError("cancelled"));
             if (error instanceof NativeCaptureError || !asked)
-                throw error instanceof NativeCaptureError
-                    ? error
-                    : new NativeCaptureError("provider_unavailable");
+                throw cut(
+                    error instanceof NativeCaptureError
+                        ? error
+                        : new NativeCaptureError("provider_unavailable"),
+                );
             const text = error instanceof Error ? error.message : undefined;
-            throw notReached(text, asked, work.model, status);
+            throw cut(notReached(text, asked, work.model, status));
         } finally {
             signal.removeEventListener("abort", abort);
         }

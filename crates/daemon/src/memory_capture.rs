@@ -944,6 +944,14 @@ pub(crate) fn whole_decisions_of_cut(text: &str) -> Option<String> {
     })
 }
 
+/// Outside seat h379, prototype. Whether an output that its harness calls cut holds something to read: a decision
+/// that closed ahead of its end, or, where the cut fell behind the document's end, the whole document.
+pub(super) fn holds_a_whole_decision(text: &str) -> bool {
+    whole_decisions_of_cut(text).is_some()
+        || capture_json_text(text)
+            .is_ok_and(|body| serde_json::from_str::<CaptureDocument>(body).is_ok())
+}
+
 /// Each source owns its own durable job. A bad quotation for one source must
 /// not discard independently valid facts from another source in the batch.
 ///

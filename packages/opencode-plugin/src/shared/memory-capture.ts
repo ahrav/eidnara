@@ -1249,10 +1249,18 @@ export class NativeCaptureError extends Error {
         readonly obstacle?: string,
         /** Of `provider_unavailable`: the provider refused the key. The notice alone goes by it. */
         readonly isKeyRefused = false,
+        /** The answer as far as it came, where the call was cut behind some of it (outside seat h379, prototype). */
+        readonly partial?: string,
     ) {
         super(`Native memory capture: ${code}`);
     }
 }
+
+/**
+ * Whether a cut answer is handed back to the daemon beside the word for its cut (outside seat h379, prototype): only
+ * under `EIDNARA_CAPTURE_KEEP_CUT=1`, and only to a daemon that reads `cut`.
+ */
+export const keepsCutAnswers = (): boolean => process.env.EIDNARA_CAPTURE_KEEP_CUT === "1";
 
 const LEASE_PATTERN = /^[a-f0-9]{32}$/;
 
@@ -1777,13 +1785,35 @@ export async function flushMemoryCapture(
                 throw new NativeCaptureError("output_limit");
         } catch (error) {
             controller.abort();
-            // A close outranks whatever the interrupted executor reported.
+            // A close outranks whatever the interrupted executor reported, and keeps the text that the executor
+            // held when the close ended it.
+            const held = error instanceof NativeCaptureError ? error.partial : undefined;
             const failure = signal?.aborted
-                ? new NativeCaptureError("cancelled")
+                ? new NativeCaptureError("cancelled", undefined, false, held)
                 : error instanceof NativeCaptureError
                   ? error
                   : new NativeCaptureError("provider_unavailable");
-            const settled = await release(lease, failure.code, usage);
+            // Outside seat h379, prototype: an answer that was cut behind some of its text goes back with the word
+            // for its cut beside it. The daemon keeps the decisions that closed ahead of the cut and answers
+            // `processed`; where it keeps none, the word stands as it does alone.
+            const partial = failure.code === "model_failed" ? undefined : failure.partial;
+            const settled =
+                keepsCutAnswers() &&
+                partial !== undefined &&
+                partial.length > 0 &&
+                Buffer.byteLength(partial) <= work.maxOutputBytes
+                    ? await withTimeout(
+                          call("memory.capture.submit", {
+                              lease,
+                              model: work.model,
+                              output: partial,
+                              cut: failure.code,
+                              usage,
+                          }),
+                          HOST_SDK_READ_TIMEOUT_MS,
+                          "capture failure notification timed out",
+                      ).catch(() => undefined)
+                    : await release(lease, failure.code, usage);
             // The daemon answers `processed` to the failure of a reading it settled: the reading
             // adds nothing to the message's extraction, which follows once the batch's other
             // readings are done, so the drain goes on.
