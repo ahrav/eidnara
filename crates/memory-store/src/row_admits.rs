@@ -4,7 +4,7 @@
 //! [`DurableWriteFamily::admitted_by`] matches every family by name, so a family added later does not compile without
 //! an answer. It judges nothing: each judge stands in the daemon, at the door that the entry names.
 //!
-//! A prototype of outside seat h330 (campaign eid-1), filled from the seat's run of 112 cells on `e35d9790b`
+//! A prototype of outside seat h330 (campaign eid-1), filled from the seat's run of 132 cells on `e35d9790b`
 //! (`outside/h330/tables/`): a family that the run reached says what was measured, and [`RowJudge::NotFollowed`] marks
 //! one whose writers the seat did not follow. No test holds it yet.
 

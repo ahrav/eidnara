@@ -7,7 +7,8 @@
 // is no JSON), flip (on, then the user's file turns capture off between the hand-in and the work), flipmem (on, then the
 // user's file turns memory off), flipwork (on, then the user's file turns capture off between the work's lease and its hand-back).
 // Fault: none, or race:<ms> (the daemon is ended <ms> behind the send of each hand-in, with no wait for its answer), or
-// racews:<ms> (the same for the work's hand-back alone). The arm slow puts a FIFO where the user's file stood.
+// racews:<ms> (the same for the work's hand-back alone), or pause:<ms> (the daemon is held by SIGSTOP that long behind
+// the send of each hand-in, searched while it is held, and let go on). The arm slow puts a FIFO where the user's file stood.
 // After the rig of seat h322 (outside/h322/rig/day-pi.ts).
 import type { ChildProcess } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -58,7 +59,7 @@ if (arm === "projoff") {
 interface Door { code: string; what: string; sentMs: number; answeredMs: number; answer: string; answerHoldsWord: boolean }
 const report = {
     rig: "wire", tag, arm, fault, commit: process.env.H330_COMMIT ?? "e35d9790b", t0: new Date(t0).toISOString(), notes: [] as string[],
-    doors: [] as Door[], scans: [] as Scan[], writes: [] as WriteHit[], queue: [] as Array<{ at: string; rows: unknown[] }>, failed: false,
+    doors: [] as Door[], held: [] as string[], scans: [] as Scan[], writes: [] as WriteHit[], queue: [] as Array<{ at: string; rows: unknown[] }>, failed: false,
 };
 const note = (text: string) => { report.notes.push(`[${Date.now() - t0} ms] ${text}`); };
 const skip = (path: string) => path.startsWith(records);
@@ -108,6 +109,15 @@ async function door(code: string, what: string, identity: Identity, body: Record
         scanNow(`race-kill:${code}`);
         await inner.startHost();
         await awaitStore(stack, work).catch((error) => note(`the store behind the restart: ${String(error).slice(0, 200)}`));
+    } else if (fault.startsWith("pause:")) {
+        // The stop goes to strace, which stands in the child's place: the daemon then waits at its next system call.
+        await Bun.sleep(Number(fault.split(":")[1]));
+        await stack.pauseHost();
+        const early = await Promise.race([request, Bun.sleep(400).then(() => "NO ANSWER while the daemon was held")]);
+        scanNow(`paused:${code}`);
+        await stack.resumeHost();
+        answer = await request;
+        if (early.startsWith("NO ANSWER")) report.held.push(code);
     } else {
         answer = await request;
     }
