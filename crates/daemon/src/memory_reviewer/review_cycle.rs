@@ -37,6 +37,7 @@ use crate::canonical_memory::MEMORY_DOMAIN_ID;
 use crate::claim_sources::{ClaimMaterializer, ClaimProgress, MaterializationEnd};
 use crate::config::ReviewApply;
 use crate::contradiction_candidates::scorer::matcher_digest;
+use crate::kernel_routes::archive;
 use crate::memory_render::is_positive_memory_category;
 
 /// The context store the switch's authority rows are recorded under.
@@ -1961,6 +1962,7 @@ fn dispute(
     };
     let mut keeps_mark = false;
     let committed = kernel.commit(intent, |envelope| {
+        archive::refuse_write(envelope, scope.project_digest, KernelError::Busy)?;
         let (prior, _) = envelope
             .subject_admission(object_id)?
             .ok_or(KernelError::AdmissionPolicy)?;

@@ -6539,6 +6539,9 @@ enum Rewrite {
 /// The new row cites again each piece of evidence the old row cites that is
 /// still live, in the old order, so the statement's evidence stays retained.
 /// When none is live the row records that its citation found no descriptor.
+///
+/// While the project is archived it answers `Busy`: a review that began ahead
+/// of the archive reaches the statement here.
 fn rewrite_statement(
     envelope: &mut kernel::Envelope<'_>,
     (project, job_id): (&ProjectBinding, &str),
@@ -6547,6 +6550,7 @@ fn rewrite_statement(
     recorded_at: i64,
 ) -> Result<Option<String>, kernel::KernelError> {
     use sha2::{Digest, Sha256};
+    kernel_routes::archive::refuse_write(envelope, project.digest(), kernel::KernelError::Busy)?;
     let Some((_, Some(approval))) = envelope.subject_admission(&statement.object_id)? else {
         return Ok(None);
     };
