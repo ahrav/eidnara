@@ -1011,6 +1011,14 @@ describe("registerRpcHandlers", () => {
                 const { notice } = await poll(`ses-memory-off-${at?.length}`);
                 expect(notice).toStartWith(`Memory is off (${said}), and`);
                 end();
+                // The daemon's "on" for the session ends what an instance that does not run it read. No word of it ends nothing.
+                for (const status of [{ capture: "on" }, {}] as const) {
+                    const now = two(() => at, status, memoryOff);
+                    const later = await now.poll(`ses-memory-now-${at?.length}`);
+                    const isSaid = at === otherAt || !("capture" in status);
+                    expect(`${later.notice}`.startsWith(`Memory is off (${said})`)).toBe(isSaid);
+                    now.end();
+                }
             }
         });
 
