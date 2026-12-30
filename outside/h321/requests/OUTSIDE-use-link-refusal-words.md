@@ -20,7 +20,7 @@ Seat h321 (use, ergonomics), 30 December 2026, host x86_64. Builds: the default 
 | `eidnara/lifecycle/generations` | `Daemon start: stopped (native_payload_invalid)` / `Remediation: reinstall_eidnara` | no; a reinstall changes nothing |
 | `eidnara/harness-closures` | `Daemon start: stopped (harness_unavailable)` and no further line | no |
 | `eidnara/model_execution`, `eidnara/sqlite-tmp` | `Daemon start: stopped (startup_timeout)` / `Remediation: inspect_daemon_process` | no |
-| `eidnara/context` | `Daemon start: running (started)`, exit 0. Then `Daemon status: running (storage_starting)` / `Remediation: wait_and_retry` (exit 0) for 60 s, then `running (storage_unavailable)` / `Remediation: inspect_storage` | no (see below) |
+| `eidnara/context` | `Daemon start: running (started)`, exit 0. Then `Daemon status: running (storage_starting)` / `Remediation: wait_and_retry` (exit 1) for 60 s, then `running (storage_unavailable)` / `Remediation: inspect_storage` | no (see below) |
 | `eidnara/context/kernel`, `eidnara/context/kernel/artifacts` | `Daemon start: running (started)`, exit 0. Then `Daemon status: running (kernel_starting)` / `Remediation: wait_and_retry` | no |
 | `eidnara/context/kernel/leases`, `eidnara/context/opened-pi` | `Daemon start: running (started)`, then `Daemon status: running (healthy)`: it works on the far side of the link and says nothing | not refused |
 

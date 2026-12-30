@@ -1,4 +1,4 @@
-OUTSIDE use: a correction to OUTSIDE-use-tests-under-linked-tmpdir: `NoManifest` is the fixtures' alone, and a link at `search-admission` is told as `records_unreadable`
+OUTSIDE use: two corrections: `NoManifest` is the fixtures' alone (a link at `search-admission` is told as `records_unreadable`), and one exit status
 
 ## What I need
 
@@ -36,3 +36,5 @@ The whole output is `out/probe/search-admission-link.txt` on the seat's branch. 
 **What the place adds to the table of places** (a row 22 for `OUTSIDE-use-table-places`): a link at `~/.local/share/search-admission`, by the commands alone: the daemon starts and reads `running (healthy)`; ranked search is off; `search status` names the file and the reason `records_unreadable` with the words "managed directory component", which is the same word for a link as everywhere below the root and again does not say "link"; `eidnara daemon status` has no line of it. In a Pi session (added 10:45 UTC, `rig/adm.sh`, `out/place-p-adm.txt`) the agent's search then answers `Memory: the fused search route is unavailable (records_unreadable); results come from the legacy snapshot scan.` with its 10 results, where with the admission in place it had answered by the fused ranking: the person is told, in the product's own word for the cause.
 
 **Limits.** One run, the tip alone; the admission's records were made by the repository's example for tests, not by a campaign.
+
+**A second, small correction, to `OUTSIDE-use-link-refusal-words`.** Its table said of the link at `eidnara/context` that `Daemon status: running (storage_starting)` comes with exit 0. It comes with exit 1 (`out/probe/below_eidnara_context.txt`: `[exit 1]` behind the second `status`); the 0 I had read was the exit of a pipe's last command. `Daemon start: running (started)` does exit 0 there, as the finding says. The file in `~/requests` is mended.

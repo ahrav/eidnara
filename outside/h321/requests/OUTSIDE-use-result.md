@@ -16,7 +16,7 @@ RESULT: seat h321 (use, ergonomics; the bet as the lead offered it, 09:09 to 10:
 4. `OUTSIDE-use-link-words-prototype`: the way back from three places, what the time between costs (every rule typed meanwhile for `eidnara` and `context`, none for the Kernel's directory), and the prototype with its two tests.
 5. `OUTSIDE-use-disk-not-mounted`: the new empty store behind a link whose directory is not there.
 6. `OUTSIDE-use-documents-for-another-disk`: six sentences the README needs, each tried.
-7. `OUTSIDE-use-tests-under-linked-tmpdir` (answer: taken, 10:01 UTC; I changed its point 3, its row C and its title afterwards) and `OUTSIDE-use-tests-correction`, which says what I took back and why.
+7. `OUTSIDE-use-tests-under-linked-tmpdir` (answer: taken, 10:01 UTC; I changed its point 3, its row C and its title afterwards) and `OUTSIDE-use-tests-correction`, which says what I took back and why, and mends one exit status in request 3.
 8. `OUTSIDE-use-table-pi` and `OUTSIDE-use-table-opencode`: parts 1 and 2 of the table, 13 places by the acts, for the tip in full and the release by its differences (4 cells each).
 
 No answer had come to the requests 2, 4, 5, 6 and 8 or to the correction when I wrote this.
@@ -34,7 +34,7 @@ No answer had come to the requests 2, 4, 5, 6 and 8 or to the correction when I 
 - The prototype changes product code on a branch outside the campaign's prefix. It is a sketch for the finding, with its tests and local checks, and opens no pull request.
 - The texts name this host aarch64; `uname -m` says x86_64, and every record says x86_64.
 
-**What failed or was wrong on the way.** Point 3 of the tests finding claimed, untried, that the product swallows the cause behind `NoManifest`; tried, it does not (`records_unreadable`), and the correction is filed. One cell of person `o` has no answer by the rig's fault. The prototype's second commit failed lint once (the order of two imported names) and was mended before the push. No guard, classifier or provider stopped a call, and I started no helper agent.
+**What failed or was wrong on the way.** Point 3 of the tests finding claimed, untried, that the product swallows the cause behind `NoManifest`; tried, it does not (`records_unreadable`), and the correction is filed; the same request mends an exit status that I had read off a pipe's last command (`status` behind a link at `context` exits 1, not 0). One cell of person `o` has no answer by the rig's fault. The prototype's second commit failed lint once (the order of two imported names) and was mended before the push. No guard, classifier or provider stopped a call, and I started no helper agent.
 
 **Further avenues, one line each.**
 
