@@ -4994,13 +4994,13 @@ each. For each cell asked for it names three kinds of means: those that ran, tho
 asked for that left no record, and those that the cell was not asked for, for which
 the manifest gives no reason. Behind the list it counts the arms that left a record
 out of those asked for, and says so where all of them are of one means. It says that
-the means of a cell were given equal inputs and the same tasks, since the step
-refuses a run in which two records of a cell of that workflow disagree
-(`cell_agreement`). It neither measures what an arm did with those inputs nor holds a head against the
-manifest. For each harness with a record at both ages it names the inputs in which
+the means of a cell that left a record were given equal inputs and the same tasks,
+since the step refuses a run in which two records of a cell of that workflow
+disagree (`cell_agreement`). It neither measures what an arm did with those inputs
+nor holds a head against the manifest. For each harness with a record at both ages it names the inputs in which
 the two are equal and those in which they are not. It says of each arm what its
 head's `run` holds and which limit (`censored`) stopped how many of its tasks; says
-what each score counts; prints each share (`correctness`, `missed_evidence`,
+how to read the scores; prints each share (`correctness`, `missed_evidence`,
 `stale_answers`) as numerator over denominator, a latency whose `bound` is `lower`
 as "at least", and each other score as the count, the sum or the reading that the
 scores hold; and prints the misses by stage as the scores count them, the fault

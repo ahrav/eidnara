@@ -476,13 +476,13 @@ fn what_ran(cells: &[Cell], records: &[&ComparisonRecord]) -> String {
     let asked: usize = cells.iter().map(|cell| cell.asked.means.len()).sum();
     let left = records.len();
     text += &format!(
-        "\n{left} of {asked} arms that this run was asked for left a record. The manifest does not \
-         say why a means was not asked for.\n"
+        "\n{left} of {asked} arms that this run was asked for in this workflow left a record. The \
+         manifest does not say why a means was not asked for.\n"
     );
     if let [first, others @ ..] = records
         && others.iter().all(|at| at.head.means == first.head.means)
     {
-        text += "\nOne means ran: this page compares no means with another.\n";
+        text += "\nOne means ran in this workflow: this page compares no means with another.\n";
     }
     text += &format!("\n{EQUAL_INPUTS}\n\n");
     let harnesses: BTreeSet<&str> = records.iter().map(|at| &*at.head.harness).collect();
@@ -718,9 +718,9 @@ fn the_isolation_cases(cases: &[Case], counts: &[(&str, usize)]) -> String {
 const NO_BOUND: &str = "No bound was given: no figure here is held against one.";
 
 const EQUAL_INPUTS: &str = "This step writes no report where two records of a cell differ in `time`, `permissions`, \
-`evidence`, `model`, the budget or the words of a task. So the means of a cell were given equal inputs and the same \
-tasks; the tools differ by means, as `permissions` states them. It does not measure what an arm did with them, and it \
-does not hold a record against the manifest's digests above.";
+`evidence`, `model`, the budget or the words of a task. So the means of a cell that left a record were given equal \
+inputs and the same tasks; the tools differ by means, as `permissions` states them. It does not measure what an arm \
+did with them, and it does not hold a record against the manifest's digests above.";
 
 const NOT_THE_README: &str = "- The figures of this arm are on the production route and are no \
                               figures of an installation by the README alone.\n";
@@ -748,15 +748,15 @@ word where nothing was settled, over all tasks; a task that was stopped is not c
 the answer was; `unseen_inputs` counts those whose input was not seen. `stale_answers`: the tasks whose answer names \
 a replaced value and not the current one, over the tasks with a replaced value in that project. `duplicate_actions`: \
 the tool calls made again within one task, past the first of each key, summed over the tasks. `lost`: each task that \
-needed a value and was not correct, at the first stage that lacks the value; `indeterminate` where no seen stage \
-settles it. `calls_missing_a_figure`: the model calls of which a token figure never arrived. `docs/evaluator.md` \
-defines each under 'The scoring of a run'.";
+needed a value and was not correct, at the first stage that lacks the value, counting from the stage where the \
+task's evidence enters; `indeterminate` where no seen stage settles it. `calls_missing_a_figure`: the model calls of \
+which a token figure never arrived. `docs/evaluator.md` defines each under 'The scoring of a run'.";
 
-const WHAT_NO_SCORE_COUNTS: &str = "An answer that names both a replaced value and the current one counts as \
-correct, and no figure says how often a request held both. A call made again in a later task is in no figure of the \
-scores. `duplicate_effects` is another count: it comes from the isolation cases. Under `index_upkeep`, `wal` is the \
-size of the write-ahead logs at the last task. It follows the moment of the last checkpoint, so a difference in \
-`wal` between two arms is no measure of work done.";
+const WHAT_NO_SCORE_COUNTS: &str = "An answer in time that names both a replaced value and the current one counts as \
+correct, and no figure says how often a request held both. A call made again in a later task is in `calls` and not \
+in `duplicate_actions`. `duplicate_effects` is another count: it comes from the isolation cases. Under \
+`index_upkeep`, `wal` is the size of the write-ahead logs at the last task. It follows the moment of the last \
+checkpoint, so a difference in `wal` between two arms is no measure of work done.";
 
 /// Behind [`WHAT_NO_SCORE_COUNTS`] where a limit stopped a task of the page.
 const A_STOPPED_TASK: &str = "A task with no answer is not correct and is not stale. The stale answers, duplicate \

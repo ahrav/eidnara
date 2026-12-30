@@ -183,8 +183,8 @@ fn the_report_says_what_the_run_was_and_what_ran() {
     // Of the nine arms asked for two left no record.
     let count = |left: usize| {
         format!(
-            "{left} of 9 arms that this run was asked for left a record. The manifest does not say \
-             why a means was not asked for."
+            "{left} of 9 arms that this run was asked for in this workflow left a record. The \
+             manifest does not say why a means was not asked for."
         )
     };
     assert_eq!(under(&text, "## What ran")[6], count(7));
@@ -203,7 +203,7 @@ fn the_report_says_what_the_run_was_and_what_ran() {
     assert_eq!(every[6], asked("invented-harness", "fresh") + lacking);
 
     // The records of Eidnara alone, then those with the harness alone beside them, then none.
-    let one_means = "One means ran: this page compares no means with another.";
+    let one_means = "One means ran in this workflow: this page compares no means with another.";
     let of = |kept: &[MemoryMeans]| {
         let text = text_of(|run| {
             run.records.retain(|at| kept.contains(&at.head.means));
@@ -315,7 +315,7 @@ fn the_report_says_in_which_inputs_the_two_ages_of_a_harness_are_equal() {
             at.head.fixed.budget.task_budgets.max_tool_calls += 1
         }),
         ("the words of the tasks", |at| {
-            at.rows[0].prompt_digest = "07".repeat(32)
+            at.rows[2].prompt_digest = "07".repeat(32)
         }),
     ];
     for (name, plant) in plants {
@@ -798,7 +798,7 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
 
 /// Rejects a report that puts each miss of an arm without Eidnara at capture: the harness alone did
 /// not read a value that its own session held, and the keyed search answered nothing for two values
-/// that its log held.
+/// that its log held. Rejects a miss counted at a stage ahead of the one where its evidence enters.
 #[test]
 fn the_misses_of_every_arm_are_printed_by_their_stage() {
     let text = text_of(|run| {
@@ -832,6 +832,10 @@ fn the_misses_of_every_arm_are_printed_by_their_stage() {
     assert_eq!(lost("### invented-harness, fresh"), expected);
     let expected = format!("| lost | {} | {} |", stages(0, 2, 0), stages(2, 0, 0));
     assert_eq!(lost("### invented-harness, aged"), expected);
+    // The fourth task's value enters with its prompt, so its empty capture is no loss: the model read
+    // the value and did not answer it. The misses of the first and the third task are at capture.
+    let expected = "| lost | capture 2, final_action 1, indeterminate 0, model_input 0, retrieval 0, selection 0 |";
+    assert_eq!(lost("### invented-second, fresh"), expected);
 }
 
 /// Rejects a report that joins the cells or the records of two workflows, and one that names
@@ -869,8 +873,11 @@ fn a_report_is_of_the_one_workflow_of_its_scores() {
     let ran = "- invented-harness, invented-later, fresh: ran: `eidnara`; not asked for: the harness \
                alone (`none`), `keyed`, `eidnara_off`";
     assert_eq!(under(&of_other.text, "## What ran")[0], ran);
-    let count = "1 of 1 arms that this run was asked for left a record. ";
+    // The run was asked for ten arms, of which this workflow has one. The other workflow has four means.
+    let count = "1 of 1 arms that this run was asked for in this workflow left a record. ";
     assert!(of_other.text.contains(count), "{}", of_other.text);
+    let one_means = "One means ran in this workflow: this page compares no means with another.";
+    assert!(of_other.text.contains(one_means), "{}", of_other.text);
     let named = "- workflow of this report: invented-later";
     assert_eq!(under(&of_other.text, "## What the run was")[0], named);
     // Its figures are those of the other record: 90 ms and 1,000 more, and the other store.
