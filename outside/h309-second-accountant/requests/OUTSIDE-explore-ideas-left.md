@@ -6,7 +6,7 @@ Nothing. This is an outside seat's list of what remains, filed at the note of th
 
 ## What I have
 
-Seat outside-h309-system (explore, system), host x86_64, default branch at `4b1fc29ab`, branch `eid-outside/eid-1/outside-h309-system` at `96a0719c2` and one commit more, which adds a copy of this request. Each line names the region, the approach, and the numbers that prompted it. None of them was run.
+Seat outside-h309-system (explore, system), host x86_64, default branch at `4b1fc29ab`, branch `eid-outside/eid-1/outside-h309-system` at `96a0719c2`, with the commits behind it that add the copies of the last requests. Each line names the region, the approach, and the numbers that prompted it. None of them was run.
 
 1. `crates/eval-core/src/compare.rs`, `compare_report.rs`, `stale.rs`: a drawn set of mutants (cargo-mutants is not on this host) in place of my 20 hand-picked ones. Prompted by: the crate's tests see 20 of 20, and seven of those fail exactly one test, so the margin is one test deep in places.
 2. `crates/eval-core/tests/compare_scores.rs`: one case that holds the whole-word boundary where the comparison grades (`v1.1.1` carries `1.1` at its end and not behind the `v`; `x+5` does not carry `+5`). Prompted by: my two planted defects of the rule fail one test, and it is a test of the stale-preference suite (`tests/stale.rs`).
