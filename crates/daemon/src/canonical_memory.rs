@@ -871,7 +871,10 @@ pub(crate) fn with_own_statements(
         #[cfg(test)]
         {
             run_read_cut("walked");
-            time = Some(own_statements_limit());
+            // A failed walk has its new time from the arm below alone.
+            if found.is_ok() {
+                time = Some(own_statements_limit());
+            }
         }
         match found {
             Ok(found) => ids.extend(found.candidates.into_iter().map(|found| found.object_id)),
