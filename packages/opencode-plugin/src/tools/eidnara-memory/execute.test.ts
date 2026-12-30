@@ -1587,19 +1587,21 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         }
     });
 
-    // Rejects a merge that the daemon alone refuses, and one judged by its first target.
+    // Rejects a merge that the daemon alone refuses, and one judged by some of its targets.
     test("a merge of a memory of each kind is refused in words and sends no commit", async () => {
-        const args = { objectIds: ["mem_a", "mem_b"], category: "NAMING", content: "Both." };
+        const objectIds = ["mem_a", "mem_b", "mem_c"];
+        const args = { objectIds, category: "NAMING", content: "All." };
         const person = { ...ALICE, name: "bo\nb" };
-        for (const own of ["mem_a", "mem_b"]) {
+        for (const own of objectIds) {
             const { client, kernel, transport } = route({ own: [own], person });
+            kernel.seedDecision({ object_id: "mem_c", decision_kind: "NAMING", summary: "C." });
             await expect(run(client, "merge", args, "call-mixed")).rejects.toThrow(
                 new MemoryInputError(
                     "merge targets are kept for different readers (for bo\\u000ab alone, and for the project); one survivor cannot stand for both. Merge the memories of one kind.",
                 ),
             );
             expect(transport.methods()).toEqual(["kernel.read"]);
-            expect(kernel.liveRows()).toHaveLength(2);
+            expect(kernel.liveRows()).toHaveLength(3);
         }
     });
 
@@ -1691,6 +1693,17 @@ describe("executeEidnaraMemory on a route that names a person", () => {
             expect(memories).toMatchObject([{ objectId, content: NOTE.content }]);
             expect(kernel.liveRows()).toHaveLength(3);
         }
+    });
+
+    // Rejects an own note's answer that has the sentence for a lost answer in place of the one for a call that found no place.
+    test("the busy answer of an own create names its id", async () => {
+        const { client, transport } = route({});
+        transport.call = async () => {
+            throw new LaneFullError();
+        };
+        expect(await run(client, "create", NOTE, "call-1")).toBe(
+            "Error: Memory is busy with other calls. Nothing is wrong: send this call again by itself. If an earlier delivery of this call was stored, its memory is `mem_e609cdb2b2ea179231f1b66430647244`: read it before you send the call again.",
+        );
     });
 
     // Rejects an answer read from the text or from the argument as it came.
