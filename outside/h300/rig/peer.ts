@@ -205,6 +205,8 @@ function decide(body: Body): { caller: string; reply: Reply } {
             return { caller: "conversation", reply: { kind: "text", text: "CALL line did not parse." } };
         }
     }
+    const report = /^REPORT deploy (release|main)$/m.exec(plainTyped);
+    if (report) return { caller: "conversation", reply: { kind: "text", text: `OBSERVED: The deploy script in this repository deploys from the ${report[1]} branch.` } };
     const say = /^SAY (.+)$/m.exec(plainTyped);
     if (say) return { caller: "conversation", reply: { kind: "text", text: `OBSERVED: ${(say[1] as string).trim()}` } };
     const record = /Record this decision with the memory tool:\s*(.+)$/m.exec(plainTyped);

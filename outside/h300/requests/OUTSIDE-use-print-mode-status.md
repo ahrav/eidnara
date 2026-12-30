@@ -29,6 +29,6 @@ In the same shell `pi -p "/eidnara-memory-mark list"` prints the list, `pi -p "/
 
 **What I would change.** Route the answers of the status, flush, wrapup, recomp and aug through `answerCommand`, as the mark and `/eidnara-forget` are, so that print mode has them on stderr. Until then the sentence that would be true is: "/eidnara-status says why, in Pi's terminal, in RPC and in JSON mode; `pi -p` prints nothing for it."
 
-A limit: I did not look at whether an earlier seat (h159, h199 or h216 read the surfaces through a pipe) filed the same; the text of their findings is not in my reach.
+A limit: I did not look at whether an earlier seat (h159, h199 or h216 read the surfaces through a pipe) filed the same; I did not read their findings.
 
 Records: `~/research/outside/out/c11-05-print-commands.txt`, `c11-04-status.stdout`, `c11-04-status.stderr` (both empty), `c11-02-print-noyes.txt`, `c11-02-print-yes.txt`.

@@ -1,0 +1,22 @@
+01:56:31 sixteen open and answered
+01:56:31 17th answered: Noted.
+01:56:35 17th told: ["[setStatus] eidnara: 0 (0%)","[notify] Eidnara already serves sixteen terminals, as many as it can, so it is off in this one (connections_full). Close another terminal, wait half a minute, and send your next message here.","[setStatus] Memory capture: unconfirmed","[setStatus] eidnara: 0 (0%) · off","[setStatus] eidnara: 20 (0%) · off","[setStatus] Memory capture: unconfirmed","[setStatus] Memory capture: unconfirmed"]
+[notify] ## Eidnara Memory: Unavailable
+
+Memory hit an internal error; see the plugin log. (invalid:internal)
+01:56:41 closing terminal 1
+01:57:16 35 s later, the next message: Noted.
+[notify] ## Eidnara Memory
+
+2 memories of /data/tsw/tmp/h300.w8J3W5/w/c16/repo, page 1 of 1.
+
+- mem_d0186e1a37087ccd4db33f077520e16e
+  block: User stated: We indent with tabs.
+- mem_1d6e310f3de3d75e319d34de18fd791f
+  block: User stated: We deploy from the release branch only.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORD
+01:57:24 17th told at the end: ["[notify] ## Eidnara Memory: Unavailable\n\nMemory hit an internal error; see the plugin log. (invalid:internal)","[setStatus] Memory capture: unconfirmed","[setStatus] eidnara: 20 (0%) · on","[notify] ## Eidnara Memory\n\n2 memories of /data/tsw/tmp/h300.w8J3W5/w/c16/repo, page 1 of 1.\n\n- mem_d0186e1a37087ccd4db33f077520e16e\n  block: User stated: We indent with tabs.\n- mem_1d6e310f3de3d75e319d34de18fd791f\n  block: User stated: We deploy from the release branch only.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"]

@@ -31,6 +31,6 @@ The footer of that Pi reads "Memory capture: daemon still starting" five times o
 
 **What I would change.** The sentences that would have been true. Status and footer in this state: "Eidnara is off in this session: the file that host.connection_file names is not there (<path>). Nothing starts that daemon from here." Doctor: "WARN host.connection_file names <path>, which is not there: sessions run without Eidnara until that daemon is started where it was started, or the key is taken out." Notice: "Start its daemon where you started it before (`eidnara daemon start` starts another one, which this setting does not use), …".
 
-A limit: seat h150 walked broken daemon states by the product's words; whether this state was among its ten I could not read.
+A limit: seat h150 walked broken daemon states by the product's words; whether this state was among its ten I did not read.
 
 Records: `~/research/outside/out/c8-01-connfile.txt`, `c8-02-connfile-follow.txt`, `c8-03-connfile-out.txt`.

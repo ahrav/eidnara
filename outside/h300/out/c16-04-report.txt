@@ -1,0 +1,41 @@
+01:58:14 Pi open in 419 ms; told: [ "[setStatus] eidnara: 0 (0%)" ]
+01:58:14 > REPORT deploy main
+ OBSERVED: The deploy script in this repository deploys from the main branch.
+01:58:20 $ sleep 4
+ 
+01:58:20 > /eidnara-memory-mark list
+ [notify] ## Eidnara Memory
+
+2 memories of /data/tsw/tmp/h300.w8J3W5/w/c16/repo, page 1 of 1.
+
+- mem_d0186e1a37087ccd4db33f077520e16e
+  block: User stated: We indent with tabs.
+- mem_1d6e310f3de3d75e319d34de18fd791f
+  block: User stated: We deploy from the release branch only.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+01:58:24 > CALL eidnara_search {"query":"deploy branch script"}
+ TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 1 result for "deploy branch script":
+
+[1] [memory] score=0.67 id=mem_1d6e310f3de3d75e319d34de18fd791f category=PROJECT_RULES match=lexical
+User stated: We deploy from the release branch only.
+{"anchor":"anchored","citation":"source_capture_off","lifetime":"lasting","message":"f42c0f3a","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"We deploy from the release branch only.","session":"01a2c4a7-953c-7723-8bfc-602f52b0fbf5","source":"memory_capture","speaker":"user"}
+01:58:25 told: [ "[setStatus] eidnara: 0 (0%) · on",
+  "[setStatus] eidnara: 20 (0%) · on", "[setStatus] Memory capture: pending",
+  "[notify] ## Eidnara Memory\n\n2 memories of /data/tsw/tmp/h300.w8J3W5/w/c16/repo, page 1 of 1.\n\n- mem_d0186e1a37087ccd4db33f077520e16e\n  block: User stated: We indent with tabs.\n- mem_1d6e310f3de3d75e319d34de18fd791f\n  block: User stated: We deploy from the release branch only.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+  "[setStatus] Memory capture: pending", "[setStatus] Memory capture: pending"
+]
+01:58:14 refused-host "pi.dev"
+01:58:14 refused-host "pi.dev"
+01:58:14 refused-host "pi.dev"
+01:58:14 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"OBSERVED: The deploy script in this repository deploys from the main branch.\",\"quote\":\"OBSERVED: The deploy script in this repository deploys from the main branch.\",\"speaker\":\"assistant\",\"contests\":[\"m1\"]}]}]}"}
+01:58:24 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"OBSERVED: The deploy script in this repository deploys from the main branch.\",\"quote\":\"OBSERVED: The deploy script in this repository deploys from the main branch.\",\"speaker\":\"assistant\",\"contests\":[\"m1\"]}]}]}"}
+01:58:24 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"}
+01:58:24 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"}
