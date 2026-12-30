@@ -57,7 +57,8 @@ Claude Code 2.1.358 and Pi 1.12.0 from npm.
   screens). `records/runaway/`: the first subagent cell,
   in which the seat's own script answered each task notification with the same call (371 submits in one session, 370
   of them written by the harness); it is cited for what the hook is handed.
-- `requests/`: the seat's requests to the lead as filed, and the lead's answers as they arrived.
+- `requests/`: the seat's requests to the lead as filed, and the lead's answers as they arrived. `rig/sync.sh` names the
+  scratch directory that the rig ran in; that directory was removed at the seat's end.
 
 ## What it is not
 
