@@ -62,6 +62,21 @@ describe("buildHiddenAgentConfig", () => {
         expect(config.permission).toEqual({ "*": "deny", eidnara_search: "allow" });
     });
 
+    // Rejects a registration or a config builder that fills in a model where the user's block names none.
+    it("registers the researcher without a model for overrides that name none", () => {
+        const [registration] = buildHiddenAgentRegistrations({
+            context_researcherPrompt: "p",
+            context_researcherOverrides: { fallback_models: ["m"] },
+        });
+        const config = buildHiddenAgentConfig(
+            registration?.prompt ?? "",
+            registration?.allowedTools ?? [],
+            registration?.maxSteps ?? 0,
+            registration?.overrides,
+        );
+        expect(config).not.toHaveProperty("model");
+    });
+
     it("falls back to cap for invalid limits", () => {
         for (const bad of [0, -1, 2.5, Number.NaN, Number.POSITIVE_INFINITY, "7", null]) {
             const config = buildHiddenAgentConfig("p", [], 40, { steps: bad, maxSteps: bad });

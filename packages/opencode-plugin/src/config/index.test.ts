@@ -395,6 +395,14 @@ describe("loadPluginConfig — secret redaction", () => {
         }
     });
 
+    // Rejects a loader or a gate that asks OpenCode's researcher for a model, as Pi's does.
+    it("runs a context_researcher that names no model", () => {
+        const result = loadWithUserConfig(JSON.stringify({ context_researcher: {} }));
+
+        expect(isContextResearcherRunnable(result)).toBe(true);
+        expect(result.context_researcher).not.toHaveProperty("model");
+    });
+
     it("folds nothing by a history_summarizer whose disable has a wrong form", () => {
         for (const disable of ["true", 1, null]) {
             const result = loadWithUserConfig(

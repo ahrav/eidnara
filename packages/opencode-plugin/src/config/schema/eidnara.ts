@@ -977,7 +977,7 @@ export const EidnaraConfigSchema = z
             })
             .describe("Cross-session memory configuration"),
         context_researcher: ContextResearcherConfigSchema.describe(
-            "Optional context_researcher agent configuration for session-start memory retrieval",
+            "Optional configuration of the researcher that `/eidnara-aug` runs",
         ),
     })
     .transform((data): EidnaraConfig => {

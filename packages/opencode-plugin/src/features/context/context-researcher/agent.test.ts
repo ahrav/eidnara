@@ -192,6 +192,26 @@ describe("runContextResearcher", () => {
         ]);
     });
 
+    // Rejects a request that names the fallback at once: one that names no model runs on OpenCode's default.
+    it("asks OpenCode's default model first, then the named fallback, for a config that sets no model", async () => {
+        const client = createContextResearcherClient();
+        const asked: unknown[] = [];
+        client.session.prompt = mock(async ({ body }: { body: { model?: unknown } }) => {
+            asked.push(body.model);
+            if (asked.length === 1) throw new Error("the default model is not served");
+        }) as never;
+
+        const result = await runContextResearcher({
+            client,
+            projectPath: "/repo/project",
+            userMessage: "Implement context_researcher.",
+            config: { ...baseConfig, fallback_models: ["prov/named"] },
+        });
+
+        expect(result).toEqual({ kind: "found", text: "Relevant memory briefing" });
+        expect(asked).toEqual([undefined, { providerID: "prov", modelID: "named" }]);
+    });
+
     it("uses config system_prompt when provided", async () => {
         const client = createContextResearcherClient();
 
