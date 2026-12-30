@@ -1,0 +1,166 @@
+{
+  "schema": "eval-compare-scores/v1",
+  "workflow": "h318-invented-station",
+  "scores": [
+    {
+      "harness": "h318-invented-opencode",
+      "age": "fresh",
+      "means": "eidnara",
+      "correctness": {
+        "numerator": 5,
+        "denominator": 6
+      },
+      "missed_evidence": {
+        "numerator": 0,
+        "denominator": 4
+      },
+      "unseen_inputs": 0,
+      "stale_answers": {
+        "numerator": 1,
+        "denominator": 2
+      },
+      "duplicate_actions": 0,
+      "lost": {
+        "capture": 0,
+        "retrieval": 0,
+        "selection": 0,
+        "model_input": 0,
+        "final_action": 0,
+        "indeterminate": 0
+      },
+      "replaced_entered": {
+        "capture": 0,
+        "retrieval": 0,
+        "selection": 0,
+        "model_input": 0,
+        "final_action": 0,
+        "indeterminate": 0
+      },
+      "latency": {
+        "n": 6,
+        "censored": 0,
+        "percentiles": [
+          {
+            "p": 50,
+            "value": 91,
+            "n": 6,
+            "censored": 0,
+            "bound": "point"
+          },
+          {
+            "p": 95,
+            "value": 112,
+            "n": 6,
+            "censored": 0,
+            "bound": "point"
+          }
+        ]
+      },
+      "calls": {
+        "model_calls": 6,
+        "tool_calls": 0
+      },
+      "tokens": {
+        "tokens_in": 137894,
+        "tokens_out": 501,
+        "lower_bound": false
+      },
+      "upkeep_tokens": {
+        "tokens_in": 33720,
+        "tokens_out": 786,
+        "lower_bound": false
+      },
+      "index_upkeep": {
+        "index": {
+          "store": {
+            "file": 1855488,
+            "wal": 7057624,
+            "shm": 65536
+          },
+          "processor_ms": 2600,
+          "product_calls": 6
+        }
+      }
+    },
+    {
+      "harness": "h318-invented-opencode",
+      "age": "aged",
+      "means": "eidnara",
+      "correctness": {
+        "numerator": 5,
+        "denominator": 6
+      },
+      "missed_evidence": {
+        "numerator": 0,
+        "denominator": 4
+      },
+      "unseen_inputs": 0,
+      "stale_answers": {
+        "numerator": 1,
+        "denominator": 3
+      },
+      "duplicate_actions": 0,
+      "lost": {
+        "capture": 0,
+        "retrieval": 0,
+        "selection": 0,
+        "model_input": 0,
+        "final_action": 0,
+        "indeterminate": 0
+      },
+      "replaced_entered": {
+        "capture": 0,
+        "retrieval": 0,
+        "selection": 0,
+        "model_input": 0,
+        "final_action": 0,
+        "indeterminate": 0
+      },
+      "latency": {
+        "n": 6,
+        "censored": 0,
+        "percentiles": [
+          {
+            "p": 50,
+            "value": 92,
+            "n": 6,
+            "censored": 0,
+            "bound": "point"
+          },
+          {
+            "p": 95,
+            "value": 96,
+            "n": 6,
+            "censored": 0,
+            "bound": "point"
+          }
+        ]
+      },
+      "calls": {
+        "model_calls": 6,
+        "tool_calls": 0
+      },
+      "tokens": {
+        "tokens_in": 138219,
+        "tokens_out": 501,
+        "lower_bound": false
+      },
+      "upkeep_tokens": {
+        "tokens_in": 34218,
+        "tokens_out": 786,
+        "lower_bound": false
+      },
+      "index_upkeep": {
+        "index": {
+          "store": {
+            "file": 1937408,
+            "wal": 7655024,
+            "shm": 65536
+          },
+          "processor_ms": 2990,
+          "product_calls": 6
+        }
+      }
+    }
+  ]
+}

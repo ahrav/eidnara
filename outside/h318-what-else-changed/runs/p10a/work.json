@@ -1,0 +1,206 @@
+[
+  {
+    "harness": "h318-invented-opencode",
+    "age": "fresh",
+    "means": "eidnara",
+    "unanswered": 0,
+    "stored": true,
+    "searchAdmission": null,
+    "fusedSearches": [],
+    "workTurns": [
+      {
+        "turn": "0:0",
+        "requests": 2,
+        "requestBytes": 104694,
+        "estimatedInputTokens": 43623,
+        "productCalls": 1
+      },
+      {
+        "turn": "0:1",
+        "requests": 2,
+        "requestBytes": 106609,
+        "estimatedInputTokens": 44420,
+        "productCalls": 1
+      },
+      {
+        "turn": "0:2",
+        "requests": 1,
+        "requestBytes": 53711,
+        "estimatedInputTokens": 22380,
+        "productCalls": 1
+      },
+      {
+        "turn": "0:3",
+        "requests": 1,
+        "requestBytes": 53869,
+        "estimatedInputTokens": 22445,
+        "productCalls": 1
+      },
+      {
+        "turn": "0:4",
+        "requests": 1,
+        "requestBytes": 54018,
+        "estimatedInputTokens": 22508,
+        "productCalls": 1
+      },
+      {
+        "turn": "0:5",
+        "requests": 1,
+        "requestBytes": 54199,
+        "estimatedInputTokens": 22583,
+        "productCalls": 1
+      },
+      {
+        "turn": "0:6",
+        "requests": 1,
+        "requestBytes": 54363,
+        "estimatedInputTokens": 22651,
+        "productCalls": 1
+      },
+      {
+        "turn": "0:7",
+        "requests": 1,
+        "requestBytes": 54555,
+        "estimatedInputTokens": 22731,
+        "productCalls": 1
+      },
+      {
+        "turn": "0:8",
+        "requests": 1,
+        "requestBytes": 54711,
+        "estimatedInputTokens": 22796,
+        "productCalls": 1
+      },
+      {
+        "turn": "1:0",
+        "requests": 2,
+        "requestBytes": 107070,
+        "estimatedInputTokens": 44613,
+        "productCalls": 1
+      },
+      {
+        "turn": "1:1",
+        "requests": 1,
+        "requestBytes": 54254,
+        "estimatedInputTokens": 22606,
+        "productCalls": 1
+      }
+    ]
+  },
+  {
+    "harness": "h318-invented-opencode",
+    "age": "aged",
+    "means": "eidnara",
+    "unanswered": 0,
+    "stored": true,
+    "searchAdmission": null,
+    "fusedSearches": [],
+    "workTurns": [
+      {
+        "turn": "0:0",
+        "requests": 2,
+        "requestBytes": 104081,
+        "estimatedInputTokens": 43367,
+        "productCalls": 1
+      },
+      {
+        "turn": "0:1",
+        "requests": 1,
+        "requestBytes": 52467,
+        "estimatedInputTokens": 21861,
+        "productCalls": 1
+      },
+      {
+        "turn": "1:0",
+        "requests": 2,
+        "requestBytes": 105722,
+        "estimatedInputTokens": 44051,
+        "productCalls": 1
+      },
+      {
+        "turn": "1:1",
+        "requests": 2,
+        "requestBytes": 107637,
+        "estimatedInputTokens": 44849,
+        "productCalls": 1
+      },
+      {
+        "turn": "1:2",
+        "requests": 1,
+        "requestBytes": 54251,
+        "estimatedInputTokens": 22605,
+        "productCalls": 1
+      },
+      {
+        "turn": "1:3",
+        "requests": 1,
+        "requestBytes": 54409,
+        "estimatedInputTokens": 22670,
+        "productCalls": 1
+      },
+      {
+        "turn": "1:4",
+        "requests": 1,
+        "requestBytes": 54558,
+        "estimatedInputTokens": 22733,
+        "productCalls": 1
+      },
+      {
+        "turn": "1:5",
+        "requests": 1,
+        "requestBytes": 54739,
+        "estimatedInputTokens": 22808,
+        "productCalls": 1
+      },
+      {
+        "turn": "1:6",
+        "requests": 1,
+        "requestBytes": 54903,
+        "estimatedInputTokens": 22876,
+        "productCalls": 1
+      },
+      {
+        "turn": "1:7",
+        "requests": 1,
+        "requestBytes": 55095,
+        "estimatedInputTokens": 22956,
+        "productCalls": 1
+      },
+      {
+        "turn": "1:8",
+        "requests": 1,
+        "requestBytes": 55251,
+        "estimatedInputTokens": 23021,
+        "productCalls": 1
+      },
+      {
+        "turn": "2:0",
+        "requests": 2,
+        "requestBytes": 106717,
+        "estimatedInputTokens": 44465,
+        "productCalls": 1
+      },
+      {
+        "turn": "2:1",
+        "requests": 2,
+        "requestBytes": 108027,
+        "estimatedInputTokens": 45011,
+        "productCalls": 1
+      },
+      {
+        "turn": "3:0",
+        "requests": 2,
+        "requestBytes": 107362,
+        "estimatedInputTokens": 44734,
+        "productCalls": 1
+      },
+      {
+        "turn": "3:1",
+        "requests": 1,
+        "requestBytes": 54400,
+        "estimatedInputTokens": 22667,
+        "productCalls": 1
+      }
+    ]
+  }
+]

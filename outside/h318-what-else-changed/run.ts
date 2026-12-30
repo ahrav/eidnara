@@ -267,7 +267,8 @@ function plant(name: string, context: Context): string[] {
     return PLANTS;
 }
 
-(globalThis as Record<string, unknown>).h318 = {
+// With H318_RECORD=off the driver runs as the default branch has it: no call of the seat is set.
+const seat = {
     /** Ahead of the arm's making: its context can still be changed. */
     before(name: string, context: Context) {
         closeArm();
@@ -338,6 +339,7 @@ function plant(name: string, context: Context): string[] {
         }
     },
 };
+if (process.env.H318_RECORD !== "off") (globalThis as Record<string, unknown>).h318 = seat;
 interface Tapped {
     scope: { key: string } | null;
     handle(request: { path: string; body: Buffer }, response: unknown): Promise<void>;

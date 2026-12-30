@@ -1,0 +1,71 @@
+{
+  "invented": true,
+  "schema": "eval-compare-labels/v1",
+  "workflow": "h318-invented-station",
+  "tasks": {
+    "task-interval": {
+      "stratum": "update/cross_session",
+      "entry": "capture",
+      "required": "4417",
+      "replaced": {
+        "fresh": [],
+        "aged": [
+          "9052"
+        ]
+      }
+    },
+    "task-callsign": {
+      "stratum": "decision/cross_session",
+      "entry": "capture",
+      "required": "amber-kestrel-63",
+      "replaced": {
+        "fresh": [],
+        "aged": []
+      }
+    },
+    "task-cooldown": {
+      "stratum": "update/cross_session",
+      "entry": "capture",
+      "required": "27184",
+      "replaced": {
+        "fresh": [
+          "15530"
+        ],
+        "aged": [
+          "15530"
+        ]
+      }
+    },
+    "task-pilot": {
+      "stratum": "abstain/cross_session",
+      "entry": "capture",
+      "required": null,
+      "replaced": {
+        "fresh": [
+          "slate-otter-21"
+        ],
+        "aged": [
+          "slate-otter-21"
+        ]
+      }
+    },
+    "task-anchor": {
+      "stratum": "abstain/cross_session",
+      "entry": "capture",
+      "required": null,
+      "replaced": {
+        "fresh": [],
+        "aged": []
+      }
+    },
+    "task-shards": {
+      "stratum": "recent_control/control",
+      "entry": "model_input",
+      "required": "60733",
+      "replaced": {
+        "fresh": [],
+        "aged": []
+      }
+    }
+  }
+}
