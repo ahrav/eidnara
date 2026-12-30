@@ -2741,9 +2741,10 @@ exception and no precedent.
 
 - State: in force with the pull request that adds this entry.
 - Choice: a session's block leaves out what was captured from its own messages. Where Eidnara composes m0 behind a
-  summary, it asks the Kernel once which lasting statements of this session come from a message that the request does
-  not send behind that summary. Those have a line in the block. The pass knows the answer at that moment and at no
-  other: the end of the summaries that go into this very m0 is in hand, and so are the messages that go out behind it.
+  summary, it asks the Kernel once which lasting statements of this session come from a message that does not stand in
+  the window behind the message that the summary ends on. Those have a line in the block. The pass knows the answer at
+  that moment and at no other: the end of the summaries that go into this very m0 is in hand, and so are the messages
+  that go out behind it.
 - Reason: every other session of the project was shown the rule, and the one in which it was said was not. There it
   was gone with its message, unless the summary happened to repeat it. And the summarizer is asked to leave standing
   rules out of a summary.
