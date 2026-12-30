@@ -1,4 +1,5 @@
-//! The sessions deleted since the daemon started, kept by the gate that a deletion holds.
+//! The sessions deleted since the daemon started, kept by the gate that a deletion holds, and by the model usage for its
+//! own runs.
 
 use std::collections::{BTreeSet, VecDeque};
 use std::sync::Mutex;
@@ -7,14 +8,14 @@ use host_runtime::model_execution::config::MAX_ROUTE_SESSION_BYTES;
 use memory_store::memory_capture::queue_project;
 
 /// Ids the gate keeps. The session whose last deletion is the oldest leaves first.
-pub(crate) const MAX_DELETED_SESSIONS: usize = 4096;
+const MAX_DELETED_SESSIONS: usize = 4096;
 /// The projects that one entry names. A session whose deletions were for more of them counts as deleted for every one.
 const MAX_DELETED_PROJECTS: usize = 4;
 /// The bytes of a project's name, a SHA-256 in hex behind its pointer.
 const PROJECT_BYTES: usize = size_of::<Box<str>>() + 64;
 /// The ids of a full set, each as long as a route's session can be and with as many projects as an entry names, and the
 /// queue's slots.
-pub(super) const RETAINED_BYTES_BOUND: u64 = (MAX_DELETED_SESSIONS
+pub(crate) const RETAINED_BYTES_BOUND: u64 = (MAX_DELETED_SESSIONS
     * (MAX_ROUTE_SESSION_BYTES + size_of::<Deletion>() + MAX_DELETED_PROJECTS * PROJECT_BYTES))
     as u64;
 
@@ -74,7 +75,7 @@ impl DeletedSessions {
     }
 
     /// Whether the gate still names this session as deleted for the project of one of `queues`.
-    pub(super) fn contains_in(&self, session: &str, queues: &[String]) -> bool {
+    pub(crate) fn contains_in(&self, session: &str, queues: &[String]) -> bool {
         let deleted = self.0.iter().find(|deleted| deleted.session == session);
         let mut asked = queues.iter().map(|key| queue_project(key));
         let names =

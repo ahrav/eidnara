@@ -1,5 +1,5 @@
 //! A `session.delete` that is overtaken by the first pass of another project's session of the same id, or of another
-//! person on the same root.
+//! person on the same root, and what a served delete drops of this process.
 
 use super::super::named_files_tests::{NOTES, observed_use, write as write_named_files};
 use super::super::source_capture_tests::{live, pi_request, settle};
@@ -129,7 +129,7 @@ fn a_delete_that_another_projects_first_pass_overtakes_is_refused_and_takes_noth
             passes_settled(&handler).await;
         });
         store.delete_session("ses", "no-notes").unwrap();
-        handler.purge_session_state("ses", "route_teardown");
+        handler.purge_session_state("ses", "route_teardown", &BTreeSet::new());
         handler.transform_route_channels.lock().unwrap().clear();
 
         // A message of the session that waits, and what a failed command and a named file hand off ahead of the delete.
@@ -281,7 +281,7 @@ fn a_delete_let_in_by_a_session_that_is_gone_takes_nothing_of_the_next_persons()
                 let number = handler.source_capture.epoch() + 1;
                 gate.unwrap().insert("ses", number, projects.clone());
                 handler.source_capture.count_deletion();
-                handler.purge_session_state("ses", "session_delete");
+                handler.purge_session_state("ses", "session_delete", &projects);
             }
             first_pass(&runtime, &handler, HIS, stored_window());
             rows = Some(rows_of(&store, "ses"));
@@ -404,5 +404,104 @@ async fn a_session_on_two_roots_is_counted_and_deleted_on_either_for_both() {
         let deleted = call_dispatch_request_on_channel(&handler, deleting, delete_ses()).await;
         assert_eq!(deleted["ok"], json!(true), "{deleted}");
         assert_eq!(rows_of(&store, "ses"), (None, 0, Vec::new()));
+    }
+}
+
+/// Two projects hold sessions of one id. A served delete that was for its own project alone leaves what the process holds
+/// of the other's: the reading of a message that waits, its end without an answer, a repeat that is still to be told, the
+/// memo of what its passes handed in, a hand-in that is on its way, and its model usage, with a run that settles late and
+/// new ones. Where the session is proven and has lineage on both, all of that goes. The routes name a person, whose queue
+/// is not the project's. Fails for a drop by the id alone, for one by the route's own project alone, and for one that
+/// takes a person's queue for a project.
+#[tokio::test]
+async fn a_served_delete_drops_the_capture_state_of_its_own_projects_and_of_no_other() {
+    const ID: &str = "session";
+    for is_for_both in [false, true] {
+        let config = DaemonConfig {
+            statement_reading: crate::config::StatementReadingConfig {
+                enabled: true,
+                ..Default::default()
+            },
+            ..capture_config()
+        };
+        let producer = Arc::new(ProducerState::default());
+        let opened = handler_with_store_and_kernel(producer, default_test_config()).await;
+        let (handler, store, _dir, project) = opened;
+        let other = beside_the_project(&project);
+        let [own, theirs] = [(DELETING, &project), (OTHER, &other)].map(|(route, root)| {
+            let binding = SessionBinding {
+                config: config.clone(),
+                principal: Some("alice".to_owned()),
+                ..binding_with_harness(root.to_str().unwrap(), "pi", ID)
+            };
+            handler.bind_route(test_route(route), binding.clone());
+            binding
+        });
+
+        enqueue(&handler, OTHER, ID, &[("u1", "user", THURSDAY)]).await;
+        let next = json!({"method": "memory.capture.next", "session_id": ID, "model": "custom-native/model"});
+        let reading = handler.handle_native_capture_next(test_route(OTHER), &next);
+        let reading = body(reading.await);
+        assert_eq!(
+            reading["system"],
+            memory_capture::STATEMENT_READING_SYSTEM_PROMPT
+        );
+        let none = json!({"statements": []}).to_string();
+        submit_capture(&handler, OTHER, ID, &reading, none).await;
+        let (work, _) = issue(&handler, OTHER, ID).await;
+        end_without_answer(&handler, OTHER, ID, &work, "provider_unavailable").await;
+        for (binding, memory) in [(&own, "own"), (&theirs, "theirs")] {
+            let mut native = handler.native_capture.lock().unwrap();
+            native.hold_start_for_test(&binding.reader().reader_key(), memory);
+        }
+        let pass = |id: &str, text: &str| {
+            capture_transform_request(&[capture_ingress(id, "assistant", text, 1)])
+        };
+        let handed_in = pass("m1", "Use port 4321 for staging.");
+        let checkpoint = |request: &TransformRequest| {
+            let reserve = metered_decode::unbounded_reserve();
+            handler.capture_checkpoint(Arc::clone(&store), &theirs, request, 1, &reserve)
+        };
+        assert_eq!(checkpoint(&handed_in).unwrap().run().await, 1);
+        let on_its_way = checkpoint(&pass("m2", "Use port 4322 for the canary.")).unwrap();
+        let usage = &handler.model_usage;
+        for binding in [&own, &theirs] {
+            let run = usage.prepare_summary(binding).unwrap();
+            assert!(run.observe(None).is_some());
+        }
+        let late = [&own, &theirs].map(|binding| usage.prepare_summary(binding).unwrap());
+
+        if is_for_both {
+            let (core, meta) = (CoreState::empty(), ModuleMeta::default());
+            store.commit(ID, None, &core, &meta).unwrap();
+            for root in [&project, &other] {
+                let row = format!(
+                    "INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('{ID}','{}',1);",
+                    canonical_root(root).display()
+                );
+                store.execute_tag_sql_for_test(&row).unwrap();
+            }
+        }
+        delete_session(&handler, DELETING, ID).await;
+
+        let stays = !is_for_both;
+        {
+            let native = handler.native_capture.lock().unwrap();
+            let held = [
+                ("the reading", native.held_readings_for_test() == 1),
+                ("the end", native.unanswered_for_test() == 1),
+                ("the repeat", native.held_repeats_for_test() == ["theirs"]),
+                ("what was handed in", checkpoint(&handed_in).is_none()),
+                ("the usage", usage.status(&theirs).is_some()),
+            ];
+            assert_eq!(held, held.map(|(name, _)| (name, stays)), "the other's");
+            assert!(stays || native.held_repeats_for_test().is_empty());
+        }
+        assert_eq!(on_its_way.run().await, usize::from(stays));
+        let late = late.map(|run| run.observe(None).is_some());
+        assert_eq!(late, [false, stays], "late runs");
+        let new = [&own, &theirs].map(|binding| usage.prepare_summary(binding).is_some());
+        assert_eq!(new, [false, stays], "new runs");
+        assert!(usage.status(&own).is_none());
     }
 }

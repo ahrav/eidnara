@@ -795,7 +795,7 @@ async fn an_answer_of_one_hosts_session_leaves_the_silence_of_anothers_in_doubt(
             .native_capture
             .lock()
             .unwrap()
-            .forget_session("silent");
+            .forget_session("silent", &[key.clone()].into());
         for _ in 0..3 {
             nobody_is_reached().await;
             end_waits();

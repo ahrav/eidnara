@@ -43,7 +43,7 @@ pub(crate) struct NativeCaptureState {
     /// Runs in each claim before it looks for work.
     #[cfg(test)]
     pub(crate) preparing_for_test: Option<Arc<dyn Fn() + Send + Sync>>,
-    /// Runs ahead of each `batch` of a project's erase, and behind each publication's commit, ahead of the `hold` of its repeats.
+    /// Runs ahead of each `batch` of a project's erase, behind each publication's commit, ahead of the `hold` of its repeats, and in the delete of a `session` between its Kernel step and the memory store's.
     #[cfg(test)]
     pub(crate) step_for_test: Option<Arc<dyn Fn(&'static str) + Send + Sync>>,
 }
@@ -173,12 +173,17 @@ impl NativeCaptureState {
         }
     }
 
-    /// Releases what is held for a deleted session: its sources' readings, their ends without an answer, and its
-    /// user's repeats of rejected statements.
-    pub(crate) fn forget_session(&mut self, session_id: &str) {
-        self.readings.forget_session(session_id);
-        self.unanswered.forget_session(session_id);
-        self.repeats.retain(|repeat| repeat.session != session_id);
+    /// Releases what is held for a deleted session in each of `projects`, which its deletion was for: its sources' readings,
+    /// their ends without an answer, and its user's repeats of rejected statements.
+    pub(crate) fn forget_session(&mut self, session_id: &str, projects: &BTreeSet<String>) {
+        for project in projects {
+            let session = session_in(project, session_id);
+            self.readings.forget_session(&session);
+            self.unanswered.forget_session(&session);
+        }
+        self.repeats.retain(|repeat| {
+            repeat.session != session_id || !projects.contains(queue_project(&repeat.key.0))
+        });
     }
 
     /// Leaves the leases that `route` claimed to the next claim of their queue. A harness can lose
@@ -1938,7 +1943,7 @@ impl CaptureWork {
                     // extractor's proposals alone.
                     || !state
                         .readings
-                        .reserve(job.rowid, queue, &job.session_id)
+                        .reserve(job.rowid, queue, &session_in(&job.project, &job.session_id))
                 {
                     continue;
                 }

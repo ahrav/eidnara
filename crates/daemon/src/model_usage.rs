@@ -1,6 +1,6 @@
 //! Bounded, process-local accounting for daemon-owned model runs.
 
-use std::collections::VecDeque;
+use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 use host_runtime::model_execution::config::MAX_ROUTE_SESSION_BYTES;
@@ -10,7 +10,7 @@ use host_runtime::model_execution::usage::{
 use serde::Serialize;
 
 use crate::SessionBinding;
-use crate::memory_capture::MAX_DELETED_SESSIONS;
+use crate::memory_capture::{DELETED_SESSIONS_BYTES_BOUND, DeletedSessions};
 
 const LIMITS: Limits = Limits {
     sessions: 256,
@@ -18,10 +18,10 @@ const LIMITS: Limits = Limits {
     pending: 128,
 };
 const SCOPE_BYTES: usize = 512;
-/// Bounded keys, rows, pending registrations, and recent deleted session ids. No request text is retained.
+/// Bounded keys, rows, pending registrations, and recent deletions. No request text is retained.
 pub(crate) const RETAINED_BYTES_BOUND: u64 = 2048
     * (LIMITS.sessions + LIMITS.projects + LIMITS.pending) as u64
-    + (MAX_DELETED_SESSIONS * (MAX_ROUTE_SESSION_BYTES + size_of::<Box<str>>())) as u64;
+    + DELETED_SESSIONS_BYTES_BOUND;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -165,7 +165,7 @@ struct State {
     limits: Limits,
     pending: Vec<Registration>,
     /// The newest deletions, shared by registration and forgetting without the capture writer's gate.
-    forgotten: VecDeque<Box<str>>,
+    forgotten: DeletedSessions,
     /// Oldest observed account first. A status read or an unsent run does not touch it.
     accounts: Vec<Account>,
     partial_sessions: bool,
@@ -262,7 +262,7 @@ impl ModelUsage {
             state: Arc::new(Mutex::new(State {
                 limits,
                 pending: Vec::new(),
-                forgotten: VecDeque::new(),
+                forgotten: DeletedSessions::default(),
                 accounts: Vec::new(),
                 partial_sessions: false,
                 partial_projects: false,
@@ -314,11 +314,10 @@ impl ModelUsage {
             return None;
         }
         let scope = scope();
-        if let Scope::Session { session, .. } = &scope
-            && state
-                .forgotten
-                .iter()
-                .any(|id| id.as_ref() == session.as_str())
+        if let Scope::Session {
+            project, session, ..
+        } = &scope
+            && (state.forgotten).contains_in(session, std::slice::from_ref(project))
         {
             return None;
         }
@@ -328,17 +327,18 @@ impl ModelUsage {
         })
     }
 
-    /// Forgets a successfully deleted session by its id alone, as the stores delete it: under each harness and project,
-    /// and with the runs that had not settled yet. Project-wide sorting and review counts remain.
-    pub(crate) fn forget_session(&self, session: &str) {
-        let belongs = |scope: &Scope| matches!(scope, Scope::Session { session: kept, .. } if kept == session);
+    /// Forgets a successfully deleted session in each of `projects`, which its deletion was for: under each harness, and
+    /// with the runs that had not settled yet. Project-wide sorting and review counts remain, and so does another
+    /// project's session of the same id.
+    pub(crate) fn forget_session(&self, session: &str, projects: &BTreeSet<String>) {
+        let belongs = |scope: &Scope| {
+            matches!(scope, Scope::Session { project, session: kept, .. }
+                if kept == session && projects.contains(project))
+        };
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         if session.len() <= MAX_ROUTE_SESSION_BYTES {
-            state.forgotten.retain(|id| id.as_ref() != session);
-            if state.forgotten.len() == MAX_DELETED_SESSIONS {
-                state.forgotten.pop_front();
-            }
-            state.forgotten.push_back(session.into());
+            // Nobody asks this list for a deletion by its number.
+            state.forgotten.insert(session, 0, projects.clone());
         }
         state.pending.retain(|run| !belongs(&run.scope));
         let before = state.accounts.len();
@@ -543,7 +543,7 @@ mod tests {
     }
 
     #[test]
-    fn deletion_clears_the_session_under_each_harness_and_project_but_no_project_counts() {
+    fn deletion_clears_the_session_under_each_harness_and_project_of_it_and_no_project_counts() {
         let usage = ModelUsage::default();
         let original = usage
             .prepare_session("linked", "pi", "s")
@@ -558,6 +558,7 @@ mod tests {
                 .is_some()
         );
         let other_harness = usage.prepare_session("linked", "opencode", "s").unwrap();
+        let elsewhere = usage.prepare_session("other", "pi", "s").unwrap();
         let firing_scope = usage.prepare_session("named", "pi", "s").unwrap();
         let pending = firing_scope.fork().unwrap();
         assert!(
@@ -567,7 +568,9 @@ mod tests {
                 .observe(None)
                 .is_some()
         );
-        usage.forget_session("s");
+        usage.forget_session("s", &["linked", "named"].map(String::from).into());
+        assert!(elsewhere.observe(None).is_some());
+        assert!(usage.prepare_session("other", "pi", "s").is_some());
         assert!(usage.read("linked", "pi", "s").is_none());
         let named = json!(usage.read("named", "pi", "s").unwrap());
         assert!(named.get("session").is_none());

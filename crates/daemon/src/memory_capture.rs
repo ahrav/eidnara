@@ -17,7 +17,8 @@ pub(crate) mod stepped_clock;
 pub(crate) mod switch;
 #[cfg(test)]
 pub(crate) use cite::CITATION_EVENT_KIND;
-pub(crate) use deleted::{CommitGate, DeletedSessions, MAX_DELETED_SESSIONS};
+pub(crate) use deleted::RETAINED_BYTES_BOUND as DELETED_SESSIONS_BYTES_BOUND;
+pub(crate) use deleted::{CommitGate, DeletedSessions};
 pub(crate) use failures::entry_row as is_entry_row;
 pub(crate) use failures::is_record_id as is_memory_id;
 pub(crate) use failures::{DeleteFence, FailureMemo, is_failure_lineage};
@@ -51,6 +52,7 @@ use host_runtime::wire::ByteCharge;
 use memory_store::MemoryStore;
 use memory_store::memory_capture::{
     BesideFragment, CaptureEnqueue, CaptureJob, CaptureSource, GIVEN_UP_ERRORS, ToldGivenUp,
+    queue_project,
 };
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
@@ -2035,10 +2037,17 @@ struct SessionCaptureMemo {
     order: VecDeque<FragmentDigest>,
 }
 
+/// A session by its project too, as what the process holds for capture names it: another project's session of the same id
+/// is another conversation, which a deletion that was not for it leaves.
+fn session_in(queue: &str, session: &str) -> String {
+    format!("{} {session}", queue_project(queue))
+}
+
 /// The memo suppresses replayed fragments already accepted by the store.
 /// Evicted digests replay if they reappear.
 #[derive(Default)]
 pub(crate) struct CaptureCheckpointMemo {
+    /// By [`session_in`], as is each `session` that names one of them alone.
     sessions: HashMap<String, SessionCaptureMemo>,
     order: VecDeque<String>,
     next_epoch: u64,
@@ -2145,15 +2154,18 @@ impl CaptureCheckpointMemo {
         }
     }
 
-    pub(crate) fn remove_session(&mut self, session: &str) {
-        if self.sessions.remove(session).is_some() {
-            self.order.retain(|kept| kept != session);
+    /// Lets go of the session's memo in each of `projects`.
+    pub(crate) fn remove_session(&mut self, session: &str, projects: &BTreeSet<String>) {
+        for project in projects {
+            let session = session_in(project, session);
+            self.sessions.remove(&session);
+            self.order.retain(|kept| *kept != session);
         }
     }
 
     #[cfg(test)]
-    pub(crate) fn session_len(&self, session: &str) -> usize {
-        self.sessions.get(session).map_or(0, |memo| memo.seen.len())
+    pub(crate) fn session_len(&self, project: &str, session: &str) -> usize {
+        (self.sessions.get(&session_in(project, session))).map_or(0, |memo| memo.seen.len())
     }
 }
 
@@ -2170,7 +2182,7 @@ impl Drop for MemoPin {
     /// Runs also while a holder that met the poisoned memo unwinds, where a second panic would end the process.
     fn drop(&mut self) {
         let mut memo = self.memo.lock().unwrap_or_else(PoisonError::into_inner);
-        memo.release(&self.session, self.epoch);
+        memo.release(&session_in(&self.project, &self.session), self.epoch);
         memo.settle(&self.project);
     }
 }
@@ -2355,6 +2367,7 @@ impl CaptureCheckpoint {
                 ..
             } = &pin;
             let (memo, session, epoch) = (Arc::clone(memo), session.clone(), *epoch);
+            let kept = session_in(&project, &session);
             let deleted = commit_gate.lock().unwrap_or_else(PoisonError::into_inner);
             // The epoch ends what was handed off ahead of a deletion, and the id what a session that stayed open sends
             // behind it. Its passes offer the same again, at the price of their copies.
@@ -2362,7 +2375,7 @@ impl CaptureCheckpoint {
                 || !memo
                     .lock()
                     .expect("capture memo mutex")
-                    .matches(&session, epoch)
+                    .matches(&kept, epoch)
             {
                 return 0;
             }
@@ -2397,7 +2410,7 @@ impl CaptureCheckpoint {
             }
             let mut memo = memo.lock().expect("capture memo mutex");
             for digest in accepted {
-                memo.insert(&session, epoch, digest);
+                memo.insert(&kept, epoch, digest);
             }
             enqueued
         })
@@ -2461,6 +2474,7 @@ impl HandlerCore {
             )
         };
         let project = capture_project(binding);
+        let session = session_in(&project, &binding.session);
         let mut fragments = Vec::new();
         let mut refused = false;
         let epoch = {
@@ -2485,9 +2499,9 @@ impl HandlerCore {
                     if text.trim().is_empty() {
                         return Ok(());
                     }
-                    // By the queue too: another project's session of the same id can hold an equal message.
+                    // By the queue too: another person's session of the same id can hold an equal message here.
                     let digest = fragment_digest(&format!("{project} {id}"), role, &revision);
-                    if memo.contains(&binding.session, &digest) {
+                    if memo.contains(&session, &digest) {
                         return Ok(());
                     }
                     let charge = reserve
@@ -2525,7 +2539,7 @@ impl HandlerCore {
                 return None;
             }
             memo.admit(&project);
-            memo.epoch(&binding.session)
+            memo.epoch(&session)
         };
         Some(CaptureCheckpoint {
             consent: self

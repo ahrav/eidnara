@@ -422,7 +422,7 @@ enum Reading {
 struct Held {
     /// The queue the source waits in ([`Readings::reclaim`]).
     queue: u64,
-    /// The session the source belongs to ([`Readings::forget_session`]).
+    /// The session the source belongs to, by a hash of [`super::session_in`] ([`Readings::forget_session`]).
     session: u64,
     reading: Reading,
     /// The count of times the change reading was issued, or `None` once
