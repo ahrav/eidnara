@@ -334,5 +334,28 @@
         "restart": false
       }
     ]
+  },
+  {
+    "id": 9011,
+    "subject": 0,
+    "steps": [
+      {
+        "act": "say",
+        "kind": "decide",
+        "text": "Always use tabs for the indentation of the harbour ledger.",
+        "rule": "tabs",
+        "harness": "Pi",
+        "restart": false,
+        "held": true
+      },
+      {
+        "act": "say",
+        "kind": "narrow",
+        "text": "Except in the staging host, always use tabs for the indentation of the harbour ledger.",
+        "rule": "tabs, except in the staging host",
+        "harness": "OpenCode",
+        "restart": false
+      }
+    ]
   }
 ]
