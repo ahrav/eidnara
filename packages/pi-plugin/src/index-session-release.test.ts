@@ -1183,14 +1183,24 @@ describe("Pi daemon transport across runtime teardown", () => {
 
     // Rejects a closed drain that claims at its pause's end, and a held message that goes with its session.
     it("leaves a message that a pause held as its session closed to the opening of a later one", async () => {
-        const queue = [{ text: "The first message.", dueAt: 0 }];
+        const queue: { text: string; dueAt: number }[] = [];
+        const typed = (id: string, content: string) => ({
+            type: "message",
+            id,
+            message: { role: "user", content },
+        });
+        const branch = [typed("source-1", "The first message.")];
         const claims: [string, string | undefined][] = [];
         const respond = ({
             method,
             body,
             sessionId,
         }: Parameters<HostModuleTransport["call"]>[0]) => {
-            if (method === "memory.capture") return { state: "accepted" };
+            if (method === "memory.capture") {
+                const { messages } = body as { messages: { text: string }[] };
+                queue.push(...messages.map(({ text }) => ({ text, dueAt: pause.now() })));
+                return { state: "accepted" };
+            }
             if (method === "memory.capture.next") {
                 const due = queue.find(({ dueAt }) => dueAt <= pause.now());
                 claims.push([sessionId, due?.text]);
@@ -1207,17 +1217,17 @@ describe("Pi daemon transport across runtime teardown", () => {
             return { state: "pending" };
         };
         let isBack = false;
-        const contextOf = (id: string) => {
-            const ctx = captureContext({ model: { provider: "openai", id: "test" } });
+        const contextOf = (id: string, branch: unknown[]) => {
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
             Object.assign(ctx.sessionManager, { getSessionId: () => id });
             return { ...ctx, mode: "tui", modelRegistry: refusingUntil(() => isBack) };
         };
         const first = await openingRuntime(SUMMARIZER, respond);
         try {
-            const ctx = contextOf("ses-closed");
+            const ctx = contextOf("ses-closed", branch);
             await first.handler("agent_end")({}, ctx);
             await __test.settleMemoryCapture();
-            queue.push({ text: "The last message.", dueAt: 0 });
+            branch.push(typed("source-2", "The last message."));
             await first.handler("agent_end")({}, ctx);
             await __test.settleMemoryCapture();
             await first.shutdown({ reason: "quit" }, ctx);
@@ -1227,7 +1237,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(claims).toEqual([["ses-closed", "The first message."]]);
 
             const later = await openingRuntime(SUMMARIZER, respond);
-            const next = contextOf("ses-later");
+            const next = contextOf("ses-later", []);
             jest.useFakeTimers();
             try {
                 await later.handler("session_start")({ reason: "startup" }, next);
