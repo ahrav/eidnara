@@ -5,7 +5,7 @@
 //! Each test builds its case as far as a host can express it today: through the members of Bind (`workspace`,
 //! `principal`, `host_session`, `directory` with and without `existing_project`), through a data root of its own for a
 //! daemon and, in 1.8 to 1.23, 6.11 to 6.21 and 6.26 to 6.29, through the sessions of a plugin's route. A reader is an
-//! `eidnara-host gateway` process that is sent request lines, as a host sends them. Probes 1.8 to 1.18, 1.23, 5.6, 6.4,
+//! `eidnara-host gateway` process that is sent request lines, as a host sends them. Probes 1.8 to 1.18, 1.23, 1.24, 5.6, 6.4,
 //! 6.8, 6.11 to 6.21 and 6.26 to 6.29 read through a route of the test's own daemon client, as a plugin reads. Probes
 //! 1.19 to 1.22 read no message through
 //! their routes, but the answers to their own calls. Probes 5.10 and 5.11 read through the contract crate's

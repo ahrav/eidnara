@@ -13,9 +13,9 @@ use super::support::applied::applied_messages;
 
 const LEDGER: &str = "alice keeps the harbor ledger in the blue drawer";
 
-const NAMES: [&str; 23] = [
+const NAMES: [&str; 24] = [
     "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "1.10", "1.11", "1.12", "1.13",
-    "1.14", "1.15", "1.16", "1.17", "1.18", "1.19", "1.20", "1.21", "1.22", "1.23",
+    "1.14", "1.15", "1.16", "1.17", "1.18", "1.19", "1.20", "1.21", "1.22", "1.23", "1.24",
 ];
 
 /// Case 1. Through Bind a host can say "two users" in two ways: two principals of one workspace, or a workspace for
@@ -82,6 +82,20 @@ async fn case1_two_users() {
         "the author `alice` and the scope `workspace`; the scope `principal`, with `alice` as the author and as the one \
          it applies to",
         "a writer, or a scope narrower than the workspace",
+    );
+    // A route that names nobody resolves no person's term, so a build that serves it a scope it cannot judge fails here.
+    let nobody = (site.plugin_read(&portable_gateway::unmapped_root("acme"))).await;
+    let to_the_workspace = [(shared_note.object_id.clone(), pier.to_owned())];
+    assert_eq!(
+        nobody.memories,
+        to_the_workspace.into(),
+        "probe 1.24: a route that names nobody is served another set than the workspace's note"
+    );
+    table.same(
+        "1.24",
+        "a plugin's route at the workspace's root that names no principal reads what it is served",
+        "the note alice wrote to the workspace, and not the one she wrote for herself",
+        "nothing of the note she wrote for herself",
     );
     ended(hers);
     ended(his);
