@@ -1,0 +1,190 @@
+{
+  "invented": true,
+  "quality": {
+    "q_correct_eidnara_fresh": {
+      "score": "correctness",
+      "means": "eidnara",
+      "age": "fresh",
+      "direction": "at_least",
+      "value": {
+        "numerator": 1,
+        "denominator": 2
+      }
+    },
+    "q_correct_eidnara_over_none_aged": {
+      "score": "correctness",
+      "means": "eidnara",
+      "age": "aged",
+      "against": "none",
+      "direction": "at_least",
+      "value": {
+        "numerator": 1,
+        "denominator": 8
+      }
+    },
+    "q_missed_keyed_fresh": {
+      "score": "missed_evidence",
+      "means": "keyed",
+      "age": "fresh",
+      "direction": "at_most",
+      "value": {
+        "numerator": 1,
+        "denominator": 3
+      }
+    },
+    "q_stale_eidnara_aged": {
+      "score": "stale_answers",
+      "means": "eidnara",
+      "age": "aged",
+      "direction": "at_most",
+      "value": {
+        "numerator": 1,
+        "denominator": 4
+      }
+    },
+    "q_stale_none_fresh": {
+      "score": "stale_answers",
+      "means": "none",
+      "age": "fresh",
+      "direction": "at_most",
+      "value": {
+        "numerator": 0,
+        "denominator": 1
+      }
+    },
+    "q_duplicates_keyed_aged": {
+      "score": "duplicate_actions",
+      "means": "keyed",
+      "age": "aged",
+      "direction": "at_most",
+      "value": {
+        "numerator": 0,
+        "denominator": 1
+      }
+    }
+  },
+  "cost": {
+    "c_latency_keyed_fresh": {
+      "score": "latency",
+      "means": "keyed",
+      "age": "fresh",
+      "direction": "at_most",
+      "value": {
+        "numerator": 19999,
+        "denominator": 1
+      }
+    },
+    "c_latency_none_fresh": {
+      "score": "latency",
+      "means": "none",
+      "age": "fresh",
+      "direction": "at_most",
+      "value": {
+        "numerator": 19999,
+        "denominator": 1
+      }
+    },
+    "c_calls_keyed_over_none_fresh": {
+      "score": "calls",
+      "means": "keyed",
+      "age": "fresh",
+      "against": "none",
+      "direction": "at_most",
+      "value": {
+        "numerator": 9,
+        "denominator": 1
+      }
+    },
+    "c_tokens_keyed_aged": {
+      "score": "tokens",
+      "means": "keyed",
+      "age": "aged",
+      "direction": "at_most",
+      "value": {
+        "numerator": 10000000,
+        "denominator": 1
+      }
+    },
+    "c_tokens_keyed_aged_floor": {
+      "score": "tokens",
+      "means": "keyed",
+      "age": "aged",
+      "direction": "at_least",
+      "value": {
+        "numerator": 1,
+        "denominator": 1
+      }
+    },
+    "c_tokens_eidnara_over_none_fresh": {
+      "score": "tokens",
+      "means": "eidnara",
+      "age": "fresh",
+      "against": "none",
+      "direction": "at_most",
+      "value": {
+        "numerator": 10000000,
+        "denominator": 1
+      }
+    },
+    "c_upkeep_none_fresh": {
+      "score": "index_upkeep",
+      "means": "none",
+      "age": "fresh",
+      "direction": "at_most",
+      "value": {
+        "numerator": 1,
+        "denominator": 1
+      }
+    },
+    "c_upkeep_keyed_fresh": {
+      "score": "index_upkeep",
+      "means": "keyed",
+      "age": "fresh",
+      "direction": "at_most",
+      "value": {
+        "numerator": 100000000,
+        "denominator": 1
+      }
+    },
+    "c_upkeep_eidnara_aged": {
+      "score": "index_upkeep",
+      "means": "eidnara",
+      "age": "aged",
+      "direction": "at_least",
+      "value": {
+        "numerator": 1,
+        "denominator": 1
+      }
+    },
+    "c_upkeep_tokens_none_aged": {
+      "score": "upkeep_tokens",
+      "means": "none",
+      "age": "aged",
+      "direction": "at_most",
+      "value": {
+        "numerator": 1,
+        "denominator": 1
+      }
+    },
+    "c_upkeep_tokens_keyed_aged": {
+      "score": "upkeep_tokens",
+      "means": "keyed",
+      "age": "aged",
+      "direction": "at_most",
+      "value": {
+        "numerator": 0,
+        "denominator": 1
+      }
+    },
+    "c_upkeep_tokens_eidnara_fresh": {
+      "score": "upkeep_tokens",
+      "means": "eidnara",
+      "age": "fresh",
+      "direction": "at_least",
+      "value": {
+        "numerator": 1,
+        "denominator": 1
+      }
+    }
+  }
+}

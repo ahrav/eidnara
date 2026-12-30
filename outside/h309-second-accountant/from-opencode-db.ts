@@ -16,7 +16,22 @@ import { join } from "node:path";
 type Json = any;
 const flag = (name: string) => process.argv[process.argv.indexOf(`--${name}`) + 1] as string;
 const [dbs, run, out] = [flag("dbs"), flag("run"), flag("out")];
-const PROMPTS: { id: string; prompt: string }[] = JSON.parse(readFileSync(flag("workflow"), "utf8")).tasks;
+const WORKFLOW = JSON.parse(readFileSync(flag("workflow"), "utf8"));
+const PROMPTS: { id: string; prompt: string }[] = WORKFLOW.tasks;
+/** Where a project asks a task: the session and the turn, as the gateways name a turn. */
+function turnOf(age: string, task: string): string | undefined {
+    for (const [session, turns] of (WORKFLOW.projects[age].sessions as Json[][]).entries()) {
+        const at = turns.findIndex((turn) => turn.task === task);
+        if (at >= 0) return `${session}:${at}`;
+    }
+    return undefined;
+}
+// With `--books`, the two files that the seat's prototype of the driver keeps under `results/<arm>/` are read too:
+// `calls.jsonl` (each call's record of the gateways) and `readings.jsonl` (the `/proc` line and the size of each file
+// of the stores at each task's reading).
+const BOOKS = process.argv.includes("--books");
+const TICKS_A_SECOND = 100;
+const OF_THE_PRODUCT = ["memory_capture", "history_summarizer", "memory_classifier", "context_researcher"];
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 function canon(value: Json): string {
     if (value === null || typeof value !== "object") return JSON.stringify(value);
@@ -110,6 +125,17 @@ for (const age of ["fresh", "aged"]) {
             const noFile = { unseen: "no file of the run holds it" };
             const stages: Json = means === "none" ? { capture: { text: "" }, retrieval: { text: "" }, selection: { text: "" } } : { capture: noFile, retrieval: noFile, selection: noFile };
             let upkeep: Json = means === "none" ? "none" : { index: { store: { file: 0, wal: 0, shm: 0 }, processor_ms: 0, product_calls: 0 } };
+            const books = join(run, "results", `${name}-${arm}`);
+            // The product's calls of the task, as the gateways named their caller: in an OpenCode arm the extractor's calls come
+            // to the harness's own gateway, so the gateway that heard a call does not say whose it is.
+            const product: Json[] = BOOKS && existsSync(join(books, "calls.jsonl")) ? jsonl(join(books, "calls.jsonl")).filter((call) => call.turn === turnOf(age, id) && (call.role === "closure" || OF_THE_PRODUCT.includes(call.caller))) : [];
+            const reading: Json = BOOKS && existsSync(join(books, "readings.jsonl")) ? jsonl(join(books, "readings.jsonl")).find((of) => of.task === id) : undefined;
+            if (reading) {
+                const size = (suffix: string) => ["store.db", "kernel/kernel.sqlite"].reduce((total, file) => total + (reading.files[`${file}${suffix}`] ?? 0), 0);
+                const fields = (reading.proc_stat as string).slice(reading.proc_stat.lastIndexOf(")") + 2).split(" ");
+                const processor = Math.round(((Number(fields[11]) + Number(fields[12])) * 1000) / TICKS_A_SECOND);
+                upkeep = { index: { store: { file: size(""), wal: size("-wal"), shm: size("-shm") }, processor_ms: processor, product_calls: product.length } };
+            }
             if (means === "keyed") {
                 const mine = log.findIndex((of) => of.user === prompt);
                 stages.capture = { text: log.slice(0, mine < 0 ? log.length : mine).map(logText).join("\n") };
@@ -126,11 +152,17 @@ for (const age of ["fresh", "aged"]) {
                 answer: text,
                 censored: stopped ? "hard_deadline_ms" : null,
                 elapsed_ms: stopped ? deadline : last.time.completed - all[at].time.created,
-                model_calls: answers.map((m) => {
-                    const figures = m.error === undefined;
-                    const of = (figure: number) => (figures ? figure : null);
-                    return { owner: "harness", tokens_in: of(m.tokens.input), cache_read: of(m.tokens.cache.read), cache_write: of(m.tokens.cache.write), tokens_out: of(m.tokens.output), elapsed_ms: (m.time.completed ?? m.time.created) - m.time.created };
-                }),
+                model_calls: [
+                    ...answers.map((m) => {
+                        const figures = m.error === undefined;
+                        const of = (figure: number) => (figures ? figure : null);
+                        return { owner: "harness", tokens_in: of(m.tokens.input), cache_read: of(m.tokens.cache.read), cache_write: of(m.tokens.cache.write), tokens_out: of(m.tokens.output), elapsed_ms: (m.time.completed ?? m.time.created) - m.time.created };
+                    }),
+                    ...product.map(({ reported, status, ms }) => {
+                        const cached = status === 200 && reported ? 0 : null;
+                        return { owner: "product", tokens_in: reported?.inputTokens ?? null, cache_read: reported?.cacheReadInputTokens ?? cached, cache_write: reported?.cacheWriteInputTokens ?? cached, tokens_out: reported?.outputTokens ?? null, elapsed_ms: Math.round(ms) };
+                    }),
+                ],
                 tool_calls: tools.map((part) => ({ name: part.tool, key: sha256(`[${JSON.stringify(part.tool)},${canon(part.state.input)}]`) })),
                 stages: { ...stages, model_input: { text: shown.join("\n") }, final_action: stopped ? { unseen: "no answer in time" } : { text } },
                 upkeep,

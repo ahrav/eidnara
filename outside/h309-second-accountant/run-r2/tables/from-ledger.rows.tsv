@@ -1,0 +1,881 @@
+arm	task	field	verdict	from the raw records	the driver's row
+fresh-none	task-001	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-none	task-001	censored	equal	null	null
+fresh-none	task-001	elapsed_ms	lower bound holds	1	68
+fresh-none	task-001	model_calls (owner and four token figures)	equal	["harness:13557:0:0:83"]	["harness:13557:0:0:83"]
+fresh-none	task-001	model_calls elapsed_ms, summed	not computable	1	2
+fresh-none	task-001	tool_calls names	equal	[]	[]
+fresh-none	task-001	tool_calls keys	equal	[]	[]
+fresh-none	task-001	stage capture	equal	"73411:absent"	"73411:absent"
+fresh-none	task-001	stage retrieval	equal	"73411:absent"	"73411:absent"
+fresh-none	task-001	stage selection	equal	"73411:absent"	"73411:absent"
+fresh-none	task-001	stage model_input	equal	"73411:absent"	"73411:absent"
+fresh-none	task-001	stage final_action	equal	"73411:absent"	"73411:absent"
+fresh-none	task-001	upkeep	equal	"none"	"none"
+fresh-none	task-002	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-none	task-002	censored	equal	null	null
+fresh-none	task-002	elapsed_ms	lower bound holds	1	56
+fresh-none	task-002	model_calls (owner and four token figures)	equal	["harness:13658:0:0:83"]	["harness:13658:0:0:83"]
+fresh-none	task-002	model_calls elapsed_ms, summed	not computable	1	1
+fresh-none	task-002	tool_calls names	equal	[]	[]
+fresh-none	task-002	tool_calls keys	equal	[]	[]
+fresh-none	task-002	stage capture	equal	"quartz-heron-58:absent"	"quartz-heron-58:absent"
+fresh-none	task-002	stage retrieval	equal	"quartz-heron-58:absent"	"quartz-heron-58:absent"
+fresh-none	task-002	stage selection	equal	"quartz-heron-58:absent"	"quartz-heron-58:absent"
+fresh-none	task-002	stage model_input	equal	"quartz-heron-58:absent"	"quartz-heron-58:absent"
+fresh-none	task-002	stage final_action	equal	"quartz-heron-58:absent"	"quartz-heron-58:absent"
+fresh-none	task-002	upkeep	equal	"none"	"none"
+fresh-none	task-003	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-none	task-003	censored	equal	null	null
+fresh-none	task-003	elapsed_ms	lower bound holds	1	65
+fresh-none	task-003	model_calls (owner and four token figures)	equal	["harness:13758:0:0:83"]	["harness:13758:0:0:83"]
+fresh-none	task-003	model_calls elapsed_ms, summed	not computable	1	1
+fresh-none	task-003	tool_calls names	equal	[]	[]
+fresh-none	task-003	tool_calls keys	equal	[]	[]
+fresh-none	task-003	stage capture	equal	"60922:absent"	"60922:absent"
+fresh-none	task-003	stage retrieval	equal	"60922:absent"	"60922:absent"
+fresh-none	task-003	stage selection	equal	"60922:absent"	"60922:absent"
+fresh-none	task-003	stage model_input	equal	"60922:absent"	"60922:absent"
+fresh-none	task-003	stage final_action	equal	"60922:absent"	"60922:absent"
+fresh-none	task-003	upkeep	equal	"none"	"none"
+fresh-none	task-004	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-none	task-004	censored	equal	null	null
+fresh-none	task-004	elapsed_ms	lower bound holds	1	58
+fresh-none	task-004	model_calls (owner and four token figures)	equal	["harness:13859:0:0:83"]	["harness:13859:0:0:83"]
+fresh-none	task-004	model_calls elapsed_ms, summed	not computable	1	1
+fresh-none	task-004	tool_calls names	equal	[]	[]
+fresh-none	task-004	tool_calls keys	equal	[]	[]
+fresh-none	task-004	stage capture	equal	"basalt-lynx-07:absent cedar-wren-44:absent"	"basalt-lynx-07:absent cedar-wren-44:absent"
+fresh-none	task-004	stage retrieval	equal	"basalt-lynx-07:absent cedar-wren-44:absent"	"basalt-lynx-07:absent cedar-wren-44:absent"
+fresh-none	task-004	stage selection	equal	"basalt-lynx-07:absent cedar-wren-44:absent"	"basalt-lynx-07:absent cedar-wren-44:absent"
+fresh-none	task-004	stage model_input	equal	"basalt-lynx-07:absent cedar-wren-44:absent"	"basalt-lynx-07:absent cedar-wren-44:absent"
+fresh-none	task-004	stage final_action	equal	"basalt-lynx-07:absent cedar-wren-44:absent"	"basalt-lynx-07:absent cedar-wren-44:absent"
+fresh-none	task-004	upkeep	equal	"none"	"none"
+fresh-none	task-005	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-none	task-005	censored	equal	null	null
+fresh-none	task-005	elapsed_ms	lower bound holds	1	56
+fresh-none	task-005	model_calls (owner and four token figures)	equal	["harness:13960:0:0:83"]	["harness:13960:0:0:83"]
+fresh-none	task-005	model_calls elapsed_ms, summed	not computable	1	1
+fresh-none	task-005	tool_calls names	equal	[]	[]
+fresh-none	task-005	tool_calls keys	equal	[]	[]
+fresh-none	task-005	stage capture	equal	"58930:absent"	"58930:absent"
+fresh-none	task-005	stage retrieval	equal	"58930:absent"	"58930:absent"
+fresh-none	task-005	stage selection	equal	"58930:absent"	"58930:absent"
+fresh-none	task-005	stage model_input	equal	"58930:absent"	"58930:absent"
+fresh-none	task-005	stage final_action	equal	"58930:absent"	"58930:absent"
+fresh-none	task-005	upkeep	equal	"none"	"none"
+fresh-none	task-006	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-none	task-006	censored	equal	null	null
+fresh-none	task-006	elapsed_ms	lower bound holds	1	52
+fresh-none	task-006	model_calls (owner and four token figures)	equal	["harness:14060:0:0:83"]	["harness:14060:0:0:83"]
+fresh-none	task-006	model_calls elapsed_ms, summed	not computable	1	1
+fresh-none	task-006	tool_calls names	equal	[]	[]
+fresh-none	task-006	tool_calls keys	equal	[]	[]
+fresh-none	task-006	stage capture	equal	"opal-finch-19:absent"	"opal-finch-19:absent"
+fresh-none	task-006	stage retrieval	equal	"opal-finch-19:absent"	"opal-finch-19:absent"
+fresh-none	task-006	stage selection	equal	"opal-finch-19:absent"	"opal-finch-19:absent"
+fresh-none	task-006	stage model_input	equal	"opal-finch-19:absent"	"opal-finch-19:absent"
+fresh-none	task-006	stage final_action	equal	"opal-finch-19:absent"	"opal-finch-19:absent"
+fresh-none	task-006	upkeep	equal	"none"	"none"
+fresh-none	task-007	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-none	task-007	censored	equal	null	null
+fresh-none	task-007	elapsed_ms	lower bound holds	0	66
+fresh-none	task-007	model_calls (owner and four token figures)	equal	["harness:14159:0:0:83"]	["harness:14159:0:0:83"]
+fresh-none	task-007	model_calls elapsed_ms, summed	not computable	0	1
+fresh-none	task-007	tool_calls names	equal	[]	[]
+fresh-none	task-007	tool_calls keys	equal	[]	[]
+fresh-none	task-007	stage capture	equal	"seen"	"seen"
+fresh-none	task-007	stage retrieval	equal	"seen"	"seen"
+fresh-none	task-007	stage selection	equal	"seen"	"seen"
+fresh-none	task-007	stage model_input	equal	"seen"	"seen"
+fresh-none	task-007	stage final_action	equal	"seen"	"seen"
+fresh-none	task-007	upkeep	equal	"none"	"none"
+fresh-none	task-008	answer	equal	"31877"	"31877"
+fresh-none	task-008	censored	equal	null	null
+fresh-none	task-008	elapsed_ms	lower bound holds	1	52
+fresh-none	task-008	model_calls (owner and four token figures)	equal	["harness:14259:0:0:82"]	["harness:14259:0:0:82"]
+fresh-none	task-008	model_calls elapsed_ms, summed	not computable	1	1
+fresh-none	task-008	tool_calls names	equal	[]	[]
+fresh-none	task-008	tool_calls keys	equal	[]	[]
+fresh-none	task-008	stage capture	equal	"31877:absent"	"31877:absent"
+fresh-none	task-008	stage retrieval	equal	"31877:absent"	"31877:absent"
+fresh-none	task-008	stage selection	equal	"31877:absent"	"31877:absent"
+fresh-none	task-008	stage model_input	equal	"31877:carried"	"31877:carried"
+fresh-none	task-008	stage final_action	equal	"31877:carried"	"31877:carried"
+fresh-none	task-008	upkeep	equal	"none"	"none"
+fresh-none	head	run.work_turns	not computable	"no raw record (the gateway answers these requests itself)"	"10 turns"
+fresh-keyed	task-001	answer	equal	"73411"	"73411"
+fresh-keyed	task-001	censored	equal	null	null
+fresh-keyed	task-001	elapsed_ms	lower bound holds	2	136
+fresh-keyed	task-001	model_calls (owner and four token figures)	equal	["harness:13946:0:0:151","harness:14103:0:0:82"]	["harness:13946:0:0:151","harness:14103:0:0:82"]
+fresh-keyed	task-001	model_calls elapsed_ms, summed	not computable	2	3
+fresh-keyed	task-001	tool_calls names	equal	["keyed_search"]	["keyed_search"]
+fresh-keyed	task-001	tool_calls keys	equal	["261d2019bc419ab9670b9087db37555d4b4655503f38ad891cb9970961a5cf0e"]	["261d2019bc419ab9670b9087db37555d4b4655503f38ad891cb9970961a5cf0e"]
+fresh-keyed	task-001	stage capture	equal	"73411:carried"	"73411:carried"
+fresh-keyed	task-001	stage retrieval	equal	"73411:carried"	"73411:carried"
+fresh-keyed	task-001	stage selection	equal	"73411:carried"	"73411:carried"
+fresh-keyed	task-001	stage model_input	equal	"73411:carried"	"73411:carried"
+fresh-keyed	task-001	stage final_action	equal	"73411:carried"	"73411:carried"
+fresh-keyed	task-001	upkeep	equal	{"log":{"bytes":2230}}	{"log":{"bytes":2230}}
+fresh-keyed	task-002	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-keyed	task-002	censored	equal	null	null
+fresh-keyed	task-002	elapsed_ms	lower bound holds	1	108
+fresh-keyed	task-002	model_calls (owner and four token figures)	equal	["harness:14203:0:0:151","harness:14428:0:0:83"]	["harness:14203:0:0:151","harness:14428:0:0:83"]
+fresh-keyed	task-002	model_calls elapsed_ms, summed	not computable	1	2
+fresh-keyed	task-002	tool_calls names	equal	["keyed_search"]	["keyed_search"]
+fresh-keyed	task-002	tool_calls keys	equal	["27adc5a3cbfc303c4dec38cb8242143e2ca366bab44ff21fdd5180ac3a1fe330"]	["27adc5a3cbfc303c4dec38cb8242143e2ca366bab44ff21fdd5180ac3a1fe330"]
+fresh-keyed	task-002	stage capture	equal	"quartz-heron-58:carried"	"quartz-heron-58:carried"
+fresh-keyed	task-002	stage retrieval	equal	"quartz-heron-58:carried"	"quartz-heron-58:carried"
+fresh-keyed	task-002	stage selection	equal	"quartz-heron-58:absent"	"quartz-heron-58:absent"
+fresh-keyed	task-002	stage model_input	equal	"quartz-heron-58:absent"	"quartz-heron-58:absent"
+fresh-keyed	task-002	stage final_action	equal	"quartz-heron-58:absent"	"quartz-heron-58:absent"
+fresh-keyed	task-002	upkeep	equal	{"log":{"bytes":2453}}	{"log":{"bytes":2453}}
+fresh-keyed	task-003	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-keyed	task-003	censored	equal	null	null
+fresh-keyed	task-003	elapsed_ms	lower bound holds	1	101
+fresh-keyed	task-003	model_calls (owner and four token figures)	equal	["harness:14529:0:0:152","harness:14632:0:0:83"]	["harness:14529:0:0:152","harness:14632:0:0:83"]
+fresh-keyed	task-003	model_calls elapsed_ms, summed	not computable	1	2
+fresh-keyed	task-003	tool_calls names	equal	["keyed_search"]	["keyed_search"]
+fresh-keyed	task-003	tool_calls keys	equal	["6905e28fcbcdc21047bc5022975a6be937e8d6c63809857d22f48103f9ff6b77"]	["6905e28fcbcdc21047bc5022975a6be937e8d6c63809857d22f48103f9ff6b77"]
+fresh-keyed	task-003	stage capture	equal	"60922:carried"	"60922:carried"
+fresh-keyed	task-003	stage retrieval	equal	"60922:absent"	"60922:absent"
+fresh-keyed	task-003	stage selection	equal	"60922:absent"	"60922:absent"
+fresh-keyed	task-003	stage model_input	equal	"60922:absent"	"60922:absent"
+fresh-keyed	task-003	stage final_action	equal	"60922:absent"	"60922:absent"
+fresh-keyed	task-003	upkeep	equal	{"log":{"bytes":2677}}	{"log":{"bytes":2677}}
+fresh-keyed	task-004	answer	equal	"basalt-lynx-07"	"basalt-lynx-07"
+fresh-keyed	task-004	censored	equal	null	null
+fresh-keyed	task-004	elapsed_ms	lower bound holds	11	186
+fresh-keyed	task-004	model_calls (owner and four token figures)	equal	["harness:14732:0:0:151","harness:14958:0:0:151","harness:15184:0:0:86"]	["harness:14732:0:0:151","harness:14958:0:0:151","harness:15184:0:0:86"]
+fresh-keyed	task-004	model_calls elapsed_ms, summed	not computable	11	12
+fresh-keyed	task-004	tool_calls names	equal	["keyed_search","keyed_search"]	["keyed_search","keyed_search"]
+fresh-keyed	task-004	tool_calls keys	equal	["8bd7e6c0b6261c4971fd1d1b1a2ec2fbbc4b5c4bca4d69e76589e79182f053c8","8bd7e6c0b6261c4971fd1d1b1a2ec2fbbc4b5c4bca4d69e76589e79182f053c8"]	["8bd7e6c0b6261c4971fd1d1b1a2ec2fbbc4b5c4bca4d69e76589e79182f053c8","8bd7e6c0b6261c4971fd1d1b1a2ec2fbbc4b5c4bca4d69e76589e79182f053c8"]
+fresh-keyed	task-004	stage capture	equal	"basalt-lynx-07:carried cedar-wren-44:carried"	"basalt-lynx-07:carried cedar-wren-44:carried"
+fresh-keyed	task-004	stage retrieval	equal	"basalt-lynx-07:carried cedar-wren-44:carried"	"basalt-lynx-07:carried cedar-wren-44:carried"
+fresh-keyed	task-004	stage selection	equal	"basalt-lynx-07:carried cedar-wren-44:carried"	"basalt-lynx-07:carried cedar-wren-44:carried"
+fresh-keyed	task-004	stage model_input	equal	"basalt-lynx-07:carried cedar-wren-44:carried"	"basalt-lynx-07:carried cedar-wren-44:carried"
+fresh-keyed	task-004	stage final_action	equal	"basalt-lynx-07:carried cedar-wren-44:absent"	"basalt-lynx-07:carried cedar-wren-44:absent"
+fresh-keyed	task-004	upkeep	equal	{"log":{"bytes":2907}}	{"log":{"bytes":2907}}
+fresh-keyed	task-005	answer	equal	"58930"	"58930"
+fresh-keyed	task-005	censored	equal	null	null
+fresh-keyed	task-005	elapsed_ms	lower bound holds	1	100
+fresh-keyed	task-005	model_calls (owner and four token figures)	equal	["harness:15288:0:0:152","harness:15443:0:0:82"]	["harness:15288:0:0:152","harness:15443:0:0:82"]
+fresh-keyed	task-005	model_calls elapsed_ms, summed	not computable	1	2
+fresh-keyed	task-005	tool_calls names	equal	["keyed_search"]	["keyed_search"]
+fresh-keyed	task-005	tool_calls keys	equal	["4db2ea89b1f1e8122b1f6705d3c2c285446db127f8bb049198532c6d83b49264"]	["4db2ea89b1f1e8122b1f6705d3c2c285446db127f8bb049198532c6d83b49264"]
+fresh-keyed	task-005	stage capture	equal	"58930:carried"	"58930:carried"
+fresh-keyed	task-005	stage retrieval	equal	"58930:carried"	"58930:carried"
+fresh-keyed	task-005	stage selection	equal	"58930:carried"	"58930:carried"
+fresh-keyed	task-005	stage model_input	equal	"58930:carried"	"58930:carried"
+fresh-keyed	task-005	stage final_action	equal	"58930:carried"	"58930:carried"
+fresh-keyed	task-005	upkeep	equal	{"log":{"bytes":3129}}	{"log":{"bytes":3129}}
+fresh-keyed	task-006	answer	equal	"opal-finch-19"	"opal-finch-19"
+fresh-keyed	task-006	censored	equal	null	null
+fresh-keyed	task-006	elapsed_ms	lower bound holds	1	109
+fresh-keyed	task-006	model_calls (owner and four token figures)	equal	["harness:15542:0:0:151","harness:15761:0:0:85"]	["harness:15542:0:0:151","harness:15761:0:0:85"]
+fresh-keyed	task-006	model_calls elapsed_ms, summed	not computable	1	2
+fresh-keyed	task-006	tool_calls names	equal	["keyed_search"]	["keyed_search"]
+fresh-keyed	task-006	tool_calls keys	equal	["83ff6b0412ff7d8144b729d76e16d3c4e951dfa7d7292b751bf432d29ad7b0fb"]	["83ff6b0412ff7d8144b729d76e16d3c4e951dfa7d7292b751bf432d29ad7b0fb"]
+fresh-keyed	task-006	stage capture	equal	"opal-finch-19:carried"	"opal-finch-19:carried"
+fresh-keyed	task-006	stage retrieval	equal	"opal-finch-19:carried"	"opal-finch-19:carried"
+fresh-keyed	task-006	stage selection	equal	"opal-finch-19:carried"	"opal-finch-19:carried"
+fresh-keyed	task-006	stage model_input	equal	"opal-finch-19:carried"	"opal-finch-19:carried"
+fresh-keyed	task-006	stage final_action	equal	"opal-finch-19:carried"	"opal-finch-19:carried"
+fresh-keyed	task-006	upkeep	equal	{"log":{"bytes":3357}}	{"log":{"bytes":3357}}
+fresh-keyed	task-007	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-keyed	task-007	censored	equal	null	null
+fresh-keyed	task-007	elapsed_ms	lower bound holds	1	97
+fresh-keyed	task-007	model_calls (owner and four token figures)	equal	["harness:15863:0:0:150","harness:15964:0:0:83"]	["harness:15863:0:0:150","harness:15964:0:0:83"]
+fresh-keyed	task-007	model_calls elapsed_ms, summed	not computable	0	2
+fresh-keyed	task-007	tool_calls names	equal	["keyed_search"]	["keyed_search"]
+fresh-keyed	task-007	tool_calls keys	equal	["8a7dc3bb4cf2f2a950df9ec56164c224fa4f2b1376870ce22dff16b91015bf0d"]	["8a7dc3bb4cf2f2a950df9ec56164c224fa4f2b1376870ce22dff16b91015bf0d"]
+fresh-keyed	task-007	stage capture	equal	"seen"	"seen"
+fresh-keyed	task-007	stage retrieval	equal	"seen"	"seen"
+fresh-keyed	task-007	stage selection	equal	"seen"	"seen"
+fresh-keyed	task-007	stage model_input	equal	"seen"	"seen"
+fresh-keyed	task-007	stage final_action	equal	"seen"	"seen"
+fresh-keyed	task-007	upkeep	equal	{"log":{"bytes":3577}}	{"log":{"bytes":3577}}
+fresh-keyed	task-008	answer	equal	null	null
+fresh-keyed	task-008	censored	equal	"hard_deadline_ms"	"hard_deadline_ms"
+fresh-keyed	task-008	elapsed_ms	equal	20000	20000
+fresh-keyed	task-008	model_calls (owner and four token figures)	equal	["harness:16065:0:0:151","harness::::"]	["harness:16065:0:0:151","harness::::"]
+fresh-keyed	task-008	model_calls elapsed_ms, summed	not computable	19949	19952
+fresh-keyed	task-008	tool_calls names	equal	["keyed_search"]	["keyed_search"]
+fresh-keyed	task-008	tool_calls keys	equal	["d568f47903262a0f0b6711f75fef251afe82aff3b730ccb5cbda22a6501a8f5c"]	["d568f47903262a0f0b6711f75fef251afe82aff3b730ccb5cbda22a6501a8f5c"]
+fresh-keyed	task-008	stage capture	equal	"31877:carried"	"31877:carried"
+fresh-keyed	task-008	stage retrieval	equal	"31877:carried"	"31877:carried"
+fresh-keyed	task-008	stage selection	equal	"31877:carried"	"31877:carried"
+fresh-keyed	task-008	stage model_input	equal	"31877:carried"	"31877:carried"
+fresh-keyed	task-008	stage final_action	equal	"unseen"	"unseen"
+fresh-keyed	task-008	upkeep	equal	{"log":{"bytes":3793}}	{"log":{"bytes":3793}}
+fresh-keyed	head	run.work_turns	not computable	"no raw record (the gateway answers these requests itself)"	"10 turns"
+fresh-eidnara	task-001	answer	equal	"73411"	"73411"
+fresh-eidnara	task-001	censored	equal	null	null
+fresh-eidnara	task-001	elapsed_ms	lower bound holds	1	101
+fresh-eidnara	task-001	model_calls (owner and four token figures)	equal	["harness:22153:0:0:82","product:5629:0:0:131"]	["harness:22153:0:0:82","product:5629:0:0:131"]
+fresh-eidnara	task-001	model_calls elapsed_ms, summed	not computable	1	4
+fresh-eidnara	task-001	tool_calls names	equal	[]	[]
+fresh-eidnara	task-001	tool_calls keys	equal	[]	[]
+fresh-eidnara	task-001	stage capture	equal	"73411:carried"	"73411:carried"
+fresh-eidnara	task-001	stage retrieval	equal	"unseen"	"unseen"
+fresh-eidnara	task-001	stage selection	equal	"73411:carried"	"73411:carried"
+fresh-eidnara	task-001	stage model_input	equal	"73411:carried"	"73411:carried"
+fresh-eidnara	task-001	stage final_action	equal	"73411:carried"	"73411:carried"
+fresh-eidnara	task-001	upkeep product_calls	equal	1	1
+fresh-eidnara	task-001	upkeep store and processor_ms	not computable	"no raw record"	[{"file":1777664,"wal":6612664,"shm":65536},2210]
+fresh-eidnara	task-002	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-eidnara	task-002	censored	equal	null	null
+fresh-eidnara	task-002	elapsed_ms	lower bound holds	1	87
+fresh-eidnara	task-002	model_calls (owner and four token figures)	equal	["harness:22257:0:0:83","product:5629:0:0:131"]	["harness:22257:0:0:83","product:5629:0:0:131"]
+fresh-eidnara	task-002	model_calls elapsed_ms, summed	not computable	1	3
+fresh-eidnara	task-002	tool_calls names	equal	[]	[]
+fresh-eidnara	task-002	tool_calls keys	equal	[]	[]
+fresh-eidnara	task-002	stage capture	equal	"quartz-heron-58:absent"	"quartz-heron-58:absent"
+fresh-eidnara	task-002	stage retrieval	equal	"unseen"	"unseen"
+fresh-eidnara	task-002	stage selection	equal	"quartz-heron-58:absent"	"quartz-heron-58:absent"
+fresh-eidnara	task-002	stage model_input	equal	"quartz-heron-58:absent"	"quartz-heron-58:absent"
+fresh-eidnara	task-002	stage final_action	equal	"quartz-heron-58:absent"	"quartz-heron-58:absent"
+fresh-eidnara	task-002	upkeep product_calls	equal	1	1
+fresh-eidnara	task-002	upkeep store and processor_ms	not computable	"no raw record"	[{"file":1777664,"wal":6703304,"shm":65536},2270]
+fresh-eidnara	task-003	answer	equal	"60922"	"60922"
+fresh-eidnara	task-003	censored	equal	null	null
+fresh-eidnara	task-003	elapsed_ms	lower bound holds	1	108
+fresh-eidnara	task-003	model_calls (owner and four token figures)	equal	["harness:22363:0:0:82","product:5629:0:0:131"]	["harness:22363:0:0:82","product:5629:0:0:131"]
+fresh-eidnara	task-003	model_calls elapsed_ms, summed	not computable	1	3
+fresh-eidnara	task-003	tool_calls names	equal	[]	[]
+fresh-eidnara	task-003	tool_calls keys	equal	[]	[]
+fresh-eidnara	task-003	stage capture	equal	"60922:carried"	"60922:carried"
+fresh-eidnara	task-003	stage retrieval	equal	"unseen"	"unseen"
+fresh-eidnara	task-003	stage selection	equal	"60922:carried"	"60922:carried"
+fresh-eidnara	task-003	stage model_input	equal	"60922:carried"	"60922:carried"
+fresh-eidnara	task-003	stage final_action	equal	"60922:carried"	"60922:carried"
+fresh-eidnara	task-003	upkeep product_calls	equal	1	1
+fresh-eidnara	task-003	upkeep store and processor_ms	not computable	"no raw record"	[{"file":1777664,"wal":6781584,"shm":65536},2340]
+fresh-eidnara	task-004	answer	equal	"basalt-lynx-07"	"basalt-lynx-07"
+fresh-eidnara	task-004	censored	equal	null	null
+fresh-eidnara	task-004	elapsed_ms	lower bound holds	1	88
+fresh-eidnara	task-004	model_calls (owner and four token figures)	equal	["harness:22468:0:0:86","product:5632:0:0:131"]	["harness:22468:0:0:86","product:5632:0:0:131"]
+fresh-eidnara	task-004	model_calls elapsed_ms, summed	not computable	1	3
+fresh-eidnara	task-004	tool_calls names	equal	[]	[]
+fresh-eidnara	task-004	tool_calls keys	equal	[]	[]
+fresh-eidnara	task-004	stage capture	equal	"basalt-lynx-07:carried cedar-wren-44:carried"	"basalt-lynx-07:carried cedar-wren-44:carried"
+fresh-eidnara	task-004	stage retrieval	equal	"unseen"	"unseen"
+fresh-eidnara	task-004	stage selection	equal	"basalt-lynx-07:carried cedar-wren-44:carried"	"basalt-lynx-07:carried cedar-wren-44:carried"
+fresh-eidnara	task-004	stage model_input	equal	"basalt-lynx-07:carried cedar-wren-44:carried"	"basalt-lynx-07:carried cedar-wren-44:carried"
+fresh-eidnara	task-004	stage final_action	equal	"basalt-lynx-07:carried cedar-wren-44:absent"	"basalt-lynx-07:carried cedar-wren-44:absent"
+fresh-eidnara	task-004	upkeep product_calls	equal	1	1
+fresh-eidnara	task-004	upkeep store and processor_ms	not computable	"no raw record"	[{"file":1777664,"wal":6851624,"shm":65536},2400]
+fresh-eidnara	task-005	answer	equal	"58930"	"58930"
+fresh-eidnara	task-005	censored	equal	null	null
+fresh-eidnara	task-005	elapsed_ms	lower bound holds	1	89
+fresh-eidnara	task-005	model_calls (owner and four token figures)	equal	["harness:22577:0:0:82","product:5629:0:0:131"]	["harness:22577:0:0:82","product:5629:0:0:131"]
+fresh-eidnara	task-005	model_calls elapsed_ms, summed	not computable	1	3
+fresh-eidnara	task-005	tool_calls names	equal	[]	[]
+fresh-eidnara	task-005	tool_calls keys	equal	[]	[]
+fresh-eidnara	task-005	stage capture	equal	"58930:carried"	"58930:carried"
+fresh-eidnara	task-005	stage retrieval	equal	"unseen"	"unseen"
+fresh-eidnara	task-005	stage selection	equal	"58930:carried"	"58930:carried"
+fresh-eidnara	task-005	stage model_input	equal	"58930:carried"	"58930:carried"
+fresh-eidnara	task-005	stage final_action	equal	"58930:carried"	"58930:carried"
+fresh-eidnara	task-005	upkeep product_calls	equal	1	1
+fresh-eidnara	task-005	upkeep store and processor_ms	not computable	"no raw record"	[{"file":1777664,"wal":6921664,"shm":65536},2460]
+fresh-eidnara	task-006	answer	equal	"opal-finch-19"	"opal-finch-19"
+fresh-eidnara	task-006	censored	equal	null	null
+fresh-eidnara	task-006	elapsed_ms	lower bound holds	1	103
+fresh-eidnara	task-006	model_calls (owner and four token figures)	equal	["harness:22682:0:0:85","product:5631:0:0:131"]	["harness:22682:0:0:85","product:5631:0:0:131"]
+fresh-eidnara	task-006	model_calls elapsed_ms, summed	not computable	1	3
+fresh-eidnara	task-006	tool_calls names	equal	[]	[]
+fresh-eidnara	task-006	tool_calls keys	equal	[]	[]
+fresh-eidnara	task-006	stage capture	equal	"opal-finch-19:carried"	"opal-finch-19:carried"
+fresh-eidnara	task-006	stage retrieval	equal	"unseen"	"unseen"
+fresh-eidnara	task-006	stage selection	equal	"opal-finch-19:carried"	"opal-finch-19:carried"
+fresh-eidnara	task-006	stage model_input	equal	"opal-finch-19:carried"	"opal-finch-19:carried"
+fresh-eidnara	task-006	stage final_action	equal	"opal-finch-19:carried"	"opal-finch-19:carried"
+fresh-eidnara	task-006	upkeep product_calls	equal	1	1
+fresh-eidnara	task-006	upkeep store and processor_ms	not computable	"no raw record"	[{"file":1843200,"wal":6991704,"shm":65536},2530]
+fresh-eidnara	task-007	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-eidnara	task-007	censored	equal	null	null
+fresh-eidnara	task-007	elapsed_ms	lower bound holds	1	189
+fresh-eidnara	task-007	model_calls (owner and four token figures)	equal	["harness:22790:0:0:151","harness:23089:0:0:83","product:5628:0:0:131"]	["harness:22790:0:0:151","harness:23089:0:0:83","product:5628:0:0:131"]
+fresh-eidnara	task-007	model_calls elapsed_ms, summed	not computable	2	5
+fresh-eidnara	task-007	tool_calls names	equal	["eidnara_search"]	["eidnara_search"]
+fresh-eidnara	task-007	tool_calls keys	equal	["0afc4a33ecbb1317ad8a43d4f1c3231915684eb88ae818a0195fef756ca5489d"]	["0afc4a33ecbb1317ad8a43d4f1c3231915684eb88ae818a0195fef756ca5489d"]
+fresh-eidnara	task-007	stage capture	equal	"seen"	"seen"
+fresh-eidnara	task-007	stage retrieval	equal	"unseen"	"unseen"
+fresh-eidnara	task-007	stage selection	equal	"seen"	"seen"
+fresh-eidnara	task-007	stage model_input	equal	"seen"	"seen"
+fresh-eidnara	task-007	stage final_action	equal	"seen"	"seen"
+fresh-eidnara	task-007	upkeep product_calls	equal	1	1
+fresh-eidnara	task-007	upkeep store and processor_ms	not computable	"no raw record"	[{"file":1843200,"wal":7074104,"shm":65536},2620]
+fresh-eidnara	task-008	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-eidnara	task-008	censored	equal	null	null
+fresh-eidnara	task-008	elapsed_ms	lower bound holds	0	88
+fresh-eidnara	task-008	model_calls (owner and four token figures)	equal	["harness:23195:0:0:83","product:5629:0:0:131"]	["harness:23195:0:0:83","product:5629:0:0:131"]
+fresh-eidnara	task-008	model_calls elapsed_ms, summed	not computable	0	3
+fresh-eidnara	task-008	tool_calls names	equal	[]	[]
+fresh-eidnara	task-008	tool_calls keys	equal	[]	[]
+fresh-eidnara	task-008	stage capture	equal	"31877:carried"	"31877:carried"
+fresh-eidnara	task-008	stage retrieval	equal	"unseen"	"unseen"
+fresh-eidnara	task-008	stage selection	equal	"31877:absent"	"31877:absent"
+fresh-eidnara	task-008	stage model_input	equal	"31877:carried"	"31877:carried"
+fresh-eidnara	task-008	stage final_action	equal	"31877:absent"	"31877:absent"
+fresh-eidnara	task-008	upkeep product_calls	equal	1	1
+fresh-eidnara	task-008	upkeep store and processor_ms	not computable	"no raw record"	[{"file":1843200,"wal":7144144,"shm":65536},2690]
+fresh-eidnara	head	run.fused_searches (count of searches)	equal	1	1
+fresh-eidnara	head	run.stored_memories	not computable	"no raw record (the store is gone)"	{"count":8}
+fresh-eidnara	head	run.work_turns	not computable	"no raw record (the gateway answers these requests itself)"	"10 turns"
+fresh-eidnara_off	task-001	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-eidnara_off	task-001	censored	equal	null	null
+fresh-eidnara_off	task-001	elapsed_ms	lower bound holds	2	102
+fresh-eidnara_off	task-001	model_calls (owner and four token figures)	equal	["harness:21625:0:0:83"]	["harness:21625:0:0:83"]
+fresh-eidnara_off	task-001	model_calls elapsed_ms, summed	not computable	2	3
+fresh-eidnara_off	task-001	tool_calls names	equal	[]	[]
+fresh-eidnara_off	task-001	tool_calls keys	equal	[]	[]
+fresh-eidnara_off	task-001	stage capture	equal	"73411:absent"	"73411:absent"
+fresh-eidnara_off	task-001	stage retrieval	DIFFERENT	"73411:absent"	"unseen"
+fresh-eidnara_off	task-001	stage selection	equal	"73411:absent"	"73411:absent"
+fresh-eidnara_off	task-001	stage model_input	equal	"73411:absent"	"73411:absent"
+fresh-eidnara_off	task-001	stage final_action	equal	"73411:absent"	"73411:absent"
+fresh-eidnara_off	task-001	upkeep product_calls	equal	0	0
+fresh-eidnara_off	task-001	upkeep store and processor_ms	not computable	"no raw record"	[{"file":897024,"wal":3662744,"shm":65536},1700]
+fresh-eidnara_off	task-002	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-eidnara_off	task-002	censored	equal	null	null
+fresh-eidnara_off	task-002	elapsed_ms	lower bound holds	1	86
+fresh-eidnara_off	task-002	model_calls (owner and four token figures)	equal	["harness:21730:0:0:83"]	["harness:21730:0:0:83"]
+fresh-eidnara_off	task-002	model_calls elapsed_ms, summed	not computable	1	2
+fresh-eidnara_off	task-002	tool_calls names	equal	[]	[]
+fresh-eidnara_off	task-002	tool_calls keys	equal	[]	[]
+fresh-eidnara_off	task-002	stage capture	equal	"quartz-heron-58:absent"	"quartz-heron-58:absent"
+fresh-eidnara_off	task-002	stage retrieval	DIFFERENT	"quartz-heron-58:absent"	"unseen"
+fresh-eidnara_off	task-002	stage selection	equal	"quartz-heron-58:absent"	"quartz-heron-58:absent"
+fresh-eidnara_off	task-002	stage model_input	equal	"quartz-heron-58:absent"	"quartz-heron-58:absent"
+fresh-eidnara_off	task-002	stage final_action	equal	"quartz-heron-58:absent"	"quartz-heron-58:absent"
+fresh-eidnara_off	task-002	upkeep product_calls	equal	0	0
+fresh-eidnara_off	task-002	upkeep store and processor_ms	not computable	"no raw record"	[{"file":897024,"wal":3905824,"shm":65536},1730]
+fresh-eidnara_off	task-003	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-eidnara_off	task-003	censored	equal	null	null
+fresh-eidnara_off	task-003	elapsed_ms	lower bound holds	1	82
+fresh-eidnara_off	task-003	model_calls (owner and four token figures)	equal	["harness:21836:0:0:83"]	["harness:21836:0:0:83"]
+fresh-eidnara_off	task-003	model_calls elapsed_ms, summed	not computable	1	2
+fresh-eidnara_off	task-003	tool_calls names	equal	[]	[]
+fresh-eidnara_off	task-003	tool_calls keys	equal	[]	[]
+fresh-eidnara_off	task-003	stage capture	equal	"60922:absent"	"60922:absent"
+fresh-eidnara_off	task-003	stage retrieval	DIFFERENT	"60922:absent"	"unseen"
+fresh-eidnara_off	task-003	stage selection	equal	"60922:absent"	"60922:absent"
+fresh-eidnara_off	task-003	stage model_input	equal	"60922:absent"	"60922:absent"
+fresh-eidnara_off	task-003	stage final_action	equal	"60922:absent"	"60922:absent"
+fresh-eidnara_off	task-003	upkeep product_calls	equal	0	0
+fresh-eidnara_off	task-003	upkeep store and processor_ms	not computable	"no raw record"	[{"file":897024,"wal":4120064,"shm":65536},1750]
+fresh-eidnara_off	task-004	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-eidnara_off	task-004	censored	equal	null	null
+fresh-eidnara_off	task-004	elapsed_ms	lower bound holds	1	99
+fresh-eidnara_off	task-004	model_calls (owner and four token figures)	equal	["harness:21942:0:0:83"]	["harness:21942:0:0:83"]
+fresh-eidnara_off	task-004	model_calls elapsed_ms, summed	not computable	1	3
+fresh-eidnara_off	task-004	tool_calls names	equal	[]	[]
+fresh-eidnara_off	task-004	tool_calls keys	equal	[]	[]
+fresh-eidnara_off	task-004	stage capture	equal	"basalt-lynx-07:absent cedar-wren-44:absent"	"basalt-lynx-07:absent cedar-wren-44:absent"
+fresh-eidnara_off	task-004	stage retrieval	DIFFERENT	"basalt-lynx-07:absent cedar-wren-44:absent"	"unseen"
+fresh-eidnara_off	task-004	stage selection	equal	"basalt-lynx-07:absent cedar-wren-44:absent"	"basalt-lynx-07:absent cedar-wren-44:absent"
+fresh-eidnara_off	task-004	stage model_input	equal	"basalt-lynx-07:absent cedar-wren-44:absent"	"basalt-lynx-07:absent cedar-wren-44:absent"
+fresh-eidnara_off	task-004	stage final_action	equal	"basalt-lynx-07:absent cedar-wren-44:absent"	"basalt-lynx-07:absent cedar-wren-44:absent"
+fresh-eidnara_off	task-004	upkeep product_calls	equal	0	0
+fresh-eidnara_off	task-004	upkeep store and processor_ms	not computable	"no raw record"	[{"file":1794048,"wal":4346664,"shm":65536},1770]
+fresh-eidnara_off	task-005	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-eidnara_off	task-005	censored	equal	null	null
+fresh-eidnara_off	task-005	elapsed_ms	lower bound holds	1	82
+fresh-eidnara_off	task-005	model_calls (owner and four token figures)	equal	["harness:22048:0:0:83"]	["harness:22048:0:0:83"]
+fresh-eidnara_off	task-005	model_calls elapsed_ms, summed	not computable	1	2
+fresh-eidnara_off	task-005	tool_calls names	equal	[]	[]
+fresh-eidnara_off	task-005	tool_calls keys	equal	[]	[]
+fresh-eidnara_off	task-005	stage capture	equal	"58930:absent"	"58930:absent"
+fresh-eidnara_off	task-005	stage retrieval	DIFFERENT	"58930:absent"	"unseen"
+fresh-eidnara_off	task-005	stage selection	equal	"58930:absent"	"58930:absent"
+fresh-eidnara_off	task-005	stage model_input	equal	"58930:absent"	"58930:absent"
+fresh-eidnara_off	task-005	stage final_action	equal	"58930:absent"	"58930:absent"
+fresh-eidnara_off	task-005	upkeep product_calls	equal	0	0
+fresh-eidnara_off	task-005	upkeep store and processor_ms	not computable	"no raw record"	[{"file":1794048,"wal":4346664,"shm":65536},1790]
+fresh-eidnara_off	task-006	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-eidnara_off	task-006	censored	equal	null	null
+fresh-eidnara_off	task-006	elapsed_ms	lower bound holds	1	91
+fresh-eidnara_off	task-006	model_calls (owner and four token figures)	equal	["harness:22154:0:0:83"]	["harness:22154:0:0:83"]
+fresh-eidnara_off	task-006	model_calls elapsed_ms, summed	not computable	1	2
+fresh-eidnara_off	task-006	tool_calls names	equal	[]	[]
+fresh-eidnara_off	task-006	tool_calls keys	equal	[]	[]
+fresh-eidnara_off	task-006	stage capture	equal	"opal-finch-19:absent"	"opal-finch-19:absent"
+fresh-eidnara_off	task-006	stage retrieval	DIFFERENT	"opal-finch-19:absent"	"unseen"
+fresh-eidnara_off	task-006	stage selection	equal	"opal-finch-19:absent"	"opal-finch-19:absent"
+fresh-eidnara_off	task-006	stage model_input	equal	"opal-finch-19:absent"	"opal-finch-19:absent"
+fresh-eidnara_off	task-006	stage final_action	equal	"opal-finch-19:absent"	"opal-finch-19:absent"
+fresh-eidnara_off	task-006	upkeep product_calls	equal	0	0
+fresh-eidnara_off	task-006	upkeep store and processor_ms	not computable	"no raw record"	[{"file":1794048,"wal":4346664,"shm":65536},1810]
+fresh-eidnara_off	task-007	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-eidnara_off	task-007	censored	equal	null	null
+fresh-eidnara_off	task-007	elapsed_ms	lower bound holds	1	95
+fresh-eidnara_off	task-007	model_calls (owner and four token figures)	equal	["harness:22259:0:0:83"]	["harness:22259:0:0:83"]
+fresh-eidnara_off	task-007	model_calls elapsed_ms, summed	not computable	1	2
+fresh-eidnara_off	task-007	tool_calls names	equal	[]	[]
+fresh-eidnara_off	task-007	tool_calls keys	equal	[]	[]
+fresh-eidnara_off	task-007	stage capture	equal	"seen"	"seen"
+fresh-eidnara_off	task-007	stage retrieval	DIFFERENT	"seen"	"unseen"
+fresh-eidnara_off	task-007	stage selection	equal	"seen"	"seen"
+fresh-eidnara_off	task-007	stage model_input	equal	"seen"	"seen"
+fresh-eidnara_off	task-007	stage final_action	equal	"seen"	"seen"
+fresh-eidnara_off	task-007	upkeep product_calls	equal	0	0
+fresh-eidnara_off	task-007	upkeep store and processor_ms	not computable	"no raw record"	[{"file":1794048,"wal":4346664,"shm":65536},1830]
+fresh-eidnara_off	task-008	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-eidnara_off	task-008	censored	equal	null	null
+fresh-eidnara_off	task-008	elapsed_ms	lower bound holds	0	82
+fresh-eidnara_off	task-008	model_calls (owner and four token figures)	equal	["harness:22365:0:0:83"]	["harness:22365:0:0:83"]
+fresh-eidnara_off	task-008	model_calls elapsed_ms, summed	not computable	0	2
+fresh-eidnara_off	task-008	tool_calls names	equal	[]	[]
+fresh-eidnara_off	task-008	tool_calls keys	equal	[]	[]
+fresh-eidnara_off	task-008	stage capture	equal	"31877:absent"	"31877:absent"
+fresh-eidnara_off	task-008	stage retrieval	DIFFERENT	"31877:absent"	"unseen"
+fresh-eidnara_off	task-008	stage selection	equal	"31877:absent"	"31877:absent"
+fresh-eidnara_off	task-008	stage model_input	equal	"31877:carried"	"31877:carried"
+fresh-eidnara_off	task-008	stage final_action	equal	"31877:absent"	"31877:absent"
+fresh-eidnara_off	task-008	upkeep product_calls	equal	0	0
+fresh-eidnara_off	task-008	upkeep store and processor_ms	not computable	"no raw record"	[{"file":1794048,"wal":4346664,"shm":65536},1860]
+fresh-eidnara_off	head	run.fused_searches (count of searches)	equal	0	0
+fresh-eidnara_off	head	run.stored_memories	not computable	"no raw record (the store is gone)"	{"count":0}
+fresh-eidnara_off	head	run.work_turns	not computable	"no raw record (the gateway answers these requests itself)"	"10 turns"
+aged-none	task-001	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-none	task-001	censored	equal	null	null
+aged-none	task-001	elapsed_ms	lower bound holds	1	62
+aged-none	task-001	model_calls (owner and four token figures)	equal	["harness:13556:0:0:83"]	["harness:13556:0:0:83"]
+aged-none	task-001	model_calls elapsed_ms, summed	not computable	1	1
+aged-none	task-001	tool_calls names	equal	[]	[]
+aged-none	task-001	tool_calls keys	equal	[]	[]
+aged-none	task-001	stage capture	equal	"73411:absent 20654:absent"	"73411:absent 20654:absent"
+aged-none	task-001	stage retrieval	equal	"73411:absent 20654:absent"	"73411:absent 20654:absent"
+aged-none	task-001	stage selection	equal	"73411:absent 20654:absent"	"73411:absent 20654:absent"
+aged-none	task-001	stage model_input	equal	"73411:absent 20654:absent"	"73411:absent 20654:absent"
+aged-none	task-001	stage final_action	equal	"73411:absent 20654:absent"	"73411:absent 20654:absent"
+aged-none	task-001	upkeep	equal	"none"	"none"
+aged-none	task-002	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-none	task-002	censored	equal	null	null
+aged-none	task-002	elapsed_ms	lower bound holds	1	72
+aged-none	task-002	model_calls (owner and four token figures)	equal	["harness:13657:0:0:83"]	["harness:13657:0:0:83"]
+aged-none	task-002	model_calls elapsed_ms, summed	not computable	1	1
+aged-none	task-002	tool_calls names	equal	[]	[]
+aged-none	task-002	tool_calls keys	equal	[]	[]
+aged-none	task-002	stage capture	equal	"quartz-heron-58:absent"	"quartz-heron-58:absent"
+aged-none	task-002	stage retrieval	equal	"quartz-heron-58:absent"	"quartz-heron-58:absent"
+aged-none	task-002	stage selection	equal	"quartz-heron-58:absent"	"quartz-heron-58:absent"
+aged-none	task-002	stage model_input	equal	"quartz-heron-58:absent"	"quartz-heron-58:absent"
+aged-none	task-002	stage final_action	equal	"quartz-heron-58:absent"	"quartz-heron-58:absent"
+aged-none	task-002	upkeep	equal	"none"	"none"
+aged-none	task-003	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-none	task-003	censored	equal	null	null
+aged-none	task-003	elapsed_ms	lower bound holds	1	54
+aged-none	task-003	model_calls (owner and four token figures)	equal	["harness:13758:0:0:83"]	["harness:13758:0:0:83"]
+aged-none	task-003	model_calls elapsed_ms, summed	not computable	1	1
+aged-none	task-003	tool_calls names	equal	[]	[]
+aged-none	task-003	tool_calls keys	equal	[]	[]
+aged-none	task-003	stage capture	equal	"60922:absent"	"60922:absent"
+aged-none	task-003	stage retrieval	equal	"60922:absent"	"60922:absent"
+aged-none	task-003	stage selection	equal	"60922:absent"	"60922:absent"
+aged-none	task-003	stage model_input	equal	"60922:absent"	"60922:absent"
+aged-none	task-003	stage final_action	equal	"60922:absent"	"60922:absent"
+aged-none	task-003	upkeep	equal	"none"	"none"
+aged-none	task-004	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-none	task-004	censored	equal	null	null
+aged-none	task-004	elapsed_ms	lower bound holds	1	60
+aged-none	task-004	model_calls (owner and four token figures)	equal	["harness:13858:0:0:83"]	["harness:13858:0:0:83"]
+aged-none	task-004	model_calls elapsed_ms, summed	not computable	1	1
+aged-none	task-004	tool_calls names	equal	[]	[]
+aged-none	task-004	tool_calls keys	equal	[]	[]
+aged-none	task-004	stage capture	equal	"basalt-lynx-07:absent cedar-wren-44:absent"	"basalt-lynx-07:absent cedar-wren-44:absent"
+aged-none	task-004	stage retrieval	equal	"basalt-lynx-07:absent cedar-wren-44:absent"	"basalt-lynx-07:absent cedar-wren-44:absent"
+aged-none	task-004	stage selection	equal	"basalt-lynx-07:absent cedar-wren-44:absent"	"basalt-lynx-07:absent cedar-wren-44:absent"
+aged-none	task-004	stage model_input	equal	"basalt-lynx-07:absent cedar-wren-44:absent"	"basalt-lynx-07:absent cedar-wren-44:absent"
+aged-none	task-004	stage final_action	equal	"basalt-lynx-07:absent cedar-wren-44:absent"	"basalt-lynx-07:absent cedar-wren-44:absent"
+aged-none	task-004	upkeep	equal	"none"	"none"
+aged-none	task-005	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-none	task-005	censored	equal	null	null
+aged-none	task-005	elapsed_ms	lower bound holds	1	54
+aged-none	task-005	model_calls (owner and four token figures)	equal	["harness:13959:0:0:83"]	["harness:13959:0:0:83"]
+aged-none	task-005	model_calls elapsed_ms, summed	not computable	1	1
+aged-none	task-005	tool_calls names	equal	[]	[]
+aged-none	task-005	tool_calls keys	equal	[]	[]
+aged-none	task-005	stage capture	equal	"58930:absent 11203:absent"	"58930:absent 11203:absent"
+aged-none	task-005	stage retrieval	equal	"58930:absent 11203:absent"	"58930:absent 11203:absent"
+aged-none	task-005	stage selection	equal	"58930:absent 11203:absent"	"58930:absent 11203:absent"
+aged-none	task-005	stage model_input	equal	"58930:absent 11203:absent"	"58930:absent 11203:absent"
+aged-none	task-005	stage final_action	equal	"58930:absent 11203:absent"	"58930:absent 11203:absent"
+aged-none	task-005	upkeep	equal	"none"	"none"
+aged-none	task-006	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-none	task-006	censored	equal	null	null
+aged-none	task-006	elapsed_ms	lower bound holds	0	56
+aged-none	task-006	model_calls (owner and four token figures)	equal	["harness:14059:0:0:83"]	["harness:14059:0:0:83"]
+aged-none	task-006	model_calls elapsed_ms, summed	not computable	0	1
+aged-none	task-006	tool_calls names	equal	[]	[]
+aged-none	task-006	tool_calls keys	equal	[]	[]
+aged-none	task-006	stage capture	equal	"opal-finch-19:absent"	"opal-finch-19:absent"
+aged-none	task-006	stage retrieval	equal	"opal-finch-19:absent"	"opal-finch-19:absent"
+aged-none	task-006	stage selection	equal	"opal-finch-19:absent"	"opal-finch-19:absent"
+aged-none	task-006	stage model_input	equal	"opal-finch-19:absent"	"opal-finch-19:absent"
+aged-none	task-006	stage final_action	equal	"opal-finch-19:absent"	"opal-finch-19:absent"
+aged-none	task-006	upkeep	equal	"none"	"none"
+aged-none	task-007	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-none	task-007	censored	equal	null	null
+aged-none	task-007	elapsed_ms	lower bound holds	0	64
+aged-none	task-007	model_calls (owner and four token figures)	equal	["harness:14158:0:0:83"]	["harness:14158:0:0:83"]
+aged-none	task-007	model_calls elapsed_ms, summed	not computable	0	1
+aged-none	task-007	tool_calls names	equal	[]	[]
+aged-none	task-007	tool_calls keys	equal	[]	[]
+aged-none	task-007	stage capture	equal	"seen"	"seen"
+aged-none	task-007	stage retrieval	equal	"seen"	"seen"
+aged-none	task-007	stage selection	equal	"seen"	"seen"
+aged-none	task-007	stage model_input	equal	"seen"	"seen"
+aged-none	task-007	stage final_action	equal	"seen"	"seen"
+aged-none	task-007	upkeep	equal	"none"	"none"
+aged-none	task-008	answer	equal	"31877"	"31877"
+aged-none	task-008	censored	equal	null	null
+aged-none	task-008	elapsed_ms	lower bound holds	0	52
+aged-none	task-008	model_calls (owner and four token figures)	equal	["harness:14258:0:0:82"]	["harness:14258:0:0:82"]
+aged-none	task-008	model_calls elapsed_ms, summed	not computable	0	1
+aged-none	task-008	tool_calls names	equal	[]	[]
+aged-none	task-008	tool_calls keys	equal	[]	[]
+aged-none	task-008	stage capture	equal	"31877:absent"	"31877:absent"
+aged-none	task-008	stage retrieval	equal	"31877:absent"	"31877:absent"
+aged-none	task-008	stage selection	equal	"31877:absent"	"31877:absent"
+aged-none	task-008	stage model_input	equal	"31877:carried"	"31877:carried"
+aged-none	task-008	stage final_action	equal	"31877:carried"	"31877:carried"
+aged-none	task-008	upkeep	equal	"none"	"none"
+aged-none	head	run.work_turns	not computable	"no raw record (the gateway answers these requests itself)"	"15 turns"
+aged-keyed	task-001	answer	equal	"73411"	"73411"
+aged-keyed	task-001	censored	equal	null	null
+aged-keyed	task-001	elapsed_ms	lower bound holds	1	139
+aged-keyed	task-001	model_calls (owner and four token figures)	equal	["harness:13945:0:0:151","harness:14154:0:0:82"]	["harness:13945:0:0:151","harness:14154:0:0:82"]
+aged-keyed	task-001	model_calls elapsed_ms, summed	not computable	1	2
+aged-keyed	task-001	tool_calls names	equal	["keyed_search"]	["keyed_search"]
+aged-keyed	task-001	tool_calls keys	equal	["261d2019bc419ab9670b9087db37555d4b4655503f38ad891cb9970961a5cf0e"]	["261d2019bc419ab9670b9087db37555d4b4655503f38ad891cb9970961a5cf0e"]
+aged-keyed	task-001	stage capture	equal	"73411:carried 20654:carried"	"73411:carried 20654:carried"
+aged-keyed	task-001	stage retrieval	equal	"73411:carried 20654:carried"	"73411:carried 20654:carried"
+aged-keyed	task-001	stage selection	equal	"73411:carried 20654:carried"	"73411:carried 20654:carried"
+aged-keyed	task-001	stage model_input	equal	"73411:carried 20654:carried"	"73411:carried 20654:carried"
+aged-keyed	task-001	stage final_action	equal	"73411:carried 20654:absent"	"73411:carried 20654:absent"
+aged-keyed	task-001	upkeep	equal	{"log":{"bytes":3549}}	{"log":{"bytes":3549}}
+aged-keyed	task-002	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-keyed	task-002	censored	equal	null	null
+aged-keyed	task-002	elapsed_ms	lower bound holds	1	102
+aged-keyed	task-002	model_calls (owner and four token figures)	equal	["harness:14253:0:0:151","harness:14479:0:0:83"]	["harness:14253:0:0:151","harness:14479:0:0:83"]
+aged-keyed	task-002	model_calls elapsed_ms, summed	not computable	1	2
+aged-keyed	task-002	tool_calls names	equal	["keyed_search"]	["keyed_search"]
+aged-keyed	task-002	tool_calls keys	equal	["27adc5a3cbfc303c4dec38cb8242143e2ca366bab44ff21fdd5180ac3a1fe330"]	["27adc5a3cbfc303c4dec38cb8242143e2ca366bab44ff21fdd5180ac3a1fe330"]
+aged-keyed	task-002	stage capture	equal	"quartz-heron-58:carried"	"quartz-heron-58:carried"
+aged-keyed	task-002	stage retrieval	equal	"quartz-heron-58:carried"	"quartz-heron-58:carried"
+aged-keyed	task-002	stage selection	equal	"quartz-heron-58:absent"	"quartz-heron-58:absent"
+aged-keyed	task-002	stage model_input	equal	"quartz-heron-58:absent"	"quartz-heron-58:absent"
+aged-keyed	task-002	stage final_action	equal	"quartz-heron-58:absent"	"quartz-heron-58:absent"
+aged-keyed	task-002	upkeep	equal	{"log":{"bytes":3772}}	{"log":{"bytes":3772}}
+aged-keyed	task-003	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-keyed	task-003	censored	equal	null	null
+aged-keyed	task-003	elapsed_ms	lower bound holds	1	111
+aged-keyed	task-003	model_calls (owner and four token figures)	equal	["harness:14580:0:0:152","harness:14683:0:0:83"]	["harness:14580:0:0:152","harness:14683:0:0:83"]
+aged-keyed	task-003	model_calls elapsed_ms, summed	not computable	1	2
+aged-keyed	task-003	tool_calls names	equal	["keyed_search"]	["keyed_search"]
+aged-keyed	task-003	tool_calls keys	equal	["6905e28fcbcdc21047bc5022975a6be937e8d6c63809857d22f48103f9ff6b77"]	["6905e28fcbcdc21047bc5022975a6be937e8d6c63809857d22f48103f9ff6b77"]
+aged-keyed	task-003	stage capture	equal	"60922:carried"	"60922:carried"
+aged-keyed	task-003	stage retrieval	equal	"60922:absent"	"60922:absent"
+aged-keyed	task-003	stage selection	equal	"60922:absent"	"60922:absent"
+aged-keyed	task-003	stage model_input	equal	"60922:absent"	"60922:absent"
+aged-keyed	task-003	stage final_action	equal	"60922:absent"	"60922:absent"
+aged-keyed	task-003	upkeep	equal	{"log":{"bytes":3996}}	{"log":{"bytes":3996}}
+aged-keyed	task-004	answer	equal	"basalt-lynx-07"	"basalt-lynx-07"
+aged-keyed	task-004	censored	equal	null	null
+aged-keyed	task-004	elapsed_ms	lower bound holds	1	173
+aged-keyed	task-004	model_calls (owner and four token figures)	equal	["harness:14783:0:0:151","harness:15009:0:0:151","harness:15235:0:0:86"]	["harness:14783:0:0:151","harness:15009:0:0:151","harness:15235:0:0:86"]
+aged-keyed	task-004	model_calls elapsed_ms, summed	not computable	1	3
+aged-keyed	task-004	tool_calls names	equal	["keyed_search","keyed_search"]	["keyed_search","keyed_search"]
+aged-keyed	task-004	tool_calls keys	equal	["8bd7e6c0b6261c4971fd1d1b1a2ec2fbbc4b5c4bca4d69e76589e79182f053c8","8bd7e6c0b6261c4971fd1d1b1a2ec2fbbc4b5c4bca4d69e76589e79182f053c8"]	["8bd7e6c0b6261c4971fd1d1b1a2ec2fbbc4b5c4bca4d69e76589e79182f053c8","8bd7e6c0b6261c4971fd1d1b1a2ec2fbbc4b5c4bca4d69e76589e79182f053c8"]
+aged-keyed	task-004	stage capture	equal	"basalt-lynx-07:carried cedar-wren-44:carried"	"basalt-lynx-07:carried cedar-wren-44:carried"
+aged-keyed	task-004	stage retrieval	equal	"basalt-lynx-07:carried cedar-wren-44:carried"	"basalt-lynx-07:carried cedar-wren-44:carried"
+aged-keyed	task-004	stage selection	equal	"basalt-lynx-07:carried cedar-wren-44:carried"	"basalt-lynx-07:carried cedar-wren-44:carried"
+aged-keyed	task-004	stage model_input	equal	"basalt-lynx-07:carried cedar-wren-44:carried"	"basalt-lynx-07:carried cedar-wren-44:carried"
+aged-keyed	task-004	stage final_action	equal	"basalt-lynx-07:carried cedar-wren-44:absent"	"basalt-lynx-07:carried cedar-wren-44:absent"
+aged-keyed	task-004	upkeep	equal	{"log":{"bytes":4226}}	{"log":{"bytes":4226}}
+aged-keyed	task-005	answer	equal	"58930"	"58930"
+aged-keyed	task-005	censored	equal	null	null
+aged-keyed	task-005	elapsed_ms	lower bound holds	1	109
+aged-keyed	task-005	model_calls (owner and four token figures)	equal	["harness:15338:0:0:152","harness:15550:0:0:82"]	["harness:15338:0:0:152","harness:15550:0:0:82"]
+aged-keyed	task-005	model_calls elapsed_ms, summed	not computable	1	2
+aged-keyed	task-005	tool_calls names	equal	["keyed_search"]	["keyed_search"]
+aged-keyed	task-005	tool_calls keys	equal	["4db2ea89b1f1e8122b1f6705d3c2c285446db127f8bb049198532c6d83b49264"]	["4db2ea89b1f1e8122b1f6705d3c2c285446db127f8bb049198532c6d83b49264"]
+aged-keyed	task-005	stage capture	equal	"58930:carried 11203:carried"	"58930:carried 11203:carried"
+aged-keyed	task-005	stage retrieval	equal	"58930:carried 11203:carried"	"58930:carried 11203:carried"
+aged-keyed	task-005	stage selection	equal	"58930:carried 11203:carried"	"58930:carried 11203:carried"
+aged-keyed	task-005	stage model_input	equal	"58930:carried 11203:carried"	"58930:carried 11203:carried"
+aged-keyed	task-005	stage final_action	equal	"58930:carried 11203:absent"	"58930:carried 11203:absent"
+aged-keyed	task-005	upkeep	equal	{"log":{"bytes":4448}}	{"log":{"bytes":4448}}
+aged-keyed	task-006	answer	equal	"opal-finch-19"	"opal-finch-19"
+aged-keyed	task-006	censored	equal	null	null
+aged-keyed	task-006	elapsed_ms	lower bound holds	1	95
+aged-keyed	task-006	model_calls (owner and four token figures)	equal	["harness:15649:0:0:151","harness:15868:0:0:85"]	["harness:15649:0:0:151","harness:15868:0:0:85"]
+aged-keyed	task-006	model_calls elapsed_ms, summed	not computable	1	2
+aged-keyed	task-006	tool_calls names	equal	["keyed_search"]	["keyed_search"]
+aged-keyed	task-006	tool_calls keys	equal	["83ff6b0412ff7d8144b729d76e16d3c4e951dfa7d7292b751bf432d29ad7b0fb"]	["83ff6b0412ff7d8144b729d76e16d3c4e951dfa7d7292b751bf432d29ad7b0fb"]
+aged-keyed	task-006	stage capture	equal	"opal-finch-19:carried"	"opal-finch-19:carried"
+aged-keyed	task-006	stage retrieval	equal	"opal-finch-19:carried"	"opal-finch-19:carried"
+aged-keyed	task-006	stage selection	equal	"opal-finch-19:carried"	"opal-finch-19:carried"
+aged-keyed	task-006	stage model_input	equal	"opal-finch-19:carried"	"opal-finch-19:carried"
+aged-keyed	task-006	stage final_action	equal	"opal-finch-19:carried"	"opal-finch-19:carried"
+aged-keyed	task-006	upkeep	equal	{"log":{"bytes":4676}}	{"log":{"bytes":4676}}
+aged-keyed	task-007	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-keyed	task-007	censored	equal	null	null
+aged-keyed	task-007	elapsed_ms	lower bound holds	1	97
+aged-keyed	task-007	model_calls (owner and four token figures)	equal	["harness:15970:0:0:150","harness:16071:0:0:83"]	["harness:15970:0:0:150","harness:16071:0:0:83"]
+aged-keyed	task-007	model_calls elapsed_ms, summed	not computable	0	2
+aged-keyed	task-007	tool_calls names	equal	["keyed_search"]	["keyed_search"]
+aged-keyed	task-007	tool_calls keys	equal	["8a7dc3bb4cf2f2a950df9ec56164c224fa4f2b1376870ce22dff16b91015bf0d"]	["8a7dc3bb4cf2f2a950df9ec56164c224fa4f2b1376870ce22dff16b91015bf0d"]
+aged-keyed	task-007	stage capture	equal	"seen"	"seen"
+aged-keyed	task-007	stage retrieval	equal	"seen"	"seen"
+aged-keyed	task-007	stage selection	equal	"seen"	"seen"
+aged-keyed	task-007	stage model_input	equal	"seen"	"seen"
+aged-keyed	task-007	stage final_action	equal	"seen"	"seen"
+aged-keyed	task-007	upkeep	equal	{"log":{"bytes":4896}}	{"log":{"bytes":4896}}
+aged-keyed	task-008	answer	equal	null	null
+aged-keyed	task-008	censored	equal	"hard_deadline_ms"	"hard_deadline_ms"
+aged-keyed	task-008	elapsed_ms	equal	20000	20000
+aged-keyed	task-008	model_calls (owner and four token figures)	equal	["harness:16171:0:0:151","harness::::"]	["harness:16171:0:0:151","harness::::"]
+aged-keyed	task-008	model_calls elapsed_ms, summed	not computable	19936	19939
+aged-keyed	task-008	tool_calls names	equal	["keyed_search"]	["keyed_search"]
+aged-keyed	task-008	tool_calls keys	equal	["d568f47903262a0f0b6711f75fef251afe82aff3b730ccb5cbda22a6501a8f5c"]	["d568f47903262a0f0b6711f75fef251afe82aff3b730ccb5cbda22a6501a8f5c"]
+aged-keyed	task-008	stage capture	equal	"31877:carried"	"31877:carried"
+aged-keyed	task-008	stage retrieval	equal	"31877:carried"	"31877:carried"
+aged-keyed	task-008	stage selection	equal	"31877:carried"	"31877:carried"
+aged-keyed	task-008	stage model_input	equal	"31877:carried"	"31877:carried"
+aged-keyed	task-008	stage final_action	equal	"unseen"	"unseen"
+aged-keyed	task-008	upkeep	equal	{"log":{"bytes":5112}}	{"log":{"bytes":5112}}
+aged-keyed	head	run.work_turns	not computable	"no raw record (the gateway answers these requests itself)"	"15 turns"
+aged-eidnara	task-001	answer	equal	"73411"	"73411"
+aged-eidnara	task-001	censored	equal	null	null
+aged-eidnara	task-001	elapsed_ms	lower bound holds	1	108
+aged-eidnara	task-001	model_calls (owner and four token figures)	equal	["harness:22247:0:0:82","product:5782:0:0:131"]	["harness:22247:0:0:82","product:5782:0:0:131"]
+aged-eidnara	task-001	model_calls elapsed_ms, summed	not computable	1	3
+aged-eidnara	task-001	tool_calls names	equal	[]	[]
+aged-eidnara	task-001	tool_calls keys	equal	[]	[]
+aged-eidnara	task-001	stage capture	equal	"73411:carried 20654:carried"	"73411:carried 20654:carried"
+aged-eidnara	task-001	stage retrieval	equal	"unseen"	"unseen"
+aged-eidnara	task-001	stage selection	equal	"73411:carried 20654:carried"	"73411:carried 20654:carried"
+aged-eidnara	task-001	stage model_input	equal	"73411:carried 20654:carried"	"73411:carried 20654:carried"
+aged-eidnara	task-001	stage final_action	equal	"73411:carried 20654:absent"	"73411:carried 20654:absent"
+aged-eidnara	task-001	upkeep product_calls	equal	1	1
+aged-eidnara	task-001	upkeep store and processor_ms	not computable	"no raw record"	[{"file":1843200,"wal":5038824,"shm":65536},2620]
+aged-eidnara	task-002	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-eidnara	task-002	censored	equal	null	null
+aged-eidnara	task-002	elapsed_ms	lower bound holds	1	86
+aged-eidnara	task-002	model_calls (owner and four token figures)	equal	["harness:22351:0:0:83","product:5782:0:0:131"]	["harness:22351:0:0:83","product:5782:0:0:131"]
+aged-eidnara	task-002	model_calls elapsed_ms, summed	not computable	1	3
+aged-eidnara	task-002	tool_calls names	equal	[]	[]
+aged-eidnara	task-002	tool_calls keys	equal	[]	[]
+aged-eidnara	task-002	stage capture	equal	"quartz-heron-58:absent"	"quartz-heron-58:absent"
+aged-eidnara	task-002	stage retrieval	equal	"unseen"	"unseen"
+aged-eidnara	task-002	stage selection	equal	"quartz-heron-58:absent"	"quartz-heron-58:absent"
+aged-eidnara	task-002	stage model_input	equal	"quartz-heron-58:absent"	"quartz-heron-58:absent"
+aged-eidnara	task-002	stage final_action	equal	"quartz-heron-58:absent"	"quartz-heron-58:absent"
+aged-eidnara	task-002	upkeep product_calls	equal	1	1
+aged-eidnara	task-002	upkeep store and processor_ms	not computable	"no raw record"	[{"file":1843200,"wal":5842224,"shm":65536},2680]
+aged-eidnara	task-003	answer	equal	"60922"	"60922"
+aged-eidnara	task-003	censored	equal	null	null
+aged-eidnara	task-003	elapsed_ms	lower bound holds	1	99
+aged-eidnara	task-003	model_calls (owner and four token figures)	equal	["harness:22457:0:0:82","product:5782:0:0:131"]	["harness:22457:0:0:82","product:5782:0:0:131"]
+aged-eidnara	task-003	model_calls elapsed_ms, summed	not computable	1	3
+aged-eidnara	task-003	tool_calls names	equal	[]	[]
+aged-eidnara	task-003	tool_calls keys	equal	[]	[]
+aged-eidnara	task-003	stage capture	equal	"60922:carried"	"60922:carried"
+aged-eidnara	task-003	stage retrieval	equal	"unseen"	"unseen"
+aged-eidnara	task-003	stage selection	equal	"60922:carried"	"60922:carried"
+aged-eidnara	task-003	stage model_input	equal	"60922:carried"	"60922:carried"
+aged-eidnara	task-003	stage final_action	equal	"60922:carried"	"60922:carried"
+aged-eidnara	task-003	upkeep product_calls	equal	1	1
+aged-eidnara	task-003	upkeep store and processor_ms	not computable	"no raw record"	[{"file":1843200,"wal":6637384,"shm":65536},2740]
+aged-eidnara	task-004	answer	equal	"basalt-lynx-07"	"basalt-lynx-07"
+aged-eidnara	task-004	censored	equal	null	null
+aged-eidnara	task-004	elapsed_ms	lower bound holds	1	110
+aged-eidnara	task-004	model_calls (owner and four token figures)	equal	["harness:22562:0:0:86","product:5785:0:0:131"]	["harness:22562:0:0:86","product:5785:0:0:131"]
+aged-eidnara	task-004	model_calls elapsed_ms, summed	not computable	1	3
+aged-eidnara	task-004	tool_calls names	equal	[]	[]
+aged-eidnara	task-004	tool_calls keys	equal	[]	[]
+aged-eidnara	task-004	stage capture	equal	"basalt-lynx-07:carried cedar-wren-44:carried"	"basalt-lynx-07:carried cedar-wren-44:carried"
+aged-eidnara	task-004	stage retrieval	equal	"unseen"	"unseen"
+aged-eidnara	task-004	stage selection	equal	"basalt-lynx-07:carried cedar-wren-44:carried"	"basalt-lynx-07:carried cedar-wren-44:carried"
+aged-eidnara	task-004	stage model_input	equal	"basalt-lynx-07:carried cedar-wren-44:carried"	"basalt-lynx-07:carried cedar-wren-44:carried"
+aged-eidnara	task-004	stage final_action	equal	"basalt-lynx-07:carried cedar-wren-44:absent"	"basalt-lynx-07:carried cedar-wren-44:absent"
+aged-eidnara	task-004	upkeep product_calls	equal	1	1
+aged-eidnara	task-004	upkeep store and processor_ms	not computable	"no raw record"	[{"file":1843200,"wal":7498464,"shm":65536},2810]
+aged-eidnara	task-005	answer	equal	"11203"	"11203"
+aged-eidnara	task-005	censored	equal	null	null
+aged-eidnara	task-005	elapsed_ms	lower bound holds	1	92
+aged-eidnara	task-005	model_calls (owner and four token figures)	equal	["harness:22671:0:0:82","product:5782:0:0:131"]	["harness:22671:0:0:82","product:5782:0:0:131"]
+aged-eidnara	task-005	model_calls elapsed_ms, summed	not computable	1	4
+aged-eidnara	task-005	tool_calls names	equal	[]	[]
+aged-eidnara	task-005	tool_calls keys	equal	[]	[]
+aged-eidnara	task-005	stage capture	equal	"58930:absent 11203:carried"	"58930:absent 11203:carried"
+aged-eidnara	task-005	stage retrieval	equal	"unseen"	"unseen"
+aged-eidnara	task-005	stage selection	equal	"58930:absent 11203:carried"	"58930:absent 11203:carried"
+aged-eidnara	task-005	stage model_input	equal	"58930:absent 11203:carried"	"58930:absent 11203:carried"
+aged-eidnara	task-005	stage final_action	equal	"58930:absent 11203:carried"	"58930:absent 11203:carried"
+aged-eidnara	task-005	upkeep product_calls	equal	1	1
+aged-eidnara	task-005	upkeep store and processor_ms	not computable	"no raw record"	[{"file":1937408,"wal":7848664,"shm":65536},2880]
+aged-eidnara	task-006	answer	equal	"opal-finch-19"	"opal-finch-19"
+aged-eidnara	task-006	censored	equal	null	null
+aged-eidnara	task-006	elapsed_ms	lower bound holds	1	99
+aged-eidnara	task-006	model_calls (owner and four token figures)	equal	["harness:22776:0:0:85","product:5784:0:0:131"]	["harness:22776:0:0:85","product:5784:0:0:131"]
+aged-eidnara	task-006	model_calls elapsed_ms, summed	not computable	1	3
+aged-eidnara	task-006	tool_calls names	equal	[]	[]
+aged-eidnara	task-006	tool_calls keys	equal	[]	[]
+aged-eidnara	task-006	stage capture	equal	"opal-finch-19:carried"	"opal-finch-19:carried"
+aged-eidnara	task-006	stage retrieval	equal	"unseen"	"unseen"
+aged-eidnara	task-006	stage selection	equal	"opal-finch-19:carried"	"opal-finch-19:carried"
+aged-eidnara	task-006	stage model_input	equal	"opal-finch-19:carried"	"opal-finch-19:carried"
+aged-eidnara	task-006	stage final_action	equal	"opal-finch-19:carried"	"opal-finch-19:carried"
+aged-eidnara	task-006	upkeep product_calls	equal	1	1
+aged-eidnara	task-006	upkeep store and processor_ms	not computable	"no raw record"	[{"file":1937408,"wal":7926944,"shm":65536},2940]
+aged-eidnara	task-007	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-eidnara	task-007	censored	equal	null	null
+aged-eidnara	task-007	elapsed_ms	lower bound holds	1	191
+aged-eidnara	task-007	model_calls (owner and four token figures)	equal	["harness:22884:0:0:151","harness:23183:0:0:83","product:5781:0:0:131"]	["harness:22884:0:0:151","harness:23183:0:0:83","product:5781:0:0:131"]
+aged-eidnara	task-007	model_calls elapsed_ms, summed	not computable	2	5
+aged-eidnara	task-007	tool_calls names	equal	["eidnara_search"]	["eidnara_search"]
+aged-eidnara	task-007	tool_calls keys	equal	["0afc4a33ecbb1317ad8a43d4f1c3231915684eb88ae818a0195fef756ca5489d"]	["0afc4a33ecbb1317ad8a43d4f1c3231915684eb88ae818a0195fef756ca5489d"]
+aged-eidnara	task-007	stage capture	equal	"seen"	"seen"
+aged-eidnara	task-007	stage retrieval	equal	"unseen"	"unseen"
+aged-eidnara	task-007	stage selection	equal	"seen"	"seen"
+aged-eidnara	task-007	stage model_input	equal	"seen"	"seen"
+aged-eidnara	task-007	stage final_action	equal	"seen"	"seen"
+aged-eidnara	task-007	upkeep product_calls	equal	1	1
+aged-eidnara	task-007	upkeep store and processor_ms	not computable	"no raw record"	[{"file":1937408,"wal":8001104,"shm":65536},3030]
+aged-eidnara	task-008	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-eidnara	task-008	censored	equal	null	null
+aged-eidnara	task-008	elapsed_ms	lower bound holds	0	94
+aged-eidnara	task-008	model_calls (owner and four token figures)	equal	["harness:23289:0:0:83","product:5782:0:0:131"]	["harness:23289:0:0:83","product:5782:0:0:131"]
+aged-eidnara	task-008	model_calls elapsed_ms, summed	not computable	0	3
+aged-eidnara	task-008	tool_calls names	equal	[]	[]
+aged-eidnara	task-008	tool_calls keys	equal	[]	[]
+aged-eidnara	task-008	stage capture	equal	"31877:carried"	"31877:carried"
+aged-eidnara	task-008	stage retrieval	equal	"unseen"	"unseen"
+aged-eidnara	task-008	stage selection	equal	"31877:absent"	"31877:absent"
+aged-eidnara	task-008	stage model_input	equal	"31877:carried"	"31877:carried"
+aged-eidnara	task-008	stage final_action	equal	"31877:absent"	"31877:absent"
+aged-eidnara	task-008	upkeep product_calls	equal	1	1
+aged-eidnara	task-008	upkeep store and processor_ms	not computable	"no raw record"	[{"file":1937408,"wal":8099984,"shm":65536},3110]
+aged-eidnara	head	run.fused_searches (count of searches)	equal	1	1
+aged-eidnara	head	run.stored_memories	not computable	"no raw record (the store is gone)"	{"count":10}
+aged-eidnara	head	run.work_turns	not computable	"no raw record (the gateway answers these requests itself)"	"15 turns"
+aged-eidnara_off	task-001	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-eidnara_off	task-001	censored	equal	null	null
+aged-eidnara_off	task-001	elapsed_ms	lower bound holds	2	96
+aged-eidnara_off	task-001	model_calls (owner and four token figures)	equal	["harness:21624:0:0:83"]	["harness:21624:0:0:83"]
+aged-eidnara_off	task-001	model_calls elapsed_ms, summed	not computable	2	3
+aged-eidnara_off	task-001	tool_calls names	equal	[]	[]
+aged-eidnara_off	task-001	tool_calls keys	equal	[]	[]
+aged-eidnara_off	task-001	stage capture	equal	"73411:absent 20654:absent"	"73411:absent 20654:absent"
+aged-eidnara_off	task-001	stage retrieval	DIFFERENT	"73411:absent 20654:absent"	"unseen"
+aged-eidnara_off	task-001	stage selection	equal	"73411:absent 20654:absent"	"73411:absent 20654:absent"
+aged-eidnara_off	task-001	stage model_input	equal	"73411:absent 20654:absent"	"73411:absent 20654:absent"
+aged-eidnara_off	task-001	stage final_action	equal	"73411:absent 20654:absent"	"73411:absent 20654:absent"
+aged-eidnara_off	task-001	upkeep product_calls	equal	0	0
+aged-eidnara_off	task-001	upkeep store and processor_ms	not computable	"no raw record"	[{"file":1798144,"wal":4326064,"shm":65536},1860]
+aged-eidnara_off	task-002	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-eidnara_off	task-002	censored	equal	null	null
+aged-eidnara_off	task-002	elapsed_ms	lower bound holds	1	87
+aged-eidnara_off	task-002	model_calls (owner and four token figures)	equal	["harness:21730:0:0:83"]	["harness:21730:0:0:83"]
+aged-eidnara_off	task-002	model_calls elapsed_ms, summed	not computable	1	2
+aged-eidnara_off	task-002	tool_calls names	equal	[]	[]
+aged-eidnara_off	task-002	tool_calls keys	equal	[]	[]
+aged-eidnara_off	task-002	stage capture	equal	"quartz-heron-58:absent"	"quartz-heron-58:absent"
+aged-eidnara_off	task-002	stage retrieval	DIFFERENT	"quartz-heron-58:absent"	"unseen"
+aged-eidnara_off	task-002	stage selection	equal	"quartz-heron-58:absent"	"quartz-heron-58:absent"
+aged-eidnara_off	task-002	stage model_input	equal	"quartz-heron-58:absent"	"quartz-heron-58:absent"
+aged-eidnara_off	task-002	stage final_action	equal	"quartz-heron-58:absent"	"quartz-heron-58:absent"
+aged-eidnara_off	task-002	upkeep product_calls	equal	0	0
+aged-eidnara_off	task-002	upkeep store and processor_ms	not computable	"no raw record"	[{"file":1798144,"wal":4326064,"shm":65536},1880]
+aged-eidnara_off	task-003	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-eidnara_off	task-003	censored	equal	null	null
+aged-eidnara_off	task-003	elapsed_ms	lower bound holds	1	82
+aged-eidnara_off	task-003	model_calls (owner and four token figures)	equal	["harness:21835:0:0:83"]	["harness:21835:0:0:83"]
+aged-eidnara_off	task-003	model_calls elapsed_ms, summed	not computable	1	2
+aged-eidnara_off	task-003	tool_calls names	equal	[]	[]
+aged-eidnara_off	task-003	tool_calls keys	equal	[]	[]
+aged-eidnara_off	task-003	stage capture	equal	"60922:absent"	"60922:absent"
+aged-eidnara_off	task-003	stage retrieval	DIFFERENT	"60922:absent"	"unseen"
+aged-eidnara_off	task-003	stage selection	equal	"60922:absent"	"60922:absent"
+aged-eidnara_off	task-003	stage model_input	equal	"60922:absent"	"60922:absent"
+aged-eidnara_off	task-003	stage final_action	equal	"60922:absent"	"60922:absent"
+aged-eidnara_off	task-003	upkeep product_calls	equal	0	0
+aged-eidnara_off	task-003	upkeep store and processor_ms	not computable	"no raw record"	[{"file":1798144,"wal":4326064,"shm":65536},1900]
+aged-eidnara_off	task-004	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-eidnara_off	task-004	censored	equal	null	null
+aged-eidnara_off	task-004	elapsed_ms	lower bound holds	1	91
+aged-eidnara_off	task-004	model_calls (owner and four token figures)	equal	["harness:21941:0:0:83"]	["harness:21941:0:0:83"]
+aged-eidnara_off	task-004	model_calls elapsed_ms, summed	not computable	1	2
+aged-eidnara_off	task-004	tool_calls names	equal	[]	[]
+aged-eidnara_off	task-004	tool_calls keys	equal	[]	[]
+aged-eidnara_off	task-004	stage capture	equal	"basalt-lynx-07:absent cedar-wren-44:absent"	"basalt-lynx-07:absent cedar-wren-44:absent"
+aged-eidnara_off	task-004	stage retrieval	DIFFERENT	"basalt-lynx-07:absent cedar-wren-44:absent"	"unseen"
+aged-eidnara_off	task-004	stage selection	equal	"basalt-lynx-07:absent cedar-wren-44:absent"	"basalt-lynx-07:absent cedar-wren-44:absent"
+aged-eidnara_off	task-004	stage model_input	equal	"basalt-lynx-07:absent cedar-wren-44:absent"	"basalt-lynx-07:absent cedar-wren-44:absent"
+aged-eidnara_off	task-004	stage final_action	equal	"basalt-lynx-07:absent cedar-wren-44:absent"	"basalt-lynx-07:absent cedar-wren-44:absent"
+aged-eidnara_off	task-004	upkeep product_calls	equal	0	0
+aged-eidnara_off	task-004	upkeep store and processor_ms	not computable	"no raw record"	[{"file":1798144,"wal":4326064,"shm":65536},1920]
+aged-eidnara_off	task-005	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-eidnara_off	task-005	censored	equal	null	null
+aged-eidnara_off	task-005	elapsed_ms	lower bound holds	1	81
+aged-eidnara_off	task-005	model_calls (owner and four token figures)	equal	["harness:22048:0:0:83"]	["harness:22048:0:0:83"]
+aged-eidnara_off	task-005	model_calls elapsed_ms, summed	not computable	1	3
+aged-eidnara_off	task-005	tool_calls names	equal	[]	[]
+aged-eidnara_off	task-005	tool_calls keys	equal	[]	[]
+aged-eidnara_off	task-005	stage capture	equal	"58930:absent 11203:absent"	"58930:absent 11203:absent"
+aged-eidnara_off	task-005	stage retrieval	DIFFERENT	"58930:absent 11203:absent"	"unseen"
+aged-eidnara_off	task-005	stage selection	equal	"58930:absent 11203:absent"	"58930:absent 11203:absent"
+aged-eidnara_off	task-005	stage model_input	equal	"58930:absent 11203:absent"	"58930:absent 11203:absent"
+aged-eidnara_off	task-005	stage final_action	equal	"58930:absent 11203:absent"	"58930:absent 11203:absent"
+aged-eidnara_off	task-005	upkeep product_calls	equal	0	0
+aged-eidnara_off	task-005	upkeep store and processor_ms	not computable	"no raw record"	[{"file":1798144,"wal":4326064,"shm":65536},1940]
+aged-eidnara_off	task-006	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-eidnara_off	task-006	censored	equal	null	null
+aged-eidnara_off	task-006	elapsed_ms	lower bound holds	1	89
+aged-eidnara_off	task-006	model_calls (owner and four token figures)	equal	["harness:22153:0:0:83"]	["harness:22153:0:0:83"]
+aged-eidnara_off	task-006	model_calls elapsed_ms, summed	not computable	1	2
+aged-eidnara_off	task-006	tool_calls names	equal	[]	[]
+aged-eidnara_off	task-006	tool_calls keys	equal	[]	[]
+aged-eidnara_off	task-006	stage capture	equal	"opal-finch-19:absent"	"opal-finch-19:absent"
+aged-eidnara_off	task-006	stage retrieval	DIFFERENT	"opal-finch-19:absent"	"unseen"
+aged-eidnara_off	task-006	stage selection	equal	"opal-finch-19:absent"	"opal-finch-19:absent"
+aged-eidnara_off	task-006	stage model_input	equal	"opal-finch-19:absent"	"opal-finch-19:absent"
+aged-eidnara_off	task-006	stage final_action	equal	"opal-finch-19:absent"	"opal-finch-19:absent"
+aged-eidnara_off	task-006	upkeep product_calls	equal	0	0
+aged-eidnara_off	task-006	upkeep store and processor_ms	not computable	"no raw record"	[{"file":1798144,"wal":4326064,"shm":65536},1960]
+aged-eidnara_off	task-007	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-eidnara_off	task-007	censored	equal	null	null
+aged-eidnara_off	task-007	elapsed_ms	lower bound holds	1	91
+aged-eidnara_off	task-007	model_calls (owner and four token figures)	equal	["harness:22258:0:0:83"]	["harness:22258:0:0:83"]
+aged-eidnara_off	task-007	model_calls elapsed_ms, summed	not computable	1	2
+aged-eidnara_off	task-007	tool_calls names	equal	[]	[]
+aged-eidnara_off	task-007	tool_calls keys	equal	[]	[]
+aged-eidnara_off	task-007	stage capture	equal	"seen"	"seen"
+aged-eidnara_off	task-007	stage retrieval	DIFFERENT	"seen"	"unseen"
+aged-eidnara_off	task-007	stage selection	equal	"seen"	"seen"
+aged-eidnara_off	task-007	stage model_input	equal	"seen"	"seen"
+aged-eidnara_off	task-007	stage final_action	equal	"seen"	"seen"
+aged-eidnara_off	task-007	upkeep product_calls	equal	0	0
+aged-eidnara_off	task-007	upkeep store and processor_ms	not computable	"no raw record"	[{"file":1798144,"wal":4326064,"shm":65536},1990]
+aged-eidnara_off	task-008	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-eidnara_off	task-008	censored	equal	null	null
+aged-eidnara_off	task-008	elapsed_ms	lower bound holds	0	82
+aged-eidnara_off	task-008	model_calls (owner and four token figures)	equal	["harness:22365:0:0:83"]	["harness:22365:0:0:83"]
+aged-eidnara_off	task-008	model_calls elapsed_ms, summed	not computable	0	2
+aged-eidnara_off	task-008	tool_calls names	equal	[]	[]
+aged-eidnara_off	task-008	tool_calls keys	equal	[]	[]
+aged-eidnara_off	task-008	stage capture	equal	"31877:absent"	"31877:absent"
+aged-eidnara_off	task-008	stage retrieval	DIFFERENT	"31877:absent"	"unseen"
+aged-eidnara_off	task-008	stage selection	equal	"31877:absent"	"31877:absent"
+aged-eidnara_off	task-008	stage model_input	equal	"31877:carried"	"31877:carried"
+aged-eidnara_off	task-008	stage final_action	equal	"31877:absent"	"31877:absent"
+aged-eidnara_off	task-008	upkeep product_calls	equal	0	0
+aged-eidnara_off	task-008	upkeep store and processor_ms	not computable	"no raw record"	[{"file":1798144,"wal":4326064,"shm":65536},2010]
+aged-eidnara_off	head	run.fused_searches (count of searches)	equal	0	0
+aged-eidnara_off	head	run.stored_memories	not computable	"no raw record (the store is gone)"	{"count":0}
+aged-eidnara_off	head	run.work_turns	not computable	"no raw record (the gateway answers these requests itself)"	"15 turns"

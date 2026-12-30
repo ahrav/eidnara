@@ -1,0 +1,245 @@
+timestamp=2026-12-30T04:04:36.982Z level=INFO run=1ff12697 message=loading path=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/config/opencode/config.json
+timestamp=2026-12-30T04:04:36.983Z level=INFO run=1ff12697 message=loading path=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/config/opencode/opencode.json
+timestamp=2026-12-30T04:04:36.983Z level=INFO run=1ff12697 message=loading path=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/config/opencode/opencode.jsonc
+timestamp=2026-12-30T04:04:39.231Z level=INFO run=1ff12697 message="creating instance" directory=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work
+timestamp=2026-12-30T04:04:39.232Z level=INFO run=1ff12697 message=fromDirectory directory=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work
+timestamp=2026-12-30T04:04:39.259Z level=INFO run=1ff12697 message=bootstrapping directory=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work
+timestamp=2026-12-30T04:04:39.262Z level=INFO run=1ff12697 message=loading path=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/config/opencode/config.json
+timestamp=2026-12-30T04:04:39.263Z level=INFO run=1ff12697 message=loading path=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/config/opencode/opencode.json
+timestamp=2026-12-30T04:04:39.263Z level=INFO run=1ff12697 message=loading path=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/config/opencode/opencode.jsonc
+timestamp=2026-12-30T04:04:39.274Z level=INFO run=1ff12697 message=loading path=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/config/opencode.json
+timestamp=2026-12-30T04:04:39.385Z level=INFO run=1ff12697 message=loading path=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/config/opencode.jsonc
+timestamp=2026-12-30T04:04:42.814Z level=INFO run=1ff12697 message="all LSPs are disabled"
+timestamp=2026-12-30T04:04:42.814Z level=INFO run=1ff12697 message="all formatters are disabled"
+timestamp=2026-12-30T04:04:42.814Z level=INFO run=1ff12697 message=init
+timestamp=2026-12-30T04:04:42.817Z level=INFO run=1ff12697 message=created id=ses_d3ae0d93effeTSy72cBnC38fu4 slug=kind-planet version=1.19.6 projectID=094029913bc96dbc8eb1bf972714a8cd48aca8bf directory=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work path="" workspaceID=undefined parentID=undefined title="New session - 2026-12-30T04:04:42.817Z" agent=undefined model=undefined metadata=undefined permission=undefined cost=0 tokens.input=0 tokens.output=0 tokens.reasoning=0 tokens.cache.read=0 tokens.cache.write=0 time.created=1798603482817 time.updated=1798603482817
+timestamp=2026-12-30T04:04:43.382Z level=INFO run=1ff12697 message=loop session.id=ses_d3ae0d93effeTSy72cBnC38fu4 step=0
+timestamp=2026-12-30T04:04:43.416Z level=INFO run=1ff12697 message=stream providerID=amazon-bedrock modelID=invented.scripted-model-v1 session.id=ses_d3ae0d93effeTSy72cBnC38fu4 small=true agent=title mode=primary
+timestamp=2026-12-30T04:04:43.426Z level=INFO run=1ff12697 message="llm runtime selected" llm.runtime=ai-sdk llm.provider=amazon-bedrock llm.model=invented.scripted-model-v1
+timestamp=2026-12-30T04:04:43.493Z level=INFO run=1ff12697 message=initialized
+timestamp=2026-12-30T04:04:43.503Z level=INFO run=1ff12697 message=tracking hash=4277faecad21481071d8c4e3f6ada6575dc5bd78 cwd=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work git=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/data/opencode/snapshot/094029913bc96dbc8eb1bf972714a8cd48aca8bf/c1bf1d1bc6b07100b749daf93e0d1f06f017d78b
+timestamp=2026-12-30T04:04:43.513Z level=INFO run=1ff12697 message="shell tool using shell" shell=/bin/bash
+timestamp=2026-12-30T04:04:43.667Z level=INFO run=1ff12697 message=init count=1
+timestamp=2026-12-30T04:04:43.706Z level=INFO run=1ff12697 message="watcher backend" directory=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work platform=linux backend=inotify
+timestamp=2026-12-30T04:04:43.710Z level=INFO run=1ff12697 message="project copy refresh started" projectID=094029913bc96dbc8eb1bf972714a8cd48aca8bf
+timestamp=2026-12-30T04:04:44.001Z level=INFO run=1ff12697 message="project copy refresh done" projectID=094029913bc96dbc8eb1bf972714a8cd48aca8bf updated=[] removed=[]
+timestamp=2026-12-30T04:04:44.008Z level=INFO run=1ff12697 message="booting location services" directory=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work workspaceID=undefined
+timestamp=2026-12-30T04:04:44.010Z level=INFO run=1ff12697 message=process session.id=ses_d3ae0d93effeTSy72cBnC38fu4 messageID=msg_2c51f2905001gRuRDl5hcLnFTn
+timestamp=2026-12-30T04:04:44.011Z level=INFO run=1ff12697 message=stream providerID=amazon-bedrock modelID=invented.scripted-model-v1 session.id=ses_d3ae0d93effeTSy72cBnC38fu4 small=false agent=build mode=primary
+timestamp=2026-12-30T04:04:44.021Z level=INFO run=1ff12697 message="llm runtime selected" llm.runtime=ai-sdk llm.provider=amazon-bedrock llm.model=invented.scripted-model-v1
+timestamp=2026-12-30T04:04:44.038Z level=INFO run=1ff12697 message=evaluated permission=read pattern=src/depot/router.ts action.permission=read action.pattern=* action.action=allow
+timestamp=2026-12-30T04:04:44.045Z level=INFO run=1ff12697 message="touching file" file=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work/src/depot/router.ts
+timestamp=2026-12-30T04:04:44.054Z level=INFO run=1ff12697 message=tracking hash=4277faecad21481071d8c4e3f6ada6575dc5bd78 cwd=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work git=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/data/opencode/snapshot/094029913bc96dbc8eb1bf972714a8cd48aca8bf/c1bf1d1bc6b07100b749daf93e0d1f06f017d78b
+timestamp=2026-12-30T04:04:44.086Z level=INFO run=1ff12697 message=loop session.id=ses_d3ae0d93effeTSy72cBnC38fu4 step=1
+timestamp=2026-12-30T04:04:44.116Z level=INFO run=1ff12697 message=tracking hash=4277faecad21481071d8c4e3f6ada6575dc5bd78 cwd=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work git=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/data/opencode/snapshot/094029913bc96dbc8eb1bf972714a8cd48aca8bf/c1bf1d1bc6b07100b749daf93e0d1f06f017d78b
+timestamp=2026-12-30T04:04:44.150Z level=INFO run=1ff12697 message=process session.id=ses_d3ae0d93effeTSy72cBnC38fu4 messageID=msg_2c51f2bb7001niLMNbcESBR0N6
+timestamp=2026-12-30T04:04:44.151Z level=INFO run=1ff12697 message=stream providerID=amazon-bedrock modelID=invented.scripted-model-v1 session.id=ses_d3ae0d93effeTSy72cBnC38fu4 small=false agent=build mode=primary
+timestamp=2026-12-30T04:04:44.152Z level=INFO run=1ff12697 message="llm runtime selected" llm.runtime=ai-sdk llm.provider=amazon-bedrock llm.model=invented.scripted-model-v1
+timestamp=2026-12-30T04:04:44.171Z level=INFO run=1ff12697 message=tracking hash=4277faecad21481071d8c4e3f6ada6575dc5bd78 cwd=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work git=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/data/opencode/snapshot/094029913bc96dbc8eb1bf972714a8cd48aca8bf/c1bf1d1bc6b07100b749daf93e0d1f06f017d78b
+timestamp=2026-12-30T04:04:44.184Z level=INFO run=1ff12697 message=loop session.id=ses_d3ae0d93effeTSy72cBnC38fu4 step=2
+timestamp=2026-12-30T04:04:44.185Z level=INFO run=1ff12697 message="exiting loop" session.id=ses_d3ae0d93effeTSy72cBnC38fu4
+timestamp=2026-12-30T04:04:45.971Z level=INFO run=1e5ed0f0 message=loading path=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/config/opencode/config.json
+timestamp=2026-12-30T04:04:45.972Z level=INFO run=1e5ed0f0 message=loading path=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/config/opencode/opencode.json
+timestamp=2026-12-30T04:04:45.972Z level=INFO run=1e5ed0f0 message=loading path=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/config/opencode/opencode.jsonc
+timestamp=2026-12-30T04:04:48.216Z level=INFO run=1e5ed0f0 message="creating instance" directory=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work
+timestamp=2026-12-30T04:04:48.217Z level=INFO run=1e5ed0f0 message=fromDirectory directory=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work
+timestamp=2026-12-30T04:04:48.241Z level=INFO run=1e5ed0f0 message=bootstrapping directory=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work
+timestamp=2026-12-30T04:04:48.245Z level=INFO run=1e5ed0f0 message=loading path=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/config/opencode/config.json
+timestamp=2026-12-30T04:04:48.245Z level=INFO run=1e5ed0f0 message=loading path=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/config/opencode/opencode.json
+timestamp=2026-12-30T04:04:48.245Z level=INFO run=1e5ed0f0 message=loading path=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/config/opencode/opencode.jsonc
+timestamp=2026-12-30T04:04:48.255Z level=INFO run=1e5ed0f0 message=loading path=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/config/opencode.json
+timestamp=2026-12-30T04:04:48.259Z level=INFO run=1e5ed0f0 message=loading path=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/config/opencode.jsonc
+timestamp=2026-12-30T04:04:48.373Z level=INFO run=1e5ed0f0 message="all LSPs are disabled"
+timestamp=2026-12-30T04:04:48.373Z level=INFO run=1e5ed0f0 message="all formatters are disabled"
+timestamp=2026-12-30T04:04:48.373Z level=INFO run=1e5ed0f0 message=init
+timestamp=2026-12-30T04:04:48.376Z level=INFO run=1e5ed0f0 message=created id=ses_d3ae0c387ffekAkzGmSKXXtO42 slug=shiny-forest version=1.19.6 projectID=094029913bc96dbc8eb1bf972714a8cd48aca8bf directory=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work path="" workspaceID=undefined parentID=undefined title="New session - 2026-12-30T04:04:48.376Z" agent=undefined model=undefined metadata=undefined permission=undefined cost=0 tokens.input=0 tokens.output=0 tokens.reasoning=0 tokens.cache.read=0 tokens.cache.write=0 time.created=1798603488376 time.updated=1798603488376
+timestamp=2026-12-30T04:04:48.996Z level=INFO run=1e5ed0f0 message=loop session.id=ses_d3ae0c387ffekAkzGmSKXXtO42 step=0
+timestamp=2026-12-30T04:04:49.036Z level=INFO run=1e5ed0f0 message=stream providerID=amazon-bedrock modelID=invented.scripted-model-v1 session.id=ses_d3ae0c387ffekAkzGmSKXXtO42 small=true agent=title mode=primary
+timestamp=2026-12-30T04:04:49.047Z level=INFO run=1e5ed0f0 message="llm runtime selected" llm.runtime=ai-sdk llm.provider=amazon-bedrock llm.model=invented.scripted-model-v1
+timestamp=2026-12-30T04:04:49.080Z level=INFO run=1e5ed0f0 message=tracking hash=4277faecad21481071d8c4e3f6ada6575dc5bd78 cwd=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work git=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/data/opencode/snapshot/094029913bc96dbc8eb1bf972714a8cd48aca8bf/c1bf1d1bc6b07100b749daf93e0d1f06f017d78b
+timestamp=2026-12-30T04:04:49.089Z level=INFO run=1e5ed0f0 message="shell tool using shell" shell=/bin/bash
+timestamp=2026-12-30T04:04:49.171Z level=INFO run=1e5ed0f0 message=init count=1
+timestamp=2026-12-30T04:04:49.209Z level=INFO run=1e5ed0f0 message="watcher backend" directory=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work platform=linux backend=inotify
+timestamp=2026-12-30T04:04:49.213Z level=INFO run=1e5ed0f0 message="project copy refresh started" projectID=094029913bc96dbc8eb1bf972714a8cd48aca8bf
+timestamp=2026-12-30T04:04:49.525Z level=INFO run=1e5ed0f0 message="project copy refresh done" projectID=094029913bc96dbc8eb1bf972714a8cd48aca8bf updated=[] removed=[]
+timestamp=2026-12-30T04:04:49.531Z level=INFO run=1e5ed0f0 message="booting location services" directory=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work workspaceID=undefined
+timestamp=2026-12-30T04:04:49.534Z level=INFO run=1e5ed0f0 message=process session.id=ses_d3ae0c387ffekAkzGmSKXXtO42 messageID=msg_2c51f3ef4001MG9Ou1Zemp1Py2
+timestamp=2026-12-30T04:04:49.535Z level=INFO run=1e5ed0f0 message=stream providerID=amazon-bedrock modelID=invented.scripted-model-v1 session.id=ses_d3ae0c387ffekAkzGmSKXXtO42 small=false agent=build mode=primary
+timestamp=2026-12-30T04:04:49.544Z level=INFO run=1e5ed0f0 message="llm runtime selected" llm.runtime=ai-sdk llm.provider=amazon-bedrock llm.model=invented.scripted-model-v1
+timestamp=2026-12-30T04:04:49.561Z level=INFO run=1e5ed0f0 message=evaluated permission=read pattern=README.md action.permission=read action.pattern=* action.action=allow
+timestamp=2026-12-30T04:04:49.567Z level=INFO run=1e5ed0f0 message="touching file" file=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work/README.md
+timestamp=2026-12-30T04:04:49.576Z level=INFO run=1e5ed0f0 message=tracking hash=4277faecad21481071d8c4e3f6ada6575dc5bd78 cwd=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work git=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/data/opencode/snapshot/094029913bc96dbc8eb1bf972714a8cd48aca8bf/c1bf1d1bc6b07100b749daf93e0d1f06f017d78b
+timestamp=2026-12-30T04:04:49.611Z level=INFO run=1e5ed0f0 message=loop session.id=ses_d3ae0c387ffekAkzGmSKXXtO42 step=1
+timestamp=2026-12-30T04:04:49.628Z level=INFO run=1e5ed0f0 message=tracking hash=4277faecad21481071d8c4e3f6ada6575dc5bd78 cwd=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work git=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/data/opencode/snapshot/094029913bc96dbc8eb1bf972714a8cd48aca8bf/c1bf1d1bc6b07100b749daf93e0d1f06f017d78b
+timestamp=2026-12-30T04:04:49.663Z level=INFO run=1e5ed0f0 message=process session.id=ses_d3ae0c387ffekAkzGmSKXXtO42 messageID=msg_2c51f414c0013sQambKAuO3zow
+timestamp=2026-12-30T04:04:49.664Z level=INFO run=1e5ed0f0 message=stream providerID=amazon-bedrock modelID=invented.scripted-model-v1 session.id=ses_d3ae0c387ffekAkzGmSKXXtO42 small=false agent=build mode=primary
+timestamp=2026-12-30T04:04:49.666Z level=INFO run=1e5ed0f0 message="llm runtime selected" llm.runtime=ai-sdk llm.provider=amazon-bedrock llm.model=invented.scripted-model-v1
+timestamp=2026-12-30T04:04:49.687Z level=INFO run=1e5ed0f0 message=tracking hash=4277faecad21481071d8c4e3f6ada6575dc5bd78 cwd=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work git=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/data/opencode/snapshot/094029913bc96dbc8eb1bf972714a8cd48aca8bf/c1bf1d1bc6b07100b749daf93e0d1f06f017d78b
+timestamp=2026-12-30T04:04:49.701Z level=INFO run=1e5ed0f0 message=loop session.id=ses_d3ae0c387ffekAkzGmSKXXtO42 step=2
+timestamp=2026-12-30T04:04:49.702Z level=INFO run=1e5ed0f0 message="exiting loop" session.id=ses_d3ae0c387ffekAkzGmSKXXtO42
+timestamp=2026-12-30T04:04:49.985Z level=INFO run=1e5ed0f0 message=loop session.id=ses_d3ae0c387ffekAkzGmSKXXtO42 step=0
+timestamp=2026-12-30T04:04:49.996Z level=INFO run=1e5ed0f0 message=tracking hash=4277faecad21481071d8c4e3f6ada6575dc5bd78 cwd=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work git=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/data/opencode/snapshot/094029913bc96dbc8eb1bf972714a8cd48aca8bf/c1bf1d1bc6b07100b749daf93e0d1f06f017d78b
+timestamp=2026-12-30T04:04:50.024Z level=INFO run=1e5ed0f0 message=process session.id=ses_d3ae0c387ffekAkzGmSKXXtO42 messageID=msg_2c51f42c2001qZ5LwESwy7news
+timestamp=2026-12-30T04:04:50.024Z level=INFO run=1e5ed0f0 message=stream providerID=amazon-bedrock modelID=invented.scripted-model-v1 session.id=ses_d3ae0c387ffekAkzGmSKXXtO42 small=false agent=build mode=primary
+timestamp=2026-12-30T04:04:50.025Z level=INFO run=1e5ed0f0 message="llm runtime selected" llm.runtime=ai-sdk llm.provider=amazon-bedrock llm.model=invented.scripted-model-v1
+timestamp=2026-12-30T04:04:50.042Z level=INFO run=1e5ed0f0 message=tracking hash=4277faecad21481071d8c4e3f6ada6575dc5bd78 cwd=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work git=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/data/opencode/snapshot/094029913bc96dbc8eb1bf972714a8cd48aca8bf/c1bf1d1bc6b07100b749daf93e0d1f06f017d78b
+timestamp=2026-12-30T04:04:50.056Z level=INFO run=1e5ed0f0 message=loop session.id=ses_d3ae0c387ffekAkzGmSKXXtO42 step=1
+timestamp=2026-12-30T04:04:50.056Z level=INFO run=1e5ed0f0 message="exiting loop" session.id=ses_d3ae0c387ffekAkzGmSKXXtO42
+timestamp=2026-12-30T04:04:50.325Z level=INFO run=1e5ed0f0 message=loop session.id=ses_d3ae0c387ffekAkzGmSKXXtO42 step=0
+timestamp=2026-12-30T04:04:50.336Z level=INFO run=1e5ed0f0 message=tracking hash=4277faecad21481071d8c4e3f6ada6575dc5bd78 cwd=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work git=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/data/opencode/snapshot/094029913bc96dbc8eb1bf972714a8cd48aca8bf/c1bf1d1bc6b07100b749daf93e0d1f06f017d78b
+timestamp=2026-12-30T04:04:50.366Z level=INFO run=1e5ed0f0 message=process session.id=ses_d3ae0c387ffekAkzGmSKXXtO42 messageID=msg_2c51f4416001Oz3vwOik4fHenq
+timestamp=2026-12-30T04:04:50.367Z level=INFO run=1e5ed0f0 message=stream providerID=amazon-bedrock modelID=invented.scripted-model-v1 session.id=ses_d3ae0c387ffekAkzGmSKXXtO42 small=false agent=build mode=primary
+timestamp=2026-12-30T04:04:50.368Z level=INFO run=1e5ed0f0 message="llm runtime selected" llm.runtime=ai-sdk llm.provider=amazon-bedrock llm.model=invented.scripted-model-v1
+timestamp=2026-12-30T04:04:50.384Z level=INFO run=1e5ed0f0 message=tracking hash=4277faecad21481071d8c4e3f6ada6575dc5bd78 cwd=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work git=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/data/opencode/snapshot/094029913bc96dbc8eb1bf972714a8cd48aca8bf/c1bf1d1bc6b07100b749daf93e0d1f06f017d78b
+timestamp=2026-12-30T04:04:50.398Z level=INFO run=1e5ed0f0 message=loop session.id=ses_d3ae0c387ffekAkzGmSKXXtO42 step=1
+timestamp=2026-12-30T04:04:50.398Z level=INFO run=1e5ed0f0 message="exiting loop" session.id=ses_d3ae0c387ffekAkzGmSKXXtO42
+timestamp=2026-12-30T04:04:50.667Z level=INFO run=1e5ed0f0 message=loop session.id=ses_d3ae0c387ffekAkzGmSKXXtO42 step=0
+timestamp=2026-12-30T04:04:50.677Z level=INFO run=1e5ed0f0 message=tracking hash=4277faecad21481071d8c4e3f6ada6575dc5bd78 cwd=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work git=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/data/opencode/snapshot/094029913bc96dbc8eb1bf972714a8cd48aca8bf/c1bf1d1bc6b07100b749daf93e0d1f06f017d78b
+timestamp=2026-12-30T04:04:50.707Z level=INFO run=1e5ed0f0 message=process session.id=ses_d3ae0c387ffekAkzGmSKXXtO42 messageID=msg_2c51f456b001X0aPV9wEzPkOOQ
+timestamp=2026-12-30T04:04:50.707Z level=INFO run=1e5ed0f0 message=stream providerID=amazon-bedrock modelID=invented.scripted-model-v1 session.id=ses_d3ae0c387ffekAkzGmSKXXtO42 small=false agent=build mode=primary
+timestamp=2026-12-30T04:04:50.708Z level=INFO run=1e5ed0f0 message="llm runtime selected" llm.runtime=ai-sdk llm.provider=amazon-bedrock llm.model=invented.scripted-model-v1
+timestamp=2026-12-30T04:04:50.724Z level=INFO run=1e5ed0f0 message=tracking hash=4277faecad21481071d8c4e3f6ada6575dc5bd78 cwd=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work git=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/data/opencode/snapshot/094029913bc96dbc8eb1bf972714a8cd48aca8bf/c1bf1d1bc6b07100b749daf93e0d1f06f017d78b
+timestamp=2026-12-30T04:04:50.736Z level=INFO run=1e5ed0f0 message=loop session.id=ses_d3ae0c387ffekAkzGmSKXXtO42 step=1
+timestamp=2026-12-30T04:04:50.737Z level=INFO run=1e5ed0f0 message="exiting loop" session.id=ses_d3ae0c387ffekAkzGmSKXXtO42
+timestamp=2026-12-30T04:04:51.013Z level=INFO run=1e5ed0f0 message=loop session.id=ses_d3ae0c387ffekAkzGmSKXXtO42 step=0
+timestamp=2026-12-30T04:04:51.024Z level=INFO run=1e5ed0f0 message=tracking hash=4277faecad21481071d8c4e3f6ada6575dc5bd78 cwd=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work git=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/data/opencode/snapshot/094029913bc96dbc8eb1bf972714a8cd48aca8bf/c1bf1d1bc6b07100b749daf93e0d1f06f017d78b
+timestamp=2026-12-30T04:04:51.052Z level=INFO run=1e5ed0f0 message=process session.id=ses_d3ae0c387ffekAkzGmSKXXtO42 messageID=msg_2c51f46c6001o26Ssr3lI2EGVs
+timestamp=2026-12-30T04:04:51.052Z level=INFO run=1e5ed0f0 message=stream providerID=amazon-bedrock modelID=invented.scripted-model-v1 session.id=ses_d3ae0c387ffekAkzGmSKXXtO42 small=false agent=build mode=primary
+timestamp=2026-12-30T04:04:51.053Z level=INFO run=1e5ed0f0 message="llm runtime selected" llm.runtime=ai-sdk llm.provider=amazon-bedrock llm.model=invented.scripted-model-v1
+timestamp=2026-12-30T04:04:51.070Z level=INFO run=1e5ed0f0 message=tracking hash=4277faecad21481071d8c4e3f6ada6575dc5bd78 cwd=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work git=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/data/opencode/snapshot/094029913bc96dbc8eb1bf972714a8cd48aca8bf/c1bf1d1bc6b07100b749daf93e0d1f06f017d78b
+timestamp=2026-12-30T04:04:51.083Z level=INFO run=1e5ed0f0 message=loop session.id=ses_d3ae0c387ffekAkzGmSKXXtO42 step=1
+timestamp=2026-12-30T04:04:51.084Z level=INFO run=1e5ed0f0 message="exiting loop" session.id=ses_d3ae0c387ffekAkzGmSKXXtO42
+timestamp=2026-12-30T04:04:51.353Z level=INFO run=1e5ed0f0 message=loop session.id=ses_d3ae0c387ffekAkzGmSKXXtO42 step=0
+timestamp=2026-12-30T04:04:51.363Z level=INFO run=1e5ed0f0 message=tracking hash=4277faecad21481071d8c4e3f6ada6575dc5bd78 cwd=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work git=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/data/opencode/snapshot/094029913bc96dbc8eb1bf972714a8cd48aca8bf/c1bf1d1bc6b07100b749daf93e0d1f06f017d78b
+timestamp=2026-12-30T04:04:51.394Z level=INFO run=1e5ed0f0 message=process session.id=ses_d3ae0c387ffekAkzGmSKXXtO42 messageID=msg_2c51f481a0018hd1bP8zdFSeqt
+timestamp=2026-12-30T04:04:51.394Z level=INFO run=1e5ed0f0 message=stream providerID=amazon-bedrock modelID=invented.scripted-model-v1 session.id=ses_d3ae0c387ffekAkzGmSKXXtO42 small=false agent=build mode=primary
+timestamp=2026-12-30T04:04:51.395Z level=INFO run=1e5ed0f0 message="llm runtime selected" llm.runtime=ai-sdk llm.provider=amazon-bedrock llm.model=invented.scripted-model-v1
+timestamp=2026-12-30T04:04:51.422Z level=INFO run=1e5ed0f0 message=tracking hash=4277faecad21481071d8c4e3f6ada6575dc5bd78 cwd=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work git=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/data/opencode/snapshot/094029913bc96dbc8eb1bf972714a8cd48aca8bf/c1bf1d1bc6b07100b749daf93e0d1f06f017d78b
+timestamp=2026-12-30T04:04:51.436Z level=INFO run=1e5ed0f0 message=loop session.id=ses_d3ae0c387ffekAkzGmSKXXtO42 step=1
+timestamp=2026-12-30T04:04:51.437Z level=INFO run=1e5ed0f0 message="exiting loop" session.id=ses_d3ae0c387ffekAkzGmSKXXtO42
+timestamp=2026-12-30T04:04:51.705Z level=INFO run=1e5ed0f0 message=loop session.id=ses_d3ae0c387ffekAkzGmSKXXtO42 step=0
+timestamp=2026-12-30T04:04:51.716Z level=INFO run=1e5ed0f0 message=tracking hash=4277faecad21481071d8c4e3f6ada6575dc5bd78 cwd=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work git=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/data/opencode/snapshot/094029913bc96dbc8eb1bf972714a8cd48aca8bf/c1bf1d1bc6b07100b749daf93e0d1f06f017d78b
+timestamp=2026-12-30T04:04:51.749Z level=INFO run=1e5ed0f0 message=process session.id=ses_d3ae0c387ffekAkzGmSKXXtO42 messageID=msg_2c51f497a001ouk8xWD79etiB8
+timestamp=2026-12-30T04:04:51.749Z level=INFO run=1e5ed0f0 message=stream providerID=amazon-bedrock modelID=invented.scripted-model-v1 session.id=ses_d3ae0c387ffekAkzGmSKXXtO42 small=false agent=build mode=primary
+timestamp=2026-12-30T04:04:51.750Z level=INFO run=1e5ed0f0 message="llm runtime selected" llm.runtime=ai-sdk llm.provider=amazon-bedrock llm.model=invented.scripted-model-v1
+timestamp=2026-12-30T04:04:51.766Z level=INFO run=1e5ed0f0 message=tracking hash=4277faecad21481071d8c4e3f6ada6575dc5bd78 cwd=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work git=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/data/opencode/snapshot/094029913bc96dbc8eb1bf972714a8cd48aca8bf/c1bf1d1bc6b07100b749daf93e0d1f06f017d78b
+timestamp=2026-12-30T04:04:51.778Z level=INFO run=1e5ed0f0 message=loop session.id=ses_d3ae0c387ffekAkzGmSKXXtO42 step=1
+timestamp=2026-12-30T04:04:51.779Z level=INFO run=1e5ed0f0 message="exiting loop" session.id=ses_d3ae0c387ffekAkzGmSKXXtO42
+timestamp=2026-12-30T04:04:53.506Z level=INFO run=61c0ed6c message=loading path=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/config/opencode/config.json
+timestamp=2026-12-30T04:04:53.507Z level=INFO run=61c0ed6c message=loading path=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/config/opencode/opencode.json
+timestamp=2026-12-30T04:04:53.508Z level=INFO run=61c0ed6c message=loading path=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/config/opencode/opencode.jsonc
+timestamp=2026-12-30T04:04:55.757Z level=INFO run=61c0ed6c message="creating instance" directory=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work
+timestamp=2026-12-30T04:04:55.758Z level=INFO run=61c0ed6c message=fromDirectory directory=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work
+timestamp=2026-12-30T04:04:55.782Z level=INFO run=61c0ed6c message=bootstrapping directory=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work
+timestamp=2026-12-30T04:04:55.785Z level=INFO run=61c0ed6c message=loading path=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/config/opencode/config.json
+timestamp=2026-12-30T04:04:55.786Z level=INFO run=61c0ed6c message=loading path=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/config/opencode/opencode.json
+timestamp=2026-12-30T04:04:55.786Z level=INFO run=61c0ed6c message=loading path=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/config/opencode/opencode.jsonc
+timestamp=2026-12-30T04:04:55.795Z level=INFO run=61c0ed6c message=loading path=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/config/opencode.json
+timestamp=2026-12-30T04:04:55.799Z level=INFO run=61c0ed6c message=loading path=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/config/opencode.jsonc
+timestamp=2026-12-30T04:04:55.913Z level=INFO run=61c0ed6c message="all LSPs are disabled"
+timestamp=2026-12-30T04:04:55.914Z level=INFO run=61c0ed6c message="all formatters are disabled"
+timestamp=2026-12-30T04:04:55.914Z level=INFO run=61c0ed6c message=init
+timestamp=2026-12-30T04:04:55.916Z level=INFO run=61c0ed6c message=created id=ses_d3ae0a613ffeV9JfRdVhPA45PO slug=curious-moon version=1.19.6 projectID=094029913bc96dbc8eb1bf972714a8cd48aca8bf directory=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work path="" workspaceID=undefined parentID=undefined title="New session - 2026-12-30T04:04:55.916Z" agent=undefined model=undefined metadata=undefined permission=undefined cost=0 tokens.input=0 tokens.output=0 tokens.reasoning=0 tokens.cache.read=0 tokens.cache.write=0 time.created=1798603495916 time.updated=1798603495916
+timestamp=2026-12-30T04:04:56.564Z level=INFO run=61c0ed6c message=loop session.id=ses_d3ae0a613ffeV9JfRdVhPA45PO step=0
+timestamp=2026-12-30T04:04:56.604Z level=INFO run=61c0ed6c message=stream providerID=amazon-bedrock modelID=invented.scripted-model-v1 session.id=ses_d3ae0a613ffeV9JfRdVhPA45PO small=true agent=title mode=primary
+timestamp=2026-12-30T04:04:56.615Z level=INFO run=61c0ed6c message="llm runtime selected" llm.runtime=ai-sdk llm.provider=amazon-bedrock llm.model=invented.scripted-model-v1
+timestamp=2026-12-30T04:04:56.650Z level=INFO run=61c0ed6c message=tracking hash=4277faecad21481071d8c4e3f6ada6575dc5bd78 cwd=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work git=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/data/opencode/snapshot/094029913bc96dbc8eb1bf972714a8cd48aca8bf/c1bf1d1bc6b07100b749daf93e0d1f06f017d78b
+timestamp=2026-12-30T04:04:56.659Z level=INFO run=61c0ed6c message="shell tool using shell" shell=/bin/bash
+timestamp=2026-12-30T04:04:56.740Z level=INFO run=61c0ed6c message=init count=1
+timestamp=2026-12-30T04:04:56.778Z level=INFO run=61c0ed6c message="watcher backend" directory=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work platform=linux backend=inotify
+timestamp=2026-12-30T04:04:56.782Z level=INFO run=61c0ed6c message="project copy refresh started" projectID=094029913bc96dbc8eb1bf972714a8cd48aca8bf
+timestamp=2026-12-30T04:04:57.105Z level=INFO run=61c0ed6c message="project copy refresh done" projectID=094029913bc96dbc8eb1bf972714a8cd48aca8bf updated=[] removed=[]
+timestamp=2026-12-30T04:04:57.113Z level=INFO run=61c0ed6c message="booting location services" directory=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work workspaceID=undefined
+timestamp=2026-12-30T04:04:57.115Z level=INFO run=61c0ed6c message=process session.id=ses_d3ae0a613ffeV9JfRdVhPA45PO messageID=msg_2c51f5c8400133QDNOG6GpxxU2
+timestamp=2026-12-30T04:04:57.116Z level=INFO run=61c0ed6c message=stream providerID=amazon-bedrock modelID=invented.scripted-model-v1 session.id=ses_d3ae0a613ffeV9JfRdVhPA45PO small=false agent=build mode=primary
+timestamp=2026-12-30T04:04:57.126Z level=INFO run=61c0ed6c message="llm runtime selected" llm.runtime=ai-sdk llm.provider=amazon-bedrock llm.model=invented.scripted-model-v1
+timestamp=2026-12-30T04:04:57.146Z level=INFO run=61c0ed6c message=tracking hash=4277faecad21481071d8c4e3f6ada6575dc5bd78 cwd=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work git=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/data/opencode/snapshot/094029913bc96dbc8eb1bf972714a8cd48aca8bf/c1bf1d1bc6b07100b749daf93e0d1f06f017d78b
+timestamp=2026-12-30T04:04:57.180Z level=INFO run=61c0ed6c message=loop session.id=ses_d3ae0a613ffeV9JfRdVhPA45PO step=1
+timestamp=2026-12-30T04:04:57.181Z level=INFO run=61c0ed6c message="exiting loop" session.id=ses_d3ae0a613ffeV9JfRdVhPA45PO
+timestamp=2026-12-30T04:04:57.464Z level=INFO run=61c0ed6c message=loop session.id=ses_d3ae0a613ffeV9JfRdVhPA45PO step=0
+timestamp=2026-12-30T04:04:57.475Z level=INFO run=61c0ed6c message=tracking hash=4277faecad21481071d8c4e3f6ada6575dc5bd78 cwd=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work git=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/data/opencode/snapshot/094029913bc96dbc8eb1bf972714a8cd48aca8bf/c1bf1d1bc6b07100b749daf93e0d1f06f017d78b
+timestamp=2026-12-30T04:04:57.511Z level=INFO run=61c0ed6c message=process session.id=ses_d3ae0a613ffeV9JfRdVhPA45PO messageID=msg_2c51f5ff8001A6TGbWcvS1q2EF
+timestamp=2026-12-30T04:04:57.512Z level=INFO run=61c0ed6c message=stream providerID=amazon-bedrock modelID=invented.scripted-model-v1 session.id=ses_d3ae0a613ffeV9JfRdVhPA45PO small=false agent=build mode=primary
+timestamp=2026-12-30T04:04:57.513Z level=INFO run=61c0ed6c message="llm runtime selected" llm.runtime=ai-sdk llm.provider=amazon-bedrock llm.model=invented.scripted-model-v1
+timestamp=2026-12-30T04:04:57.526Z level=INFO run=61c0ed6c message=evaluated permission=read pattern=README.md action.permission=read action.pattern=* action.action=allow
+timestamp=2026-12-30T04:04:57.532Z level=INFO run=61c0ed6c message="touching file" file=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work/README.md
+timestamp=2026-12-30T04:04:57.552Z level=INFO run=61c0ed6c message=tracking hash=4277faecad21481071d8c4e3f6ada6575dc5bd78 cwd=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work git=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/data/opencode/snapshot/094029913bc96dbc8eb1bf972714a8cd48aca8bf/c1bf1d1bc6b07100b749daf93e0d1f06f017d78b
+timestamp=2026-12-30T04:04:58.715Z level=INFO run=6ca2d0e3 message=loading path=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/config/opencode/config.json
+timestamp=2026-12-30T04:04:58.716Z level=INFO run=6ca2d0e3 message=loading path=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/config/opencode/opencode.json
+timestamp=2026-12-30T04:04:58.716Z level=INFO run=6ca2d0e3 message=loading path=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/config/opencode/opencode.jsonc
+timestamp=2026-12-30T04:05:00.966Z level=INFO run=6ca2d0e3 message="creating instance" directory=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work
+timestamp=2026-12-30T04:05:00.967Z level=INFO run=6ca2d0e3 message=fromDirectory directory=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work
+timestamp=2026-12-30T04:05:00.991Z level=INFO run=6ca2d0e3 message=bootstrapping directory=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work
+timestamp=2026-12-30T04:05:00.994Z level=INFO run=6ca2d0e3 message=loading path=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/config/opencode/config.json
+timestamp=2026-12-30T04:05:00.994Z level=INFO run=6ca2d0e3 message=loading path=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/config/opencode/opencode.json
+timestamp=2026-12-30T04:05:00.994Z level=INFO run=6ca2d0e3 message=loading path=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/config/opencode/opencode.jsonc
+timestamp=2026-12-30T04:05:01.004Z level=INFO run=6ca2d0e3 message=loading path=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/config/opencode.json
+timestamp=2026-12-30T04:05:01.008Z level=INFO run=6ca2d0e3 message=loading path=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/config/opencode.jsonc
+timestamp=2026-12-30T04:05:01.121Z level=INFO run=6ca2d0e3 message="all LSPs are disabled"
+timestamp=2026-12-30T04:05:01.121Z level=INFO run=6ca2d0e3 message="all formatters are disabled"
+timestamp=2026-12-30T04:05:01.121Z level=INFO run=6ca2d0e3 message=init
+timestamp=2026-12-30T04:05:01.124Z level=INFO run=6ca2d0e3 message=created id=ses_d3ae091bcffef6PMu4StGtpRA4 slug=cosmic-canyon version=1.19.6 projectID=094029913bc96dbc8eb1bf972714a8cd48aca8bf directory=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work path="" workspaceID=undefined parentID=undefined title="New session - 2026-12-30T04:05:01.124Z" agent=undefined model=undefined metadata=undefined permission=undefined cost=0 tokens.input=0 tokens.output=0 tokens.reasoning=0 tokens.cache.read=0 tokens.cache.write=0 time.created=1798603501124 time.updated=1798603501124
+timestamp=2026-12-30T04:05:01.764Z level=INFO run=6ca2d0e3 message=loop session.id=ses_d3ae091bcffef6PMu4StGtpRA4 step=0
+timestamp=2026-12-30T04:05:01.805Z level=INFO run=6ca2d0e3 message=stream providerID=amazon-bedrock modelID=invented.scripted-model-v1 session.id=ses_d3ae091bcffef6PMu4StGtpRA4 small=true agent=title mode=primary
+timestamp=2026-12-30T04:05:01.815Z level=INFO run=6ca2d0e3 message="llm runtime selected" llm.runtime=ai-sdk llm.provider=amazon-bedrock llm.model=invented.scripted-model-v1
+timestamp=2026-12-30T04:05:01.847Z level=INFO run=6ca2d0e3 message=tracking hash=4277faecad21481071d8c4e3f6ada6575dc5bd78 cwd=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work git=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/data/opencode/snapshot/094029913bc96dbc8eb1bf972714a8cd48aca8bf/c1bf1d1bc6b07100b749daf93e0d1f06f017d78b
+timestamp=2026-12-30T04:05:01.857Z level=INFO run=6ca2d0e3 message="shell tool using shell" shell=/bin/bash
+timestamp=2026-12-30T04:05:01.933Z level=INFO run=6ca2d0e3 message=init count=1
+timestamp=2026-12-30T04:05:01.973Z level=INFO run=6ca2d0e3 message="watcher backend" directory=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work platform=linux backend=inotify
+timestamp=2026-12-30T04:05:01.977Z level=INFO run=6ca2d0e3 message="project copy refresh started" projectID=094029913bc96dbc8eb1bf972714a8cd48aca8bf
+timestamp=2026-12-30T04:05:02.298Z level=INFO run=6ca2d0e3 message="project copy refresh done" projectID=094029913bc96dbc8eb1bf972714a8cd48aca8bf updated=[] removed=[]
+timestamp=2026-12-30T04:05:02.304Z level=INFO run=6ca2d0e3 message="booting location services" directory=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work workspaceID=undefined
+timestamp=2026-12-30T04:05:02.306Z level=INFO run=6ca2d0e3 message=process session.id=ses_d3ae091bcffef6PMu4StGtpRA4 messageID=msg_2c51f70d4001PinVWlHUsPSqYI
+timestamp=2026-12-30T04:05:02.307Z level=INFO run=6ca2d0e3 message=stream providerID=amazon-bedrock modelID=invented.scripted-model-v1 session.id=ses_d3ae091bcffef6PMu4StGtpRA4 small=false agent=build mode=primary
+timestamp=2026-12-30T04:05:02.317Z level=INFO run=6ca2d0e3 message="llm runtime selected" llm.runtime=ai-sdk llm.provider=amazon-bedrock llm.model=invented.scripted-model-v1
+timestamp=2026-12-30T04:05:02.337Z level=INFO run=6ca2d0e3 message=tracking hash=4277faecad21481071d8c4e3f6ada6575dc5bd78 cwd=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work git=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/data/opencode/snapshot/094029913bc96dbc8eb1bf972714a8cd48aca8bf/c1bf1d1bc6b07100b749daf93e0d1f06f017d78b
+timestamp=2026-12-30T04:05:02.372Z level=INFO run=6ca2d0e3 message=loop session.id=ses_d3ae091bcffef6PMu4StGtpRA4 step=1
+timestamp=2026-12-30T04:05:02.372Z level=INFO run=6ca2d0e3 message="exiting loop" session.id=ses_d3ae091bcffef6PMu4StGtpRA4
+timestamp=2026-12-30T04:05:02.645Z level=INFO run=6ca2d0e3 message=loop session.id=ses_d3ae091bcffef6PMu4StGtpRA4 step=0
+timestamp=2026-12-30T04:05:02.657Z level=INFO run=6ca2d0e3 message=tracking hash=4277faecad21481071d8c4e3f6ada6575dc5bd78 cwd=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work git=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/data/opencode/snapshot/094029913bc96dbc8eb1bf972714a8cd48aca8bf/c1bf1d1bc6b07100b749daf93e0d1f06f017d78b
+timestamp=2026-12-30T04:05:02.694Z level=INFO run=6ca2d0e3 message=process session.id=ses_d3ae091bcffef6PMu4StGtpRA4 messageID=msg_2c51f7436001LdO9ZQx0fp8PfM
+timestamp=2026-12-30T04:05:02.695Z level=INFO run=6ca2d0e3 message=stream providerID=amazon-bedrock modelID=invented.scripted-model-v1 session.id=ses_d3ae091bcffef6PMu4StGtpRA4 small=false agent=build mode=primary
+timestamp=2026-12-30T04:05:02.696Z level=INFO run=6ca2d0e3 message="llm runtime selected" llm.runtime=ai-sdk llm.provider=amazon-bedrock llm.model=invented.scripted-model-v1
+timestamp=2026-12-30T04:05:02.715Z level=INFO run=6ca2d0e3 message=tracking hash=4277faecad21481071d8c4e3f6ada6575dc5bd78 cwd=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work git=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/data/opencode/snapshot/094029913bc96dbc8eb1bf972714a8cd48aca8bf/c1bf1d1bc6b07100b749daf93e0d1f06f017d78b
+timestamp=2026-12-30T04:05:02.729Z level=INFO run=6ca2d0e3 message=loop session.id=ses_d3ae091bcffef6PMu4StGtpRA4 step=1
+timestamp=2026-12-30T04:05:02.729Z level=INFO run=6ca2d0e3 message="exiting loop" session.id=ses_d3ae091bcffef6PMu4StGtpRA4
+timestamp=2026-12-30T04:05:03.011Z level=INFO run=6ca2d0e3 message=loop session.id=ses_d3ae091bcffef6PMu4StGtpRA4 step=0
+timestamp=2026-12-30T04:05:03.023Z level=INFO run=6ca2d0e3 message=tracking hash=4277faecad21481071d8c4e3f6ada6575dc5bd78 cwd=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work git=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/data/opencode/snapshot/094029913bc96dbc8eb1bf972714a8cd48aca8bf/c1bf1d1bc6b07100b749daf93e0d1f06f017d78b
+timestamp=2026-12-30T04:05:03.053Z level=INFO run=6ca2d0e3 message=process session.id=ses_d3ae091bcffef6PMu4StGtpRA4 messageID=msg_2c51f75a3001qFABt49325QhQZ
+timestamp=2026-12-30T04:05:03.053Z level=INFO run=6ca2d0e3 message=stream providerID=amazon-bedrock modelID=invented.scripted-model-v1 session.id=ses_d3ae091bcffef6PMu4StGtpRA4 small=false agent=build mode=primary
+timestamp=2026-12-30T04:05:03.055Z level=INFO run=6ca2d0e3 message="llm runtime selected" llm.runtime=ai-sdk llm.provider=amazon-bedrock llm.model=invented.scripted-model-v1
+timestamp=2026-12-30T04:05:03.073Z level=INFO run=6ca2d0e3 message=tracking hash=4277faecad21481071d8c4e3f6ada6575dc5bd78 cwd=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work git=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/data/opencode/snapshot/094029913bc96dbc8eb1bf972714a8cd48aca8bf/c1bf1d1bc6b07100b749daf93e0d1f06f017d78b
+timestamp=2026-12-30T04:05:03.086Z level=INFO run=6ca2d0e3 message=loop session.id=ses_d3ae091bcffef6PMu4StGtpRA4 step=1
+timestamp=2026-12-30T04:05:03.087Z level=INFO run=6ca2d0e3 message="exiting loop" session.id=ses_d3ae091bcffef6PMu4StGtpRA4
+timestamp=2026-12-30T04:05:03.364Z level=INFO run=6ca2d0e3 message=loop session.id=ses_d3ae091bcffef6PMu4StGtpRA4 step=0
+timestamp=2026-12-30T04:05:03.374Z level=INFO run=6ca2d0e3 message=tracking hash=4277faecad21481071d8c4e3f6ada6575dc5bd78 cwd=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work git=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/data/opencode/snapshot/094029913bc96dbc8eb1bf972714a8cd48aca8bf/c1bf1d1bc6b07100b749daf93e0d1f06f017d78b
+timestamp=2026-12-30T04:05:03.404Z level=INFO run=6ca2d0e3 message=process session.id=ses_d3ae091bcffef6PMu4StGtpRA4 messageID=msg_2c51f7705001XMoTCDN7Gn2vmL
+timestamp=2026-12-30T04:05:03.404Z level=INFO run=6ca2d0e3 message=stream providerID=amazon-bedrock modelID=invented.scripted-model-v1 session.id=ses_d3ae091bcffef6PMu4StGtpRA4 small=false agent=build mode=primary
+timestamp=2026-12-30T04:05:03.405Z level=INFO run=6ca2d0e3 message="llm runtime selected" llm.runtime=ai-sdk llm.provider=amazon-bedrock llm.model=invented.scripted-model-v1
+timestamp=2026-12-30T04:05:03.423Z level=INFO run=6ca2d0e3 message=tracking hash=4277faecad21481071d8c4e3f6ada6575dc5bd78 cwd=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work git=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/data/opencode/snapshot/094029913bc96dbc8eb1bf972714a8cd48aca8bf/c1bf1d1bc6b07100b749daf93e0d1f06f017d78b
+timestamp=2026-12-30T04:05:03.436Z level=INFO run=6ca2d0e3 message=loop session.id=ses_d3ae091bcffef6PMu4StGtpRA4 step=1
+timestamp=2026-12-30T04:05:03.437Z level=INFO run=6ca2d0e3 message="exiting loop" session.id=ses_d3ae091bcffef6PMu4StGtpRA4
+timestamp=2026-12-30T04:05:03.713Z level=INFO run=6ca2d0e3 message=loop session.id=ses_d3ae091bcffef6PMu4StGtpRA4 step=0
+timestamp=2026-12-30T04:05:03.723Z level=INFO run=6ca2d0e3 message=tracking hash=4277faecad21481071d8c4e3f6ada6575dc5bd78 cwd=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work git=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/data/opencode/snapshot/094029913bc96dbc8eb1bf972714a8cd48aca8bf/c1bf1d1bc6b07100b749daf93e0d1f06f017d78b
+timestamp=2026-12-30T04:05:03.762Z level=INFO run=6ca2d0e3 message=process session.id=ses_d3ae091bcffef6PMu4StGtpRA4 messageID=msg_2c51f7862001YXvaPOkWT0UOKL
+timestamp=2026-12-30T04:05:03.762Z level=INFO run=6ca2d0e3 message=stream providerID=amazon-bedrock modelID=invented.scripted-model-v1 session.id=ses_d3ae091bcffef6PMu4StGtpRA4 small=false agent=build mode=primary
+timestamp=2026-12-30T04:05:03.763Z level=INFO run=6ca2d0e3 message="llm runtime selected" llm.runtime=ai-sdk llm.provider=amazon-bedrock llm.model=invented.scripted-model-v1
+timestamp=2026-12-30T04:05:03.781Z level=INFO run=6ca2d0e3 message=tracking hash=4277faecad21481071d8c4e3f6ada6575dc5bd78 cwd=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work git=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/data/opencode/snapshot/094029913bc96dbc8eb1bf972714a8cd48aca8bf/c1bf1d1bc6b07100b749daf93e0d1f06f017d78b
+timestamp=2026-12-30T04:05:03.794Z level=INFO run=6ca2d0e3 message=loop session.id=ses_d3ae091bcffef6PMu4StGtpRA4 step=1
+timestamp=2026-12-30T04:05:03.795Z level=INFO run=6ca2d0e3 message="exiting loop" session.id=ses_d3ae091bcffef6PMu4StGtpRA4
+timestamp=2026-12-30T04:05:04.072Z level=INFO run=6ca2d0e3 message=loop session.id=ses_d3ae091bcffef6PMu4StGtpRA4 step=0
+timestamp=2026-12-30T04:05:04.083Z level=INFO run=6ca2d0e3 message=tracking hash=4277faecad21481071d8c4e3f6ada6575dc5bd78 cwd=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work git=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/data/opencode/snapshot/094029913bc96dbc8eb1bf972714a8cd48aca8bf/c1bf1d1bc6b07100b749daf93e0d1f06f017d78b
+timestamp=2026-12-30T04:05:04.113Z level=INFO run=6ca2d0e3 message=process session.id=ses_d3ae091bcffef6PMu4StGtpRA4 messageID=msg_2c51f79c9001wafV4IbwJ2caja
+timestamp=2026-12-30T04:05:04.114Z level=INFO run=6ca2d0e3 message=stream providerID=amazon-bedrock modelID=invented.scripted-model-v1 session.id=ses_d3ae091bcffef6PMu4StGtpRA4 small=false agent=build mode=primary
+timestamp=2026-12-30T04:05:04.115Z level=INFO run=6ca2d0e3 message="llm runtime selected" llm.runtime=ai-sdk llm.provider=amazon-bedrock llm.model=invented.scripted-model-v1
+timestamp=2026-12-30T04:05:04.132Z level=INFO run=6ca2d0e3 message=tracking hash=4277faecad21481071d8c4e3f6ada6575dc5bd78 cwd=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work git=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/data/opencode/snapshot/094029913bc96dbc8eb1bf972714a8cd48aca8bf/c1bf1d1bc6b07100b749daf93e0d1f06f017d78b
+timestamp=2026-12-30T04:05:04.144Z level=INFO run=6ca2d0e3 message=loop session.id=ses_d3ae091bcffef6PMu4StGtpRA4 step=1
+timestamp=2026-12-30T04:05:04.145Z level=INFO run=6ca2d0e3 message="exiting loop" session.id=ses_d3ae091bcffef6PMu4StGtpRA4
+timestamp=2026-12-30T04:05:04.429Z level=INFO run=6ca2d0e3 message=loop session.id=ses_d3ae091bcffef6PMu4StGtpRA4 step=0
+timestamp=2026-12-30T04:05:04.440Z level=INFO run=6ca2d0e3 message=tracking hash=4277faecad21481071d8c4e3f6ada6575dc5bd78 cwd=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work git=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/data/opencode/snapshot/094029913bc96dbc8eb1bf972714a8cd48aca8bf/c1bf1d1bc6b07100b749daf93e0d1f06f017d78b
+timestamp=2026-12-30T04:05:04.471Z level=INFO run=6ca2d0e3 message=process session.id=ses_d3ae091bcffef6PMu4StGtpRA4 messageID=msg_2c51f7b2e0016qnIjN7FInfnEA
+timestamp=2026-12-30T04:05:04.472Z level=INFO run=6ca2d0e3 message=stream providerID=amazon-bedrock modelID=invented.scripted-model-v1 session.id=ses_d3ae091bcffef6PMu4StGtpRA4 small=false agent=build mode=primary
+timestamp=2026-12-30T04:05:04.473Z level=INFO run=6ca2d0e3 message="llm runtime selected" llm.runtime=ai-sdk llm.provider=amazon-bedrock llm.model=invented.scripted-model-v1
+timestamp=2026-12-30T04:05:04.490Z level=INFO run=6ca2d0e3 message=tracking hash=4277faecad21481071d8c4e3f6ada6575dc5bd78 cwd=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/work git=/data/tsw/tmp/h309.IfQJ0l/r2/arms/0-aged-eidnara_off/home/data/opencode/snapshot/094029913bc96dbc8eb1bf972714a8cd48aca8bf/c1bf1d1bc6b07100b749daf93e0d1f06f017d78b
+timestamp=2026-12-30T04:05:04.502Z level=INFO run=6ca2d0e3 message=loop session.id=ses_d3ae091bcffef6PMu4StGtpRA4 step=1
+timestamp=2026-12-30T04:05:04.502Z level=INFO run=6ca2d0e3 message="exiting loop" session.id=ses_d3ae091bcffef6PMu4StGtpRA4
