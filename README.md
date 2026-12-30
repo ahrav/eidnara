@@ -80,14 +80,22 @@ sessions, and a long session keeps working inside its context window where the h
   answer gives, which ends in `--yes`. With `opencode run --command`, put `--` after the command name and before its
   arguments if they include a flag such as `--yes`, `--evidence` or `--path`:
   `opencode run --command eidnara-memory-mark -- mark_stale <object_id> --yes`.
-  A stale rule leaves the block and stays listed, and stating it again can store it as a new rule. The list and the
-  status dialog name it stale. Where memory is off the list does neither this nor the lookup of an earlier id.
+  A stale rule leaves the block and stays listed, and stating it again can store it as a new rule. Its text stays in the
+  store and can still be shown to the model that reads your messages for memory; rejecting the rule stops that, and
+  [erasing it](#erasing-one-memory) takes the text out. The list and the status dialog name it stale. Where memory is off the list does neither this nor the lookup of an earlier id.
   Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that
   rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. The session says
   behind the turn which rule it replaced, and says so too where your correction was kept for search alone and replaced nothing,
   unless the rule that it names was stated after it and Eidnara still holds the record of that rule's message; then it is
   kept for search and its session is not told. To
-  have a value out of the block, mark the rule that holds it stale and state the new rule without the value. The text of
+  have a value out of the block, mark the rule that holds it stale and state the new rule without the value. Where the
+  value is one that must not be sent again, reject or erase the rule that holds it and do not mark it stale: a reject
+  keeps the text, and [Erasing one memory](#erasing-one-memory) gives the order, which a reject needs as well: the
+  sessions that hold the value, the messages that wait, and a rule of its own that a session review replaced. Nothing
+  takes back what was sent, so have a key replaced where it was issued. A rule whose value has a secret's form that the
+  scan knows is stored with a mark in the value's place. State such a rule without the value, by the name of the variable
+  or the file that holds it, in words, or as `${NAME}` behind an equals sign, in single quotes where a shell reads the
+  line. The text of
   a replaced rule stays in the store. Where memory reads a statement of yours late and takes it as the correction of a
   rule that you stated after it, it replaces nothing while Eidnara still holds the record of the later rule's message:
   it is kept for search, and the list says that it was typed before the rule that stands.
@@ -265,7 +273,8 @@ sessions, and a long session keeps working inside its context window where the h
   that Pi found too short to compact. The agent's notes stay with the session they were written in, though the copied
   conversation can still show the words of one. This helps behind an `/undo` as well.
 - **One local store.** The daemon, `eidnara-host`, keeps everything under the user's data directory on the machine.
-  Text is redacted for secrets before it is stored. The model that summarizes gets what you and the agent wrote, and the
+  Text is redacted for the secrets that the scan knows by their shape before it is stored; a key of a shape that it does
+  not know is stored as it stands. The model that summarizes gets what you and the agent wrote, and the
   pieces of a tool's output that it is shown, as they stand, with the secrets in them; of a tool that you name in
   `retention.transient_tools` it gets no output, and not the agent's answer to it. In the command, the path or the
   description of a call it gets a mark in the place of each secret that the scan knows. It also gets the memories that are
@@ -327,6 +336,17 @@ sessions, and a long session keeps working inside its context window where the h
   those turns. Eidnara writes it once more with every summary that the daemon still serves, behind an answer, once some
   20,000 tokens of text stand behind it, or else with the next fold. A session that went to another branch before that,
   and a session file whose store is gone, do not get them back.
+
+  The scan knows the usual forms of the following, and can miss one: the keys of Anthropic, OpenAI, Hugging Face, GitHub,
+  GitLab, npm, Google, Slack, Stripe, SendGrid and DigitalOcean, and of some other makers, and the access key IDs of AWS, a
+  token behind `Authorization: Bearer`, a private key's body, a password inside a URL, and a value that stands behind a
+  word such as `key=`, `token:` or `password=`. Behind `token:` or `password:` a value can be stored as it stands, also a
+  long one: where no space stands ahead of it, where a comma or more text stands behind it on its line, where it begins
+  with a sign such as `!`, `@` or `$`, and where it holds a bracket, a comma or a semicolon. Behind `=` a value without
+  quotes can be taken only up to its first sign such as `;`, `&` or `$`, and the rest stored. A value of plain words can be
+  left behind a colon and in a URL, and behind `=` where dots join the words, and a number behind `key=` and `token:`. A
+  bare key of a form that it does not know, such as a client secret of Google or a webhook secret of Stripe, is stored
+  word for word and can be given to later sessions.
 
 ## Supported harnesses and platform
 
@@ -1554,7 +1574,23 @@ written, and its text stays. A principal, a key, a workspace or an operator whos
 command's own options, or like `--help` or `-h`, cannot be given: the command takes it for a value left out, ends with
 status 2 and erases nothing.
 
-For a rule that you stated in a project of yours, with its id from the list and a harness open, from the directory in
+For a value that must not be sent again, take the memory's id from the list first. Set `memory.auto_capture` to `false`,
+and where you turned `memory_reviewer.enabled` on, turn it off and leave it off for 30 days, since its reviews read what
+you said. Then drop the messages that wait to be read, with `/eidnara-memory-mark drop-waiting`, which takes those of
+the project in that harness under the `principal` that you have set, or under none where you have set none. A message
+that waits under another name, or under none where you have set one, stays. End every session that typed the text or was
+shown it, or every session of the project where
+you cannot tell, and open none of them again: such a session sends what it holds again with its next turn. Then erase,
+and erase a rule that a session review replaced by its own id, since it is a memory of its own. A rejected memory is no
+longer listed, and its id still erases it. The erase takes the memory, each correction of it and the rule that each
+correction replaced out together and brings none of them back. A restatement of the old rule that a correction retired
+beside it is not reached and keeps its text until it is erased by its own id; the same holds for a memory that the agent
+wrote with the memory tool and that a correction replaced. No list shows such a row today; where the key may stand
+in one, [delete the project's memory](#deleting-one-projects-memory). A file that `workspace export` wrote before the
+erase can still hold the value; delete it yourself. Then set `memory.auto_capture` to `true` again
+and, in a new session, state the rule that you keep, without the value.
+
+For a rule that you stated in a project of yours, with its id from the list and the daemon running, from the directory in
 which you installed Eidnara:
 
 ```sh
@@ -2044,14 +2080,17 @@ On public evaluation data, with a build of 2 December 2026 and Claude Opus 5.5 a
 about 0.05 USD per user turn and the sorting about 0.002 USD per session. Neither an opening attempt nor a first
 request guarantees that new memory is available.
 
-Pi and OpenCode leave these calls out of their session totals. `/eidnara-status` shows the daemon calls Eidnara saw:
-summary calls for this session, and sorting and hosted review calls for the project. There is no row for a kind it
-has not seen run. These counts stay in the running daemon. The status does not count direct reviews under an owner's
-recorded approval or calls made by your harness, such as memory extraction and `/eidnara-aug`. In Pi the status is a
+Pi and OpenCode leave these calls out of their session totals. `/eidnara-status` shows the summary calls
+counted for this session and, for the project, the sorting and hosted review calls and the calls that harnesses
+reported after reading messages for memory. There is no row for a kind with no counted call.
+These counts stay in the running daemon. The status does not count direct reviews under an owner's recorded approval
+or the other calls that your harness makes itself, such as `/eidnara-aug`. In Pi the status is a
 dialog, and where the terminal has too few rows for it, the status stands in the session as a text.
 
 Some calls or token reports can be missing. A report describes the deciding run, and Pi and OpenCode can both fill
-in missing token counts with zeros. Check your provider's usage or billing records for charges to each account.
+in missing token counts with zeros. One call here can be several requests: where the provider refuses or cuts one, Pi
+can send it again, and that call then adds the tokens of the last one or none. Check your provider's usage or billing
+records for charges to each account.
 
 In OpenCode each extraction runs in a session of its own, without your standing instructions and your MCP servers; a
 server that another plugin adds can still start. OpenCode before 1.19.1 can publish a session by itself

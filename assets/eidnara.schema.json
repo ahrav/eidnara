@@ -1230,7 +1230,7 @@
           }
         },
         "maxTokens": {
-          "description": "Maximum output tokens",
+          "description": "Pi's context_researcher does not read it, and OpenCode is handed it as an agent setting.",
           "type": "number"
         },
         "variant": {

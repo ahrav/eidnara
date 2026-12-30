@@ -887,6 +887,32 @@ describe("createEidnaraCommandHandler", () => {
             expect(text).not.toContain("verified copy");
         });
 
+        // Rejects the sentence where no summary can come, and its loss where a model is asked.
+        it("says that a session is still summarized while capture is off only where a summary can come", async () => {
+            const still =
+                "Automatic capture is off: it takes nothing from what you say in this session now. A long session is still summarized by the summarizer model, and what you type is still kept with its history.";
+            const summary = "fold authority eidnara; user config none; session ses: idle";
+            for (const [extra, isSummarized, history_summarizer] of [
+                [{}, true],
+                [{ foldsNothing: (sessionId: string) => sessionId === "ses-other" }, true],
+                [{ foldsNothing: () => true }, false],
+                [{ compactionOff: "the configuration is refused" }, false],
+                // The status itself says ahead of it that the provider refused the key.
+                [
+                    {},
+                    false,
+                    { model_failures: [{ model: "openai/gpt-6", cause: "credential_refused" }] },
+                ],
+            ] as const) {
+                const more = history_summarizer && { history_summarizer };
+                const status = { ...STATUS_RESPONSE, capture: "off", summary, ...more };
+                const { run } = setup(() => status, extra);
+                const text = await answerOf(run("eidnara-status", "ses-status-asks-none"));
+                expect(text).toContain("**Memory:** Automatic capture is off: it takes nothing");
+                expect(text.includes(still)).toBe(isSummarized);
+            }
+        });
+
         it("renders pending work, a running wrapup, degraded publish health, and the last reject", async () => {
             const { run } = setup(() => ({
                 ...STATUS_RESPONSE,
@@ -1075,10 +1101,14 @@ describe("createEidnaraCommandHandler", () => {
         it("says in a status asked in a start that memory stays off where a settings file could not be read, in a toast", async () => {
             const STAYS_OFF =
                 "Memory stays off behind the start: a settings file could not be read.";
-            const memoryOffUnread =
-                "Memory is off (eidnara.jsonc cannot be read), and no more of it.";
-            for (const [sessionId, extra, said] of [
-                ["ses-off", { memoryOffUnread }, `${NOT_UP} ${STAYS_OFF}`],
+            const said = (cause: string) => `Memory is off (${cause}), and more.`;
+            const unread = said("Eidnara cannot read your own file eidnara.jsonc");
+            const written = said("memory.enabled = false in your own file eidnara.jsonc");
+            for (const [sessionId, extra, answer] of [
+                ["ses-off", { memoryOff: () => ({ unread }) }, `${NOT_UP} ${STAYS_OFF}`],
+                // The person set that switch, so a toast of the start leaves it to the status behind it.
+                ["ses-written", { memoryOff: () => ({ written }) }, NOT_UP],
+                ["ses-none", { memoryOff: () => ({}) }, NOT_UP],
                 ["ses-on", {}, NOT_UP],
             ] as const) {
                 const received = connectTui(sessionId);
@@ -1087,8 +1117,8 @@ describe("createEidnaraCommandHandler", () => {
                 };
                 const { run } = setup(fails, extra, { hasSessionRoute: () => false });
                 const text = await answerOf(run("eidnara-status", sessionId));
-                const message = `## Eidnara Status: Unavailable\n\n${said}`;
-                expect(text).toBe(`Eidnara Status: Unavailable\n\n${said}`);
+                const message = `## Eidnara Status: Unavailable\n\n${answer}`;
+                expect(text).toBe(`Eidnara Status: Unavailable\n\n${answer}`);
                 expect(received.map(({ type, payload }) => [type, payload.message])).toEqual([
                     ["toast", message],
                 ]);
@@ -2139,15 +2169,31 @@ describe("createEidnaraCommandHandler", () => {
             expect(calls).toMatchObject([sent(true), sent(false)]);
         });
 
-        it("says what an empty project waits for", async () => {
-            const { run } = setup(undefined, {
-                kernelClient: kernelResolver(new FakeKernel()),
-                namedProjectRoot: async () => "/repo/project",
-                memoryNotice: "Memory extraction waits for a summarizer model.",
-            });
-            expect(await answerOf(run(COMMAND, "ses-mark", "list"))).toContain(
-                "/repo/project has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list. Rules in your harness's rule file, such as AGENTS.md, are not memories and are not listed here.\nThe daemon may read memory as off for this project. Its operator may have archived it. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nMemory extraction waits for a summarizer model.\nTo store a rule",
+        it("says what an empty project waits for, and that memory may be off only behind `off` or no answer", async () => {
+            const hint =
+                "The daemon may read memory, or capture alone, as off for this project. That goes by the configuration that the daemon read for this project, which can be another than the one this session loaded. The project's operator may have archived it as well.\n";
+            const listed = (call: RustModeModuleClient["call"]) =>
+                answerOf(
+                    setup(
+                        undefined,
+                        {
+                            kernelClient: kernelResolver(new FakeKernel()),
+                            namedProjectRoot: async () => "/repo/project",
+                            memoryNotice: "Memory extraction waits for a summarizer model.",
+                        },
+                        { call },
+                    ).run(COMMAND, "ses-mark", "list"),
+                );
+            const said = (between: string) =>
+                `/repo/project has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list. Rules in your harness's rule file, such as AGENTS.md, are not memories and are not listed here.\n${between}Memory extraction waits for a summarizer model.\nTo store a rule`;
+            expect(await listed(async () => ({ result: {} }))).toContain(said(""));
+            expect(await listed(async () => ({ result: { capture: "off" } }))).toContain(
+                said(hint),
             );
+            const fails = async () => {
+                throw new Error("the daemon is gone");
+            };
+            expect(await listed(fails)).toContain(said(hint));
         });
 
         it("names no missing model in the list of a session whose capture this instance keeps off", async () => {
@@ -2185,7 +2231,7 @@ describe("createEidnaraCommandHandler", () => {
             expect(listed).toStartWith(
                 "Eidnara Memory\n\n/repo/project has no memory to list yet: 3 messages wait to be read for memory, the oldest since ",
             );
-            expect(listed).not.toContain("may read memory as off");
+            expect(listed).not.toContain("The daemon may read memory");
             // The whole request: the route is the session's own, and without `looks` it brings no look at the user's file
             // for capture, and no write of what one found.
             expect(asked).toEqual([
