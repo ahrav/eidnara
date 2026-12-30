@@ -994,6 +994,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             state?: { time?: { end?: number } };
         };
         if (typeof sessionId !== "string" || typeof messageId !== "string") return;
+        void meetSession(sessionId);
         if (isCaptureClosing || excludedFromCapture(sessionId)) return;
         const messages = openCodeQuestionAnswers(part, sessionId, {
             notBefore: Date.now() - CAPTURE_MAX_AGE_MS,
@@ -1265,7 +1266,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         }
     };
     /** Has what waits read as a session opens, so that a later request of it can carry that. Nobody waits for it, and it
-     * comes once for each session. With no summarizer model no text is read, so it asks nothing and starts no daemon. */
+     * comes once for each session. With no summarizer model no text is read, so it asks nothing and starts no daemon, but for
+     * a session that came back, whose own deletion is tried first in any case. */
     const drainForOpening = (sessionId: string): void => {
         if (isCaptureClosing || openedSessions.has(sessionId)) return;
         const met = meetSession(sessionId, true);
@@ -1558,6 +1560,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
      * that is under way. They stand in `deletedSessions` as well, which holds back all that the daemon would store of them. */
     const heldSessions = new Map<string, Promise<void> | undefined>();
     const metSessions = new BoundedSessionMap<true>(MAX_TRACKED_SESSIONS);
+    const isDeleted = (sessionId: string) =>
+        deletedSessions.has(sessionId) && !heldSessions.has(sessionId);
     /** Lets go of a held session. One that was deleted anew meanwhile is held no more, and stays deleted. */
     const release = (sessionId: string) =>
         heldSessions.delete(sessionId) && deletedSessions.delete(sessionId);
@@ -1575,12 +1579,13 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const meetSession = (sessionId: string, again = false): Promise<void> | undefined => {
         const isHeld = heldSessions.has(sessionId);
         const isKnown = metSessions.has(sessionId) || deletedSessions.has(sessionId);
-        if (heldSessions.get(sessionId) || (isHeld ? !again : isKnown))
-            return heldSessions.get(sessionId);
+        const trying = heldSessions.get(sessionId);
+        if (trying || (!isHeld && isKnown)) return trying;
         metSessions.set(sessionId, true);
         const deletion = openDeletionOf(moduleClient, sessionId);
-        // Another process can have had it confirmed.
+        // Another process, or another session's round, can have had it confirmed.
         if (!deletion) return void release(sessionId);
+        if (isHeld && !again) return;
         addBoundedSession(deletedSessions, sessionId);
         const tried = confirmDeletion(sessionId, deletion.projectRoot).finally(() => {
             if (heldSessions.has(sessionId)) heldSessions.set(sessionId, undefined);
@@ -1673,6 +1678,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     /** Whether no summary can come for the session. The user's file can have changed since this process started. */
     const foldsNothing = (sessionId: string): boolean =>
         deps.liveSessionState?.foldsNothing?.() === true ||
+        heldSessions.has(sessionId) ||
         rustTransform.getState(sessionId).isUnfoldedByFile === true;
     /** The sessions that were told of a refusal, each with whether what it was told last names `/compact`. */
     const refusalNoticed = new BoundedSessionMap<boolean>(MAX_TRACKED_SESSIONS);
@@ -1680,7 +1686,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const tellingOfRefusal = new Set<string>();
     /** Where Eidnara does not fold, OpenCode's own compaction answers a refusal as it is configured. */
     const isNeverToldOfRefusals = (sessionId: string): boolean =>
-        compactionOff || deletedSessions.has(sessionId) || subagentSessions.has(sessionId);
+        compactionOff || isDeleted(sessionId) || subagentSessions.has(sessionId);
     /** The session's own status, by the read that `/eidnara-flush` makes; `undefined` where it does not come. */
     const statusAtRefusal = async (sessionId: string) => {
         try {
@@ -1718,7 +1724,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 holdScreen(toast.duration)) ||
             (await showHostToast(deps.client, { ...toast, message: elsewhere }));
         // A notice that OpenCode did not take is tried again at the next refusal.
-        if (isTaken && !deletedSessions.has(sessionId)) refusalNoticed.set(sessionId, namesCompact);
+        if (isTaken && !isDeleted(sessionId)) refusalNoticed.set(sessionId, namesCompact);
     };
     const noticeRefusedForLength = (sessionId: string): void => {
         const last = refusalNoticed.get(sessionId);
@@ -1810,7 +1816,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const messages = readOwnDataProperty(output, "messages") as MessageLike[];
         const sessionId = resolveSessionId(messages);
         if (!sessionId) return;
-        await meetSession(sessionId);
+        // Nobody waits for it here, where a stop of the turn or another array could come in between.
+        void meetSession(sessionId);
         if (deletedSessions.has(sessionId)) return;
         const outcome = await rustTransform.run(sessionId, output);
         // The session can be deleted while the pass delivers its note receipts.
@@ -1902,7 +1909,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         // Deletion prunes per-session state so entries do not outlive the session.
         onSessionDeleted: (sessionId: string, directory?: string) => {
             addBoundedSession(deletedSessions, sessionId);
-            heldSessions.delete(sessionId);
+            // The daemon knows a held session in the project of its older note, and nothing was stored of it since.
+            const older = heldSessions.delete(sessionId) && openDeletionOf(moduleClient, sessionId);
+            if (older) sessionDirectoryBySession.set(sessionId, older.projectRoot);
             // A thousand deletions end no hold.
             for (const held of heldSessions.keys()) addBoundedSession(deletedSessions, held);
             markCheckpointsDeleted(sessionId);
@@ -1979,8 +1988,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         unreadCommandLines: (sessionId) => unreadCommandLines.get(sessionId)?.size,
         resolveProjectRoot: projectRootForCommand,
         namedProjectRoot,
-        isSessionDeleted: (sessionId) =>
-            deletedSessions.has(sessionId) && !heldSessions.has(sessionId),
+        isSessionDeleted: isDeleted,
         heldNotice: (sessionId) => (heldSessions.has(sessionId) ? HELD_NOTICE : undefined),
         lifetimes: commandLifetimes,
         isSubagentSession,
@@ -2042,10 +2050,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // and behind four in a held session.
             await meetSession(sessionId, true);
             await resendDeletions(moduleClient);
-            // That one can have had the session's own confirmed as well. While a request of it is out the session stays held,
-            // since that could delete what is stored meanwhile.
-            if (!heldSessions.get(sessionId) && !openDeletionOf(moduleClient, sessionId))
-                release(sessionId);
+            // That one can have had the session's own confirmed as well.
+            await meetSession(sessionId);
             await checkpointMemory(sessionId);
             const projectRoot = sessionDirectoryBySession.get(sessionId);
             if (projectRoot !== undefined) noticeOtherStore(sessionId, projectRoot);
@@ -2102,6 +2108,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             subagentSessions,
             client: deps.client,
             todoStateSet: async ({ sessionId, stateJson, ownerMessageId }) => {
+                await meetSession(sessionId);
                 if (deletedSessions.has(sessionId) || subagentSessions.has(sessionId)) {
                     return undefined;
                 }

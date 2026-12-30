@@ -402,6 +402,15 @@ describe("deletions the daemon has not confirmed", () => {
         expect(told).toEqual([expect.stringContaining(`not running: ${a}. `), undefined]);
     });
 
+    it("goes to the project of its newest event, whatever an older one named", async () => {
+        const older = deleteDaemonSession(off(), "twice", join(project, "launch"));
+        await expect(older).rejects.toThrow("off");
+        await deleteWhileOff("twice");
+        const client = daemon();
+        await resendDeletions(client);
+        expect(client.asked()).toEqual([["twice", project]]);
+    });
+
     it("names the default store's file to a project whose deletion waits for that one", async () => {
         const deletion = deleteDaemonSession(off(storeOf()), "gone", project);
         await expect(deletion).rejects.toThrow("off");
@@ -411,18 +420,21 @@ describe("deletions the daemon has not confirmed", () => {
 
     // Rejects a request that goes out for a session which has come back behind another process's answer.
     it("goes out only while its note stands as it was read, and where none could be written", async () => {
-        await deleteWhileOff("gone");
+        await deleteWhileOff("gone", "next");
         const asked: boolean[] = [];
-        const deleteSession = async (_id: string, _root: string, mayGo?: () => boolean) => {
+        const deleteSession = async (id: string, _root: string, mayGo?: () => boolean) => {
             asked.push(mayGo?.() === true);
-            for (const file of noteFiles()) rmSync(file);
+            for (const file of noteFiles())
+                if (readFileSync(file, "utf8").includes(`"${id}"`)) rmSync(file);
             asked.push(mayGo?.() === true);
             throw new Error("withdrawn unsent");
         };
+        // The one that another process has confirmed holds none of the others up.
         await resendDeletions({ deleteSession });
+        expect(asked.splice(0)).toEqual([true, false, true, false]);
         const first = () => deleteDaemonSession({ deleteSession }, "gone", project);
         await expect(first()).rejects.toThrow("withdrawn");
-        expect(asked.splice(0)).toEqual([true, false, true, false]);
+        expect(asked.splice(0)).toEqual([true, false]);
         rmSync(getEidnaraStorageDir(), { recursive: true });
         writeFileSync(getEidnaraStorageDir(), "");
         await expect(first()).rejects.toThrow("withdrawn");

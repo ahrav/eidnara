@@ -56,8 +56,8 @@ interface Deletion {
 type DeletingClient = Pick<RustModeModuleClient, "deleteSession" | "closeSession" | "store">;
 type CallingClient = DeletingClient & Pick<RustModeModuleClient, "call">;
 
-/** The files of the notes whose request this process has under way, each with the end of that. A round passes over them. */
-const underWay = new Map<string, Promise<void>>();
+/** The deletions whose request this process has under way, each with the end of that. A round passes over their notes. */
+const underWay = new Set<{ file: string; deletion: Deletion; ended: Promise<void> }>();
 let round: Promise<void> | undefined;
 
 function notesDirectory(): string {
@@ -183,9 +183,10 @@ export function isDeletionOpen(client: DeletingClient, projectRoot: string, unre
     });
 }
 
-/** The open deletion of the session itself, whatever project it names. A note that cannot be read is no session's. */
+/** The open deletion of the session itself, whatever project it names. One whose request is under way counts also where
+ * its note is gone, since it can still arrive. A note that cannot be read is no session's. */
 export function openDeletionOf(client: DeletingClient, sessionId: string) {
-    return readNotes().find(
+    return [...readNotes(), ...[...underWay].map((out) => out.deletion)].find(
         (note) => note.sessionId === sessionId && isForStoreOf(client, note) !== false,
     );
 }
@@ -209,19 +210,20 @@ function dropNote(file: string, deletion: Deletion): void {
     if (isDeepStrictEqual(readNote(file), deletion)) removeNote(file);
 }
 
-/** Sends a deletion and drops its note once the daemon has answered that the session is gone. A note that stands is asked
- * for in the moment ahead of the send: once another process has it confirmed, its session can have come back. */
-async function send(client: DeletingClient, file: string, deletion: Deletion): Promise<void> {
+/** Sends a deletion and drops its note once the daemon has answered that the session is gone. One that `isNoted` is
+ * withdrawn where its note does not stand in the moment ahead of the send: once another process has it confirmed, its
+ * session can have come back. */
+async function send(client: DeletingClient, file: string, deletion: Deletion, isNoted = true) {
     const { sessionId, projectRoot } = deletion;
-    const isNoted = () => isDeepStrictEqual(readNote(file), deletion);
-    const wasNoted = isNoted();
-    const { promise, resolve } = Promise.withResolvers<void>();
-    underWay.set(file, promise);
+    const { promise: ended, resolve } = Promise.withResolvers<void>();
+    const out = { file, deletion, ended };
+    underWay.add(out);
+    const mayGo = () => !isNoted || isDeepStrictEqual(readNote(file), deletion);
     try {
-        await client.deleteSession?.(sessionId, projectRoot, () => !wasNoted || isNoted());
+        await client.deleteSession?.(sessionId, projectRoot, mayGo);
         dropNote(file, deletion);
     } finally {
-        underWay.delete(file);
+        underWay.delete(out);
         resolve();
         client.closeSession?.(sessionId);
     }
@@ -239,15 +241,15 @@ export async function deleteDaemonSession(
     if (!client.deleteSession) return;
     const deletion: Deletion = { sessionId, projectRoot, notedAt: Date.now(), store: client.store };
     const file = join(notesDirectory(), noteName(deletion));
-    // Where an older note stands, the daemon knows the session in that one's project, and nothing was stored since.
-    deletion.projectRoot = readNote(file)?.projectRoot ?? projectRoot;
+    let isNoted = false;
     try {
         mkdirSync(notesDirectory(), { recursive: true, mode: 0o700 });
         writeFileAtomicSync(file, JSON.stringify(deletion));
+        isNoted = true;
     } catch (error) {
         sessionLog.warn(sessionId, "its deletion is not noted, so it is sent once:", error);
     }
-    await send(client, file, deletion);
+    await send(client, file, deletion, isNoted);
 }
 
 /**
@@ -255,16 +257,15 @@ export async function deleteDaemonSession(
  * them all, but a refusal of the deletion does not. Behind that and a note that is given up it goes on: the daemon
  * has just answered.
  * The deletion that failed goes behind the others, so that one that is refused each time holds none
- * of them up. A `sessionId` has the deletions of that session alone sent, or waited for where one is under way.
+ * of them up. A `sessionId` has the deletions of that session alone sent.
  */
 async function sendNoted(client: DeletingClient, sessionId?: string): Promise<void> {
     for (const file of noteFiles()) {
         const deletion = readNote(file);
         if (!deletion || !isForStoreOf(client, deletion)) continue;
         if (sessionId !== undefined && sessionId !== deletion.sessionId) continue;
-        if (sessionId !== undefined) await underWay.get(file);
         const isNoted = () => isDeepStrictEqual(readNote(file), deletion);
-        if (underWay.has(file) || !isNoted()) continue;
+        if ([...underWay].some((out) => out.file === file) || !isNoted()) continue;
         try {
             await send(client, file, deletion);
         } catch (error) {
@@ -282,13 +283,17 @@ async function sendNoted(client: DeletingClient, sessionId?: string): Promise<vo
                 dropNote(file, deletion);
                 continue;
             }
-            if (statSync(file, { throwIfNoEntry: false })) utimesSync(file, now, now);
+            try {
+                if (statSync(file, { throwIfNoEntry: false })) utimesSync(file, now, now);
+            } catch (failure) {
+                log.warn("the note of a session's deletion keeps its place:", failure);
+            }
             if (!isRefused) return;
         }
     }
 }
 
-/** Sends what is noted for the session itself, whatever becomes of the others. */
+/** Sends what is noted for the session itself, whatever becomes of the others, behind each request of it that is out. */
 export async function resendDeletionOf(client: CallingClient, sessionId: string): Promise<void> {
     if (!client.deleteSession) return;
     const deletion = openDeletionOf(client, sessionId);
@@ -298,7 +303,10 @@ export async function resendDeletionOf(client: CallingClient, sessionId: string)
         const method = "session.status";
         const body = { method, session_id: sessionId };
         await client.call({ sessionId, projectRoot, method, body }).catch(() => {});
+        client.closeSession?.(sessionId);
     }
+    const out = () => [...underWay].find((sent) => sent.deletion.sessionId === sessionId);
+    while (out()) await out()?.ended;
     await sendNoted(client, sessionId);
 }
 

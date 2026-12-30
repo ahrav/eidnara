@@ -2213,11 +2213,7 @@ describe("Rust mode transform transport", () => {
 
         transform.clearSession(sessionId);
         await Bun.sleep(0);
-        expect(deleteSession).toHaveBeenCalledWith(
-            sessionId,
-            "/session/root-b",
-            expect.any(Function),
-        );
+        expect(deleteSession.mock.lastCall?.slice(0, 2)).toEqual([sessionId, "/session/root-b"]);
         expect(closeSession).toHaveBeenCalledWith(sessionId);
         const afterClear = makeMessages(sessionId);
         await transform.run(sessionId, { messages: [...afterClear] });
@@ -2308,11 +2304,7 @@ describe("Rust mode transform transport", () => {
 
         transform.clearSession(sessionId);
         await Bun.sleep(0);
-        expect(deleteSession).toHaveBeenCalledWith(
-            sessionId,
-            "/session/root-c",
-            expect.any(Function),
-        );
+        expect(deleteSession.mock.lastCall?.slice(0, 2)).toEqual([sessionId, "/session/root-c"]);
         expect(closeSession).toHaveBeenCalledWith(sessionId);
 
         const other = `${sessionId}-launch-dir`;

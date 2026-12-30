@@ -10,7 +10,6 @@ import {
     readFileSync,
     realpathSync,
     rmSync,
-    statSync,
     symlinkSync,
     utimesSync,
     writeFileSync,
@@ -173,13 +172,18 @@ function useTempDataHome(prefix: string): string {
     return dir;
 }
 
-/** Makes the notes of deletions a minute older, so that the next one is the newest. */
-function ageNotes(): void {
+/** Sets the times of the notes, so that a round sends the one noted first ahead. Two set by a round can be the same. */
+function orderNotes(): void {
     const notes = join(getEidnaraStorageDir(), "deletions");
-    for (const name of readdirSync(notes)) {
-        const at = statSync(join(notes, name)).mtimeMs / 1_000 - 60;
-        utimesSync(join(notes, name), at, at);
-    }
+    const noted = readdirSync(notes).map((name) => {
+        const { sessionId } = JSON.parse(readFileSync(join(notes, name), "utf8"));
+        return { name, sessionId };
+    });
+    // By the names that the tests give: "older" stands for the first.
+    noted.sort(
+        (a, b) => Number(b.sessionId.endsWith("older")) - Number(a.sessionId.endsWith("older")),
+    );
+    for (const [at, { name }] of noted.entries()) utimesSync(join(notes, name), at + 1, at + 1);
 }
 
 /** One raw user message stands in for the OpenCode session DB. */
@@ -7405,9 +7409,9 @@ describe("eidnara hook", () => {
                 for (const id of failing.keys()) {
                     const info = hostSession(id);
                     await hook.event({ event: { type: "session.deleted", properties: { info } } });
-                    ageNotes();
                 }
                 await idle();
+                orderNotes();
                 order.length = 0;
                 fake.calls.length = 0;
                 serve();
@@ -13522,6 +13526,7 @@ describe("rust-mode guidance fetch", () => {
                     // No daemon answers within the call.
                     if (method === "session.status")
                         return Promise.resolve().then(() => client.status?.(call));
+                    if (method === "eidnara_note") return { result: "Noted." };
                     if (method !== "memory.capture.next") return { state: "accepted" };
                     return daemon.claimed.then(() => ({ state: "ready" }));
                 });
@@ -13557,6 +13562,7 @@ describe("rust-mode guidance fetch", () => {
                     sent: () => sent.splice(0),
                     told: () => showToast.mock.calls.map(([{ body }]) => body.message),
                     noted: () => readdirSync(notes()).length,
+                    closed: () => fake.closeSession.mock.calls.flat() as unknown[],
                     /** The projects of the notes. */
                     roots: () =>
                         readdirSync(notes()).map(
@@ -13570,7 +13576,7 @@ describe("rust-mode guidance fetch", () => {
                         await expect(deleteDaemonSession(deletion, sessionId, of)).rejects.toThrow(
                             "off",
                         );
-                        ageNotes();
+                        orderNotes();
                     },
                     async turnEnds(sessionID: string) {
                         const properties = { sessionID };
@@ -13590,6 +13596,26 @@ describe("rust-mode guidance fetch", () => {
                                 parts: [{ type: "text", text: "Run clippy." }],
                             },
                         ),
+                    answers: (sessionID: string) => {
+                        const state = {
+                            status: "completed",
+                            input: { questions: [{ question: "Which?", options: [] }] },
+                            metadata: { answers: [["Run clippy."]] },
+                            time: { start: Date.now(), end: Date.now() },
+                        };
+                        const ids = { id: "prt", messageID: "native-asked", callID: "call" };
+                        const part = { ...ids, sessionID, type: "tool", tool: "question", state };
+                        const properties = { part };
+                        return hook.event({ event: { type: "message.part.updated", properties } });
+                    },
+                    lists: (sessionID: string) =>
+                        hook["tool.execute.after"]({
+                            tool: "todowrite",
+                            sessionID,
+                            args: {
+                                todos: [{ content: "One", status: "pending", priority: "low" }],
+                            },
+                        }),
                     async requests(sessionId: string) {
                         const messages = [...installOneRawMessage(sessionId)];
                         await hook["experimental.chat.messages.transform"]({}, { messages });
@@ -13621,8 +13647,9 @@ describe("rust-mode guidance fetch", () => {
                 const both = ["session.delete ses-older", "session.delete ses-newer"];
                 expect(sent()).toEqual([...both, "memory.capture ses-next"]);
                 failing.delete("ses-older");
+                orderNotes();
                 await turnEnds("ses-next");
-                expect(sent().sort()).toEqual(both.reverse());
+                expect(sent()).toEqual(both);
                 failing.clear();
                 await turnEnds("ses-next");
                 expect(sent()).toEqual([
@@ -13673,6 +13700,8 @@ describe("rust-mode guidance fetch", () => {
             it.each([
                 "prompts",
                 "commands",
+                "answers",
+                "lists",
                 "requests",
                 "writes",
                 "turnEnds",
@@ -13687,13 +13716,15 @@ describe("rust-mode guidance fetch", () => {
                 session.failing.set("ses-older", failure);
                 await note(BACK, undefined, earlier);
                 await session[first](BACK);
+                await Bun.sleep(0);
+                const firstSent = sent();
+                expect(firstSent[0]).toBe(`session.delete ${BACK}`);
                 await session.prompts(BACK);
                 await session.requests(BACK);
                 await session.turnEnds(BACK);
-                expect(await session.writes(BACK)).not.toContain("Eidnara holds nothing");
+                expect(await session.writes(BACK)).toBe("Noted.");
                 await session.turnEnds(BACK);
-                const [ahead, ...behind] = sent();
-                expect(ahead).toBe(`session.delete ${BACK}`);
+                const behind = [...firstSent.slice(1), ...sent()];
                 for (const method of ["memory.capture", "transform", "eidnara_note"])
                     expect(behind).toContain(`${method} ${BACK}`);
                 expect(behind).not.toContain(`session.delete ${BACK}`);
@@ -13753,6 +13784,25 @@ describe("rust-mode guidance fetch", () => {
                 await turnEnds(later);
                 const once = `session.delete ${later}`;
                 expect(sent().slice(0, 3)).toEqual([once, once, `memory.capture ${later}`]);
+            });
+
+            // Rejects a session that is let go, or never held, while another one's turn has a request of its deletion out.
+            it("holds a session while a request of its deletion can still arrive, though its note is gone", async () => {
+                const { hook, daemon, note, prompts, writes, sent, told } = laterProcess();
+                await note(BACK);
+                const answer = Promise.withResolvers<void>();
+                daemon.answers = answer.promise;
+                const properties = { sessionID: "ses-next" };
+                const turn = hook.event({ event: { type: "session.idle", properties } });
+                await Bun.sleep(0);
+                rmSync(join(getEidnaraStorageDir(), "deletions"), { recursive: true });
+                const prompt = prompts(BACK);
+                await Bun.sleep(0);
+                expect(sent()).toEqual([`session.delete ${BACK}`]);
+                answer.resolve();
+                await Promise.all([turn, prompt]);
+                expect([await writes(BACK), told()]).toEqual(["Noted.", []]);
+                expect(sent()).not.toContain(`session.delete ${BACK}`);
             });
 
             // Rejects a wait that begins anew at each request, and a release while a request can still arrive.
@@ -13828,15 +13878,17 @@ describe("rust-mode guidance fetch", () => {
 
             // Rejects a hold that ends by the answer to its own request alone.
             it("lets go of a held session once another process has its deletion confirmed", async () => {
-                const { failing, note, prompts, sent } = laterProcess();
+                const { failing, note, prompts, writes, sent } = laterProcess();
                 await note(BACK);
                 failing.set(BACK, off());
                 await prompts(BACK);
                 rmSync(join(getEidnaraStorageDir(), "deletions"), { recursive: true });
                 sent();
+                // Ahead of any prompt too.
+                expect(await writes(BACK)).toBe("Noted.");
                 await prompts(BACK);
                 await Bun.sleep(0);
-                expect(sent()).toEqual([`memory.capture ${BACK}`]);
+                expect(sent()).toEqual([`eidnara_note ${BACK}`, `memory.capture ${BACK}`]);
             });
 
             // Rejects a hold that ends as the thousandth later deletion pushes it out of the remembered ones.
@@ -13867,6 +13919,8 @@ describe("rust-mode guidance fetch", () => {
                 else daemon.answers = answer.promise;
                 const prompt = session.prompts(BACK);
                 if (state === "held") await prompt;
+                const before = sent();
+                expect(before).toEqual([`session.delete ${BACK}`]);
                 const properties = { info: { id: BACK, directory: join(session.home, "repo") } };
                 await hook.event({ event: { type: "session.deleted", properties } });
                 expect(roots()).toEqual([earlier]);
@@ -13878,10 +13932,25 @@ describe("rust-mode guidance fetch", () => {
                 expect(await session.writes(BACK)).toBe(
                     "Error: Session was deleted before eidnara_note could run; the note was not written.",
                 );
-                expect([new Set(sent()), noted()]).toEqual([
-                    new Set([`session.delete ${BACK}`]),
-                    0,
-                ]);
+                expect([new Set(sent()), noted()]).toEqual([new Set(before), 0]);
+            });
+
+            // Rejects a held session that goes by the summary which Eidnara never makes for it, and is told nothing.
+            it("names OpenCode's own compaction once where the model refuses a held session's request as too long", async () => {
+                const { hook, failing, note, prompts, sent, told } = laterProcess();
+                await note(BACK);
+                failing.set(BACK, off());
+                await prompts(BACK);
+                const error = { name: "ContextOverflowError", data: { message: "too long" } };
+                for (const id of ["m-1", "m-2"]) {
+                    const info = { id, role: "assistant", sessionID: BACK, error };
+                    await hook.event({
+                        event: { type: "message.updated", properties: { info } },
+                    } as never);
+                    await Bun.sleep(0);
+                }
+                expect(told()).toEqual([HELD, REFUSED_UNFOLDED_ELSEWHERE_NOTICE]);
+                expect(sent()).toEqual([`session.delete ${BACK}`]);
             });
 
             // Rejects a note that is passed over while no file stands, a hold with no end, and one by the client's own notes.
@@ -13954,6 +14023,8 @@ describe("rust-mode guidance fetch", () => {
                 }[start] as [string[], number, string[]];
                 expect([sent(), noted(), told()]).toEqual([asked, notes, words]);
                 expect(asks).toEqual([[earlier, { method: "session.status", session_id: BACK }]]);
+                // The route under that project does not stay.
+                expect(session.closed()).toContain(BACK);
             });
         });
     });
