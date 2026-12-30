@@ -129,8 +129,9 @@ second blank, one with a blank behind it, one cut short, and the head of another
 model without its colon), and it names none.
 `crates/host-runtime/tests/harness_closure.rs#pi_closure_hook_holds_the_admitted_generation_at_a_provider_peer`
 runs the hook inside a real Pi process. It is ignored by default and CI runs it
-by name. An extension of the test moves each provider's address to a local
-peer, so its Responses requests carry a bound of Pi's own. The runs stand in a
+by name. An extension of the test moves the address of `anthropic`, `google`, and
+`openai` to a local peer, so its Responses requests carry a bound of Pi's own. The two
+`amazon-bedrock` runs reach the peer by the endpoint that `with_bedrock` sets. The runs stand in a
 child of the test binary, whose standard error the test reads: each of the four
 refused runs leaves its reason line there, and no other run leaves one.
 

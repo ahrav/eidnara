@@ -45,9 +45,13 @@ adds `OPENCODE_DB`, `OPENCODE_CONFIG_CONTENT`,
 `EIDNARA_MODEL_EXECUTION_CHILD`, `HOME`, and, for a run whose row is `google`'s,
 `GOOGLE_GENERATIVE_AI_API_KEY`: the row's `GEMINI_API_KEY` value again, under the
 name that the Google client of OpenCode 1.19.6 reads. That name is measured for
-a release: no test asks a real OpenCode for it. Pi
-(`crates/host-runtime/src/model_execution/pi.rs:443-454`, `:587-602`) adds `EIDNARA_PI_SUBAGENT`,
-`EIDNARA_MODEL_EXECUTION_MAX_OUTPUT_TOKENS`, `HOME`, and, for a request that asks for its system text as written, `EIDNARA_MODEL_EXECUTION_PLAIN_SYSTEM` (`crates/host-runtime/src/model_execution/pi.rs:596-601`).
+a release: no test asks a real OpenCode for it. Pi adds to the row
+(`crates/host-runtime/src/model_execution/pi.rs:443-454`) `EIDNARA_PI_SUBAGENT`,
+`EIDNARA_MODEL_EXECUTION_MODEL`, `EIDNARA_MODEL_EXECUTION_MAX_OUTPUT_TOKENS`, `HOME`,
+`PI_CODING_AGENT_DIR`, and the switches of
+`crates/host-runtime/src/model_execution/pi.rs#PI_CHILD_RUNTIME_ENV`, which are
+`AWS_MAX_ATTEMPTS`, `JITI_FS_CACHE`, `NODE_DISABLE_COMPILE_CACHE`, and `WS_NO_BUFFER_UTIL`
+(`crates/host-runtime/src/model_execution/pi.rs:587-611`), and, for a request that asks for its system text as written, `EIDNARA_MODEL_EXECUTION_PLAIN_SYSTEM` (`crates/host-runtime/src/model_execution/pi.rs:596-601`).
 The `OPENCODE_CONFIG_CONTENT` value is bounded before spawn by
 `MAX_OPENCODE_CONFIG_BYTES`
 (`crates/host-runtime/src/model_execution/opencode.rs:219-231`).
@@ -151,7 +155,7 @@ row" at the spawn boundary rather than at the `provider_row` unit boundary.
 
 - Sources examined: `subprocess.rs:221-254`, `:431`, `:566-568`;
   `crates/host-runtime/src/model_execution/opencode.rs:257-268`, `:314-353`;
-  `crates/host-runtime/src/model_execution/pi.rs:443-454`, `:587-602`; the record's
+  `crates/host-runtime/src/model_execution/pi.rs:443-454`, `:587-611`; the record's
   `Guarantee` line.
 - Findings: only the provider row plus adapter-owned variables. The record's
   phrase "the admitted snapshot with the launch identity stripped and exactly
