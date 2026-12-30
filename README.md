@@ -1519,16 +1519,22 @@ the store holds the same words. With `"state":"pending"` it exits 1:
 
 - The memory's text is replaced in the store, and with the cause `write_ahead_log` the store's log may still hold
   it. Run the same command again.
-- The memory's text is replaced in the store, and with the cause `search_projection` a search file that may have
-  been built before the erase still stands. Run `eidnara-host search rebuild`, run `eidnara-host search status`
-  until its `record` has the state `current`, and run the same command again. Where the rebuild answers
-  `not_current` or `unavailable`, see [Disable and recovery](docs/search-projection.md#disable-and-recovery).
-- The memory's text is replaced in the store, and with the cause `claim_artifacts` a copy made for search, or a source
-  message that the memory cited, may still
-  stand. Run the same command again after a few seconds; where it keeps answering so, `eidnara-host search status`
-  shows whether search is blocked or was disabled. Where its `record` has the state `disabled` and `deregistered`
-  is `false`, run `eidnara-host search abandon --operator <id> --reason <text>`, which stores both values, so put
-  no text of the memory in them; where it answers `abandoned`, run the same erase command again.
+- The memory's text is replaced in the store, and with the cause `search_projection` a search file that may have been
+  built before the erase still stands. Run `eidnara-host search rebuild`, run `eidnara-host search status` until its
+  `record` has the state `current`, and run the same command again. Where the status keeps saying `did not advance`,
+  it says why; where that names a search file that is gone or damaged, this release may have no command that ends the
+  `pending`. The memory's text is replaced in the store all the same. The search files in use are one set for every
+  project on this data root, so the rebuild makes them again for all of these. Where the rebuild answers `not_current`
+  or `unavailable`, see [Disable and recovery](docs/search-projection.md#disable-and-recovery).
+- The memory's text is replaced in the store, and with the cause `claim_artifacts` the daemon had yet to finish its
+  work behind the erase when its wait ended, or a copy made for search, or a source message that the memory cited, may
+  still stand. Run the same command again after a few seconds; where it keeps answering so for a minute,
+  `eidnara-host search status` shows whether search is blocked or was disabled. Where its `record` has the state
+  `disabled` and `deregistered` is `false`, run `eidnara-host search abandon --operator <id> --reason <text>`, which
+  stores both values, so put no text of the memory in them; where it answers `abandoned`, run the same erase command again.
+  Where memory review is turned on, a review can hold such a copy, also a review of another project whose memory had
+  the same words. The erase then stays `pending` until that review lets go, at the latest seven days behind its
+  proposal; run the same command again then.
 
 Any other cause means that the text is replaced, and the same command is run again.
 
@@ -1586,9 +1592,9 @@ says what a delete leaves; that line is no error. Where it prints nothing on sta
 as for one memory. It exits 0 for `"state":"done"` alone. With `"state":"pending"` it exits 1, and the memories that
 it took have their text replaced: with the cause `records` memories or waiting messages can be left, so run the same
 command again; every other cause is one of an erase, and that section says what to do. The same command with the same
-`--operator` goes on to take what is left. It also deletes what was stored since the last run, so do not leave it in a
-script that runs again by itself. What that section says of a memory that an earlier release erased holds for a delete
-too.
+`--operator` goes on to take what is left. It also deletes what was stored since the last run, so run it again by hand
+until it prints `done`, and do not leave it in a script that runs on a timer. What that section says of a memory that
+an earlier release erased holds for a delete too.
 
 To put a deleted workspace's memory back from your own records, send each memory's text in a seeding `put` under a new `name`, with the `author` and the `own` that it had, and with its `directory`, and `existing_project` as `true`, where the memory stood in a project, as [the seeding statement](#the-contract-releases-pinned-build) states them.
 

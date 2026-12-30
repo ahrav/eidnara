@@ -8,6 +8,7 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use daemon::claim_sources::ClaimMaterializer;
@@ -30,8 +31,8 @@ use rusqlite::{Connection, OpenFlags};
 use serde_json::{Value, json};
 
 use super::claims::{
-    NOW, OBJECTS, cite, claims_intent, erased_record, erased_under, evidence_of, live, materialize,
-    materialize_within, object, published, spend_claims_key,
+    NOW, OBJECTS, behind, cite, claims_intent, erased_record, erased_under, evidence_of, live,
+    materialize, materialize_within, object, published, spend_claims_key,
 };
 use super::delete::{bind_as, delete};
 use super::projection::{FAMILIES, REPLACEMENT, SEEDS, rebuild, start_as};
@@ -785,8 +786,8 @@ async fn an_erase_ends_a_capture_whose_descriptor_expired_while_a_revision_cited
 /// take 290. Each capture is refused from the first call on. The capture of a session that stands and the one that another
 /// project's memory cites are read behind `done`. The delete comes over a route of another harness and session, as the
 /// command's does. It rejects a delete that ends the captures of its first part alone or of the first commits of a part,
-/// one that ends what a live row cites or the captures of its caller's session alone, and a commit of more than 256
-/// objects.
+/// one that ends what a live row cites or the captures of its caller's session alone, a commit of more than 256
+/// objects, and a part's first commit that ends captures in the room of its descriptors.
 #[tokio::test]
 async fn a_projects_delete_ends_each_capture_that_only_its_records_cite() {
     const RECORDS: usize = 44;
@@ -843,7 +844,21 @@ async fn a_projects_delete_ends_each_capture_that_only_its_records_cite() {
     let mut request = commit_request(daemon.project(), "delete", "delete", vec![delete()]);
     request["deadline_ms"] = json!(30_000);
     request["session_id"] = json!("ses-operator");
+    // The request's commit and one batch. The consumer passes them while the call waits for it, as the daemon's runner
+    // does, so that the retirement behind the wait has the rest of the deadline.
+    let taken = daemon.tip() + 2;
+    let consumer = behind(
+        {
+            let store = Arc::clone(&store);
+            move || store.tip().unwrap() >= taken
+        },
+        {
+            let store = Arc::clone(&store);
+            move || materialize_within(&store, CLAIM_SLICE_BOUNDS.commits)
+        },
+    );
     erased(&daemon.call_on(operator, request.clone()).await);
+    consumer.join().unwrap();
     for (capture, _) in &ended {
         assert_refused(&daemon, capture);
     }
@@ -855,6 +870,14 @@ async fn a_projects_delete_ends_each_capture_that_only_its_records_cite() {
     assert_read(&daemon, &of_standing, &stands);
     assert_read(&daemon, &of_theirs, &foreign);
     assert_bounded_since(&daemon, before);
+    // The consumer's step ended the descriptors ahead of the delete's first commit, and their room in it stays theirs:
+    // it ends the first part's 126 evidence objects and four captures. One capture more is a part's commit past 256.
+    let first = format!(
+        "SELECT COUNT(*) FROM object_registry WHERE object_kind='evidence' AND invalidated_commit_seq=
+         (SELECT MIN(invalidated_commit_seq) FROM object_registry
+          WHERE object_kind='evidence' AND invalidated_commit_seq>{before})"
+    );
+    assert_eq!(count(daemon.data_home(), &first), 126 + 4);
 }
 
 /// Asserts that no commit behind `before` retired more than 256 descriptors and evidence objects.
