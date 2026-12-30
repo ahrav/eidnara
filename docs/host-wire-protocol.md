@@ -857,24 +857,30 @@ the daemon's last look at the user's own file found no yes, which a file without
 JSON object is as well (Section 7.9), or the configuration turned `memory.enabled`,
 `memory.auto_promote` or `memory.auto_capture` off when the route was bound. It is
 `"refused"` where the store keeps a capture identity of the session under another
-project, or under another principal or under none (Section 7.9): `memory.capture` queues
-nothing of the session while one is kept, and answers `project_mismatch` where capture is
-on for it, and the member says so from the session's first status on, with `"looks"` or
-without, also where nothing was handed in yet. `"off"` stands ahead of it, and it stands
-ahead of `"on"`, of `"unanswered"` and of an absent member. A consumer that does not know
-the value says nothing of capture. It is `"on"` where the file says
+project, under a principal the route does not name, or under none where the route
+names one (Section 7.9). While such an identity is kept, `memory.capture` queues
+nothing of the session here, and where capture is on for it, the answer is
+`project_mismatch`, unless each message of the request is passed over (Section 7.9).
+The member says `"refused"` in every status that the session gets while such an
+identity is kept, the first one included, with `"looks"` or without, also where
+nothing was handed in yet; a session that Section 7.2 refuses on the route gets no
+status. `"off"` stands ahead of it, and it stands ahead of `"on"`, of `"unanswered"`
+and of an absent member. A consumer that does not know the value says nothing of
+capture. It is `"on"` where the file says
 yes now and the configuration of the bind did too. The daemon looks at the file for
 this answer where the request holds `"looks": true`, as a consumer sends it for a user
 who asks, and waits two seconds at the most. Where the file gives none in that
 time, it goes by a no of its last look, and answers `"unanswered"` without one. A
-request without that member brings no look and no write: its answer goes by the last
-no, and says nothing of a yes. A
+request without `"looks": true` brings no look at the user's file and no write of its
+word: of the file it reports only the last no, and `"refused"` comes from the store. A
 project that turns memory off behind the bind stops no call of an open session, so
 the member says nothing of it. It is absent for a session whose keys are not the
 daemon's for a model that the file names as the status looks, which has capture off by
 no wish of the user, for one whose capture an address's word withholds (Section
 13.7), for one that the daemon knows as deleted, unless the member says
-`"off"` or `"refused"` of it, and where the store does not keep the user's word. A consumer that does
+`"off"` or `"refused"` of it, and where the store does not keep the user's word. It is
+absent too where the store does not answer whether it keeps such an identity, unless
+the member says `"off"`. A consumer that does
 not hand in what is said says nothing of `"on"`, `"unanswered"` or `"refused"`; in a session of the user's own it
 may say instead that it takes nothing now. While the user's file says no, nothing is queued; what waits
 can still expire (`memory.capture`, Section 7.9).
