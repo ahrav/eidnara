@@ -1,0 +1,9 @@
+pi exit 0
+tsc pi exit 0
+biome opencode exit 0
+biome pi exit 0
+
+ 1741 pass
+ 0 fail
+ 223689 expect() calls
+Ran 1741 tests across 58 files. [90.99s]

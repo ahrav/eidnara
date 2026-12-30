@@ -784,3 +784,123 @@ describe.skipIf(!prereqs.ok || (Boolean(only) && only !== "denyall"))('what "per
         }, 600_000);
     }
 });
+
+// What the person reads: OpenCode's own terminal, attached to the server at a pseudo terminal, at the moment the
+// question stands. A record of the screen's words; the person then presses Enter on what the dialog offers first.
+describe.skipIf(!prereqs.ok || (Boolean(only) && only !== "terminal"))("the question in OpenCode's terminal", () => {
+    it('"permission": {"eidnara_memory": "ask"}: the words of the dialog, and Enter', async () => {
+        const { openCodeChildEnv } = await import("../../../packages/e2e-tests/src/opencode-runner/spawn");
+        const h = await RustTestHarness.createWithHost(
+            { modelContextLimit: 200_000, openCodeConfigExtra: { permission: { eidnara_memory: "ask" } } },
+            async (env) =>
+                HermeticHostStack.start({ dataDir: env.dataDir, fixtureBin: await buildDirectHostFixture() }),
+        );
+        let screen = "";
+        const decoder = new TextDecoder();
+        const plain = (text: string): string =>
+            text
+                .replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, "")
+                .replace(/\x1b[P^_][^\x1b]*\x1b\\/g, "")
+                .replace(/\x1b\[[0-9;?<>=]*[ -/]*[@-~]/g, "\n")
+                .replace(/\x1b[()][A-Z0-9]/g, "")
+                .replace(/\r/g, "")
+                .split("\n")
+                .map((line) => line.trimEnd())
+                .filter((line) => line.trim() !== "")
+                .join("\n");
+        const sessionId = await h.createSession();
+        const child = Bun.spawn(["opencode", "attach", h.opencode.url, "--dir", h.env.workdir, "-s", sessionId], {
+            cwd: h.env.workdir,
+            env: {
+                ...openCodeChildEnv(h.env, { fixtureKey: true, extraEnv: { PWD: h.env.workdir } }),
+                TERM: "xterm-256color",
+            },
+            terminal: {
+                cols: 140,
+                rows: 50,
+                data(_terminal, bytes) {
+                    screen += decoder.decode(bytes, { stream: true });
+                },
+            },
+        });
+        try {
+            await Bun.sleep(4_000);
+            const before = count(h);
+            let called = false;
+            h.resetMock();
+            h.mock.addMatcher((body) => {
+                if (!isMain(body) || called || !toolNames(body).includes("eidnara_memory")) return null;
+                called = true;
+                return {
+                    content: [
+                        {
+                            type: "tool_use",
+                            id: "toolu_h373_tty",
+                            name: "eidnara_memory",
+                            input: { action: "create", category: "PROJECT_RULES", content: RULE_A },
+                        },
+                    ],
+                    stop_reason: "tool_use" as const,
+                    usage: DEFAULT_SCRIPTED_TOOL_USAGE,
+                };
+            });
+            h.mock.setDefault({ text: "scripted tool follow-up", usage: DEFAULT_SCRIPTED_TOOL_USAGE });
+            let settled = false;
+            const turn = h
+                .sendPrompt(sessionId, "Remember this for the project.", { timeoutMs: 60_000 })
+                .then(
+                    () => null,
+                    (error: unknown) => String(error),
+                )
+                .finally(() => {
+                    settled = true;
+                });
+            const from = screen.length;
+            let asked: Asked[] = [];
+            for (let waited = 0; waited < 100 && !settled && asked.length === 0; waited++) {
+                asked = await pending(h);
+                await Bun.sleep(100);
+            }
+            await Bun.sleep(2_500);
+            const atTheQuestion = plain(screen.slice(from));
+            let pressed = screen.length;
+            let atAlways = "";
+            if (asked.length > 0 && process.env.H373_ALWAYS) {
+                // Right to "Allow always", Enter, and the words that OpenCode then shows before it takes the answer.
+                child.terminal?.write("\x1b[C");
+                await Bun.sleep(500);
+                child.terminal?.write("\r");
+                await Bun.sleep(2_000);
+                atAlways = plain(screen.slice(pressed));
+                pressed = screen.length;
+            }
+            if (asked.length > 0) child.terminal?.write("\r");
+            for (let waited = 0; waited < 100 && !settled; waited++) await Bun.sleep(100);
+            if (!settled) for (const request of await pending(h)) {
+                await fetch(
+                    `${h.opencode.url}/permission/${request.id}/reply?directory=${encodeURIComponent(h.env.workdir)}`,
+                    { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ reply: "reject" }) },
+                );
+            }
+            const failure = await turn;
+            await Bun.sleep(1_000);
+            const line = {
+                terminal: 'opencode attach, "permission": {"eidnara_memory": "ask"}',
+                asked,
+                atTheQuestion: atTheQuestion.slice(-6_000),
+                atAlways: atAlways.slice(-3_000),
+                behindEnter: plain(screen.slice(pressed)).slice(-3_000),
+                toldProvider: findToolResultText(h, "toolu_h373_tty"),
+                failure,
+                before,
+                after: count(h),
+            };
+            appendFileSync(RECORDS, `${JSON.stringify(line)}\n`);
+            console.log(JSON.stringify(line));
+        } finally {
+            child.kill("SIGKILL");
+            child.terminal?.close();
+            await h.dispose();
+        }
+    }, 600_000);
+});
