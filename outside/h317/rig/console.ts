@@ -26,7 +26,7 @@ const say = (...parts: unknown[]): void => {
     console.log(line);
 };
 
-const lanes: Record<string, Lane> = { ben: { name: "ben", port: 18317 }, cyd: { name: "cyd", port: 18318 }, dan: { name: "cyd", port: 18318 }, eve: { name: "cyd", port: 18318 }, fay: { name: "ben", port: 18317 }, gus: { name: "cyd", port: 18318 } };
+const lanes: Record<string, Lane> = { ben: { name: "ben", port: 18317 }, cyd: { name: "cyd", port: 18318 }, dan: { name: "cyd", port: 18318 }, eve: { name: "cyd", port: 18318 }, fay: { name: "ben", port: 18317 }, gus: { name: "cyd", port: 18318 }, hal: { name: "ben", port: 18317 }, ivy: { name: "cyd", port: 18318 } };
 const envOf = (who: string): Record<string, string> => personEnv(lanes[who] as Lane, `${S}/d/${who}`, `${S}/h/${who}`, "inst");
 const placeOf = (name: string): string => `${S}/w/${name.split("-")[0]}/quay-${name.split("-")[1]}`;
 type Session = { kind: "pi"; s: PiSession; told: number } | { kind: "oc"; s: OcSession; told: number; id: string };

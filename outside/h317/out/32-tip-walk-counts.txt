@@ -1,0 +1,18 @@
+   hal-pi: the summarizer was asked after 4 fill turns
+== hal-pi (at noon, grant in place): {"at":"06:18:46","bytes":353468,"n":10,"total":4,"system":{},"messages":[{"i":0,"role":"user","text":{"memory_block":1,"summary":3}}]}
+   hal-oc: the summarizer was asked after 4 fill turns
+== hal-oc (at noon, grant in place): {"at":"06:19:02","bytes":386757,"n":9,"total":4,"system":{},"messages":[{"i":0,"role":"user","text":{"memory_block":1,"summary":3}}]}
+== hal-pi (one request behind the take-back, idle): {"at":"06:19:04","bytes":353598,"n":12,"total":4,"system":{},"messages":[{"i":0,"role":"user","text":{"memory_block":1,"summary":3}}]}
+== hal-oc (one request behind the take-back, idle): {"at":"06:19:06","bytes":386887,"n":11,"total":4,"system":{},"messages":[{"i":0,"role":"user","text":{"memory_block":1,"summary":3}}]}
+== hal-pi (one request behind the fold that was at work): {"at":"06:19:37","bytes":601833,"n":16,"total":11,"system":{},"messages":[{"i":0,"role":"user","text":{"memory_block":1,"summary":3}},{"i":1,"role":"user","text":{"summary":7}}]}
+== hal-oc (one request behind the fold that was at work): {"at":"06:20:07","bytes":553091,"n":13,"total":11,"system":{},"messages":[{"i":0,"role":"user","text":{"memory_block":1,"summary":10}}]}
+== hal-pi (one request behind the last take-back): {"at":"06:20:36","bytes":284589,"n":34,"total":17,"system":{},"messages":[{"i":0,"role":"user","text":{"memory_block":1,"summary":3}},{"i":1,"role":"user","text":{"summary":7}},{"i":15,"role":"user","toolResult":1},{"i":16,"role":"assistant","text":{"other":1}},{"i":19,"role":"user","toolResult":1},{"i":20,"role":"assistant","text":{"other":1}},{"i":27,"role":"user","toolResult":1},{"i":28,"role":"assistant","text":{"other":1}}]}
+   hal-pi: the summarizer was asked after 3 fill turns
+== hal-pi (one fold later): {"at":"06:20:50","bytes":193370,"n":7,"total":13,"system":{},"messages":[{"i":0,"role":"user","text":{"memory_block":1,"summary":3}},{"i":1,"role":"user","text":{"summary":9}}]}
+== hal-pi (the same session opened again): {"at":"06:20:55","bytes":106928,"n":7,"total":13,"system":{},"messages":[{"i":0,"role":"user","text":{"memory_block":1,"summary":3}},{"i":1,"role":"user","text":{"summary":9}}]}
+== hal-pi (a new session): {"at":"06:21:00","bytes":19802,"n":3,"total":1,"system":{},"messages":[{"i":0,"role":"user","text":{"memory_block":1}}]}
+== hal-oc (one request behind the last take-back): {"at":"06:21:05","bytes":306302,"n":25,"total":13,"system":{},"messages":[{"i":0,"role":"user","text":{"memory_block":1,"summary":10}},{"i":14,"role":"user","toolResult":1},{"i":15,"role":"assistant","text":{"other":1}}]}
+   hal-oc: the summarizer was asked after 3 fill turns
+== hal-oc (one fold later): {"at":"06:21:19","bytes":303463,"n":7,"total":11,"system":{},"messages":[{"i":0,"role":"user","text":{"memory_block":1,"summary":10}}]}
+== hal-oc (the same session opened again): {"at":"06:21:24","bytes":221632,"n":7,"total":11,"system":{},"messages":[{"i":0,"role":"user","text":{"memory_block":1,"summary":10}}]}
+== hal-oc (a new session): {"at":"06:21:30","bytes":53084,"n":1,"total":1,"system":{},"messages":[{"i":0,"role":"user","text":{"memory_block":1}}]}

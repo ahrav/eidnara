@@ -1,0 +1,11 @@
+== the tip's build, a new data root for the team (06:14:26 UTC)
+$ eidnara daemon start
+Daemon start: running (started)
+$ eidnara-host gateway --seed '{"workspace":"tide","existing_project":false,"author":"ada","write":{"put":{"name":"gate","memory":{"category":"FACT","summary":"Tide team rule: every release goes through the gate named tidemark-osprey before noon.","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_29c0772f2604e0079554f4bf0669a64e","revision":1}
+$ eidnara-host gateway --seed '{"workspace":"tide","existing_project":false,"author":"ada","write":{"put":{"name":"rotation","memory":{"category":"FACT","summary":"Tide team fact: the staging password rotates every ninety days under the name tidemark-heron.","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_48660920040f1c145c9b99bf29e3191e","revision":1}
+$ eidnara-host gateway --seed '{"workspace":"tide","existing_project":false,"author":"ada","write":{"put":{"name":"ledger","memory":{"category":"FACT","summary":"Tide team decision: the pilot ledger is kept in the service named tidemark-plover.","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_f00f42e50a22ee83856f95a03cfbb7aa","revision":1}
+$ eidnara-host gateway --seed '{"workspace":"quay","existing_project":false,"author":"cyd","write":{"put":{"name":"cache","memory":{"category":"FACT","summary":"Quay team note: the build cache lives on the host named quaymark-finch.","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_6b87965870fd209efac408ac06da58ae","revision":1}

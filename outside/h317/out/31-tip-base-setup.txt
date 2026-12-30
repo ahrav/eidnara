@@ -1,0 +1,20 @@
+== the tip's build: the README's update steps in the base home (06:14:49 UTC)
+$ eidnara doctor --harness pi --force
+│  Summary: PASS 8 / WARN 0 / FAIL 0
+│  Summary: PASS 8 / WARN 0 / FAIL 0
+$ eidnara setup --harness pi
+│  ● Keep the existing summarizer chain (amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) (recommended)
+--- exit killed at the time limit
+$ eidnara setup --harness opencode
+--- exit killed at the time limit
+$ eidnara setup --harness pi   (second try: the steps of the tip's dialog)
+│  HistorySummarizer: existing chain kept                                          │
+└  Done.
+--- exit 0
+$ eidnara setup --harness opencode
+┌  Eidnara setup
+◇  Configuring OpenCode (@eidnara/opencode)…
+┌  Eidnara — Setup
+◇  OpenCode 1.19.6 detected
+
+--- exit killed at the time limit
