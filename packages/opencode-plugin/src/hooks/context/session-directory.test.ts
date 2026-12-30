@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it, mock } from "bun:test";
+import { checkoutTree } from "../../testing/checkout-tree";
 import { createLiveSessionState, type SessionMetadataReadState } from "./live-session-state";
 import {
     __sessionDirectoryTest,
+    answeredSessionRoot,
+    askRootAgain,
+    FOLDER_ASK_BRIEFLY_MS,
     knownSessionDirectory,
     resolveSessionDirectory,
 } from "./session-directory";
@@ -378,6 +382,41 @@ describe("resolveSessionDirectory", () => {
         settleSlow?.({ data: { directory: "/other/root" } });
         expect(await slow).toBe("/from/sdk");
         expect(deps.sessionDirectoryBySession.get("ses-race")).toBe("/from/sdk");
+    });
+
+    it("asks again for a caller that asked while a briefer one's question was out, where that one failed", async () => {
+        const tree = checkoutTree();
+        const asked: unknown[] = [];
+        let answer = Promise.withResolvers<boolean>();
+        const deps = {
+            directory: tree.below,
+            sessionDirectoryBySession: new Map<string, string>(),
+            projectRootBySession: createLiveSessionState().projectRootBySession,
+            isFolderUsed: (_session: string, _folder: string, forMs?: number) => {
+                asked.push(forMs);
+                return answer.promise;
+            },
+        };
+        const absent = new Error("absent");
+        try {
+            answer.reject(absent);
+            await resolveSessionDirectory(deps, "ses-asked");
+            expect(() => answeredSessionRoot(deps, "ses-asked")).toThrow(absent);
+            // A poll asks briefly, and a message asks for itself before the poll's question fails.
+            answer = Promise.withResolvers<boolean>();
+            askRootAgain(deps, "ses-asked", FOLDER_ASK_BRIEFLY_MS);
+            const polled = resolveSessionDirectory(deps, "ses-asked");
+            askRootAgain(deps, "ses-asked");
+            answer.reject(absent);
+            await polled;
+            answer = Promise.withResolvers<boolean>();
+            answer.resolve(true);
+            await resolveSessionDirectory(deps, "ses-asked");
+            expect(asked).toEqual([undefined, 1_000, 5_000]);
+            expect(answeredSessionRoot(deps, "ses-asked")).toBe(tree.below);
+        } finally {
+            tree.remove();
+        }
     });
 
     it("uses the launch directory when no client is available", async () => {

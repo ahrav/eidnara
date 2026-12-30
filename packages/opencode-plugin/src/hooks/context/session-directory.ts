@@ -29,8 +29,10 @@ const ELSEWHERE = "session_unresolved";
 /** The note tool's answer where no note stands. */
 const NOTE_READ = { name: "eidnara_note", arguments: { action: "read" } };
 const NO_NOTES = "## Notes\n\nNo session notes or conditional notes.";
-/** The open question of each session, by the client that asks it: a session's hooks and a poll of its status share it. */
-const questions = new WeakMap<object, Map<string, Promise<boolean>>>();
+/** The open question of each session, by the client that asks it: a session's hooks and a poll of its status share it,
+ * and it is asked for as long as the one of them that waits longest. */
+type Question = { until: number; answer?: Promise<boolean> };
+const questions = new WeakMap<object, Map<string, Question>>();
 let sessionMetadataRetryDelayMs = SESSION_METADATA_RETRY_DELAY_MS;
 
 export const __sessionDirectoryTest = {
@@ -141,12 +143,15 @@ async function firstRootOf(
     const root = rootOf(deps, directory);
     const folder = physicalSpelling(directory);
     if (root === folder || !deps.isFolderUsed) return root;
+    const asksFor = held?.asksFor;
     try {
         // The parent's note is found by the parent's id alone.
         const asks = isChild ? from : sessionId;
-        return (await deps.isFolderUsed(asks, folder, held?.asksFor)) ? folder : root;
+        return (await deps.isFolderUsed(asks, folder, asksFor)) ? folder : root;
     } catch (cause) {
-        return { cause, at: performance.now() };
+        // What another caller asked for meanwhile stands: a poll's failure ends no wait of a message that came beside it.
+        const asksAgain = held?.asksFor === asksFor ? undefined : held?.asksFor;
+        return { cause, at: performance.now(), asksFor: asksAgain };
     }
 }
 
@@ -157,16 +162,16 @@ async function firstRootOf(
  * good. A refusal of another kind, as of an older daemon, counts as use, so a session loses nothing that it had. So does
  * the folder's own settings file where it turns memory or capture off, or cannot be read, since the daemon reads that file
  * on the folder's route alone. The route of an unused folder is closed: the daemon changes who folds a session only where
- * no other one stands.
+ * no other one stands. A caller that joins a question which is out has it asked for as long as it would ask by itself, and
+ * a try that failed under the shorter time is made again.
  */
 export function folderUse(client: Pick<RustModeModuleClient, "call" | "forgetRoute">) {
-    const asked = questions.get(client) ?? new Map<string, Promise<boolean>>();
+    const asked = questions.get(client) ?? new Map<string, Question>();
     questions.set(client, asked);
-    const ask = async (sessionId: string, folder: string, forMs: number): Promise<boolean> => {
-        const until = Date.now() + forMs;
+    const ask = async (sessionId: string, folder: string, open: Question): Promise<boolean> => {
         const read = async (method: ModuleMethod, own?: object) => {
             const body = own ?? { method, session_id: sessionId, project_root: folder };
-            const timeoutMs = Math.max(1, until - Date.now());
+            const timeoutMs = Math.max(1, open.until - Date.now());
             const call = { sessionId, projectRoot: folder, method, body, timeoutMs };
             const answer = (await client.call(call)) as Record<string, unknown>;
             return (answer.result ?? answer) as Record<string, unknown>;
@@ -183,6 +188,7 @@ export function folderUse(client: Pick<RustModeModuleClient, "call" | "forgetRou
         }
         let failure: unknown = new HostClientError("the store is opening", "storage_starting");
         do {
+            const { until } = open;
             try {
                 const [memories, queue, notes] = await Promise.all([
                     read("kernel.project.show"),
@@ -205,19 +211,20 @@ export function folderUse(client: Pick<RustModeModuleClient, "call" | "forgetRou
                 const isOpening = isAnswer && error.code === "store_unavailable";
                 const later = isOpening ? "starting" : answersLater(error);
                 if (isAnswer && later === undefined) return true;
-                if (later !== "starting") throw error;
+                if (later !== "starting" && until === open.until) throw error;
                 if (!isOpening) failure = error;
             }
             await delay(FOLDER_ASK_AGAIN_MS);
-        } while (Date.now() < until);
+        } while (Date.now() < open.until);
         throw failure;
     };
     return (sessionId: string, folder: string, forMs = FOLDER_ASK_MS): Promise<boolean> => {
         const key = `${sessionId}\n${folder}`;
-        const answer =
-            asked.get(key) ?? ask(sessionId, folder, forMs).finally(() => asked.delete(key));
-        asked.set(key, answer);
-        return answer;
+        const open = asked.get(key) ?? { until: 0 };
+        open.until = Math.max(open.until, Date.now() + forMs);
+        open.answer ??= ask(sessionId, folder, open).finally(() => asked.delete(key));
+        asked.set(key, open);
+        return open.answer;
     };
 }
 

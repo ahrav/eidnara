@@ -29,6 +29,7 @@ import {
 } from "../../features/context/project-identity";
 import { buildEidnaraHookConfig } from "../../plugin/hooks/create-session-hooks";
 import { createMessagesTransformHandler } from "../../plugin/messages-transform";
+import { registerRpcHandlers } from "../../plugin/rpc-handlers";
 import { getEidnaraStorageDir } from "../../shared/data-path";
 import { pluginFoldAuthority } from "../../shared/fold-authority-status";
 import { HostClient, RouteHandle } from "../../shared/host-client";
@@ -11183,6 +11184,90 @@ describe("eidnara hook", () => {
             tree.remove();
         }
     });
+
+    it("asks for as long as a message does where it comes beside a poll of a daemon that is slow to start", async () => {
+        useTempDataHome("hook-beside-a-poll-");
+        const tree = checkoutTree();
+        const began = Date.now();
+        /** The milliseconds since the daemon's start began. It answers from second 12 on. */
+        let now = 0;
+        const clock = spyOn(Date, "now").mockImplementation(() => began + now);
+        const coded = (code: string) => Object.assign(new Error(code), { code });
+        try {
+            for (const [held, root, ends] of [
+                [{}, tree.first, "storage_starting"],
+                [{ memories: 1 }, tree.below, "storage_starting"],
+                // The poll's own call ends at the poll's second, as one does that waits in a line.
+                [{ memories: 1 }, tree.below, "deadline_expired"],
+            ] as const) {
+                const fake = createFakeModuleClient(({ method, body }) =>
+                    method === "transform"
+                        ? recipeResponse(body, [], { decision: "PASSTHROUGH" })
+                        : { ok: true, state: "accepted" },
+                );
+                const sessionID = `ses-beside-${basename(root)}-${ends}`;
+                const client = createClientMock(undefined, tree.below);
+                const liveSessionState = createLiveSessionState();
+                const config = { ...createDeps().config, host: { connection_file: tree.base } };
+                const deps = createDeps({
+                    client,
+                    config,
+                    liveSessionState,
+                    rustModeModuleClient: fake.client,
+                } as Partial<EidnaraDeps>);
+                const hook = requireHook(createEidnaraHook(deps));
+                const handlers = new Map<string, (params: object) => Promise<unknown>>();
+                const server = { handle: handlers.set.bind(handlers) };
+                registerRpcHandlers(server as never, { ...deps, liveSessionState } as never);
+                const request = () =>
+                    hook["experimental.chat.messages.transform"](
+                        {},
+                        { messages: installOneRawMessage(sessionID) },
+                    );
+                // A try takes the daemon five seconds at first, and one second from the poll on.
+                now = 0;
+                fake.folders.holds = (method) => {
+                    if (method === "kernel.project.show") now += now < 10_000 ? 5_000 : 1_000;
+                    if (now < 12_000) throw coded("storage_starting");
+                    return held;
+                };
+                await request();
+                expect([now, fake.calls]).toEqual([5_000, []]);
+
+                // Second 10: the poll's first try is out, and is held there until the message has come.
+                now = 10_000;
+                const out = Promise.withResolvers<void>();
+                const back = Promise.withResolvers<void>();
+                const { call } = fake.client;
+                fake.client.call = async (args) => {
+                    const isPolls = now === 10_000;
+                    out.resolve();
+                    await back.promise;
+                    if (isPolls && ends !== "storage_starting") throw coded(ends);
+                    return call(args);
+                };
+                const polled = handlers.get("sidebar-snapshot")?.({ sessionId: sessionID });
+                await out.promise;
+                now = 10_200;
+                const message = { id: "m-beside", sessionID, role: "user" };
+                const parts = [{ type: "text", text: "Never push on Fridays." }];
+                await hook["chat.message"]({ sessionID }, { message, parts });
+                const served = request();
+                back.resolve();
+                await Promise.all([polled, served]);
+                const roots = fake.calls.map(({ projectRoot }) => projectRoot);
+                expect([ends, new Set([...roots, ...fake.folders.discovered])]).toEqual([
+                    ends,
+                    new Set([root]),
+                ]);
+                expect(fake.calls.map(({ method }) => method)).toContain("transform");
+                for (const limit of fake.folders.limits) expect(limit).toBeWithin(1, 5_001);
+            }
+        } finally {
+            clock.mockRestore();
+            tree.remove();
+        }
+    }, 30_000);
 
     it("asks again for a command's line and at the next opening, and by the parent's name for a subagent", async () => {
         useTempDataHome("hook-asked-again-");
