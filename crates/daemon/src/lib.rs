@@ -42879,9 +42879,10 @@ mod tests {
     }
 
     /// A person's pass that commits nothing waits for the capture gate as long as a capture's publication does and no
-    /// longer. While a holder keeps the gate past that, the pass is answered an error and marks nobody, and her next pass
-    /// marks her. The holder lets the gate go on the test's signal alone, behind the pass's answer, so a pass that waits
-    /// without a bound is never answered, which this rejects.
+    /// longer. A holder keeps the gate until the test lets it go, by no time of its own. By the test's clock the pass is
+    /// answered an error within four waits of a publication, it marks nobody, and her next pass marks her. It rejects a
+    /// mark that waits longer than those four waits and a mark that waits without a bound: the test's wait for the answer
+    /// ends at that bound, and the pass is then found unanswered.
     #[tokio::test(flavor = "current_thread")]
     async fn a_mark_waits_for_the_capture_gate_no_longer_than_a_publication() {
         let without_memory = DaemonConfig {
@@ -42890,9 +42891,11 @@ mod tests {
         };
         let (handler, store, _dir, root) = session_made_by(NOBODYS, without_memory).await;
         let release = hold(&handler.capture_commit_gate);
-        let answer = answer_on(&handler, HERS, stored_window()).await;
-        assert!(answer.contains("the capture gate is held"), "{answer}");
+        let pass = answer_on(&handler, HERS, stored_window());
+        let answer = tokio::time::timeout(memory_capture::COMMIT_WAIT * 4, pass).await;
         release();
+        let answer = answer.expect("the pass is answered within four waits of a publication");
+        assert!(answer.contains("the capture gate is held"), "{answer}");
         passes_settled(&handler).await;
         assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[]));
         accepted_pass(&handler, HERS, stored_window()).await;
