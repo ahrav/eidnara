@@ -30,3 +30,11 @@ count: {"memories":5,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tm
 call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-9 toolCallId= action=create args={"category":"CONSTRAINTS","content":"Tag every release."}
 {"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":10,\"knownAsOf\":10,\"objectId\":\"mem_3046a4883e994f05f8622f9227cf03b7\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_3046a4883e994f05f8622f9227cf03b7\"]}"}
 count: {"memories":6,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## Z8 OpenCode's tool body, a session whose calls all carry the id 0: create A
+call: harness=opencode principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=ses_oc9 toolCallId=0 action=create args={"category":"NAMING","content":"Tags are named v<major>.<minor>.<patch>."}
+{"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":11,\"knownAsOf\":11,\"objectId\":\"mem_746f52eaaea6ccc62ef73ef25c33be2c\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_746f52eaaea6ccc62ef73ef25c33be2c\"]}"}
+count: {"memories":7,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## Z9 OpenCode's tool body, id 0 again: create B, another rule
+call: harness=opencode principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=ses_oc9 toolCallId=0 action=create args={"category":"CONSTRAINTS","content":"Squash-merge every pull request."}
+{"answer":"Error: The operation key was already used."}
+count: {"memories":7,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}

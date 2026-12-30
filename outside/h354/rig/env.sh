@@ -32,3 +32,8 @@ cell() { local root=$1 label=$2 h=$3 pr=$4 proj=$5 se=$6 call=$7 act=$8 args=$9
   echo "## $label"; echo "call: harness=$h principal=$pr project=$proj session=$se toolCallId=$call action=$act args=$args"
   tool "$root" "$h" "$pr" "[{\"project\":\"$proj\",\"session\":\"$se\",\"kind\":\"memory\",\"toolCallId\":\"$call\",\"action\":\"$act\",\"args\":$args}]" 2>&1 | tail -1
   echo "count: $(host "$root" workspace show --workspace w --directory "$proj" 2>/dev/null)"; }
+# markcell <root> <label> <harness> <principal> <project> <session> <line>: one mark command line in a process of its own, then the list's first line
+markcell() { local root=$1 label=$2 h=$3 pr=$4 proj=$5 se=$6 line=$7
+  echo "## $label"; echo "command: harness=$h principal=$pr project=$proj session=$se /eidnara-memory-mark $line"
+  tool "$root" "$h" "$pr" "[{\"project\":\"$proj\",\"session\":\"$se\",\"kind\":\"mark\",\"line\":\"$line\"}]" 2>&1 | tail -1
+  echo "count: $(host "$root" workspace show --workspace w --directory "$proj" 2>/dev/null)"; }

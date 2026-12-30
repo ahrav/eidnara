@@ -1,0 +1,55 @@
+=== bash 0,0
+tool bash, ids 0 0
+event: {"type":"tool_execution_end","toolCallId":"0","toolName":"bash","result":{"content":[{"type":"text","text":"one\n"}],"structuredContent":{"output":"one\n","truncated":false,"exit_code":0,"wall_time_seconds":0}},"isError":false,"durationMs":8}
+request 0: user:text: user:text: user:text:
+request 1: user:text: user:text: user:text: assistant:tool_use:0 user:tool_result:0
+event: {"type":"tool_execution_end","toolCallId":"0","toolName":"bash","result":{"content":[{"type":"text","text":"two\n"}],"structuredContent":{"output":"two\n","truncated":false,"exit_code":0,"wall_time_seconds":0}},"isError":false,"durationMs":6}
+request 0: user:text: user:text: user:text: assistant:tool_use:0 user:tool_result:0 assistant:text: user:text:
+request 1: user:text: user:text: user:text: assistant:tool_use:0 user:tool_result:0 assistant:text: user:text:
+(pass) shows what the provider is sent [1315.39ms]
+ 1 pass
+ 0 fail
+=== bash a1,a2
+tool bash, ids a1 a2
+event: {"type":"tool_execution_end","toolCallId":"a1","toolName":"bash","result":{"content":[{"type":"text","text":"one\n"}],"structuredContent":{"output":"one\n","truncated":false,"exit_code":0,"wall_time_seconds":0}},"isError":false,"durationMs":8}
+request 0: user:text: user:text: user:text:
+request 1: user:text: user:text: user:text: assistant:tool_use:a1 user:tool_result:a1
+event: {"type":"tool_execution_end","toolCallId":"a2","toolName":"bash","result":{"content":[{"type":"text","text":"two\n"}],"structuredContent":{"output":"two\n","truncated":false,"exit_code":0,"wall_time_seconds":0}},"isError":false,"durationMs":6}
+request 0: user:text: user:text: user:text: assistant:tool_use:a1 user:tool_result:a1 assistant:text: user:text:
+request 1: user:text: user:text: user:text: assistant:tool_use:a1 user:tool_result:a1 assistant:text: user:text: assistant:tool_use:a2 user:tool_result:a2
+(pass) shows what the provider is sent [1318.11ms]
+ 1 pass
+ 0 fail
+=== eidnara_memory a1,a2
+tool eidnara_memory, ids a1 a2
+event: {"type":"tool_execution_end","toolCallId":"a1","toolName":"eidnara_memory","result":{"content":[{"type":"text","text":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1,\"knownAsOf\":1,\"objectId\":\"mem_5c5599f02211bd8427c1cae329b582e5\",\"served\":\"search_only\",\"note\":\"Stored for
+request 0: user:text: user:text: user:text:
+request 1: user:text: user:text: user:text: assistant:tool_use:a1 user:tool_result:a1
+event: {"type":"tool_execution_end","toolCallId":"a2","toolName":"eidnara_memory","result":{"content":[{"type":"text","text":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":2,\"knownAsOf\":2,\"objectId\":\"mem_57bf18f475850185a0ba97dcd95eb0fd\",\"served\":\"search_only\",\"note\":\"Stored for
+request 0: user:text: user:text: user:text: assistant:tool_use:a1 user:tool_result:a1 assistant:text: user:text:
+request 1: user:text: user:text: user:text: assistant:tool_use:a1 user:tool_result:a1 assistant:text: user:text: assistant:tool_use:a2 user:tool_result:a2
+(pass) shows what the provider is sent [1333.10ms]
+ 1 pass
+ 0 fail
+=== eidnara_memory 0,0
+tool eidnara_memory, ids 0 0
+event: {"type":"tool_execution_end","toolCallId":"0","toolName":"eidnara_memory","result":{"content":[{"type":"text","text":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1,\"knownAsOf\":1,\"objectId\":\"mem_18c77270652a80baf7c9d195532a07fe\",\"served\":\"search_only\",\"note\":\"Stored for 
+request 0: user:text: user:text: user:text:
+request 1: user:text: user:text: user:text: assistant:tool_use:0 user:tool_result:0
+event: {"type":"tool_execution_end","toolCallId":"0","toolName":"eidnara_memory","result":{"content":[{"type":"text","text":"Error: The operation key was already used."}],"isError":true},"isError":true,"durationMs":4}
+request 0: user:text: user:text: user:text: assistant:tool_use:0 user:tool_result:0 assistant:text: user:text:
+request 1: user:text: user:text: user:text: assistant:tool_use:0 user:tool_result:0 assistant:text: user:text:
+(pass) shows what the provider is sent [1334.01ms]
+ 1 pass
+ 0 fail
+=== bash 0,0 with Eidnara's enabled:false
+tool bash, ids 0 0
+event: {"type":"tool_execution_end","toolCallId":"0","toolName":"bash","result":{"content":[{"type":"text","text":"one\n"}],"structuredContent":{"output":"one\n","truncated":false,"exit_code":0,"wall_time_seconds":0}},"isError":false,"durationMs":8}
+request 0: user:text:
+request 1: user:text: assistant:tool_use:0 user:tool_result:0
+event: {"type":"tool_execution_end","toolCallId":"0","toolName":"bash","result":{"content":[{"type":"text","text":"two\n"}],"structuredContent":{"output":"two\n","truncated":false,"exit_code":0,"wall_time_seconds":0}},"isError":false,"durationMs":6}
+request 0: user:text: assistant:tool_use:0 user:tool_result:0 assistant:text: user:text:
+request 1: user:text: assistant:tool_use:0 user:tool_result:0 assistant:text: user:text: assistant:tool_use:0 user:tool_result:0
+(pass) shows what the provider is sent [1164.97ms]
+ 1 pass
+ 0 fail

@@ -1,0 +1,12 @@
+## G1 the contract's write at the gateway of the tip (bind of version 2 that lists write, then a put, then the same put again)
+bind line: {"bind":{"request_id":"b1","versions":[1,2],"workspace":"w","principal":"me","host_session":"hs-1","sources":["memory"],"operations":["find","read","write"],"directory":"/data/tsw/tmp/h354.zNa8wu/proj/alpha","existing_project":true}}
+status: 0
+stdout:
+{"request_id":"b1","version":2,"handle":"fafff636bea4c5e0426441d7eab266a270d652135cf0f80ba01ca96a0cb75abd","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"w","principal":"me"}}
+{"request_id":"w1","outcome":"denied"}
+{"request_id":"w2","outcome":"denied"}
+stderr:
+{"event":"answered","request_id":"b1","outcome":"bound","duration_us":3341,"wait_us":343}
+{"event":"answered","request_id":"w1","outcome":"denied","duration_us":46,"wait_us":25}
+{"event":"answered","request_id":"w2","outcome":"denied","duration_us":38,"wait_us":24}
+{"event":"input_ended"}

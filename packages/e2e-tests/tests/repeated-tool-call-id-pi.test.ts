@@ -14,7 +14,7 @@ import { DEFAULT_SCRIPTED_TOOL_USAGE, publishedToolName } from "../src/scripted-
 const rust = detectRustModePrereqs();
 const pi = detectPiPrereqs();
 
-interface MemoryCallResult {
+interface ToolCallResult {
     /** The text that Pi's `tool_execution_end` event holds for the call. */
     text: string;
     isError: boolean;
@@ -22,17 +22,18 @@ interface MemoryCallResult {
     resultsSentToProvider: number;
 }
 
-/** One Pi turn in which the provider calls `eidnara_memory` once, under the tool-call id that the test names. */
-async function memoryCall(
+/** One Pi turn in which the provider calls `tool` once, under the tool-call id that the test names. */
+async function toolCall(
     h: PiTestHarness,
+    tool: string,
     callId: string,
     input: Record<string, unknown>,
-): Promise<MemoryCallResult> {
+): Promise<ToolCallResult> {
     let published = false;
     h.mock.reset();
     h.mock.addMatcher((body) => {
         if (published) return null;
-        const name = publishedToolName(body, "eidnara_memory");
+        const name = publishedToolName(body, tool);
         if (!name) return null;
         published = true;
         return {
@@ -42,11 +43,11 @@ async function memoryCall(
         };
     });
     h.mock.setDefault({ text: "scripted tool follow-up", usage: DEFAULT_SCRIPTED_TOOL_USAGE });
-    const turn = await h.sendPrompt("Run eidnara_memory.");
+    const turn = await h.sendPrompt(`Run ${tool}.`);
     if (turn.exitCode !== null || turn.signalCode !== null) {
         throw new Error(`Pi exited during the turn; standard error: ${turn.stderr}`);
     }
-    if (!published) throw new Error("Pi never published eidnara_memory");
+    if (!published) throw new Error(`Pi never published ${tool}`);
     const ended = turn.events.find(
         (event) => event.type === "tool_execution_end" && event.toolCallId === callId,
     ) as
@@ -67,52 +68,70 @@ async function memoryCall(
     };
 }
 
-// Outside seat h354 (use, ergonomics), statement O5.1. A provider names its tool calls, and the memory tool takes the
-// session's id and that name as the identity of a write: the operation key and the new memory's id derive from them.
-// A server that numbers the calls of each answer from zero gives two different calls of one session one id. The
-// expectation is the person's and comes from no code: what the agent was asked to remember in the second turn is
-// stored, as what it was asked in the first turn is. A wrong implementation that this rejects: an identity of a write
-// that holds nothing of the request, so that a second request under a repeated id is refused as a reused key.
-describe.skipIf(!(rust.ok && pi.ok))(
-    "Pi memory tool under a provider whose tool-call ids repeat",
-    () => {
-        it("stores the second turn's memory though its call carries the first turn's id", async () => {
-            const env = createPiIsolatedEnv();
-            const dataDir = join(env.baseDir, "host");
-            mkdirSync(dataDir);
-            const stack = await HermeticHostStack.start({
-                dataDir,
-                fixtureBin: await buildDirectHostFixture(),
+/** A Pi session with the plugin against a fixture daemon of its own, handed to `body` and taken down behind it. */
+async function withPi(body: (h: PiTestHarness) => Promise<void>): Promise<void> {
+    const env = createPiIsolatedEnv();
+    const dataDir = join(env.baseDir, "host");
+    mkdirSync(dataDir);
+    const stack = await HermeticHostStack.start({
+        dataDir,
+        fixtureBin: await buildDirectHostFixture(),
+    });
+    let h: PiTestHarness | undefined;
+    try {
+        await awaitStore(stack, env.workdir);
+        h = await PiTestHarness.create({
+            env,
+            eidnaraConfig: { host: { connection_file: stack.connectionFile } },
+        });
+        await body(h);
+    } finally {
+        await h?.dispose();
+        await stack.stop();
+        rmSync(env.baseDir, { recursive: true, force: true });
+    }
+}
+
+// Outside seat h354 (use, ergonomics), statement O5.1. A provider names its tool calls. A server that numbers the
+// calls of each answer from zero gives two different calls of one session one id. Both expectations are the
+// person's and come from no code of the product: what the agent was asked to remember in the second turn is stored,
+// as what it was asked in the first turn is, and the model is sent the result of each call it made, as Pi alone sends
+// it. Wrong implementations that these reject: an identity of a memory write that holds nothing of the request, so
+// that a second request under a repeated id is refused as a reused key; and a window that pairs a call with its
+// result by the id alone, so that the second pair under one id is left out.
+describe.skipIf(!(rust.ok && pi.ok))("Pi under a provider whose tool-call ids repeat", () => {
+    it("stores the second turn's memory though its call carries the first turn's id", async () => {
+        await withPi(async (h) => {
+            const first = await toolCall(h, "eidnara_memory", "0", {
+                action: "create",
+                category: "NAMING",
+                content: "Feature branches are named feat/<ticket>-<slug>.",
             });
-            let h: PiTestHarness | undefined;
-            try {
-                await awaitStore(stack, env.workdir);
-                h = await PiTestHarness.create({
-                    env,
-                    eidnaraConfig: { host: { connection_file: stack.connectionFile } },
-                });
-                const first = await memoryCall(h, "0", {
-                    action: "create",
-                    category: "NAMING",
-                    content: "Feature branches are named feat/<ticket>-<slug>.",
-                });
-                const second = await memoryCall(h, "0", {
-                    action: "create",
-                    category: "CONSTRAINTS",
-                    content: "Never force-push to the release branch.",
-                });
-                console.log(`first: ${JSON.stringify(first)}`);
-                console.log(`second: ${JSON.stringify(second)}`);
-                expect(first.isError).toBe(false);
-                expect(JSON.parse(first.text).outcome).toBe("applied");
-                expect(second.text).not.toStartWith("Error:");
-                expect(JSON.parse(second.text).outcome).toBe("applied");
-                expect(JSON.parse(second.text).objectId).not.toBe(JSON.parse(first.text).objectId);
-            } finally {
-                await h?.dispose();
-                await stack.stop();
-                rmSync(env.baseDir, { recursive: true, force: true });
-            }
-        }, 600_000);
-    },
-);
+            const second = await toolCall(h, "eidnara_memory", "0", {
+                action: "create",
+                category: "CONSTRAINTS",
+                content: "Never force-push to the release branch.",
+            });
+            console.log(`first: ${JSON.stringify(first)}`);
+            console.log(`second: ${JSON.stringify(second)}`);
+            expect(first.isError).toBe(false);
+            expect(JSON.parse(first.text).outcome).toBe("applied");
+            expect(second.text).not.toStartWith("Error:");
+            expect(JSON.parse(second.text).outcome).toBe("applied");
+            expect(JSON.parse(second.text).objectId).not.toBe(JSON.parse(first.text).objectId);
+        });
+    }, 600_000);
+
+    it("sends the provider the result of the second turn's call of Pi's own bash", async () => {
+        await withPi(async (h) => {
+            const first = await toolCall(h, "bash", "0", { command: "echo one" });
+            const second = await toolCall(h, "bash", "0", { command: "echo two" });
+            console.log(`first: ${JSON.stringify(first)}`);
+            console.log(`second: ${JSON.stringify(second)}`);
+            expect(first.text).toBe("one\n");
+            expect(second.text).toBe("two\n");
+            expect(first.resultsSentToProvider).toBe(1);
+            expect(second.resultsSentToProvider).toBe(2);
+        });
+    }, 600_000);
+});

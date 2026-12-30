@@ -1,0 +1,44 @@
+## E1 erase-record, first send
+command: eidnara-host workspace erase-record --workspace w --directory /data/tsw/tmp/h354.zNa8wu/proj/alpha --key mem_810b3775db3ab1e1eb46ac730febb469 --operator op-1
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed
+status: 0
+count: {"memories":6,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## E2 the same command again
+command: eidnara-host workspace erase-record --workspace w --directory /data/tsw/tmp/h354.zNa8wu/proj/alpha --key mem_810b3775db3ab1e1eb46ac730febb469 --operator op-1
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed
+status: 0
+count: {"memories":6,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## E3 the same command under another operator id
+command: eidnara-host workspace erase-record --workspace w --directory /data/tsw/tmp/h354.zNa8wu/proj/alpha --key mem_810b3775db3ab1e1eb46ac730febb469 --operator op-2
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed
+status: 0
+count: {"memories":6,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## E4 the same command with --principal ada
+command: eidnara-host workspace erase-record --workspace w --directory /data/tsw/tmp/h354.zNa8wu/proj/alpha --key mem_810b3775db3ab1e1eb46ac730febb469 --operator op-1 --principal ada
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed
+status: 0
+count: {"memories":6,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## E5 the same command, the directory through the symbolic link
+command: eidnara-host workspace erase-record --workspace w --directory /data/tsw/tmp/h354.zNa8wu/proj/alpha-link --key mem_810b3775db3ab1e1eb46ac730febb469 --operator op-1
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed
+status: 0
+count: {"memories":6,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## E6 the same command under another workspace name
+command: eidnara-host workspace erase-record --workspace w2 --directory /data/tsw/tmp/h354.zNa8wu/proj/alpha --key mem_810b3775db3ab1e1eb46ac730febb469 --operator op-1
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed
+status: 0
+count: {"memories":6,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## E7 the create that wrote the erased memory, delivered again (sess-9 call-x)
+call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-9 toolCallId=call-x action=create args={"category":"CONSTRAINTS","content":"Never force-push to the release branch."}
+{"answer":"Error: The operation key was already used."}
+count: {"memories":6,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## E8 the same words as a new call (call-y)
+call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-9 toolCallId=call-y action=create args={"category":"CONSTRAINTS","content":"Never force-push to the release branch."}
+{"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":21,\"knownAsOf\":21,\"objectId\":\"mem_f27dc68feacc269f7c68caf5bdf2d518\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_f27dc68feacc269f7c68caf5bdf2d518\"]}"}
+count: {"memories":7,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}

@@ -15,6 +15,7 @@ const { executeEidnaraMemory } = await import(`${REPO}/tools/eidnara-memory/exec
 const { setHarness } = await import(`${REPO}/shared/harness.ts`);
 const mark = await import(`${REPO}/shared/memory-mark-command.ts`);
 const list = await import(`${REPO}/shared/memory-list.ts`);
+const show = await import(`${REPO}/shared/memory-show.ts`);
 
 const [connectionFile, harness, principal, stepsJson] = process.argv.slice(2);
 setHarness(harness as "pi" | "opencode");
@@ -49,8 +50,11 @@ for (const step of JSON.parse(stepsJson) as Record<string, any>[]) {
                 line = { outcome, answer: mark.formatMemoryMarkOutcome(outcome, parsed.args) };
             }
         } else if (step.kind === "list") {
-            const page = await list.renderMemoryList({ client, projectRoot: step.project, request: { page: 1, words: step.words } });
+            const page = await list.renderMemoryList({ client, projectRoot: step.project, request: { page: step.page ?? 1, words: step.words ?? [] } });
             line = { list: page?.text ?? null };
+        } else if (step.kind === "show") {
+            const shown = await show.renderMemoryShow(client, step.project, step.objectId);
+            line = { show: shown?.text ?? null };
         } else line = { threw: `unknown kind ${String(step.kind)}` };
     } catch (error) {
         line = { threw: String(error) };
