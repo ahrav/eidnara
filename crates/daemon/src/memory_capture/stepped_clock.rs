@@ -36,12 +36,12 @@ pub(super) fn wakes<Looks: Send + 'static>(looks: &Arc<(Mutex<Looks>, Condvar)>)
 }
 
 /// The clock that this thread holds, for a question that threads of a pool ask later.
-pub(super) fn held() -> Option<SteppedClock> {
+pub(crate) fn held() -> Option<SteppedClock> {
     HELD.with_borrow(Clone::clone)
 }
 
 /// A clock that a thread goes by for a while. Its end gives the thread back the one that it held before, or none.
-pub(super) struct Lent(Option<SteppedClock>);
+pub(crate) struct Lent(Option<SteppedClock>);
 
 impl Drop for Lent {
     fn drop(&mut self) {
@@ -93,7 +93,7 @@ impl SteppedClock {
     }
 
     /// This thread goes by this clock until the answer is dropped.
-    pub(super) fn lent_here(&self) -> Lent {
+    pub(crate) fn lent_here(&self) -> Lent {
         Lent(HELD.replace(Some(self.clone())))
     }
 

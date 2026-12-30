@@ -22,7 +22,7 @@ use crate::memory_reviewer::model_request::Providers;
 use crate::memory_reviewer::review_cycle::Walk;
 use crate::memory_reviewer::settlement::list_review_outcomes;
 use crate::memory_reviewer::worker::{
-    MemoryReviewerHost, SwitchedReview, Worker, memory_by_root, module_projects,
+    MemoryByRoot, MemoryReviewerHost, SwitchedReview, Worker, memory_by_root, module_projects,
 };
 
 #[path = "who_is_asked_tests.rs"]
@@ -156,7 +156,7 @@ impl Rig {
         Self::open_with(classified_config(apply, Some(CLASSIFIER))).await
     }
 
-    /// The test's thread goes by a clock that stands still, and so does each question at the user's file that it makes, on whatever thread it is asked. So no look is late on a machine that is busy.
+    /// The test's thread goes by a clock that stands still, and so does each question at the user's file or at a root's files that the rig makes, on whatever thread it is asked. So no look is late on a machine that is busy.
     async fn open_with(config: DaemonConfig) -> Self {
         crate::memory_capture::stepped_clock::SteppedClock::new().holds_here();
         let state = Arc::new(ProducerState::default());
@@ -734,7 +734,7 @@ fn new_worker(
             producers,
             handler.capture_consent.clone(),
             handler.review_reads.clone(),
-            memory_by_root(handler.config_loader()),
+            by_this_threads_clock(memory_by_root(handler.config_loader())),
             // As the daemon builds it: the coordinator says whether a search lifecycle owner runs the claim consumer.
             Some(Arc::new(move || claims.claims_feed_search())),
             Arc::clone(&handler.review_classifiers),
@@ -782,12 +782,23 @@ fn by_the_files_with(
         Arc::clone(&rig.handler.bindings),
         move |held, _, _| held.user_tier(Some(home.as_os_str()), None),
     ));
-    by_files.switched.memory_by_root = Some(memory_by_root(move |root: &Path| {
-        let config = ConfigCache::look(&cache, &*read, root);
-        behind_a_load();
-        config
-    }));
+    by_files.switched.memory_by_root =
+        Some(by_this_threads_clock(memory_by_root(move |root: &Path| {
+            let config = ConfigCache::look(&cache, &*read, root);
+            behind_a_load();
+            config
+        })));
     worker
+}
+
+/// `asks`, with this thread's clock lent to each thread that asks: a root's question is made at its first ask, which can be in a task of its own.
+fn by_this_threads_clock(asks: MemoryByRoot) -> MemoryByRoot {
+    use crate::memory_capture::stepped_clock::{SteppedClock, held};
+    let clock = held();
+    Arc::new(move |root| {
+        let _clock = clock.as_ref().map(SteppedClock::lent_here);
+        asks(root)
+    })
 }
 
 const RETIRE_CITING_LATER: &str = r#"{"v":1,"step":{"kind":"propose","action":"retire","support":[],"contradictions":[{"alias":"ref-3"}],"limitations":[],"uncertainty":"low"}}"#;
@@ -6758,10 +6769,18 @@ async fn a_projects_no_holds_while_a_save_has_its_file_aside() {
     assert!(file.exists(), "the save ended behind the first load");
     assert_eq!(detection_attempts(&rig).len(), 1);
     std::fs::remove_file(&file).unwrap();
-    while detection_attempts(&rig).len() == 1 {
+    loop {
+        let began = Instant::now();
         worker.drain(&CancellationToken::new()).await;
+        if detection_attempts(&rig).len() == 2 || began.elapsed() <= A_MISS_COUNTS {
+            break;
+        }
     }
-    assert_eq!(detection_attempts(&rig).len(), 2, "the file is gone");
+    assert_eq!(
+        detection_attempts(&rig).len(),
+        2,
+        "one drain, the file is gone"
+    );
 }
 
 /// The looks' cache can hold no no of a project that said one: eight others have pushed it out, or a route alone has loaded the file since the last look. A save that has the file aside then lifts nothing. Rejects a second look at a held file alone, and looks that do not ask what the routes hold.
@@ -6822,31 +6841,23 @@ async fn a_projects_no_that_the_looks_do_not_hold_counts_while_its_file_is_aside
     }
 }
 
-/// A held `eidnara.jsonc` that had memory off stands in for its missing file for an instant and says nothing of the review. The `eidnara.json` beside it says no, or cannot be read, and nothing is sent by the held one. Two loads that a stalled machine takes more than 4.25 seconds apart are two first misses, so a case whose loads came more than three apart is run again.
+/// A held `eidnara.jsonc` that had memory off stands in for its missing file for an instant and says nothing of the review. The `eidnara.json` beside it says no, or cannot be read, and nothing is sent by the held one. A case whose drain lasted longer than a miss counts ([`A_MISS_COUNTS`]) is run again.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_no_beside_a_removed_file_that_had_memory_off_counts_at_once() {
     let mut cases = vec![REVIEW_OFF, "{"];
     while let Some(beside) = cases.pop() {
         let rig = Rig::open_with(detection_config()).await;
-        let loaded = Arc::new(Mutex::new(Vec::new()));
-        let loads = Arc::clone(&loaded);
-        let worker = by_the_files_with(&rig, r#""review": "session""#, move || {
-            loads.lock().unwrap().push(Instant::now());
-        });
+        let worker = by_the_files(&rig, r#""review": "session""#);
         write_project_file(&rig.project, r#"{ "memory": { "enabled": false } }"#);
         worker.pass(&CancellationToken::new()).await;
         rig.state_rules(&[THURSDAY]).await;
         rig.answers(&[NO_CHANGES]);
         let dir = rig.project.join(".eidnara");
         std::fs::write(dir.join("eidnara.json"), beside).unwrap();
-        loaded.lock().unwrap().clear();
+        let began = Instant::now();
         std::fs::remove_file(dir.join("eidnara.jsonc")).unwrap();
         worker.drain(&CancellationToken::new()).await;
-        let times = loaded.lock().unwrap().clone();
-        if times
-            .windows(2)
-            .any(|two| two[1] - two[0] > Duration::from_secs(3))
-        {
+        if began.elapsed() > A_MISS_COUNTS {
             cases.push(beside);
             continue;
         }
@@ -8380,6 +8391,9 @@ async fn a_session_review_that_is_under_way_goes_on_behind_a_projects_no() {
         assert_eq!(detection_attempts(&rig).len(), 2, "the no is in force");
     }
 }
+
+/// How long a first look that missed a file counts, from its beginning to the end of the second one. Behind it the second look is a first one again, so a test whose machine stalled for longer tells nothing.
+const A_MISS_COUNTS: Duration = crate::OPEN_LOAD_BOUND.saturating_add(crate::config::REMOVAL_WAIT);
 
 /// A project's file that says no to the review.
 const REVIEW_OFF: &str = r#"{ "memory_reviewer": { "enabled": false } }"#;
