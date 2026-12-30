@@ -1505,13 +1505,18 @@ status 2 and erases nothing.
 
 For a value that must not be sent again, take the memory's id from the list first. Set `memory.auto_capture` to `false`,
 and where you turned `memory_reviewer.enabled` on, turn it off and leave it off for 30 days, since its reviews read what
-you said. Then drop the messages that wait to be read, with `/eidnara-memory-mark drop-waiting`, which takes every one of
-the project in that harness. End every session that typed the text or was shown it, or every session of the project where
+you said. Then drop the messages that wait to be read, with `/eidnara-memory-mark drop-waiting`, which takes those of
+the project in that harness under the `principal` that you have set, or under none where you have set none. A message
+that waits under another name, or under none where you have set one, stays. End every session that typed the text or was
+shown it, or every session of the project where
 you cannot tell, and open none of them again: such a session sends what it holds again with its next turn. Then erase,
 and erase a rule that a session review replaced by its own id, since it is a memory of its own. A rejected memory is no
-longer listed, and its id still erases it. The erase takes the memory's corrections and the rules that they replaced out
-together and brings none of them back: set `memory.auto_capture` to `true` again and, in a new session, state the rule
-that you keep, without the value.
+longer listed, and its id still erases it. The erase takes the memory, each correction of it and the rule that each
+correction replaced out together and brings none of them back. A restatement of the old rule that a correction retired
+beside it is not reached and keeps its text until it is erased by its own id; the same holds for a memory that the agent
+wrote with the memory tool and that a correction replaced. No list shows such a row today; where the key may stand
+in one, [delete the project's memory](#deleting-one-projects-memory). Then set `memory.auto_capture` to `true` again
+and, in a new session, state the rule that you keep, without the value.
 
 For a rule that you stated in a project of yours, with its id from the list and the daemon running, from the directory in
 which you installed Eidnara:

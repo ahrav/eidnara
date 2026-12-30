@@ -24934,3 +24934,37 @@ async fn a_session_left_open_behind_an_erase_sends_the_rule_that_it_holds() {
     let listed = explicit_search(&handler, (SECOND, "s2"), &project).await;
     assert!(listed == [(stated(&pasted), "visible".to_owned())]);
 }
+
+/// A correction names the user's rule under `replaces` and the assistant's repeat of it under `also_replaces`, and
+/// retires the repeat with no link to itself: the list then shows the correction alone. The erase by the correction's
+/// id takes the rule's text and leaves the repeat's row with the text that was stored, until its own id erases it.
+#[tokio::test]
+async fn an_erase_by_a_corrections_id_leaves_the_repeat_that_the_correction_retired() {
+    const CORRECTED: &str = "The upload job always signs in with the deploy account.";
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let [key, pasted] = rule_with_a_pasted_key();
+    let repeat = format!("Noted: {pasted}");
+    let typed = [("m1", "user", &*pasted), ("m2", "assistant", &*repeat)];
+    capture(&handler, FIRST, "s1", &typed, |text, _| vec![fact(text)]).await;
+    let (rule, echo) = (stated(&pasted), format!("Assistant reported: {repeat}"));
+    let repeated = memory_id(&handler, &project, &echo);
+    let named = |text: &str, offered: &[Value]| {
+        let mut correction = replacing(text, &offered_id(offered, &rule, None));
+        correction.replaces.push(offered_id(offered, &echo, None));
+        vec![correction]
+    };
+    capture(&handler, SECOND, "s2", &[("m3", "user", CORRECTED)], named).await;
+    let listed = explicit_search(&handler, (SECOND, "s2"), &project).await;
+    assert_eq!(listed, [(stated(CORRECTED), "visible".to_owned())]);
+    let id = memory_id(&handler, &project, &listed[0].0);
+    erase(&handler, &project, &id).await;
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let db = rusqlite::Connection::open(kernel.db_path_for_test()).unwrap();
+    let sql = "SELECT group_concat(object_id) FROM decisions WHERE instr(decision_payload, ?1)";
+    let holding = |text: &str| db.query_row(sql, [text], |row| row.get::<_, Option<String>>(0));
+    let only = Ok(Some(repeated.clone()));
+    assert_eq!(holding(&key), only, "one row holds the key");
+    assert_eq!(holding(&repeat), only, "its text is whole");
+    erase(&handler, &project, &repeated).await;
+    assert_eq!(holding(&key), Ok(None));
+}

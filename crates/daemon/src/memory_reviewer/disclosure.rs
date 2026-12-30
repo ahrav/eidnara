@@ -279,7 +279,7 @@ pub fn prepare_body(
     let content = String::from_utf8(content).map_err(|_| DisclosureRefusal::PromptNotUtf8)?;
     // A tool's output can hold control characters, and the host refuses a prompt that holds a NUL. Each is a space from here on, ahead of the check, the digest and the size; one byte takes the place of one, so each tag's range holds.
     let content = blank_controls(&content).unwrap_or(content);
-    // Each buffer passed the render check alone; the assembled prompt is checked whole so a secret or marker split across two buffers cannot reach the provider. One pair is not read: a memory that ends in a key's name and `=`, and a value that opens the text behind it.
+    // Each buffer passed the render check alone; the assembled prompt is checked whole, with the host's markers between the buffers. A key's name that ends one buffer and its value that opens the next are found only where the scan takes the marker between them for the value: not behind `Authorization: Bearer`, and not behind a memory that ends in `=`.
     check_render(format!("{system_text}{content}").as_bytes(), None)
         .map_err(|_| DisclosureRefusal::RenderCheck)?;
     let request = MessagesRequest {
