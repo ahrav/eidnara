@@ -4,7 +4,9 @@
 //! is what the binding then reaches.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
+
+mod own_cases;
 
 use portable_conformance::{
     CaptureCallForm, Case, CaseResult, Memory, NO_BINDING, Needed, Opened, Provider, ProviderError,
@@ -29,7 +31,7 @@ use serde_json::{Map, Value, json};
 fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
     let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
     let own = cases.len();
-    assert_eq!(own, 80);
+    assert_eq!(own, 81);
     cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
     let both = run(&mut serving_a_write(), &cases, "both");
     for case in &both.cases {
@@ -475,12 +477,6 @@ enum Fault {
     /// `infer` errs, or writes an output past the contract's bound, whose `result` is answered `taken`.
     StandsInForNoModel,
     WritesALongOutput,
-}
-
-/// Whether `references.rs` holds the case file with planted faults of its own.
-fn holds_in_references(file: &Path) -> bool {
-    let name = file.file_stem().unwrap().to_str().unwrap();
-    name.starts_with("reference-") || name == "reach-of-a-host-name"
 }
 
 #[test]
@@ -1171,7 +1167,7 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
     let mut cases: HashMap<PathBuf, (Case, bool)> = files
         .into_iter()
         .zip(cases.into_iter().map(|case| (case, false)))
-        .filter(|(file, _)| !holds_in_references(file))
+        .filter(|(file, _)| !own_cases::holds_in_references(file))
         .collect();
     for (fault, file, step) in rows.into_iter().chain(writes) {
         let file = dir.join(file).with_extension("json");
@@ -1184,7 +1180,7 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
             "{fault:?} at step {step}: {result:?}"
         );
     }
-    let files: Vec<&PathBuf> = (cases.iter())
+    let files: BTreeSet<&PathBuf> = (cases.iter())
         .filter(|(_, (_, has_a_fault))| !has_a_fault)
         .map(|(file, _)| file)
         .collect();
@@ -3175,6 +3171,8 @@ impl Provider for Faulty {
             let later = std::mem::replace(&mut self.has_bound, true);
             if as_version_1 || self.fault == Some(Fault::NamesItsClassesOnce) && later {
                 capabilities.iter_mut().for_each(|of| of.retention = None);
+                capabilities
+                    .retain(|of| *version == 2 && !as_version_1 || of.source != "host_references");
             }
             if self.fault == Some(Fault::NamesNoClassForMemory) {
                 capabilities[0].retention = None;

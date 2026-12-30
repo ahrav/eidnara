@@ -491,7 +491,10 @@ fn each_value_of_a_write_is_held_to_its_bound() {
         (17, 0, false),
     ] {
         let mut fields = vec![String::new(); count];
-        if let Some(last) = fields.last_mut() {
+        // Spread over two fields where there are two, so the sum alone passes the bound.
+        if let [.., other, last] = &mut fields[..] {
+            (*other, *last) = (text(bytes / 2), text(bytes - bytes / 2));
+        } else if let Some(last) = fields.last_mut() {
             *last = text(bytes);
         }
         let fields = format!(r#""fields":{}"#, json!(fields));
@@ -1930,8 +1933,8 @@ fn a_fault_inside_a_lists_entry_names_the_list_or_no_member() {
     let list = r#""correct":{"key":"k","revision":4,"content":["c","s",""]}"#;
     let [put, correct, ..] = write_forms().map(|form| form.replace("DECISION", ""));
     let twice = r#""retire":{"key":"k","key":"k","revision":4}"#;
-    let long = "f".repeat(513);
-    let long = format!(r#""refer":{{"key":"k","revision":4,"order":1,"fields":["{long}"]}}"#);
+    let long = "f".repeat(512);
+    let long = format!(r#""refer":{{"key":"k","revision":4,"order":1,"fields":["{long}","f"]}}"#);
     for (form, what, member) in [
         (r#""put":{"content":7}"#, "wrong_type", Some("put")),
         (r#""retire":["k",4]"#, "wrong_type", Some("retire")),

@@ -1172,9 +1172,9 @@ Read gives:
   leaves the text of the records directly merged or folded into it, and of the record it was directly merged or folded
   into.
 - **A `write`** of version 2 that takes effect on `memory` makes one change and no other: a `put` starts a new key, a
-`correct` is a correction and a `retire` is a retirement, each as this section gives. A `write` of `host_references`
-that takes effect hands in a reference by `refer` or takes one out by `retire`, as the section on references gives. A
-`written` answer need not mean that this send changed anything.
+  `correct` is a correction and a `retire` is a retirement, each as this section gives. A `write` of `host_references`
+  that takes effect hands in a reference by `refer` or takes one out by `retire`, as the section on references gives. A
+  `written` answer need not mean that this send changed anything.
 
 The key follows the stored link between a record and the record that replaced it, and only to a record the binding
 may see, as the section on Read gives. A writer that retires a memory

@@ -6,7 +6,7 @@
 //! and each other call by a provider-set timeout. Behind an answer its gateway may end behind, a provider over a process
 //! first waits a bound of its own for that gateway's exit, ahead of the next call's wait.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 use portable_contract::{
@@ -16,8 +16,8 @@ use portable_contract::{
     KEY_BYTES, LeasedWork, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES, MAX_REVISION,
     MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MAX_WORK_OUTPUT_BYTES, Malformed, MemoryContent,
     NAME_BYTES, Operation, PutForm, ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadBody,
-    ReadOutcome, ReadRequest, Refusal, ResultForm, Retention, Scope, WriteBody, WriteForm,
-    WriteOutcome, WriteRequest, choose_version, decode_answer, decode_request,
+    ReadOutcome, ReadRequest, Refusal, ResultForm, Retention, Scope, SourceReport, WriteBody,
+    WriteForm, WriteOutcome, WriteRequest, choose_version, decode_answer, decode_request,
 };
 use serde::Serialize;
 use serde_json::Map;
@@ -38,7 +38,7 @@ use crate::provider::{
 /// send the handle the close ended.
 pub const NO_BINDING: &str = "conformance-no-binding";
 
-/// Starting with `UNWRITTEN_KEY`, the suite selects a key outside the set returned by the case's puts.
+/// Starting with `UNWRITTEN_KEY`, the suite selects a key that no put of the case returned and no `refer` handed in.
 pub const UNWRITTEN_KEY: &str = "conformance-unwritten";
 
 /// How the summary of a statement opens that a provider stored as the user's own.
@@ -68,8 +68,8 @@ pub struct Report {
     pub cases: Vec<CaseReport>,
     /// Every case that was not served, with the first capability it lacks: the one it names, then, by its first step that
     /// needs one of these, an operation on `memory` that a Bind expects under `unsupported`, Find on `CAUTIONED_SOURCE`
-    /// where it states a caution or hides a memory, `write` or `capture` on `memory` where a binding allows one and Read on
-    /// `memory` where a Find states `user_stated`, else the first that its Finds and then its Reads need. The case may
+    /// where it states a caution or hides a memory, `write` on its source or `capture` on `memory` where a binding allows one
+    /// and Read on `memory` where a Find states `user_stated`, else the first that its Finds and then its Reads need. The case may
     /// lack others, and `listed_but_not_served` weighs each.
     pub not_served: Vec<NotServed>,
     /// The cases that were not served although a Bind answer of the run, of the version that the case's own Bind answer
@@ -244,8 +244,9 @@ struct CaseState {
     reads: HashMap<String, ReadBody>,
     /// Each named `write` as it was sent, with its answer.
     writes: HashMap<String, (WriteRequest, WriteBody)>,
-    /// The pairs that a `refer` of the case handed in, of which alone a result of `host_references` is one.
-    referred: HashSet<HostPair>,
+    /// Each key of `host_references` that a `write` was `written` under, with the names of its gateway's binding and the
+    /// revision that stands, `None` behind a `retire`.
+    references: Vec<([String; 3], String, Option<u64>)>,
     /// The leased work of each `work` step that named its piece.
     pieces: HashMap<String, LeasedWork>,
     /// The text of each part that an `offer` of the case held, with the names of its gateway's binding, or with three empty
@@ -440,7 +441,7 @@ impl Run<'_> {
             versions: BTreeMap::new(),
             reads: HashMap::new(),
             writes: HashMap::new(),
-            referred: HashSet::new(),
+            references: Vec::new(),
             pieces: HashMap::new(),
             offered: Vec::new(),
             quoted: Vec::new(),
@@ -712,7 +713,7 @@ impl Run<'_> {
                 {
                     if !may_name(source, *retention, bound == CONTRACT_VERSION_2) {
                         return Err(format!(
-                            "the capability of {source:?} names the retention class {retention:?}, which the contract does not give it under version {bound}"
+                            "the capability of {source:?} with the retention class {retention:?} is none that the contract gives under version {bound}"
                         ));
                     }
                     if bound == CONTRACT_VERSION_2
@@ -1205,6 +1206,35 @@ impl CaseState {
         grant.is_some_and(|grant| grant.source(workspace, stated) == Some(MEMORY_SOURCE))
     }
 
+    /// Whether the names are of the workspace identity and the principal of the gateway's binding.
+    fn shares(&self, gateway: &str, [workspace, principal, _]: &[String; 3]) -> bool {
+        self.keeps(gateway, workspace) && self.grants[gateway].principal == *principal
+    }
+
+    /// Holds a result of `host_references` to a pair that stands for the binding, by the `write`s that were `written`, with
+    /// no label and no provenance, and its source to a word that does not vouch for it.
+    fn holds_reference(
+        &self,
+        gateway: &str,
+        result: &FindResult,
+        sources: &[SourceReport],
+    ) -> Result<(), String> {
+        let (key, revision) = (&result.key, Some(result.revision));
+        let mut references = self.references.iter();
+        let stands = references.any(|(of, held, stands)| {
+            (held, *stands) == (key, revision) && self.shares(gateway, of)
+        });
+        let mut own = sources.iter().filter(|it| it.source == result.source);
+        let is_vouched = own.any(|it| match &it.coverage {
+            Coverage::Complete { freshness } | Coverage::Partial { freshness, .. } => {
+                *freshness == Freshness::Current
+            }
+            _ => false,
+        });
+        let is_bare = result.label.is_none() && result.provenance.is_none();
+        (stands && is_bare && !is_vouched).then_some(()).ok_or_else(|| "a result of `host_references` is no pair that stands for its binding's workspace and principal, carries a label or a provenance, or stands beside `current`".into())
+    }
+
     /// Keeps a memory that a statement or a `write` put, under the pair the provider gave it.
     fn remember(
         &mut self,
@@ -1269,11 +1299,13 @@ impl CaseState {
                     WriteCallForm::Refer { .. } => {}
                 }
             }
-            (WriteExpect::WrittenReference, WriteOutcome::Written { key, revision })
-                if matches!(write.form, WriteCallForm::Refer { .. }) =>
-            {
-                let (key, revision) = (key.clone(), *revision);
-                self.referred.insert(HostPair { key, revision });
+            (WriteExpect::WrittenReference, WriteOutcome::Written { key, revision }) => {
+                let is_refer = matches!(write.form, WriteCallForm::Refer { .. });
+                let mut references = std::mem::take(&mut self.references);
+                references.retain(|(of, held, _)| held != key || !self.shares(&write.gateway, of));
+                let names = self.grants[&write.gateway].names();
+                references.push((names, key.clone(), is_refer.then_some(*revision)));
+                self.references = references;
             }
             (WriteExpect::Changed { memory }, WriteOutcome::Changed { key, revision }) => {
                 let head = &self.memories[memory];
@@ -1415,7 +1447,8 @@ impl CaseState {
     }
 
     fn unwritten_key(&self) -> String {
-        let stored: HashSet<&str> = self.memories.values().map(|m| m.key.as_str()).collect();
+        let mut stored: HashSet<&str> = self.memories.values().map(|m| m.key.as_str()).collect();
+        stored.extend(self.references.iter().map(|(_, key, _)| key.as_str()));
         std::iter::once(UNWRITTEN_KEY.to_owned())
             .chain((1..).map(|n| format!("{UNWRITTEN_KEY}-{n}")))
             .find(|key| !stored.contains(key.as_str()))
@@ -1491,14 +1524,14 @@ impl Run<'_> {
         // answers from them alone, and any other result names a key a put returned, or is a statement that a Find with
         // `user_stated` counts, of a memory the binding reaches,
         // that no hide or retirement named and whose head lies within its fields' bounds. A result of `host_references` is a
-        // pair that a `refer` of the case handed in, whether or not it stands retired. A source of records, `memory` or
+        // pair that stands, as `CaseState::holds_reference` judges here with its provenance. A source of records, `memory` or
         // an alias a `reach` mapped, returns it with the returned revision within those bounds too, at its latest
         // revision or, for `memory` alone and only where the answer reports
         // `memory` as `stale`, at the revision it held when a copy of `memory` last fell behind. The results of one answer
         // do not mix the two: all are at the latest revisions, or all at those of that copy, which `StoreState::Behind`
         // keeps as the records stood. All at the latest pass beside `stale` too, since the run does not see which state
         // was searched. `current` says that the state searched is not behind the records visible to the binding. Once the
-        // store is lost, neither `memory` nor a source that a store state put behind holds a result or reports that it
+        // store is lost, none of `memory`, `host_references` and a source put behind holds a result or reports that it
         // was read; `complete` with `current` stays open, since the provider may find no term in the query. The revision
         // is judged behind `found` and ahead of the joins, the loss, the mix and the provenance behind the joins, so an answer that
         // breaks several rules keeps the reason of the first one judged.
@@ -1518,7 +1551,9 @@ impl Run<'_> {
             let taking = |source: &String| taking.is_some_and(|takes| takes.contains(source));
             let of_lost = |source: &String| {
                 state.lost
-                    && (state.of_records(&find.gateway, source) || state.behind.contains(source))
+                    && (source == HOST_REFERENCES_SOURCE
+                        || state.of_records(&find.gateway, source)
+                        || state.behind.contains(source))
             };
             any_lost |= sources.iter().any(|report| {
                 let read = match &report.coverage {
@@ -1541,12 +1576,7 @@ impl Run<'_> {
                 let recorded = state.of_records(&find.gateway, &result.source);
                 any_lost |= of_lost(&result.source);
                 if result.source == HOST_REFERENCES_SOURCE {
-                    let (key, revision) = (result.key.clone(), result.revision);
-                    if !state.referred.contains(&HostPair { key, revision })
-                        || result.label.is_some()
-                    {
-                        return Err("a result of `host_references` is no pair that a `refer` of the case handed in, or carries a label".into());
-                    }
+                    state.holds_reference(&find.gateway, result, sources)?;
                     continue;
                 }
                 let barred = |m: &Remembered| {
@@ -1604,12 +1634,13 @@ impl Run<'_> {
         if !(of_records || of_copy) {
             return Err("the results of memory are neither all from its records nor all from the copy of memory behind them".into());
         }
-        // Each other result names a memory's key, as judged above, or is read below. A reference names no memory, so it
-        // carries no provenance.
+        // Each other result names a memory's key, as judged above, or is read below. A reference is judged above, whatever
+        // memory holds its key as well.
         let attributed = |result: &FindResult| {
             let mut memories = state.memories.values();
             let memory = memories.find(|m| m.key == result.key && !supplied(&sent.request, result));
-            counts && memory.is_none()
+            result.source == HOST_REFERENCES_SOURCE
+                || counts && memory.is_none()
                 || result.provenance
                     == memory.and_then(|m| state.attribution(&find.gateway, m, result.revision))
         };
@@ -1816,12 +1847,12 @@ fn found(
     }
     if let Some(expected) = &expect.references {
         let of_source = |result: &&FindResult| result.source == HOST_REFERENCES_SOURCE;
-        let named = results.iter().filter(of_source).map(|result| HostPair {
-            key: result.key.clone(),
-            revision: result.revision,
-        });
-        let (named, expected): (HashSet<_>, HashSet<_>) =
-            (named.collect(), expected.iter().cloned().collect());
+        let named = results
+            .iter()
+            .filter(of_source)
+            .map(|it| (&it.key, it.revision));
+        let expected = expected.iter().map(|it| (&it.key, it.revision));
+        let (named, expected): (BTreeSet<_>, BTreeSet<_>) = (named.collect(), expected.collect());
         if named != expected {
             return Err(format!("the references are {named:?}, not {expected:?}"));
         }
@@ -1896,8 +1927,7 @@ impl Run<'_> {
         // The answer passed, so it is of the record: the first for a `put` of a `write` states its source kind and lineage.
         if of_records
             && let ReadBody::Answered(ReadOutcome::Content { provenance, .. }) = &answer.body
-            && let Some(memory) = read.key.memory()
-            && let Some(memory) = state.memories.get_mut(memory)
+            && let Some(memory) = (state.memories.values_mut()).find(|m| m.key == sent.request.key)
             && memory.is_unstated
         {
             memory.is_unstated = false;
@@ -1947,8 +1977,9 @@ fn read_met(
     }
     let source = request.source.as_str();
     let of_records = state.of_records(&read.gateway, source);
-    // A Read of a memory's own key is held to the pair the suite remembers, whatever the case states of it.
-    let own = (read.key.memory().filter(|_| of_records)).map(|memory| &state.memories[memory]);
+    // A Read of a memory's own key, also one that the case writes out, is held to the pair the suite remembers, whatever
+    // the case states of it.
+    let own = (state.memories.values()).find(|memory| of_records && memory.key == request.key);
     match (outcome, own) {
         (ReadOutcome::Content { .. } | ReadOutcome::Changed { .. }, Some(memory))
             if memory.gone

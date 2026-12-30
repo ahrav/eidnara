@@ -48,7 +48,9 @@ pub const MAX_ROOT_BYTES: usize = MAX_DIRECTORY_BYTES - 1 - MAX_DIRECTORY_NAME_B
 /// supplied, which a result equal to them in source, key and revision is, and which alone a source that takes
 /// candidates returns, the run fails a result under a key no put returned, but for a statement that a `result` left where
 /// the Find counts those ([`FindExpect::user_stated`](crate::FindExpect::user_stated)): the run reads each result of such a
-/// Find and holds it to the Find's label and names. It holds a memory the case hid or retired,
+/// Find and holds it to the Find's label and names. A result of `host_references` names a pair that stands, by the `write`s
+/// that were `written`, for the workspace and the principal of the Find's binding, with no label and no provenance. The run
+/// holds a memory the case hid or retired,
 /// one whose head lies past a field's bound, or one of a workspace the binding does not reach, out of every source by
 /// that key. A memory that one principal wrote for itself is one the binding does not reach, but on a binding of version 2
 /// for that principal. The run requires of each other result under version 2 a provenance of the memory's scope, author and
@@ -65,7 +67,7 @@ pub trait Provider {
     fn build_identity(&self) -> String;
 
     /// Drops what the previous case left and opens a fresh, empty store for one case. `scan_bound` is the most
-    /// rows of a binding's memory, or under version 2 of each source's, one Find counts ([`Case::scan_bound`](crate::Case::scan_bound)), or `None` for the
+    /// rows of a binding's memory, or under version 2 of each source's and of the binding's own references, one Find counts ([`Case::scan_bound`](crate::Case::scan_bound)), or `None` for the
     /// provider's own setting.
     /// The contract leaves scan order to the provider. The release's bounded-scan cases require the latest write first,
     /// as version 2's bounded cases do, and a correction to count as a write
@@ -329,7 +331,8 @@ pub enum StoreState {
     /// memory is an error of the provider, which holds no store to write to.
     Unavailable,
     /// The store stops and comes back in this one step, with every record, pair, caution, hide, retirement and part
-    /// handed in as it stood, what tells a `write` sent again, and each source that was behind still behind. Every lease ends
+    /// handed in as it stood, each reference and the last order of each key of one, also of a retired one, what tells a
+    /// `write` of `memory` sent again, and each source that was behind still behind. Every lease ends
     /// with it, and the parts of its piece wait again. No binding outlives it: the loader refuses the step where a
     /// gateway is bound, or was and is not closed, also behind an `end` of its binding, and behind
     /// [`Unavailable`](Self::Unavailable). A gateway that a call started and that holds

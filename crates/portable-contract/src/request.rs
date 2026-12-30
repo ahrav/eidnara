@@ -1012,6 +1012,7 @@ impl WriteForm {
             Self::Refer(refer) => {
                 pair_ok(&refer.key, refer.revision)
                     && refer.order <= MAX_REVISION
+                    && refer.fields.len() <= MAX_CANDIDATE_FIELDS
                     && refer.fields.iter().map(String::len).sum::<usize>()
                         <= MAX_REFERENCE_FIELDS_TOTAL_BYTES
             }
@@ -1137,8 +1138,9 @@ pub(crate) fn word_ok(word: &str) -> bool {
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
 }
 
-/// A source name that the ranges step takes as an alias. One that begins `host_` passes here and is denied behind it, as
-/// [`has_host_prefix`](crate::has_host_prefix) states.
+/// A source name that the ranges step takes in an entry of a `reach` or in an `end`: any but `memory` and `host_records`.
+/// Another that begins `host_` passes here: a `reach` that names it is denied behind this step, as
+/// [`has_host_prefix`](crate::has_host_prefix) states, and an `end` of it is answered as one of any other source.
 fn alias_ok(source: &str) -> bool {
     word_ok(source) && source != "memory" && source != HOST_RECORDS_SOURCE
 }

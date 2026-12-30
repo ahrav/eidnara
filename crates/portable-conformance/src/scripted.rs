@@ -21,7 +21,7 @@
 //! where the gateway answers `complete` for results it can vouch for at the bound. And it answers and matches a
 //! rationale as the case states it, where the gateway answers and matches what was said in one that has the form of
 //! the product's capture's own record; no case of the release states one. It holds no request to its deadline. It
-//! keeps what each `write` that took effect sent, and answers it, sent again, as the first time. The mode of
+//! keeps what each `write` of `memory` that took effect sent, and answers it, sent again, as the first time. The mode of
 //! [`ScriptedProvider::with_write`] serves [`HOST_REFERENCES_SOURCE`] too, whose references it keeps in memory for the
 //! principal that handed them in.
 //! `seed` is its test path, and nothing it holds outlives the process.
@@ -89,7 +89,8 @@ const REVISION_STEP: u64 = 7;
 #[derive(Debug)]
 pub struct ScriptedProvider {
     versions: &'static [u32],
-    /// What a binding of version 1 lists, with the retention class that one of version 2 names beside it.
+    /// What the build lists, ahead of the cut that [`listed`](Self::listed) makes for the binding's version, with the
+    /// retention class that one of version 2 names beside it.
     capabilities: Vec<Capability>,
     store: Store,
 }
@@ -151,7 +152,7 @@ struct Store {
     /// What each `write` that took effect sent and was answered, by the memory, the principal and the `write_id`.
     receipts: HashMap<(Owner, String, String), (WriteForm, Stored)>,
     /// The references handed in, by the memory of the binding's own workspace, its principal and the host's key. A
-    /// `write_id` tells none of them.
+    /// `write_id` tells none of them. Each stands on any gateway and behind a restart, as the order of a retired one does.
     references: HashMap<(Owner, String, String), Reference>,
     /// The binding of each bound gateway, `None` once an `end` has ended it: the gateway then takes no other.
     gateways: HashMap<String, Option<Binding>>,
@@ -231,7 +232,7 @@ impl ScriptedProvider {
     /// as long as the store. The same form, pair and content under them are answered as the first time and write nothing, on
     /// any gateway and behind a restart, and others are refused with `write_id_reused`. A binding of version 2 lists
     /// [`HOST_REFERENCES_SOURCE`] as well, with Find, `write` and the class `reference`: there the `order` of a `refer` tells
-    /// one sent again, and a `write` leaves no receipt.
+    /// one sent again, a `write` leaves no receipt, and what stands and each last order stand behind a restart.
     #[must_use]
     pub fn with_write(self) -> Self {
         let mut listed = Self::listing(self.capabilities).with_version_2();
@@ -1468,20 +1469,57 @@ mod tests {
         })
     }
 
-    /// Behind a `retire` the store holds the order under the key and nothing of the revision or the fields.
+    /// A `write` on `g` of this source and form.
+    fn written(
+        provider: &mut ScriptedProvider,
+        handle: &str,
+        source: &str,
+        form: WriteForm,
+    ) -> WriteBody {
+        let request = WriteRequest {
+            request_id: "w".into(),
+            handle: handle.into(),
+            source: source.into(),
+            write_id: "a-lamp".into(),
+            deadline_ms: 1000,
+            form,
+        };
+        let extra = Map::new();
+        provider.write("g", &Sent { request, extra }).unwrap().body
+    }
+
+    /// Behind a `retire` the store holds the order under the workspace, the principal and the key, and nothing of the
+    /// revision or the fields, no receipt among it. The `put` behind them is the control of the receipts.
     #[test]
-    fn a_retired_reference_holds_its_order_and_no_candidate() {
-        let mut store = Store::opened(1);
+    fn a_retired_reference_leaves_its_order_and_no_receipt() {
+        let mut provider = ScriptedProvider::both_versions().with_write();
+        let handle = bound(&mut provider, "g", ["w", "p", "s"], "write");
+        let binding = provider.store.gateways.get_mut("g").unwrap();
+        (binding.as_mut().unwrap().request.sources).push(HOST_REFERENCES_SOURCE.into());
+        let (key, revision) = ("k".to_owned(), 7);
+        let acknowledged = WriteBody::Answered(WriteOutcome::Written { key, revision });
         let (key, revision) = ("k".to_owned(), 7);
         let retire = WriteForm::Retire(RetireForm { key, revision });
         for form in [refer(4), retire] {
-            let owner = Owner::Workspace("w".into());
-            let outcome = store.refer(owner, "p".into(), &form);
-            assert!(matches!(outcome, WriteOutcome::Written { .. }), "{form:?}");
+            let body = written(&mut provider, &handle, HOST_REFERENCES_SOURCE, form);
+            assert_eq!(body, acknowledged);
+            assert!(provider.store.receipts.is_empty() && provider.store.rows.is_empty());
         }
-        let held: Vec<Reference> = store.references.into_values().collect();
         let (order, standing) = (4, None);
-        assert_eq!(held, [Reference { order, standing }]);
+        let of = (Owner::Workspace("w".into()), "p".into(), "k".into());
+        let held = HashMap::from([(of, Reference { order, standing })]);
+        assert_eq!(provider.store.references, held);
+        written(&mut provider, &handle, MEMORY_SOURCE, put());
+        assert_eq!(provider.store.receipts.len(), 1);
+    }
+
+    fn put() -> WriteForm {
+        let content = MemoryContent {
+            category: "DECISION".into(),
+            summary: "kite".into(),
+            rationale: String::new(),
+        };
+        WriteForm::Put(PutForm { content })
     }
 
     /// A build may list `write` of `host_references` alone: a `refer` is `written`, and a `put` of `memory` is denied. Rejects
@@ -1499,12 +1537,6 @@ mod tests {
             .as_mut()
             .unwrap();
         (binding.request.sources).push(HOST_REFERENCES_SOURCE.into());
-        let content = MemoryContent {
-            category: "DECISION".into(),
-            summary: "kite".into(),
-            rationale: String::new(),
-        };
-        let put = WriteForm::Put(PutForm { content });
         let (key, revision) = ("k".to_owned(), 7);
         for (source, form, outcome) in [
             (
@@ -1512,23 +1544,10 @@ mod tests {
                 refer(1),
                 WriteOutcome::Written { key, revision },
             ),
-            (MEMORY_SOURCE, put, WriteOutcome::Denied),
+            (MEMORY_SOURCE, put(), WriteOutcome::Denied),
         ] {
-            let request = WriteRequest {
-                request_id: "w".into(),
-                handle: handle.clone(),
-                source: source.into(),
-                write_id: "a-lamp".into(),
-                deadline_ms: 1000,
-                form,
-            };
-            let extra = Map::new();
-            let answer = provider.write("g", &Sent { request, extra });
-            assert_eq!(
-                answer.unwrap().body,
-                WriteBody::Answered(outcome),
-                "{source}"
-            );
+            let body = written(&mut provider, &handle, source, form);
+            assert_eq!(body, WriteBody::Answered(outcome), "{source}");
         }
     }
 

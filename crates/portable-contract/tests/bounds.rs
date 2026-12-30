@@ -27,6 +27,7 @@ fn each_bound_holds_the_documents_value() {
     assert_eq!(c::MAX_CANDIDATES, 1024);
     assert_eq!(c::MAX_CANDIDATE_FIELDS, 16);
     assert_eq!(c::MAX_CANDIDATE_FIELDS_TOTAL_BYTES, 4096);
+    assert_eq!(c::MAX_REFERENCE_FIELDS_TOTAL_BYTES, 512);
     assert_eq!(c::MAX_TEXT_FIELD_BYTES, 524_288);
     assert_eq!(c::WRITE_ID_BYTES, (1, 128));
     assert_eq!(c::WRITE_CATEGORY_BYTES, (1, 256));

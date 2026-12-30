@@ -3,6 +3,8 @@
 
 use std::collections::{BTreeSet, HashMap};
 
+mod own_cases;
+
 use portable_conformance::{
     Case, CaseResult, Memory, Opened, Provider, ProviderError, ScriptedProvider, Sent, Statement,
     StoreState, Stored, fixtures_version_2_dir, run,
@@ -14,7 +16,7 @@ use portable_contract::{
     ReadOutcome, ReadRequest, ReferForm, Refusal, Retention, RetireForm, WriteAnswer, WriteBody,
     WriteForm, WriteOutcome, WriteRequest,
 };
-use serde_json::{Map, json};
+use serde_json::{Map, Value, json};
 
 const SOURCE: &str = "host_references";
 
@@ -52,9 +54,26 @@ enum Fault {
     OrdersAcrossWorkspaces,
     /// A `refer` that is `changed` at the pair that stands takes effect all the same.
     TakesALateRefer,
-    /// The order of a key ends with its `retire`, or at a restart behind one.
+    /// The order of a key ends with its `retire`, or at a restart behind one or beside the pair that stands, or it is known
+    /// to the host session that handed the key in alone.
     ForgetsTheOrder,
     ForgetsAtARestart,
+    ForgetsAStandingOrderAtARestart,
+    OrdersForItsSessionAlone,
+    /// What stood ahead of a restart is found no more.
+    LosesAtARestart,
+    /// A `refer` that is `missing` takes effect all the same.
+    TakesAMissingRefer,
+    /// A `refer` keeps the fields of the earlier ones beside its own, or gives its own to every binding's reference of its key.
+    KeepsEarlierFields,
+    SharesTheFields,
+    /// A `write` of this form that is `denied`, since its binding lacks what the second word names, takes effect all the
+    /// same, which the next Find on a binding that allows it shows.
+    TakesADenied(&'static str, &'static str),
+    /// A Find of the source is answered though its binding lacks what the word names.
+    FindsADenied(&'static str),
+    /// A `retire` of this source that is `missing` takes out what stands under the pair in the other.
+    RetiresAcrossSources(&'static str),
     /// A `changed` answer names another key than the one sent.
     NamesAnotherKey,
     /// An `end` of the source on a gateway retires what the gateway handed in.
@@ -66,6 +85,8 @@ enum Fault {
     /// A `retire` that is `changed` or `missing` is answered `written`.
     RetiresAtAnyRevision,
     RetiresAnUnknownKey,
+    /// A `retire` takes the pair out of another workspace of its principal.
+    RetiresAcrossWorkspaces,
     /// A `refer` past the bound of its fields' bytes, or of their count, is taken.
     TakesACandidatesBytes,
     TakesASeventeenthField,
@@ -78,10 +99,15 @@ enum Fault {
     HandsInACorrect,
     /// A Find of the source says `current` behind a term, or `stale` with none.
     SaysCurrent,
+    SaysCurrentPastTheBound,
     SaysStaleWithNoTerm,
     /// A Find answers the references of another principal of the workspace, or of the principal in another workspace.
     FindsAcrossPrincipals,
     FindsAcrossWorkspaces,
+    /// A Find answers the references of a workspace that its binding reaches by an alias.
+    FindsInAReachedWorkspace,
+    /// The limit is cut ahead of the check of the principal and of the workspace.
+    CutsAheadOfTheOwner,
     /// The store answers on behind its loss.
     PassesOverTheLoss,
     /// A Find of the source leaves out what another gateway handed in.
@@ -95,6 +121,16 @@ enum Fault {
     SendsAProvenance,
     TrimsAKey,
     EndsARevisionEarly,
+    /// A Find of the source answers as many of another principal's in place of its own, or each at the first revision that
+    /// was handed in.
+    FindsAnothersInstead,
+    FindsTheFirstRevision,
+    /// A put returns the pair `doc-1` at 7, which every answer of the memory then gives. With it a result of the source
+    /// carries the memory's provenance where `true`, or a Read of the pair answers `missing`.
+    SharesAKey(bool),
+    SharesAKeyAndMissesIt,
+    /// Bind's answer lists the source on a binding of version 1.
+    ListsOnVersion1,
     /// The scan bound holds for no reference, or counts those of every principal, of the principal in every workspace, or
     /// retired ones.
     BoundsNoReference,
@@ -111,8 +147,15 @@ struct Faulty {
     binds: HashMap<String, (BindRequest, String)>,
     writes: Vec<(String, WriteRequest, WriteBody)>,
     reached: BTreeSet<String>,
+    /// The gateway and the workspace of each entry of a `reach`.
+    maps: BTreeSet<(String, String)>,
+    /// The denied `write`s that take effect at the next Find.
+    denied: Vec<WriteRequest>,
     scan_bound: usize,
-    is_restarted: bool,
+    /// The pair that the latest put returned.
+    stored: Option<Stored>,
+    /// How many `write`s came ahead of the latest restart.
+    restarted: Option<usize>,
 }
 
 impl Faulty {
@@ -123,8 +166,33 @@ impl Faulty {
             binds: HashMap::new(),
             writes: Vec::new(),
             reached: BTreeSet::new(),
+            maps: BTreeSet::new(),
+            denied: Vec::new(),
             scan_bound: usize::MAX,
-            is_restarted: false,
+            stored: None,
+            restarted: None,
+        }
+    }
+
+    fn shares_a_key(&self) -> bool {
+        matches!(
+            self.fault,
+            Fault::SharesAKey(_) | Fault::SharesAKeyAndMissesIt
+        )
+    }
+
+    /// What the gateway's binding lacks for the operation on the source: another version, the source, the operation, or what
+    /// an `end` took.
+    fn lacks(&self, gateway: &str, operation: &str) -> &'static str {
+        let own = &self.binds[gateway].0;
+        if own.versions != [2] {
+            "version 2"
+        } else if !own.sources.iter().any(|source| source == SOURCE) {
+            "the source"
+        } else if !own.operations.iter().any(|word| word == operation) {
+            "the operation"
+        } else {
+            "an end"
         }
     }
 
@@ -175,11 +243,19 @@ impl Provider for Faulty {
     }
 
     fn seed(&mut self, statement: &Statement) -> Result<Option<Stored>, ProviderError> {
-        self.inner.seed(statement)
+        let stored = self.inner.seed(statement)?;
+        if !self.shares_a_key() {
+            return Ok(stored);
+        }
+        self.stored = stored;
+        let (key, revision) = ("doc-1".to_owned(), 7);
+        Ok(Some(Stored { key, revision }))
     }
 
     fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
-        self.is_restarted |= *state == StoreState::Restarted;
+        if *state == StoreState::Restarted {
+            self.restarted = Some(self.writes.len());
+        }
         if self.fault == Fault::PassesOverTheLoss {
             return Ok(());
         }
@@ -200,6 +276,14 @@ impl Provider for Faulty {
         {
             let bound = (sent.request.clone(), handle.clone());
             self.binds.insert(gateway.to_owned(), bound);
+            if self.fault == Fault::ListsOnVersion1 && sent.request.versions == [1] {
+                capabilities.push(Capability {
+                    source: SOURCE.to_owned(),
+                    operations: vec![Operation::Find, Operation::Write],
+                    candidates: false,
+                    retention: None,
+                });
+            }
             if let Fault::Lists(source, operations, candidates, retention) = self.fault {
                 capabilities.retain(|listed| listed.source != source);
                 capabilities.push(Capability {
@@ -221,6 +305,8 @@ impl Provider for Faulty {
         let mut answer = self.inner.reach(gateway, sent)?;
         let named = || sent.request.sources.iter().map(|entry| &entry.source);
         self.reached.extend(named().cloned());
+        let entries = sent.request.sources.iter();
+        (self.maps).extend(entries.map(|entry| (gateway.to_owned(), entry.workspace.clone())));
         let own = self.binds[gateway].0.workspace.clone();
         let is_own = |entry: &ReachSource| entry.workspace == own;
         let is_mapped = |entry: &ReachSource| entry.existing_project;
@@ -283,6 +369,14 @@ impl Provider for Faulty {
             let request_id = Some(request.request_id.clone());
             return Ok(WriteAnswer { request_id, body });
         }
+        let of_the_key = |form: &WriteForm| match (form, &request.form) {
+            (WriteForm::Refer(first), WriteForm::Refer(sent)) => first.key == sent.key,
+            _ => false,
+        };
+        let own = self.binds[gateway].0.clone();
+        let in_session = self.writes.iter().any(|(on, write, _)| {
+            self.binds[on].0.host_session == own.host_session && of_the_key(&write.form)
+        });
         let is_again = earlier(&|write| write.form == request.form).is_some();
         let has_its_order = earlier(&|write| match (&write.form, &request.form) {
             (WriteForm::Refer(first), WriteForm::Refer(sent)) => {
@@ -297,6 +391,15 @@ impl Provider for Faulty {
                 Fault::OrdersByArrival => form.order = self.writes.len() as u64,
                 Fault::TakesACandidatesBytes if form.fields.len() <= 16 => form.fields.clear(),
                 Fault::TakesASeventeenthField => form.fields.truncate(16),
+                Fault::KeepsEarlierFields => {
+                    for (_, write, _) in
+                        self.writes.iter().filter(|(_, it, _)| of_the_key(&it.form))
+                    {
+                        if let WriteForm::Refer(first) = &write.form {
+                            form.fields.extend(first.fields.clone());
+                        }
+                    }
+                }
                 Fault::JoinsTheFields if form.fields.len() == 2 => {
                     form.fields = vec![form.fields.concat()]
                 }
@@ -359,13 +462,69 @@ impl Provider for Faulty {
                     refer(&key, revision, 1000, &["delta", "lantern"]),
                 )?;
             }
-            Fault::ForgetsTheOrder | Fault::ForgetsAtARestart
+            Fault::ForgetsTheOrder
+            | Fault::ForgetsAtARestart
+            | Fault::ForgetsAStandingOrderAtARestart
+            | Fault::OrdersForItsSessionAlone
+            | Fault::TakesAMissingRefer
                 if is_refer
-                    && answer.body == missing
-                    && (self.is_restarted || self.fault == Fault::ForgetsTheOrder) =>
+                    && match self.fault {
+                        Fault::ForgetsAtARestart => {
+                            answer.body == missing && self.restarted.is_some()
+                        }
+                        Fault::ForgetsAStandingOrderAtARestart => {
+                            is_changed && self.restarted.is_some()
+                        }
+                        Fault::OrdersForItsSessionAlone => answer.body == missing && !in_session,
+                        _ => answer.body == missing,
+                    } =>
             {
-                answer.body =
-                    self.sends(gateway, request, refer(&key, revision, 1000, &["delta"]))?;
+                let body = self.sends(gateway, request, refer(&key, revision, 1000, &["delta"]))?;
+                if self.fault != Fault::TakesAMissingRefer {
+                    answer.body = body;
+                }
+            }
+            Fault::SharesTheFields if is_refer && is_written => {
+                let WriteForm::Refer(form) = &request.form else {
+                    unreachable!("it is a `refer`");
+                };
+                let fields: Vec<&str> = form.fields.iter().map(String::as_str).collect();
+                for (on, write, _) in self.writes.clone() {
+                    if let WriteForm::Refer(other) = &write.form
+                        && on != gateway
+                        && other.key == key
+                        && other.fields != form.fields
+                    {
+                        self.sends(&on, &write, refer(&key, other.revision, 8, &fields))?;
+                    }
+                }
+            }
+            Fault::TakesADenied(word, lack)
+                if answer.body == WriteBody::Answered(WriteOutcome::Denied)
+                    && request.source == SOURCE
+                    && (is_refer, is_retire) == (word == "refer", word == "retire")
+                    && self.lacks(gateway, "write") == lack =>
+            {
+                self.denied.push(request.clone());
+            }
+            Fault::RetiresAcrossSources(from)
+                if is_retire && answer.body == missing && request.source == from =>
+            {
+                let source = if from == SOURCE { "memory" } else { SOURCE };
+                let mut across = sent.clone();
+                across.request.source = source.into();
+                self.inner.write(gateway, &across)?;
+            }
+            Fault::RetiresAcrossWorkspaces if is_retire && answer.body == missing => {
+                for (on, write, _) in self.writes.clone() {
+                    let theirs = &self.binds[&on].0;
+                    if theirs.principal == own.principal
+                        && theirs.workspace != own.workspace
+                        && matches!(&write.form, WriteForm::Refer(it) if it.key == key)
+                    {
+                        self.sends(&on, &write, request.form.clone())?;
+                    }
+                }
             }
             Fault::KeepsARetired if is_retire && is_written => {
                 self.sends(gateway, request, refer(&key, revision, 1000, &["delta"]))?;
@@ -417,13 +576,29 @@ impl Provider for Faulty {
         gateway: &str,
         sent: &Sent<FindRequest>,
     ) -> Result<FindAnswer, ProviderError> {
+        let (own, handle) = self.binds[gateway].clone();
+        for mut write in std::mem::take(&mut self.denied) {
+            write.handle.clone_from(&handle);
+            let form = write.form.clone();
+            if self.sends(gateway, &write, form)? == WriteBody::Answered(WriteOutcome::Denied) {
+                self.denied.push(write);
+            }
+        }
         let mut answer = self.inner.find(gateway, sent)?;
-        let own = self.binds[gateway].0.clone();
+        let finds_denied =
+            matches!(self.fault, Fault::FindsADenied(lack) if self.lacks(gateway, "find") == lack);
         let mut theirs: Vec<FindResult> = Vec::new();
         for (other, (bind, handle)) in &self.binds {
             let is_shared = match self.fault {
                 Fault::FindsAcrossPrincipals => bind.workspace == own.workspace,
                 Fault::FindsAcrossWorkspaces => bind.principal == own.principal,
+                Fault::FindsInAReachedWorkspace => {
+                    let map = (gateway.to_owned(), bind.workspace.clone());
+                    bind.principal == own.principal && self.maps.contains(&map)
+                }
+                Fault::CutsAheadOfTheOwner => true,
+                Fault::FindsAnothersInstead => bind.principal != own.principal,
+                Fault::FindsADenied(_) => finds_denied,
                 _ => false,
             };
             if is_shared && own.versions == [2] && bind.versions == [2] && other != gateway {
@@ -437,7 +612,19 @@ impl Provider for Faulty {
         let FindBody::Found { results, sources } = &mut answer.body else {
             return Ok(answer);
         };
-        results.extend(theirs);
+        if self.fault == Fault::FindsAnothersInstead {
+            theirs.truncate(results.len());
+            *results = theirs;
+        } else if self.fault != Fault::CutsAheadOfTheOwner {
+            results.extend(theirs);
+        } else if theirs.len() >= sent.request.limit as usize {
+            // Each of the others' is taken to rank ahead.
+            results.clear();
+        }
+        let behind = self.writes.iter().skip(self.restarted.unwrap_or(0));
+        if self.fault == Fault::LosesAtARestart && behind.count() == 0 {
+            results.clear();
+        }
         let referred = |write: &&(String, WriteRequest, WriteBody)| {
             matches!(write.1.form, WriteForm::Refer(_))
         };
@@ -470,8 +657,16 @@ impl Provider for Faulty {
             };
             report.coverage = match self.fault {
                 Fault::SaysCurrent if is_own => searched(Freshness::Current),
+                Fault::SaysCurrentPastTheBound => match report.coverage {
+                    Coverage::Partial { gap, .. } => {
+                        let freshness = Freshness::Current;
+                        Coverage::Partial { gap, freshness }
+                    }
+                    whole => whole,
+                },
                 Fault::SaysStaleWithNoTerm if is_own => searched(Freshness::Stale),
                 Fault::ServesVersion1 if is_own => searched(Freshness::Stale),
+                Fault::FindsADenied(_) if is_own && finds_denied => searched(Freshness::Stale),
                 Fault::SearchesAHostName
                     if report.source.starts_with("host_")
                         && self.reached.contains(&report.source) =>
@@ -491,7 +686,31 @@ impl Provider for Faulty {
                 Fault::SendsAProvenance => result.provenance = Some(Attribution::WORKSPACE),
                 Fault::TrimsAKey => result.key = result.key.trim().to_owned(),
                 Fault::EndsARevisionEarly => result.revision -= 1,
+                Fault::FindsTheFirstRevision => {
+                    let first = self
+                        .writes
+                        .iter()
+                        .find_map(|(_, write, _)| match &write.form {
+                            WriteForm::Refer(form) if form.key == result.key => Some(form.revision),
+                            _ => None,
+                        });
+                    result.revision = first.expect("it was handed in");
+                }
                 _ => {}
+            }
+        }
+        if self.shares_a_key() {
+            let mut provenance = None;
+            for result in results
+                .iter_mut()
+                .filter(|result| result.source == "memory")
+            {
+                (result.key, result.revision) = ("doc-1".to_owned(), 7);
+                provenance.clone_from(&result.provenance);
+            }
+            if self.fault == Fault::SharesAKey(true) {
+                let of_source = results.iter_mut().filter(|result| result.source == SOURCE);
+                of_source.for_each(|result| result.provenance.clone_from(&provenance));
             }
         }
         Ok(answer)
@@ -502,7 +721,27 @@ impl Provider for Faulty {
         gateway: &str,
         sent: &Sent<ReadRequest>,
     ) -> Result<ReadAnswer, ProviderError> {
-        let mut answer = self.inner.read(gateway, sent)?;
+        let mut told = sent.clone();
+        let is_shared = self.shares_a_key() && sent.request.key == "doc-1";
+        if let Some(stored) = self.stored.as_ref().filter(|_| is_shared) {
+            told.request.key.clone_from(&stored.key);
+            told.request.revision = stored.revision + u64::from(sent.request.revision != 7);
+        }
+        let mut answer = self.inner.read(gateway, &told)?;
+        if let ReadBody::Answered(outcome) = &mut answer.body
+            && is_shared
+        {
+            match outcome {
+                ReadOutcome::Content { revision, .. } => *revision = 7,
+                ReadOutcome::Changed { key, revision } => {
+                    (*key, *revision) = ("doc-1".to_owned(), 7);
+                }
+                _ => {}
+            }
+            if self.fault == Fault::SharesAKeyAndMissesIt {
+                *outcome = ReadOutcome::Missing;
+            }
+        }
         if self.fault == Fault::TellsAKeyBehind(self.writes.len()) && sent.request.source == SOURCE
         {
             answer.body = ReadBody::Answered(ReadOutcome::Missing);
@@ -522,7 +761,7 @@ impl Provider for Faulty {
 }
 
 /// Each fault with the case it fails and the step.
-const ROWS: [(Fault, &str, usize); 60] = {
+const ROWS: [(Fault, &str, usize); 79] = {
     use Operation::{Find, Write};
     let malformed = Refusal::MalformedRequest;
     let name = "reach-of-a-host-name";
@@ -535,6 +774,7 @@ const ROWS: [(Fault, &str, usize); 60] = {
     let own = "reference-of-its-principal";
     let read = "reference-read";
     let scan = "reference-under-a-scan-bound";
+    let beside = "reference-beside-a-memory";
     [
         (Fault::AnswersAHostName(None), name, 8),
         (Fault::AnswersAHostName(Some(malformed)), name, 8),
@@ -566,6 +806,11 @@ const ROWS: [(Fault, &str, usize); 60] = {
         (Fault::TellsByWriteId, again, 10),
         (Fault::FindsForItsGatewayAlone, again, 12),
         (Fault::ForgetsAtARestart, again, 19),
+        (Fault::OrdersForItsSessionAlone, again, 19),
+        (Fault::TakesAMissingRefer, again, 20),
+        (Fault::KeepsEarlierFields, again, 24),
+        (Fault::LosesAtARestart, again, 29),
+        (Fault::ForgetsAStandingOrderAtARestart, again, 30),
         (Fault::OrdersByRevision, order, 3),
         (Fault::OrdersByArrival, order, 3),
         (Fault::TakesALateRefer, order, 6),
@@ -585,9 +830,16 @@ const ROWS: [(Fault, &str, usize); 60] = {
         (Fault::HandsInAPut, forms, 11),
         (Fault::HandsInACorrect, forms, 11),
         (Fault::RetiresAtAnEnd, forms, 17),
+        (Fault::TakesADenied("refer", "the source"), forms, 11),
+        (Fault::TakesADenied("refer", "an end"), forms, 17),
+        (Fault::FindsADenied("the source"), forms, 21),
+        (Fault::TakesADenied("retire", "the source"), forms, 24),
+        (Fault::TakesADenied("retire", "an end"), forms, 24),
+        (Fault::TakesADenied("refer", "the operation"), forms, 24),
         (Fault::SaysCurrent, stale, 3),
         (Fault::SaysStaleWithNoTerm, stale, 6),
-        (Fault::PassesOverTheLoss, stale, 9),
+        (Fault::FindsADenied("the operation"), stale, 8),
+        (Fault::PassesOverTheLoss, stale, 10),
         (Fault::SendsAProvenance, stale, 5),
         (Fault::FindsAcrossPrincipals, own, 7),
         (Fault::FindsAcrossWorkspaces, own, 8),
@@ -595,6 +847,10 @@ const ROWS: [(Fault, &str, usize); 60] = {
         (Fault::ChangesAtAResend, own, 16),
         (Fault::ServesVersion1, own, 9),
         (Fault::RetiresAnUnknownKey, own, 11),
+        (Fault::CutsAheadOfTheOwner, own, 22),
+        (Fault::RetiresAcrossWorkspaces, own, 22),
+        (Fault::SharesTheFields, own, 22),
+        (Fault::TakesADenied("retire", "version 2"), own, 27),
         (Fault::TellsAKeyBehind(0), read, 2),
         (Fault::TellsAKeyBehind(1), read, 5),
         (Fault::TellsAKeyBehind(2), read, 8),
@@ -603,7 +859,10 @@ const ROWS: [(Fault, &str, usize); 60] = {
         (Fault::CountsEveryPrincipal, scan, 6),
         (Fault::CountsRetired, scan, 10),
         (Fault::CountsEveryWorkspace, scan, 14),
+        (Fault::FindsInAReachedWorkspace, scan, 17),
         (Fault::SaysCurrent, scan, 6),
+        (Fault::RetiresAcrossSources("memory"), beside, 6),
+        (Fault::RetiresAcrossSources(SOURCE), beside, 6),
     ]
 };
 
@@ -627,10 +886,9 @@ fn each_case_of_a_reference_or_a_host_name_fails_on_a_provider_with_one_planted_
 /// The files of this suite, by their names less `.json`.
 fn own_files() -> impl Iterator<Item = String> {
     let entries = std::fs::read_dir(fixtures_version_2_dir()).expect("the directory lists");
-    let names = entries.map(|entry| entry.unwrap().path().file_stem().unwrap().to_owned());
-    names
-        .map(|name| name.into_string().unwrap())
-        .filter(|name| name.starts_with("reference-") || name == "reach-of-a-host-name")
+    let files = entries.map(|entry| entry.unwrap().path());
+    let files = files.filter(|file| own_cases::holds_in_references(file));
+    files.map(|file| file.file_stem().unwrap().to_str().unwrap().to_owned())
 }
 
 fn case_of(file: &str) -> Case {
@@ -678,18 +936,94 @@ fn a_capability_of_version_2_is_of_memory_or_of_a_name_that_begins_host() {
     }
 }
 
-/// Without a word of the case on the pairs, the suite's own rule holds a result to one that a `refer` handed in.
+/// The case with the member at the pointer in place of its own, or beside the others where it has none.
+fn changed(mut case: Value, at: &str, value: Value) -> Value {
+    match case.pointer_mut(at) {
+        Some(member) => *member = value,
+        None => {
+            let (holder, member) = at.rsplit_once('/').expect("a member");
+            case.pointer_mut(holder).expect("an object")[member] = value;
+        }
+    }
+    case
+}
+
+fn encoded(file: &str) -> Value {
+    serde_json::to_value(case_of(file)).expect("a case encodes")
+}
+
+fn decoded(case: Value) -> Case {
+    serde_json::from_value(case).expect("it decodes")
+}
+
+/// Where a Find states a count alone, the suite's own rules hold each result to a pair that stands for its binding, to no
+/// provenance, and to a source that is neither lost nor `current`. Rejects a rule that takes any pair that the case holds.
 #[test]
-fn a_result_of_another_pair_fails_a_case_that_states_none() {
-    let mut case = serde_json::to_value(case_of("reference-capability")).expect("it encodes");
-    case["steps"][3]["find"]["expect"] = json!({"count": 1});
-    let case: Case = serde_json::from_value(case).expect("it decodes");
-    let mut kept = ScriptedProvider::both_versions().with_write();
-    assert_eq!(one_result(&mut kept, &case), CaseResult::Pass);
-    for fault in [Fault::TrimsAKey, Fault::EndsARevisionEarly] {
+fn a_wrong_result_fails_a_find_that_states_a_count_alone() {
+    let rows = [
+        (Fault::TrimsAKey, "reference-capability", 3, 1, "no pair"),
+        (
+            Fault::EndsARevisionEarly,
+            "reference-capability",
+            3,
+            1,
+            "no pair",
+        ),
+        (
+            Fault::SaysCurrent,
+            "reference-capability",
+            3,
+            1,
+            "`current`",
+        ),
+        (
+            Fault::SaysCurrentPastTheBound,
+            "reference-under-a-scan-bound",
+            8,
+            2,
+            "`current`",
+        ),
+        (
+            Fault::FindsAnothersInstead,
+            "reference-of-its-principal",
+            14,
+            1,
+            "no pair",
+        ),
+        (
+            Fault::FindsTheFirstRevision,
+            "reference-order",
+            10,
+            1,
+            "no pair",
+        ),
+        (
+            Fault::KeepsARetired,
+            "reference-handed-in-again",
+            6,
+            1,
+            "no pair",
+        ),
+        (
+            Fault::PassesOverTheLoss,
+            "reference-stale",
+            10,
+            0,
+            "unavailable store",
+        ),
+    ];
+    for (fault, file, step, count, words) in rows {
+        let at = format!("/steps/{step}/find/expect");
+        let mut case = changed(encoded(file), &at, json!({ "count": count }));
+        if fault == Fault::PassesOverTheLoss {
+            case = changed(case, &format!("/steps/{step}/find/query"), json!("zulu"));
+        }
+        let case = decoded(case);
+        let mut kept = ScriptedProvider::both_versions().with_write();
+        assert_eq!(one_result(&mut kept, &case), CaseResult::Pass, "{fault:?}");
         let result = one_result(&mut Faulty::new(fault), &case);
         assert!(
-            matches!(&result, CaseResult::Fail { step: Some(3), reason } if reason.contains("no pair")),
+            matches!(&result, CaseResult::Fail { step: Some(at), reason } if *at == step && reason.contains(words)),
             "{fault:?}: {result:?}"
         );
     }
@@ -751,19 +1085,20 @@ fn the_loader_refuses_a_reference_that_no_answer_can_meet() {
     let pair = json!([{"key": "doc-9", "revision": 7}]);
     let twice = json!([{"key": "doc-1", "revision": 7}, {"key": "doc-1", "revision": 7}]);
     let current = json!([{"source": SOURCE, "outcome": "complete", "freshness": "current"}]);
+    let of_alice = json!({"key": "doc-1", "revision": 7});
     let rows = [
         // A pair that no `refer` handed in, or one twice, and references of a source that the Find does not search.
         (
             order,
             "/steps/8/find/expect/references",
             pair.clone(),
-            "distinct pairs",
+            "distinct keys",
         ),
         (
             order,
             "/steps/8/find/expect/references",
             twice,
-            "distinct pairs",
+            "distinct keys",
         ),
         (
             order,
@@ -827,18 +1162,228 @@ fn the_loader_refuses_a_reference_that_no_answer_can_meet() {
             "answers denied",
         ),
         (own, "/steps/7/find/expect/sources", current, "stale"),
+        // A pair that another principal, or the principal in another workspace, handed in, two revisions of one key in one
+        // answer, more results than the references where no other source gives one, a `retire` that is `changed` to its own
+        // pair, and a reference of a lost store.
+        (
+            own,
+            "/steps/12/write/expect",
+            json!({"changed_reference": of_alice}),
+            "no answer",
+        ),
+        (
+            own,
+            "/steps/15/find/expect/references",
+            json!([of_alice]),
+            "distinct keys",
+        ),
+        (
+            own,
+            "/steps/17/find/expect/references",
+            json!([of_alice]),
+            "distinct keys",
+        ),
+        (
+            order,
+            "/steps/10/find/expect/references",
+            json!([of_alice, {"key": "doc-1", "revision": 5}]),
+            "distinct keys",
+        ),
+        (
+            own,
+            "/steps/7/find/expect/count",
+            json!(1),
+            "counts its references",
+        ),
+        (
+            order,
+            "/steps/12/write/expect/changed_reference/revision",
+            json!(7),
+            "no answer",
+        ),
+        (
+            "reference-stale",
+            "/steps/10/find/expect",
+            json!({"count": 1}),
+            "unavailable store",
+        ),
     ];
     for (file, at, value, words) in rows {
-        let mut case = serde_json::to_value(case_of(file)).expect("a case encodes");
-        match case.pointer_mut(at) {
-            Some(member) => *member = value,
-            None => {
-                let (holder, member) = at.rsplit_once('/').expect("a member");
-                case.pointer_mut(holder).expect("an object")[member] = value;
-            }
-        }
-        let case: Case = serde_json::from_value(case).expect("it decodes");
+        let case = decoded(changed(encoded(file), at, value));
         let refused = case.check().expect_err(at);
         assert!(refused.contains(words), "{file} {at}: {refused}");
+    }
+}
+
+/// A case of these steps in the workspace `a`, behind a Bind on `g` of the sources, with a memory `own` ahead of it.
+fn on_g(versions: &[u32], sources: &[&str], steps: Vec<Value>) -> Case {
+    let mut all = vec![
+        json!({"workspace": {"name": "a"}}),
+        json!({"put": {"memory": "own", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "",
+            "writer": "assistant", "lineage": "own"}}),
+        json!({"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": versions,
+            "sources": sources, "operations": ["find", "read", "write"], "expect": {"bound": {}}}}),
+    ];
+    all.extend(steps);
+    decoded(json!({"name": "t", "steps": all}))
+}
+
+fn write(source: &str, form: Value, expect: Value) -> Value {
+    json!({"write": {"gateway": "g", "source": source, "write_id": "a-lamp", "deadline_ms": 5000, "form": form,
+        "expect": expect}})
+}
+
+fn find(sources: &[&str], expect: Value) -> Value {
+    json!({"find": {"gateway": "g", "query": "delta", "sources": sources, "limit": 5, "deadline_ms": 1000,
+        "expect": expect}})
+}
+
+/// A provider may give a memory the very key that a host gives its record, and a case may read that key as the host writes
+/// it. Rejects a suite that takes the reference for the memory, or the memory for no record.
+#[test]
+fn a_memory_and_a_reference_may_share_a_key() {
+    let hand_in =
+        json!({"refer": {"key": "doc-1", "revision": 7, "order": 1, "fields": ["delta"]}});
+    let read = |revision: u64| {
+        json!({"read": {"gateway": "g", "source": "memory", "key": {"host": {"key": "doc-1", "revision": revision}},
+            "deadline_ms": 1000, "expect": {}, "name": format!("at-{revision}")}})
+    };
+    let again = |revision: u64| {
+        let mut again = read(revision);
+        again["read"]["expect"] = json!({"equal_to": format!("at-{revision}")});
+        again["read"].as_object_mut().unwrap().remove("name");
+        again
+    };
+    let case = on_g(
+        &[2],
+        &["memory", SOURCE],
+        vec![
+            write(SOURCE, hand_in, json!("written_reference")),
+            find(
+                &["memory", SOURCE],
+                json!({"count": 2, "includes": ["own"]}),
+            ),
+            read(7),
+            again(7),
+            read(6),
+            again(6),
+        ],
+    );
+    let rows = [
+        (Fault::SharesAKey(false), None),
+        (Fault::SharesAKey(true), Some(4)),
+        (Fault::SharesAKeyAndMissesIt, Some(5)),
+    ];
+    for (fault, fails_at) in rows {
+        let result = one_result(&mut Faulty::new(fault), &case);
+        let step = match &result {
+            CaseResult::Fail { step, .. } => *step,
+            _ => None,
+        };
+        assert_eq!(
+            (result == CaseResult::Pass, step),
+            (fails_at.is_none(), fails_at),
+            "{fault:?}: {result:?}"
+        );
+    }
+}
+
+/// The key that `unwritten` sends is none that the case handed in, also behind its `retire`. Rejects a suite that looks at
+/// the keys of the puts alone.
+#[test]
+fn an_unwritten_key_is_none_that_a_refer_handed_in() {
+    let own = json!({"key": "conformance-unwritten", "revision": 0});
+    let hand_in =
+        json!({"refer": {"key": own["key"], "revision": 0, "order": 1, "fields": ["delta"]}});
+    let unwritten = || {
+        write(
+            SOURCE,
+            json!({"retire": {"key": "unwritten"}}),
+            json!({"missing": {}}),
+        )
+    };
+    let steps = vec![
+        write(SOURCE, hand_in, json!("written_reference")),
+        unwritten(),
+        find(&[SOURCE], json!({"references": [own]})),
+        write(
+            SOURCE,
+            json!({"retire": {"key": {"host": own}}}),
+            json!("written_reference"),
+        ),
+        unwritten(),
+    ];
+    let mut provider = ScriptedProvider::both_versions().with_write();
+    assert_eq!(
+        one_result(&mut provider, &on_g(&[2], &[SOURCE], steps)),
+        CaseResult::Pass
+    );
+}
+
+/// A binding of version 1 lists no `host_references`, and a case that needs the source binds version 2 first.
+#[test]
+fn version_1_lists_no_host_references() {
+    let case = case_of("reference-of-its-principal");
+    let result = one_result(&mut Faulty::new(Fault::ListsOnVersion1), &case);
+    assert!(
+        matches!(result, CaseResult::Fail { step: Some(5), .. }),
+        "{result:?}"
+    );
+    let mut case = encoded("reference-of-its-principal");
+    case["steps"].as_array_mut().expect("steps").swap(2, 5);
+    let refused = decoded(case).check().expect_err("version 1 is bound first");
+    assert!(refused.contains("first accepted Bind"), "{refused}");
+}
+
+/// A `write` that its source takes in no form is `denied` under any version, and a wrong word of a `refer` is not laid to a
+/// `write_id` that a `write` of memory spent.
+#[test]
+fn the_loader_weighs_the_form_ahead_of_the_version_and_no_write_id_of_a_reference() {
+    let hand_in = json!({"refer": {"key": "doc-1", "revision": 7, "order": 1, "fields": []}});
+    for (word, loads) in [
+        ("denied", true),
+        ("unavailable", false),
+        ("written_reference", false),
+    ] {
+        let case = on_g(
+            &[2, 3],
+            &["memory"],
+            vec![write("memory", hand_in.clone(), json!(word))],
+        );
+        assert_eq!(case.check().is_ok(), loads, "{word}");
+    }
+    let put = json!({"put": {"content": {"category": "c", "summary": "s", "rationale": ""}}});
+    let case = on_g(
+        &[2],
+        &["memory", SOURCE],
+        vec![
+            write("memory", put, json!({"written": {"memory": "sent"}})),
+            write(SOURCE, hand_in, json!("denied")),
+        ],
+    );
+    let refused = case.check().expect_err("the binding allows it");
+    assert!(refused.contains("no answer"), "{refused}");
+}
+
+/// Under version 2 a build may list candidates of a name that begins `host_`, and lists none of an alias or of
+/// `host_references`.
+#[test]
+fn a_find_with_candidates_loads_where_a_build_may_take_them() {
+    for (source, loads) in [
+        ("host_x", true),
+        ("host_records", true),
+        ("north", false),
+        (SOURCE, false),
+    ] {
+        for entries in [
+            json!([]),
+            json!([{"source": source, "key": "k", "revision": 1, "fields": ["delta"]}]),
+        ] {
+            let count = entries.as_array().expect("a list").len();
+            let mut find = find(&[source], json!({ "count": count }));
+            find["find"]["candidates"] = entries;
+            let checked = on_g(&[2], &[source], vec![find]).check();
+            assert_eq!(checked.is_ok(), loads, "{source} {count}: {checked:?}");
+        }
     }
 }

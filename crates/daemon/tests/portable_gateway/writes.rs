@@ -26,15 +26,15 @@ pub(super) fn writes(handle: &str, source: &str, key: &str) -> [Request; 4] {
     })
 }
 
-/// The binding is of version 2, its Bind listed `write` and `memory`, and the key is a stored one or none that was
-/// written: every `write` is `denied`, with no call, as one of an alias, one of `host_references` and one under another
+/// The binding is of version 2, its Bind listed `write`, `memory` and `host_references`, and the key is a stored one or none
+/// that was written: every `write` is `denied`, with no call, as one of an alias, one of `host_references` and one under another
 /// handle are. The Read behind them is the control of the calls. The log holds the outcome and nothing else of a `write`.
 #[tokio::test]
 async fn every_write_is_denied_with_no_call_and_its_text_reaches_no_log() {
     let double = Workspaces::default();
     double.write("ws-own", 1, "own", "alpha");
     double.write("w-a", 1, "in-a", "alpha");
-    let mut bind = bind_of("ws-own", &["a"]);
+    let mut bind = bind_of("ws-own", &["a", "host_references"]);
     bind.operations.push("write".to_owned());
     let mut bound = Bound::reached_by(&double, &bind, &[("a", "w-a")]).await;
     let handle = bound.handle.clone();

@@ -28,10 +28,10 @@
 //! reads it. It can send `end` ([`EndCall`]) there too, behind which a
 //! source it ended is held to reach nothing, and `write` ([`WriteCall`]) and `capture` ([`CaptureCall`]), each of which is
 //! held to `denied` wherever its binding does not allow it, and each later step to the record as a `write` that is `written`
-//! left it. A `write` step can send an earlier one that was `written` again ([`AgainCall`]), which is held to the first answer
-//! where its binding allows it and the store stands. A `write` of `host_references` states the host's own key and revision,
+//! left it. A `write` step can send an earlier one of `memory` that was `written` again ([`AgainCall`]), which is held to the
+//! first answer where its binding allows it and the store stands. A `write` of `host_references` states the host's own key and revision,
 //! and so may a Read; a Find then states the pairs it finds, under [`FindExpect`]'s `references`. The run holds each result
-//! of that source to a pair that a `refer` of the case handed in, with no label and no provenance.
+//! of that source to a pair that stands for its binding's workspace and principal, with no label and no provenance.
 //! A `capture` that asks for work may name the piece it is answered, and a later one hands back what the host's model
 //! answers of it, which the provider's own stand-in writes ([`Provider::infer`]); a Find then counts the statements that
 //! read as the user's own ([`FindExpect::user_stated`]). A build lists its capabilities for each version alone, so the
@@ -45,14 +45,13 @@
 //! under `unsupported`
 //! ([`BindExpect::Bound`]). Each case that binds version 2 or sends a `reach`, an `end`, a `write` or a `capture` fails behind
 //! [`ThroughClient`] and [`ThroughProgram`], which carry version 1 alone. A case that
-//! expects a result takes each word of its query as a term, which the contract leaves to the provider, and thirty-four of
+//! expects a result takes each word of its query as a term, which the contract leaves to the provider, and thirty-one of
 //! version 2's cases ask more beside. `four-workspaces`, `end-of-an-alias` and `host-records-change-between-finds` rank records
 //! by their count of terms, where the contract leaves scoring to the provider. The last of these and
 //! `host-records-key-and-revision` expect no result for a candidate that holds no term, which the contract says of a
-//! record of `memory`, and `reference-order`, `reference-fields-bound` and `reference-forms-of-each-source` none for such a
-//! reference.
+//! record of `memory` and of a reference.
 //! `class-of-each-source`, `shared-case-3-transient-input` and `reference-capability` expect a
-//! retention class of each capability, which a build may leave out. `write-put`, `write-correct`, `write-retire`,
+//! retention class of a capability, which a build may leave out. `write-put`, `write-correct`, `write-retire`,
 //! `write-at-an-older-revision`, `shared-case-2-second-harness-write`, each `write-again-*` but
 //! `write-again-by-two-principals`, and each `write-acceptance-*` correct or retire records that a provider may protect. A
 //! Find behind the `write`s of each of these but the shared case, and of `write-again-by-two-principals`, expects `current`,

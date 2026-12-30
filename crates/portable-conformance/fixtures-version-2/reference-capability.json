@@ -2,7 +2,7 @@
   "name": "Bind lists host_references with the class reference, and a pointer that is handed in is found under the host's key and revision",
   "steps": [
     {"workspace": {"name": "a"}},
-    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["host_references"], "operations": ["find", "write"], "expect": {"bound": {"retention": {"memory": "durable", "host_references": "reference"}}}}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["host_references"], "operations": ["find", "write"], "expect": {"bound": {"retention": {"host_references": "reference"}}}}},
     {"write": {"gateway": "g", "source": "host_references", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"refer": {"key": " folder/doc-1 ", "revision": 9007199254740991, "order": 0, "fields": ["delta plan", "harbor"]}}, "expect": "written_reference"}},
     {"find": {"gateway": "g", "query": "delta", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": [{"key": " folder/doc-1 ", "revision": 9007199254740991}], "sources": [{"source": "host_references", "outcome": "complete", "freshness": "stale"}]}}}
   ]

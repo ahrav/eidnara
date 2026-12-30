@@ -1,5 +1,5 @@
 {
-  "name": "a retire takes one pointer out and leaves the other, a hand-in at a higher order brings it back at an unchanged revision, the retire sent again takes it out again, another session of the principal finds and retires the same pointers, and a retired order outlives a restart",
+  "name": "a retire takes one pointer out and leaves the other, a hand-in at a higher order brings it back at an unchanged revision, the retire sent again takes it out again, another session of the principal finds and retires the same pointers, a pointer that stands and a retired order outlive a restart under any session, and the fields of a later hand-in take the place of the earlier ones",
   "steps": [
     {"workspace": {"name": "a"}},
     {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["host_references"], "operations": ["find", "write"], "expect": {"bound": {}}}},
@@ -19,9 +19,22 @@
     {"close": {"gateway": "g"}},
     {"close": {"gateway": "h"}},
     {"store": "restarted"},
-    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["host_references"], "operations": ["find", "write"], "expect": {"bound": {}}}},
-    {"write": {"gateway": "g", "source": "host_references", "write_id": "a-sixth-lamp", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 7, "order": 2, "fields": ["delta"]}}, "expect": {"missing": {}}}},
-    {"write": {"gateway": "g", "source": "host_references", "write_id": "a-seventh-lamp", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 7, "order": 3, "fields": ["delta"]}}, "expect": "written_reference"}},
-    {"find": {"gateway": "g", "query": "delta", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": [{"key": "doc-1", "revision": 7}]}}}
+    {"bind": {"gateway": "i", "workspace": "a", "principal": "p", "host_session": "u", "versions": [2], "sources": ["host_references"], "operations": ["find", "write"], "expect": {"bound": {}}}},
+    {"write": {"gateway": "i", "source": "host_references", "write_id": "a-sixth-lamp", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 7, "order": 2, "fields": ["delta"]}}, "expect": {"missing": {}}}},
+    {"find": {"gateway": "i", "query": "delta", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": []}}},
+    {"write": {"gateway": "i", "source": "host_references", "write_id": "a-seventh-lamp", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 7, "order": 3, "fields": ["delta"]}}, "expect": "written_reference"}},
+    {"find": {"gateway": "i", "query": "delta", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": [{"key": "doc-1", "revision": 7}]}}},
+    {"write": {"gateway": "i", "source": "host_references", "write_id": "an-eighth-lamp", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 7, "order": 4, "fields": ["lantern"]}}, "expect": "written_reference"}},
+    {"find": {"gateway": "i", "query": "delta", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": []}}},
+    {"find": {"gateway": "i", "query": "lantern", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": [{"key": "doc-1", "revision": 7}]}}},
+    {"close": {"gateway": "i"}},
+    {"store": "restarted"},
+    {"bind": {"gateway": "j", "workspace": "a", "principal": "p", "host_session": "v", "versions": [2], "sources": ["host_references"], "operations": ["find", "write"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "j", "query": "lantern", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": [{"key": "doc-1", "revision": 7}]}}},
+    {"write": {"gateway": "j", "source": "host_references", "write_id": "a-ninth-lamp", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 9, "order": 3, "fields": ["delta"]}}, "expect": {"changed_reference": {"key": "doc-1", "revision": 7}}}},
+    {"write": {"gateway": "j", "source": "host_references", "write_id": "a-tenth-lamp", "deadline_ms": 5000, "form": {"retire": {"key": {"host": {"key": "doc-1", "revision": 7}}}}, "expect": "written_reference"}},
+    {"write": {"gateway": "j", "source": "host_references", "write_id": "an-eleventh-lamp", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 7, "order": 5, "fields": ["harbor"]}}, "expect": "written_reference"}},
+    {"find": {"gateway": "j", "query": "lantern", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": []}}},
+    {"find": {"gateway": "j", "query": "harbor", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": [{"key": "doc-1", "revision": 7}]}}}
   ]
 }

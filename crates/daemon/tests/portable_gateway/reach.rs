@@ -640,11 +640,12 @@ async fn a_reach_that_fails_a_check_of_its_last_entry_opens_no_route() {
 }
 
 /// AU2: an entry that names a source beginning `host_` denies its `reach` ahead of each refusal that the entry beside it
-/// has alone, whichever stands first, and no route is asked for. Rejects a check of the name behind the workspaces.
+/// has alone, or that the two have together, whichever stands first, and no route is asked for. Rejects a check of the name
+/// behind the workspaces.
 #[tokio::test]
 async fn a_host_name_denies_a_reach_ahead_of_every_refusal_of_the_entry_beside_it() {
     let double = Workspaces::default();
-    let mut bound = Bound::new(&double, &bind_of("ws-own", &["a", "host_x"])).await;
+    let mut bound = Bound::new(&double, &bind_of("ws-own", &["a", "b", "host_x"])).await;
     let reserved = bound.scratch.path().join("reserved");
     let absent = bound.scratch.path().join("absent");
     for refusal in [
@@ -681,14 +682,15 @@ async fn a_host_name_denies_a_reach_ahead_of_every_refusal_of_the_entry_beside_i
                 _ => AtOpen::Fail(Cause::RouteNotOpened),
             };
             double.store().at_open = Some((0, at_open));
+            let before = double.store().seam_calls;
             let given = bound.gateway.reach(&request).await;
             let given = without_id(serde_json::to_value(given).unwrap(), "h-1");
             assert_eq!(given, answer, "{refusal}: {request:?}");
             assert_eq!(double.store().open.len(), 1, "{refusal}");
-            let is_met = refusal == "daemon_unreachable" && answer["refusal"] == refusal;
+            let asks = refusal.starts_with("daemon_") && answer["refusal"] == refusal;
             assert_eq!(
-                double.store().at_open.is_none(),
-                is_met,
+                double.store().seam_calls > before,
+                asks,
                 "{refusal}: {request:?}"
             );
         }
@@ -697,6 +699,25 @@ async fn a_host_name_denies_a_reach_ahead_of_every_refusal_of_the_entry_beside_i
         }
     }
     double.store().at_open = None;
+    // Two names of one memory: malformed for two aliases, denied where one of the two begins `host_`.
+    let before = double.store().seam_calls;
+    for (entries, answer) in [
+        (
+            [("a", "w-a"), ("b", "w-a")],
+            json!({"refusal": "malformed_request"}),
+        ),
+        (
+            [("a", "w-a"), ("host_x", "w-a")],
+            json!({"outcome": "denied"}),
+        ),
+        (
+            [("host_x", "w-a"), ("a", "w-a")],
+            json!({"outcome": "denied"}),
+        ),
+    ] {
+        assert_eq!(bound.reach(&entries).await, answer, "{entries:?}");
+    }
+    assert_eq!(double.store().seam_calls, before);
     assert_eq!(
         bound.reach(&[("a", "w-a")]).await,
         json!({"outcome": "reached"})
