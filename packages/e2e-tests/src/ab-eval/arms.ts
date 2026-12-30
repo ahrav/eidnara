@@ -783,6 +783,10 @@ export class OpencodeArm extends Arm {
                 HOME: join(this.ctx.root, "home"),
                 XDG_STATE_HOME: join(this.ctx.root, "home/state"),
                 TMPDIR: this.tmpDir,
+                // OpenCode fetches `@opencode-ai/plugin` and what it needs from npm's registry at its first start in
+                // an arm, with or without a plugin, and the arms need none of it: an arm that asks the registry lives
+                // by what the registry serves in that minute.
+                npm_config_offline: "true",
                 EIDNARA_LOG_PATH: join(this.ctx.root, "eidnara.log"),
                 PATH: `${sbin}:${process.env.PATH ?? ""}`,
             },
