@@ -6335,7 +6335,7 @@ const STATED_AGAIN: &str = "stated_again";
 
 /// The session and the message of the newest statement of the rule that capture row `decision` records: those of
 /// the repeat that a rewrite recorded under [`STATED_AGAIN`], and with none recorded those the row was stored from.
-fn newest_statement(decision: &kernel::DecisionRow) -> Option<(String, String)> {
+pub(crate) fn newest_statement(decision: &kernel::DecisionRow) -> Option<(String, String)> {
     let record: Value = serde_json::from_str(&decision.payload.rationale).ok()?;
     (record.get("source")?.as_str()? == CAPTURE_SOURCE_ID).then_some(())?;
     let named = record.get(STATED_AGAIN).unwrap_or(&record);
