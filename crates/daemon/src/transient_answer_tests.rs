@@ -1490,8 +1490,11 @@ async fn a_reset_withholds_no_answer_but_the_one_that_waits() {
             passed(shown, *is_capped).await;
         }
         let mut stored = store.all_block_identities_for_test(SESSION);
-        stored.retain(|_, blocks| {
-            let mut said = blocks.iter().filter(|block| block.kind_tag == "text");
+        // The summary is withheld by its own row, and by no wait.
+        stored.retain(|mid, blocks| {
+            let mut said = blocks
+                .iter()
+                .filter(|block| block.kind_tag == "text" && mid != "c1");
             said.any(|block| block.byte_fingerprint == TRANSIENT_DIGEST)
         });
         assert!(stored.keys().eq(expected), "{was_capped}: {stored:?}");
