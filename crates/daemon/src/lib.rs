@@ -59120,6 +59120,57 @@ mod tests {
         drop(newer);
     }
 
+    /// A delete of the session comes one second into the three that a request at the full window waits for a run, one
+    /// that it met or one that it began. The run gets its one cancel, and the delete is answered with the clock standing.
+    /// The request's wait ends there: one that met the run begins a run of its own, which that delete does not cancel,
+    /// and waits the two seconds that are left for it. One that began the run is answered at the delete.
+    #[tokio::test(flavor = "current_thread", start_paused = true)]
+    async fn a_session_delete_ends_the_run_that_a_request_at_the_full_window_waits_for() {
+        let into_the_wait = Duration::from_secs(1);
+        for (session, meets_the_run, runs, answered_behind) in [
+            ("ses-deleted-in-the-wait", true, 2, Duration::from_secs(3)),
+            ("ses-deleted-as-it-ran", false, 1, into_the_wait),
+        ] {
+            let window = FullWindow::with_held_runs(session);
+            if meets_the_run {
+                window.begin_below_the_wall(1).await;
+            }
+            let sent_at = tokio::time::Instant::now();
+            let mut waiting = Box::pin(window.request("waiting", FullWindow::AT_THE_WALL));
+            let run_is_held = || window.producer.await_outputs.load(Ordering::SeqCst) == 1;
+            let waits = async {
+                if meets_the_run {
+                    window.comes_to("waiting waits").await;
+                }
+                FullWindow::until("the run waits for its answer", run_is_held).await;
+            };
+            tokio::select! {
+                answer = &mut waiting => panic!("{answer}"),
+                () = waits => {}
+            }
+            tokio::time::advance(into_the_wait).await;
+
+            let delete = json!({ "method": "session.delete", "session_id": session });
+            let (core, route) = (&window.handler.core, test_route(FullWindow::CHANNEL));
+            let deleted = tool_body(core.handle_session_delete_value(route, &delete).await);
+            assert_eq!(deleted["ok"], json!(true), "{session}: {deleted}");
+            assert_eq!(sent_at.elapsed(), into_the_wait, "{session}");
+            let cancels = || window.producer.cancels.lock().unwrap().clone();
+            assert_eq!(cancels(), [first_run(&window.producer)], "{session}");
+
+            waiting.await;
+            // A timer of Tokio's falls due up to a millisecond or two behind its time.
+            let took = sent_at.elapsed();
+            let late = took.checked_sub(answered_behind);
+            assert!(
+                late.is_some_and(|late| late <= Duration::from_millis(5)),
+                "{session}: {took:?}"
+            );
+            assert_eq!(window.producer.starts.load(Ordering::SeqCst), runs);
+            assert_eq!(cancels(), [first_run(&window.producer)], "{session}");
+        }
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn an_emergency_pass_shares_one_wait_budget_between_the_live_wait_and_an_inline_refire() {
         let producer = Arc::new(ProducerState::default());
