@@ -8169,7 +8169,8 @@ async fn a_change_named_on_two_rows_of_one_text_changes_both() {
             )
         })
         .unwrap();
-    let export = kernel_route_fixtures::route_request("kernel.project.export", "s3", &rig.project);
+    let export =
+        kernel_route_fixtures::route_request("kernel.project.export", "s3", project.root());
     let export = memory_auto_delivery_tests::body(
         rig.handler
             .dispatch_value_for_test(test_route(THIRD), export)
