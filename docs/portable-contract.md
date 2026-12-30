@@ -1808,8 +1808,10 @@ says so.
 - The label `outdated` also for work that was ended: a memory that the product had captured as work in progress, and
   that it served as approved when it recorded that a later statement of the user ended it, as a remark that it is
   finished, a cancellation or a newer plan does, is served with `outdated` where it would else be served with
-  `inferred`. The gateway decides this label from the record's own stored text, behind the lookup of its key. Where it
-  gives `outdated` so, this replaces what the sections above say of `inferred` for an approval that was withdrawn, of
+  `inferred`. The gateway decides this label from the record's own stored text, behind the lookup of its key. It does
+  not ask who wrote the record: a correction that keeps that stored text is served with `outdated` too, and for it
+  this replaces what the section above says of `inferred` for a memory that an integration commits. Where it gives
+  `outdated` so, this replaces what the sections above say of `inferred` for an approval that was withdrawn, of
   `outdated` as the mark of a stale record, and of the label as the caution that the provider read: the provider reads
   the caution as they say, and makes the label from it and from that text. The caller's action for the word stands:
   use it as history, and look for the current fact. The end is a correction of the record that keeps its text: its key
