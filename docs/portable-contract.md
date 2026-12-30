@@ -1289,6 +1289,14 @@ A client keeps these rules whatever the provider does:
   result that names the same source, key and revision, with that result's own label: it says what the pair names
   and not that the pair is still current, so it is no `content` answer of a Read and no confirmation where the
   caller's action for a word asks for a Read.
+- For a task that will start again, the host may keep the source, key and revision of a memory the task used, with the
+  query that found it, without keeping the record's text for use on the next binding. The rule on what the host holds
+  under an ended source goes ahead of this one. Where the task starts again on a new gateway, the host binds anew, so
+  that the source reaches the same memory for the same principal, and, before using a memory from a saved pair, sends
+  a Read of that pair for its source and follows `changed` as above. On `missing`, it drops the key for that source;
+  on `content` with the label `outdated`, it treats the record as history. If it still needs the current fact, it may
+  send a Find with the saved query. It reads any replacement it means to use and follows the caller's action for any
+  label on the content it receives.
 
 ## Evolution
 
@@ -1875,6 +1883,9 @@ says so.
 - In place of the release 1 integrations' offer of the typed command line, the native integrations offer the words
   behind a name they recognize as described in section 7.9 of the host wire protocol; this is no proof of who typed a
   captured memory.
+- Automatic memory capture can write a record from a message the user typed only after it accepts an extraction answer
+  for that message. Until capture writes that record, no Find or Read serves it, and no answer of this build's gateway
+  reports that a message is waiting to be read for memory.
 
 ## Deployment
 
@@ -2029,7 +2040,7 @@ says so.
   that those records cited; it leaves other observations, every other source retained by source capture, and the records
   of which memories a session was served.
   It stops no writer: a write that lands behind it is
-  stored as any first write, a message that is captured behind it becomes a record as any other, and a `kernel.commit`
+  stored as any first write, a message that is captured behind it can become a record as any other, and a `kernel.commit`
   repeated under an operation key that was used before the delete stores no record: where the delete or another erase
   overwrote the text of a revision that the commit wrote, or folded another record into, it is refused as a reused key,
   and otherwise it is answered from its stored receipt, as Sections 7.16 and 7.17 of `docs/host-wire-protocol.md` give.
