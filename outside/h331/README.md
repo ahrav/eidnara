@@ -2,7 +2,8 @@
 
 This directory stands on the seat's own branch and is no part of any tree that lands. It holds what the seat's
 requests (`OUTSIDE-use-*.md`, copied under `requests/`) cite, so that a reader can check a cell or run it again.
-Nothing here changes the product, and the branch opens no pull request.
+The branch also holds one prototype commit (`9a8c9f70c`) in `packages/opencode-plugin/src` and
+`packages/pi-plugin/src`; nothing else here changes the product, and the branch opens no pull request.
 
 The bet (the lead's, of 10:04 UTC on 30 December 2026): a person who reads the documents and sets automatic capture,
 context selection, summaries and history edits each on or off in her own file, in all sixteen combinations, in Pi
@@ -33,11 +34,14 @@ and what the retrieval tool and the explicit memory tool still did. Walked on a 
 - `rig/sum.ts`, `rig/table1.ts`, `rig/table.ts`, `rig/flipsum.ts`, `rig/aa2.ts`: the fingerprint of each cell, the
   tables, the turned switches by phase, and the two runs of one build against each other.
 - `rig/build.sh`, `rig/harness-install.sh`: the README's Install block as it was run. `rig/oc-choose.json`: the
-  keys for "Choose a summarizer model" at OpenCode's setup.
+  keys for "Choose a summarizer model" at OpenCode's setup. With `H331_VARIANT=2` the rig takes a second install
+  and home (`i2`, `h2`), which held the prototype's build of the two plugins.
 - `out/fingerprints-r1.json`, `-r2.json`, `out/table1-r1.md`, `-r2.md`, `out/flips-r1.json`, `-r2.json`: what the
   tables were written from. `out/doctor/`: `eidnara doctor` whole, for each cell of the first run.
-  `out/records.tar.gz`: the 118 records `<cell>.json` (64 hours `<pi|oc>-<combo>-r<1|2>`; 32 turns
-  `<pi|oc>-f<from>-t<to>-r<1|2>`; 22 probes `*-pmark-*`, `*-pflipfold-*`, `*-pwindow-*`, `*-pcapon-*`).
+  `out/records.tar.gz`: the 154 records `<cell>.json` (64 hours `<pi|oc>-<combo>-r<1|2>`; 32 turns
+  `<pi|oc>-f<from>-t<to>-r<1|2>`; 22 probes `*-pmark-*`, `*-pflipfold-*`, `*-pwindow-*`, `*-pcapon-*`; 4 turns on the
+  prototype's build `<pi|oc>-f1101-t1111-q<1|2>` and its 32 static cells `<pi|oc>-<combo>-r3`, with
+  `out/fingerprints-r3.json`).
 - `peer-logs-cited.tar.gz`: every request that the scripted model was sent in the cells that the findings cite; a
   request over 64 KB stands there with its sizes, its probe and the head of each message.
 - `requests/`: the seat's requests to the lead as filed.

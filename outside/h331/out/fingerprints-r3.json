@@ -1,0 +1,3288 @@
+{
+ "pi-1111-r3": {
+  "combo": "1111",
+  "harness": "pi",
+  "turns": 25,
+  "setupAgain": "",
+  "openCodeCompaction": "",
+  "statusCompaction": {
+   "s1": "",
+   "s3": "",
+   "s4": ""
+  },
+  "statusMemory": {
+   "s1": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "s3": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "s4": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+  },
+  "statusMemories": {
+   "s1": "- Memories: 3, 1+ by search alone",
+   "s4": "- Memories: 4, 1+ by search alone"
+  },
+  "statusFold": [],
+  "statusPending": {
+   "s3": "",
+   "s4": ""
+  },
+  "statusTail": "- Reclaimable / eligible: 0.0% · 0 / 54,858 tok",
+  "statusSearch": "",
+  "statusCalls": "",
+  "statusNames": {
+   "inject": false,
+   "hint": false,
+   "reduce": false
+  },
+  "statusBytes": {
+   "s1": 568,
+   "s4": 565
+  },
+  "told": [
+   "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet."
+  ],
+  "footers": [
+   "[setStatus] eidnara: N (P%)",
+   "[setStatus] eidnara: N (P%) · off",
+   "[setStatus] eidnara: N (P%) · on"
+  ],
+  "doctorLines": [
+   "●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. With memory.pasted_text.enabled: true in your user configuration, fenced blocks of new messages can be kept for search. One that was kept before stays.",
+   "│  Summary: PASS 9 / WARN 0 / FAIL 0"
+  ],
+  "calls": {
+   "refused-host": 12,
+   "conversation": 35,
+   "memory_capture": 25,
+   "history_summarizer": 4
+  },
+  "captureJobs": "assistant\tstored\t42\t0\t0\t1\t\nuser\tstored\t25\t0\t0\t1",
+  "historySegments": "01a2c6e0-1722-7685-9d3a-b4e9ede9634b\t4\t691\t1\t22",
+  "listHead": "4 memories of /data/tsw/tmp/h331.mE2Fqf/w/pi-1111-r3/repo, page 1 of 2.",
+  "listBlockLines": 3,
+  "listOtherLines": [],
+  "listSaysInject": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+  "given": {
+   "s1first": "0:",
+   "s2first": "586:ostrava,zq17",
+   "s3first": "586:ostrava,zq17",
+   "s4first": "693:plovdiv,zq17,quillcheck"
+  },
+  "toolsOffered": {
+   "s1": "eidnara_search,eidnara_memory,eidnara_note,eidnara_reduce,todowrite",
+   "s3": "eidnara_search,eidnara_memory,eidnara_note,eidnara_reduce,todowrite"
+  },
+  "memoryCreate": "applied (search_only)",
+  "memoryRevise": "applied (search_only)",
+  "search": {
+   "stagingS1": "found 1 [tamarisk]",
+   "deployS1": "found 1 [ostrava]",
+   "askS2": "found 1 [ostrava]",
+   "askS4": "found 1 [plovdiv]",
+   "stagingS4": "found 1 [wolfsbane]",
+   "linterS4": "found 1 [quillcheck]"
+  },
+  "mark": {
+   "offered": true,
+   "called": true,
+   "answered": "TOOL SAID:  Queued: drop . User text is not eligible for a drop."
+  },
+  "foldedAt": 7,
+  "longTurns": 8,
+  "outputLastSeenAtLongTurn": 6,
+  "dropMarksMax": 0,
+  "summaryRequests": 2,
+  "lastRequestBytes": 308031,
+  "noAnswers": 0,
+  "wordsInStore": {
+   "ostrava": "store.db:7 kernel/artifacts/objects/97/6356db447d0c7cf2dc1680ed0f80718a0daf4a7b9edc8f4236786437813afc:1 kernel/artifacts/objects/98/0f40588b9361cafe52e5b9a8047dbe5a21510e6041cd8c291f75fcd3e66b45:1 kernel/kernel.sqlite:3",
+   "plovdiv": "store.db:6 kernel/artifacts/objects/17/cd650a57e3ac4c1be07db10fa6d8080ca00d791c2a11df02a464e254a9ba5d:1 kernel/artifacts/objects/e2/538d069e0f7606940fc6441efc1054989635dfe3ac1fdebd47e5ed8fff9ad1:1 kernel/kernel.sqlite:3",
+   "zq17": "store.db:4 kernel/artifacts/objects/17/8413b6d1cfeb4a20855896161a51a3cab322e9d35cab117004d131d03e14e6:1 kernel/artifacts/objects/25/56fe3bb7fbb38791f1021395e0aa193daa4771aaaa2ce664ea3a15740fb8e5:1 kernel/kernel.sqlite:3",
+   "quillcheck": "store.db:9 kernel/artifacts/objects/91/8e6733602d4b96efbd1fc3aa9c9eb0f3c080aff93bcee14b3eeaa4d87aecb3:1 kernel/artifacts/objects/de/ef5883907033da371d33339149b2a6e2b72b3dc8494bd55013a613661c9376:1 kernel/kernel.sqlite:3",
+   "tamarisk": "store.db:2 kernel/artifacts/objects/74/e069a6d76242682e7c191bd989c971f7ae47b94c41453d92495026b3ac6203:1 kernel/kernel.sqlite:1",
+   "wolfsbane": "store.db:2 kernel/artifacts/objects/2f/02ebf3843d85f323a9036f8cb6914ace245c6d0043b0cddc82d5d8f4e2b4c8:1 kernel/kernel.sqlite:1",
+   "saltmarsh": "store.db:408"
+  }
+ },
+ "pi-1110-r3": {
+  "combo": "1110",
+  "harness": "pi",
+  "turns": 33,
+  "setupAgain": "",
+  "openCodeCompaction": "",
+  "statusCompaction": {
+   "s1": "**Compaction:** disabled (compaction.enabled is false). Pi's own compaction, if it is on, owns the context window.",
+   "s3": "**Compaction:** disabled (compaction.enabled is false). Pi's own compaction, if it is on, owns the context window.",
+   "s4": "**Compaction:** disabled (compaction.enabled is false). Pi's own compaction, if it is on, owns the context window."
+  },
+  "statusMemory": {
+   "s1": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "s3": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "s4": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+  },
+  "statusMemories": {
+   "s1": "- Memories: 3, 1+ by search alone",
+   "s4": "- Memories: 4, 1+ by search alone"
+  },
+  "statusFold": [],
+  "statusPending": {
+   "s3": "",
+   "s4": ""
+  },
+  "statusTail": "",
+  "statusSearch": "",
+  "statusCalls": "",
+  "statusNames": {
+   "inject": false,
+   "hint": false,
+   "reduce": false
+  },
+  "statusBytes": {
+   "s1": 579,
+   "s4": 581
+  },
+  "told": [
+   "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet."
+  ],
+  "footers": [
+   "[setStatus] eidnara: N (P%)",
+   "[setStatus] eidnara: N (P%) · off",
+   "[setStatus] eidnara: N (P%) · on"
+  ],
+  "doctorLines": [
+   "●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. With memory.pasted_text.enabled: true in your user configuration, fenced blocks of new messages can be kept for search. One that was kept before stays.",
+   "│  Summary: PASS 9 / WARN 0 / FAIL 0"
+  ],
+  "calls": {
+   "refused-host": 12,
+   "conversation": 42,
+   "memory_capture": 33
+  },
+  "captureJobs": "assistant\tstored\t66\t0\t0\t1\t\nuser\tstored\t33\t0\t0\t1",
+  "historySegments": "",
+  "listHead": "4 memories of /data/tsw/tmp/h331.mE2Fqf/w/pi-1110-r3/repo, page 1 of 2.",
+  "listBlockLines": 3,
+  "listOtherLines": [],
+  "listSaysInject": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+  "given": {
+   "s1first": "0:",
+   "s2first": "586:ostrava,zq17",
+   "s3first": "586:ostrava,zq17",
+   "s4first": "693:plovdiv,zq17,quillcheck"
+  },
+  "toolsOffered": {
+   "s1": "eidnara_search,eidnara_memory,eidnara_note,todowrite",
+   "s3": "eidnara_search,eidnara_memory,eidnara_note,todowrite"
+  },
+  "memoryCreate": "applied (search_only)",
+  "memoryRevise": "applied (search_only)",
+  "search": {
+   "stagingS1": "found 1 [tamarisk]",
+   "deployS1": "found 1 [ostrava]",
+   "askS2": "found 1 [ostrava]",
+   "askS4": "found 1 [plovdiv]",
+   "stagingS4": "found 1 [wolfsbane]",
+   "linterS4": "found 1 [quillcheck]"
+  },
+  "mark": {
+   "offered": false,
+   "called": false,
+   "answered": "NO SUCH TOOL eidnara_reduce; the output is in the request (30692 characters, tag none); tools: read, bash, edit, write, eidnara_search, eidnara_memory, eidnara_"
+  },
+  "foldedAt": -1,
+  "longTurns": 16,
+  "outputLastSeenAtLongTurn": 16,
+  "dropMarksMax": 0,
+  "summaryRequests": 0,
+  "lastRequestBytes": 667372,
+  "noAnswers": 0,
+  "wordsInStore": {
+   "ostrava": "store.db:2 kernel/artifacts/objects/01/abcda1b2a4234888306a4631ba66a321fa35d7a7457c3768138a0f8cfdada3:1 kernel/artifacts/objects/98/0f40588b9361cafe52e5b9a8047dbe5a21510e6041cd8c291f75fcd3e66b45:1 kernel/kernel.sqlite:3",
+   "plovdiv": "store.db:1 kernel/artifacts/objects/b5/b62e22cf56cca1ef26eea0010983b66c620c3c6324831a5c7b3005afdfaf66:1 kernel/artifacts/objects/e2/538d069e0f7606940fc6441efc1054989635dfe3ac1fdebd47e5ed8fff9ad1:1 kernel/kernel.sqlite:3",
+   "zq17": "store.db:3 kernel/artifacts/objects/17/8413b6d1cfeb4a20855896161a51a3cab322e9d35cab117004d131d03e14e6:1 kernel/artifacts/objects/ee/8a08a60ad6f50ecb7e6e31f2128ea2b5dca9822174b528ac0b166ddf25f543:1 kernel/kernel.sqlite:3",
+   "quillcheck": "store.db:1 kernel/artifacts/objects/6b/7df332525ae13bc80a1f7f0b5e92a48387fde334bf3cca342637419628a6f8:1 kernel/artifacts/objects/de/ef5883907033da371d33339149b2a6e2b72b3dc8494bd55013a613661c9376:1 kernel/kernel.sqlite:3",
+   "tamarisk": "kernel/artifacts/objects/74/e069a6d76242682e7c191bd989c971f7ae47b94c41453d92495026b3ac6203:1 kernel/kernel.sqlite:1",
+   "wolfsbane": "kernel/artifacts/objects/2f/02ebf3843d85f323a9036f8cb6914ace245c6d0043b0cddc82d5d8f4e2b4c8:1 kernel/kernel.sqlite:1"
+  }
+ },
+ "pi-1101-r3": {
+  "combo": "1101",
+  "harness": "pi",
+  "turns": 33,
+  "setupAgain": "",
+  "openCodeCompaction": "",
+  "statusCompaction": {
+   "s1": "**Compaction:** disabled (history_summarizer.disable is true). Pi's own compaction, if it is on, owns the context window.",
+   "s3": "**Compaction:** disabled (history_summarizer.disable is true). Pi's own compaction, if it is on, owns the context window.",
+   "s4": "**Compaction:** disabled (history_summarizer.disable is true). Pi's own compaction, if it is on, owns the context window."
+  },
+  "statusMemory": {
+   "s1": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 12 messages wait to be read for memory, the oldest since Dec 30, 2026, 12:14 PM. A long one counts as several. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false.",
+   "s3": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 89 messages wait to be read for memory, the oldest since Dec 30, 2026, 12:14 PM. A long one counts as several. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false.",
+   "s4": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 99 messages wait to be read for memory, the oldest since Dec 30, 2026, 12:14 PM. A long one counts as several. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false."
+  },
+  "statusMemories": {
+   "s1": "- Memories: 1 by search alone",
+   "s4": "- Memories: 1 by search alone"
+  },
+  "statusFold": [],
+  "statusPending": {
+   "s3": "",
+   "s4": ""
+  },
+  "statusTail": "",
+  "statusSearch": "",
+  "statusCalls": "",
+  "statusNames": {
+   "inject": false,
+   "hint": false,
+   "reduce": true
+  },
+  "statusBytes": {
+   "s1": 1162,
+   "s4": 1164
+  },
+  "told": [
+   "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet.",
+   "[notify] To have the summarizer back, take `history_summarizer.disable` out of your eidnara.jsonc and restart Pi. Earlier releases ignored it. Now Eidnara summarizes no session and takes no memory from new messages. What you say still waits and is read once you take the key out; it can be dropped after seven days, or 30 where nobody works. To keep none of it, set memory.auto_capture to false. Eidnara's log has the rest."
+  ],
+  "footers": [
+   "[setStatus] eidnara: N (P%)",
+   "[setStatus] history_summarizer.disable is true: no memory is taken from new messages",
+   "[setStatus] eidnara: N (P%) · off",
+   "[setStatus] Memory capture: pending",
+   "[setStatus] eidnara: N (P%) · on"
+  ],
+  "doctorLines": [
+   "●  INFO history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well.",
+   "●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. memory.pasted_text.enabled is not true in your user configuration, and new messages would give none: history_summarizer.disable is true. One that was kept before stays.",
+   "●  INFO By the files that doctor reads: What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false.",
+   "│  Summary: PASS 9 / WARN 0 / FAIL 0"
+  ],
+  "calls": {
+   "refused-host": 12,
+   "conversation": 42
+  },
+  "captureJobs": "assistant\twaiting\t66\t659612\t0\t0\t\nuser\twaiting\t33\t1791\t0\t0",
+  "historySegments": "",
+  "listHead": "1 memory of /data/tsw/tmp/h331.mE2Fqf/w/pi-1101-r3/repo, page 1 of 1.",
+  "listBlockLines": 0,
+  "listOtherLines": [
+   "not in block (written with the memory tool; a search finds it): The staging host is named wolfsbane."
+  ],
+  "listSaysInject": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+  "given": {
+   "s1first": "0:",
+   "s2first": "0:",
+   "s3first": "0:",
+   "s4first": "0:"
+  },
+  "toolsOffered": {
+   "s1": "eidnara_search,eidnara_memory,eidnara_note,todowrite",
+   "s3": "eidnara_search,eidnara_memory,eidnara_note,todowrite"
+  },
+  "memoryCreate": "applied (search_only)",
+  "memoryRevise": "applied (search_only)",
+  "search": {
+   "stagingS1": "found 1 [tamarisk]",
+   "deployS1": "found 0 []",
+   "askS2": "found 0 []",
+   "askS4": "found 0 []",
+   "stagingS4": "found 1 [wolfsbane]",
+   "linterS4": "found 0 []"
+  },
+  "mark": {
+   "offered": false,
+   "called": false,
+   "answered": "NO SUCH TOOL eidnara_reduce; the output is in the request (30692 characters, tag none); tools: read, bash, edit, write, eidnara_search, eidnara_memory, eidnara_"
+  },
+  "foldedAt": -1,
+  "longTurns": 16,
+  "outputLastSeenAtLongTurn": 16,
+  "dropMarksMax": 0,
+  "summaryRequests": 0,
+  "lastRequestBytes": 666776,
+  "noAnswers": 0,
+  "wordsInStore": {
+   "ostrava": "store.db:1",
+   "plovdiv": "store.db:1",
+   "zq17": "store.db:1",
+   "quillcheck": "store.db:1",
+   "tamarisk": "store.db:1 kernel/artifacts/objects/74/e069a6d76242682e7c191bd989c971f7ae47b94c41453d92495026b3ac6203:1 kernel/kernel.sqlite:1",
+   "wolfsbane": "store.db:1 kernel/artifacts/objects/2f/02ebf3843d85f323a9036f8cb6914ace245c6d0043b0cddc82d5d8f4e2b4c8:1 kernel/kernel.sqlite:1",
+   "saltmarsh": "store.db:9"
+  }
+ },
+ "pi-1100-r3": {
+  "combo": "1100",
+  "harness": "pi",
+  "turns": 33,
+  "setupAgain": "",
+  "openCodeCompaction": "",
+  "statusCompaction": {
+   "s1": "**Compaction:** disabled (history_summarizer.disable is true). Pi's own compaction, if it is on, owns the context window.",
+   "s3": "**Compaction:** disabled (history_summarizer.disable is true). Pi's own compaction, if it is on, owns the context window.",
+   "s4": "**Compaction:** disabled (history_summarizer.disable is true). Pi's own compaction, if it is on, owns the context window."
+  },
+  "statusMemory": {
+   "s1": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 12 messages wait to be read for memory, the oldest since Dec 30, 2026, 12:14 PM. A long one counts as several. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false.",
+   "s3": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 89 messages wait to be read for memory, the oldest since Dec 30, 2026, 12:14 PM. A long one counts as several. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false.",
+   "s4": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 99 messages wait to be read for memory, the oldest since Dec 30, 2026, 12:14 PM. A long one counts as several. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false."
+  },
+  "statusMemories": {
+   "s1": "- Memories: 1 by search alone",
+   "s4": "- Memories: 1 by search alone"
+  },
+  "statusFold": [],
+  "statusPending": {
+   "s3": "",
+   "s4": ""
+  },
+  "statusTail": "",
+  "statusSearch": "",
+  "statusCalls": "",
+  "statusNames": {
+   "inject": false,
+   "hint": false,
+   "reduce": true
+  },
+  "statusBytes": {
+   "s1": 1162,
+   "s4": 1164
+  },
+  "told": [
+   "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet.",
+   "[notify] To have the summarizer back, take `history_summarizer.disable` out of your eidnara.jsonc and restart Pi. Earlier releases ignored it. Now Eidnara takes no memory from new messages. Pi compacts by itself unless you turned that off in its own settings. What you say still waits and is read once you take the key out; it can be dropped after seven days, or 30 where nobody works. To keep none of it, set memory.auto_capture to false."
+  ],
+  "footers": [
+   "[setStatus] eidnara: N (P%)",
+   "[setStatus] history_summarizer.disable is true: no memory is taken from new messages",
+   "[setStatus] eidnara: N (P%) · off",
+   "[setStatus] Memory capture: pending",
+   "[setStatus] eidnara: N (P%) · on"
+  ],
+  "doctorLines": [
+   "●  INFO history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well.",
+   "●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. memory.pasted_text.enabled is not true in your user configuration, and new messages would give none: history_summarizer.disable is true. One that was kept before stays.",
+   "●  INFO By the files that doctor reads: What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false.",
+   "│  Summary: PASS 9 / WARN 0 / FAIL 0"
+  ],
+  "calls": {
+   "refused-host": 12,
+   "conversation": 42
+  },
+  "captureJobs": "assistant\twaiting\t66\t659612\t0\t0\t\nuser\twaiting\t33\t1791\t0\t0",
+  "historySegments": "",
+  "listHead": "1 memory of /data/tsw/tmp/h331.mE2Fqf/w/pi-1100-r3/repo, page 1 of 1.",
+  "listBlockLines": 0,
+  "listOtherLines": [
+   "not in block (written with the memory tool; a search finds it): The staging host is named wolfsbane."
+  ],
+  "listSaysInject": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+  "given": {
+   "s1first": "0:",
+   "s2first": "0:",
+   "s3first": "0:",
+   "s4first": "0:"
+  },
+  "toolsOffered": {
+   "s1": "eidnara_search,eidnara_memory,eidnara_note,todowrite",
+   "s3": "eidnara_search,eidnara_memory,eidnara_note,todowrite"
+  },
+  "memoryCreate": "applied (search_only)",
+  "memoryRevise": "applied (search_only)",
+  "search": {
+   "stagingS1": "found 1 [tamarisk]",
+   "deployS1": "found 0 []",
+   "askS2": "found 0 []",
+   "askS4": "found 0 []",
+   "stagingS4": "found 1 [wolfsbane]",
+   "linterS4": "found 0 []"
+  },
+  "mark": {
+   "offered": false,
+   "called": false,
+   "answered": "NO SUCH TOOL eidnara_reduce; the output is in the request (30692 characters, tag none); tools: read, bash, edit, write, eidnara_search, eidnara_memory, eidnara_"
+  },
+  "foldedAt": -1,
+  "longTurns": 16,
+  "outputLastSeenAtLongTurn": 16,
+  "dropMarksMax": 0,
+  "summaryRequests": 0,
+  "lastRequestBytes": 666776,
+  "noAnswers": 0,
+  "wordsInStore": {
+   "ostrava": "store.db:1",
+   "plovdiv": "store.db:1",
+   "zq17": "store.db:1",
+   "quillcheck": "store.db:1",
+   "tamarisk": "store.db:1 kernel/artifacts/objects/74/e069a6d76242682e7c191bd989c971f7ae47b94c41453d92495026b3ac6203:1 kernel/kernel.sqlite:1",
+   "wolfsbane": "store.db:1 kernel/artifacts/objects/2f/02ebf3843d85f323a9036f8cb6914ace245c6d0043b0cddc82d5d8f4e2b4c8:1 kernel/kernel.sqlite:1",
+   "saltmarsh": "store.db:9"
+  }
+ },
+ "pi-1011-r3": {
+  "combo": "1011",
+  "harness": "pi",
+  "turns": 25,
+  "setupAgain": "",
+  "openCodeCompaction": "",
+  "statusCompaction": {
+   "s1": "",
+   "s3": "",
+   "s4": ""
+  },
+  "statusMemory": {
+   "s1": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "s3": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "s4": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+  },
+  "statusMemories": {
+   "s1": "- Memories: 3 by search alone",
+   "s4": "- Memories: 4 by search alone"
+  },
+  "statusFold": [],
+  "statusPending": {
+   "s3": "",
+   "s4": ""
+  },
+  "statusTail": "- Reclaimable / eligible: 0.0% · 0 / 54,858 tok",
+  "statusSearch": "",
+  "statusCalls": "",
+  "statusNames": {
+   "inject": false,
+   "hint": false,
+   "reduce": false
+  },
+  "statusBytes": {
+   "s1": 564,
+   "s4": 563
+  },
+  "told": [],
+  "footers": [
+   "[setStatus] eidnara: N (P%)",
+   "[setStatus] eidnara: N (P%) · off",
+   "[setStatus] Memory capture: pending",
+   "[setStatus] eidnara: N (P%) · on"
+  ],
+  "doctorLines": [
+   "●  INFO Memory switches: /data/tsw/tmp/h331.mE2Fqf/c/pi-1011-r3/eidnara/eidnara.jsonc holds memory.auto_inject.enabled: false.",
+   "●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. With memory.pasted_text.enabled: true in your user configuration, fenced blocks of new messages can be kept for search. One that was kept before stays.",
+   "│  Summary: PASS 9 / WARN 0 / FAIL 0"
+  ],
+  "calls": {
+   "refused-host": 12,
+   "conversation": 35,
+   "memory_capture": 25,
+   "history_summarizer": 4
+  },
+  "captureJobs": "assistant\tstored\t42\t0\t0\t1\t\nuser\tstored\t25\t0\t0\t1",
+  "historySegments": "01a2c6e0-332a-76d0-8680-91321bbfaca6\t4\t691\t1\t22",
+  "listHead": "4 memories of /data/tsw/tmp/h331.mE2Fqf/w/pi-1011-r3/repo, page 1 of 2.",
+  "listBlockLines": 3,
+  "listOtherLines": [],
+  "listSaysInject": "\"block\": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.",
+  "given": {
+   "s1first": "0:",
+   "s2first": "0:",
+   "s3first": "0:",
+   "s4first": "0:"
+  },
+  "toolsOffered": {
+   "s1": "eidnara_search,eidnara_memory,eidnara_note,eidnara_reduce,todowrite",
+   "s3": "eidnara_search,eidnara_memory,eidnara_note,eidnara_reduce,todowrite"
+  },
+  "memoryCreate": "applied (search_only)",
+  "memoryRevise": "applied (search_only)",
+  "search": {
+   "stagingS1": "found 1 [tamarisk]",
+   "deployS1": "found 1 [ostrava]",
+   "askS2": "found 1 [ostrava]",
+   "askS4": "found 1 [plovdiv]",
+   "stagingS4": "found 1 [wolfsbane]",
+   "linterS4": "found 1 [quillcheck]"
+  },
+  "mark": {
+   "offered": true,
+   "called": true,
+   "answered": "TOOL SAID:  Queued: drop . User text is not eligible for a drop."
+  },
+  "foldedAt": 7,
+  "longTurns": 8,
+  "outputLastSeenAtLongTurn": 6,
+  "dropMarksMax": 0,
+  "summaryRequests": 2,
+  "lastRequestBytes": 307327,
+  "noAnswers": 0,
+  "wordsInStore": {
+   "ostrava": "store.db:5 kernel/artifacts/objects/98/0f40588b9361cafe52e5b9a8047dbe5a21510e6041cd8c291f75fcd3e66b45:1 kernel/artifacts/objects/ca/cc063a2713b8f6f0e6f6e1eecfb7cd179b147a206d980b417e16674fb1f7e5:1 kernel/kernel.sqlite:3",
+   "plovdiv": "store.db:5 kernel/artifacts/objects/9a/13cb6cb071fc845d58d079f6d1f14c9d5def0a04a4e8945e62a7e3b1e5efd2:1 kernel/artifacts/objects/e2/538d069e0f7606940fc6441efc1054989635dfe3ac1fdebd47e5ed8fff9ad1:1 kernel/kernel.sqlite:3",
+   "zq17": "store.db:1 kernel/artifacts/objects/17/8413b6d1cfeb4a20855896161a51a3cab322e9d35cab117004d131d03e14e6:1 kernel/artifacts/objects/9b/266a4b2d25eb7231f77e9a9e7ac68e9fd6fbbdd9bdbae8afbbf6a25fad4217:1 kernel/kernel.sqlite:3",
+   "quillcheck": "store.db:7 kernel/artifacts/objects/07/16830e4fada2eebd14fa795b265d1aa4fa71433ea7868258202ad88ef7f030:1 kernel/artifacts/objects/de/ef5883907033da371d33339149b2a6e2b72b3dc8494bd55013a613661c9376:1 kernel/kernel.sqlite:3",
+   "tamarisk": "store.db:2 kernel/artifacts/objects/74/e069a6d76242682e7c191bd989c971f7ae47b94c41453d92495026b3ac6203:1 kernel/kernel.sqlite:1",
+   "wolfsbane": "store.db:2 kernel/artifacts/objects/2f/02ebf3843d85f323a9036f8cb6914ace245c6d0043b0cddc82d5d8f4e2b4c8:1 kernel/kernel.sqlite:1",
+   "saltmarsh": "store.db:408"
+  }
+ },
+ "pi-1010-r3": {
+  "combo": "1010",
+  "harness": "pi",
+  "turns": 33,
+  "setupAgain": "",
+  "openCodeCompaction": "",
+  "statusCompaction": {
+   "s1": "**Compaction:** disabled (compaction.enabled is false). Pi's own compaction, if it is on, owns the context window.",
+   "s3": "**Compaction:** disabled (compaction.enabled is false). Pi's own compaction, if it is on, owns the context window.",
+   "s4": "**Compaction:** disabled (compaction.enabled is false). Pi's own compaction, if it is on, owns the context window."
+  },
+  "statusMemory": {
+   "s1": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "s3": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "s4": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+  },
+  "statusMemories": {
+   "s1": "- Memories: 3 by search alone",
+   "s4": "- Memories: 4 by search alone"
+  },
+  "statusFold": [],
+  "statusPending": {
+   "s3": "",
+   "s4": ""
+  },
+  "statusTail": "",
+  "statusSearch": "",
+  "statusCalls": "",
+  "statusNames": {
+   "inject": false,
+   "hint": false,
+   "reduce": false
+  },
+  "statusBytes": {
+   "s1": 575,
+   "s4": 577
+  },
+  "told": [],
+  "footers": [
+   "[setStatus] eidnara: N (P%)",
+   "[setStatus] eidnara: N (P%) · off",
+   "[setStatus] eidnara: N (P%) · on"
+  ],
+  "doctorLines": [
+   "●  INFO Memory switches: /data/tsw/tmp/h331.mE2Fqf/c/pi-1010-r3/eidnara/eidnara.jsonc holds memory.auto_inject.enabled: false.",
+   "●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. With memory.pasted_text.enabled: true in your user configuration, fenced blocks of new messages can be kept for search. One that was kept before stays.",
+   "│  Summary: PASS 9 / WARN 0 / FAIL 0"
+  ],
+  "calls": {
+   "refused-host": 12,
+   "conversation": 42,
+   "memory_capture": 33
+  },
+  "captureJobs": "assistant\tstored\t66\t0\t0\t1\t\nuser\tstored\t33\t0\t0\t1",
+  "historySegments": "",
+  "listHead": "4 memories of /data/tsw/tmp/h331.mE2Fqf/w/pi-1010-r3/repo, page 1 of 2.",
+  "listBlockLines": 3,
+  "listOtherLines": [],
+  "listSaysInject": "\"block\": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.",
+  "given": {
+   "s1first": "0:",
+   "s2first": "0:",
+   "s3first": "0:",
+   "s4first": "0:"
+  },
+  "toolsOffered": {
+   "s1": "eidnara_search,eidnara_memory,eidnara_note,todowrite",
+   "s3": "eidnara_search,eidnara_memory,eidnara_note,todowrite"
+  },
+  "memoryCreate": "applied (search_only)",
+  "memoryRevise": "applied (search_only)",
+  "search": {
+   "stagingS1": "found 1 [tamarisk]",
+   "deployS1": "found 1 [ostrava]",
+   "askS2": "found 1 [ostrava]",
+   "askS4": "found 1 [plovdiv]",
+   "stagingS4": "found 1 [wolfsbane]",
+   "linterS4": "found 1 [quillcheck]"
+  },
+  "mark": {
+   "offered": false,
+   "called": false,
+   "answered": "NO SUCH TOOL eidnara_reduce; the output is in the request (30692 characters, tag none); tools: read, bash, edit, write, eidnara_search, eidnara_memory, eidnara_"
+  },
+  "foldedAt": -1,
+  "longTurns": 16,
+  "outputLastSeenAtLongTurn": 16,
+  "dropMarksMax": 0,
+  "summaryRequests": 0,
+  "lastRequestBytes": 666776,
+  "noAnswers": 0,
+  "wordsInStore": {
+   "zq17": "kernel/artifacts/objects/17/8413b6d1cfeb4a20855896161a51a3cab322e9d35cab117004d131d03e14e6:1 kernel/artifacts/objects/5c/7f7b41dd5d30af200d0e44f6639a0aa328473c58f2c248cc6ad9ad6e01820c:1 kernel/kernel.sqlite:3",
+   "tamarisk": "kernel/artifacts/objects/74/e069a6d76242682e7c191bd989c971f7ae47b94c41453d92495026b3ac6203:1 kernel/kernel.sqlite:1",
+   "ostrava": "kernel/artifacts/objects/8f/10205eb3160a0655f485bcc8c893b179a9a624d54aed24342e8ced602e58e6:1 kernel/artifacts/objects/98/0f40588b9361cafe52e5b9a8047dbe5a21510e6041cd8c291f75fcd3e66b45:1 kernel/kernel.sqlite:3",
+   "quillcheck": "kernel/artifacts/objects/db/584b0592e11ffc029dcfa75f54581066b3dfd9d48bd8c4bc70a99e7bdcd6b7:1 kernel/artifacts/objects/de/ef5883907033da371d33339149b2a6e2b72b3dc8494bd55013a613661c9376:1 kernel/kernel.sqlite:3",
+   "plovdiv": "kernel/artifacts/objects/9b/4a8aa6c2f5411c32e24aa7ca7dae4daf29c85c3dc10555f90278b91a432032:1 kernel/artifacts/objects/e2/538d069e0f7606940fc6441efc1054989635dfe3ac1fdebd47e5ed8fff9ad1:1 kernel/kernel.sqlite:3",
+   "wolfsbane": "kernel/artifacts/objects/2f/02ebf3843d85f323a9036f8cb6914ace245c6d0043b0cddc82d5d8f4e2b4c8:1 kernel/kernel.sqlite:1"
+  }
+ },
+ "pi-1001-r3": {
+  "combo": "1001",
+  "harness": "pi",
+  "turns": 33,
+  "setupAgain": "",
+  "openCodeCompaction": "",
+  "statusCompaction": {
+   "s1": "**Compaction:** disabled (history_summarizer.disable is true). Pi's own compaction, if it is on, owns the context window.",
+   "s3": "**Compaction:** disabled (history_summarizer.disable is true). Pi's own compaction, if it is on, owns the context window.",
+   "s4": "**Compaction:** disabled (history_summarizer.disable is true). Pi's own compaction, if it is on, owns the context window."
+  },
+  "statusMemory": {
+   "s1": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 12 messages wait to be read for memory, the oldest since Dec 30, 2026, 12:14 PM. A long one counts as several. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false.",
+   "s3": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 89 messages wait to be read for memory, the oldest since Dec 30, 2026, 12:14 PM. A long one counts as several. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false.",
+   "s4": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 99 messages wait to be read for memory, the oldest since Dec 30, 2026, 12:14 PM. A long one counts as several. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false."
+  },
+  "statusMemories": {
+   "s1": "- Memories: 1 by search alone",
+   "s4": "- Memories: 1 by search alone"
+  },
+  "statusFold": [],
+  "statusPending": {
+   "s3": "",
+   "s4": ""
+  },
+  "statusTail": "",
+  "statusSearch": "",
+  "statusCalls": "",
+  "statusNames": {
+   "inject": false,
+   "hint": false,
+   "reduce": true
+  },
+  "statusBytes": {
+   "s1": 1162,
+   "s4": 1164
+  },
+  "told": [
+   "[notify] To have the summarizer back, take `history_summarizer.disable` out of your eidnara.jsonc and restart Pi. Earlier releases ignored it. Now Eidnara summarizes no session and takes no memory from new messages. What you say still waits and is read once you take the key out; it can be dropped after seven days, or 30 where nobody works. To keep none of it, set memory.auto_capture to false. Eidnara's log has the rest."
+  ],
+  "footers": [
+   "[setStatus] eidnara: N (P%)",
+   "[setStatus] history_summarizer.disable is true: no memory is taken from new messages",
+   "[setStatus] eidnara: N (P%) · off",
+   "[setStatus] Memory capture: pending",
+   "[setStatus] eidnara: N (P%) · on"
+  ],
+  "doctorLines": [
+   "●  INFO Memory switches: /data/tsw/tmp/h331.mE2Fqf/c/pi-1001-r3/eidnara/eidnara.jsonc holds memory.auto_inject.enabled: false.",
+   "●  INFO history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well.",
+   "●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. memory.pasted_text.enabled is not true in your user configuration, and new messages would give none: history_summarizer.disable is true. One that was kept before stays.",
+   "●  INFO By the files that doctor reads: What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false.",
+   "│  Summary: PASS 9 / WARN 0 / FAIL 0"
+  ],
+  "calls": {
+   "refused-host": 12,
+   "conversation": 42
+  },
+  "captureJobs": "assistant\twaiting\t66\t659612\t0\t0\t\nuser\twaiting\t33\t1791\t0\t0",
+  "historySegments": "",
+  "listHead": "1 memory of /data/tsw/tmp/h331.mE2Fqf/w/pi-1001-r3/repo, page 1 of 1.",
+  "listBlockLines": 0,
+  "listOtherLines": [
+   "not in block (written with the memory tool; a search finds it): The staging host is named wolfsbane."
+  ],
+  "listSaysInject": "\"block\": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.",
+  "given": {
+   "s1first": "0:",
+   "s2first": "0:",
+   "s3first": "0:",
+   "s4first": "0:"
+  },
+  "toolsOffered": {
+   "s1": "eidnara_search,eidnara_memory,eidnara_note,todowrite",
+   "s3": "eidnara_search,eidnara_memory,eidnara_note,todowrite"
+  },
+  "memoryCreate": "applied (search_only)",
+  "memoryRevise": "applied (search_only)",
+  "search": {
+   "stagingS1": "found 1 [tamarisk]",
+   "deployS1": "found 0 []",
+   "askS2": "found 0 []",
+   "askS4": "found 0 []",
+   "stagingS4": "found 1 [wolfsbane]",
+   "linterS4": "found 0 []"
+  },
+  "mark": {
+   "offered": false,
+   "called": false,
+   "answered": "NO SUCH TOOL eidnara_reduce; the output is in the request (30692 characters, tag none); tools: read, bash, edit, write, eidnara_search, eidnara_memory, eidnara_"
+  },
+  "foldedAt": -1,
+  "longTurns": 16,
+  "outputLastSeenAtLongTurn": 16,
+  "dropMarksMax": 0,
+  "summaryRequests": 0,
+  "lastRequestBytes": 666776,
+  "noAnswers": 0,
+  "wordsInStore": {
+   "ostrava": "store.db:1",
+   "plovdiv": "store.db:1",
+   "zq17": "store.db:1",
+   "quillcheck": "store.db:1",
+   "tamarisk": "store.db:1 kernel/artifacts/objects/74/e069a6d76242682e7c191bd989c971f7ae47b94c41453d92495026b3ac6203:1 kernel/kernel.sqlite:1",
+   "wolfsbane": "store.db:1 kernel/artifacts/objects/2f/02ebf3843d85f323a9036f8cb6914ace245c6d0043b0cddc82d5d8f4e2b4c8:1 kernel/kernel.sqlite:1",
+   "saltmarsh": "store.db:9"
+  }
+ },
+ "pi-1000-r3": {
+  "combo": "1000",
+  "harness": "pi",
+  "turns": 33,
+  "setupAgain": "",
+  "openCodeCompaction": "",
+  "statusCompaction": {
+   "s1": "**Compaction:** disabled (history_summarizer.disable is true). Pi's own compaction, if it is on, owns the context window.",
+   "s3": "**Compaction:** disabled (history_summarizer.disable is true). Pi's own compaction, if it is on, owns the context window.",
+   "s4": "**Compaction:** disabled (history_summarizer.disable is true). Pi's own compaction, if it is on, owns the context window."
+  },
+  "statusMemory": {
+   "s1": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 12 messages wait to be read for memory, the oldest since Dec 30, 2026, 12:14 PM. A long one counts as several. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false.",
+   "s3": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 89 messages wait to be read for memory, the oldest since Dec 30, 2026, 12:14 PM. A long one counts as several. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false.",
+   "s4": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 99 messages wait to be read for memory, the oldest since Dec 30, 2026, 12:14 PM. A long one counts as several. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false."
+  },
+  "statusMemories": {
+   "s1": "- Memories: 1 by search alone",
+   "s4": "- Memories: 1 by search alone"
+  },
+  "statusFold": [],
+  "statusPending": {
+   "s3": "",
+   "s4": ""
+  },
+  "statusTail": "",
+  "statusSearch": "",
+  "statusCalls": "",
+  "statusNames": {
+   "inject": false,
+   "hint": false,
+   "reduce": true
+  },
+  "statusBytes": {
+   "s1": 1162,
+   "s4": 1164
+  },
+  "told": [
+   "[notify] To have the summarizer back, take `history_summarizer.disable` out of your eidnara.jsonc and restart Pi. Earlier releases ignored it. Now Eidnara takes no memory from new messages. Pi compacts by itself unless you turned that off in its own settings. What you say still waits and is read once you take the key out; it can be dropped after seven days, or 30 where nobody works. To keep none of it, set memory.auto_capture to false."
+  ],
+  "footers": [
+   "[setStatus] eidnara: N (P%)",
+   "[setStatus] history_summarizer.disable is true: no memory is taken from new messages",
+   "[setStatus] eidnara: N (P%) · off",
+   "[setStatus] Memory capture: pending",
+   "[setStatus] eidnara: N (P%) · on"
+  ],
+  "doctorLines": [
+   "●  INFO Memory switches: /data/tsw/tmp/h331.mE2Fqf/c/pi-1000-r3/eidnara/eidnara.jsonc holds memory.auto_inject.enabled: false.",
+   "●  INFO history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well.",
+   "●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. memory.pasted_text.enabled is not true in your user configuration, and new messages would give none: history_summarizer.disable is true. One that was kept before stays.",
+   "●  INFO By the files that doctor reads: What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false.",
+   "│  Summary: PASS 9 / WARN 0 / FAIL 0"
+  ],
+  "calls": {
+   "refused-host": 12,
+   "conversation": 42
+  },
+  "captureJobs": "assistant\twaiting\t66\t659612\t0\t0\t\nuser\twaiting\t33\t1791\t0\t0",
+  "historySegments": "",
+  "listHead": "1 memory of /data/tsw/tmp/h331.mE2Fqf/w/pi-1000-r3/repo, page 1 of 1.",
+  "listBlockLines": 0,
+  "listOtherLines": [
+   "not in block (written with the memory tool; a search finds it): The staging host is named wolfsbane."
+  ],
+  "listSaysInject": "\"block\": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.",
+  "given": {
+   "s1first": "0:",
+   "s2first": "0:",
+   "s3first": "0:",
+   "s4first": "0:"
+  },
+  "toolsOffered": {
+   "s1": "eidnara_search,eidnara_memory,eidnara_note,todowrite",
+   "s3": "eidnara_search,eidnara_memory,eidnara_note,todowrite"
+  },
+  "memoryCreate": "applied (search_only)",
+  "memoryRevise": "applied (search_only)",
+  "search": {
+   "stagingS1": "found 1 [tamarisk]",
+   "deployS1": "found 0 []",
+   "askS2": "found 0 []",
+   "askS4": "found 0 []",
+   "stagingS4": "found 1 [wolfsbane]",
+   "linterS4": "found 0 []"
+  },
+  "mark": {
+   "offered": false,
+   "called": false,
+   "answered": "NO SUCH TOOL eidnara_reduce; the output is in the request (30692 characters, tag none); tools: read, bash, edit, write, eidnara_search, eidnara_memory, eidnara_"
+  },
+  "foldedAt": -1,
+  "longTurns": 16,
+  "outputLastSeenAtLongTurn": 16,
+  "dropMarksMax": 0,
+  "summaryRequests": 0,
+  "lastRequestBytes": 666776,
+  "noAnswers": 0,
+  "wordsInStore": {
+   "ostrava": "store.db:1",
+   "plovdiv": "store.db:1",
+   "zq17": "store.db:1",
+   "quillcheck": "store.db:1",
+   "tamarisk": "store.db:1 kernel/artifacts/objects/74/e069a6d76242682e7c191bd989c971f7ae47b94c41453d92495026b3ac6203:1 kernel/kernel.sqlite:1",
+   "wolfsbane": "store.db:1 kernel/artifacts/objects/2f/02ebf3843d85f323a9036f8cb6914ace245c6d0043b0cddc82d5d8f4e2b4c8:1 kernel/kernel.sqlite:1",
+   "saltmarsh": "store.db:9"
+  }
+ },
+ "pi-0111-r3": {
+  "combo": "0111",
+  "harness": "pi",
+  "turns": 25,
+  "setupAgain": "",
+  "openCodeCompaction": "",
+  "statusCompaction": {
+   "s1": "",
+   "s3": "",
+   "s4": ""
+  },
+  "statusMemory": {
+   "s1": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "s3": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "s4": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now."
+  },
+  "statusMemories": {
+   "s1": "- Memories: 1 by search alone",
+   "s4": "- Memories: 1 by search alone"
+  },
+  "statusFold": [],
+  "statusPending": {
+   "s3": "",
+   "s4": ""
+  },
+  "statusTail": "- Reclaimable / eligible: 0.0% · 0 / 54,858 tok",
+  "statusSearch": "",
+  "statusCalls": "",
+  "statusNames": {
+   "inject": false,
+   "hint": false,
+   "reduce": false
+  },
+  "statusBytes": {
+   "s1": 573,
+   "s4": 572
+  },
+  "told": [
+   "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet."
+  ],
+  "footers": [
+   "[setStatus] eidnara: N (P%)",
+   "[setStatus] eidnara: N (P%) · off",
+   "[setStatus] eidnara: N (P%) · on"
+  ],
+  "doctorLines": [
+   "●  INFO Memory switches: /data/tsw/tmp/h331.mE2Fqf/c/pi-0111-r3/eidnara/eidnara.jsonc holds memory.auto_capture: false.",
+   "●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. memory.pasted_text.enabled is not true in your user configuration, and new messages would give none: memory.enabled, memory.auto_promote or memory.auto_capture is false. One that was kept before stays.",
+   "│  Summary: PASS 9 / WARN 0 / FAIL 0"
+  ],
+  "calls": {
+   "refused-host": 12,
+   "conversation": 35,
+   "history_summarizer": 4
+  },
+  "captureJobs": "",
+  "historySegments": "01a2c6e0-27c6-7542-9445-3af058b2d8fb\t4\t691\t1\t22",
+  "listHead": "1 memory of /data/tsw/tmp/h331.mE2Fqf/w/pi-0111-r3/repo, page 1 of 1.",
+  "listBlockLines": 0,
+  "listOtherLines": [
+   "not in block (written with the memory tool; a search finds it): The staging host is named wolfsbane."
+  ],
+  "listSaysInject": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+  "given": {
+   "s1first": "0:",
+   "s2first": "0:",
+   "s3first": "0:",
+   "s4first": "0:"
+  },
+  "toolsOffered": {
+   "s1": "eidnara_search,eidnara_memory,eidnara_note,eidnara_reduce,todowrite",
+   "s3": "eidnara_search,eidnara_memory,eidnara_note,eidnara_reduce,todowrite"
+  },
+  "memoryCreate": "applied (search_only)",
+  "memoryRevise": "applied (search_only)",
+  "search": {
+   "stagingS1": "found 1 [tamarisk]",
+   "deployS1": "found 0 []",
+   "askS2": "found 0 []",
+   "askS4": "found 0 []",
+   "stagingS4": "found 1 [wolfsbane]",
+   "linterS4": "found 0 []"
+  },
+  "mark": {
+   "offered": true,
+   "called": true,
+   "answered": "TOOL SAID:  Queued: drop . User text is not eligible for a drop."
+  },
+  "foldedAt": 7,
+  "longTurns": 8,
+  "outputLastSeenAtLongTurn": 6,
+  "dropMarksMax": 0,
+  "summaryRequests": 2,
+  "lastRequestBytes": 307327,
+  "noAnswers": 0,
+  "wordsInStore": {
+   "ostrava": "store.db:1",
+   "plovdiv": "store.db:1",
+   "zq17": "store.db:1",
+   "quillcheck": "store.db:5",
+   "tamarisk": "store.db:2 kernel/artifacts/objects/74/e069a6d76242682e7c191bd989c971f7ae47b94c41453d92495026b3ac6203:1 kernel/kernel.sqlite:1",
+   "wolfsbane": "store.db:2 kernel/artifacts/objects/2f/02ebf3843d85f323a9036f8cb6914ace245c6d0043b0cddc82d5d8f4e2b4c8:1 kernel/kernel.sqlite:1",
+   "saltmarsh": "store.db:408"
+  }
+ },
+ "pi-0110-r3": {
+  "combo": "0110",
+  "harness": "pi",
+  "turns": 33,
+  "setupAgain": "",
+  "openCodeCompaction": "",
+  "statusCompaction": {
+   "s1": "**Compaction:** disabled (compaction.enabled is false). Pi's own compaction, if it is on, owns the context window.",
+   "s3": "**Compaction:** disabled (compaction.enabled is false). Pi's own compaction, if it is on, owns the context window.",
+   "s4": "**Compaction:** disabled (compaction.enabled is false). Pi's own compaction, if it is on, owns the context window."
+  },
+  "statusMemory": {
+   "s1": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "s3": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "s4": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now."
+  },
+  "statusMemories": {
+   "s1": "- Memories: 1 by search alone",
+   "s4": "- Memories: 1 by search alone"
+  },
+  "statusFold": [],
+  "statusPending": {
+   "s3": "",
+   "s4": ""
+  },
+  "statusTail": "",
+  "statusSearch": "",
+  "statusCalls": "",
+  "statusNames": {
+   "inject": false,
+   "hint": false,
+   "reduce": false
+  },
+  "statusBytes": {
+   "s1": 584,
+   "s4": 586
+  },
+  "told": [
+   "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet."
+  ],
+  "footers": [
+   "[setStatus] eidnara: N (P%)",
+   "[setStatus] eidnara: N (P%) · off",
+   "[setStatus] eidnara: N (P%) · on"
+  ],
+  "doctorLines": [
+   "●  INFO Memory switches: /data/tsw/tmp/h331.mE2Fqf/c/pi-0110-r3/eidnara/eidnara.jsonc holds memory.auto_capture: false.",
+   "●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. memory.pasted_text.enabled is not true in your user configuration, and new messages would give none: memory.enabled, memory.auto_promote or memory.auto_capture is false. One that was kept before stays.",
+   "│  Summary: PASS 9 / WARN 0 / FAIL 0"
+  ],
+  "calls": {
+   "refused-host": 12,
+   "conversation": 42
+  },
+  "captureJobs": "",
+  "historySegments": "",
+  "listHead": "1 memory of /data/tsw/tmp/h331.mE2Fqf/w/pi-0110-r3/repo, page 1 of 1.",
+  "listBlockLines": 0,
+  "listOtherLines": [
+   "not in block (written with the memory tool; a search finds it): The staging host is named wolfsbane."
+  ],
+  "listSaysInject": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+  "given": {
+   "s1first": "0:",
+   "s2first": "0:",
+   "s3first": "0:",
+   "s4first": "0:"
+  },
+  "toolsOffered": {
+   "s1": "eidnara_search,eidnara_memory,eidnara_note,todowrite",
+   "s3": "eidnara_search,eidnara_memory,eidnara_note,todowrite"
+  },
+  "memoryCreate": "applied (search_only)",
+  "memoryRevise": "applied (search_only)",
+  "search": {
+   "stagingS1": "found 1 [tamarisk]",
+   "deployS1": "found 0 []",
+   "askS2": "found 0 []",
+   "askS4": "found 0 []",
+   "stagingS4": "found 1 [wolfsbane]",
+   "linterS4": "found 0 []"
+  },
+  "mark": {
+   "offered": false,
+   "called": false,
+   "answered": "NO SUCH TOOL eidnara_reduce; the output is in the request (30692 characters, tag none); tools: read, bash, edit, write, eidnara_search, eidnara_memory, eidnara_"
+  },
+  "foldedAt": -1,
+  "longTurns": 16,
+  "outputLastSeenAtLongTurn": 16,
+  "dropMarksMax": 0,
+  "summaryRequests": 0,
+  "lastRequestBytes": 666776,
+  "noAnswers": 0,
+  "wordsInStore": {
+   "tamarisk": "kernel/artifacts/objects/74/e069a6d76242682e7c191bd989c971f7ae47b94c41453d92495026b3ac6203:1 kernel/kernel.sqlite:1",
+   "wolfsbane": "kernel/artifacts/objects/2f/02ebf3843d85f323a9036f8cb6914ace245c6d0043b0cddc82d5d8f4e2b4c8:1 kernel/kernel.sqlite:1"
+  }
+ },
+ "pi-0101-r3": {
+  "combo": "0101",
+  "harness": "pi",
+  "turns": 33,
+  "setupAgain": "",
+  "openCodeCompaction": "",
+  "statusCompaction": {
+   "s1": "**Compaction:** disabled (history_summarizer.disable is true). Pi's own compaction, if it is on, owns the context window.",
+   "s3": "**Compaction:** disabled (history_summarizer.disable is true). Pi's own compaction, if it is on, owns the context window.",
+   "s4": "**Compaction:** disabled (history_summarizer.disable is true). Pi's own compaction, if it is on, owns the context window."
+  },
+  "statusMemory": {
+   "s1": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "s3": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "s4": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now."
+  },
+  "statusMemories": {
+   "s1": "- Memories: 1 by search alone",
+   "s4": "- Memories: 1 by search alone"
+  },
+  "statusFold": [],
+  "statusPending": {
+   "s3": "",
+   "s4": ""
+  },
+  "statusTail": "",
+  "statusSearch": "",
+  "statusCalls": "",
+  "statusNames": {
+   "inject": false,
+   "hint": false,
+   "reduce": false
+  },
+  "statusBytes": {
+   "s1": 591,
+   "s4": 593
+  },
+  "told": [
+   "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet.",
+   "[notify] To have the summarizer back, take `history_summarizer.disable` out of your eidnara.jsonc and restart Pi. Earlier releases ignored it. Now Eidnara summarizes no session. Pi compacts by itself unless you turned that off in its own settings."
+  ],
+  "footers": [
+   "[setStatus] eidnara: N (P%)",
+   "[setStatus] eidnara: N (P%) · off",
+   "[setStatus] eidnara: N (P%) · on"
+  ],
+  "doctorLines": [
+   "●  INFO Memory switches: /data/tsw/tmp/h331.mE2Fqf/c/pi-0101-r3/eidnara/eidnara.jsonc holds memory.auto_capture: false.",
+   "●  INFO history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well.",
+   "●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. memory.pasted_text.enabled is not true in your user configuration, and new messages would give none: memory.enabled, memory.auto_promote or memory.auto_capture is false. One that was kept before stays.",
+   "│  Summary: PASS 9 / WARN 0 / FAIL 0"
+  ],
+  "calls": {
+   "refused-host": 12,
+   "conversation": 42
+  },
+  "captureJobs": "",
+  "historySegments": "",
+  "listHead": "1 memory of /data/tsw/tmp/h331.mE2Fqf/w/pi-0101-r3/repo, page 1 of 1.",
+  "listBlockLines": 0,
+  "listOtherLines": [
+   "not in block (written with the memory tool; a search finds it): The staging host is named wolfsbane."
+  ],
+  "listSaysInject": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+  "given": {
+   "s1first": "0:",
+   "s2first": "0:",
+   "s3first": "0:",
+   "s4first": "0:"
+  },
+  "toolsOffered": {
+   "s1": "eidnara_search,eidnara_memory,eidnara_note,todowrite",
+   "s3": "eidnara_search,eidnara_memory,eidnara_note,todowrite"
+  },
+  "memoryCreate": "applied (search_only)",
+  "memoryRevise": "applied (search_only)",
+  "search": {
+   "stagingS1": "found 1 [tamarisk]",
+   "deployS1": "found 0 []",
+   "askS2": "found 0 []",
+   "askS4": "found 0 []",
+   "stagingS4": "found 1 [wolfsbane]",
+   "linterS4": "found 0 []"
+  },
+  "mark": {
+   "offered": false,
+   "called": false,
+   "answered": "NO SUCH TOOL eidnara_reduce; the output is in the request (30692 characters, tag none); tools: read, bash, edit, write, eidnara_search, eidnara_memory, eidnara_"
+  },
+  "foldedAt": -1,
+  "longTurns": 16,
+  "outputLastSeenAtLongTurn": 16,
+  "dropMarksMax": 0,
+  "summaryRequests": 0,
+  "lastRequestBytes": 666776,
+  "noAnswers": 0,
+  "wordsInStore": {
+   "tamarisk": "kernel/artifacts/objects/74/e069a6d76242682e7c191bd989c971f7ae47b94c41453d92495026b3ac6203:1 kernel/kernel.sqlite:1",
+   "wolfsbane": "kernel/artifacts/objects/2f/02ebf3843d85f323a9036f8cb6914ace245c6d0043b0cddc82d5d8f4e2b4c8:1 kernel/kernel.sqlite:1"
+  }
+ },
+ "pi-0100-r3": {
+  "combo": "0100",
+  "harness": "pi",
+  "turns": 33,
+  "setupAgain": "",
+  "openCodeCompaction": "",
+  "statusCompaction": {
+   "s1": "**Compaction:** disabled (history_summarizer.disable is true). Pi's own compaction, if it is on, owns the context window.",
+   "s3": "**Compaction:** disabled (history_summarizer.disable is true). Pi's own compaction, if it is on, owns the context window.",
+   "s4": "**Compaction:** disabled (history_summarizer.disable is true). Pi's own compaction, if it is on, owns the context window."
+  },
+  "statusMemory": {
+   "s1": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "s3": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "s4": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now."
+  },
+  "statusMemories": {
+   "s1": "- Memories: 1 by search alone",
+   "s4": "- Memories: 1 by search alone"
+  },
+  "statusFold": [],
+  "statusPending": {
+   "s3": "",
+   "s4": ""
+  },
+  "statusTail": "",
+  "statusSearch": "",
+  "statusCalls": "",
+  "statusNames": {
+   "inject": false,
+   "hint": false,
+   "reduce": false
+  },
+  "statusBytes": {
+   "s1": 591,
+   "s4": 593
+  },
+  "told": [
+   "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet."
+  ],
+  "footers": [
+   "[setStatus] eidnara: N (P%)",
+   "[setStatus] eidnara: N (P%) · off",
+   "[setStatus] eidnara: N (P%) · on"
+  ],
+  "doctorLines": [
+   "●  INFO Memory switches: /data/tsw/tmp/h331.mE2Fqf/c/pi-0100-r3/eidnara/eidnara.jsonc holds memory.auto_capture: false.",
+   "●  INFO history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well.",
+   "●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. memory.pasted_text.enabled is not true in your user configuration, and new messages would give none: memory.enabled, memory.auto_promote or memory.auto_capture is false. One that was kept before stays.",
+   "│  Summary: PASS 9 / WARN 0 / FAIL 0"
+  ],
+  "calls": {
+   "refused-host": 12,
+   "conversation": 42
+  },
+  "captureJobs": "",
+  "historySegments": "",
+  "listHead": "1 memory of /data/tsw/tmp/h331.mE2Fqf/w/pi-0100-r3/repo, page 1 of 1.",
+  "listBlockLines": 0,
+  "listOtherLines": [
+   "not in block (written with the memory tool; a search finds it): The staging host is named wolfsbane."
+  ],
+  "listSaysInject": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+  "given": {
+   "s1first": "0:",
+   "s2first": "0:",
+   "s3first": "0:",
+   "s4first": "0:"
+  },
+  "toolsOffered": {
+   "s1": "eidnara_search,eidnara_memory,eidnara_note,todowrite",
+   "s3": "eidnara_search,eidnara_memory,eidnara_note,todowrite"
+  },
+  "memoryCreate": "applied (search_only)",
+  "memoryRevise": "applied (search_only)",
+  "search": {
+   "stagingS1": "found 1 [tamarisk]",
+   "deployS1": "found 0 []",
+   "askS2": "found 0 []",
+   "askS4": "found 0 []",
+   "stagingS4": "found 1 [wolfsbane]",
+   "linterS4": "found 0 []"
+  },
+  "mark": {
+   "offered": false,
+   "called": false,
+   "answered": "NO SUCH TOOL eidnara_reduce; the output is in the request (30692 characters, tag none); tools: read, bash, edit, write, eidnara_search, eidnara_memory, eidnara_"
+  },
+  "foldedAt": -1,
+  "longTurns": 16,
+  "outputLastSeenAtLongTurn": 16,
+  "dropMarksMax": 0,
+  "summaryRequests": 0,
+  "lastRequestBytes": 666776,
+  "noAnswers": 0,
+  "wordsInStore": {
+   "tamarisk": "kernel/artifacts/objects/74/e069a6d76242682e7c191bd989c971f7ae47b94c41453d92495026b3ac6203:1 kernel/kernel.sqlite:1",
+   "wolfsbane": "kernel/artifacts/objects/2f/02ebf3843d85f323a9036f8cb6914ace245c6d0043b0cddc82d5d8f4e2b4c8:1 kernel/kernel.sqlite:1"
+  }
+ },
+ "pi-0011-r3": {
+  "combo": "0011",
+  "harness": "pi",
+  "turns": 25,
+  "setupAgain": "",
+  "openCodeCompaction": "",
+  "statusCompaction": {
+   "s1": "",
+   "s3": "",
+   "s4": ""
+  },
+  "statusMemory": {
+   "s1": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "s3": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "s4": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now."
+  },
+  "statusMemories": {
+   "s1": "- Memories: 1 by search alone",
+   "s4": "- Memories: 1 by search alone"
+  },
+  "statusFold": [],
+  "statusPending": {
+   "s3": "",
+   "s4": ""
+  },
+  "statusTail": "- Reclaimable / eligible: 0.0% · 0 / 54,858 tok",
+  "statusSearch": "",
+  "statusCalls": "",
+  "statusNames": {
+   "inject": false,
+   "hint": false,
+   "reduce": false
+  },
+  "statusBytes": {
+   "s1": 573,
+   "s4": 572
+  },
+  "told": [],
+  "footers": [
+   "[setStatus] eidnara: N (P%)",
+   "[setStatus] eidnara: N (P%) · off",
+   "[setStatus] eidnara: N (P%) · on"
+  ],
+  "doctorLines": [
+   "●  INFO Memory switches: /data/tsw/tmp/h331.mE2Fqf/c/pi-0011-r3/eidnara/eidnara.jsonc holds memory.auto_inject.enabled: false and memory.auto_capture: false.",
+   "●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. memory.pasted_text.enabled is not true in your user configuration, and new messages would give none: memory.enabled, memory.auto_promote or memory.auto_capture is false. One that was kept before stays.",
+   "│  Summary: PASS 9 / WARN 0 / FAIL 0"
+  ],
+  "calls": {
+   "refused-host": 12,
+   "conversation": 35,
+   "history_summarizer": 4
+  },
+  "captureJobs": "",
+  "historySegments": "01a2c6e0-5643-7502-a5c8-3f0e276b00ec\t4\t691\t1\t22",
+  "listHead": "1 memory of /data/tsw/tmp/h331.mE2Fqf/w/pi-0011-r3/repo, page 1 of 1.",
+  "listBlockLines": 0,
+  "listOtherLines": [
+   "not in block (written with the memory tool; a search finds it): The staging host is named wolfsbane."
+  ],
+  "listSaysInject": "\"block\": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.",
+  "given": {
+   "s1first": "0:",
+   "s2first": "0:",
+   "s3first": "0:",
+   "s4first": "0:"
+  },
+  "toolsOffered": {
+   "s1": "eidnara_search,eidnara_memory,eidnara_note,eidnara_reduce,todowrite",
+   "s3": "eidnara_search,eidnara_memory,eidnara_note,eidnara_reduce,todowrite"
+  },
+  "memoryCreate": "applied (search_only)",
+  "memoryRevise": "applied (search_only)",
+  "search": {
+   "stagingS1": "found 1 [tamarisk]",
+   "deployS1": "found 0 []",
+   "askS2": "found 0 []",
+   "askS4": "found 0 []",
+   "stagingS4": "found 1 [wolfsbane]",
+   "linterS4": "found 0 []"
+  },
+  "mark": {
+   "offered": true,
+   "called": true,
+   "answered": "TOOL SAID:  Queued: drop . User text is not eligible for a drop."
+  },
+  "foldedAt": 7,
+  "longTurns": 8,
+  "outputLastSeenAtLongTurn": 6,
+  "dropMarksMax": 0,
+  "summaryRequests": 2,
+  "lastRequestBytes": 307327,
+  "noAnswers": 0,
+  "wordsInStore": {
+   "ostrava": "store.db:1",
+   "plovdiv": "store.db:1",
+   "zq17": "store.db:1",
+   "quillcheck": "store.db:5",
+   "tamarisk": "store.db:2 kernel/artifacts/objects/74/e069a6d76242682e7c191bd989c971f7ae47b94c41453d92495026b3ac6203:1 kernel/kernel.sqlite:1",
+   "wolfsbane": "store.db:2 kernel/artifacts/objects/2f/02ebf3843d85f323a9036f8cb6914ace245c6d0043b0cddc82d5d8f4e2b4c8:1 kernel/kernel.sqlite:1",
+   "saltmarsh": "store.db:408"
+  }
+ },
+ "pi-0010-r3": {
+  "combo": "0010",
+  "harness": "pi",
+  "turns": 33,
+  "setupAgain": "",
+  "openCodeCompaction": "",
+  "statusCompaction": {
+   "s1": "**Compaction:** disabled (compaction.enabled is false). Pi's own compaction, if it is on, owns the context window.",
+   "s3": "**Compaction:** disabled (compaction.enabled is false). Pi's own compaction, if it is on, owns the context window.",
+   "s4": "**Compaction:** disabled (compaction.enabled is false). Pi's own compaction, if it is on, owns the context window."
+  },
+  "statusMemory": {
+   "s1": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "s3": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "s4": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now."
+  },
+  "statusMemories": {
+   "s1": "- Memories: 1 by search alone",
+   "s4": "- Memories: 1 by search alone"
+  },
+  "statusFold": [],
+  "statusPending": {
+   "s3": "",
+   "s4": ""
+  },
+  "statusTail": "",
+  "statusSearch": "",
+  "statusCalls": "",
+  "statusNames": {
+   "inject": false,
+   "hint": false,
+   "reduce": false
+  },
+  "statusBytes": {
+   "s1": 584,
+   "s4": 586
+  },
+  "told": [],
+  "footers": [
+   "[setStatus] eidnara: N (P%)",
+   "[setStatus] eidnara: N (P%) · off",
+   "[setStatus] eidnara: N (P%) · on"
+  ],
+  "doctorLines": [
+   "●  INFO Memory switches: /data/tsw/tmp/h331.mE2Fqf/c/pi-0010-r3/eidnara/eidnara.jsonc holds memory.auto_inject.enabled: false and memory.auto_capture: false.",
+   "●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. memory.pasted_text.enabled is not true in your user configuration, and new messages would give none: memory.enabled, memory.auto_promote or memory.auto_capture is false. One that was kept before stays.",
+   "│  Summary: PASS 9 / WARN 0 / FAIL 0"
+  ],
+  "calls": {
+   "refused-host": 12,
+   "conversation": 42
+  },
+  "captureJobs": "",
+  "historySegments": "",
+  "listHead": "1 memory of /data/tsw/tmp/h331.mE2Fqf/w/pi-0010-r3/repo, page 1 of 1.",
+  "listBlockLines": 0,
+  "listOtherLines": [
+   "not in block (written with the memory tool; a search finds it): The staging host is named wolfsbane."
+  ],
+  "listSaysInject": "\"block\": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.",
+  "given": {
+   "s1first": "0:",
+   "s2first": "0:",
+   "s3first": "0:",
+   "s4first": "0:"
+  },
+  "toolsOffered": {
+   "s1": "eidnara_search,eidnara_memory,eidnara_note,todowrite",
+   "s3": "eidnara_search,eidnara_memory,eidnara_note,todowrite"
+  },
+  "memoryCreate": "applied (search_only)",
+  "memoryRevise": "applied (search_only)",
+  "search": {
+   "stagingS1": "found 1 [tamarisk]",
+   "deployS1": "found 0 []",
+   "askS2": "found 0 []",
+   "askS4": "found 0 []",
+   "stagingS4": "found 1 [wolfsbane]",
+   "linterS4": "found 0 []"
+  },
+  "mark": {
+   "offered": false,
+   "called": false,
+   "answered": "NO SUCH TOOL eidnara_reduce; the output is in the request (30692 characters, tag none); tools: read, bash, edit, write, eidnara_search, eidnara_memory, eidnara_"
+  },
+  "foldedAt": -1,
+  "longTurns": 16,
+  "outputLastSeenAtLongTurn": 16,
+  "dropMarksMax": 0,
+  "summaryRequests": 0,
+  "lastRequestBytes": 666776,
+  "noAnswers": 0,
+  "wordsInStore": {
+   "tamarisk": "kernel/artifacts/objects/74/e069a6d76242682e7c191bd989c971f7ae47b94c41453d92495026b3ac6203:1 kernel/kernel.sqlite:1",
+   "wolfsbane": "kernel/artifacts/objects/2f/02ebf3843d85f323a9036f8cb6914ace245c6d0043b0cddc82d5d8f4e2b4c8:1 kernel/kernel.sqlite:1"
+  }
+ },
+ "pi-0001-r3": {
+  "combo": "0001",
+  "harness": "pi",
+  "turns": 33,
+  "setupAgain": "",
+  "openCodeCompaction": "",
+  "statusCompaction": {
+   "s1": "**Compaction:** disabled (history_summarizer.disable is true). Pi's own compaction, if it is on, owns the context window.",
+   "s3": "**Compaction:** disabled (history_summarizer.disable is true). Pi's own compaction, if it is on, owns the context window.",
+   "s4": "**Compaction:** disabled (history_summarizer.disable is true). Pi's own compaction, if it is on, owns the context window."
+  },
+  "statusMemory": {
+   "s1": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "s3": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "s4": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now."
+  },
+  "statusMemories": {
+   "s1": "- Memories: 1 by search alone",
+   "s4": "- Memories: 1 by search alone"
+  },
+  "statusFold": [],
+  "statusPending": {
+   "s3": "",
+   "s4": ""
+  },
+  "statusTail": "",
+  "statusSearch": "",
+  "statusCalls": "",
+  "statusNames": {
+   "inject": false,
+   "hint": false,
+   "reduce": false
+  },
+  "statusBytes": {
+   "s1": 591,
+   "s4": 593
+  },
+  "told": [
+   "[notify] To have the summarizer back, take `history_summarizer.disable` out of your eidnara.jsonc and restart Pi. Earlier releases ignored it. Now Eidnara summarizes no session. Pi compacts by itself unless you turned that off in its own settings."
+  ],
+  "footers": [
+   "[setStatus] eidnara: N (P%)",
+   "[setStatus] eidnara: N (P%) · off",
+   "[setStatus] eidnara: N (P%) · on"
+  ],
+  "doctorLines": [
+   "●  INFO Memory switches: /data/tsw/tmp/h331.mE2Fqf/c/pi-0001-r3/eidnara/eidnara.jsonc holds memory.auto_inject.enabled: false and memory.auto_capture: false.",
+   "●  INFO history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well.",
+   "●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. memory.pasted_text.enabled is not true in your user configuration, and new messages would give none: memory.enabled, memory.auto_promote or memory.auto_capture is false. One that was kept before stays.",
+   "│  Summary: PASS 9 / WARN 0 / FAIL 0"
+  ],
+  "calls": {
+   "refused-host": 12,
+   "conversation": 42
+  },
+  "captureJobs": "",
+  "historySegments": "",
+  "listHead": "1 memory of /data/tsw/tmp/h331.mE2Fqf/w/pi-0001-r3/repo, page 1 of 1.",
+  "listBlockLines": 0,
+  "listOtherLines": [
+   "not in block (written with the memory tool; a search finds it): The staging host is named wolfsbane."
+  ],
+  "listSaysInject": "\"block\": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.",
+  "given": {
+   "s1first": "0:",
+   "s2first": "0:",
+   "s3first": "0:",
+   "s4first": "0:"
+  },
+  "toolsOffered": {
+   "s1": "eidnara_search,eidnara_memory,eidnara_note,todowrite",
+   "s3": "eidnara_search,eidnara_memory,eidnara_note,todowrite"
+  },
+  "memoryCreate": "applied (search_only)",
+  "memoryRevise": "applied (search_only)",
+  "search": {
+   "stagingS1": "found 1 [tamarisk]",
+   "deployS1": "found 0 []",
+   "askS2": "found 0 []",
+   "askS4": "found 0 []",
+   "stagingS4": "found 1 [wolfsbane]",
+   "linterS4": "found 0 []"
+  },
+  "mark": {
+   "offered": false,
+   "called": false,
+   "answered": "NO SUCH TOOL eidnara_reduce; the output is in the request (30692 characters, tag none); tools: read, bash, edit, write, eidnara_search, eidnara_memory, eidnara_"
+  },
+  "foldedAt": -1,
+  "longTurns": 16,
+  "outputLastSeenAtLongTurn": 16,
+  "dropMarksMax": 0,
+  "summaryRequests": 0,
+  "lastRequestBytes": 666776,
+  "noAnswers": 0,
+  "wordsInStore": {
+   "tamarisk": "kernel/artifacts/objects/74/e069a6d76242682e7c191bd989c971f7ae47b94c41453d92495026b3ac6203:1 kernel/kernel.sqlite:1",
+   "wolfsbane": "kernel/artifacts/objects/2f/02ebf3843d85f323a9036f8cb6914ace245c6d0043b0cddc82d5d8f4e2b4c8:1 kernel/kernel.sqlite:1"
+  }
+ },
+ "pi-0000-r3": {
+  "combo": "0000",
+  "harness": "pi",
+  "turns": 33,
+  "setupAgain": "",
+  "openCodeCompaction": "",
+  "statusCompaction": {
+   "s1": "**Compaction:** disabled (history_summarizer.disable is true). Pi's own compaction, if it is on, owns the context window.",
+   "s3": "**Compaction:** disabled (history_summarizer.disable is true). Pi's own compaction, if it is on, owns the context window.",
+   "s4": "**Compaction:** disabled (history_summarizer.disable is true). Pi's own compaction, if it is on, owns the context window."
+  },
+  "statusMemory": {
+   "s1": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "s3": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "s4": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now."
+  },
+  "statusMemories": {
+   "s1": "- Memories: 1 by search alone",
+   "s4": "- Memories: 1 by search alone"
+  },
+  "statusFold": [],
+  "statusPending": {
+   "s3": "",
+   "s4": ""
+  },
+  "statusTail": "",
+  "statusSearch": "",
+  "statusCalls": "",
+  "statusNames": {
+   "inject": false,
+   "hint": false,
+   "reduce": false
+  },
+  "statusBytes": {
+   "s1": 591,
+   "s4": 593
+  },
+  "told": [],
+  "footers": [
+   "[setStatus] eidnara: N (P%)",
+   "[setStatus] eidnara: N (P%) · off",
+   "[setStatus] eidnara: N (P%) · on"
+  ],
+  "doctorLines": [
+   "●  INFO Memory switches: /data/tsw/tmp/h331.mE2Fqf/c/pi-0000-r3/eidnara/eidnara.jsonc holds memory.auto_inject.enabled: false and memory.auto_capture: false.",
+   "●  INFO history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well.",
+   "●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. memory.pasted_text.enabled is not true in your user configuration, and new messages would give none: memory.enabled, memory.auto_promote or memory.auto_capture is false. One that was kept before stays.",
+   "│  Summary: PASS 9 / WARN 0 / FAIL 0"
+  ],
+  "calls": {
+   "refused-host": 12,
+   "conversation": 42
+  },
+  "captureJobs": "",
+  "historySegments": "",
+  "listHead": "1 memory of /data/tsw/tmp/h331.mE2Fqf/w/pi-0000-r3/repo, page 1 of 1.",
+  "listBlockLines": 0,
+  "listOtherLines": [
+   "not in block (written with the memory tool; a search finds it): The staging host is named wolfsbane."
+  ],
+  "listSaysInject": "\"block\": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.",
+  "given": {
+   "s1first": "0:",
+   "s2first": "0:",
+   "s3first": "0:",
+   "s4first": "0:"
+  },
+  "toolsOffered": {
+   "s1": "eidnara_search,eidnara_memory,eidnara_note,todowrite",
+   "s3": "eidnara_search,eidnara_memory,eidnara_note,todowrite"
+  },
+  "memoryCreate": "applied (search_only)",
+  "memoryRevise": "applied (search_only)",
+  "search": {
+   "stagingS1": "found 1 [tamarisk]",
+   "deployS1": "found 0 []",
+   "askS2": "found 0 []",
+   "askS4": "found 0 []",
+   "stagingS4": "found 1 [wolfsbane]",
+   "linterS4": "found 0 []"
+  },
+  "mark": {
+   "offered": false,
+   "called": false,
+   "answered": "NO SUCH TOOL eidnara_reduce; the output is in the request (30692 characters, tag none); tools: read, bash, edit, write, eidnara_search, eidnara_memory, eidnara_"
+  },
+  "foldedAt": -1,
+  "longTurns": 16,
+  "outputLastSeenAtLongTurn": 16,
+  "dropMarksMax": 0,
+  "summaryRequests": 0,
+  "lastRequestBytes": 666776,
+  "noAnswers": 0,
+  "wordsInStore": {
+   "tamarisk": "kernel/artifacts/objects/74/e069a6d76242682e7c191bd989c971f7ae47b94c41453d92495026b3ac6203:1 kernel/kernel.sqlite:1",
+   "wolfsbane": "kernel/artifacts/objects/2f/02ebf3843d85f323a9036f8cb6914ace245c6d0043b0cddc82d5d8f4e2b4c8:1 kernel/kernel.sqlite:1"
+  }
+ },
+ "oc-1111-r3": {
+  "combo": "1111",
+  "harness": "oc",
+  "turns": 26,
+  "setupAgain": "",
+  "openCodeCompaction": "",
+  "statusCompaction": {
+   "s1": "",
+   "s3": "",
+   "s4": ""
+  },
+  "statusMemory": {
+   "s1": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "s3": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "s4": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+  },
+  "statusMemories": {
+   "s1": "",
+   "s4": ""
+  },
+  "statusFold": [
+   "- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `",
+   "- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)",
+   "- Daemon applied (session.status): Eidnara folds"
+  ],
+  "statusPending": {
+   "s3": "- Pending: 0 drops, 28 tags, m1 delta pending (26s)",
+   "s4": "- Pending: 0 drops, 13 tags, m1 delta none"
+  },
+  "statusTail": "- Reclaimable / eligible: 0.0% · 0 / 45,683 tok",
+  "statusSearch": "- Search admission: refused (no_manifest)",
+  "statusCalls": "",
+  "statusNames": {
+   "inject": false,
+   "hint": false,
+   "reduce": true
+  },
+  "statusBytes": {
+   "s1": 1777,
+   "s4": 1799
+  },
+  "told": [
+   "[toast warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet."
+  ],
+  "footers": [],
+  "doctorLines": [
+   "◆  PASS No conflicts detected (compaction, DCP, OMO hooks)",
+   "│  Summary: PASS 11 / WARN 0 / FAIL 0"
+  ],
+  "calls": {
+   "title": 4,
+   "conversation": 36,
+   "memory_capture": 29,
+   "history_summarizer": 3
+  },
+  "captureJobs": "assistant\tstored\t45\t0\t0\t1\t\nuser\tstored\t26\t0\t0\t1",
+  "historySegments": "ses_d391ffe2bffeWpcLSId2MJU5RH\t4\t691\t1\t22",
+  "listHead": "4 memories of /data/tsw/tmp/h331.mE2Fqf/w/oc-1111-r3/repo, page 1 of 2.",
+  "listBlockLines": 3,
+  "listOtherLines": [],
+  "listSaysInject": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+  "given": {
+   "s1first": "0:",
+   "s2first": "586:ostrava,zq17",
+   "s3first": "586:ostrava,zq17",
+   "s4first": "693:plovdiv,zq17,quillcheck"
+  },
+  "toolsOffered": {
+   "s1": "eidnara_memory,eidnara_note,eidnara_reduce,eidnara_search,todowrite",
+   "s3": "eidnara_memory,eidnara_note,eidnara_reduce,eidnara_search,todowrite"
+  },
+  "memoryCreate": "applied (search_only)",
+  "memoryRevise": "applied (search_only)",
+  "search": {
+   "stagingS1": "found 1 [tamarisk]",
+   "deployS1": "found 1 [ostrava]",
+   "askS2": "found 1 [ostrava]",
+   "askS4": "found 1 [plovdiv]",
+   "stagingS4": "found 1 [wolfsbane]",
+   "linterS4": "found 1 [quillcheck]"
+  },
+  "mark": {
+   "offered": true,
+   "called": true,
+   "answered": "TOOL SAID:  Queued: drop . User text is not eligible for a drop."
+  },
+  "foldedAt": 8,
+  "longTurns": 9,
+  "outputLastSeenAtLongTurn": 7,
+  "dropMarksMax": 1,
+  "summaryRequests": 2,
+  "lastRequestBytes": 299928,
+  "noAnswers": 0,
+  "wordsInStore": {
+   "saltmarsh": "opencode/log/opencode.log:1 opencode/opencode.db:3082 store.db:408",
+   "ostrava": "opencode/opencode.db:19 opencode/opencode.db-wal:7 store.db:7 kernel/artifacts/objects/67/1c5420acc405495b7481906f9f344135e268a348aabc43a198f0c9c3d0c6a9:1 kernel/artifacts/objects/98/0f40588b9361cafe52e5b9a8047dbe5a21510e6041cd8c291f75fcd3e66b45:1 kernel/kernel.sqlite:3",
+   "plovdiv": "opencode/opencode.db:10 opencode/opencode.db-wal:35 store.db:6 kernel/artifacts/objects/e2/538d069e0f7606940fc6441efc1054989635dfe3ac1fdebd47e5ed8fff9ad1:1 kernel/artifacts/objects/e7/a17e3d1f2646ddec65ac1046cbe6282ea6c32ed8559494d0aa0c3e55648b42:1 kernel/kernel.sqlite:3",
+   "zq17": "opencode/opencode.db:3 opencode/opencode.db-wal:36 store.db:4 kernel/artifacts/objects/17/8413b6d1cfeb4a20855896161a51a3cab322e9d35cab117004d131d03e14e6:1 kernel/artifacts/objects/5a/67125d6d53590f12bd0b5cf406157c989d398e1de133535d4b3af2fb7a7034:1 kernel/kernel.sqlite:3",
+   "quillcheck": "opencode/opencode.db:12 opencode/opencode.db-wal:90 store.db:9 kernel/artifacts/objects/ba/a8af8c0ffe4a31daec13307f6aa48733b63f77539a7e7309aa5c52bad3d02d:1 kernel/artifacts/objects/de/ef5883907033da371d33339149b2a6e2b72b3dc8494bd55013a613661c9376:1 kernel/kernel.sqlite:3",
+   "tamarisk": "opencode/opencode.db:8 opencode/opencode.db-wal:7 store.db:2 kernel/artifacts/objects/74/e069a6d76242682e7c191bd989c971f7ae47b94c41453d92495026b3ac6203:1 kernel/kernel.sqlite:1",
+   "wolfsbane": "opencode/opencode.db:7 opencode/opencode.db-wal:72 store.db:2 kernel/artifacts/objects/2f/02ebf3843d85f323a9036f8cb6914ace245c6d0043b0cddc82d5d8f4e2b4c8:1 kernel/kernel.sqlite:1"
+  }
+ },
+ "oc-1110-r3": {
+  "combo": "1110",
+  "harness": "oc",
+  "turns": 33,
+  "setupAgain": "│ Compaction: OpenCode compaction.auto=true, compaction.prune left as found (OpenCode's native compaction folds; prune is OpenCode's own tool-output policy) │ | │ HistorySummarizer: existing chain kept │ | --- exit 0",
+  "openCodeCompaction": "\"compaction\": {\"auto\":true,\"prune\":false}",
+  "statusCompaction": {
+   "s1": "**Compaction:** disabled at plugin startup (compaction.enabled is false) — the Fold Authority section shows the authority the daemon applies.",
+   "s3": "**Compaction:** disabled at plugin startup (compaction.enabled is false) — the Fold Authority section shows the authority the daemon applies.",
+   "s4": "**Compaction:** disabled at plugin startup (compaction.enabled is false) — the Fold Authority section shows the authority the daemon applies."
+  },
+  "statusMemory": {
+   "s1": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "s3": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "s4": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+  },
+  "statusMemories": {
+   "s1": "",
+   "s4": ""
+  },
+  "statusFold": [
+   "- On disk: ` OpenCode's native compaction folds (compaction.enabled is false) `",
+   "- Plugin startup: OpenCode's native compaction folds (compaction.enabled is false)",
+   "- Daemon applied (session.status): OpenCode's native compaction folds"
+  ],
+  "statusPending": {
+   "s3": "- Pending: 0 drops, 0 tags, m1 delta none",
+   "s4": "- Pending: 0 drops, 0 tags, m1 delta none"
+  },
+  "statusTail": "",
+  "statusSearch": "- Search admission: refused (no_manifest)",
+  "statusCalls": "",
+  "statusNames": {
+   "inject": false,
+   "hint": false,
+   "reduce": true
+  },
+  "statusBytes": {
+   "s1": 1709,
+   "s4": 1731
+  },
+  "told": [
+   "[toast warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet."
+  ],
+  "footers": [],
+  "doctorLines": [
+   "◆  PASS No conflicts detected (compaction, DCP, OMO hooks) — OpenCode's native compaction folds (compaction.auto=true)",
+   "│  Summary: PASS 11 / WARN 0 / FAIL 0"
+  ],
+  "calls": {
+   "title": 4,
+   "conversation": 43,
+   "memory_capture": 37,
+   "oc_compaction": 1
+  },
+  "captureJobs": "assistant\tstored\t67\t0\t0\t1\t\nuser\tstored\t33\t0\t0\t1",
+  "historySegments": "",
+  "listHead": "4 memories of /data/tsw/tmp/h331.mE2Fqf/w/oc-1110-r3/repo, page 1 of 2.",
+  "listBlockLines": 3,
+  "listOtherLines": [],
+  "listSaysInject": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+  "given": {
+   "s1first": "0:",
+   "s2first": "586:ostrava,zq17",
+   "s3first": "586:ostrava,zq17",
+   "s4first": "693:plovdiv,zq17,quillcheck"
+  },
+  "toolsOffered": {
+   "s1": "eidnara_memory,eidnara_note,eidnara_search,todowrite",
+   "s3": "eidnara_memory,eidnara_note,eidnara_search,todowrite"
+  },
+  "memoryCreate": "applied (search_only)",
+  "memoryRevise": "applied (search_only)",
+  "search": {
+   "stagingS1": "found 1 [tamarisk]",
+   "deployS1": "found 1 [ostrava]",
+   "askS2": "found 1 [ostrava]",
+   "askS4": "found 1 [plovdiv]",
+   "stagingS4": "found 1 [wolfsbane]",
+   "linterS4": "found 1 [quillcheck]"
+  },
+  "mark": {
+   "offered": false,
+   "called": false,
+   "answered": "NO SUCH TOOL eidnara_reduce; the output is in the request (30692 characters, tag none); tools: bash, edit, eidnara_memory, eidnara_note, eidnara_search, glob, g"
+  },
+  "foldedAt": -1,
+  "longTurns": 16,
+  "outputLastSeenAtLongTurn": 15,
+  "dropMarksMax": 0,
+  "summaryRequests": 0,
+  "lastRequestBytes": 89591,
+  "noAnswers": 0,
+  "wordsInStore": {
+   "saltmarsh": "opencode/log/opencode.log:1 opencode/opencode.db:3592",
+   "ostrava": "opencode/opencode.db:19 opencode/opencode.db-wal:8 store.db:2 kernel/artifacts/objects/3e/b2937e26381a0601376516fa95b49615c1231d67db8320bdbe65f2ca001171:1 kernel/artifacts/objects/98/0f40588b9361cafe52e5b9a8047dbe5a21510e6041cd8c291f75fcd3e66b45:1 kernel/kernel.sqlite:3",
+   "plovdiv": "opencode/opencode.db:10 opencode/opencode.db-wal:40 store.db:1 kernel/artifacts/objects/cd/1e06f1b4c128a5c96cd2337423f8365b19738863fb9fb6a62eb3bc8e157285:1 kernel/artifacts/objects/e2/538d069e0f7606940fc6441efc1054989635dfe3ac1fdebd47e5ed8fff9ad1:1 kernel/kernel.sqlite:3",
+   "zq17": "opencode/opencode.db:3 opencode/opencode.db-wal:37 store.db:3 kernel/artifacts/objects/15/6bece2939ffcdecc19176e892ac9a3c903b2c7876d28fae0b8278882b28d71:1 kernel/artifacts/objects/17/8413b6d1cfeb4a20855896161a51a3cab322e9d35cab117004d131d03e14e6:1 kernel/kernel.sqlite:3",
+   "quillcheck": "opencode/opencode.db:10 opencode/opencode.db-wal:78 store.db:1 kernel/artifacts/objects/90/60b347240ec1002e58996c3edc1e0f808798d5cee6185bb9c062593e4f2351:1 kernel/artifacts/objects/de/ef5883907033da371d33339149b2a6e2b72b3dc8494bd55013a613661c9376:1 kernel/kernel.sqlite:3",
+   "tamarisk": "opencode/opencode.db:8 opencode/opencode.db-wal:8 kernel/artifacts/objects/74/e069a6d76242682e7c191bd989c971f7ae47b94c41453d92495026b3ac6203:1 kernel/kernel.sqlite:1",
+   "wolfsbane": "opencode/opencode.db:9 opencode/opencode.db-wal:79 kernel/artifacts/objects/2f/02ebf3843d85f323a9036f8cb6914ace245c6d0043b0cddc82d5d8f4e2b4c8:1 kernel/kernel.sqlite:1"
+  }
+ },
+ "oc-1101-r3": {
+  "combo": "1101",
+  "harness": "oc",
+  "turns": 33,
+  "setupAgain": "│ Compaction: OpenCode compaction.auto=true, compaction.prune left as found (OpenCode's native compaction folds; prune is OpenCode's own tool-output policy) │ | │ HistorySummarizer: kept as it stands, without a model │ | --- exit 0",
+  "openCodeCompaction": "\"compaction\": {\"auto\":true,\"prune\":false}",
+  "statusCompaction": {
+   "s1": "**Compaction:** disabled at plugin startup (history_summarizer.disable is true) — the Fold Authority section shows the authority the daemon applies.",
+   "s3": "**Compaction:** disabled at plugin startup (history_summarizer.disable is true) — the Fold Authority section shows the authority the daemon applies.",
+   "s4": "**Compaction:** disabled at plugin startup (history_summarizer.disable is true) — the Fold Authority section shows the authority the daemon applies."
+  },
+  "statusMemory": {
+   "s1": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 12 messages wait to be read for memory, the oldest since Dec 30, 2026, 12:14 PM. A long one counts as several. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false.",
+   "s3": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 90 messages wait to be read for memory, the oldest since Dec 30, 2026, 12:14 PM. A long one counts as several. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false.",
+   "s4": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 100 messages wait to be read for memory, the oldest since Dec 30, 2026, 12:14 PM. A long one counts as several. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false."
+  },
+  "statusMemories": {
+   "s1": "",
+   "s4": ""
+  },
+  "statusFold": [
+   "- On disk: ` Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages or reviewed either, and OpenCode's own compaction may be off as well) `",
+   "- Plugin startup: Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages or reviewed either, and OpenCode's own compaction may be off as well)",
+   "- Daemon applied (session.status): OpenCode's native compaction folds"
+  ],
+  "statusPending": {
+   "s3": "- Pending: 0 drops, 0 tags, m1 delta none",
+   "s4": "- Pending: 0 drops, 0 tags, m1 delta none"
+  },
+  "statusTail": "",
+  "statusSearch": "- Search admission: refused (no_manifest)",
+  "statusCalls": "",
+  "statusNames": {
+   "inject": false,
+   "hint": false,
+   "reduce": true
+  },
+  "statusBytes": {
+   "s1": 2498,
+   "s4": 2521
+  },
+  "told": [
+   "[toast warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet."
+  ],
+  "footers": [],
+  "doctorLines": [
+   "◆  PASS No conflicts detected (compaction, DCP, OMO hooks) — OpenCode's native compaction folds (compaction.auto=true)",
+   "│  Summary: PASS 11 / WARN 0 / FAIL 0"
+  ],
+  "calls": {
+   "title": 4,
+   "conversation": 43,
+   "oc_compaction": 1
+  },
+  "captureJobs": "assistant\twaiting\t67\t659663\t0\t0\t\nuser\twaiting\t33\t1822\t0\t0",
+  "historySegments": "",
+  "listHead": "1 memory of /data/tsw/tmp/h331.mE2Fqf/w/oc-1101-r3/repo, page 1 of 1.",
+  "listBlockLines": 0,
+  "listOtherLines": [
+   "not in block (written with the memory tool; a search finds it): The staging host is named wolfsbane."
+  ],
+  "listSaysInject": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+  "given": {
+   "s1first": "0:",
+   "s2first": "0:",
+   "s3first": "0:",
+   "s4first": "0:"
+  },
+  "toolsOffered": {
+   "s1": "eidnara_memory,eidnara_note,eidnara_search,todowrite",
+   "s3": "eidnara_memory,eidnara_note,eidnara_search,todowrite"
+  },
+  "memoryCreate": "applied (search_only)",
+  "memoryRevise": "applied (search_only)",
+  "search": {
+   "stagingS1": "found 1 [tamarisk]",
+   "deployS1": "found 0 []",
+   "askS2": "found 0 []",
+   "askS4": "found 0 []",
+   "stagingS4": "found 1 [wolfsbane]",
+   "linterS4": "found 0 []"
+  },
+  "mark": {
+   "offered": false,
+   "called": false,
+   "answered": "NO SUCH TOOL eidnara_reduce; the output is in the request (30692 characters, tag none); tools: bash, edit, eidnara_memory, eidnara_note, eidnara_search, glob, g"
+  },
+  "foldedAt": -1,
+  "longTurns": 16,
+  "outputLastSeenAtLongTurn": 15,
+  "dropMarksMax": 0,
+  "summaryRequests": 0,
+  "lastRequestBytes": 88994,
+  "noAnswers": 0,
+  "wordsInStore": {
+   "saltmarsh": "opencode/log/opencode.log:1 opencode/opencode.db:3956 store.db:9",
+   "ostrava": "opencode/opencode.db:3 opencode/opencode.db-wal:2 store.db:1",
+   "plovdiv": "opencode/opencode.db:2 store.db:1",
+   "zq17": "opencode/opencode.db:3 opencode/opencode.db-wal:2 store.db:1",
+   "quillcheck": "opencode/opencode.db:2 store.db:1",
+   "tamarisk": "opencode/opencode.db:8 opencode/opencode.db-wal:2 store.db:1 kernel/artifacts/objects/74/e069a6d76242682e7c191bd989c971f7ae47b94c41453d92495026b3ac6203:1 kernel/kernel.sqlite:1",
+   "wolfsbane": "opencode/opencode.db:7 opencode/opencode.db-wal:22 store.db:1 kernel/artifacts/objects/2f/02ebf3843d85f323a9036f8cb6914ace245c6d0043b0cddc82d5d8f4e2b4c8:1 kernel/kernel.sqlite:1"
+  }
+ },
+ "oc-1100-r3": {
+  "combo": "1100",
+  "harness": "oc",
+  "turns": 33,
+  "setupAgain": "│ Compaction: OpenCode compaction.auto=true, compaction.prune left as found (OpenCode's native compaction folds; prune is OpenCode's own tool-output policy) │ | │ HistorySummarizer: kept as it stands, without a model │ | --- exit 0",
+  "openCodeCompaction": "\"compaction\": {\"auto\":true,\"prune\":false}",
+  "statusCompaction": {
+   "s1": "**Compaction:** disabled at plugin startup (history_summarizer.disable is true) — the Fold Authority section shows the authority the daemon applies.",
+   "s3": "**Compaction:** disabled at plugin startup (history_summarizer.disable is true) — the Fold Authority section shows the authority the daemon applies.",
+   "s4": "**Compaction:** disabled at plugin startup (history_summarizer.disable is true) — the Fold Authority section shows the authority the daemon applies."
+  },
+  "statusMemory": {
+   "s1": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 12 messages wait to be read for memory, the oldest since Dec 30, 2026, 12:14 PM. A long one counts as several. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false.",
+   "s3": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 90 messages wait to be read for memory, the oldest since Dec 30, 2026, 12:14 PM. A long one counts as several. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false.",
+   "s4": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 100 messages wait to be read for memory, the oldest since Dec 30, 2026, 12:14 PM. A long one counts as several. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false."
+  },
+  "statusMemories": {
+   "s1": "",
+   "s4": ""
+  },
+  "statusFold": [
+   "- On disk: ` Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages or reviewed either, and OpenCode's own compaction may be off as well) `",
+   "- Plugin startup: Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages or reviewed either, and OpenCode's own compaction may be off as well)",
+   "- Daemon applied (session.status): OpenCode's native compaction folds"
+  ],
+  "statusPending": {
+   "s3": "- Pending: 0 drops, 0 tags, m1 delta none",
+   "s4": "- Pending: 0 drops, 0 tags, m1 delta none"
+  },
+  "statusTail": "",
+  "statusSearch": "- Search admission: refused (no_manifest)",
+  "statusCalls": "",
+  "statusNames": {
+   "inject": false,
+   "hint": false,
+   "reduce": true
+  },
+  "statusBytes": {
+   "s1": 2498,
+   "s4": 2521
+  },
+  "told": [
+   "[toast warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet."
+  ],
+  "footers": [],
+  "doctorLines": [
+   "◆  PASS No conflicts detected (compaction, DCP, OMO hooks) — OpenCode's native compaction folds (compaction.auto=true)",
+   "│  Summary: PASS 11 / WARN 0 / FAIL 0"
+  ],
+  "calls": {
+   "title": 4,
+   "conversation": 43,
+   "oc_compaction": 1
+  },
+  "captureJobs": "assistant\twaiting\t67\t659663\t0\t0\t\nuser\twaiting\t33\t1822\t0\t0",
+  "historySegments": "",
+  "listHead": "1 memory of /data/tsw/tmp/h331.mE2Fqf/w/oc-1100-r3/repo, page 1 of 1.",
+  "listBlockLines": 0,
+  "listOtherLines": [
+   "not in block (written with the memory tool; a search finds it): The staging host is named wolfsbane."
+  ],
+  "listSaysInject": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+  "given": {
+   "s1first": "0:",
+   "s2first": "0:",
+   "s3first": "0:",
+   "s4first": "0:"
+  },
+  "toolsOffered": {
+   "s1": "eidnara_memory,eidnara_note,eidnara_search,todowrite",
+   "s3": "eidnara_memory,eidnara_note,eidnara_search,todowrite"
+  },
+  "memoryCreate": "applied (search_only)",
+  "memoryRevise": "applied (search_only)",
+  "search": {
+   "stagingS1": "found 1 [tamarisk]",
+   "deployS1": "found 0 []",
+   "askS2": "found 0 []",
+   "askS4": "found 0 []",
+   "stagingS4": "found 1 [wolfsbane]",
+   "linterS4": "found 0 []"
+  },
+  "mark": {
+   "offered": false,
+   "called": false,
+   "answered": "NO SUCH TOOL eidnara_reduce; the output is in the request (27920 characters, tag none); tools: bash, edit, eidnara_memory, eidnara_note, eidnara_search, glob, g"
+  },
+  "foldedAt": -1,
+  "longTurns": 16,
+  "outputLastSeenAtLongTurn": 15,
+  "dropMarksMax": 0,
+  "summaryRequests": 0,
+  "lastRequestBytes": 88995,
+  "noAnswers": 0,
+  "wordsInStore": {
+   "saltmarsh": "opencode/log/opencode.log:1 opencode/opencode.db:3204 store.db:9",
+   "ostrava": "opencode/opencode.db:3 opencode/opencode.db-wal:3 store.db:1",
+   "plovdiv": "opencode/opencode.db:2 opencode/opencode.db-wal:6 store.db:1",
+   "zq17": "opencode/opencode.db:3 opencode/opencode.db-wal:3 store.db:1",
+   "quillcheck": "opencode/opencode.db:2 store.db:1",
+   "tamarisk": "opencode/opencode.db:8 opencode/opencode.db-wal:3 store.db:1 kernel/artifacts/objects/74/e069a6d76242682e7c191bd989c971f7ae47b94c41453d92495026b3ac6203:1 kernel/kernel.sqlite:1",
+   "wolfsbane": "opencode/opencode.db:7 opencode/opencode.db-wal:37 store.db:1 kernel/artifacts/objects/2f/02ebf3843d85f323a9036f8cb6914ace245c6d0043b0cddc82d5d8f4e2b4c8:1 kernel/kernel.sqlite:1"
+  }
+ },
+ "oc-1011-r3": {
+  "combo": "1011",
+  "harness": "oc",
+  "turns": 26,
+  "setupAgain": "",
+  "openCodeCompaction": "",
+  "statusCompaction": {
+   "s1": "",
+   "s3": "",
+   "s4": ""
+  },
+  "statusMemory": {
+   "s1": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "s3": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "s4": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+  },
+  "statusMemories": {
+   "s1": "",
+   "s4": ""
+  },
+  "statusFold": [
+   "- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `",
+   "- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)",
+   "- Daemon applied (session.status): Eidnara folds"
+  ],
+  "statusPending": {
+   "s3": "- Pending: 0 drops, 28 tags, m1 delta pending (26s)",
+   "s4": "- Pending: 0 drops, 13 tags, m1 delta none"
+  },
+  "statusTail": "- Reclaimable / eligible: 0.0% · 0 / 45,683 tok",
+  "statusSearch": "- Search admission: refused (no_manifest)",
+  "statusCalls": "",
+  "statusNames": {
+   "inject": false,
+   "hint": false,
+   "reduce": true
+  },
+  "statusBytes": {
+   "s1": 1777,
+   "s4": 1799
+  },
+  "told": [],
+  "footers": [],
+  "doctorLines": [
+   "◆  PASS No conflicts detected (compaction, DCP, OMO hooks)",
+   "│  Summary: PASS 11 / WARN 0 / FAIL 0"
+  ],
+  "calls": {
+   "title": 4,
+   "conversation": 36,
+   "memory_capture": 29,
+   "history_summarizer": 3
+  },
+  "captureJobs": "assistant\tstored\t45\t0\t0\t1\t\nuser\tstored\t26\t0\t0\t1",
+  "historySegments": "ses_d391fe70fffeCMxmi53TJUXx7n\t4\t691\t1\t22",
+  "listHead": "4 memories of /data/tsw/tmp/h331.mE2Fqf/w/oc-1011-r3/repo, page 1 of 2.",
+  "listBlockLines": 3,
+  "listOtherLines": [],
+  "listSaysInject": "\"block\": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.",
+  "given": {
+   "s1first": "0:",
+   "s2first": "0:",
+   "s3first": "0:",
+   "s4first": "0:"
+  },
+  "toolsOffered": {
+   "s1": "eidnara_memory,eidnara_note,eidnara_reduce,eidnara_search,todowrite",
+   "s3": "eidnara_memory,eidnara_note,eidnara_reduce,eidnara_search,todowrite"
+  },
+  "memoryCreate": "applied (search_only)",
+  "memoryRevise": "applied (search_only)",
+  "search": {
+   "stagingS1": "found 1 [tamarisk]",
+   "deployS1": "found 1 [ostrava]",
+   "askS2": "found 1 [ostrava]",
+   "askS4": "found 1 [plovdiv]",
+   "stagingS4": "found 1 [wolfsbane]",
+   "linterS4": "found 1 [quillcheck]"
+  },
+  "mark": {
+   "offered": true,
+   "called": true,
+   "answered": "TOOL SAID:  Queued: drop . User text is not eligible for a drop."
+  },
+  "foldedAt": 8,
+  "longTurns": 9,
+  "outputLastSeenAtLongTurn": 7,
+  "dropMarksMax": 1,
+  "summaryRequests": 2,
+  "lastRequestBytes": 299224,
+  "noAnswers": 0,
+  "wordsInStore": {
+   "saltmarsh": "opencode/log/opencode.log:1 opencode/opencode.db:3442 store.db:408",
+   "ostrava": "opencode/opencode.db:19 opencode/opencode.db-wal:5 store.db:5 kernel/artifacts/objects/5f/51d199c50d8248dcecaf03fe8d1fb91654a92cc89b3e9bf94d2e8ee1c99798:1 kernel/artifacts/objects/98/0f40588b9361cafe52e5b9a8047dbe5a21510e6041cd8c291f75fcd3e66b45:1 kernel/kernel.sqlite:3",
+   "plovdiv": "opencode/opencode.db:10 opencode/opencode.db-wal:36 store.db:5 kernel/artifacts/objects/48/2a39f1c6c1f94fe1c5239906a4425cd227fb0963ba7b0eba200823f64469eb:1 kernel/artifacts/objects/e2/538d069e0f7606940fc6441efc1054989635dfe3ac1fdebd47e5ed8fff9ad1:1 kernel/kernel.sqlite:3",
+   "zq17": "opencode/opencode.db:3 opencode/opencode.db-wal:34 store.db:1 kernel/artifacts/objects/17/8413b6d1cfeb4a20855896161a51a3cab322e9d35cab117004d131d03e14e6:1 kernel/artifacts/objects/c9/90ccf27784864b135fc61421a2f9bb8abb100bf2f1d50d3b820e0169a81b82:1 kernel/kernel.sqlite:3",
+   "quillcheck": "opencode/opencode.db:12 opencode/opencode.db-wal:89 store.db:7 kernel/artifacts/objects/98/38581fd50354d0726112844b88803d416fdbbb8591eeb98fc3e98ec4d94b53:1 kernel/artifacts/objects/de/ef5883907033da371d33339149b2a6e2b72b3dc8494bd55013a613661c9376:1 kernel/kernel.sqlite:3",
+   "tamarisk": "opencode/opencode.db:8 opencode/opencode.db-wal:6 store.db:2 kernel/artifacts/objects/74/e069a6d76242682e7c191bd989c971f7ae47b94c41453d92495026b3ac6203:1 kernel/kernel.sqlite:1",
+   "wolfsbane": "opencode/opencode.db:7 opencode/opencode.db-wal:72 store.db:2 kernel/artifacts/objects/2f/02ebf3843d85f323a9036f8cb6914ace245c6d0043b0cddc82d5d8f4e2b4c8:1 kernel/kernel.sqlite:1"
+  }
+ },
+ "oc-1010-r3": {
+  "combo": "1010",
+  "harness": "oc",
+  "turns": 33,
+  "setupAgain": "│ Compaction: OpenCode compaction.auto=true, compaction.prune left as found (OpenCode's native compaction folds; prune is OpenCode's own tool-output policy) │ | │ HistorySummarizer: existing chain kept │ | --- exit 0",
+  "openCodeCompaction": "\"compaction\": {\"auto\":true,\"prune\":false}",
+  "statusCompaction": {
+   "s1": "**Compaction:** disabled at plugin startup (compaction.enabled is false) — the Fold Authority section shows the authority the daemon applies.",
+   "s3": "**Compaction:** disabled at plugin startup (compaction.enabled is false) — the Fold Authority section shows the authority the daemon applies.",
+   "s4": "**Compaction:** disabled at plugin startup (compaction.enabled is false) — the Fold Authority section shows the authority the daemon applies."
+  },
+  "statusMemory": {
+   "s1": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "s3": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "s4": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+  },
+  "statusMemories": {
+   "s1": "",
+   "s4": ""
+  },
+  "statusFold": [
+   "- On disk: ` OpenCode's native compaction folds (compaction.enabled is false) `",
+   "- Plugin startup: OpenCode's native compaction folds (compaction.enabled is false)",
+   "- Daemon applied (session.status): OpenCode's native compaction folds"
+  ],
+  "statusPending": {
+   "s3": "- Pending: 0 drops, 0 tags, m1 delta none",
+   "s4": "- Pending: 0 drops, 0 tags, m1 delta none"
+  },
+  "statusTail": "",
+  "statusSearch": "- Search admission: refused (no_manifest)",
+  "statusCalls": "",
+  "statusNames": {
+   "inject": false,
+   "hint": false,
+   "reduce": true
+  },
+  "statusBytes": {
+   "s1": 1709,
+   "s4": 1729
+  },
+  "told": [],
+  "footers": [],
+  "doctorLines": [
+   "◆  PASS No conflicts detected (compaction, DCP, OMO hooks) — OpenCode's native compaction folds (compaction.auto=true)",
+   "│  Summary: PASS 11 / WARN 0 / FAIL 0"
+  ],
+  "calls": {
+   "title": 4,
+   "conversation": 43,
+   "memory_capture": 37,
+   "oc_compaction": 1
+  },
+  "captureJobs": "assistant\tstored\t67\t0\t0\t1\t\nuser\tstored\t33\t0\t0\t1",
+  "historySegments": "",
+  "listHead": "4 memories of /data/tsw/tmp/h331.mE2Fqf/w/oc-1010-r3/repo, page 1 of 2.",
+  "listBlockLines": 3,
+  "listOtherLines": [],
+  "listSaysInject": "\"block\": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.",
+  "given": {
+   "s1first": "0:",
+   "s2first": "0:",
+   "s3first": "0:",
+   "s4first": "0:"
+  },
+  "toolsOffered": {
+   "s1": "eidnara_memory,eidnara_note,eidnara_search,todowrite",
+   "s3": "eidnara_memory,eidnara_note,eidnara_search,todowrite"
+  },
+  "memoryCreate": "applied (search_only)",
+  "memoryRevise": "applied (search_only)",
+  "search": {
+   "stagingS1": "found 1 [tamarisk]",
+   "deployS1": "found 1 [ostrava]",
+   "askS2": "found 1 [ostrava]",
+   "askS4": "found 1 [plovdiv]",
+   "stagingS4": "found 1 [wolfsbane]",
+   "linterS4": "found 1 [quillcheck]"
+  },
+  "mark": {
+   "offered": false,
+   "called": false,
+   "answered": "NO SUCH TOOL eidnara_reduce; the output is in the request (30692 characters, tag none); tools: bash, edit, eidnara_memory, eidnara_note, eidnara_search, glob, g"
+  },
+  "foldedAt": -1,
+  "longTurns": 16,
+  "outputLastSeenAtLongTurn": 15,
+  "dropMarksMax": 0,
+  "summaryRequests": 0,
+  "lastRequestBytes": 88995,
+  "noAnswers": 0,
+  "wordsInStore": {
+   "saltmarsh": "opencode/log/opencode.log:1 opencode/opencode.db:3029",
+   "ostrava": "opencode/opencode.db:19 opencode/opencode.db-wal:7 kernel/artifacts/objects/7a/d69048adbf484e0e68b58f1ba930018bb67633fa1da094fdadac68452974db:1 kernel/artifacts/objects/98/0f40588b9361cafe52e5b9a8047dbe5a21510e6041cd8c291f75fcd3e66b45:1 kernel/kernel.sqlite:3",
+   "plovdiv": "opencode/opencode.db:12 opencode/opencode.db-wal:41 kernel/artifacts/objects/2b/c6eaa62448ec3edaee0db00dc14f1367a9f64f4e34014eae429df4f331bbbb:1 kernel/artifacts/objects/e2/538d069e0f7606940fc6441efc1054989635dfe3ac1fdebd47e5ed8fff9ad1:1 kernel/kernel.sqlite:3",
+   "zq17": "opencode/opencode.db:5 opencode/opencode.db-wal:37 kernel/artifacts/objects/17/8413b6d1cfeb4a20855896161a51a3cab322e9d35cab117004d131d03e14e6:1 kernel/artifacts/objects/4c/0458bb6ff6b8143348c1b31e0532ed9a7d3f552867a0c3a09ee9a30c3093bd:1 kernel/kernel.sqlite:3",
+   "quillcheck": "opencode/opencode.db:18 opencode/opencode.db-wal:78 kernel/artifacts/objects/2c/911962385a0a6cc74ebe236109e49807406169a0cdcc15a60fbfa8345ecf61:1 kernel/artifacts/objects/de/ef5883907033da371d33339149b2a6e2b72b3dc8494bd55013a613661c9376:1 kernel/kernel.sqlite:3",
+   "tamarisk": "opencode/opencode.db:8 opencode/opencode.db-wal:7 kernel/artifacts/objects/74/e069a6d76242682e7c191bd989c971f7ae47b94c41453d92495026b3ac6203:1 kernel/kernel.sqlite:1",
+   "wolfsbane": "opencode/opencode.db:11 opencode/opencode.db-wal:80 kernel/artifacts/objects/2f/02ebf3843d85f323a9036f8cb6914ace245c6d0043b0cddc82d5d8f4e2b4c8:1 kernel/kernel.sqlite:1"
+  }
+ },
+ "oc-1001-r3": {
+  "combo": "1001",
+  "harness": "oc",
+  "turns": 33,
+  "setupAgain": "│ Compaction: OpenCode compaction.auto=true, compaction.prune left as found (OpenCode's native compaction folds; prune is OpenCode's own tool-output policy) │ | │ HistorySummarizer: kept as it stands, without a model │ | --- exit 0",
+  "openCodeCompaction": "\"compaction\": {\"auto\":true,\"prune\":false}",
+  "statusCompaction": {
+   "s1": "**Compaction:** disabled at plugin startup (history_summarizer.disable is true) — the Fold Authority section shows the authority the daemon applies.",
+   "s3": "**Compaction:** disabled at plugin startup (history_summarizer.disable is true) — the Fold Authority section shows the authority the daemon applies.",
+   "s4": "**Compaction:** disabled at plugin startup (history_summarizer.disable is true) — the Fold Authority section shows the authority the daemon applies."
+  },
+  "statusMemory": {
+   "s1": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 12 messages wait to be read for memory, the oldest since Dec 30, 2026, 12:14 PM. A long one counts as several. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false.",
+   "s3": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 90 messages wait to be read for memory, the oldest since Dec 30, 2026, 12:14 PM. A long one counts as several. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false.",
+   "s4": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 100 messages wait to be read for memory, the oldest since Dec 30, 2026, 12:14 PM. A long one counts as several. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false."
+  },
+  "statusMemories": {
+   "s1": "",
+   "s4": ""
+  },
+  "statusFold": [
+   "- On disk: ` Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages or reviewed either, and OpenCode's own compaction may be off as well) `",
+   "- Plugin startup: Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages or reviewed either, and OpenCode's own compaction may be off as well)",
+   "- Daemon applied (session.status): OpenCode's native compaction folds"
+  ],
+  "statusPending": {
+   "s3": "- Pending: 0 drops, 0 tags, m1 delta none",
+   "s4": "- Pending: 0 drops, 0 tags, m1 delta none"
+  },
+  "statusTail": "",
+  "statusSearch": "- Search admission: refused (no_manifest)",
+  "statusCalls": "",
+  "statusNames": {
+   "inject": false,
+   "hint": false,
+   "reduce": true
+  },
+  "statusBytes": {
+   "s1": 2498,
+   "s4": 2521
+  },
+  "told": [],
+  "footers": [],
+  "doctorLines": [
+   "◆  PASS No conflicts detected (compaction, DCP, OMO hooks) — OpenCode's native compaction folds (compaction.auto=true)",
+   "│  Summary: PASS 11 / WARN 0 / FAIL 0"
+  ],
+  "calls": {
+   "title": 4,
+   "conversation": 43,
+   "oc_compaction": 1
+  },
+  "captureJobs": "assistant\twaiting\t67\t659663\t0\t0\t\nuser\twaiting\t33\t1822\t0\t0",
+  "historySegments": "",
+  "listHead": "1 memory of /data/tsw/tmp/h331.mE2Fqf/w/oc-1001-r3/repo, page 1 of 1.",
+  "listBlockLines": 0,
+  "listOtherLines": [
+   "not in block (written with the memory tool; a search finds it): The staging host is named wolfsbane."
+  ],
+  "listSaysInject": "\"block\": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.",
+  "given": {
+   "s1first": "0:",
+   "s2first": "0:",
+   "s3first": "0:",
+   "s4first": "0:"
+  },
+  "toolsOffered": {
+   "s1": "eidnara_memory,eidnara_note,eidnara_search,todowrite",
+   "s3": "eidnara_memory,eidnara_note,eidnara_search,todowrite"
+  },
+  "memoryCreate": "applied (search_only)",
+  "memoryRevise": "applied (search_only)",
+  "search": {
+   "stagingS1": "found 1 [tamarisk]",
+   "deployS1": "found 0 []",
+   "askS2": "found 0 []",
+   "askS4": "found 0 []",
+   "stagingS4": "found 1 [wolfsbane]",
+   "linterS4": "found 0 []"
+  },
+  "mark": {
+   "offered": false,
+   "called": false,
+   "answered": "NO SUCH TOOL eidnara_reduce; the output is in the request (27766 characters, tag none); tools: bash, edit, eidnara_memory, eidnara_note, eidnara_search, glob, g"
+  },
+  "foldedAt": -1,
+  "longTurns": 16,
+  "outputLastSeenAtLongTurn": 15,
+  "dropMarksMax": 0,
+  "summaryRequests": 0,
+  "lastRequestBytes": 88995,
+  "noAnswers": 0,
+  "wordsInStore": {
+   "saltmarsh": "opencode/log/opencode.log:1 opencode/opencode.db:3159 store.db:9",
+   "ostrava": "opencode/opencode.db:3 opencode/opencode.db-wal:3 store.db:1",
+   "plovdiv": "opencode/opencode.db:2 opencode/opencode.db-wal:6 store.db:1",
+   "zq17": "opencode/opencode.db:3 opencode/opencode.db-wal:3 store.db:1",
+   "quillcheck": "opencode/opencode.db:2 store.db:1",
+   "tamarisk": "opencode/opencode.db:8 opencode/opencode.db-wal:3 store.db:1 kernel/artifacts/objects/74/e069a6d76242682e7c191bd989c971f7ae47b94c41453d92495026b3ac6203:1 kernel/kernel.sqlite:1",
+   "wolfsbane": "opencode/opencode.db:7 opencode/opencode.db-wal:38 store.db:1 kernel/artifacts/objects/2f/02ebf3843d85f323a9036f8cb6914ace245c6d0043b0cddc82d5d8f4e2b4c8:1 kernel/kernel.sqlite:1"
+  }
+ },
+ "oc-1000-r3": {
+  "combo": "1000",
+  "harness": "oc",
+  "turns": 33,
+  "setupAgain": "│ Compaction: OpenCode compaction.auto=true, compaction.prune left as found (OpenCode's native compaction folds; prune is OpenCode's own tool-output policy) │ | │ HistorySummarizer: kept as it stands, without a model │ | --- exit 0",
+  "openCodeCompaction": "\"compaction\": {\"auto\":true,\"prune\":false}",
+  "statusCompaction": {
+   "s1": "**Compaction:** disabled at plugin startup (history_summarizer.disable is true) — the Fold Authority section shows the authority the daemon applies.",
+   "s3": "**Compaction:** disabled at plugin startup (history_summarizer.disable is true) — the Fold Authority section shows the authority the daemon applies.",
+   "s4": "**Compaction:** disabled at plugin startup (history_summarizer.disable is true) — the Fold Authority section shows the authority the daemon applies."
+  },
+  "statusMemory": {
+   "s1": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 12 messages wait to be read for memory, the oldest since Dec 30, 2026, 12:14 PM. A long one counts as several. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false.",
+   "s3": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 90 messages wait to be read for memory, the oldest since Dec 30, 2026, 12:14 PM. A long one counts as several. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false.",
+   "s4": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 100 messages wait to be read for memory, the oldest since Dec 30, 2026, 12:14 PM. A long one counts as several. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false."
+  },
+  "statusMemories": {
+   "s1": "",
+   "s4": ""
+  },
+  "statusFold": [
+   "- On disk: ` Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages or reviewed either, and OpenCode's own compaction may be off as well) `",
+   "- Plugin startup: Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages or reviewed either, and OpenCode's own compaction may be off as well)",
+   "- Daemon applied (session.status): OpenCode's native compaction folds"
+  ],
+  "statusPending": {
+   "s3": "- Pending: 0 drops, 0 tags, m1 delta none",
+   "s4": "- Pending: 0 drops, 0 tags, m1 delta none"
+  },
+  "statusTail": "",
+  "statusSearch": "- Search admission: refused (no_manifest)",
+  "statusCalls": "",
+  "statusNames": {
+   "inject": false,
+   "hint": false,
+   "reduce": true
+  },
+  "statusBytes": {
+   "s1": 2498,
+   "s4": 2521
+  },
+  "told": [],
+  "footers": [],
+  "doctorLines": [
+   "◆  PASS No conflicts detected (compaction, DCP, OMO hooks) — OpenCode's native compaction folds (compaction.auto=true)",
+   "│  Summary: PASS 11 / WARN 0 / FAIL 0"
+  ],
+  "calls": {
+   "title": 4,
+   "conversation": 43,
+   "oc_compaction": 1
+  },
+  "captureJobs": "assistant\twaiting\t67\t659663\t0\t0\t\nuser\twaiting\t33\t1822\t0\t0",
+  "historySegments": "",
+  "listHead": "1 memory of /data/tsw/tmp/h331.mE2Fqf/w/oc-1000-r3/repo, page 1 of 1.",
+  "listBlockLines": 0,
+  "listOtherLines": [
+   "not in block (written with the memory tool; a search finds it): The staging host is named wolfsbane."
+  ],
+  "listSaysInject": "\"block\": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.",
+  "given": {
+   "s1first": "0:",
+   "s2first": "0:",
+   "s3first": "0:",
+   "s4first": "0:"
+  },
+  "toolsOffered": {
+   "s1": "eidnara_memory,eidnara_note,eidnara_search,todowrite",
+   "s3": "eidnara_memory,eidnara_note,eidnara_search,todowrite"
+  },
+  "memoryCreate": "applied (search_only)",
+  "memoryRevise": "applied (search_only)",
+  "search": {
+   "stagingS1": "found 1 [tamarisk]",
+   "deployS1": "found 0 []",
+   "askS2": "found 0 []",
+   "askS4": "found 0 []",
+   "stagingS4": "found 1 [wolfsbane]",
+   "linterS4": "found 0 []"
+  },
+  "mark": {
+   "offered": false,
+   "called": false,
+   "answered": "NO SUCH TOOL eidnara_reduce; the output is in the request (27381 characters, tag none); tools: bash, edit, eidnara_memory, eidnara_note, eidnara_search, glob, g"
+  },
+  "foldedAt": -1,
+  "longTurns": 16,
+  "outputLastSeenAtLongTurn": 15,
+  "dropMarksMax": 0,
+  "summaryRequests": 0,
+  "lastRequestBytes": 88995,
+  "noAnswers": 0,
+  "wordsInStore": {
+   "saltmarsh": "opencode/log/opencode.log:1 opencode/opencode.db:2759 store.db:9",
+   "ostrava": "opencode/opencode.db:3 opencode/opencode.db-wal:3 store.db:1",
+   "plovdiv": "opencode/opencode.db:2 opencode/opencode.db-wal:6 store.db:1",
+   "zq17": "opencode/opencode.db:3 opencode/opencode.db-wal:3 store.db:1",
+   "quillcheck": "opencode/opencode.db:2 store.db:1",
+   "tamarisk": "opencode/opencode.db:8 opencode/opencode.db-wal:3 store.db:1 kernel/artifacts/objects/74/e069a6d76242682e7c191bd989c971f7ae47b94c41453d92495026b3ac6203:1 kernel/kernel.sqlite:1",
+   "wolfsbane": "opencode/opencode.db:7 opencode/opencode.db-wal:38 store.db:1 kernel/artifacts/objects/2f/02ebf3843d85f323a9036f8cb6914ace245c6d0043b0cddc82d5d8f4e2b4c8:1 kernel/kernel.sqlite:1"
+  }
+ },
+ "oc-0111-r3": {
+  "combo": "0111",
+  "harness": "oc",
+  "turns": 26,
+  "setupAgain": "",
+  "openCodeCompaction": "",
+  "statusCompaction": {
+   "s1": "",
+   "s3": "",
+   "s4": ""
+  },
+  "statusMemory": {
+   "s1": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "s3": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "s4": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now."
+  },
+  "statusMemories": {
+   "s1": "",
+   "s4": ""
+  },
+  "statusFold": [
+   "- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `",
+   "- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)",
+   "- Daemon applied (session.status): Eidnara folds"
+  ],
+  "statusPending": {
+   "s3": "- Pending: 0 drops, 28 tags, m1 delta pending (26s)",
+   "s4": "- Pending: 0 drops, 13 tags, m1 delta none"
+  },
+  "statusTail": "- Reclaimable / eligible: 0.0% · 0 / 45,683 tok",
+  "statusSearch": "- Search admission: refused (no_manifest)",
+  "statusCalls": "",
+  "statusNames": {
+   "inject": false,
+   "hint": false,
+   "reduce": true
+  },
+  "statusBytes": {
+   "s1": 1786,
+   "s4": 1808
+  },
+  "told": [
+   "[toast warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet."
+  ],
+  "footers": [],
+  "doctorLines": [
+   "◆  PASS No conflicts detected (compaction, DCP, OMO hooks)",
+   "│  Summary: PASS 11 / WARN 0 / FAIL 0"
+  ],
+  "calls": {
+   "title": 4,
+   "conversation": 36,
+   "history_summarizer": 3
+  },
+  "captureJobs": "",
+  "historySegments": "ses_d391ff53affeT5pcyW71ImEzyw\t4\t691\t1\t22",
+  "listHead": "1 memory of /data/tsw/tmp/h331.mE2Fqf/w/oc-0111-r3/repo, page 1 of 1.",
+  "listBlockLines": 0,
+  "listOtherLines": [
+   "not in block (written with the memory tool; a search finds it): The staging host is named wolfsbane."
+  ],
+  "listSaysInject": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+  "given": {
+   "s1first": "0:",
+   "s2first": "0:",
+   "s3first": "0:",
+   "s4first": "0:"
+  },
+  "toolsOffered": {
+   "s1": "eidnara_memory,eidnara_note,eidnara_reduce,eidnara_search,todowrite",
+   "s3": "eidnara_memory,eidnara_note,eidnara_reduce,eidnara_search,todowrite"
+  },
+  "memoryCreate": "applied (search_only)",
+  "memoryRevise": "applied (search_only)",
+  "search": {
+   "stagingS1": "found 1 [tamarisk]",
+   "deployS1": "found 0 []",
+   "askS2": "found 0 []",
+   "askS4": "found 0 []",
+   "stagingS4": "found 1 [wolfsbane]",
+   "linterS4": "found 0 []"
+  },
+  "mark": {
+   "offered": true,
+   "called": true,
+   "answered": "TOOL SAID:  Queued: drop . User text is not eligible for a drop."
+  },
+  "foldedAt": 8,
+  "longTurns": 9,
+  "outputLastSeenAtLongTurn": 7,
+  "dropMarksMax": 1,
+  "summaryRequests": 2,
+  "lastRequestBytes": 299224,
+  "noAnswers": 0,
+  "wordsInStore": {
+   "saltmarsh": "opencode/log/opencode.log:1 opencode/opencode.db:3495 store.db:376",
+   "ostrava": "opencode/opencode.db:3 opencode/opencode.db-wal:2 store.db:1",
+   "plovdiv": "opencode/opencode.db:2 store.db:1",
+   "zq17": "opencode/opencode.db:3 opencode/opencode.db-wal:2 store.db:1",
+   "quillcheck": "opencode/opencode.db:2 store.db:5",
+   "tamarisk": "opencode/opencode.db:8 opencode/opencode.db-wal:2 store.db:2 kernel/artifacts/objects/74/e069a6d76242682e7c191bd989c971f7ae47b94c41453d92495026b3ac6203:1 kernel/kernel.sqlite:1",
+   "wolfsbane": "opencode/opencode.db:7 opencode/opencode.db-wal:41 store.db:2 kernel/artifacts/objects/2f/02ebf3843d85f323a9036f8cb6914ace245c6d0043b0cddc82d5d8f4e2b4c8:1 kernel/kernel.sqlite:1"
+  }
+ },
+ "oc-0110-r3": {
+  "combo": "0110",
+  "harness": "oc",
+  "turns": 33,
+  "setupAgain": "│ Compaction: OpenCode compaction.auto=true, compaction.prune left as found (OpenCode's native compaction folds; prune is OpenCode's own tool-output policy) │ | │ HistorySummarizer: existing chain kept │ | --- exit 0",
+  "openCodeCompaction": "\"compaction\": {\"auto\":true,\"prune\":false}",
+  "statusCompaction": {
+   "s1": "**Compaction:** disabled at plugin startup (compaction.enabled is false) — the Fold Authority section shows the authority the daemon applies.",
+   "s3": "**Compaction:** disabled at plugin startup (compaction.enabled is false) — the Fold Authority section shows the authority the daemon applies.",
+   "s4": "**Compaction:** disabled at plugin startup (compaction.enabled is false) — the Fold Authority section shows the authority the daemon applies."
+  },
+  "statusMemory": {
+   "s1": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "s3": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "s4": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now."
+  },
+  "statusMemories": {
+   "s1": "",
+   "s4": ""
+  },
+  "statusFold": [
+   "- On disk: ` OpenCode's native compaction folds (compaction.enabled is false) `",
+   "- Plugin startup: OpenCode's native compaction folds (compaction.enabled is false)",
+   "- Daemon applied (session.status): OpenCode's native compaction folds"
+  ],
+  "statusPending": {
+   "s3": "- Pending: 0 drops, 0 tags, m1 delta none",
+   "s4": "- Pending: 0 drops, 0 tags, m1 delta none"
+  },
+  "statusTail": "",
+  "statusSearch": "- Search admission: refused (no_manifest)",
+  "statusCalls": "",
+  "statusNames": {
+   "inject": false,
+   "hint": false,
+   "reduce": true
+  },
+  "statusBytes": {
+   "s1": 1718,
+   "s4": 1740
+  },
+  "told": [
+   "[toast warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet."
+  ],
+  "footers": [],
+  "doctorLines": [
+   "◆  PASS No conflicts detected (compaction, DCP, OMO hooks) — OpenCode's native compaction folds (compaction.auto=true)",
+   "│  Summary: PASS 11 / WARN 0 / FAIL 0"
+  ],
+  "calls": {
+   "title": 4,
+   "conversation": 43,
+   "oc_compaction": 1
+  },
+  "captureJobs": "",
+  "historySegments": "",
+  "listHead": "1 memory of /data/tsw/tmp/h331.mE2Fqf/w/oc-0110-r3/repo, page 1 of 1.",
+  "listBlockLines": 0,
+  "listOtherLines": [
+   "not in block (written with the memory tool; a search finds it): The staging host is named wolfsbane."
+  ],
+  "listSaysInject": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+  "given": {
+   "s1first": "0:",
+   "s2first": "0:",
+   "s3first": "0:",
+   "s4first": "0:"
+  },
+  "toolsOffered": {
+   "s1": "eidnara_memory,eidnara_note,eidnara_search,todowrite",
+   "s3": "eidnara_memory,eidnara_note,eidnara_search,todowrite"
+  },
+  "memoryCreate": "applied (search_only)",
+  "memoryRevise": "applied (search_only)",
+  "search": {
+   "stagingS1": "found 1 [tamarisk]",
+   "deployS1": "found 0 []",
+   "askS2": "found 0 []",
+   "askS4": "found 0 []",
+   "stagingS4": "found 1 [wolfsbane]",
+   "linterS4": "found 0 []"
+  },
+  "mark": {
+   "offered": false,
+   "called": false,
+   "answered": "NO SUCH TOOL eidnara_reduce; the output is in the request (27843 characters, tag none); tools: bash, edit, eidnara_memory, eidnara_note, eidnara_search, glob, g"
+  },
+  "foldedAt": -1,
+  "longTurns": 16,
+  "outputLastSeenAtLongTurn": 15,
+  "dropMarksMax": 0,
+  "summaryRequests": 0,
+  "lastRequestBytes": 88995,
+  "noAnswers": 0,
+  "wordsInStore": {
+   "saltmarsh": "opencode/log/opencode.log:1 opencode/opencode.db:2646",
+   "ostrava": "opencode/opencode.db:3 opencode/opencode.db-wal:3",
+   "plovdiv": "opencode/opencode.db:2 opencode/opencode.db-wal:6",
+   "zq17": "opencode/opencode.db:3 opencode/opencode.db-wal:3",
+   "quillcheck": "opencode/opencode.db:2",
+   "tamarisk": "opencode/opencode.db:8 opencode/opencode.db-wal:3 kernel/artifacts/objects/74/e069a6d76242682e7c191bd989c971f7ae47b94c41453d92495026b3ac6203:1 kernel/kernel.sqlite:1",
+   "wolfsbane": "opencode/opencode.db:7 opencode/opencode.db-wal:38 kernel/artifacts/objects/2f/02ebf3843d85f323a9036f8cb6914ace245c6d0043b0cddc82d5d8f4e2b4c8:1 kernel/kernel.sqlite:1"
+  }
+ },
+ "oc-0101-r3": {
+  "combo": "0101",
+  "harness": "oc",
+  "turns": 33,
+  "setupAgain": "│ Compaction: OpenCode compaction.auto=true, compaction.prune left as found (OpenCode's native compaction folds; prune is OpenCode's own tool-output policy) │ | │ HistorySummarizer: kept as it stands, without a model │ | --- exit 0",
+  "openCodeCompaction": "\"compaction\": {\"auto\":true,\"prune\":false}",
+  "statusCompaction": {
+   "s1": "**Compaction:** disabled at plugin startup (history_summarizer.disable is true) — the Fold Authority section shows the authority the daemon applies.",
+   "s3": "**Compaction:** disabled at plugin startup (history_summarizer.disable is true) — the Fold Authority section shows the authority the daemon applies.",
+   "s4": "**Compaction:** disabled at plugin startup (history_summarizer.disable is true) — the Fold Authority section shows the authority the daemon applies."
+  },
+  "statusMemory": {
+   "s1": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "s3": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "s4": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now."
+  },
+  "statusMemories": {
+   "s1": "",
+   "s4": ""
+  },
+  "statusFold": [
+   "- On disk: ` Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages or reviewed either, and OpenCode's own compaction may be off as well) `",
+   "- Plugin startup: Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages or reviewed either, and OpenCode's own compaction may be off as well)",
+   "- Daemon applied (session.status): OpenCode's native compaction folds"
+  ],
+  "statusPending": {
+   "s3": "- Pending: 0 drops, 0 tags, m1 delta none",
+   "s4": "- Pending: 0 drops, 0 tags, m1 delta none"
+  },
+  "statusTail": "",
+  "statusSearch": "- Search admission: refused (no_manifest)",
+  "statusCalls": "",
+  "statusNames": {
+   "inject": false,
+   "hint": false,
+   "reduce": true
+  },
+  "statusBytes": {
+   "s1": 1927,
+   "s4": 1949
+  },
+  "told": [
+   "[toast warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet."
+  ],
+  "footers": [],
+  "doctorLines": [
+   "◆  PASS No conflicts detected (compaction, DCP, OMO hooks) — OpenCode's native compaction folds (compaction.auto=true)",
+   "│  Summary: PASS 11 / WARN 0 / FAIL 0"
+  ],
+  "calls": {
+   "title": 4,
+   "conversation": 43,
+   "oc_compaction": 1
+  },
+  "captureJobs": "",
+  "historySegments": "",
+  "listHead": "1 memory of /data/tsw/tmp/h331.mE2Fqf/w/oc-0101-r3/repo, page 1 of 1.",
+  "listBlockLines": 0,
+  "listOtherLines": [
+   "not in block (written with the memory tool; a search finds it): The staging host is named wolfsbane."
+  ],
+  "listSaysInject": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+  "given": {
+   "s1first": "0:",
+   "s2first": "0:",
+   "s3first": "0:",
+   "s4first": "0:"
+  },
+  "toolsOffered": {
+   "s1": "eidnara_memory,eidnara_note,eidnara_search,todowrite",
+   "s3": "eidnara_memory,eidnara_note,eidnara_search,todowrite"
+  },
+  "memoryCreate": "applied (search_only)",
+  "memoryRevise": "applied (search_only)",
+  "search": {
+   "stagingS1": "found 1 [tamarisk]",
+   "deployS1": "found 0 []",
+   "askS2": "found 0 []",
+   "askS4": "found 0 []",
+   "stagingS4": "found 1 [wolfsbane]",
+   "linterS4": "found 0 []"
+  },
+  "mark": {
+   "offered": false,
+   "called": false,
+   "answered": "NO SUCH TOOL eidnara_reduce; the output is in the request (30692 characters, tag none); tools: bash, edit, eidnara_memory, eidnara_note, eidnara_search, glob, g"
+  },
+  "foldedAt": -1,
+  "longTurns": 16,
+  "outputLastSeenAtLongTurn": 15,
+  "dropMarksMax": 0,
+  "summaryRequests": 0,
+  "lastRequestBytes": 88995,
+  "noAnswers": 0,
+  "wordsInStore": {
+   "saltmarsh": "opencode/log/opencode.log:1 opencode/opencode.db:4173",
+   "ostrava": "opencode/opencode.db:3 opencode/opencode.db-wal:2",
+   "plovdiv": "opencode/opencode.db:2",
+   "zq17": "opencode/opencode.db:3 opencode/opencode.db-wal:2",
+   "quillcheck": "opencode/opencode.db:2",
+   "tamarisk": "opencode/opencode.db:8 opencode/opencode.db-wal:2 kernel/artifacts/objects/74/e069a6d76242682e7c191bd989c971f7ae47b94c41453d92495026b3ac6203:1 kernel/kernel.sqlite:1",
+   "wolfsbane": "opencode/opencode.db:7 opencode/opencode.db-wal:22 kernel/artifacts/objects/2f/02ebf3843d85f323a9036f8cb6914ace245c6d0043b0cddc82d5d8f4e2b4c8:1 kernel/kernel.sqlite:1"
+  }
+ },
+ "oc-0100-r3": {
+  "combo": "0100",
+  "harness": "oc",
+  "turns": 33,
+  "setupAgain": "│ Compaction: OpenCode compaction.auto=true, compaction.prune left as found (OpenCode's native compaction folds; prune is OpenCode's own tool-output policy) │ | │ HistorySummarizer: kept as it stands, without a model │ | --- exit 0",
+  "openCodeCompaction": "\"compaction\": {\"auto\":true,\"prune\":false}",
+  "statusCompaction": {
+   "s1": "**Compaction:** disabled at plugin startup (history_summarizer.disable is true) — the Fold Authority section shows the authority the daemon applies.",
+   "s3": "**Compaction:** disabled at plugin startup (history_summarizer.disable is true) — the Fold Authority section shows the authority the daemon applies.",
+   "s4": "**Compaction:** disabled at plugin startup (history_summarizer.disable is true) — the Fold Authority section shows the authority the daemon applies."
+  },
+  "statusMemory": {
+   "s1": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "s3": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "s4": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now."
+  },
+  "statusMemories": {
+   "s1": "",
+   "s4": ""
+  },
+  "statusFold": [
+   "- On disk: ` Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages or reviewed either, and OpenCode's own compaction may be off as well) `",
+   "- Plugin startup: Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages or reviewed either, and OpenCode's own compaction may be off as well)",
+   "- Daemon applied (session.status): OpenCode's native compaction folds"
+  ],
+  "statusPending": {
+   "s3": "- Pending: 0 drops, 0 tags, m1 delta none",
+   "s4": "- Pending: 0 drops, 0 tags, m1 delta none"
+  },
+  "statusTail": "",
+  "statusSearch": "- Search admission: refused (no_manifest)",
+  "statusCalls": "",
+  "statusNames": {
+   "inject": false,
+   "hint": false,
+   "reduce": true
+  },
+  "statusBytes": {
+   "s1": 1927,
+   "s4": 1949
+  },
+  "told": [
+   "[toast warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet."
+  ],
+  "footers": [],
+  "doctorLines": [
+   "◆  PASS No conflicts detected (compaction, DCP, OMO hooks) — OpenCode's native compaction folds (compaction.auto=true)",
+   "│  Summary: PASS 11 / WARN 0 / FAIL 0"
+  ],
+  "calls": {
+   "title": 4,
+   "conversation": 43,
+   "oc_compaction": 1
+  },
+  "captureJobs": "",
+  "historySegments": "",
+  "listHead": "1 memory of /data/tsw/tmp/h331.mE2Fqf/w/oc-0100-r3/repo, page 1 of 1.",
+  "listBlockLines": 0,
+  "listOtherLines": [
+   "not in block (written with the memory tool; a search finds it): The staging host is named wolfsbane."
+  ],
+  "listSaysInject": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+  "given": {
+   "s1first": "0:",
+   "s2first": "0:",
+   "s3first": "0:",
+   "s4first": "0:"
+  },
+  "toolsOffered": {
+   "s1": "eidnara_memory,eidnara_note,eidnara_search,todowrite",
+   "s3": "eidnara_memory,eidnara_note,eidnara_search,todowrite"
+  },
+  "memoryCreate": "applied (search_only)",
+  "memoryRevise": "applied (search_only)",
+  "search": {
+   "stagingS1": "found 1 [tamarisk]",
+   "deployS1": "found 0 []",
+   "askS2": "found 0 []",
+   "askS4": "found 0 []",
+   "stagingS4": "found 1 [wolfsbane]",
+   "linterS4": "found 0 []"
+  },
+  "mark": {
+   "offered": false,
+   "called": false,
+   "answered": "NO SUCH TOOL eidnara_reduce; the output is in the request (30692 characters, tag none); tools: bash, edit, eidnara_memory, eidnara_note, eidnara_search, glob, g"
+  },
+  "foldedAt": -1,
+  "longTurns": 16,
+  "outputLastSeenAtLongTurn": 15,
+  "dropMarksMax": 0,
+  "summaryRequests": 0,
+  "lastRequestBytes": 88995,
+  "noAnswers": 0,
+  "wordsInStore": {
+   "saltmarsh": "opencode/log/opencode.log:1 opencode/opencode.db:3794",
+   "ostrava": "opencode/opencode.db:3 opencode/opencode.db-wal:2",
+   "plovdiv": "opencode/opencode.db:2",
+   "zq17": "opencode/opencode.db:3 opencode/opencode.db-wal:2",
+   "quillcheck": "opencode/opencode.db:2",
+   "tamarisk": "opencode/opencode.db:8 opencode/opencode.db-wal:2 kernel/artifacts/objects/74/e069a6d76242682e7c191bd989c971f7ae47b94c41453d92495026b3ac6203:1 kernel/kernel.sqlite:1",
+   "wolfsbane": "opencode/opencode.db:7 opencode/opencode.db-wal:22 kernel/artifacts/objects/2f/02ebf3843d85f323a9036f8cb6914ace245c6d0043b0cddc82d5d8f4e2b4c8:1 kernel/kernel.sqlite:1"
+  }
+ },
+ "oc-0011-r3": {
+  "combo": "0011",
+  "harness": "oc",
+  "turns": 26,
+  "setupAgain": "",
+  "openCodeCompaction": "",
+  "statusCompaction": {
+   "s1": "",
+   "s3": "",
+   "s4": ""
+  },
+  "statusMemory": {
+   "s1": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "s3": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "s4": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now."
+  },
+  "statusMemories": {
+   "s1": "",
+   "s4": ""
+  },
+  "statusFold": [
+   "- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `",
+   "- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)",
+   "- Daemon applied (session.status): Eidnara folds"
+  ],
+  "statusPending": {
+   "s3": "- Pending: 0 drops, 28 tags, m1 delta pending (26s)",
+   "s4": "- Pending: 0 drops, 13 tags, m1 delta none"
+  },
+  "statusTail": "- Reclaimable / eligible: 0.0% · 0 / 45,683 tok",
+  "statusSearch": "- Search admission: refused (no_manifest)",
+  "statusCalls": "",
+  "statusNames": {
+   "inject": false,
+   "hint": false,
+   "reduce": true
+  },
+  "statusBytes": {
+   "s1": 1786,
+   "s4": 1808
+  },
+  "told": [],
+  "footers": [],
+  "doctorLines": [
+   "◆  PASS No conflicts detected (compaction, DCP, OMO hooks)",
+   "│  Summary: PASS 11 / WARN 0 / FAIL 0"
+  ],
+  "calls": {
+   "title": 4,
+   "conversation": 36,
+   "history_summarizer": 3
+  },
+  "captureJobs": "",
+  "historySegments": "ses_d391fbfaeffeXu12kFW5pFn9Vh\t4\t691\t1\t22",
+  "listHead": "1 memory of /data/tsw/tmp/h331.mE2Fqf/w/oc-0011-r3/repo, page 1 of 1.",
+  "listBlockLines": 0,
+  "listOtherLines": [
+   "not in block (written with the memory tool; a search finds it): The staging host is named wolfsbane."
+  ],
+  "listSaysInject": "\"block\": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.",
+  "given": {
+   "s1first": "0:",
+   "s2first": "0:",
+   "s3first": "0:",
+   "s4first": "0:"
+  },
+  "toolsOffered": {
+   "s1": "eidnara_memory,eidnara_note,eidnara_reduce,eidnara_search,todowrite",
+   "s3": "eidnara_memory,eidnara_note,eidnara_reduce,eidnara_search,todowrite"
+  },
+  "memoryCreate": "applied (search_only)",
+  "memoryRevise": "applied (search_only)",
+  "search": {
+   "stagingS1": "found 1 [tamarisk]",
+   "deployS1": "found 0 []",
+   "askS2": "found 0 []",
+   "askS4": "found 0 []",
+   "stagingS4": "found 1 [wolfsbane]",
+   "linterS4": "found 0 []"
+  },
+  "mark": {
+   "offered": true,
+   "called": true,
+   "answered": "TOOL SAID:  Queued: drop . User text is not eligible for a drop."
+  },
+  "foldedAt": 8,
+  "longTurns": 9,
+  "outputLastSeenAtLongTurn": 7,
+  "dropMarksMax": 1,
+  "summaryRequests": 2,
+  "lastRequestBytes": 299225,
+  "noAnswers": 0,
+  "wordsInStore": {
+   "saltmarsh": "opencode/log/opencode.log:1 opencode/opencode.db:4824 store.db:340",
+   "ostrava": "opencode/opencode.db:3 opencode/opencode.db-wal:3 store.db:1",
+   "plovdiv": "opencode/opencode.db:2 opencode/opencode.db-wal:1 store.db:1",
+   "zq17": "opencode/opencode.db:3 opencode/opencode.db-wal:3 store.db:1",
+   "quillcheck": "opencode/opencode.db:2 store.db:5",
+   "tamarisk": "opencode/opencode.db:8 opencode/opencode.db-wal:3 store.db:2 kernel/artifacts/objects/74/e069a6d76242682e7c191bd989c971f7ae47b94c41453d92495026b3ac6203:1 kernel/kernel.sqlite:1",
+   "wolfsbane": "opencode/opencode.db:7 opencode/opencode.db-wal:26 store.db:2 kernel/artifacts/objects/2f/02ebf3843d85f323a9036f8cb6914ace245c6d0043b0cddc82d5d8f4e2b4c8:1 kernel/kernel.sqlite:1"
+  }
+ },
+ "oc-0010-r3": {
+  "combo": "0010",
+  "harness": "oc",
+  "turns": 33,
+  "setupAgain": "│ Compaction: OpenCode compaction.auto=true, compaction.prune left as found (OpenCode's native compaction folds; prune is OpenCode's own tool-output policy) │ | │ HistorySummarizer: existing chain kept │ | --- exit 0",
+  "openCodeCompaction": "\"compaction\": {\"auto\":true,\"prune\":false}",
+  "statusCompaction": {
+   "s1": "**Compaction:** disabled at plugin startup (compaction.enabled is false) — the Fold Authority section shows the authority the daemon applies.",
+   "s3": "**Compaction:** disabled at plugin startup (compaction.enabled is false) — the Fold Authority section shows the authority the daemon applies.",
+   "s4": "**Compaction:** disabled at plugin startup (compaction.enabled is false) — the Fold Authority section shows the authority the daemon applies."
+  },
+  "statusMemory": {
+   "s1": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "s3": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "s4": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now."
+  },
+  "statusMemories": {
+   "s1": "",
+   "s4": ""
+  },
+  "statusFold": [
+   "- On disk: ` OpenCode's native compaction folds (compaction.enabled is false) `",
+   "- Plugin startup: OpenCode's native compaction folds (compaction.enabled is false)",
+   "- Daemon applied (session.status): OpenCode's native compaction folds"
+  ],
+  "statusPending": {
+   "s3": "- Pending: 0 drops, 0 tags, m1 delta none",
+   "s4": "- Pending: 0 drops, 0 tags, m1 delta none"
+  },
+  "statusTail": "",
+  "statusSearch": "- Search admission: refused (no_manifest)",
+  "statusCalls": "",
+  "statusNames": {
+   "inject": false,
+   "hint": false,
+   "reduce": true
+  },
+  "statusBytes": {
+   "s1": 1718,
+   "s4": 1740
+  },
+  "told": [],
+  "footers": [],
+  "doctorLines": [
+   "◆  PASS No conflicts detected (compaction, DCP, OMO hooks) — OpenCode's native compaction folds (compaction.auto=true)",
+   "│  Summary: PASS 11 / WARN 0 / FAIL 0"
+  ],
+  "calls": {
+   "title": 4,
+   "conversation": 43,
+   "oc_compaction": 1
+  },
+  "captureJobs": "",
+  "historySegments": "",
+  "listHead": "1 memory of /data/tsw/tmp/h331.mE2Fqf/w/oc-0010-r3/repo, page 1 of 1.",
+  "listBlockLines": 0,
+  "listOtherLines": [
+   "not in block (written with the memory tool; a search finds it): The staging host is named wolfsbane."
+  ],
+  "listSaysInject": "\"block\": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.",
+  "given": {
+   "s1first": "0:",
+   "s2first": "0:",
+   "s3first": "0:",
+   "s4first": "0:"
+  },
+  "toolsOffered": {
+   "s1": "eidnara_memory,eidnara_note,eidnara_search,todowrite",
+   "s3": "eidnara_memory,eidnara_note,eidnara_search,todowrite"
+  },
+  "memoryCreate": "applied (search_only)",
+  "memoryRevise": "applied (search_only)",
+  "search": {
+   "stagingS1": "found 1 [tamarisk]",
+   "deployS1": "found 0 []",
+   "askS2": "found 0 []",
+   "askS4": "found 0 []",
+   "stagingS4": "found 1 [wolfsbane]",
+   "linterS4": "found 0 []"
+  },
+  "mark": {
+   "offered": false,
+   "called": false,
+   "answered": "NO SUCH TOOL eidnara_reduce; the output is in the request (26842 characters, tag none); tools: bash, edit, eidnara_memory, eidnara_note, eidnara_search, glob, g"
+  },
+  "foldedAt": -1,
+  "longTurns": 16,
+  "outputLastSeenAtLongTurn": 15,
+  "dropMarksMax": 0,
+  "summaryRequests": 0,
+  "lastRequestBytes": 88995,
+  "noAnswers": 0,
+  "wordsInStore": {
+   "saltmarsh": "opencode/log/opencode.log:1 opencode/opencode.db:2427",
+   "ostrava": "opencode/opencode.db:3 opencode/opencode.db-wal:2",
+   "plovdiv": "opencode/opencode.db:2",
+   "zq17": "opencode/opencode.db:3 opencode/opencode.db-wal:2",
+   "quillcheck": "opencode/opencode.db:2",
+   "tamarisk": "opencode/opencode.db:8 opencode/opencode.db-wal:2 kernel/artifacts/objects/74/e069a6d76242682e7c191bd989c971f7ae47b94c41453d92495026b3ac6203:1 kernel/kernel.sqlite:1",
+   "wolfsbane": "opencode/opencode.db:7 opencode/opencode.db-wal:21 kernel/artifacts/objects/2f/02ebf3843d85f323a9036f8cb6914ace245c6d0043b0cddc82d5d8f4e2b4c8:1 kernel/kernel.sqlite:1"
+  }
+ },
+ "oc-0001-r3": {
+  "combo": "0001",
+  "harness": "oc",
+  "turns": 33,
+  "setupAgain": "│ Compaction: OpenCode compaction.auto=true, compaction.prune left as found (OpenCode's native compaction folds; prune is OpenCode's own tool-output policy) │ | │ HistorySummarizer: kept as it stands, without a model │ | --- exit 0",
+  "openCodeCompaction": "\"compaction\": {\"auto\":true,\"prune\":false}",
+  "statusCompaction": {
+   "s1": "**Compaction:** disabled at plugin startup (history_summarizer.disable is true) — the Fold Authority section shows the authority the daemon applies.",
+   "s3": "**Compaction:** disabled at plugin startup (history_summarizer.disable is true) — the Fold Authority section shows the authority the daemon applies.",
+   "s4": "**Compaction:** disabled at plugin startup (history_summarizer.disable is true) — the Fold Authority section shows the authority the daemon applies."
+  },
+  "statusMemory": {
+   "s1": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "s3": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "s4": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now."
+  },
+  "statusMemories": {
+   "s1": "",
+   "s4": ""
+  },
+  "statusFold": [
+   "- On disk: ` Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages or reviewed either, and OpenCode's own compaction may be off as well) `",
+   "- Plugin startup: Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages or reviewed either, and OpenCode's own compaction may be off as well)",
+   "- Daemon applied (session.status): OpenCode's native compaction folds"
+  ],
+  "statusPending": {
+   "s3": "- Pending: 0 drops, 0 tags, m1 delta none",
+   "s4": "- Pending: 0 drops, 0 tags, m1 delta none"
+  },
+  "statusTail": "",
+  "statusSearch": "- Search admission: refused (no_manifest)",
+  "statusCalls": "",
+  "statusNames": {
+   "inject": false,
+   "hint": false,
+   "reduce": true
+  },
+  "statusBytes": {
+   "s1": 1927,
+   "s4": 1949
+  },
+  "told": [],
+  "footers": [],
+  "doctorLines": [
+   "◆  PASS No conflicts detected (compaction, DCP, OMO hooks) — OpenCode's native compaction folds (compaction.auto=true)",
+   "│  Summary: PASS 11 / WARN 0 / FAIL 0"
+  ],
+  "calls": {
+   "title": 4,
+   "conversation": 43,
+   "oc_compaction": 1
+  },
+  "captureJobs": "",
+  "historySegments": "",
+  "listHead": "1 memory of /data/tsw/tmp/h331.mE2Fqf/w/oc-0001-r3/repo, page 1 of 1.",
+  "listBlockLines": 0,
+  "listOtherLines": [
+   "not in block (written with the memory tool; a search finds it): The staging host is named wolfsbane."
+  ],
+  "listSaysInject": "\"block\": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.",
+  "given": {
+   "s1first": "0:",
+   "s2first": "0:",
+   "s3first": "0:",
+   "s4first": "0:"
+  },
+  "toolsOffered": {
+   "s1": "eidnara_memory,eidnara_note,eidnara_search,todowrite",
+   "s3": "eidnara_memory,eidnara_note,eidnara_search,todowrite"
+  },
+  "memoryCreate": "applied (search_only)",
+  "memoryRevise": "applied (search_only)",
+  "search": {
+   "stagingS1": "found 1 [tamarisk]",
+   "deployS1": "found 0 []",
+   "askS2": "found 0 []",
+   "askS4": "found 0 []",
+   "stagingS4": "found 1 [wolfsbane]",
+   "linterS4": "found 0 []"
+  },
+  "mark": {
+   "offered": false,
+   "called": false,
+   "answered": "NO SUCH TOOL eidnara_reduce; the output is in the request (30692 characters, tag none); tools: bash, edit, eidnara_memory, eidnara_note, eidnara_search, glob, g"
+  },
+  "foldedAt": -1,
+  "longTurns": 16,
+  "outputLastSeenAtLongTurn": 15,
+  "dropMarksMax": 0,
+  "summaryRequests": 0,
+  "lastRequestBytes": 88995,
+  "noAnswers": 0,
+  "wordsInStore": {
+   "saltmarsh": "opencode/log/opencode.log:1 opencode/opencode.db:4170",
+   "ostrava": "opencode/opencode.db:3 opencode/opencode.db-wal:2",
+   "plovdiv": "opencode/opencode.db:2",
+   "zq17": "opencode/opencode.db:3 opencode/opencode.db-wal:2",
+   "quillcheck": "opencode/opencode.db:2",
+   "tamarisk": "opencode/opencode.db:8 opencode/opencode.db-wal:2 kernel/artifacts/objects/74/e069a6d76242682e7c191bd989c971f7ae47b94c41453d92495026b3ac6203:1 kernel/kernel.sqlite:1",
+   "wolfsbane": "opencode/opencode.db:7 opencode/opencode.db-wal:22 kernel/artifacts/objects/2f/02ebf3843d85f323a9036f8cb6914ace245c6d0043b0cddc82d5d8f4e2b4c8:1 kernel/kernel.sqlite:1"
+  }
+ },
+ "oc-0000-r3": {
+  "combo": "0000",
+  "harness": "oc",
+  "turns": 33,
+  "setupAgain": "│ Compaction: OpenCode compaction.auto=true, compaction.prune left as found (OpenCode's native compaction folds; prune is OpenCode's own tool-output policy) │ | │ HistorySummarizer: kept as it stands, without a model │ | --- exit 0",
+  "openCodeCompaction": "\"compaction\": {\"auto\":true,\"prune\":false}",
+  "statusCompaction": {
+   "s1": "**Compaction:** disabled at plugin startup (history_summarizer.disable is true) — the Fold Authority section shows the authority the daemon applies.",
+   "s3": "**Compaction:** disabled at plugin startup (history_summarizer.disable is true) — the Fold Authority section shows the authority the daemon applies.",
+   "s4": "**Compaction:** disabled at plugin startup (history_summarizer.disable is true) — the Fold Authority section shows the authority the daemon applies."
+  },
+  "statusMemory": {
+   "s1": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "s3": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "s4": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now."
+  },
+  "statusMemories": {
+   "s1": "",
+   "s4": ""
+  },
+  "statusFold": [
+   "- On disk: ` Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages or reviewed either, and OpenCode's own compaction may be off as well) `",
+   "- Plugin startup: Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages or reviewed either, and OpenCode's own compaction may be off as well)",
+   "- Daemon applied (session.status): OpenCode's native compaction folds"
+  ],
+  "statusPending": {
+   "s3": "- Pending: 0 drops, 0 tags, m1 delta none",
+   "s4": "- Pending: 0 drops, 0 tags, m1 delta none"
+  },
+  "statusTail": "",
+  "statusSearch": "- Search admission: refused (no_manifest)",
+  "statusCalls": "",
+  "statusNames": {
+   "inject": false,
+   "hint": false,
+   "reduce": true
+  },
+  "statusBytes": {
+   "s1": 1927,
+   "s4": 1949
+  },
+  "told": [],
+  "footers": [],
+  "doctorLines": [
+   "◆  PASS No conflicts detected (compaction, DCP, OMO hooks) — OpenCode's native compaction folds (compaction.auto=true)",
+   "│  Summary: PASS 11 / WARN 0 / FAIL 0"
+  ],
+  "calls": {
+   "title": 4,
+   "conversation": 43,
+   "oc_compaction": 1
+  },
+  "captureJobs": "",
+  "historySegments": "",
+  "listHead": "1 memory of /data/tsw/tmp/h331.mE2Fqf/w/oc-0000-r3/repo, page 1 of 1.",
+  "listBlockLines": 0,
+  "listOtherLines": [
+   "not in block (written with the memory tool; a search finds it): The staging host is named wolfsbane."
+  ],
+  "listSaysInject": "\"block\": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.",
+  "given": {
+   "s1first": "0:",
+   "s2first": "0:",
+   "s3first": "0:",
+   "s4first": "0:"
+  },
+  "toolsOffered": {
+   "s1": "eidnara_memory,eidnara_note,eidnara_search,todowrite",
+   "s3": "eidnara_memory,eidnara_note,eidnara_search,todowrite"
+  },
+  "memoryCreate": "applied (search_only)",
+  "memoryRevise": "applied (search_only)",
+  "search": {
+   "stagingS1": "found 1 [tamarisk]",
+   "deployS1": "found 0 []",
+   "askS2": "found 0 []",
+   "askS4": "found 0 []",
+   "stagingS4": "found 1 [wolfsbane]",
+   "linterS4": "found 0 []"
+  },
+  "mark": {
+   "offered": false,
+   "called": false,
+   "answered": "NO SUCH TOOL eidnara_reduce; the output is in the request (27381 characters, tag none); tools: bash, edit, eidnara_memory, eidnara_note, eidnara_search, glob, g"
+  },
+  "foldedAt": -1,
+  "longTurns": 16,
+  "outputLastSeenAtLongTurn": 15,
+  "dropMarksMax": 0,
+  "summaryRequests": 0,
+  "lastRequestBytes": 88995,
+  "noAnswers": 0,
+  "wordsInStore": {
+   "saltmarsh": "opencode/log/opencode.log:1 opencode/opencode.db:2824",
+   "ostrava": "opencode/opencode.db:3 opencode/opencode.db-wal:3",
+   "plovdiv": "opencode/opencode.db:2 opencode/opencode.db-wal:6",
+   "zq17": "opencode/opencode.db:3 opencode/opencode.db-wal:3",
+   "quillcheck": "opencode/opencode.db:2",
+   "tamarisk": "opencode/opencode.db:8 opencode/opencode.db-wal:3 kernel/artifacts/objects/74/e069a6d76242682e7c191bd989c971f7ae47b94c41453d92495026b3ac6203:1 kernel/kernel.sqlite:1",
+   "wolfsbane": "opencode/opencode.db:7 opencode/opencode.db-wal:38 kernel/artifacts/objects/2f/02ebf3843d85f323a9036f8cb6914ace245c6d0043b0cddc82d5d8f4e2b4c8:1 kernel/kernel.sqlite:1"
+  }
+ }
+}
