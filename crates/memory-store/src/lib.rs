@@ -586,6 +586,31 @@ fn normalize_authority_note_route_tx(
     project: &str,
     route_project_root: &str,
 ) -> rusqlite::Result<()> {
+    let moved = facade_ledger_scope(route_project_root, "");
+    // The rows of the root, for each session: a key that stands under the project already keeps its answer.
+    let scopes = tx
+        .prepare(
+            "SELECT DISTINCT identity_scope FROM facade_mutation_ledger
+              WHERE ?2 <> ?3 AND EXISTS (
+                    SELECT 1 FROM authority
+                     WHERE context_store_uuid = ?1 AND project = ?2
+                       AND domain = 'notes' AND state = 'MODULE'
+                )",
+        )?
+        .query_map(
+            params![context_store_uuid, project, route_project_root],
+            |row| row.get(0),
+        )?
+        .collect::<Result<Vec<String>, _>>()?;
+    for scope in scopes {
+        if let Some(session_id) = scope.strip_suffix(&moved) {
+            tx.execute(
+                "UPDATE OR IGNORE facade_mutation_ledger SET identity_scope = ?2 WHERE identity_scope = ?1",
+                params![scope, facade_ledger_scope(project, session_id)],
+            )?;
+            drop_facade_rows(tx, &scope)?;
+        }
+    }
     tx.execute(
         "UPDATE notes
             SET project_path = ?2
@@ -4365,7 +4390,7 @@ fn facade_ledger_scope(caller_project: &str, session_id: &str) -> String {
 }
 
 /// Takes the rows of one scope of the ledger, and the scans that their commands alone own.
-fn drop_facade_answers(tx: &GuardedConn<'_>, scope: &str) -> rusqlite::Result<usize> {
+fn drop_facade_rows(tx: &GuardedConn<'_>, scope: &str) -> rusqlite::Result<usize> {
     retire_active_scan_scope(tx, "facade", scope)?;
     tx.execute(
         "DELETE FROM facade_mutation_ledger WHERE identity_scope = ?1",
@@ -8258,7 +8283,10 @@ impl<'a> FacadeMutationTxn<'a> {
             // It changes nothing, and `notes_facade_authority_update` judges this answer by it.
             Some(id) => self
                 .tx
-                .execute("UPDATE notes SET id = id WHERE id = ?1", params![id])
+                .execute(
+                    "UPDATE notes SET harness = harness WHERE id = ?1",
+                    params![id],
+                )
                 .map(|_| (id, false)),
             None => insert_note_tx(self.tx, &input, &prepared).map(|note| (note.id, true)),
         }
@@ -9036,7 +9064,8 @@ impl MemoryStore {
     /// must return the exact response bytes that the caller would receive; those bytes are stored
     /// before the transaction commits. A duplicate command returns the stored bytes without
     /// invoking the callback. `identity_scope` is the session's id, and a command is a duplicate of one of
-    /// the same session and `caller_project` alone, among the newest 512 of these two.
+    /// the same session and `caller_project` alone, among the newest 512 of these two. The callback's
+    /// answer is not empty: an empty one stands for a session that was deleted.
     #[allow(clippy::too_many_arguments)]
     pub fn with_facade_command(
         &self,
@@ -9205,7 +9234,7 @@ impl MemoryStore {
                             created_at_ms
                         ],
                     )?;
-                    // Keep only the newest 512 commands for each session identity. The command
+                    // Keep only the newest 512 commands of each session in each project. The command
                     // key remains unique while it is retained; old outcomes are intentionally
                     // forgettable because the host session has a bounded replay horizon.
                     let expired_commands = {
@@ -9252,7 +9281,8 @@ impl MemoryStore {
                             )",
                         params![ledger_scope],
                     )?;
-                    drop_facade_answers(tx, identity_scope)?;
+                    // The rows that an earlier build kept under the bare session id.
+                    drop_facade_rows(tx, identity_scope)?;
                 }
                 Ok(WriteDisposition::Applied(FacadeMutationOutcome::Applied(
                     response,
@@ -9661,6 +9691,8 @@ impl MemoryStore {
             .expect("abandon history_summarizer hook mutex") = Some(hook);
     }
 
+    /// The answer that the ledger holds for a command of the session in `caller_project`, empty where the session was
+    /// deleted since.
     pub fn facade_mutation_ledger_response(
         &self,
         caller_project: &str,
@@ -9736,8 +9768,9 @@ impl MemoryStore {
     /// under `project_path`, with a condition or without; a note of the type `smart` stays, also one that names the
     /// session, and so does a session note under another project. Project memories stay. Of `facade_mutation_ledger` the
     /// session's rows under `project_path` lose their answers and keep their keys, which name the session, the project,
-    /// the tool, the action and the command: a command of those is a duplicate from here on, with an empty answer. All of
-    /// it is one transaction, and the count is of the rows that went.
+    /// the tool, the action and the command: a command of those is a duplicate from here on, with an empty answer, until
+    /// 512 later ones of the session in that project push its key out. All of it is one transaction, and the count is of
+    /// the rows that went.
     /// The rows' text stands in the write-ahead log until [`Self::truncate_write_ahead_log`], and
     /// a note's text also in rows of `changefeed` and, for a note that an
     /// authority seed carried, `authority_seed_rows`, which stay.
@@ -9819,15 +9852,15 @@ impl MemoryStore {
                 }
             }
             // A stored answer that outlived the delete would tell a later session of the same id that a deleted note is
-            // saved, and in its words. The keys stay, so a command delivered again behind the delete acts no second time;
-            // the ledger's cap ages them.
+            // saved, and in its words. The keys stay, so a command delivered again behind the delete acts no second time.
+            // No clock ages them: 512 later commands of the session in this project push them out.
             let ledger_scope = facade_ledger_scope(project_path, session_id);
             retire_active_scan_scope(tx, "facade", &ledger_scope)?;
             tx.execute(
                 "UPDATE facade_mutation_ledger SET response_json = X'' WHERE identity_scope = ?1",
                 params![ledger_scope],
             )?;
-            deleted = deleted.saturating_add(drop_facade_answers(tx, session_id)?);
+            deleted = deleted.saturating_add(drop_facade_rows(tx, session_id)?);
             Ok((deleted, pending_sources))
         })?;
         self.memory_capture_since_open
@@ -24010,7 +24043,8 @@ mod tests {
 
     /// A ledger scope is a session of one project. The same session id and command id in another project is another
     /// command, and a delete in one project leaves the other's answers. A row that an earlier build kept under the bare
-    /// session id answers nobody, and goes with the next command of that id. It fails a scope of the session alone.
+    /// session id answers nobody, and goes with the session's delete or with the next command of that id. It fails a scope
+    /// of the session alone.
     #[test]
     fn a_command_is_answered_again_in_its_own_project_alone() {
         let dir = tempfile::tempdir().unwrap();
@@ -24039,28 +24073,61 @@ mod tests {
         assert_eq!(run("/b", "call", "of b"), ran("of b"));
         assert_eq!(run("/a", "call", "again"), repeated("of a"));
         assert_eq!(run("/b", "call", "again"), repeated("of b"));
-        store.delete_session("ses", "/a").unwrap();
-        assert_eq!(run("/b", "call", "again"), repeated("of b"));
 
-        store
-            .execute_tag_sql_for_test(
-                "INSERT INTO facade_mutation_ledger
-                     (identity_scope, tool, action, command_id, response_json, created_at_ms)
-                 VALUES ('ses', 'eidnara_note', 'write', 'older', X'7B7D', 1)",
-            )
-            .unwrap();
+        let keep_as_an_earlier_build = || {
+            store
+                .execute_tag_sql_for_test(
+                    "INSERT INTO facade_mutation_ledger
+                         (identity_scope, tool, action, command_id, response_json, created_at_ms)
+                     VALUES ('ses', 'eidnara_note', 'write', 'older', X'7B7D', 1)",
+                )
+                .unwrap();
+        };
+        keep_as_an_earlier_build();
+        assert_eq!(store.delete_session("ses", "/a").unwrap(), 1);
+        assert_eq!(run("/b", "call", "again"), repeated("of b"));
+        keep_as_an_earlier_build();
         assert_eq!(run("/b", "older", "of b"), ran("of b"));
-        let unscoped: i64 = store
+        assert_eq!(answer_rows(&store, "ses"), 0);
+    }
+
+    pub(super) fn answer_rows(store: &MemoryStore, scope: &str) -> i64 {
+        store
             .inner
             .with_conn(|conn| {
                 conn.query_row(
-                    "SELECT COUNT(*) FROM facade_mutation_ledger WHERE identity_scope = 'ses'",
-                    [],
+                    "SELECT COUNT(*) FROM facade_mutation_ledger WHERE identity_scope = ?1",
+                    [scope],
                     |row| row.get(0),
                 )
             })
-            .unwrap();
-        assert_eq!(unscoped, 0);
+            .unwrap()
+    }
+
+    /// The cap of 512 counts the commands of a session in one project. It fails one that counts them over the projects,
+    /// which here ages the other project's answer, and a cap under a scope that no command writes.
+    #[test]
+    fn the_ledgers_cap_counts_a_sessions_commands_in_one_project() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let run = |project: &str, command_id: &str| {
+            store.with_facade_command(
+                "route",
+                project,
+                "notes",
+                "ses",
+                "eidnara_note",
+                "write",
+                Some(command_id),
+                |_txn| Ok(b"{}".to_vec()),
+            )
+        };
+        run("/b", "call").unwrap();
+        for number in 0..513 {
+            run("/a", &format!("call-{number}")).unwrap();
+        }
+        assert_eq!(answer_rows(&store, "ses\0/a"), 512);
+        assert_eq!(answer_rows(&store, "ses\0/b"), 1);
     }
 
     /// Behind `delete_session` the session's rows of the ledger hold their keys and no answer: a repeat is a duplicate of
@@ -36910,6 +36977,77 @@ mod shadow_tests {
                 ("d2".to_string(), "project".to_string()),
             ]
         );
+    }
+
+    /// A route that gets a notes authority takes its notes to the authority's project, and the answers of their commands
+    /// with them, for each session that ran one: a command delivered again is no new one there, and the session's delete
+    /// finds them. A key that stands there already keeps its answer. It fails a bind that leaves the ledger's rows.
+    #[test]
+    fn binding_a_module_route_takes_the_answers_of_its_commands_along() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        let run = |project: &str, session: &str, command_id: &str, answer: &str| {
+            store
+                .with_facade_command(
+                    "route",
+                    project,
+                    "notes",
+                    session,
+                    "eidnara_note",
+                    "update",
+                    Some(command_id),
+                    |_txn| Ok(answer.as_bytes().to_vec()),
+                )
+                .unwrap()
+        };
+        let duplicate = |answer: &str| FacadeMutationOutcome::Duplicate(answer.as_bytes().to_vec());
+        run("/repo", "ses", "call", "words");
+        run("/repo", "ses", "both", "of the root");
+        run("project", "ses", "both", "of the project");
+        run("/repo", "other", "call", "other words");
+        run("/another/repo", "ses", "call", "words elsewhere");
+        let bind = || {
+            store
+                .bind_authority_route("store-uuid", "project", "/repo")
+                .unwrap()
+        };
+        let preparing = store
+            .authority_begin_prepare("store-uuid", "project", "notes")
+            .unwrap();
+        bind();
+        assert_eq!(
+            super::tests::answer_rows(&store, "ses\0/repo"),
+            2,
+            "no authority yet"
+        );
+        store
+            .authority_finish_prepare(
+                "store-uuid",
+                "project",
+                "notes",
+                preparing.generation,
+                "hash",
+                "hash",
+                true,
+            )
+            .unwrap();
+        bind();
+        assert_eq!(super::tests::answer_rows(&store, "ses\0/repo"), 0);
+        assert_eq!(run("project", "ses", "call", "again"), duplicate("words"));
+        assert_eq!(
+            run("project", "ses", "both", "again"),
+            duplicate("of the project")
+        );
+        assert_eq!(
+            run("project", "other", "call", "again"),
+            duplicate("other words")
+        );
+        assert_eq!(
+            run("/another/repo", "ses", "call", "again"),
+            duplicate("words elsewhere")
+        );
+        store.delete_session("ses", "project").unwrap();
+        assert_eq!(run("project", "ses", "call", "again"), duplicate(""));
     }
 
     #[test]
