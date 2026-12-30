@@ -14,6 +14,12 @@
 //                     in or dropped by what the harness's own session file calls it (the function `settle`)
 //   every event       one line in <S>/hooklog/<cell>.jsonl: the bytes the hook was handed, whole
 //
+// Further switches: H374_DIR=project maps the directory the harness was started in and not the event's `cwd`;
+// H374_HOST_SESSION names one host session for every session of the project; H374_SPOOL=1 keeps a part that found no
+// Bind for the next one; H374_SELECT_ONCE=1 prints a selected record once a session; H374_SELECT_LIMIT and
+// H374_SELECT_BYTES bound the selection. The switches are read from the environment, which a repository's own settings
+// file can set: a host that is more than this rig reads them from a file of the user's own.
+//
 // The hook's own must-nots (each can be switched off by H374_NO_GUARD=<name>[,<name>] to show what it holds back):
 //   inner   the run that does leased work is no user: an event of a process that carries H374_INNER is passed over
 //   typed   only UserPromptSubmit is a statement that the user typed; no other event's text is handed in as `user`
