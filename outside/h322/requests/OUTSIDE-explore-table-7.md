@@ -1,0 +1,33 @@
+OUTSIDE explore: the bytes that stayed, table part 7 (added 10:57 UTC): the portable contract's gateway under kills
+
+## What I need
+
+Nothing. This is an outside seat's finding for the lead.
+
+## What I have
+
+This part takes back one line of my result note. The note says "Not run: the portable gateway"; the bet names the gateway among the processes to end, so I ran it in the time that was left. It changes no count of the result: a kill of the gateway leaves no file, and no search behind one found a listed result in a place of Eidnara's.
+
+**The run.** Commit `f06f3cc99` (the branch adds `outside/h322/` alone), x86_64. `cargo build --release -p daemon --bin eidnara-host --locked` gave the gateway; the daemon is the direct-host fixture as in the other parts. 147 days in Pi (145 with Eidnara folding, 2 with the harness folding), each with one more act behind the day's search: the rig starts `eidnara-host gateway` on the daemon's data root, sends Bind for the session's project (`"directory"` with `"existing_project":true`, source `memory`, operations `find` and `read`, version 1), then Find for four words (a listed result's long word, the word of the explicit memory write, the unlisted tool's word, an answer's word) and Read for the first result. A kill ends the gateway with SIGKILL, the cell's directory is searched, and a new gateway does the whole round. One cell again: `H322_GATEWAY=$PWD/target/release/eidnara-host bun outside/h322/rig/day-pi.ts abc123 <out> L W:main@24`, with the environment that `outside/h322/README.md` gives; the table is `outside/h322/tables/gateway.md`, the reports `outside/h322/records/gateway-reports.tar.xz`.
+
+**What the gateway gave** (the last round of each cell, 147 of 147 alike). Bind: a handle. Find for a listed result's word: `complete`, 0 results. For the unlisted tool's word: 0. For an answer's word: 0. For the memory write's word: 1 result. Read of it: 287 or 288 bytes that hold the three words of the memory write (`lm`) and no form that stands in a listed result alone. So the gateway hands out what the model wrote into a memory, which is the road of #2073's work, and nothing else of a tool's result.
+
+**The kills: 202 of the gateway**, beside 2 of the daemon in the same cells.
+
+| how | kills | what the record shows |
+| --- | --- | --- |
+| strace's injection with `-f`, at the n-th write call of one of its threads (n = 1 to 36 twice, of which 62 took a call; two cells of 24 in a row; 7 more) | 117 | 94 at a wake-up of the daemon's ring (8 bytes to an eventfd), 15 at a write that had begun, 8 at a write of an answer to standard output |
+| strace's injection without `-f`, at the n-th write call of the main thread, which writes the answers (n = 1 to 27 twice; in 5 of the 54 that thread made fewer writes, and nothing was ended) | 49 | 35 at a wake-up, 14 at a write of an answer |
+| the rig's own signal a set time behind its write of a line, or behind the Read's answer | 36 | 28 with the Bind (2 ahead of its answer, 24 of them in a row in one cell), 5 with a Find or the Read (2 ahead of the answer), 3 idle behind the Read's answer |
+
+The 22 writes of an answer that a signal took, by their length: the Bind's answer (290 bytes) 4; a Find's answer with no result (116 to 118 bytes) 14; the Find's answer with the memory's key (228 bytes) 1; the Read's answer with the memory's text (288 bytes) 3. By how many answers the gateway's own log held at the kill: none 36, the Bind's 50, one Find's 35, two 20, three 17, four 22, the Read's 4, and 18 kills fell behind the end of its input, in its own shutdown.
+
+**What the searches found.** Before the list's edit a place of Eidnara's held a listed-only form in **0 of 498 searches**, 204 of them at a kill, over 29,142 files and 5.06 GB. With the other parts the seat's count is 670 days, 715 kills, and 0 of 2,029 searches, 697 of them at a kill or a hold.
+
+**What a gateway's kill leaves: no file.** At the 202 searches the data root, the run directory, the logs and the temporary directory held the files of a day without a kill and no other name (the listing of every file in a place of Eidnara's, the run's own names taken out, against the two cells without a kill). The record of every file call of one whole round shows why (`outside/h322/records/strace-gateway-one-round-files.txt.xz`, 125 lines): 50 opens, none with a flag for writing, no creation, rename or removal; one socket, connected to `run/setup.sock`; `run/connection.json` read. Its channel to the daemon is rings that are `memfd_create` objects (`crates/shm-transport/src/backend/sys.rs:28`): they have no name in a file system and go with the last process that maps them. Its log goes to standard error, which its host owns: one line an answer, with the request's id, the outcome and two durations. The searches read the 364 logs of these rounds 2,128 times and found no word of a cell in them but the rig's own: the id of one Find carried a word of the rig's, and the search found it in a log 961 times, in 147 of 147 cells, which shows that the logs were read.
+
+**The daemon behind a killed gateway.** Each of the 202 kills was followed by a new gateway on the same data root. Its Bind gave a handle in 196; the 6 others were themselves ended ahead of their Bind's answer. Three cells ended 24 gateways in a row (10 ms behind the Bind, at a thread's 17th write, at a thread's 8th write), and the 25th bound, found and read each time: the daemon's sixteen connections (D52) came back behind every kill. No act of a day failed (147 of 147 days ran to their end).
+
+**Limits.** Pi's day alone; the gateway is the same program beside OpenCode. The daemon is the fixture, the gateway is the product's. Version 1 with `find` and `read` on `memory`: `write`, `capture`, `reach` and `end`, the source `host_records` with candidates that a host hands in (there a host could hand the gateway a tool's result itself), and the `--tools` mode were not run. One run per instant, and a write call's number names another instant from run to run, since the threads take turns; the record of each kill says which call it took. A Find takes 0.2 to 0.4 ms by the gateway's own log and a Bind 3.3 to 3.5 ms, so the rig's own signal fell behind the answer in 29 of its 33 kills with a line, and strace's injection is what reaches the inside of a request. The kill is SIGKILL.
+
+**What I would do.** Nothing: the gateway keeps nothing, so it has nothing to leave. For the test stack the same line as in the result note holds for it: `strace -e inject=write:signal=SIGKILL:when=<n>` around the gateway, without `-f`, ends it at a named answer with no hook in the product.

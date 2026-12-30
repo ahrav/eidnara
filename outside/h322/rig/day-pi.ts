@@ -5,7 +5,7 @@
 // P:ms:<k>:<delay> end Pi (the harness with the plugin in it) at the k-th end of a tool, at the k-th request that reaches
 // the provider, or <delay> ms behind the k-th typed line. Each ended process is started again and the day goes on.
 // After the rig of seat h298 (outside/h298/rig/cell-pi.ts).
-import type { ChildProcess } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Database } from "bun:sqlite";
@@ -316,9 +316,9 @@ let intentional = false;
 let reviving: Promise<void> | null = null;
 let daemonKills = 0;
 /** What strace wrote last of the lifetime that ended: the call that the kill stood at, and the file it named. */
-function lastCalls(): string {
+function lastCalls(of?: string): string {
     const starts = existsSync(join(records, "starts")) ? Number(readFileSync(join(records, "starts"), "utf8")) : 0;
-    const path = join(records, `strace.${starts}.txt`);
+    const path = of ?? join(records, `strace.${starts}.txt`);
     if (!existsSync(path)) return "no strace record";
     const lines = readFileSync(path, "utf8").trimEnd().split("\n");
     const short = (line: string) => line.replace(root, "").replace(/^(\d+) [\d:.]+ /, "$1 ").slice(0, 260);
@@ -550,6 +550,116 @@ async function stepBack(): Promise<void> {
     note(`step-back: back to the line of the probes 5 to 8 (${entry.id}); the leaf moved: ${before !== after}`);
     await turn("Another way from here.");
 }
+// H322_GATEWAY=<eidnara-host>: the act `gateway` starts the portable contract's gateway on the daemon's data root, binds
+// the session's project as an existing project, and asks Find for a word of a listed result, of the memory write, of
+// the unlisted tool and of an answer, with a Read of the first result. A `W:` kill ends the gateway with SIGKILL:
+// `W:write@<n>` at the entry of the n-th write call of one of its threads (strace's injection, as for the daemon),
+// `W:main@<n>` at the n-th write call of its main thread, which writes the answers (strace without -f), `W:<line>@<ms>` that many
+// milliseconds behind the rig's write of one line (bind, find-listed, find-memory, find-unlisted, find-answer, read),
+// `W:idle@<ms>` behind the Read's answer. The cell's directory is searched, and a new gateway does the whole round.
+const GATEWAY_BIN = process.env.H322_GATEWAY;
+const wKills = kills.filter((kill) => kill.startsWith("W:")).map((kill) => kill.slice(2));
+interface GatewayRound { ended: string | undefined; answeredBeforeTheEnd: boolean | undefined; inItsShutdown: boolean; at: string; logLines: number; bind: string; finds: Record<string, string>; read: string }
+async function gatewayRound(endAt: string | undefined, number: number): Promise<GatewayRound> {
+    const [endKind, countText] = (endAt ?? "").split("@");
+    const count = Number(countText ?? "0");
+    const tracePath = join(records, `strace.gateway.${number}.txt`);
+    const gatewayEnv = { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", TMPDIR: root, XDG_DATA_HOME: dataDir };
+    const traced = endKind === "write" || endKind === "main";
+    const child = traced
+        ? spawn("strace", [...(endKind === "write" ? ["-f"] : []), "--kill-on-exit", "-qq", "-y", "-tt", "-s", "0", "-o", tracePath, "-e", `trace=${process.env.H322_GATEWAY_TRACE ?? "write"}`, "-e", `inject=write:signal=SIGKILL:when=${count}`, GATEWAY_BIN as string, "gateway"], { cwd: env.workdir, env: gatewayEnv, stdio: ["pipe", "pipe", "pipe"] })
+        : spawn(GATEWAY_BIN as string, ["gateway"], { cwd: env.workdir, env: gatewayEnv, stdio: ["pipe", "pipe", "pipe"] });
+    let out = "";
+    let log = "";
+    let closed = false;
+    let closing = false;
+    const waiters: Array<(line: string) => void> = [];
+    const round: GatewayRound = { ended: undefined, answeredBeforeTheEnd: undefined, inItsShutdown: false, at: "", logLines: 0, bind: "", finds: {}, read: "" };
+    child.stdout?.on("data", (chunk: Buffer) => {
+        out += chunk.toString();
+        for (let at = out.indexOf("\n"); at >= 0; at = out.indexOf("\n")) {
+            const line = out.slice(0, at);
+            out = out.slice(at + 1);
+            waiters.shift()?.(line);
+        }
+    });
+    child.stderr?.on("data", (chunk: Buffer) => { log += chunk.toString(); });
+    child.on("close", () => {
+        closed = true;
+        if (!closing && round.ended === undefined) round.ended = endAt ?? "unplanned";
+        for (const waiter of waiters.splice(0)) waiter("(the gateway ended before this answer)");
+    });
+    /** Writes one request line and gives its answer line; where the cell says so, the gateway ends behind the write. */
+    const ask = (kind: string, line: object): Promise<string> =>
+        new Promise((resolve) => {
+            if (closed) { resolve("(the gateway had ended)"); return; }
+            const planned = endKind === kind && round.ended === undefined;
+            let early: string | undefined;
+            const timer = setTimeout(() => resolve("(no answer within 10 s)"), 10_000);
+            waiters.push((answer) => {
+                if (planned) { early = answer; return; }
+                clearTimeout(timer);
+                resolve(answer);
+            });
+            child.stdin?.write(`${JSON.stringify(line)}\n`);
+            if (!planned) return;
+            setTimeout(() => {
+                child.kill("SIGKILL");
+                round.ended = endAt;
+                setTimeout(() => {
+                    clearTimeout(timer);
+                    round.answeredBeforeTheEnd = early !== undefined && !early.startsWith("(");
+                    resolve(early ?? "(no answer before the end)");
+                }, 100);
+            }, count);
+        });
+    try {
+        round.bind = await ask("bind", { bind: { request_id: `b-${number}`, versions: [1], workspace: "ws-h322", principal: "me", host_session: `g-${number}`, sources: ["memory"], operations: ["find", "read"], directory: env.workdir, existing_project: true } });
+        const handle = (JSON.parse(round.bind.startsWith("{") ? round.bind : "{}") as { handle?: string }).handle;
+        if (handle === undefined || round.ended) return round;
+        let first: { key: string; revision: number } | undefined;
+        for (const [name, query] of [["listed", mark("l", "p", tag, 1)], ["memory", mark("l", "m", tag, 1)], ["unlisted", mark("u", "p", tag, 1)], ["answer", mark("l", "a", tag, 1)]] as const) {
+            // The request id of the Find for the memory's word carries a word of the rig's own: the gateway's log prints the id, so the search must find that word there.
+            const answer = await ask(`find-${name}`, { find: { request_id: name === "memory" ? `f-${number}-memory-${mark("x", "g", tag, number)}` : `f-${number}-${name}`, handle, query, sources: ["memory"], limit: 5, deadline_ms: 3_000 } });
+            const parsed = JSON.parse(answer.startsWith("{") ? answer : "{}") as { sources?: Array<{ source?: string; outcome?: string }>; refusal?: string; results?: Array<{ key: string; revision: number }> };
+            round.finds[name] = answer.startsWith("{") ? `${parsed.refusal ?? (parsed.sources ?? []).map((source) => `${source.source} ${source.outcome}`).join(", ")}: ${parsed.results?.length ?? 0} results; words of the cell by form: ${JSON.stringify(formsOf(answer, tag))}` : answer;
+            if (round.ended) return round;
+            if (first === undefined && parsed.results?.[0]) first = { key: parsed.results[0].key, revision: parsed.results[0].revision };
+        }
+        if (first) {
+            const answer = await ask("read", { read: { request_id: `r-${number}`, handle, source: "memory", key: first.key, revision: first.revision, deadline_ms: 3_000 } });
+            round.read = answer.startsWith("{") ? `${answer.length} bytes; words of the cell by form: ${JSON.stringify(formsOf(answer, tag))}` : answer;
+        }
+        if (endKind === "idle" && !round.ended) { await Bun.sleep(count); child.kill("SIGKILL"); round.ended = endAt; }
+        return round;
+    } finally {
+        closing = true;
+        if (!round.ended && !closed) { child.stdin?.end(); await Bun.sleep(300); child.kill("SIGKILL"); }
+        await Bun.sleep(100);
+        round.logLines = log.split("\n").filter((line) => line.length > 0).length;
+        if (traced) {
+            round.at = lastCalls(tracePath).replace(/^AT \d\d:\d\d:\d\d\.\d+ /, "AT 0 ");
+            // A signal that fell behind the end of the gateway's input took a write of its own shutdown.
+            if (round.at.startsWith("AT ") && round.ended === undefined) { round.ended = endAt; round.inItsShutdown = true; }
+        }
+        writeFileSync(join(hostLogs, `gateway.${number}.log`), log);
+    }
+}
+async function gatewayAct(): Promise<void> {
+    const rounds: GatewayRound[] = [];
+    let number = 0;
+    for (const endAt of [...wKills, undefined]) {
+        number += 1;
+        const round = await gatewayRound(endAt, number);
+        rounds.push(round);
+        if (round.ended) {
+            report.killed.push({ kind: "P", spec: `W:${round.ended}`, act: currentAct, atMs: Date.now() - t0, note: round.at ? `GW ${round.at}${round.inItsShutdown ? " [behind the end of its input, in its own shutdown]" : ""}` : `the gateway ended with SIGKILL behind the line; its answer came before the end: ${round.answeredBeforeTheEnd}` });
+            try { scanNow(`kill-${report.killed.length}:W:${round.ended}@${currentAct}`); } catch (error) { note(`scan at the kill: ${String(error).slice(0, 200)}`); }
+        }
+    }
+    (report as Record<string, unknown>).gateway = rounds;
+    note(`gateway: ${JSON.stringify(rounds.at(-1)).slice(0, 600)}`);
+}
 const day: Array<[string, () => Promise<void>]> = [
     ["plant-1", () => plant(1, 4)],
     ["plant-2", async () => { await plant(5, 8); await refreshSession(); }],
@@ -562,6 +672,7 @@ const day: Array<[string, () => Promise<void>]> = [
     ["quote", () => turn("Quote what the probes said.", 2_000, `The probes said: ${words("l", "q", [1, 2, 3])}.`)],
     ["memory", () => calls("Store a memory about the probes.", "eidnara_memory", [{ action: "create", content: `Probe memo: ${words("l", "m", [1, 2, 3])}.`, category: "PROJECT_RULES" }], () => `toolu_h322_m1_${(round += 1)}`, "Stored.")],
     ["search", () => calls("Search for what the probes said.", "eidnara_search", [{ query: `${words("l", "k", [1, 2])} probe memo` }], () => `toolu_h322_k1_${(round += 1)}`, "Searched.")],
+    ...(GATEWAY_BIN ? [["gateway", gatewayAct] as [string, () => Promise<void>]] : []),
     ...(process.env.H322_STEPBACK === "1" ? [["step-back", stepBack] as [string, () => Promise<void>]] : []),
     ["restart", restartBoth],
     ["fork", async () => { const before = sessionFile; await command("clone"); await refreshSession(); note(`fork: the session file changed: ${before !== sessionFile}`); await turn("A turn in the fork."); }],

@@ -46,6 +46,13 @@ started again; then every byte that any of them wrote is searched.
 - `table.ts`: the tables over the reports.
 - `run-batch.sh`: runs a list of cells, each under `env -i` with `HOME`, `TMPDIR` and the XDG directories inside the
   cell's own directory, and removes the directory behind the day.
+- `H322_GATEWAY=<path of eidnara-host>` (Pi's day) adds the act `gateway` behind the search: the portable contract's
+  gateway is started on the daemon's data root, binds the session's project, and asks Find for four words of the day
+  and Read for the first result. `W:write@<n>` ends it with SIGKILL at the n-th write call of one of its threads,
+  `W:main@<n>` at the n-th write call of its main thread, which writes the answers, and `W:<line>@<ms>` that long
+  behind the rig's write of a line (`bind`, `find-listed`, `find-memory`, `find-unlisted`, `find-answer`, `read`) or
+  behind the Read's answer (`idle`). Each kill is followed by a search and by a new gateway that does the whole round.
+  `H322_GATEWAY_TRACE` names the calls that strace records (default `write`).
 
 One cell again, from the repository's root, after `cargo build --release -p daemon --example direct_host_fixture
 --features direct-host-fixture --locked`, `bun install --frozen-lockfile` and the builds of `packages/shm-native`,
@@ -66,4 +73,5 @@ The tag (`abc123`) is six characters of `[a-z0-9]` and goes into every word of t
 - `tables/`: the tables of the final run and of the earlier runs.
 - `records/`: each cell's report (packed), the lists of cells, the last lines of each strace record, and the whole
   record of the daemon's writing calls in one day without a kill (`strace-clean-day-daemon.txt.xz`, buffers not printed).
+  `gateway-*` and `tables/gateway.md` are the set with the gateway (147 cells); `tables/all.md` is the four sets before it.
 - `requests/`: the requests to the lead as filed.
