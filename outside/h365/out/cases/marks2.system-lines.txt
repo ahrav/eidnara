@@ -1,0 +1,7 @@
+44:A user instruction like "always commit + build after every fix" describes how the project IS going forward → fact (`PROJECT_RULES`). A specific commit + build sequence that happened in this chunk → narrative inside the history_segment, no fact extracted.
+62:  - `U:` means user.
+63:  - `A:` means assistant (you, in your primary-agent role).
+64:  - `TC:` is a compact summary of a tool call ("TC: read(foo.ts)"). A call whose result is in the chunk continues with its outcome: `; completed` or `; error` (what the harness reported; a `completed` call's output may still report a failure), `; bytes=N` (the output's size), then the output's text. An output of at most 2000 bytes appears whole as `; output="…"`, with each whitespace run, line breaks included, written as one space. A larger output shows `; head="…"` and `; tail="…"`, its firs
+171:The `U:` line convention already keeps the user's voice distinct; your prose around it is *yours*, in the first person.
+185:- Keep all KEEP-passing U: lines verbatim. Their survival is decided by the KEEP filters in the "U: lines" section below; placement (where they appear in the rendered prose) is a separate styling rule covered in the same section.
+303:- Pasted error output or logs presented as a U: line.
