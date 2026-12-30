@@ -84,6 +84,11 @@ async fn print_what_each_reader_reads() {
         verifier_task::enabled_reader()(&project)
     );
     println!("sweep.candidates={}", handler.candidates_enabled()());
+    // The worker runs passes of its own from its start, and the first listing of a switched root gives the root its
+    // authority in several writes. This listing has the worker to itself, so no pass stands between those writes.
+    let _no_pass = tokio::time::timeout(Duration::from_secs(30), worker.switched.serial.lock())
+        .await
+        .expect("the pass at work ends");
     let listed = (worker.projects)();
     let review = listed.first().and_then(|project| project.review.as_ref());
     println!(
@@ -135,8 +140,8 @@ async fn every_reader_of_the_daemon_takes_one_home() {
         let tier = home.join(directory).join("eidnara");
         std::fs::create_dir_all(&tier).unwrap();
         std::fs::write(tier.join("eidnara.jsonc"), USER_FILE).unwrap();
-        let (read, _) = child_under(name, variable, &home, scratch.path());
-        assert_eq!(read, READ, "{variable}");
+        let (read, log) = child_under(name, variable, &home, scratch.path());
+        assert_eq!(read, READ, "{variable}: {log}");
     }
 }
 

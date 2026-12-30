@@ -384,6 +384,17 @@ fn a_write_is_listed_and_served_in_its_mode_alone() {
         };
         match answered(&mut provider) {
             WriteBody::Answered(WriteOutcome::Written { key, revision }) if serves => {
+                // The deadline is no part of what tells the `write` sent again.
+                let mut later = sent(request.clone());
+                later.request.request_id = "w-2".into();
+                later.request.deadline_ms = 9;
+                let again = provider.write("g", &later).expect("an answer");
+                assert_eq!(again.request_id.as_deref(), Some("w-2"));
+                let first = WriteOutcome::Written {
+                    key: key.clone(),
+                    revision,
+                };
+                assert_eq!(again.body, WriteBody::Answered(first));
                 let answer = read(&mut provider, &handle, &key, revision).body;
                 let ReadBody::Answered(ReadOutcome::Content { provenance, .. }) = answer else {
                     panic!("the record is read: {answer:?}");
@@ -417,12 +428,7 @@ fn opened() -> ScriptedProvider {
 fn reopened<P: Provider>(mut provider: P) -> P {
     provider.open(None).expect("a store opens");
     for workspace in ["a", "b"] {
-        let statement = Statement::Workspace {
-            workspace: workspace.into(),
-            directory: None,
-            existing_project: false,
-            resolves: true,
-        };
+        let statement = Statement::workspace(workspace);
         provider.seed(&statement).expect("the workspace applies");
     }
     provider
@@ -707,12 +713,7 @@ fn an_unavailable_store_takes_no_memory_write() {
     for statement in &writes {
         assert!(provider.seed(statement).is_err(), "{statement:?}");
     }
-    let workspace = Statement::Workspace {
-        workspace: "c".into(),
-        directory: None,
-        existing_project: false,
-        resolves: true,
-    };
+    let workspace = Statement::workspace("c");
     assert_eq!(provider.seed(&workspace), Ok(None));
 }
 
@@ -1371,12 +1372,7 @@ fn a_copy_behind_fills_the_place_of_a_record(statement: &str, gone: Gone) {
     );
     let mut provider = ScriptedProvider::new();
     provider.open(Some(2)).expect("a store opens");
-    let workspace = Statement::Workspace {
-        workspace: "a".into(),
-        directory: None,
-        existing_project: false,
-        resolves: true,
-    };
+    let workspace = Statement::workspace("a");
     provider.seed(&workspace).expect("the workspace applies");
     let stored: Vec<Stored> = (0..3).map(|_| put(&mut provider, "a", "tango")).collect();
     let handle = handle_on(&mut provider, &["memory", DERIVED_SOURCE]);

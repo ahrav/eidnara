@@ -9,8 +9,9 @@
  * Warm its table once at startup from the SDK.
  * Seed the table from persisted values so restarts retain limits before SDK warming completes.
  *
- * A context window outside [20,000, 3,000,000] is ignored, in OpenCode's answer and in the saved file. A cap on
- * the prompt alone has a floor of its own, 1,024, and a row that has only such a cap counts too.
+ * A context window outside [16,000, 3,000,000] is ignored, in OpenCode's answer and in the saved file. A cap on
+ * the prompt alone has a floor of its own, 1,024, and a row that has only such a cap counts too. A row whose window
+ * is under the floor, and that has no such cap, gives no limit: it holds the figure for the notice, and is not saved.
  * Retry startup warming when OpenCode's provider service is unavailable.
  *
  * Pi resolves its limit through `ctx.getModel().contextWindow`, not `getSdkContextLimit()`.
@@ -41,6 +42,7 @@ import {
     isSanePromptCap,
     resolveWindowOverlayFacts,
     type WindowGeometryResult,
+    windowUnderFloor,
 } from "./window-geometry";
 import { HOST_SDK_READ_TIMEOUT_MS, TimeoutError, withTimeout } from "./with-timeout";
 
@@ -53,9 +55,6 @@ interface OpencodeClientLike {
 }
 
 type RefreshOutcome = "ok" | "failed" | "timed_out";
-
-// Pi and OpenCode reject the same out-of-range values through this one bound.
-export { isSaneLimit, MAX_SANE_LIMIT, MIN_SANE_LIMIT } from "./window-geometry";
 
 export type OutputReserveConfig = number | { default: number; [modelKey: string]: number };
 
@@ -74,6 +73,8 @@ interface CachedModelMetadata {
     inputLimit?: number;
     /** Maximum generated tokens advertised by the provider/model catalog. */
     outputLimit?: number;
+    /** The context window that OpenCode states where it is under the floor. Such a row has no limit. */
+    underFloor?: number;
     /** Provider metadata says the model accepts image input. Unknown is false. */
     vision?: boolean;
 }
@@ -251,6 +252,11 @@ function persistLimits(directory: string, table: Map<string, CachedModelMetadata
     const target = savedLimitsPath(directory);
     const tmp = `${target}.${process.pid}.tmp`;
     try {
+        // An empty file would take one of the places that the limits of other directories have.
+        if (Object.keys(obj).length === 0) {
+            rmSync(target, { force: true });
+            return;
+        }
         mkdirSync(dirname(target), { recursive: true });
         // `writeFileSync` applies `mode` only when it creates the file, so a stale
         // temp file from an interrupted write must go first or its mode survives.
@@ -358,7 +364,8 @@ function setCachedModelMetadata(
           : undefined;
 
     // Raw-metadata validation precedes reservation so a valid raw limit remains cacheable after output reservation.
-    if (rawLimit === undefined) return;
+    const underFloor = rawLimit === undefined ? windowUnderFloor(contextLimit) : undefined;
+    if (rawLimit === undefined && underFloor === undefined) return;
 
     const vision = [model?.capabilities, model?.modalities, model?.input, model?.attachment].some(
         hasVisionMarker,
@@ -370,6 +377,7 @@ function setCachedModelMetadata(
         contextLimit: isSaneLimit(contextLimit) ? contextLimit : undefined,
         inputLimit: isSanePromptCap(inputLimit) ? inputLimit : undefined,
         outputLimit: isFinitePositive(outputLimit) ? outputLimit : undefined,
+        underFloor,
         vision,
     };
     cache.set(key, value);
@@ -486,6 +494,7 @@ async function refreshModelLimitsOnce(
         }
 
         const map = new Map<string, CachedModelMetadata>();
+        let hasGaps = false;
         for (const entry of providers) {
             const p = entry as {
                 id?: string;
@@ -499,7 +508,9 @@ async function refreshModelLimitsOnce(
             };
             if (!p?.id || !p.models || typeof p.models !== "object") continue;
             for (const [modelId, model] of Object.entries(p.models)) {
-                setCachedModelMetadata(map, `${p.id}/${modelId}`, model);
+                const key = `${p.id}/${modelId}`;
+                setCachedModelMetadata(map, key, model);
+                hasGaps ||= !map.has(key);
             }
         }
         if (map.size === 0) {
@@ -518,6 +529,14 @@ async function refreshModelLimitsOnce(
         }
         limits.appliedGeneration = generation;
 
+        // An answer with no limit in it can be a degraded one: what it does not say stands. It is asked for again only
+        // where it names a model without a figure, since a model that it leaves out can be one that the user took out.
+        const hasNoLimit = [...map.values()].every((row) => row.underFloor !== undefined);
+        if (hasNoLimit) {
+            loadPersistedLimitsOnce(limits);
+            for (const [key, row] of limits.table ?? []) if (!map.has(key)) map.set(key, row);
+        }
+
         const previousSize = limits.table?.size ?? null;
         limits.table = map;
         limits.onApplied?.();
@@ -535,7 +554,7 @@ async function refreshModelLimitsOnce(
                 `models-dev-cache: API layer loaded ${map.size} model metadata entries (was ${previousSize})`,
             );
         }
-        return "ok";
+        return hasNoLimit && hasGaps ? "failed" : "ok";
     } catch (error) {
         sessionLog(
             "global",
@@ -602,7 +621,7 @@ export function getSdkWindowGeometry(
     if (getHarness() === "pi") return undefined;
     loadPersistedLimitsOnce(limits);
     const metadata = lookupMetadataWithTagFallback(limits.table, providerID, modelID);
-    if (!metadata) return undefined;
+    if (!metadata || metadata.underFloor !== undefined) return undefined;
     const rawContext = rawContextOf(metadata);
     const { input, contextCap } = splitDetectedLimit(
         metadata,
@@ -632,6 +651,14 @@ export function getSdkWindowGeometry(
     };
 }
 
+/** The window that OpenCode states for the model itself where it is under the floor, so that Eidnara reads none. */
+export function getSdkWindowUnderFloor(
+    limits: ModelLimits | undefined,
+    model: { providerID: string; modelID: string } | undefined,
+): number | undefined {
+    return model && limits?.table?.get(`${model.providerID}/${model.modelID}`)?.underFloor;
+}
+
 export function getSdkContextLimit(
     limits: ModelLimits,
     providerID: string,
@@ -650,7 +677,7 @@ export function getSdkContextLimit(
     }
     loadPersistedLimitsOnce(limits);
     const metadata = lookupMetadataWithTagFallback(limits.table, providerID, modelID);
-    if (!metadata) return undefined;
+    if (!metadata || metadata.underFloor !== undefined) return undefined;
     const rawContext = rawContextOf(metadata);
     const { input, contextCap } = splitDetectedLimit(
         metadata,
