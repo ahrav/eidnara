@@ -118,14 +118,12 @@ export function registerCtxAugCommand(
 
             // Pi hands an extension the keys of its own terminal alone, and `hasUI` holds in RPC mode too.
             const hearsKeys = ctx.mode === "tui";
-            if (ctx.hasUI) {
-                ctx.ui.notify(
-                    hearsKeys
-                        ? "🔍 Preparing augmentation… Press Escape to cancel. Your prompt is then not sent."
-                        : "🔍 Preparing augmentation…",
-                    "info",
-                );
-            }
+            ctx.ui.notify(
+                hearsKeys
+                    ? "🔍 Preparing augmentation… Press Escape to cancel. Your prompt is then not sent."
+                    : "🔍 Preparing augmentation…",
+                "info",
+            );
 
             sessionLog(sessionLabel, "/eidnara-aug: spawning context_researcher", {
                 model: currentConfig.model,
@@ -140,27 +138,10 @@ export function registerCtxAugCommand(
                     sessionLabel,
                     "Error: Could not resolve project identity for context_researcher.",
                 );
-                if (ctx.hasUI) {
-                    ctx.ui.notify(
-                        "/eidnara-aug: this directory has no project identity (sessions started in the home directory are excluded unless user-level config sets `allow_home_project`). Run from a project directory, or send the prompt without /eidnara-aug.",
-                        "warning",
-                    );
-                    return;
-                }
-                // Without a UI, `notify` is a no-op, so send the original prompt unless the user
-                // aborted; `sendUserMessage` after an abort would start a new turn.
-                if (ctx.signal?.aborted) {
-                    sessionLog(
-                        sessionLabel,
-                        "/eidnara-aug: aborted before context_researcher spawn; prompt not sent",
-                    );
-                    return;
-                }
-                sessionLog(
-                    sessionLabel,
-                    "/eidnara-aug: no project identity and no UI; sending prompt without augmentation",
+                ctx.ui.notify(
+                    "/eidnara-aug: this directory has no project identity (sessions started in the home directory are excluded unless user-level config sets `allow_home_project`). Run from a project directory, or send the prompt without /eidnara-aug.",
+                    "warning",
                 );
-                send(prompt);
                 return;
             }
             sessionLog(sessionLabel, "/eidnara-aug: project identity", projectIdentity);
@@ -202,7 +183,7 @@ export function registerCtxAugCommand(
                     sessionLabel,
                     "/eidnara-aug: context_researcher aborted; prompt not sent",
                 );
-                if (!ended?.aborted && ctx.hasUI) {
+                if (!ended?.aborted) {
                     ctx.ui.notify("/eidnara-aug: cancelled. Prompt not sent.", "info");
                 }
                 return;
@@ -214,12 +195,10 @@ export function registerCtxAugCommand(
                 log(
                     `[eidnara][pi] /eidnara-aug: context_researcher failed (${result.reason}): ${result.error}`,
                 );
-                if (ctx.hasUI) {
-                    ctx.ui.notify(
-                        `/eidnara-aug: context_researcher failed (${result.reason}). Sending prompt without augmentation.`,
-                        "warning",
-                    );
-                }
+                ctx.ui.notify(
+                    `/eidnara-aug: context_researcher failed (${result.reason}). Sending prompt without augmentation.`,
+                    "warning",
+                );
                 send(prompt);
                 return;
             }
