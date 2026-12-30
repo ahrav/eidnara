@@ -2,7 +2,8 @@
  * Deletions of sessions that the daemon has not confirmed. OpenCode reports a deletion once, and a
  * daemon that is off, or whose store is refused, does not take it. So a deletion is noted in a small
  * file under Eidnara's data directory ahead of its request, and sent again at the end of later turns,
- * as a session opens, and ahead of a checkpoint that memory capture makes again, of any project, until
+ * as a session opens, ahead of a checkpoint that memory capture makes again, of any project, and ahead of a claim of its
+ * drain while one of the claim's project is noted, until
  * the daemon has answered that the session is gone. One that the daemon itself refuses is given up: at once where the
  * session is another project's, and else behind thirty days. A note holds the session's id and its
  * project's directory, and none of its text.
@@ -31,7 +32,7 @@ const REFUSED = "source_retirement_failed";
 const ANOTHER_PROJECTS = "session_unresolved";
 /** A deletion that is refused once more behind this age is given up. */
 const NOTE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1_000;
-/** How long the end of a turn, or such a checkpoint, waits for the deletions noted earlier. */
+/** How long the end of a turn, such a checkpoint, or such a claim waits for the deletions noted earlier. */
 const ROUND_MS = 2_000;
 
 interface Deletion {

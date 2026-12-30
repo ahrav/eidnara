@@ -1239,7 +1239,8 @@ const EXECUTOR_CLEANUP_GRACE_MS = 30_000;
 /**
  * `"pending"` means the daemon retains work for a later flush: a `pending` or
  * `stale` reply, or the batch bound reached with work still flowing.
- * Only `store_failed`, `unavailable`, and malformed replies reject.
+ * `store_failed`, `unavailable`, and malformed replies reject, and so does a failed executor, but for a failure that the
+ * daemon answers `processed` while no close came.
  */
 export type MemoryCaptureFlushResult = "ready" | "disabled" | "pending";
 
@@ -1550,7 +1551,7 @@ export interface MemoryCaptureScope {
     isUnattended?: () => boolean;
     /** The session has only been opened, and nothing of it was handed in ahead of this drain. */
     isOpening?: boolean;
-    /** Whether the drain has lost its ground while it waited behind another, as where the session was deleted. */
+    /** Whether the drain has lost its ground while it waited behind another or in a pause, as where the session was deleted. */
     isOver?: () => boolean;
 }
 
@@ -1582,11 +1583,11 @@ export interface MemoryCaptureDrainHooks {
 /** How long a project's drain claims nothing behind a call that ended `provider_unavailable`: this long at first, and twice
  * as long behind each further one, up to a most, till a model answers. The pause's end asks again with no trigger, and the
  * daemon lets a text rest for half an hour or more at its third such end. So the first is long enough that one trigger
- * brings no text there that was not refused before, in an outage of less than three times its length. */
+ * brings no text there that was not refused before, in an outage of less than three times its length with no call answered. */
 const FIRST_PAUSE_MS = 16_000;
 const MOST_PAUSE_MS = 128_000;
 
-/** What the pauses go by. A test gives it a clock that it moves. */
+/** What the pauses go by. A test gives it a clock that it moves. A drain reads it once, as it is made. */
 export const __pauseForTest = { clock: CLOCK };
 
 const isEnd = (error: unknown, ...codes: NativeCaptureError["code"][]): boolean =>
@@ -1596,7 +1597,8 @@ export interface MemoryCaptureDrain {
     /** Starts a drain for `scope.projectRoot`. Behind one that runs, or inside a pause of the project, it marks one rerun,
      * or one for each session that has only been opened. */
     schedule(scope: MemoryCaptureScope): void;
-    /** Settles once the running drain and its queued reruns finish; `undefined` when idle. */
+    /** Settles once the running drain and its queued reruns finish, or a pause begins; `undefined` when idle and inside a
+     * pause. */
     pending(projectRoot: string): Promise<void> | undefined;
     /** Settles once every project is idle, including drains scheduled while waiting. It waits for no pause. */
     settle(): Promise<void>;
@@ -1607,7 +1609,7 @@ export interface MemoryCaptureDrain {
 }
 
 /** One drain per project root runs at a time; a rerun uses the latest scope of a turn, and the openings come behind it. A
- * drain never rejects. */
+ * provider that refuses is asked once a pause. A drain never rejects. */
 export function createMemoryCaptureDrain(
     client: Pick<RustModeModuleClient, "call">,
     execute: NativeCaptureExecutor,

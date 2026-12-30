@@ -2359,6 +2359,7 @@ describe("eidnara hook", () => {
             hook: NonNullable<ReturnType<typeof createEidnaraHook>>;
             client: EidnaraDeps["client"];
             pause: ReturnType<typeof movedPauseClock>;
+            event: NonNullable<ReturnType<typeof createEidnaraHook>>["event"];
         } {
             const client = createClientMock(undefined, "/project");
             client.session.messages = mock(async () => ({ data: transcript })) as never;
@@ -2385,7 +2386,7 @@ describe("eidnara hook", () => {
             const { event } = hook;
             // An event behind a failed extraction would be held, so it ends that pause and has its own drain.
             hook.event = (input) => pause.through(() => event(input));
-            return { hook, client, pause };
+            return { hook, client, pause, event };
         }
 
         function capturedMessages(fake: FakeModuleClient): CaptureMessage[] {
@@ -3979,7 +3980,8 @@ describe("eidnara hook", () => {
             expect(failures).toEqual(Array(7).fill("provider_unavailable"));
         });
 
-        // Rejects a pause that drains under a deleted session, and one whose claim can read what a deletion was to take.
+        // Rejects a pause that drains under a deleted session, a claim ahead of the resend that it is to follow, and one behind
+        // a close.
         it.each([
             ["claims nothing for a session that is deleted inside it", SESSION, "taken", 2],
             ["claims nothing for a session that proves a subagent's", SESSION, "child", 2],
@@ -3993,7 +3995,7 @@ describe("eidnara hook", () => {
                 if (method === "memory.capture.next") return extractionWork;
                 return { state: method === "memory.capture.submit" ? "pending" : "accepted" };
             });
-            const { hook, pause } = createCaptureHook(fake, [
+            const { hook, pause, event } = createCaptureHook(fake, [
                 assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
             ]);
             const claims = () =>
@@ -4018,7 +4020,10 @@ describe("eidnara hook", () => {
             const parentID = again === "child" ? "ses-parent" : undefined;
             const type = parentID ? "session.updated" : "session.deleted";
             const info = { ...hostSession(id, "/project"), parentID };
-            await hook.event({ event: { type, properties: { info } } });
+            await event({ event: { type, properties: { info } } });
+            await hook.memoryCaptureDrain.settle();
+            expect(claims()).toHaveLength(2);
+            await pause.move(pause.leftMs());
             await hook.memoryCaptureDrain.settle();
             expect(claims()).toHaveLength(claimed);
             answer.resolve();

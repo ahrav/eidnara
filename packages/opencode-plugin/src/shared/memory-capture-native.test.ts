@@ -1075,19 +1075,18 @@ describe("memory capture drain", () => {
 
         // Rejects a drain for each trigger, which asks five times here, and a pause that outlives an answer.
         it("asks it once a pause, however many triggers come, and at once again when it has answered", async () => {
-            const { ends, texts, asked, told, trigger, endPause } = refusing({
-                texts: ["A fact."],
-            });
+            const five = [1, 2, 3, 4, 5].map((at) => `Fact ${at}.`);
+            const { ends, texts, asked, told, trigger, endPause } = refusing({ texts: [...five] });
             for (let turn = 0; turn < 5; turn++) await trigger();
-            expect(asked).toHaveLength(1);
+            expect(asked).toEqual(five.slice(0, 1));
             expect(told).toEqual(["provider_unavailable"]);
-            ends.push("answered");
+            ends.push(...five.map((): End => "answered"));
             await endPause();
-            expect(asked).toHaveLength(2);
+            expect(asked.slice(1)).toEqual(five);
             expect(told).toEqual(["provider_unavailable", "ready"]);
             texts.push("Another fact.");
             await trigger();
-            expect(asked).toEqual(["A fact.", "A fact.", "Another fact."]);
+            expect(asked.at(-1)).toBe("Another fact.");
         });
 
         // Rejects a pause of one length, one without a most, and an answer that is heard only where a whole drain ends well.
@@ -1103,6 +1102,19 @@ describe("memory capture drain", () => {
             ends.push("answered", "provider_unavailable");
             await endPause();
             expect(clock.leftMs()).toBe(16_000);
+        });
+
+        // Rejects a held trigger that puts the pause's end off.
+        it("ends when it was to end, though a trigger comes inside it", async () => {
+            const { claims, drain, trigger } = refusing();
+            await trigger();
+            const half = clock.leftMs() / 2;
+            await clock.move(half);
+            await trigger();
+            expect(claims).toHaveLength(1);
+            await clock.move(half);
+            await drain.settle();
+            expect(claims).toHaveLength(2);
         });
 
         // Rejects steps that start again as a drain ends, whether or not a model answered.
@@ -1259,7 +1271,7 @@ describe("memory capture drain", () => {
             const isOver = mock(() => false);
             await trigger();
             await trigger({ isOver });
-            expect(clock.leftMs()).toBeGreaterThan(0);
+            expect(clock.leftMs()).toBeLessThan(NONE);
             await drain.settle();
             await drain.close();
             await endPause();
@@ -1324,18 +1336,26 @@ describe("memory capture drain", () => {
         });
 
         // Rejects a pause that hangs on the daemon's receipt of the failure.
-        it("pauses where its report to the daemon is lost", async () => {
+        it.each([
+            [
+                "its report to the daemon is lost",
+                new NativeCaptureError("provider_unavailable"),
+                false,
+            ],
+            ["the executor fails with no class of its own", new Error("the socket closed"), true],
+        ])("pauses where %s", async (_, failure, isReported) => {
             let calls = 0;
             const drain = createMemoryCaptureDrain(
                 {
                     call: async ({ method }) => {
                         if (method === "memory.capture.next") return work;
+                        if (isReported) return { state: "pending" };
                         throw new Error("the connection is gone");
                     },
                 },
                 async () => {
                     calls += 1;
-                    throw new NativeCaptureError("provider_unavailable");
+                    throw failure;
                 },
                 {
                     onSettled: () => undefined,
