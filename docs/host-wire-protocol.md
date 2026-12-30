@@ -4521,7 +4521,7 @@ is handed out, and `note.evaluation.complete` judges the hash of a new check by
 the same text. For each nonblank content or condition in an `update` of
 `eidnara_note`, the daemon compares the supplied text with three forms of the
 current field, ignoring white space at both ends of each text: the form for a
-read, the form it would write into `<new-notes>` before
+read, for a conditional note the form it would write into `<new-notes>` before
 scanning m1 as a whole, and the masked text itself; a match is no edit to that
 field, and any other nonblank text is treated as an edit. A ready reason
 (Section 7.14) is neither a content nor a condition. The term
