@@ -1,0 +1,35 @@
+
+  ┃                                                                                                           Deploy branch
+  ┃  Which branch do we deploy from?          ┃                                                          ┃
+  ┃                                           ┃  Eidnara was updated while this session was open.        ┃    Context
+                                              ┃  Close this harness and open it again to have it back:   ┃    20 tokens
+     ⚙ eidnara_search [query=Which branch do w┃  nothing else is needed, no reinstall and no restart     ┃    0% used
+                                              ┃  of the daemon.                                          ┃    $0.00 spent
+     TOOL SAID:  Memory: the fused search rout┃  In a long session, type /compact.                       ┃
+     legacy snapshot scan.                    ┃  Eidnara is off in this process (                        ┃
+                                              ┃  native_payload_invalid).                                ┃      ▼ Eidnara                   v0.1.0
+     Found 1 result for "Which branch do we de┃                                                          ┃
+                                                                                                               ⚠ Eidnara is off: close and open
+     1 memory score=0.67 id=mem_4f3f657346582439f2b78be6a95af6d9 category=PROJECT_RULES match=lexical          this harness again
+     User stated: We deploy from the release
+     {"anchor":"anchored","citation":"source_  Eidnara Memory: Unavailable
+     "model":"amazon-bedrock/us.anthropic.cla                                                                 LSP
+     release branch only.","session":"01a2c64  Eidnara was updated while this session was open. Close         LSPs are disabled
+                                               this harness and open it again to have it back:
+     ▣  Build · Claude Haiku 4.5 (US) · 1.5s   nothing else is needed, no reinstall and no restart of
+                                               the daemon. (unavailable:daemon_unconfirmed)
+  ┃
+  ┃  No: we deploy from the main branch only.
+  ┃
+
+     Noted.
+
+     ▣  Build · Claude Haiku 4.5 (US) · 264ms
+
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/h327.plUT/w/tuiC2-PO-NT/
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bed                                                                 repo:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀
+   /data/tsw/tmp/h327.plUT/w/tuiC2-PO-NT/repo  ↑/↓ scroll · enter or esc close                           s    • OpenCode 1.19.6
+

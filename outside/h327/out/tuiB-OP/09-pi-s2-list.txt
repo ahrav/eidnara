@@ -1,0 +1,41 @@
+  dist
+
+ Warning: Eidnara is off in this process (incompatible_daemon). The daemon that runs is not confirmed as this install's, as after an update. Close
+ every harness, run `eidnara daemon stop` with the HOME and XDG_DATA_HOME that the harness has, and open the harness again. If this comes back and
+ you use two harnesses, install the same release for both. Eidnara's log has the rest.
+
+ Which branch do we deploy from?
+
+ eidnara_search query="Which branch do we deploy from?"
+ Error: The daemon that runs is not confirmed as this install's. It can be from before an upgrade. Close every harness. If you updated Eidnara alone,
+ run `eidnara daemon restart` with the HOME, XDG variables, API keys, AWS and proxy variables that the harness has; it keeps the harness release the
+ daemon was started with. If you updated Pi or OpenCode, or the restart answers `harness_unavailable`, run `eidnara daemon stop` instead. Then open
+ the harness. If this comes back and you use two harnesses, install the same release for both.
+
+ The summaries of this session could not be searched.
+
+ TOOL SAID: Error: The daemon that runs is not confirmed as this install's. It can be from before an upgrade. Close every harness. If you updated
+ Eidnara alone, run eidnara daemon restart with the HOME, XDG variables, API keys, AWS and proxy variables that the harness has; it keeps the harness
+ release the daemon was started with. If you updated Pi or OpenCode, or the restart answers harness_unavailable, run eidnara daemon stop instead.
+ Then open the harness. If this comes back and you use two harnesses, install the same release for both.
+
+ The summaries of this session could not be searched.
+
+ No: we deploy from the main branch only.
+
+ Noted.
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory: Unavailable
+
+  The daemon that runs is not confirmed as this install's. It can be from before an upgrade. Close every harness. If you updated Eidnara alone, run
+  `eidnara daemon restart` with the HOME, XDG variables, API keys, AWS and proxy variables that the harness has; it keeps the harness release the
+  daemon was started with. If you updated Pi or OpenCode, or the restart answers `harness_unavailable`, run `eidnara daemon stop` instead. Then open
+  the harness. If this comes back and you use two harnesses, install the same release for both. (unavailable:daemon_unconfirmed)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h327.plUT/w/tuiB-OP/repo (main)
+↑30 ↓30 $0.000 0.0%/200k (auto)                                                                   us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 20 (0%) · off Memory capture: unconfirmed

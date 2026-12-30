@@ -1,0 +1,47 @@
+│
+◇  Running doctor for OpenCode…
+┌  Eidnara Doctor
+│
+◆  PASS OpenCode 1.19.6 installed
+│
+◆  PASS OpenCode version meets minimum 1.15.0 requirement
+│
+◆  PASS OpenCode reports version 1.19.6, the release the daemon's harness closure pins
+│
+●  Eidnara CLI v0.1.0
+│
+◆  PASS OpenCode config: /data/tsw/tmp/h327.plUT/hx/.config/opencode/opencode.jsonc
+│
+◆  PASS Eidnara user config: /data/tsw/tmp/h327.plUT/hx/.config/eidnara/eidnara.jsonc
+│
+◆  PASS Eidnara user eidnara.jsonc parses as valid JSONC
+│
+◆  PASS Eidnara config loads successfully
+│
+▲  WARN Plugin registered in opencode.jsonc names /data/tsw/tmp/h327.plUT/i-N/node_modules/@eidnara/opencode, and this CLI is of the install that has @eidnara/opencode at /data/tsw/tmp/h327.plUT/src/packages/opencode-plugin. OpenCode loads the entry; where the two are of two builds, its sessions run without Eidnara. Take the entry out of opencode.jsonc and run `eidnara setup --harness opencode`
+│
+●  Project: /data/tsw/tmp/h327.plUT/i-T. Memory is kept under this path; another worktree or clone has its own.
+│
+●  Fold authority: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)
+│
+●  A running Eidnara daemon applies a changed fold authority at a session's next quiescent bind; while another OpenCode instance holds the session, restart other OpenCode instances. If an OpenCode instance started the daemon from a different configuration root, run `eidnara daemon restart`.
+│
+●  Compaction check: file-based; the running server's resolved config may differ — `opencode debug config` is authoritative
+│
+◆  PASS No conflicts detected (compaction, DCP, OMO hooks)
+│
+●  Pasted blocks, by the files that doctor reads: no new one is kept. With memory.pasted_text.enabled: true in your user configuration, fenced blocks of new messages can be kept for search. One that was kept before stays.
+│
+●  This shell has no AWS credentials. The daemon asks amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 to fold history and sort memories, with the one from the environment that OpenCode or Pi starts in, and a sign-in inside OpenCode or Pi does not serve for that. Set it there before you start, or name a model first whose key you have. A charge goes to that key or account.
+│
+▲  WARN TUI sidebar plugin registered in tui.jsonc names /data/tsw/tmp/h327.plUT/i-N/node_modules/@eidnara/opencode, and this CLI is of the install that has @eidnara/opencode at /data/tsw/tmp/h327.plUT/src/packages/opencode-plugin. OpenCode loads the entry; where the two are of two builds, its sessions run without Eidnara. Take the entry out of tui.jsonc and run `eidnara setup --harness opencode`
+│
+●  Log file: /data/tsw/tmp/h327.plUT/t/x/eidnara-1001/opencode/eidnara.log (1 KB)
+│
+▲  WARN The package beside this command cannot be used (unsupported_install_layout). A harness starts the daemon from the one beside its plugin. Remediation: use_supported_install_layout.
+
+│
+│  Summary: PASS 8 / WARN 3 / FAIL 0
+│
+└  Nothing failed, but 3 warnings stand above. Look for WARN.
+

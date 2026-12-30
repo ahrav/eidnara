@@ -1,0 +1,35 @@
+
+  ┃                                                                                                           Deploy branch
+  ┃  Which branch do we deploy from?
+  ┃                                                                                                           Context
+                                                                                                              20 tokens
+     ⚙ eidnara_search [query=Which branch do we deploy from?]                                                 0% used
+                                                                                                              $0.00 spent
+     TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the
+     legacy snapshot scan.
+                                                                                                                ▼ Eidnara                   v0.1.0
+     Found 1 result for "Which branch do we deploy from?":
+                                                                                                               ⚠ Eidnara is off: close and open
+     1 memory score=0.67 id=mem_4f3f657346582439f2b78be6a95af6d9 category=PROJECT_RULES match=lexical          this harness again
+     User stated: We deploy from the release branch only.
+     {"anchor":"anchored","citation":"source_capture_off","lifetime":"lasting","message":"fcc98f6c",
+     "model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"We deploy from the         LSP
+     release branch only.","session":"01a2c64f-4e75-71c9-9ae3-12e6e4d903ca","source":"memory_c                LSPs are disabled
+
+     ▣  Build · Claude Haiku 4.5 (US) · 1.5s
+
+  ┃
+  ┃  No: we deploy from the main branch only.
+  ┃
+
+     Noted.
+
+     ▣  Build · Claude Haiku 4.5 (US) · 264ms
+
+  ┃
+  ┃  /eidnara-status
+  ┃                                                                                                           /data/tsw/tmp/h327.plUT/w/tuiC2-PO-NT/
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             repo:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h327.plUT/w/tuiC2-PO-NT/repo                             20 (0%) · $0.00  ctrl+p commands    • OpenCode 1.19.6
+

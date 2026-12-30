@@ -1,0 +1,8 @@
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":2983,"wait_us":371}
+{"request_id":"c1","version":1,"handle":"aea5009c0c9fb8c4a7cb2bd75caf6c0d1c214af35842dd7ce42da5cdcda0b8fb","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"host_records","operations":["find"],"candidates":true}],"scope":{"workspace":"host-task","principal":"host-task"}}
+{"event":"answered","request_id":"c2","outcome":"complete","duration_us":3093,"wait_us":20}
+{"request_id":"c2","results":[{"source":"memory","key":"mem_6574122dfe5ba9fb234f23a4f7f4a0a8","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"event":"answered","request_id":"c3","outcome":"content","duration_us":818,"wait_us":11}
+{"request_id":"c3","outcome":"content","revision":1,"content":{"category":"PROJECT_RULES","summary":"User stated: We deploy from the release branch only.","rationale":"We deploy from the release branch only."},"provenance":{"source_kind":"assistant","lineage":"memory_capture","scope":"workspace"}}
+HALF WAY: read the decision: User stated: We deploy from the release branch only.
+{"event":"input_ended"}

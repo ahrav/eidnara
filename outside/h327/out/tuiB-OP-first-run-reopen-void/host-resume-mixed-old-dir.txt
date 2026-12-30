@@ -1,0 +1,6 @@
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":3396,"wait_us":381}
+{"request_id":"c1","version":1,"handle":"927127d77cf41a77ef795056f73cb5677a97036e584d7307fd452167af00311b","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"host_records","operations":["find"],"candidates":true}],"scope":{"workspace":"host-task","principal":"host-task"}}
+{"event":"answered","request_id":"c2","outcome":"content","duration_us":1342,"wait_us":26}
+{"request_id":"c2","outcome":"content","revision":1,"content":{"category":"PROJECT_RULES","summary":"User stated: We deploy from the release branch only.","rationale":"We deploy from the release branch only."},"provenance":{"source_kind":"assistant","lineage":"memory_capture","scope":"workspace"}}
+RESULT: User stated: We deploy from the release branch only. [the Read of the saved pair answered content: unchanged since the task read it]
+{"event":"input_ended"}

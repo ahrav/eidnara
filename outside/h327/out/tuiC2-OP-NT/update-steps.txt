@@ -1,0 +1,33 @@
+$ eidnara daemon stop
+Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+$ sha256sum node_modules/@eidnara/host-linux-x64-gnu/payload-manifest.json
+ddaa18838a054891d34f
+$ rm -rf node_modules package-lock.json && npm install
+npm warn install-scripts
+npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+44702635bcbc5706c6cd
+$ eidnara daemon stop
+Daemon stop: stopped (already_stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+$ pi install ; eidnara doctor --harness pi --force ; eidnara setup --harness pi ; eidnara setup --harness opencode
+Installing /data/tsw/tmp/h327.plUT/iu-tuiC2-OP-NT/node_modules/@eidnara/pi...
+Installed /data/tsw/tmp/h327.plUT/iu-tuiC2-OP-NT/node_modules/@eidnara/pi
+│  Summary: PASS 8 / WARN 0 / FAIL 0
+│  Summary: PASS 8 / WARN 0 / FAIL 0
+
+
+--- exit 0
+
+
+--- exit 0
+$ eidnara daemon status
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0

@@ -1,0 +1,43 @@
+ [1] [memory] score=0.67 id=mem_9256fe8c94d42d2521fe68a589ac6380 category=PROJECT_RULES match=lexical
+ User stated: We deploy from the release branch only.
+ {"anchor":"anchored","citation":"source_capture_off","lifetime":"lasting","message":"msg_2c64f9f9c00145iBXpd6dPYF3L","model":"amazon-bedrock/us.anth
+ ropic.claude-haiku-4-5-20251001-v1:0","quote":"We deploy from the release branch
+ only.","session":"ses_d39b083b8ffebZgCkwjx2dm8lY","source":"memory_capture","speaker":"user"}
+
+ TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+ Found 1 result for "Which branch do we deploy from?":
+
+ [1] [memory] score=0.67 id=mem_9256fe8c94d42d2521fe68a589ac6380 category=PROJECT_RULES match=lexical
+ User stated: We deploy from the release branch only.
+ {"anchor":"anchored","citation":"source_capture_off","lifetime":"lasting","message":"msg_2c64f9f9c00145iBXpd6dPYF3L","model":"amazon-bedrock/us.anth
+ ropic.claude-haiku-4-5-20251001-v1:0","quote":"We deploy from the release branch only.","session":"ses_d39b083b8ffebZgCkwjx2dm8lY","s
+
+ No: we deploy from the main branch only.
+
+ Warning: Eidnara is off in this process (native_payload_invalid). Eidnara was updated while this session was open. Close this harness and open it
+ again to have it back: nothing else is needed, no reinstall and no restart of the daemon.
+
+ Noted.
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory: Unavailable
+
+  Eidnara was updated while this session was open. Close this harness and open it again to have it back: nothing else is needed, no reinstall and no
+  restart of the daemon. (unavailable:daemon_unconfirmed)
+
+  [/eidnara-status]
+  ## Eidnara Status
+
+  Session status is unavailable: Eidnara was updated while this session was open. Close this harness and open it again to have it back: nothing else
+  is needed, no reinstall and no restart of the daemon.
+
+  ### Memory Project
+  - /data/tsw/tmp/h327.plUT/w/tuiC2-OP-NT/repo
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h327.plUT/w/tuiC2-OP-NT/repo (main)
+↑30 ↓30 $0.000 0.0%/200k (auto)                                                                   us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 20 (0%) · off Memory capture: off, close and open Pi again

@@ -1,0 +1,8 @@
+bash-5.2$ IGNOREEOF=10; cd /data/tsw/tmp/h327.plUT/w/tuiB-PO/repo
+bash-5.2$ eidnara daemon status
+Daemon status: unknown (native_probe_unavailable)
+This build of Eidnara has not started or stopped a daemon here yet, so it cannot tell whether one runs. Behind an upgrade the one from before can. Clo
+se every harness, run `eidnara daemon stop` with the HOME and XDG_DATA_HOME that the harness has, and open the harness again.
+Versions: release=0.1.0
+bash-5.2$
+

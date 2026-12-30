@@ -1,0 +1,24 @@
+Removing /data/tsw/tmp/h327.plUT/i-R/node_modules/@eidnara/pi...
+Removed /data/tsw/tmp/h327.plUT/i-R/node_modules/@eidnara/pi
+Installing /data/tsw/tmp/h327.plUT/i-N/node_modules/@eidnara/pi...
+Installed /data/tsw/tmp/h327.plUT/i-N/node_modules/@eidnara/pi
+▲  WARN This build of Eidnara has not started or stopped a daemon here yet, so it cannot tell whether one runs. Behind an upgrade the one from before can. Close every harness, run `eidnara daemon stop` with the HOME and XDG_DATA_HOME that the harness has, and open the harness again.
+│  Summary: PASS 8 / WARN 1 / FAIL 0
+▲  WARN This build of Eidnara has not started or stopped a daemon here yet, so it cannot tell whether one runs. Behind an upgrade the one from before can. Close every harness, run `eidnara daemon stop` with the HOME and XDG_DATA_HOME that the harness has, and open the harness again.
+│  Summary: PASS 8 / WARN 1 / FAIL 0
+└  Nothing failed, but 1 warning stands above. Look for WARN.
+└  Done.
+
+
+--- exit 0
+└  Done.
+
+
+--- exit 0
+{
+  "packages": [
+    "../../../i-N/node_modules/@eidnara/pi"
+  ]
+}{
+  "$schema": "https://opencode.ai/config.json","plugin": ["file:///data/tsw/tmp/h327.plUT/i-N/node_modules/@eidnara/opencode"],"compaction": {"auto":false,"prune":false}
+}

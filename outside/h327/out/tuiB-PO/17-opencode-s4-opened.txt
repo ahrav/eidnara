@@ -1,0 +1,38 @@
+
+  ┃                                                                                                           Deploy branch
+  ┃  Which branch do we deploy from?
+  ┃                                                                                                           Context
+                                                                                                              20 tokens
+     ⚙ eidnara_search [query=Which branch do we deploy from?]                                                 0% used
+                                                                                                              $0.00 spent
+     TOOL SAID: Error: The daemon that runs is not confirmed as this install's. It can be from before an
+     upgrade. Close every harness. If you updated Eidnara alone, run eidnara daemon restart with the HOME,
+      XDG variables, API keys, AWS and proxy variables that the harness has; it keeps the harness release       ▼ Eidnara                   v0.1.0
+     the daemon was started with. If you updated Pi or OpenCode, or the restart answers
+     harness_unavailable, run eidnara daemon stop instead. Then open the harness. If this comes back and       0.0% / 65%                10 / 150K
+     you use two harnesses, install the same release for both.
+                                                                                                               Everything else*          10 (100%)
+     The summaries of this session could not be searched.                                                      * System prompt, tools, memory and
+                                                                                                               conversation, not measured apart.
+     ▣  Build · Claude Haiku 4.5 (US) · 1.4s                                                                   Hygiene excludes reasoning.
+
+  ┃                                                                                                            HistorySummarizer              idle
+  ┃  No: we deploy from the main branch only.                                                                  HistorySegments                   0
+  ┃
+                                                                                                               Memory
+     Noted.                                                                                                    Memories                          1
+                                                                                                               Count of  …h327.plUT/w/tuiB-PO/repo
+     ▣  Build · Claude Haiku 4.5 (US) · 58ms
+                                                                                                               Stats
+                                                                                                               Total tokens                     10
+
+                                                                                                              LSP
+                                                                                                              LSPs are disabled
+
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/h327.plUT/w/tuiB-PO/
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             repo:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h327.plUT/w/tuiB-PO/repo                                 20 (0%) · $0.00  ctrl+p commands    • OpenCode 1.19.6
+

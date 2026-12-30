@@ -1,0 +1,14 @@
+Installed /data/tsw/tmp/h327.plUT/iu-Bi-PO-plain/node_modules/@eidnara/pi
+│  Summary: PASS 8 / WARN 2 / FAIL 0
+│  Summary: PASS 9 / WARN 1 / FAIL 0
+│  HistorySummarizer: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0         │
+--- exit 0
+│  Fold authority: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)                  │
+--- exit 0
+{
+  "packages": [
+    "../../../iu-Bi-PO-plain/node_modules/@eidnara/pi"
+  ]
+}{
+  "$schema": "https://opencode.ai/config.json","plugin": ["file:///data/tsw/tmp/h327.plUT/iu-Bi-PO-plain/node_modules/@eidnara/opencode"],"compaction": {"auto":false,"prune":false}
+}

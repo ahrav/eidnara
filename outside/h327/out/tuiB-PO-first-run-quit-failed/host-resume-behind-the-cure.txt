@@ -1,0 +1,5 @@
+{"event":"answered","request_id":"c1","outcome":"daemon_unreachable","cause":"another_build","duration_us":3152,"wait_us":389}
+{"request_id":"c1","refusal":"daemon_unreachable"}
+{"event":"another_build","message":"the daemon under this data root is of another build: stop it and start this build's"}
+host_task: the Bind was refused
+{"event":"input_ended"}

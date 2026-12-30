@@ -1,0 +1,4 @@
+{"event":"answered","request_id":"c1","outcome":"daemon_unreachable","cause":"discovery_failed","duration_us":464,"wait_us":402}
+{"request_id":"c1","refusal":"daemon_unreachable"}
+host_task: the Bind was refused
+{"event":"input_ended"}

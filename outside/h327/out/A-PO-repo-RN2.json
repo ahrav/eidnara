@@ -1,0 +1,37 @@
+{
+ "cell": "A-PO-repo-RN2",
+ "order": "A",
+ "direction": "PO",
+ "place": "repo",
+ "folder": "/data/tsw/tmp/h327.plUT/w/A-PO-repo-RN2/repo",
+ "oldBuild": "R",
+ "newBuild": "N",
+ "oldInstall": "i-R",
+ "newInstall": "i-N",
+ "started": "09:49:39",
+ "steps": [
+  {
+   "step": "S1 decision",
+   "at": "09:49:49",
+   "secs": 9.9,
+   "did": "pi: We deploy from the release branch only.",
+   "harness": "pi",
+   "answer": "Noted.",
+   "readForMemory": true,
+   "extractor": [
+    "s1 memory_capture: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+    "s1 memory_capture: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"We deploy from the release branch only.\",\"quote\":\"We deploy from the release branch only.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "told": [
+    "[setStatus] eidnara: 0 (0%)",
+    "[setStatus] eidnara: 0 (0%) · off",
+    "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet.",
+    "[setStatus] eidnara: 20 (0%) · off",
+    "[setStatus] eidnara: 20 (0%) · on"
+   ]
+  }
+ ],
+ "keys": {
+  "decisionRead": true
+ }
+}

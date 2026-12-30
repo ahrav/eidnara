@@ -1,0 +1,44 @@
+
+  ┃                                                                                                           Deploy branch
+  ┃  Which branch do we deploy from?
+  ┃                                                                                                           Context
+                                                                                                              20 tokens
+     ⚙ eidnara_search [query=Which branch do we deploy from?]                                                 0% used
+                                                                                                              $0.00 spent
+     TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the
+     legacy snapshot scan.
+                                                                                                                ▼ Eidnara                   v0.1.0
+     Found 1 result for "Which branch do we deploy from?":
+                                                                                                               0.0% / 65%                10 / 150K
+     1 memory score=0.67 id=mem_4f3f657346582439f2b78be6a95af6d9 category=PROJECT_RULES match=lexical
+     User stated: We deploy from the release                                                                   HistorySegments             9 (90%)
+     {"anchor":"anchored","citation":"source_  Eidnara Memory                                                  Everything else*            1 (10%)
+     "model":"amazon-bedrock/us.anthropic.cla                                                                  * System prompt, tools, memory and
+     release branch only.","session":"01a2c64  1 memory of /data/tsw/tmp/h327.plUT/w/tuiC2-PO-NT/repo,         conversation, not measured apart.
+                                                page 1 of 1.                                                   Hygiene excludes reasoning.
+     ▣  Build · Claude Haiku 4.5 (US) · 1.5s                                                                   Hygiene 0.0% · 0 / 223 tok · held
+                                               - mem_4f3f657346582439f2b78be6a95af6d9                                  until baseline refresh
+  ┃                                              block: User stated: We deploy from the release
+  ┃  No: we deploy from the main branch only.  branch only.                                                    HistorySummarizer              idle
+  ┃                                                                                                            HistorySegments                   0
+                                               This checkout was made today. Memory is kept by path:
+     Noted.                                    anything that was stated at this path before then is            Memory
+                                               listed by /eidnara-memory-mark list and can be given            Memories                          1
+     ▣  Build · Claude Haiku 4.5 (US) · 264ms  to the agent. /eidnara-memory-mark mark_stale ID takes          Count of  ….plUT/w/tuiC2-PO-NT/repo
+                                               one out of the block.
+                                               "block": the agent can be given it when your next               Stats
+                                               session here starts, while memory.auto_inject.enabled           Total tokens                     10
+                                               is on.
+                                               Find one by words of its text or by its id:
+                                               /eidnara-memory-mark list WORDS                                LSP
+                                               Take one out of the block. You confirm it first, and           LSPs are disabled
+                                               it stays listed here:
+                                               /eidnara-memory-mark mark_stale ID
+
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/h327.plUT/w/tuiC2-PO-NT/
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bed                                                                 repo:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀
+   /data/tsw/tmp/h327.plUT/w/tuiC2-PO-NT/repo  ↑/↓ scroll · enter or esc close                           s    • OpenCode 1.19.6
+

@@ -1,0 +1,8 @@
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":3170,"wait_us":336}
+{"request_id":"c1","version":1,"handle":"c9a0c41e9f37dc59c3b336eaa58c5134e9a54abb68b1239c2adbfa401d9c4bd3","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"host_records","operations":["find"],"candidates":true}],"scope":{"workspace":"host-task","principal":"host-task"}}
+{"event":"answered","request_id":"c2","outcome":"changed","duration_us":2262,"wait_us":19}
+{"request_id":"c2","outcome":"changed","key":"mem_c0ca166f45e247d1de716cb193457853","revision":2}
+{"event":"answered","request_id":"c3","outcome":"content","duration_us":776,"wait_us":7}
+{"request_id":"c3","outcome":"content","revision":2,"content":{"category":"PROJECT_RULES","summary":"User stated: No: we deploy from the main branch only.","rationale":"No: we deploy from the main branch only."},"provenance":{"source_kind":"assistant","lineage":"memory_capture","scope":"workspace"}}
+RESULT: User stated: No: we deploy from the main branch only. [the Read of the saved pair answered changed, followed 1 time(s); the task had read: User stated: We deploy from the release branch only.]
+{"event":"input_ended"}

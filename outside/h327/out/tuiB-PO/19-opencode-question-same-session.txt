@@ -1,0 +1,50 @@
+  ┃  Which branch do we deploy from?
+  ┃                                                                                                           Deploy branch
+
+     ⚙ eidnara_search [query=Which branch do we deploy from?]                                                 Context
+                                                                                                              20 tokens
+     TOOL SAID: Error: The daemon that runs is not confirmed as this install's. It can be from before an      0% used
+     upgrade. Close every harness. If you updated Eidnara alone, run eidnara daemon restart with the HOME,    $0.00 spent
+      XDG variables, API keys, AWS and proxy variables that the harness has; it keeps the harness release
+     the daemon was started with. If you updated Pi or OpenCode, or the restart answers
+     harness_unavailable, run eidnara daemon stop instead. Then open the harness. If this comes back and        ▼ Eidnara                   v0.1.0
+     you use two harnesses, install the same release for both.
+                                                                                                               0.0% / 65%                10 / 150K
+     The summaries of this session could not be searched.
+                                                                                                               HistorySegments             9 (90%)
+     ▣  Build · Claude Haiku 4.5 (US) · 1.4s                                                                   Everything else*            1 (10%)
+                                                                                                               * System prompt, tools, memory and
+  ┃                                                                                                            conversation, not measured apart.
+  ┃  No: we deploy from the main branch only.                                                                  Hygiene excludes reasoning.
+  ┃                                                                                                            Hygiene          0.0% · 0 / 527 tok
+
+     Noted.                                                                                                    HistorySummarizer              idle
+                                                                                                               HistorySegments                   0
+     ▣  Build · Claude Haiku 4.5 (US) · 58ms
+                                                                                                               Memory
+  ┃                                                                                                            Memories                          1
+  ┃  Which branch do we deploy from?                                                                           Count of  …h327.plUT/w/tuiB-PO/repo
+  ┃
+                                                                                                               Stats
+     ⚙ eidnara_search [query=Which branch do we deploy from?]                                                  Total tokens                     10
+
+     TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the
+     legacy snapshot scan.                                                                                    LSP
+                                                                                                              LSPs are disabled
+     Found 1 result for "Which branch do we deploy from?":
+
+     1 memory score=0.67 id=mem_c0ca166f45e247d1de716cb193457853 category=PROJECT_RULES match=lexical
+     User stated: We deploy from the release branch only.
+     {"anchor":"anchored","citation":"source_capture_off","lifetime":"lasting","message":"d6cc790c",
+     "model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"We deploy from the
+     release branch only.","session":"01a2c64f-0d88-72c6-b633-dc463738ccfb","source":"memory_c
+
+     ▣  Build · Claude Haiku 4.5 (US) · 1.3s
+
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/h327.plUT/w/tuiB-PO/
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             repo:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h327.plUT/w/tuiB-PO/repo                                 20 (0%) · $0.00  ctrl+p commands    • OpenCode 1.19.6
+

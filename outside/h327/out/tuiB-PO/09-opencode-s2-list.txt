@@ -1,0 +1,35 @@
+
+  ┃                                                                                                           Deploy branch
+  ┃  Which branch do we deploy from?
+  ┃                                                                                                           Context
+                                                                                                              20 tokens
+     ⚙ eidnara_search [query=Which branch do we deploy from?]                                                 0% used
+                                                                                                              $0.00 spent
+     TOOL SAID: Error: The daemon that runs is not confirmed as this install's. It can be from before an
+     upgrade. Close every harness. If you updated Eidnara alone, run eidnara daemon restart with the HOME,
+      XDG variables, API keys, AWS and proxy variables that the harness has; it keeps the harness release       ▼ Eidnara                   v0.1.0
+     the daemon was started with. If you updated Pi or OpenCode, or the restart answers
+     harness_unavailable, run eidnara daemon stop instead. Then open the harness. If this comes back and       HistorySummarizer           unknown
+     you use two harnesses, install the same release for both.                                                 HistorySegments             unknown
+
+     The summaries of this session could not   Eidnara Memory: Unavailable                                     Memory
+                                                                                                               Memories                    unknown
+     ▣  Build · Claude Haiku 4.5 (US) · 1.4s   The daemon that runs is not confirmed as this
+                                               install's. It can be from before an upgrade. Close
+  ┃                                            every harness. If you updated Eidnara alone, run               LSP
+  ┃  No: we deploy from the main branch only.  `eidnara daemon restart` with the HOME, XDG variables,         LSPs are disabled
+  ┃                                            API keys, AWS and proxy variables that the harness has;
+                                                it keeps the harness release the daemon was started
+     Noted.                                    with. If you updated Pi or OpenCode, or the restart
+                                               answers `harness_unavailable`, run `eidnara daemon
+     ▣  Build · Claude Haiku 4.5 (US) · 58ms   stop` instead. Then open the harness. If this comes
+                                               back and you use two harnesses, install the same
+                                               release for both. (unavailable:daemon_unconfirmed)
+
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/h327.plUT/w/tuiB-PO/
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bed                                                                 repo:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀
+   /data/tsw/tmp/h327.plUT/w/tuiB-PO/repo      ↑/↓ scroll · enter or esc close                           s    • OpenCode 1.19.6
+

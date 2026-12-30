@@ -1,0 +1,50 @@
+
+  ┃                                                                                                           Deploy branch
+  ┃  cleareidnara daemon stop
+  ┃                                                                                                           Context
+                                                                                                              20 tokens
+     Noted.                                                                                                   0% used
+                                                                                                              $0.00 spent
+     ▣  Build · Claude Haiku 4.5 (US) · 53ms
+
+  ┃                                                                                                             ▼ Eidnara                   v0.1.0
+  ┃  clearopencode -m amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+  ┃                                                                                                            HistorySummarizer           unknown
+                                                                                                               HistorySegments             unknown
+     Noted.
+                                               Eidnara Memory: Unavailable                                     Memory
+     ▣  Build · Claude Haiku 4.5 (US) · 54ms                                                                   Memories                    unknown
+                                               The daemon that runs is not confirmed as this
+  ┃                                            install's. It can be from before an upgrade. Close
+  ┃  Which branch do we deploy from?           every harness. If you updated Eidnara alone, run               LSP
+  ┃                                            `eidnara daemon restart` with the HOME, XDG variables,         LSPs are disabled
+                                               API keys, AWS and proxy variables that the harness has;
+     ⚙ eidnara_search [query=Which branch do    it keeps the harness release the daemon was started
+                                               with. If you updated Pi or OpenCode, or the restart
+     TOOL SAID: Error: The daemon that runs i  answers `harness_unavailable`, run `eidnara daemon
+     upgrade. Close every harness. If you upd  stop` instead. Then open the harness. If this comes       ,
+      XDG variables, API keys, AWS and proxy   back and you use two harnesses, install the same
+     the daemon was started with. If you upda  release for both. (unavailable:daemon_unconfirmed)
+     harness_unavailable, run eidnara daemon
+     you use two harnesses, install the same
+
+     The summaries of this session could not
+
+     ▣  Build · Claude Haiku 4.5 (US) · 106ms
+
+  ┃
+  ┃  clearopencode -m amazon-bedrock/us.anthr
+  ┃  ses_d39b52f19ffeZC5WdI8czWDUul
+  ┃
+
+     Noted.
+
+     ▣  Build · Claude Haiku 4.5 (US) · 57ms
+
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/h327.plUT/w/tuiB-PO/
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bed                                                                 repo:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀
+   /data/tsw/tmp/h327.plUT/w/tuiB-PO/repo      ↑/↓ scroll · enter or esc close                           s    • OpenCode 1.19.6
+

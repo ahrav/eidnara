@@ -1,0 +1,17 @@
+bash-5.2$ eidnara daemon status
+Daemon status: running (incompatible_daemon)
+The daemon that runs is not confirmed as this install's. It can be from before an upgrade. Close every harness. If you updated Eidnara alone, run `eid
+nara daemon restart` with the HOME, XDG variables, API keys, AWS and proxy variables that the harness has; it keeps the harness release the daemon was
+ started with. If you updated Pi or OpenCode, or the restart answers `harness_unavailable`, run `eidnara daemon stop` instead. Then open the harness.
+If this comes back and you use two harnesses, install the same release for both.
+Remediation: align_versions
+Readiness transport: ready (healthy)
+AWS credentials: unknown
+Readiness kernel: unknown
+Check compatibility.daemon: fail (incompatible_daemon) remediation=align_versions
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Check readiness.transport: pass (healthy)
+Versions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=fb246b2af46932ef9ddd04a4407a040a6ef592048ab6b402a096aa437e2d357d
+bash-5.2$
+

@@ -1,0 +1,28 @@
+
+  ┃                                                                                                           Deploy branch
+  ┃  Which branch do we deploy from?          ┃                                                          ┃
+  ┃                                           ┃  Close every harness, run `eidnara daemon stop` with     ┃    Context
+                                              ┃  the HOME and XDG_DATA_HOME that the harness has, and    ┃    20 tokens
+     ⚙ eidnara_search [query=Which branch do w┃  open the harness again.                                 ┃    0% used
+                                              ┃  In a long session, type /compact.                       ┃    $0.00 spent
+     TOOL SAID: Error: The daemon that runs is┃  Eidnara is off in this process (incompatible_daemon).   ┃
+     upgrade. Close every harness. If you upda┃  The daemon that runs is not confirmed as this           ┃
+      XDG variables, API keys, AWS and proxy v┃  install's, as after an update. If this comes back and   ┃      ▼ Eidnara                   v0.1.0
+     the daemon was started with. If you updat┃  you use two harnesses, install the same release for     ┃
+     harness_unavailable, run eidnara daemon s┃  both. Eidnara's log has the rest.                       ┃     HistorySummarizer           unknown
+     you use two harnesses, install the same r┃                                                          ┃     HistorySegments             unknown
+
+     The summaries of this session could not be searched.                                                      Memory
+                                                                                                               Memories                    unknown
+     ▣  Build · Claude Haiku 4.5 (US) · 1.3s
+
+                                                                                                              LSP
+                                                                                                              LSPs are disabled
+
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/h327.plUT/w/tuiB-PO/
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             repo:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h327.plUT/w/tuiB-PO/repo                                 20 (0%) · $0.00  ctrl+p commands    • OpenCode 1.19.6
+

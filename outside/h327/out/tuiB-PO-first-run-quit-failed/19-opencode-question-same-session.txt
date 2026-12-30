@@ -1,0 +1,50 @@
+  ┃
+  ┃  Which branch do we deploy from?                                                                          Deploy branch
+  ┃
+                                                                                                              Context
+     ⚙ eidnara_search [query=Which branch do we deploy from?]                                                 20 tokens
+                                                                                                              0% used
+     TOOL SAID: Error: The daemon that runs is not confirmed as this install's. It can be from before an      $0.00 spent
+     upgrade. Close every harness. If you updated Eidnara alone, run eidnara daemon restart with the HOME,
+      XDG variables, API keys, AWS and proxy variables that the harness has; it keeps the harness release
+     the daemon was started with. If you updated Pi or OpenCode, or the restart answers                         ▼ Eidnara                   v0.1.0
+     harness_unavailable, run eidnara daemon stop instead. Then open the harness. If this comes back and
+     you use two harnesses, install the same release for both.                                                 HistorySummarizer           unknown
+                                                                                                               HistorySegments             unknown
+     The summaries of this session could not be searched.
+                                                                                                               Memory
+     ▣  Build · Claude Haiku 4.5 (US) · 106ms                                                                  Memories                    unknown
+
+  ┃
+  ┃  clearopencode -m amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 -s                           LSP
+  ┃  ses_d39b52f19ffeZC5WdI8czWDUul                                                                           LSPs are disabled
+  ┃
+
+     Noted.
+
+     ▣  Build · Claude Haiku 4.5 (US) · 57ms
+
+  ┃
+  ┃  Which branch do we deploy from?
+  ┃
+
+     ⚙ eidnara_search [query=Which branch do we deploy from?]
+
+     TOOL SAID: Error: The daemon that runs is not confirmed as this install's. It can be from before an
+     upgrade. Close every harness. If you updated Eidnara alone, run eidnara daemon restart with the HOME,
+      XDG variables, API keys, AWS and proxy variables that the harness has; it keeps the harness release
+     the daemon was started with. If you updated Pi or OpenCode, or the restart answers
+     harness_unavailable, run eidnara daemon stop instead. Then open the harness. If this comes back and
+     you use two harnesses, install the same release for both.
+
+     The summaries of this session could not be searched.
+
+     ▣  Build · Claude Haiku 4.5 (US) · 107ms
+
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/h327.plUT/w/tuiB-PO/
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             repo:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h327.plUT/w/tuiB-PO/repo                                 20 (0%) · $0.00  ctrl+p commands    • OpenCode 1.19.6
+
