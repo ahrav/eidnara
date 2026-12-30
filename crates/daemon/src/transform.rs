@@ -5077,6 +5077,9 @@ fn apply_once(
         store.load_pending_agent_drops(&req.session_id)?,
         &projection,
     );
+    // A queued drop whose request the window no longer shows is taken by no pass and stays in the queue.
+    let (_unrequested_agent_drops, pending_agent_drops) =
+        split_unrequested_drops(pending_agent_drops, &projection, &tag_rows);
     timings.pending_drops = elapsed_ms(pending_drops_started_at);
 
     let mut m1_signal = revision_signal_for_context(
@@ -8650,6 +8653,63 @@ pub(crate) fn split_user_text_drops(
     pending
         .into_iter()
         .partition(|drop| user_text.contains(drop.target_id.as_str()))
+}
+
+/// Splits off the queued drops of the agent's tool whose request the window does not show: no call of
+/// `eidnara_reduce` behind the target names the target's tag. A summary covers the oldest messages first, and the
+/// request is newer than its target. So while the target stands in the window, its request does too, unless the user
+/// stepped back behind it, and then the conversation holds no request for the drop any more. Such a drop stays in the
+/// queue: no pass takes it, but for one whose window holds its request again. A drop that came without a command, a
+/// target that the window does not hold or that has no tag, and a call whose `drop` cannot be read are left as they
+/// were.
+pub(crate) fn split_unrequested_drops(
+    pending: Vec<PendingAgentDrop>,
+    projection: &FlatProjection,
+    tag_rows: &[Arc<memory_store::TagRow>],
+) -> (Vec<PendingAgentDrop>, Vec<PendingAgentDrop>) {
+    if pending.iter().all(|drop| drop.command_id.is_none()) {
+        return (Vec::new(), pending);
+    }
+    let tag_of = tag_rows
+        .iter()
+        .map(|row| (row.block_id.as_str(), row.tag_number))
+        .collect::<HashMap<_, _>>();
+    let place_of = projection
+        .blocks
+        .iter()
+        .enumerate()
+        .map(|(place, block)| (block.id.as_str(), place))
+        .collect::<HashMap<_, _>>();
+    // Each call of the tool with its place, and the tags it names where they can be read.
+    let calls = projection
+        .blocks
+        .iter()
+        .enumerate()
+        .filter_map(|(place, block)| match block.wire.kind() {
+            wire::BlockKind::ToolCall { name, input, .. } if name.ends_with("eidnara_reduce") => {
+                let tags = input
+                    .get("drop")
+                    .and_then(serde_json::Value::as_str)
+                    .and_then(|drop| crate::parse_tag_range_string(drop).ok());
+                Some((place, tags))
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    pending.into_iter().partition(|drop| {
+        let target = drop.target_id.as_str();
+        let (Some(_), Some(tag), Some(place)) =
+            (drop.command_id.as_ref(), tag_of.get(target), place_of.get(target))
+        else {
+            return false;
+        };
+        !calls.iter().any(|(call_place, tags)| {
+            call_place > place
+                && tags
+                    .as_ref()
+                    .is_none_or(|tags| tags.iter().any(|named| i64::try_from(*named) == Ok(*tag)))
+        })
+    })
 }
 
 fn consumed_pending_drop_ids(
