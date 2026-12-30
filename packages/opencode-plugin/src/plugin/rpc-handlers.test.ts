@@ -19,6 +19,7 @@ import { resetKernelClientsForTest } from "../hooks/context/kernel-transport";
 import { createLiveSessionState } from "../hooks/context/live-session-state";
 import { configurePrincipal, HostModuleTransport } from "../hooks/context/module-transport";
 import { closeReadOnlySessionDb } from "../hooks/context/read-session-db";
+import { askRootAgain } from "../hooks/context/session-directory";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { BoundedSessionMap } from "../shared/bounded-session-map";
 import type { ConflictWarning } from "../shared/conflict-detector";
@@ -2020,7 +2021,8 @@ describe("buildSidebarSnapshot — kernel memory", () => {
             async (request) => kernels.get(request.projectRoot)?.reply(request),
         );
         const at = [undefined, undefined, tree.below] as const;
-        const { handlers, roots } = register(CONFIG, DAEMON_STATUS, undefined, ...at);
+        const live = createLiveSessionState();
+        const { handlers, roots } = register(CONFIG, DAEMON_STATUS, live, ...at);
         folder.isUsed = true;
         try {
             for (const method of ["sidebar-snapshot", "status-detail"]) {
@@ -2039,15 +2041,19 @@ describe("buildSidebarSnapshot — kernel memory", () => {
             // While the daemon is not up a poll fails and names no root, and the next one asks again.
             const absent = Object.assign(new Error("absent"), { code: "ECONNREFUSED" });
             folder.fails = absent;
-            const poll = () => handlers.get("sidebar-snapshot")?.({ sessionId: "ses-not-up" });
+            const poll = (sessionId = "ses-not-up") =>
+                handlers.get("sidebar-snapshot")?.({ sessionId });
             const asked = roots.length;
-            for (const polls of [1, 2]) {
+            for (const polls of [1, 2, 3]) {
                 folder.limits.length = 0;
+                // A message has asked for its five seconds ahead of the third poll, which so asks in both of its resolutions.
+                if (polls === 3) askRootAgain(live, "ses-not-up");
                 expect(await poll()).toHaveProperty("error");
                 // The three questions of one try, and each poll of a daemon that stays away waits briefly, the first too.
-                expect([polls, folder.limits.length]).toEqual([polls, 3]);
+                expect([polls, folder.limits.length]).toEqual([polls, polls === 3 ? 6 : 3]);
                 for (const waits of folder.limits) expect(waits).toBeWithin(1, 1_001);
             }
+            await poll("ses-away");
             expect(roots).toHaveLength(asked);
             folder.fails = undefined;
             folder.isUsed = true;
@@ -2058,9 +2064,11 @@ describe("buildSidebarSnapshot — kernel memory", () => {
             const asks = register(CONFIG, DAEMON_STATUS, undefined, ...elsewhere);
             folder.isUsed = true;
             const detail = asks.handlers.get("status-detail");
-            expect(await detail?.({ sessionId: "ses-elsewhere" })).toMatchObject({
-                checkoutNotice: ownFolderSentence(tree.first),
-            });
+            // The question that failed in the session's own instance a moment ago is asked again by a poll through this one.
+            for (const sessionId of ["ses-away", "ses-elsewhere"])
+                expect(await detail?.({ sessionId })).toMatchObject({
+                    checkoutNotice: ownFolderSentence(tree.first),
+                });
             // The session's own instance cannot read its record yet: it takes the folder that the other one was given.
             let reads = 0;
             const fails = () => (reads++ === 0 ? null : tree.below);

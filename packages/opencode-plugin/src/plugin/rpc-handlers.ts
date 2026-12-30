@@ -993,6 +993,8 @@ export function registerRpcHandlers(
         projectRootBySession: liveSessionState.projectRootBySession,
         withHome: config.allow_home_project,
         isFolderUsed: rustModeModuleClient && folderUse(rustModeModuleClient),
+        // A poll waits a second for the question, in each of its resolutions.
+        waitsFor: FOLDER_ASK_BRIEFLY_MS,
         namedDirectoryBySession: liveSessionState.namedDirectoryBySession,
         sessionMetadataReadStateBySession: liveSessionState.sessionMetadataReadStateBySession,
         subagentSessions: liveSessionState.subagentSessions,
@@ -1013,7 +1015,6 @@ export function registerRpcHandlers(
         const pinned = await resolveSessionDirectory(
             {
                 ...sessionDirectoryDeps,
-                waitsFor: FOLDER_ASK_BRIEFLY_MS,
                 // The TUI sends "" when it has no directory; an empty fallback would pin an empty root for the session.
                 directory:
                     typeof requested === "string" && requested.length > 0 ? requested : directory,
@@ -1028,6 +1029,8 @@ export function registerRpcHandlers(
         const at = realDirectory(named);
         const owner = at === home ? own : ownersByDirectory.get(at);
         if (!owner) return { dir: pinned, owner };
+        // The question that failed in the session's own instance is asked again there too, as this one's was above.
+        if (owner !== own) askRootAgain(owner.liveSessionState, sessionId, FOLDER_ASK_BRIEFLY_MS);
         return {
             dir: owner.liveSessionState.sessionDirectoryBySession.get(sessionId) ?? named,
             owner,
