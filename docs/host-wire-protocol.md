@@ -2908,11 +2908,14 @@ project, is refused as `invalid_input` (an operation that reaches its target loo
 another project, as for an absent one), and so is a `kernel.artifact.ingest.begin` whose artifact's object id is one of
 those ids, or whose artifact names the domain or the source kind `block_order_judge`. The search projection publishes
 none of the records, and a `kernel.read` page returns them with `domain_id` `block-order`. A block's last line, before
-its closing tag, is one fixed sentence: it says that the lines above it are a partial record of the project's sessions,
-that they hold what was said or recorded there, and that conventions kept in the repository's files stay in those files.
-The sentence is charged to the budget with the block's tags. The summarizer's prompt carries a block of the facts its
-read selected (below) and no such line. A session replays the m0 an earlier build composed until its next recomposition,
-and a block that recomposition composes ends with the sentence. A line of a fact or of work in progress opens with the
+its closing tag, is fixed and holds two sentences. The first says that the lines above it are a partial record of the
+project's sessions, that they hold what was said or recorded there, and that conventions kept in the repository's files
+stay in those files. The second says that where a line above and a file of the project disagree, neither outranks the
+other, and asks the model to tell the user of the disagreement before it acts on either. The line is charged to the
+budget with the block's tags. The summarizer's prompt carries a block of the facts its read selected (below) and no such
+line. A session replays the m0 an earlier build composed, whose last line can hold the first sentence alone, until its
+next recomposition, and a block that recomposition composes ends with the line.
+A line of a fact or of work in progress opens with the
 fact's id and a colon. The line of a fact or of work in progress kept for the route's principal alone reads
 `<id or number>: (for this user alone) <text>`; the words in parentheses are no part of the stored text, and the budget
 charges them. A build whose numbered block is on (the daemon's `NUMBERED_BLOCK`, off in this build; no
@@ -3486,9 +3489,11 @@ contest line. If the observation or the head's caution cannot be checked, the
 line is `Contested by <fact id>` and a note says so. The explicit memory list
 uses the same check for its contest label. It says `may be contested` when
 the check cannot answer and gives settlement advice only for `contested`.
-The caution reports the head's own marks, so a governing lineage mark can
-still leave an excerpt in search or a contest label in the list. A deliberate
-explicit read of the marked memory itself is unchanged.
+A contesting fact marked stale or disputed only by its source lineage can
+still be quoted in search and named and quoted under `contested` in the list.
+The `<project-memory>` block shows no contest in that state, since it goes by
+the marks of the fact and of its source lineage alike. A deliberate explicit
+read of the marked memory itself is unchanged.
 `eidnara_search` renders a
 fact capture stored with `lifetime` `current_work` with ` lifetime=current_work`
 at the end of its header line, followed by ` state=live` when the Kernel

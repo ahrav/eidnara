@@ -224,7 +224,7 @@ impl TransientAnswers {
                 .collect()
         };
         let not_ended = ids(&is_not_ended);
-        let bare = ids(&says_a_bare_text);
+        let bare = ids(&has_no_block);
         let runs = native.iter().filter_map(|row| runs_a_command(row));
         let runs: BTreeSet<&str> = runs.collect();
         let commands = ids(&|row| is_a_persons_command(row, &runs));
@@ -250,6 +250,8 @@ impl TransientAnswers {
             if is_withheld && bare.contains(&message.mid) {
                 blocks.insert(message.mid.clone(), BTreeSet::new());
                 (is_awaited, has_answered) = (is_broken_off, !is_broken_off);
+            } else if content.is_empty() && stored.iter().any(is_of_an_answer) {
+                blocks.insert(message.mid.clone(), BTreeSet::new());
             }
             for (index, block) in content.iter().enumerate() {
                 let kind = block.kind();
@@ -508,7 +510,7 @@ fn is_the_models(message: &IngressMessage) -> bool {
 
 /// Whether `kind` is a part of OpenCode that marks a step under the name `mark`.
 fn is_mark(kind: &BlockKind, mark: &str) -> bool {
-    matches!(kind, BlockKind::Opaque(part) if part.kind == mark)
+    matches!(kind, BlockKind::Opaque(part) if part.kind == mark && part.source["harness"] == "opencode")
 }
 
 /// Whether the stored identity of a block holds the fixed word.
@@ -516,11 +518,14 @@ fn is_the_word(stored: &BlockIdentity) -> bool {
     stored.byte_fingerprint == TRANSIENT_DIGEST
 }
 
+/// Whether the stored identity is of what the model said in a transient answer.
+fn is_of_an_answer(stored: &BlockIdentity) -> bool {
+    stored.kind_tag != "tool_result" && is_the_word(stored)
+}
+
 /// The blocks of `content` that stand in an answer by the word that an earlier pass has `stored` of it: each behind such a block in its step. Where a block was taken out or put in since, so that the kinds do not line up, each that the model said is one.
 fn withheld_before(content: &[WireBlock], stored: &[BlockIdentity]) -> BTreeSet<usize> {
-    let is_answer =
-        |stored: &BlockIdentity| stored.kind_tag != "tool_result" && is_the_word(stored);
-    if !stored.iter().any(is_answer) {
+    if !stored.iter().any(is_of_an_answer) {
         return BTreeSet::new();
     }
     let mut both = stored.iter().zip(content);
@@ -529,7 +534,7 @@ fn withheld_before(content: &[WireBlock], stored: &[BlockIdentity]) -> BTreeSet<
     let mut is_behind = false;
     let said = content.iter().enumerate().filter(|(index, block)| {
         is_behind &= !is_mark(block.kind(), "step-start");
-        is_behind |= stored.get(*index).is_some_and(is_answer);
+        is_behind |= stored.get(*index).is_some_and(is_of_an_answer);
         (is_behind || !lines_up) && !matches!(block.kind(), BlockKind::ToolResult { .. })
     });
     said.map(|(index, _)| index).collect()
@@ -553,9 +558,10 @@ fn is_not_ended(row: &Value) -> bool {
                 .is_none())
 }
 
-/// Whether `row` is an assistant's in Pi whose content is a text and no list. The codec gives it no block, and source capture reads it.
-fn says_a_bare_text(row: &Value) -> bool {
-    (row.pointer("/message/content")).is_some_and(Value::is_string)
+/// Whether `row` is an assistant's in Pi whose content is a text and no list, or a list of nothing. The codec gives it no block, and source capture reads the text. Such a row of OpenCode can be of a request that the provider refused.
+fn has_no_block(row: &Value) -> bool {
+    let content = row.pointer("/message/content");
+    content.is_some_and(|content| content.is_string() || content == &Value::Array(Vec::new()))
         && row.pointer("/message/role").and_then(Value::as_str) == Some("assistant")
 }
 

@@ -9990,7 +9990,8 @@ impl MemoryStore {
     }
 
     /// The session's `meta` where the store holds no block identity and no history segment of it; `None` where it holds
-    /// either, or no row. It looks at no other table, and the `meta` itself can hold text of the session. One statement
+    /// either, or no row. A row that holds the word of a transient answer is no content: a session that the harness folds has
+    /// no other. It looks at no other table, and the `meta` itself can hold text of the session. One statement
     /// reads the three, so no commit stands between them.
     pub fn load_meta_if_no_content(
         &self,
@@ -9999,7 +10000,9 @@ impl MemoryStore {
         let meta = self.inner.with_conn(|conn| {
             conn.prepare_cached(
                 "SELECT meta FROM cache_state WHERE session_id = ?1
-                    AND NOT EXISTS (SELECT 1 FROM block_identities WHERE session_id = ?1)
+                    AND NOT EXISTS (SELECT 1 FROM block_identities WHERE session_id = ?1
+                        AND NOT EXISTS (SELECT 1 FROM json_each(identities)
+                            WHERE json_extract(value, '$.byte_fingerprint') = 'transient'))
                     AND NOT EXISTS (SELECT 1 FROM history_segments WHERE session_id = ?1)",
             )?
             .query_row(params![session_id], |row| row.get::<_, String>(0))
@@ -15077,7 +15080,6 @@ impl MemoryStore {
                 eidnara_folds: replacement_authority.or(prior_meta.eidnara_folds),
                 // Whose answer is withheld is no matter of the folds.
                 transient_behind: prior_meta.transient_behind,
-                first_message_digest: prior_meta.first_message_digest,
                 ..ModuleMeta::default()
             };
             reset_meta.history_summarizer.forget_unrendered_above(0);

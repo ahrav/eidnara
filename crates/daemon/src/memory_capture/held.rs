@@ -160,14 +160,12 @@ impl Hold {
         Arc::clone(&self.shown)
     }
 
-    /// Drops what is held for the queues of `project`, those of its principals among them, and answers whether there was any.
-    pub(crate) fn drop_of(&mut self, project: &str) -> bool {
-        let held = self.fragments.len();
+    /// Drops what is held for the queues of `project`, those of its principals among them.
+    pub(crate) fn drop_of(&mut self, project: &str) {
         self.fragments.retain(|held| {
             let rest = held.queue.project.strip_prefix(project);
             !rest.is_some_and(|rest| rest.is_empty() || rest.starts_with(':'))
         });
-        self.fragments.len() < held
     }
 
     #[cfg(test)]
