@@ -2371,7 +2371,7 @@ exception and no precedent.
   ends, and the harness has to start it again. A call that needs nothing of the daemon, such as a Find with no term or a
   refused one, does not show the loss.
 - Evidence: `crates/daemon/tests/portable_gateway/tools.rs`, and the tool calls of `scripted.rs` beside it; the case
-  files through the mode, 30 of the 42, 6 of them not served by any build of release 1, in
+  files through the mode, 36 of the 49, 8 of them not served by any build of release 1, in
   `crates/daemon/tests/portable_build.rs`; and the servers that a signal ended in
   `crates/daemon/tests/portable_gateway_ended.rs`.
 

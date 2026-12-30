@@ -328,7 +328,9 @@ impl ServedMessage {
         let holds_an_answer = projected.iter().any(|block| {
             block.transient
                 && match block.wire.kind() {
-                    wire::BlockKind::ToolResult { tool_name, .. } => repeats_its_call(tool_name),
+                    wire::BlockKind::ToolResult { tool_name, .. } => {
+                        message.role == "tool" && repeats_its_call(tool_name)
+                    }
                     _ => true,
                 }
         });
@@ -25277,6 +25279,26 @@ pub(crate) mod tests {
         ] {
             assert_eq!(reads_the_same(&stored, &blocks(now)), same, "{now:?}");
         }
+    }
+
+    /// The result of a listed `question` is transient by the list. What the step says beside it is no answer, so a pass sees
+    /// a change of that.
+    #[test]
+    fn a_durable_step_with_a_listed_question_keeps_its_own_fingerprints() {
+        let content = json!([{ "kind": { "type": "text", "text": "t" } },
+            { "kind": { "type": "tool_call", "id": "c", "name": "question", "input": {} } },
+            { "kind": { "type": "tool_result", "id": "c", "tool_name": "question", "output": { "kind": { "type": "text", "text": "u" } } } }]);
+        let step =
+            json!({ "mid": "a", "ordinal": 1, "ck": { "role": "assistant", "content": content } });
+        let request = req("ses", "cfg", vec![serde_json::from_value(step).unwrap()]);
+        let tools = TransientTools::every();
+        let projection = window_projection(&request).project(&tools).unwrap();
+        let blocks: Vec<&FlatBlock> = projection.blocks.iter().collect();
+        let step = request.messages[0].ck.clone();
+        let served = ServedMessage::from_message_reusing(step, Some(&blocks));
+        let served = served_output_fingerprints(&[served], &tools).into_iter();
+        let withheld = served.map(|block| block.content_hash == TRANSIENT_DIGEST);
+        assert_eq!(withheld.collect::<Vec<_>>(), [false, false, true]);
     }
 
     /// The fixed word of a transient result says nothing of its content. So a message whose tool was listed, or taken off

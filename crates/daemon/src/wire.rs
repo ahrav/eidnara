@@ -477,6 +477,13 @@ fn project_messages_from_state<'a>(
             builder.state.pending_calls.clear();
         }
         if let Some(slot) = identity_slot {
+            // An answer without a block is known again by the word alone. No reader takes an opaque block for an edit.
+            if content.is_empty() && ingress.answers.include(&msg.mid) {
+                identities.push(BlockIdentity {
+                    kind_tag: "opaque".to_owned(),
+                    byte_fingerprint: TRANSIENT_DIGEST.to_owned(),
+                });
+            }
             slot.insert(identities);
         }
     }

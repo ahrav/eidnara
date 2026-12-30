@@ -287,11 +287,15 @@ sessions, and a long session keeps working inside its context window.
 
 ## Supported harnesses and platform
 
-| Harness | Package | State |
-|---|---|---|
-| Pi 1.8.0 or a later 1.x (`@earendil-works/pi-coding-agent`); CI tests 1.10.0 | `@eidnara/pi` | supported |
-| OpenCode 1.19.6 | `@eidnara/opencode` | supported |
-| Claude Code (`@anthropic-ai/claude-code`); run once, headless, on `2.1.358` | none: the [tool mode](#the-gateways-tool-mode) of `eidnara-host` | tool access alone: Find and Read |
+| Harness | Package | Tool access (Eidnara's tools in the harness) | Memory writes (the agent stores or corrects a memory) | Automatic capture | History editing |
+|---|---|---|---|---|---|
+| Pi 1.8.0 or a later 1.x (`@earendil-works/pi-coding-agent`); CI tests 1.10.0 | `@eidnara/pi` | yes | yes: through the plugin's own tool; this build serves no write through the contract, and a later session is given such a memory by a search alone, never in the block | yes: once a summarizer model is named at `eidnara setup`; on by default (`memory.auto_capture`) | yes: once a summarizer model is named at `eidnara setup`; on by default (`compaction.enabled`) |
+| OpenCode 1.19.6 | `@eidnara/opencode` | yes | yes: through the plugin's own tool; this build serves no write through the contract, and a later session is given such a memory by a search alone, never in the block | yes: once a summarizer model is named at `eidnara setup`; on by default (`memory.auto_capture`) | yes: once a summarizer model is named at `eidnara setup`; on by default (`compaction.enabled`) |
+| Claude Code (`@anthropic-ai/claude-code`); run once, headless, on `2.1.358` | none: the [tool mode](#the-gateways-tool-mode) of `eidnara-host` | yes: Find and Read through the tool mode; release 2.1.358 names the two tools to its model and loads their listing on the model's own search | no: no tool of the tool mode writes; the harness keeps a memory of its own, which Eidnara neither reads nor writes | no: the tool mode serves tool access alone | no: the tool mode serves tool access alone |
+
+Each cell says what this build serves.
+
+Whether a capability earns its place by a measured benefit is not measured by the repository's standing comparison yet.
 
 With tool access alone the agent searches and reads the memory of the one workspace that the server's launch names,
 which is a project's memory only where the launch maps it to the project's directory, when the agent calls the two tools,
@@ -1493,6 +1497,8 @@ command again; every other cause is one of an erase, and that section says what 
 script that runs again by itself. What that section says of a memory that an earlier release erased holds for a delete
 too.
 
+To put a deleted workspace's memory back from your own records, send each memory's text in a seeding `put` under a new `name`, with the `author` and the `own` that it had, and with its `directory`, and `existing_project` as `true`, where the memory stood in a project, as [the seeding statement](#the-contract-releases-pinned-build) states them.
+
 A delete does not reach what an erase does not reach, but for four things that it takes: every statement of the
 workspace, whoever it is kept for; the list of files that your messages named; the text of each message that waited; and
 the Memory Store's log, where it truncated it. Of a message that waited it can leave a copy of the text in the
@@ -1537,10 +1543,11 @@ OpenCode is started anew. OpenCode's terminal and Pi say so at the start, unless
 To keep the statements captured from your sessions apart, name yourself in the user configuration before you start a
 session: `"principal": "alice"`, 1 to 256 bytes. Eidnara saves captured statements under that name and delivers them
 only to sessions of the same project that name the same principal. The name is no password: whoever sets the same name is
-served the same statements. What was captured before you set it, and what the agent writes with `eidnara_memory`, still
-belongs to the project. A project's `.eidnara/eidnara.jsonc` cannot set it. With no name set, new captures belong to the
-project as before. In the memory block the line of a statement that is kept for you says `(for this user alone)` behind
-its id or its number.
+served the same statements. The same name means the same bytes: `José` typed with a combining mark, or `alice` with a
+space behind it, is another person. What was captured before you set it, and what the agent writes with
+`eidnara_memory`, still belongs to the project. A project's `.eidnara/eidnara.jsonc` cannot set it. With no name set,
+new captures belong to the project as before. In the memory block the line of a statement that is kept for you says
+`(for this user alone)` behind its id or its number.
 
 OpenCode reads the name when its server starts: restart the server after you add, change or remove it. Statements
 captured before keep the name, or none, that they were captured under. A name that cannot be read turns Eidnara off in
@@ -1585,7 +1592,7 @@ by the name that its result has in your harness, as a rule the one under which t
 ends in `*`. For a tool server `github` that is `github_*` in OpenCode and `mcp__github__*` in Pi, whose terminal and
 `pi mcp list` show such tools by other names. The name has to be right to the letter: nothing tells you that an entry
 matches no tool. A tool that a Pi script calls runs as `codemode`, and Pi has the tools of a server called in that way
-unless you set it otherwise: list `codemode` too, which leaves out what each script prints. But for the three cases
+unless you set it otherwise: list `codemode` too, which leaves out what each script prints. But for the cases
 below, Eidnara writes no text and no digest of such a tool's result, or of the model's first answer to a request that
 carried it: not into the session's stored history, a summary, a captured source, a memory, a log or a temporary file. A
 memory or a note that the model writes inside that answer is refused, but Eidnara can take one where it has not seen
@@ -1594,18 +1601,21 @@ unless the call is part of such an answer, whether the call failed, and how long
 summary can say that much. Eidnara does not keep out what it does not write: your harness's own transcript holds each
 result and the whole conversation, and the provider of your model received both. While a tool is listed, an answer of
 the model is offered for memory only when a later request of its session follows it, so a session's last answer is not
-remembered. Where `question` is listed, what you type into OpenCode's question tool is not taken for memory, and
-neither are the parts of a line comment or of a subagent command's line above 16 KiB. Start your harness again behind a
-change of the list, and mind that listing a tool removes nothing that Eidnara stored before. Where Eidnara cannot read
-the list, or cannot read your file whole, it takes every tool for listed, with the first two of these cases, until
-you repair the file and start your harness again. `eidnara doctor` says so, with the file and the cause, and so does
+remembered. Where `question` is listed, what you type into OpenCode's question tool is part of its result: Eidnara
+keeps it nowhere and makes no memory of it. The parts of a line comment or of a subagent command's line above 16 KiB
+are then not taken for memory either. Start your harness again behind a change of the list, and mind that listing a
+tool removes nothing that Eidnara stored before. Where Eidnara cannot read the list, or cannot read your file whole, it
+takes every tool for listed, with these cases but for the long result that the harness saves to a file, until you
+repair the file and start your harness again. `eidnara doctor` says so, with the file and the cause, and so does
 OpenCode. A Pi session does not always say it.
 
-Three things of a listed tool are still kept in this version. What the agent repeats of a result behind that first
-answer, in a later answer or a later tool call, is kept as any text is, and it can go into a summary or a memory. In
-Pi, the output of a command that you run yourself with `!` is kept, also with `bash` in the list. Where the harness
-saves a long result to a file of its own and the agent reads that file with a tool that is not listed, what it reads is
-kept as that tool's result.
+Some things of a listed tool are still kept in this version. What the agent repeats of a result behind that first
+answer, in a later answer or a later tool call, or what a tool that is not listed prints back to it, is kept as any
+text is, and it can go into a summary or a memory. That holds also for a call that is part of the first answer and
+whose result repeats what the call was given, but not for a to-do list or a tool named `question`. In Pi, the output of
+a command that you run yourself with `!` is kept, also with `bash` in the list. Where the harness saves a long result
+to a file of its own and the agent reads that file with a tool that is not listed, what it reads is kept as that tool's
+result. An answer that Eidnara first sees when its result has left the conversation can be kept as well.
 
 What you write about a result yourself is kept as any message of yours is. A note or a memory that the agent writes in
 a later step is kept. In OpenCode 1.19.6 a subagent's answer comes to its parent as the result of `task`: list `task`
@@ -1836,6 +1846,11 @@ again.
 
 ## What the measurements say
 
+To compare a harness alone with the same harness and Eidnara on your own machine, run the comparison that
+`packages/e2e-tests/README.md` describes under "Eidnara on/off evaluation":
+`bun run --cwd packages/e2e-tests eval:ab --help` says what it needs and `--plan` how large a run is. The figures below
+are of an earlier evaluator and were not measured by that comparison.
+
 Measured on public coding-agent histories, replayed through the real Pi agent loop, with a build of 2 December 2026 and
 Pi 0.80.2. Eidnara has changed since, and the figures were not measured again on this release:
 
@@ -1883,7 +1898,7 @@ tool call: a `permission` rule in OpenCode's configuration, or an extension that
 | `crates/host-runtime`, `crates/shm-transport`, `packages/shm-native` | the host process and the shared-memory channel between plugin and daemon |
 | `packages/pi-plugin`, `packages/opencode-plugin` | the harness plugins |
 | `packages/cli` | `eidnara setup`, `doctor`, `daemon`, `review` |
-| `packages/e2e-tests` | end-to-end suites against real harness processes |
+| `packages/e2e-tests` | end-to-end suites against real harness processes, and the comparison of memory means |
 | `docs/host-wire-protocol.md` | the wire contract between plugin and daemon |
 | `docs/properties/` | property catalogs with their evidence |
 
