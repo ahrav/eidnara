@@ -1011,7 +1011,8 @@ async fn an_outcome_stores_nothing_and_its_parts_are_leased_again() {
 /// How long a piece of one part waits behind each outcome, in seconds of the stepped clock: twice as long behind each, from
 /// one second to 128; and behind each third end in place of that, behind `refused` six hours, and behind `failed` half an
 /// hour and twice as long each time up to six hours while no other piece of the host session was answered, and six hours at
-/// once where one was. Four seconds ahead of the end of each wait of eight or more the piece is still given to nobody.
+/// once where one was. A `refused` counts among the three that a `failed` makes. Four seconds ahead of the end of each wait
+/// of eight or more the piece is still given to nobody.
 #[tokio::test]
 async fn a_piece_waits_behind_each_outcome_as_the_wire_document_states() {
     if ran_in_a_child("a_piece_waits_behind_each_outcome_as_the_wire_document_states") {
@@ -1023,20 +1024,26 @@ async fn a_piece_waits_behind_each_outcome_as_the_wire_document_states() {
     let failed = [
         1, 2, 1_800, 8, 16, 3_600, 64, 128, 7_200, 128, 128, 14_400, 128, 128, 21_600,
     ];
-    for (principal, outcome, is_answered, waits) in [
+    for (principal, outcomes, is_answered, waits) in [
         (
             "p-1",
-            "cancelled",
+            &["cancelled"][..],
             false,
             &[1, 2, 4, 8, 16, 32, 64, 128, 128][..],
         ),
-        ("p-2", "failed", false, &failed),
-        ("p-3", "failed", true, &[1, 2, 21_600]),
+        ("p-2", &["failed"], false, &failed),
+        ("p-3", &["failed"], true, &[1, 2, 21_600]),
         (
             "p-4",
-            "refused",
+            &["refused"],
             false,
             &[1, 2, 21_600, 8, 16, 21_600, 64, 128],
+        ),
+        (
+            "p-5",
+            &["refused", "failed", "failed"],
+            false,
+            &[1, 2, 1_800],
         ),
     ] {
         let bind = bind_of(["ws-alpha", principal, "s-1"]);
@@ -1044,7 +1051,7 @@ async fn a_piece_waits_behind_each_outcome_as_the_wire_document_states() {
         assert_eq!(host.offer(&[("a-kite", "user", KITE)]).await, "accepted");
         let mut leased = host.work().await;
         for (count, wait) in waits.iter().enumerate() {
-            let result = outcome_of(&leased.work_id, outcome);
+            let result = outcome_of(&leased.work_id, outcomes[count % outcomes.len()]);
             assert_eq!(host.word(result).await, "taken", "{principal}, {count}");
             if is_answered && count == 0 {
                 assert_eq!(host.offer(&[("a-lamp", "user", LAMP)]).await, "accepted");
