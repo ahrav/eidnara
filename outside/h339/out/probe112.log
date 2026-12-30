@@ -1,0 +1,13 @@
+alice's own delete of a second session: rows before 18 rows in 13 tables, files with its words 2
+  DELETE: 200 true
+  4 s later: 7 rows in 4 tables {"kernel.commit_log":2,"kernel.operation_receipts":2,"kernel.use_outcome_sessions":1,"kernel.use_outcomes":2}, files with its words 1
+alice's first session ses_d38d7cee: 24 rows in 14 tables; files with its plain message 2
+bob opens it and types: Noted. | his model was sent alice's words: true
+  bob is told: [toast warning] Eidnara memory: Another session goes on in a folder that its memory does not belong to, so its messages are not queued for new memory. To save memory in that folder, start a new session there.
+  bob's DELETE: 200 true
+  bob is told behind it: nothing more
+  4 s later: 24 rows in 14 tables; equal to before: true
+alice's OpenCode answers for her session: 404 | sessions it lists: 1
+40 s and one maintenance pass later, with alice at work: 6 rows in 5 tables; files with the plain message 2 opencode/opencode.db, opencode/opencode.db-wal
+restart: Daemon restart: running (started)
+behind a restart of the daemon and 40 s: 6 rows in 5 tables {"kernel.commit_log":1,"kernel.operation_receipts":1,"kernel.decisions":2,"kernel.use_outcome_sessions":1,"kernel.use_outcomes":1}; files with the plain message 2

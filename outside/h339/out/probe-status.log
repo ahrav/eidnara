@@ -1,0 +1,23 @@
+OpenCode: Eidnara Status
+
+### Module Cache
+- Usage: 0 / 150,000 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- Pending: 0 drops, 1 tag, m1 delta none
+- Wrapup: idle
+- HistorySummarizer publish health: ok (0 consecutive publish failures)
+- AWS credentials: environment ready
+- Search admission: refused (no_manifest)
+- Passes: 1 received, 0 rejected
+- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h339.XSr9SL/h-f3-op-m/.config/eidnara/eidnara.jsonc; session ses_d38d035a (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 1 tag, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~29k,ctx_limit=150000}, publish failures: 0, surface active
+
+### Fold Authority
+- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `
+- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)
+- Daemon applied (session.status): Eidnara folds
+- User config: daemon /data/tsw/tmp/h339.XSr9SL/h-f3-op-m/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h339.XSr9SL/h-f3-z-bob/.config/eidnara/eidnara.jsonc
+- ⚠ configuration root mismatch: the daemon reads /data/tsw/tmp/h339.XSr9SL/h-f3-op-m/.config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/h339.XSr9SL/h-f3-z-bob/.config/eidnara/eidnara.jsonc; run `eidnara daemon restart`.
+- Context: 0 / 150k usable (0.0%) — 
+Pi: Name: bob (from /data/tsw/tmp/h339.XSr9SL/h-f3-z-bob/.config/eidnara/eidnara.jsonc, read at Dec 30, 2026, 1:42 PM)

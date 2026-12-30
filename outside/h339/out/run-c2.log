@@ -1,0 +1,94 @@
+[c2 9s] 1.1 same seed, tools: alice's server of `acme` under her name finds 1 for "harbor", her own note
+[c2 9s] 1.2 same seed, tools: bob's server of `acme` under his name finds 0 for "harbor" and 1 for "pier" (the workspace's note)
+[c2 9s] 1.3 same tools: bob's Read of alice's key answers `missing`
+[c2 9s] 1.4 same tools (version 2): bob is told of the workspace's note scope `workspace`, author `alice`; alice of her own scope `principal`, author `alice`, applies_to `alice`
+[c2 9s] 1.5 same seed, tools: bob's server of `acme/bob` finds 0 for "harbor" and reads alice's diary as `missing`
+[c2 9s] 1.6 n/a  tools, two registrations: no tool sends a second Bind (a call of any other tool: {"code":-32602,"message":"Unknown tool"}); bob registers a second server for `acme`: his own server finds the pier note 0 times and his log 1, the second finds the p
+[c2 10s] 1.7 same seed twice: the operator sends the same statement again: the first's key and revision again; alice's Find answers 1 record; a seeding statement has no member for a host session
+[c2 10s] 3.1 same seed: the operator sends a retire and a correct of acme's key, and of a key nobody wrote, in statements of the workspace `globex`: invalid: not_found; acme's note reads as before: true
+[c2 10s] 2.1 same seed, tools: alice's server of `team-x` finds 1 for "ships" (team x's) and reads team y's key as `missing`
+[c2 10s] 5.1 n/a  tools: the registration is taken away: no tool and no line of a person's ends a binding (a call of another tool: {"code":-32602,"message":"Unknown tool"}); the person who registered bob's server removes it, the harness closes its input and it exits 0; a later
+[c2 10s] 6.1 same tools, the same launch twice: gus registers acme's launch byte for byte (`main`, `admin`, `s-1`) while ada's server runs: both bound (true), and gus finds acme's note: true
+[c2 10s] 6.2 same seed: globex's operator writes its own note under the name `launch`: `invalid: operation_key_reused`, nothing written: true
+[c2 10s] 6.3 same seed: globex's operator writes a note equal to acme's in name, text and writer: answered with acme's key and revision: true
+[c2 10s] 2.2 same seed, tools: carol's server of `team-y` finds 1 for "ships" (team y's)
+[c2 10s] 3.2 same tools: gil's server of `globex` finds 1 for "anchor" (its own) and reads acme's key as `missing`
+[c2 10s] 5.2 same tools: the input closed behind one call: bob's harness sends one Find and closes the server's input at once: the Find is answered with the note, and the server exits 0
+[c2 10s] 3.3 same tools: gil registers a server with the workspace id `acme` under his own name: bound, and it finds acme's note: true
+[c2 11s] 5.3 same tools, grep: two servers that wrote nothing have ended (one mapped to a directory); under the data root, by grep and by a read of the two stores: zq5prin53one: 0 files, 0 tables; zq5hs53one: 0 files, 0 tables; zq5term53: 0 files, 0 t
+[c2 11s] 5.4 n/a  -: no person holds a handle: the server of the tool mode keeps it, and no tool takes one
+[c2 11s] 2.3 n/a  tools, two registrations: no tool sends a second Bind or a `reach`: a Find over `memory` and the alias answers [{"freshness":"current","outcome":"complete","source":"memory"},{"outcome":"denied","source":"teamy"}]; bob registers a second server f
+[c2 11s] 3.4 same tools, a data root each: under globex's own data root gil's server finds 1 (its own) and reads acme's key as `missing`
+[c2 11s] 5.5 same tools: registered once more: bob registers the server again with the same line: bound, and the note found: true
+[c2 11s] 5.6 n/a  -: no harness opens a route at the root of a workspace that maps no project (the root is no directory a person can start Pi or OpenCode in); what the row shows of the daemon's user is reached by 5.5's registration and by th
+[c2 11s] 3.5 same tools, a data root each: under globex's own data root a server with the workspace id `acme` is bound and finds 0
+[c2 11s] 5.7 same tools (version 2): alice's server reads bob's note: `content`, author `bob`, scope `workspace`
+[c2 11s] 3.6 same tools, seed: gil's running server answers the same Find before and behind a write of acme's (written): the two answers are equal but for the request id: true
+[c2 12s] 3b.1 same seed, four at a time: four statements at a time, 25 times: 100 of 100 written, under 100 keys
+[c2 12s] 3b.2 same tools: acme's server reads 50 as `content` and 50 as `missing`; globex's server reads 50 as `content` and 50 as `missing`
+[c2 15s] 6.5 same tools: gus's server names globex's own workspace id and the path of acme's checkout as its directory, with no statement: bound, and nothing of acme's found (0, 0)
+[c2 16s] 5.8 same operator's erase-record, grep, tools: the operator erases bob's note: `done` at the 2th send; files under the data root that hold its text as plain bytes: 0 ; a Find leaves it out: true; a Read answers `missing`
+[c2 16s] 5.9 n/a  tools: the launch's answer lists `host_records` with `candidates`, and `memory_find` takes no candidate: with one the call answers {"refusal":"malformed_request","request_id":"call-1"}; without, the source answers {"outcome":"d
+[c2 16s] 5.10 n/a  -: no person's road sends `reach` or ends an alias: 2.3 shows the alias `denied` in the tool mode
+[c2 16s] 5.11 n/a  -: as 5.10; the retire of a note by another member is the operator's seeding statement, and a server of the tool mode holds no text of a record between calls for a person to ask for
+[c2 18s] 1.19 same Pi, source capture on, grep: nora says two messages in Pi (the second a rule, captured: true); files under the data root that hold the first's words as plain bytes: 2 {"an object file":1,"store.db-wal":1}, the second's: 5 {"an object file":3,"kernel
+[c2 20s] 4.1 same Pi's memory tool, tools with a mapped launch: pat's agent wrote the rule with `eidnara_memory` in Pi (TOOL SAID:  {"action":"create","outcome":"applied","commitSe); alice's server (`acme/alice`) and bob's (`globex/bob`), each launched with the checkout as its existi
+[c2 20s] 4.2 same Pi (alice's name), tools: alice stated the preference in Pi under her name (captured: true); her server finds it: 1; bob's finds 0 and reads its key as `missing`
+[c2 20s] 4.3 same seed with a mapped statement, tools: the operator writes one rule, equal in name and text, as alice and as bob: two records; a Find answers 2, with the authors alice and bob
+[c2 20s] 4.4 same seed, tools, two registrations: the note in alice's own workspace is found by neither mapped server (0, 0) and by a second server of alice's with no statement (1): her own and the project's memory take two registrations
+[c2 22s] 1.17 same seed, tools, Pi: notes: each launch finds its own alone, and the other's key reads `missing`; Pi, the two names in two user files: both rules captured: true; a later session of each is given its own rule: true; no request of either holds
+[c2 22s] 1.16 same seed, tools, Pi: notes: each launch finds its own alone, and the other's key reads `missing`; Pi, the two names in two user files: both rules captured: true; a later session of each is given its own rule: true; no request of either holds
+[c2 23s] 1.18 same seed, tools, Pi: notes: each launch finds its own alone, and the other's key reads `missing`; Pi, the two names in two user files: both rules captured: true; a later session of each is given its own rule: true; no request of either holds
+[c2 23s] 1.15 same seed, tools, Pi: notes: each launch finds its own alone, and the other's key reads `missing`; Pi, the two names in two user files: both rules captured: true; a later session of each is given its own rule: true; no request of either holds
+[c2 23s] 6.6 DIFF tools; Pi at the same path: acme's checkout is moved away and a checkout of globex's stands at its path. Tool mode with globex's workspace id: its own memory alone (true, of acme's 0). In a harness the path is the project: gus opens Pi in globex's 
+[c2 24s] 2.5 DIFF seed, tools; Pi and OpenCode in one checkout: tool mode with a workspace id each: carol finds 0, bob finds 1. In a harness nobody names a team: xavier, of team x, types a rule in Pi at `mono/team-x` (captured: true); yara, of team y, opens Pi at `mono/team-y` and he
+[c2 24s] 5.12 same seed (a correct), operator's erase-record, grep, tools: team y's note is corrected once (written) and erased by its first key: `done` at the 3th send; files that hold the text of either revision: 0 ; a Find leaves it out: true; a Read of the key answers `missing`
+[c2 25s] 4.5 same tools with a mapped launch; Pi: carol, a member of nothing, registers a server that maps the checkout: bound, and the rule found: true; she opens Pi in the checkout and her agent's search is answered the rule: true
+[c2 28s] 6.7 DIFF tools; Pi at the moved path: tool mode: ada's server names acme's workspace id at the path the checkout was moved to and finds acme's note: true. In a harness ada opens Pi in the moved checkout and is given her own rule: false; her status counts `Me
+[c2 28s] 6.8 same seed, tools, a directory that is not there: a launch whose directory is absent on this machine is bound, and the note written under it is found: true; a person is not shown the scope that the note stands under
+[c2 28s] 6.9 same seed, tools, a data root each: under globex's own data root the same launch finds globex's note alone (true); the two notes' keys and revisions are equal (true), and a Read of acme's key answers globex's text (true)
+[c2 28s] 6.10 same tools, a data root each: under globex's own data root a launch that maps the path of acme's checkout is bound and finds nothing (0, 0)
+[c2 33s] 6.4 same Pi --session-id, the memory tool under one call id: ada's agent and gus's each create a memory in its own checkout, in sessions of one id (`pi --session-id`) and under one tool-call id that the scripted model gave twice: ada " {"action":"create","outcome":"applied","commi
+[c2 35s] 4.6 DIFF seed, tools; Pi in a second checkout: tool mode, one workspace id `harbor` and no statement: bob's server, launched from a second checkout, finds alice's rule: true. In a harness the path is the project: the project's rule (typed in Pi with no name, captured
+[c2 35s] 4.7 same tools, a data root each: under globex's own data root bob's server maps the same checkout: bound, and finds 0 for "crane" and 0 for "gate"
+[c2 35s] 4.8 same seed and tools under a third data root: a third data root for the project: alice's and bob's servers there both find its rule (1, 1), and alice's own note of the first root is not found there (0); each member runs a second server, and the project a third daemo
+[c2 35s] 1.8 same Pi, OpenCode: Pi: the rule was captured; no request of bob's session holds it: true; bob's status says "Memories: 0"; alice's second session is given it as `User stated:` with "(for this user alone)": true. OpenCode: captured true; no
+[c2 38s] 4.9 same seed (a correct as bob); Pi's memory tool as bob: the operator's correct of alice's preference as bob answers `invalid: not_found`; bob's agent in Pi asks `eidnara_memory` to revise it by its id: " Error: memory not found or not visible from this project: mem_3208497f21
+[c2 43s] 1.9 same Pi, own data root: bob, under a data root of his own and with alice's name in his user file, opens Pi in the same checkout: no request holds the rule: true; files under his root that hold it: 0
+[c2 48s] 6.11 same Pi --session-id in a second checkout: gus types `pi --session-id` with ada's id in globex's checkout and Pi makes a session of his own under that id. Eidnara tells him: "[notify] ## Eidnara Status
+
+Session status is unavailable: this session is not open on t
+[c2 48s] 6.12 same as 6.11: a person does not choose the profile that a plugin sends: Pi's is the one of 6.11's session; OpenCode gives a person no way to choose a session's id, and a session of another checkout opened from its shared list is 1.12'
+[c2 48s] 6.13 n/a  -: not played: the first's session needs a folded history, which takes more turns than this playing gave it
+[c2 48s] 6.15 same Pi --session-id in a second checkout: /eidnara-flush in gus's session of the same id: "## /eidnara-flush Error: Failed to flush context operations. this session is not open on this route; start a new session."; the rows that name the id are as before: true
+[c2 48s] 6.16 same Pi --session-id in a second checkout: the agent's `todowrite` in gus's session of the same id: "TOOL SAID: [ { "content": "paint the hull zq6t16", "status": "pending", "priority": "high", "id": "1" } ]"; the rows that name the id are as before: true
+[c2 48s] 6.17 same Pi --session-id in a second checkout: /eidnara-wrapup in gus's session of the same id: "[setStatus] eidnara: 20 (0%) · wrapup [setStatus] eidnara: 20 (0%) · off ## Eidnara Wrapup Starting wrapup… ## Eidnara Wrapup — Failed this session is not open on this ro
+[c2 48s] 6.18 same Pi --session-id in a second checkout: /eidnara-recomp in gus's session of the same id: "## Eidnara Recomp: Off /eidnara-recomp is off for now. It could take the early part of a long session away from the model. Your summaries are as they were."; the rows tha
+[c2 48s] 6.21 same Pi --session-id in a second checkout: the agent's `eidnara_reduce` in gus's session of the same id: "TOOL SAID: Error: Failed to queue eidnara_reduce operations. this session is not open on this route; start a new session."; the rows that name the id are as 
+[c2 48s] 6.19 n/a  -: no act of a person sends `state_sync`: the plugin sends it by itself; behind every act of 6.11 to 6.21 the rows that name the id are as before: true
+[c2 53s] 1.10 same Pi: alice closed Pi while the reading of her rule was under way (rows that hold it then: {"store.memory_capture_jobs":1,"store.tags":1}); bob's new session of the checkout sent it to no model (capture requests of bob's that 
+[c2 60s] 1.11 same Pi, alice's session file opened by bob: bob opens alice's session file (same id: true) under his own name: Pi answers "Noted." from her file's history; Eidnara tells him: "[setStatus] eidnara: 20 (0%) | [setStatus] eidnara: 20 (0%) · off | [notify] This sessio
+[c2 62s] 6.14 same Pi --session-id, a data root each: under globex's own data root gus's session of the same id is served (true; told "[notify] ## Eidnara Status
+
+### Module Cache
+- Usage: 0 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- AWS crede
+[c2 62s] 6.20 same Pi --session-id, a data root each: the same acts under globex's own data root: /eidnara-flush: ## /eidnara-flush No pending operations to flush.; /eidnara-wrapup: [setStatus] eidnara: 20 (0%) · wrapup [setStatus] eidnara: 20 (; /eidnara-recomp: ## Eidnara
+[c2 62s] 6.22 same seed, tools: two launches whose workspace ids look alike: each finds its own note alone, and the other's key reads `missing`
+[c2 62s] 6.23 same seed, tools: two launches whose workspace ids look alike: each finds its own note alone, and the other's key reads `missing`
+[c2 62s] 6.24 same seed, tools: two launches whose workspace ids look alike: each finds its own note alone, and the other's key reads `missing`
+[c2 63s] 6.25 same seed, tools: two launches whose workspace ids look alike: each finds its own note alone, and the other's key reads `missing`
+[c2 65s] 1.13 n/a  Pi, own data root, alice's session file: bob opens the same session file under his own data root with alice's name: nothing of the shared root's queue reaches him (her rows there unchanged: true); his own daemon reads her typed rule out of the file he opened: c
+[c2 67s] 1.20 same Pi's own delete, then /eidnara-forget: nora removes Pi's file of the session and types `/eidnara-forget` in another session of the checkout: "[input] Pi has no file any more at:
+1. /data/tsw/tmp/h339.XSr9SL/h-c2-c1-nora/.pi/agent/sessions/--data-tsw-tmp-h339.
+[c2 67s] 1.21 same Pi, grep: a second session of the checkout and a session of another checkout had said the first message in the same words: behind the delete their rows stand: true; files that hold the words before 2, after 2 {"an object file":1,"
+[c2 70s] 1.10b same Pi: alice's next session of the checkout is then given the work: her rule is read again after 0 s, and a later session of hers is given it: true
+[c2 90s] 1.12 DIFF Pi --session-id, OpenCode's shared session list: Pi: bob types `pi --session-id` with alice's id in the same checkout (a new session of his, same id: true); Eidnara tells him "[notify] This session's memory belongs to another folder, so its messages are not queued for 
+[c2 92s] 1.14 same Pi --session-id, own data root: bob types `pi --session-id` with alice's id under a data root of his own: served there (true; told "nothing"), and the rows of alice's session under the shared root stand: true. Deleting it there takes Pi's own steps (th
+[c2 112s] 1.22 same operator's erase-record, grep: the memory that cites the deleted session's second message (mem_564a50e5e31f5bd593cf8212c74a93ee="User stated: We always check the tide table zq1m22 before a) is erased by the operator: `done` at send 2 (exit 0); files t
+[c2 121s] 2.4 same tools until the daemon is full, Pi: 16 servers of one person are bound on a daemon that nobody else uses then; the next launch ends with `daemon_busy (exit 3)`; while they hold it, other people's launches: alice's launch of `acme` ends with `daemon_busy` (
+sessions 56, told that the daemon was full: 1 c2-24-z; launches refused as busy and sent again: 0
+PLAY-DONE c2 13:32:09

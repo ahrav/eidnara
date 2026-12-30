@@ -1,0 +1,8 @@
+first create: TOOL SAID: {"action":"create","outcome":"applied","commitSeq":3,"knownAsOf":3,"objectId":"mem_4ad2d6255b8503773a926627d344e6f8","served":"search_only","note":"Stored for search. It has no line of its 
+list: TOOL SAID: Validation failed for tool "eidnara_memory": - action: expected one of ["create","get","revise","archive","merge"] Received arguments: { "action": "list" }
+acme's operator writes: {"object_id":"mem_830351d18c8e42747724a0e0e6d4bdd1","revision":1}
+acme's operator writes: {"object_id":"mem_54398bc04b65f953fc337f6022d19b75","revision":1}
+acme's operator writes: {"object_id":"mem_4303cf1a26c0fc03fe7a5f923dca3b1d","revision":1}
+list again: TOOL SAID: Validation failed for tool "eidnara_memory": - action: expected one of ["create","get","revise","archive","merge"] Received arguments: { "action": "list" }
+second create: TOOL SAID: {"action":"create","outcome":"applied","commitSeq":13,"knownAsOf":13,"objectId":"mem_a26aa1eb38f08729f72f8da10e58728b","served":"search_only","note":"Stored for search. It has no line of it
+status lines with a count: - Memories: 2 by search alone

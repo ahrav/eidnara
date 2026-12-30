@@ -1,0 +1,21 @@
+{
+ "tag": "c2",
+ "parts": [
+  "g1",
+  "p1",
+  "a1",
+  "s1",
+  "c2",
+  "full",
+  "c3",
+  "c4",
+  "c5",
+  "c6"
+ ],
+ "seconds": 121,
+ "sessions": 56,
+ "sessionsToldFull": [
+  "c2-24-z"
+ ],
+ "launchesRefusedBusy": []
+}
