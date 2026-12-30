@@ -194,7 +194,7 @@ pub(crate) fn push_note_text(out: &mut String, text: &str) {
     let mut rest = text;
     while let Some(at) = rest.find(SIGNS) {
         out.push_str(&rest[..at]);
-        let sign = rest[at..].chars().next().map_or('\n', |sign| sign);
+        let sign = rest[at..].chars().next().unwrap_or('\n');
         let mut ended = sign.len_utf8();
         match sign {
             '&' => out.push_str("&amp;"),
