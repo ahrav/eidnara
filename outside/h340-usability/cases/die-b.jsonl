@@ -1,0 +1,7 @@
+{"open":{"name":"r","project_root":"/data/tsw/tmp/h340.hfCemq/p/die","session":"s-die","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture.status"}}
+{"poll":{"method":"memory.capture.next"},"until_state":"work","every_ms":500,"max_ms":300000,"save_as":"w1","save":{"lease":"/lease"}}
+{"run":{"work":"w1","script":"good","delay_ms":0},"save_as":"out1"}
+{"send":{"method":"memory.capture.submit","lease":"${lease}","output":"${out1}"}}
+{"send":{"method":"memory.capture.status"}}
+{"meter":true}

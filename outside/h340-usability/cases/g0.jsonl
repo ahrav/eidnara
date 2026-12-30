@@ -1,0 +1,8 @@
+{"open":{"name":"r","project_root":"/data/tsw/tmp/h340.hfCemq/proj1","session":"sess-1","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture.status"}}
+{"send":{"method":"memory.capture.next"},"save_as":"w1","save":{"lease":"/lease"},"quiet":true}
+{"run":{"work":"w1","script":"good","delay_ms":200,"deadline_ms":90000},"save_as":"out1"}
+{"send":{"method":"memory.capture.submit","lease":"${lease}","output":"${out1}"}}
+{"send":{"method":"memory.capture.next"},"quiet":true}
+{"send":{"method":"memory.capture.status"}}
+{"meter":true}

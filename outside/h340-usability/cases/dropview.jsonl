@@ -1,0 +1,7 @@
+{"open":{"name":"rpi","project_root":"/data/tsw/tmp/h340.hfCemq/p/victim","session":"s-pi-victim","harness":"pi"}}
+{"send":{"method":"memory.capture.drop","all":true,"preview":true},"route":"rpi"}
+{"send":{"method":"memory.capture.next"},"route":"rpi","quiet":true}
+{"open":{"name":"rcli","project_root":"/data/tsw/tmp/h340.hfCemq/p/victim","session":"s-cli-x","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture.drop","all":true,"preview":true},"route":"rcli"}
+{"send":{"method":"memory.capture.drop","all":false,"preview":true},"route":"rcli"}
+{"host_status":true}

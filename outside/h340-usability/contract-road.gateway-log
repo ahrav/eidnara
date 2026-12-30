@@ -1,0 +1,6 @@
+{"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3201,"wait_us":327}
+{"event":"answered","request_id":"c-1","outcome":"denied","duration_us":20,"wait_us":37}
+{"event":"answered","request_id":"c-2","outcome":"denied","duration_us":6,"wait_us":10}
+{"event":"answered","request_id":"c-3","outcome":"denied","duration_us":4,"wait_us":7}
+{"event":"answered","request_id":"c-4","outcome":"malformed_request","fault":{"what":"unknown_member"},"duration_us":20,"wait_us":4}
+{"event":"input_ended"}

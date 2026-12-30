@@ -1,0 +1,15 @@
+{"open":{"name":"r","project_root":"/data/tsw/tmp/h340.hfCemq/p/cut4","session":"s-c4","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture","messages":[{"id":"m-c4","role":"user","text":"The jubjub linter config lives in tools/jubjub.toml."}]}}
+{"send":{"method":"memory.capture.next"},"save_as":"w1","save":{"lease":"/lease"},"quiet":true}
+{"run":{"work":"w1","script":"cut"},"save_as":"out1"}
+{"send":{"method":"memory.capture.submit","lease":"${lease}","output":"${out1}"}}
+{"poll":{"method":"memory.capture.next"},"until_state":"work","every_ms":500,"max_ms":60000,"save_as":"w1","save":{"lease":"/lease"}}
+{"run":{"work":"w1","script":"cut"},"save_as":"out1"}
+{"send":{"method":"memory.capture.submit","lease":"${lease}","output":"${out1}"}}
+{"poll":{"method":"memory.capture.next"},"until_state":"work","every_ms":500,"max_ms":60000,"save_as":"w1","save":{"lease":"/lease"}}
+{"run":{"work":"w1","script":"cut"},"save_as":"out1"}
+{"send":{"method":"memory.capture.submit","lease":"${lease}","output":"${out1}"}}
+{"sleep_ms":40000}
+{"host_status":true}
+{"send":{"method":"memory.capture.next"},"quiet":true}
+{"send":{"method":"memory.capture.status"}}

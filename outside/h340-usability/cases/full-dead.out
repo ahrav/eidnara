@@ -1,0 +1,38 @@
+{"connected":"eidnara-host/0.1.0","ms":1,"n":0,"t_ms":1,"wall":32431191}
+{"ms":0,"n":1,"opened":"r","t_ms":2,"wall":32431191}
+{"answer":{"jobs":"[32 job ids]","state":"accepted"},"method":"memory.capture","ms":91,"n":2,"t_ms":94,"wall":32431283}
+{"answer":{"jobs":"[32 job ids]","state":"accepted"},"method":"memory.capture","ms":82,"n":3,"t_ms":176,"wall":32431366}
+{"answer":{"jobs":"[32 job ids]","state":"accepted"},"method":"memory.capture","ms":79,"n":4,"t_ms":255,"wall":32431445}
+{"answer":{"jobs":"[32 job ids]","state":"accepted"},"method":"memory.capture","ms":76,"n":5,"t_ms":332,"wall":32431522}
+{"answer":{"jobs":"[32 job ids]","state":"accepted"},"method":"memory.capture","ms":78,"n":6,"t_ms":411,"wall":32431600}
+{"answer":{"jobs":"[32 job ids]","state":"accepted"},"method":"memory.capture","ms":77,"n":7,"t_ms":489,"wall":32431678}
+{"answer":{"jobs":"[32 job ids]","state":"accepted"},"method":"memory.capture","ms":73,"n":8,"t_ms":562,"wall":32431752}
+{"answer":{"jobs":"[32 job ids]","state":"accepted"},"method":"memory.capture","ms":77,"n":9,"t_ms":640,"wall":32431830}
+{"answer":{"jobs":"[32 job ids]","state":"accepted"},"method":"memory.capture","ms":75,"n":10,"t_ms":716,"wall":32431905}
+{"answer":{"jobs":"[32 job ids]","state":"accepted"},"method":"memory.capture","ms":76,"n":11,"t_ms":792,"wall":32431982}
+{"answer":{"jobs":"[32 job ids]","state":"accepted"},"method":"memory.capture","ms":76,"n":12,"t_ms":869,"wall":32432058}
+{"answer":{"jobs":"[32 job ids]","state":"accepted"},"method":"memory.capture","ms":76,"n":13,"t_ms":945,"wall":32432135}
+{"answer":{"jobs":"[32 job ids]","state":"accepted"},"method":"memory.capture","ms":78,"n":14,"t_ms":1023,"wall":32432213}
+{"answer":{"jobs":"[32 job ids]","state":"accepted"},"method":"memory.capture","ms":71,"n":15,"t_ms":1094,"wall":32432284}
+{"answer":{"jobs":"[32 job ids]","state":"accepted"},"method":"memory.capture","ms":77,"n":16,"t_ms":1172,"wall":32432361}
+{"answer":{"jobs":"[32 job ids]","state":"accepted"},"method":"memory.capture","ms":75,"n":17,"t_ms":1248,"wall":32432437}
+{"answer":{"jobs":"[32 job ids]","state":"accepted"},"method":"memory.capture","ms":75,"n":18,"t_ms":1323,"wall":32432513}
+{"answer":{"jobs":"[32 job ids]","state":"accepted"},"method":"memory.capture","ms":76,"n":19,"t_ms":1400,"wall":32432589}
+{"answer":{"jobs":"[32 job ids]","state":"accepted"},"method":"memory.capture","ms":75,"n":20,"t_ms":1475,"wall":32432664}
+{"answer":{"jobs":"[32 job ids]","state":"accepted"},"method":"memory.capture","ms":78,"n":21,"t_ms":1553,"wall":32432743}
+{"answer":{"jobs":"[32 job ids]","state":"accepted"},"method":"memory.capture","ms":82,"n":22,"t_ms":1636,"wall":32432826}
+{"answer":{"jobs":"[32 job ids]","state":"accepted"},"method":"memory.capture","ms":80,"n":23,"t_ms":1717,"wall":32432906}
+{"answer":{"jobs":"[32 job ids]","state":"accepted"},"method":"memory.capture","ms":72,"n":24,"t_ms":1790,"wall":32432979}
+{"answer":{"jobs":"[32 job ids]","state":"accepted"},"method":"memory.capture","ms":78,"n":25,"t_ms":1868,"wall":32433058}
+{"answer":{"jobs":"[32 job ids]","state":"accepted"},"method":"memory.capture","ms":79,"n":26,"t_ms":1948,"wall":32433137}
+{"answer":{"jobs":"[32 job ids]","state":"accepted"},"method":"memory.capture","ms":82,"n":27,"t_ms":2030,"wall":32433220}
+{"answer":{"jobs":"[32 job ids]","state":"accepted"},"method":"memory.capture","ms":79,"n":28,"t_ms":2110,"wall":32433299}
+{"answer":{"jobs":"[32 job ids]","state":"accepted"},"method":"memory.capture","ms":79,"n":29,"t_ms":2190,"wall":32433379}
+{"answer":{"jobs":"[32 job ids]","state":"accepted"},"method":"memory.capture","ms":82,"n":30,"t_ms":2272,"wall":32433462}
+{"answer":{"jobs":"[32 job ids]","state":"accepted"},"method":"memory.capture","ms":83,"n":31,"t_ms":2356,"wall":32433546}
+{"answer":{"jobs":"[32 job ids]","state":"accepted"},"method":"memory.capture","ms":75,"n":32,"t_ms":2432,"wall":32433622}
+{"answer":{"jobs":"[32 job ids]","state":"accepted"},"method":"memory.capture","ms":85,"n":33,"t_ms":2518,"wall":32433708}
+{"answer":{"accepted":[],"state":"queue_full"},"method":"memory.capture","ms":1,"n":34,"t_ms":2519,"wall":32433709}
+{"answer":{"completed":0,"failed":0,"pending":1024,"prepared":0,"state":"available"},"method":"memory.capture.status","ms":0,"n":35,"t_ms":2520,"wall":32433710}
+{"capture_queue":{"ended":0,"given_up":0,"leased":1,"next_pause_end_in_ms":1390810,"oldest_pending_age_ms":412270,"paused":2,"prepared":0,"refused":0,"retrying":5,"sampled_at_ms":1798632429741,"stored":13,"waiting":4},"ms":0,"n":36,"t_ms":2521,"wall":32433710}
+{"closed":"Ok(())","meter":{"own_meter":{"calls":0,"cancelled_by_own_deadline":0,"input_tokens":0,"output_tokens":0}},"ms":0,"n":37,"t_ms":2521,"wall":32433710}

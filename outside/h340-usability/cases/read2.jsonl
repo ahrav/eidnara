@@ -1,0 +1,10 @@
+{"open":{"name":"r","project_root":"/data/tsw/tmp/h340.hfCemq/p/read1","session":"s-read1","harness":"cli","principal":"p-1"}}
+{"poll":{"method":"memory.capture.next"},"until_state":"work","every_ms":500,"max_ms":30000,"save_as":"w1","save":{"lease":"/lease","mot":"/max_output_tokens"}}
+{"run":{"work":"w1","script":"fixed","output":"{\"statements\":[{\"quote\":\"the tulgey wood cluster must never be drained on weekends.\",\"holds\":\"lasting\",\"speaker\":\"user\",\"category\":\"CONSTRAINTS\"}]}"},"save_as":"out1"}
+{"send":{"method":"memory.capture.submit","lease":"${lease}","output":"${out1}"}}
+{"poll":{"method":"memory.capture.next"},"until_state":"work","every_ms":500,"max_ms":30000,"save_as":"w2","save":{"lease":"/lease","mot":"/max_output_tokens"}}
+{"run":{"work":"w2","script":"good"},"save_as":"out2"}
+{"send":{"method":"memory.capture.submit","lease":"${lease}","output":"${out2}"}}
+{"send":{"method":"memory.capture.next"},"quiet":true}
+{"send":{"method":"memory.capture.status"}}
+{"meter":true}

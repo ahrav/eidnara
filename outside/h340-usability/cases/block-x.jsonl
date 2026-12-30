@@ -1,0 +1,5 @@
+{"open":{"name":"r","project_root":"/data/tsw/tmp/h340.hfCemq/p/block","session":"s-bx","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture","messages":[{"id":"m-bx","role":"user","text":"The beamish importer reads only UTF-8 files."}]}}
+{"send":{"method":"memory.capture.next"},"save_as":"w1","save":{"lease":"/lease"},"quiet":true}
+{"sleep_ms":215000}
+{"send":{"method":"memory.capture.status"}}

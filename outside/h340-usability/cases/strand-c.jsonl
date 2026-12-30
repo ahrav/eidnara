@@ -1,0 +1,9 @@
+{"open":{"name":"r","project_root":"/data/tsw/tmp/h340.hfCemq/p/strand","session":"s-new2","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture.next"},"quiet":true}
+{"open":{"name":"rpi","project_root":"/data/tsw/tmp/h340.hfCemq/p/strand","session":"s-pi","harness":"pi","principal":"p-1"}}
+{"send":{"method":"memory.capture.next"},"route":"rpi","quiet":true}
+{"send":{"method":"memory.capture.status"},"route":"rpi"}
+{"open":{"name":"rold","project_root":"/data/tsw/tmp/h340.hfCemq/p/strand","session":"s-old","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture.status"},"route":"rold"}
+{"send":{"method":"memory.capture.drop","all":false,"preview":true},"route":"r"}
+{"send":{"method":"memory.capture.drop","all":false,"preview":true},"route":"rold"}

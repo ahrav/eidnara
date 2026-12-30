@@ -1,0 +1,7 @@
+{"open":{"name":"r","project_root":"/data/tsw/tmp/h340.hfCemq/p/restart","session":"s-rs","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture","messages":[{"id":"m-rs","role":"user","text":"The bandersnatch exporter must be stopped before a schema change."}]}}
+{"send":{"method":"memory.capture.next"},"save_as":"w1","save":{"lease":"/lease"},"quiet":true}
+{"run":{"work":"w1","script":"good","delay_ms":15000},"save_as":"out1"}
+{"send":{"method":"memory.capture.submit","lease":"${lease}","output":"${out1}"},"timeout_ms":10000}
+{"send":{"method":"memory.capture.next"},"quiet":true,"timeout_ms":5000}
+{"meter":true}

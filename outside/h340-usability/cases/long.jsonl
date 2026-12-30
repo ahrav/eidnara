@@ -1,0 +1,8 @@
+{"open":{"name":"r","project_root":"/data/tsw/tmp/h340.hfCemq/p/long","session":"s-long","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture","messages":[{"id":"m-long","role":"user","text":"The manxome bucket is replicated to two regions."}]},"route":"r"}
+{"send":{"method":"memory.capture.next"},"save_as":"w1","save":{"lease":"/lease"},"quiet":true}
+{"run":{"work":"w1","script":"long","bytes":140000},"save_as":"out1"}
+{"send":{"method":"memory.capture.submit","lease":"${lease}","output":"${out1}"}}
+{"send":{"method":"memory.capture.submit","lease":"${lease}","error":"output_limit"}}
+{"poll":{"method":"memory.capture.next"},"until_state":"work","every_ms":500,"max_ms":20000,"save_as":"w1","save":{"lease":"/lease"}}
+{"send":{"method":"memory.capture.status"}}

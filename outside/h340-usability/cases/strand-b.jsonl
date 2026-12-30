@@ -1,0 +1,6 @@
+{"open":{"name":"r","project_root":"/data/tsw/tmp/h340.hfCemq/p/strand","session":"s-new","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture.status"}}
+{"send":{"method":"memory.capture.next"},"quiet":true}
+{"poll":{"method":"memory.capture.next"},"until_state":"work","every_ms":500,"max_ms":20000,"save_as":"w1","save":{"lease":"/lease"}}
+{"send":{"method":"memory.capture.status"}}
+{"send":{"method":"session.status"}}

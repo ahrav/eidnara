@@ -1,0 +1,8 @@
+{"open":{"name":"r","project_root":"/data/tsw/tmp/h340.hfCemq/p/late90","session":"s-late90","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture","messages":[{"id":"m-late90","role":"user","text":"Release branches of the plimsol tool are cut on the first Monday of a month."}]},"route":"r"}
+{"send":{"method":"memory.capture.next"},"save_as":"w1","save":{"lease":"/lease"},"quiet":true}
+{"run":{"work":"w1","script":"good","delay_ms":0},"save_as":"out1"}
+{"sleep_ms":100000}
+{"send":{"method":"memory.capture.submit","lease":"${lease}","output":"${out1}"}}
+{"send":{"method":"memory.capture.next"},"quiet":true}
+{"send":{"method":"memory.capture.status"}}

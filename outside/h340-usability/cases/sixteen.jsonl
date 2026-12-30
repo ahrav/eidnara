@@ -1,0 +1,50 @@
+{"open":{"name":"r1","project_root":"/data/tsw/tmp/h340.hfCemq/p/sx1","session":"s-sx1","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture","messages":[{"id":"m-sx1","role":"user","text":"Workspace 1 keeps its toves in bucket tv-1."}]},"route":"r1","quiet":true}
+{"send":{"method":"memory.capture.next"},"route":"r1","quiet":true}
+{"open":{"name":"r2","project_root":"/data/tsw/tmp/h340.hfCemq/p/sx2","session":"s-sx2","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture","messages":[{"id":"m-sx2","role":"user","text":"Workspace 2 keeps its toves in bucket tv-2."}]},"route":"r2","quiet":true}
+{"send":{"method":"memory.capture.next"},"route":"r2","quiet":true}
+{"open":{"name":"r3","project_root":"/data/tsw/tmp/h340.hfCemq/p/sx3","session":"s-sx3","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture","messages":[{"id":"m-sx3","role":"user","text":"Workspace 3 keeps its toves in bucket tv-3."}]},"route":"r3","quiet":true}
+{"send":{"method":"memory.capture.next"},"route":"r3","quiet":true}
+{"open":{"name":"r4","project_root":"/data/tsw/tmp/h340.hfCemq/p/sx4","session":"s-sx4","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture","messages":[{"id":"m-sx4","role":"user","text":"Workspace 4 keeps its toves in bucket tv-4."}]},"route":"r4","quiet":true}
+{"send":{"method":"memory.capture.next"},"route":"r4","quiet":true}
+{"open":{"name":"r5","project_root":"/data/tsw/tmp/h340.hfCemq/p/sx5","session":"s-sx5","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture","messages":[{"id":"m-sx5","role":"user","text":"Workspace 5 keeps its toves in bucket tv-5."}]},"route":"r5","quiet":true}
+{"send":{"method":"memory.capture.next"},"route":"r5","quiet":true}
+{"open":{"name":"r6","project_root":"/data/tsw/tmp/h340.hfCemq/p/sx6","session":"s-sx6","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture","messages":[{"id":"m-sx6","role":"user","text":"Workspace 6 keeps its toves in bucket tv-6."}]},"route":"r6","quiet":true}
+{"send":{"method":"memory.capture.next"},"route":"r6","quiet":true}
+{"open":{"name":"r7","project_root":"/data/tsw/tmp/h340.hfCemq/p/sx7","session":"s-sx7","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture","messages":[{"id":"m-sx7","role":"user","text":"Workspace 7 keeps its toves in bucket tv-7."}]},"route":"r7","quiet":true}
+{"send":{"method":"memory.capture.next"},"route":"r7","quiet":true}
+{"open":{"name":"r8","project_root":"/data/tsw/tmp/h340.hfCemq/p/sx8","session":"s-sx8","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture","messages":[{"id":"m-sx8","role":"user","text":"Workspace 8 keeps its toves in bucket tv-8."}]},"route":"r8","quiet":true}
+{"send":{"method":"memory.capture.next"},"route":"r8","quiet":true}
+{"open":{"name":"r9","project_root":"/data/tsw/tmp/h340.hfCemq/p/sx9","session":"s-sx9","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture","messages":[{"id":"m-sx9","role":"user","text":"Workspace 9 keeps its toves in bucket tv-9."}]},"route":"r9","quiet":true}
+{"send":{"method":"memory.capture.next"},"route":"r9","quiet":true}
+{"open":{"name":"r10","project_root":"/data/tsw/tmp/h340.hfCemq/p/sx10","session":"s-sx10","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture","messages":[{"id":"m-sx10","role":"user","text":"Workspace 10 keeps its toves in bucket tv-10."}]},"route":"r10","quiet":true}
+{"send":{"method":"memory.capture.next"},"route":"r10","quiet":true}
+{"open":{"name":"r11","project_root":"/data/tsw/tmp/h340.hfCemq/p/sx11","session":"s-sx11","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture","messages":[{"id":"m-sx11","role":"user","text":"Workspace 11 keeps its toves in bucket tv-11."}]},"route":"r11","quiet":true}
+{"send":{"method":"memory.capture.next"},"route":"r11","quiet":true}
+{"open":{"name":"r12","project_root":"/data/tsw/tmp/h340.hfCemq/p/sx12","session":"s-sx12","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture","messages":[{"id":"m-sx12","role":"user","text":"Workspace 12 keeps its toves in bucket tv-12."}]},"route":"r12","quiet":true}
+{"send":{"method":"memory.capture.next"},"route":"r12","quiet":true}
+{"open":{"name":"r13","project_root":"/data/tsw/tmp/h340.hfCemq/p/sx13","session":"s-sx13","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture","messages":[{"id":"m-sx13","role":"user","text":"Workspace 13 keeps its toves in bucket tv-13."}]},"route":"r13","quiet":true}
+{"send":{"method":"memory.capture.next"},"route":"r13","quiet":true}
+{"open":{"name":"r14","project_root":"/data/tsw/tmp/h340.hfCemq/p/sx14","session":"s-sx14","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture","messages":[{"id":"m-sx14","role":"user","text":"Workspace 14 keeps its toves in bucket tv-14."}]},"route":"r14","quiet":true}
+{"send":{"method":"memory.capture.next"},"route":"r14","quiet":true}
+{"open":{"name":"r15","project_root":"/data/tsw/tmp/h340.hfCemq/p/sx15","session":"s-sx15","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture","messages":[{"id":"m-sx15","role":"user","text":"Workspace 15 keeps its toves in bucket tv-15."}]},"route":"r15","quiet":true}
+{"send":{"method":"memory.capture.next"},"route":"r15","quiet":true}
+{"open":{"name":"r16","project_root":"/data/tsw/tmp/h340.hfCemq/p/sx16","session":"s-sx16","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture","messages":[{"id":"m-sx16","role":"user","text":"Workspace 16 keeps its toves in bucket tv-16."}]},"route":"r16","quiet":true}
+{"send":{"method":"memory.capture.next"},"route":"r16","quiet":true}
+{"host_status":true}
+{"sleep_ms":200000}

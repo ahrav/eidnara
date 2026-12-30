@@ -1,0 +1,9 @@
+{"open":{"name":"r","project_root":"/data/tsw/tmp/h340.hfCemq/p/budget3","session":"s-b3","harness":"cli","principal":"p-1"}}
+{"poll":{"method":"memory.capture.next"},"until_state":"work","every_ms":10000,"max_ms":2400000,"save_as":"w1","save":{"lease":"/lease"}}
+{"send":{"method":"memory.capture.submit","lease":"${lease}","error":"provider_unavailable"}}
+{"poll":{"method":"memory.capture.next"},"until_state":"work","every_ms":500,"max_ms":45000,"save_as":"w1","save":{"lease":"/lease"}}
+{"send":{"method":"memory.capture.submit","lease":"${lease}","error":"provider_unavailable"}}
+{"poll":{"method":"memory.capture.next"},"until_state":"work","every_ms":500,"max_ms":45000,"save_as":"w1","save":{"lease":"/lease"}}
+{"send":{"method":"memory.capture.submit","lease":"${lease}","error":"provider_unavailable"}}
+{"sleep_ms":40000}
+{"host_status":true}

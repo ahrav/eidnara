@@ -1,0 +1,4 @@
+{"open":{"name":"r","project_root":"/data/tsw/tmp/h340.hfCemq/p/read1","session":"s-read1","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.review.classify.next","classifier":"typesafe/jev-latest"}}
+{"send":{"method":"memory.capture","messages":[{"id":"m-r1","role":"user","text":"Please fix the flaky test. By the way, the tulgey wood cluster must never be drained on weekends."}]}}
+{"send":{"method":"memory.capture.next"},"save_as":"w1","save":{"lease":"/lease"}}

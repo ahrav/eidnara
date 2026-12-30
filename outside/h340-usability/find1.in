@@ -1,0 +1,2 @@
+{"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-proj1","principal":"p-1","host_session":"s-find","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h340.hfCemq/proj1","existing_project":true}}
+{"find":{"request_id":"f-1","handle":"HANDLE","query":"zorblat","sources":["memory"],"limit":10,"deadline_ms":3000}}

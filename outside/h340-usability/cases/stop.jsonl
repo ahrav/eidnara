@@ -1,0 +1,5 @@
+{"open":{"name":"r","project_root":"/data/tsw/tmp/h340.hfCemq/p/stop","session":"s-stop","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture","messages":[{"id":"m-stop1","role":"user","text":"Callooh builds are signed with the callay key."}]},"route":"r"}
+{"send":{"method":"memory.capture","messages":[{"id":"m-stop2","role":"user","text":"The chortle endpoint is rate limited to 10 requests a second."}]},"route":"r"}
+{"send":{"method":"memory.capture","messages":[{"id":"m-stop3","role":"user","text":"Never rename the uffish column; three reports read it."}]},"route":"r"}
+{"send":{"method":"memory.capture.status"}}

@@ -1,0 +1,11 @@
+{"open":{"name":"r","project_root":"/data/tsw/tmp/h340.hfCemq/p/read3","session":"s-read3","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture","messages":[{"id":"m-r3","role":"user","text":"Run the linter. Also, the frumious cache must be cleared before every release."}]}}
+{"send":{"method":"memory.capture.next"},"save_as":"w1","save":{"lease":"/lease"},"quiet":true}
+{"run":{"work":"w1","script":"prose"},"save_as":"out1"}
+{"send":{"method":"memory.capture.submit","lease":"${lease}","output":"${out1}"}}
+{"poll":{"method":"memory.capture.next"},"until_state":"work","every_ms":500,"max_ms":30000,"save_as":"w2","save":{"lease":"/lease"}}
+{"run":{"work":"w2","script":"good"},"save_as":"out2"}
+{"send":{"method":"memory.capture.submit","lease":"${lease}","output":"${out2}"}}
+{"send":{"method":"memory.capture.next"},"quiet":true}
+{"send":{"method":"memory.capture.status"}}
+{"meter":true}

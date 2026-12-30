@@ -1,0 +1,13 @@
+{"open":{"name":"r","project_root":"/data/tsw/tmp/h340.hfCemq/p/silent","session":"s-silent","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture","messages":[{"id":"m-silent","role":"user","text":"The wabe dashboard is owned by the gimble team."}]},"route":"r"}
+{"send":{"method":"memory.capture.next"},"save_as":"w1","save":{"lease":"/lease"},"quiet":true}
+{"run":{"work":"w1","script":"good","delay_ms":0},"save_as":"out1"}
+{"send":{"method":"memory.capture.next"},"quiet":true}
+{"host_status":true}
+{"poll":{"method":"memory.capture.next"},"until_state":"work","every_ms":2000,"max_ms":330000,"save_as":"w2","save":{"lease2":"/lease"}}
+{"host_status":true}
+{"send":{"method":"memory.capture.submit","lease":"${lease}","output":"${out1}"}}
+{"run":{"work":"w2","script":"good","delay_ms":0},"save_as":"out2"}
+{"send":{"method":"memory.capture.submit","lease":"${lease2}","output":"${out2}"}}
+{"send":{"method":"memory.capture.status"}}
+{"meter":true}

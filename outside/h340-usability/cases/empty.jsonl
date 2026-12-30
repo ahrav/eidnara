@@ -1,0 +1,7 @@
+{"open":{"name":"r","project_root":"/data/tsw/tmp/h340.hfCemq/p/empty","session":"s-empty","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture","messages":[{"id":"m-empty","role":"user","text":"The galumphing cron runs as user svc-gal."}]},"route":"r"}
+{"send":{"method":"memory.capture.next"},"save_as":"w1","save":{"lease":"/lease"},"quiet":true}
+{"run":{"work":"w1","script":"empty"},"save_as":"out1"}
+{"send":{"method":"memory.capture.submit","lease":"${lease}","output":"${out1}"}}
+{"poll":{"method":"memory.capture.next"},"until_state":"work","every_ms":500,"max_ms":20000,"save_as":"w1","save":{"lease":"/lease"}}
+{"send":{"method":"memory.capture.status"}}

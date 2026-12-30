@@ -1,0 +1,8 @@
+{"open":{"name":"r","project_root":"/data/tsw/tmp/h340.hfCemq/p/full","session":"s-live","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture","messages":[{"id":"m-live-1","role":"user","text":"From now on the gimble deploys need two approvals."}]}}
+{"send":{"method":"memory.capture.next"},"quiet":true}
+{"send":{"method":"memory.capture.status"}}
+{"send":{"method":"session.status"},"save_as":"ss"}
+{"open":{"name":"r2","project_root":"/data/tsw/tmp/h340.hfCemq/p/full","session":"s-live2","harness":"cli","principal":"p-2"}}
+{"send":{"method":"memory.capture","messages":[{"id":"m-live-2","role":"user","text":"Principal two says: the wabe index is rebuilt weekly."}]},"route":"r2"}
+{"send":{"method":"memory.capture.next"},"route":"r2","quiet":true}

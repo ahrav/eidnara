@@ -1,0 +1,12 @@
+{"open":{"name":"r","project_root":"/data/tsw/tmp/h340.hfCemq/p/budget","session":"s-budget","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture","messages":[{"id":"m-budget","role":"user","text":"The outgrabe queue holds at most 500 jobs per tenant."}]},"route":"r"}
+{"send":{"method":"memory.capture.next"},"save_as":"w1","save":{"lease":"/lease"},"quiet":true}
+{"send":{"method":"memory.capture.submit","lease":"${lease}","error":"provider_unavailable"}}
+{"poll":{"method":"memory.capture.next"},"until_state":"work","every_ms":500,"max_ms":120000,"save_as":"w1","save":{"lease":"/lease"}}
+{"send":{"method":"memory.capture.submit","lease":"${lease}","error":"provider_unavailable"}}
+{"poll":{"method":"memory.capture.next"},"until_state":"work","every_ms":500,"max_ms":120000,"save_as":"w1","save":{"lease":"/lease"}}
+{"send":{"method":"memory.capture.submit","lease":"${lease}","error":"provider_unavailable"}}
+{"host_status":true}
+{"poll":{"method":"memory.capture.next"},"until_state":"work","every_ms":500,"max_ms":90000,"save_as":"w1","save":{"lease":"/lease"}}
+{"host_status":true}
+{"send":{"method":"memory.capture.status"}}

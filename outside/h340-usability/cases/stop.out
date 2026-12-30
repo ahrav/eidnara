@@ -1,0 +1,7 @@
+{"connected":"eidnara-host/0.1.0","ms":1,"n":0,"t_ms":1,"wall":32090818}
+{"ms":0,"n":1,"opened":"r","t_ms":2,"wall":32090818}
+{"answer":{"jobs":["696ae45513ce3455884a0c66f999b3f72336d4d07b868b0f3afc8ef3761aa757"],"state":"accepted"},"method":"memory.capture","ms":3,"n":2,"t_ms":5,"wall":32090822}
+{"answer":{"jobs":["d2cba199e39700b891a096cb6c242c7a2dca36e72bef82109e405b0348de17fb"],"state":"accepted"},"method":"memory.capture","ms":3,"n":3,"t_ms":9,"wall":32090825}
+{"answer":{"jobs":["217ca7353dc414a2da3aedf7a01ec8990dbff75a533e8244ea2310ce604a4e82"],"state":"accepted"},"method":"memory.capture","ms":3,"n":4,"t_ms":12,"wall":32090829}
+{"answer":{"completed":0,"failed":0,"pending":3,"prepared":0,"state":"available"},"method":"memory.capture.status","ms":0,"n":5,"t_ms":12,"wall":32090829}
+{"closed":"Ok(())","meter":{"own_meter":{"calls":0,"cancelled_by_own_deadline":0,"input_tokens":0,"output_tokens":0}},"ms":0,"n":6,"t_ms":13,"wall":32090829}

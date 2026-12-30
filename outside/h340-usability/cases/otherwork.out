@@ -1,0 +1,20 @@
+{"connected":"eidnara-host/0.1.0","ms":1,"n":0,"t_ms":1,"wall":32166615}
+{"ms":0,"n":1,"opened":"r1","t_ms":2,"wall":32166616}
+{"ms":0,"n":2,"opened":"r2","t_ms":2,"wall":32166616}
+{"answer":{"jobs":["3f74120b9ef97d3f533465a189f1d749572328c0cd7a47713959d19c60c7ef8f"],"state":"accepted"},"method":"memory.capture","ms":0,"n":3,"t_ms":3,"wall":32166617}
+{"answer":{"accepted":[],"state":"project_mismatch"},"method":"memory.capture","ms":0,"n":4,"t_ms":4,"wall":32166618}
+{"answer":{"completed":1,"failed":0,"pending":0,"state":"ready"},"method":"memory.capture.next","ms":0,"n":5,"t_ms":4,"wall":32166618}
+{"answer":{"completed":0,"failed":0,"pending":0,"state":"ready"},"method":"memory.capture.next","ms":0,"n":6,"t_ms":5,"wall":32166619}
+{"billed_input_tokens":0,"billed_output_tokens":7,"ended":"answered","ms":1,"n":7,"output_bytes":28,"ran":"good","t_ms":6,"wall":32166620}
+{"billed_input_tokens":0,"billed_output_tokens":7,"ended":"answered","ms":1,"n":8,"output_bytes":28,"ran":"good","t_ms":7,"wall":32166621}
+{"error":"host.invalid_params","message":"host returned a terminal error (message redacted)","method":"memory.capture.submit","ms":0,"n":9,"outcome":"terminal","t_ms":7,"wall":32166621}
+{"error":"host.invalid_params","message":"host returned a terminal error (message redacted)","method":"memory.capture.submit","ms":0,"n":10,"outcome":"terminal","t_ms":7,"wall":32166621}
+{"answer":{"completed":1,"failed":0,"pending":0,"prepared":0,"state":"available"},"method":"memory.capture.status","ms":0,"n":11,"t_ms":7,"wall":32166621}
+{"answer":{"completed":0,"failed":0,"pending":0,"prepared":0,"state":"available"},"method":"memory.capture.status","ms":0,"n":12,"t_ms":8,"wall":32166622}
+{"answer":{"completed":1,"failed":0,"pending":0,"state":"ready"},"ms":0,"n":13,"poll":1,"state":"ready","t_ms":8,"wall":32166622}
+{"ms":20087,"n":13,"poll_done":"work","polls":40,"reached":false,"t_ms":20095,"wall":32186709}
+{"billed_input_tokens":0,"billed_output_tokens":7,"ended":"answered","ms":1,"n":14,"output_bytes":28,"ran":"good","t_ms":20096,"wall":32186710}
+{"error":"host.invalid_params","message":"host returned a terminal error (message redacted)","method":"memory.capture.submit","ms":0,"n":15,"outcome":"terminal","t_ms":20097,"wall":32186711}
+{"answer":{"completed":1,"failed":0,"pending":0,"prepared":0,"state":"available"},"method":"memory.capture.status","ms":0,"n":16,"t_ms":20097,"wall":32186711}
+{"ms":0,"n":17,"own_meter":{"calls":3,"cancelled_by_own_deadline":0,"input_tokens":0,"output_tokens":21},"t_ms":20097,"wall":32186711}
+{"closed":"Ok(())","meter":{"own_meter":{"calls":3,"cancelled_by_own_deadline":0,"input_tokens":0,"output_tokens":21}},"ms":0,"n":18,"t_ms":20098,"wall":32186711}

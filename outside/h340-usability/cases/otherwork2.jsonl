@@ -1,0 +1,17 @@
+{"open":{"name":"r1","project_root":"/data/tsw/tmp/h340.hfCemq/p/ow1","session":"s-ow1","harness":"cli","principal":"p-1"}}
+{"open":{"name":"r2","project_root":"/data/tsw/tmp/h340.hfCemq/p/ow2","session":"s-ow2","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture","messages":[{"id":"m-ow1","role":"user","text":"The frobnitz cache lives in /var/frob."}]},"route":"r1"}
+{"send":{"method":"memory.capture","messages":[{"id":"m-ow2","role":"user","text":"Quux retries are capped at five."}]},"route":"r2"}
+{"send":{"method":"memory.capture.next"},"route":"r1","save_as":"w1","save":{"lease1":"/lease"},"quiet":true}
+{"send":{"method":"memory.capture.next"},"route":"r2","save_as":"w2","save":{"lease2":"/lease"},"quiet":true}
+{"run":{"work":"w1","script":"good"},"save_as":"out1"}
+{"run":{"work":"w2","script":"good"},"save_as":"out2"}
+{"send":{"method":"memory.capture.submit","lease":"${lease1}","output":"${out2}"},"route":"r1"}
+{"send":{"method":"memory.capture.submit","lease":"${lease2}","output":"${out1}"},"route":"r2"}
+{"send":{"method":"memory.capture.status"},"route":"r1"}
+{"send":{"method":"memory.capture.status"},"route":"r2"}
+{"poll":{"method":"memory.capture.next"},"route":"r1","until_state":"work","every_ms":500,"max_ms":20000,"save_as":"w1","save":{"lease1":"/lease"}}
+{"run":{"work":"w1","script":"good"},"save_as":"out1"}
+{"send":{"method":"memory.capture.submit","lease":"${lease1}","output":"${out1}"},"route":"r1"}
+{"send":{"method":"memory.capture.status"},"route":"r1"}
+{"meter":true}

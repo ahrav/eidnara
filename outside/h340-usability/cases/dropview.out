@@ -1,0 +1,9 @@
+{"connected":"eidnara-host/0.1.0","ms":1,"n":0,"t_ms":1,"wall":32724894}
+{"ms":0,"n":1,"opened":"rpi","t_ms":2,"wall":32724895}
+{"answer":{"count":1,"elsewhere":0,"state":"waiting","through":"1051-5e0ee0206806f132"},"method":"memory.capture.drop","ms":1,"n":2,"t_ms":4,"wall":32724896}
+{"answer":{"completed":0,"failed":0,"oldest_unread_at_ms":1798632667544,"pending":1,"state":"pending"},"method":"memory.capture.next","ms":0,"n":3,"t_ms":5,"wall":32724897}
+{"ms":0,"n":4,"opened":"rcli","t_ms":5,"wall":32724898}
+{"answer":{"count":8188,"elsewhere":0,"state":"waiting","through":"8206-69f8f8ecf664e6d7"},"method":"memory.capture.drop","ms":4,"n":5,"t_ms":10,"wall":32724902}
+{"answer":{"count":0,"elsewhere":8188,"state":"waiting"},"method":"memory.capture.drop","ms":4,"n":6,"t_ms":14,"wall":32724907}
+{"capture_queue":{"ended":0,"given_up":0,"leased":0,"next_pause_end_in_ms":1120794,"oldest_pending_age_ms":682286,"paused":2,"prepared":0,"refused":13,"retrying":7,"sampled_at_ms":1798632699757,"stored":14,"waiting":8183},"ms":0,"n":7,"t_ms":15,"wall":32724907}
+{"closed":"Ok(())","meter":{"own_meter":{"calls":0,"cancelled_by_own_deadline":0,"input_tokens":0,"output_tokens":0}},"ms":0,"n":8,"t_ms":15,"wall":32724908}

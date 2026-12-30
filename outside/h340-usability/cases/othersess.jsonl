@@ -1,0 +1,15 @@
+{"open":{"name":"ra","project_root":"/data/tsw/tmp/h340.hfCemq/p/othersess","session":"s-a","harness":"cli","principal":"p-1"}}
+{"open":{"name":"rb","project_root":"/data/tsw/tmp/h340.hfCemq/p/othersess","session":"s-b","harness":"cli","principal":"p-1"}}
+{"open":{"name":"rc","project_root":"/data/tsw/tmp/h340.hfCemq/p/othersess","session":"s-a","harness":"cli","principal":"p-2"}}
+{"open":{"name":"rd","project_root":"/data/tsw/tmp/h340.hfCemq/p/othersess2","session":"s-a","harness":"cli","principal":"p-1"}}
+{"open":{"name":"rpi","project_root":"/data/tsw/tmp/h340.hfCemq/p/othersess","session":"s-a","harness":"pi","principal":"p-1"}}
+{"send":{"method":"memory.capture","messages":[{"id":"m-os","role":"user","text":"The burbled metrics are kept for 90 days."}]},"route":"ra"}
+{"send":{"method":"memory.capture.next"},"route":"ra","save_as":"w1","save":{"lease":"/lease"},"quiet":true}
+{"run":{"work":"w1","script":"good","delay_ms":0},"save_as":"out1"}
+{"send":{"method":"memory.capture.submit","lease":"${lease}","output":"${out1}"},"route":"rb"}
+{"send":{"method":"memory.capture.submit","lease":"${lease}","output":"${out1}"},"route":"rc"}
+{"send":{"method":"memory.capture.submit","lease":"${lease}","output":"${out1}"},"route":"rd"}
+{"send":{"method":"memory.capture.submit","lease":"${lease}","output":"${out1}"},"route":"rpi"}
+{"send":{"method":"memory.capture.submit","lease":"${lease}","output":"${out1}"},"route":"ra"}
+{"send":{"method":"memory.capture.submit","lease":"${lease}","output":"${out1}"},"route":"ra"}
+{"send":{"method":"memory.capture.status"},"route":"ra"}

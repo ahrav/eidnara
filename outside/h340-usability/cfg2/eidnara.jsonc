@@ -1,0 +1,4 @@
+{
+  "memory": { "statement_reading": { "enabled": true, "changes": true } },
+  "memory_reviewer": { "enabled": true, "classifier": "typesafe/jev-latest", "model": "anthropic/claude-sonnet-4-5" }
+}

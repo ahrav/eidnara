@@ -1,0 +1,11 @@
+{"connected":"eidnara-host/0.1.0","ms":1,"n":0,"t_ms":1,"wall":32469398}
+{"ms":0,"n":1,"opened":"r","t_ms":2,"wall":32469399}
+{"answer":{"completed":0,"failed":0,"oldest_unread_at_ms":1798632070693,"pending":1,"state":"ready"},"method":"memory.capture.next","ms":0,"n":2,"t_ms":3,"wall":32469399}
+{"ms":0,"n":3,"opened":"rpi","t_ms":3,"wall":32469400}
+{"answer":{"completed":0,"failed":0,"pending":1,"state":"ready"},"method":"memory.capture.next","ms":0,"n":4,"t_ms":4,"wall":32469401}
+{"answer":{"completed":0,"failed":0,"pending":1,"prepared":0,"state":"available"},"method":"memory.capture.status","ms":0,"n":5,"t_ms":4,"wall":32469401}
+{"ms":0,"n":6,"opened":"rold","t_ms":5,"wall":32469401}
+{"answer":{"completed":0,"failed":0,"pending":1,"prepared":0,"state":"available"},"method":"memory.capture.status","ms":0,"n":7,"t_ms":5,"wall":32469401}
+{"answer":{"count":1,"elsewhere":1035,"state":"waiting","through":"13-4086cfe2f37fc17b"},"method":"memory.capture.drop","ms":0,"n":8,"t_ms":6,"wall":32469402}
+{"answer":{"count":1,"elsewhere":1035,"state":"waiting","through":"13-4086cfe2f37fc17b"},"method":"memory.capture.drop","ms":0,"n":9,"t_ms":6,"wall":32469403}
+{"closed":"Ok(())","meter":{"own_meter":{"calls":0,"cancelled_by_own_deadline":0,"input_tokens":0,"output_tokens":0}},"ms":0,"n":10,"t_ms":7,"wall":32469403}
