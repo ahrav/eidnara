@@ -789,12 +789,14 @@ export class OpencodeArm extends Arm {
                 OPENCODE_DISABLE_MODELS_FETCH: "1",
                 OPENCODE_MODELS_PATH: "/dev/null",
                 // OpenCode asks npm's registry at its first start in an arm and installs packages that no arm loads:
-                // an arm that waits for them lives by what the registry serves in that minute. The member stands in
-                // the environment of `opencode serve`, so every process that the arm starts has it for the arm's
-                // whole life, a task's own `npm` or `npx` among them, which then read npm's cache alone; those of
-                // a Pi arm do not. It is a setting of npm's, which a command's own word on it overrides, and it
-                // closes no network. Where the caller's npm user and global configuration name one file, npm's
-                // load throws, OpenCode goes on with no npm options, and the switch then does nothing.
+                // an arm that waits for them lives by what the registry serves in that minute. With the member the
+                // start fetches nothing there and can install only what npm's cache already holds, the caller's
+                // cache where its environment names one. The member stands in the environment of `opencode
+                // serve`, so every process that the arm starts has it for the arm's whole life, a task's own `npm`
+                // or `npx` among them, which then read npm's cache alone; those of a Pi arm do not. It is a setting
+                // of npm's, which a command's own word on it overrides, and it closes no network. Where the
+                // caller's npm user and global configuration name one file, npm's load throws, OpenCode goes on
+                // with no npm options, and the switch then does nothing.
                 npm_config_offline: "true",
                 HOME: join(this.ctx.root, "home"),
                 XDG_STATE_HOME: join(this.ctx.root, "home/state"),
