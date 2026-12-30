@@ -76,8 +76,8 @@ pub fn query_terms(query: &str) -> Vec<String> {
 /// only where its text holds one of them. The contract's way from a key to its record is Read. The
 /// plugins' search keeps the first 16 distinct words of a query, where this function has no such bound. And where it
 /// ranks, it puts every matching row that the daemon tells it a person marked stale behind all others, however many
-/// terms each holds; this function knows no mark and orders by terms, recency and id alone. Of the other rows that
-/// hold equally many terms, one the daemon serves unlabeled goes first there, then a labeled one, then work in progress
+/// terms each holds; this function knows no mark and orders by terms, recency and id alone. Of the other rows of
+/// one score, one the daemon serves unlabeled goes first there, then a labeled one, then work in progress
 /// that ended, each ahead of recency; this function knows no label. Of a memory that capture wrote, their snapshot scan
 /// matches the summary without the attribution it opens with and, of capture's record in the
 /// rationale, the `lead` and the `quote` alone; a rationale that is no such record it matches whole. And where the
