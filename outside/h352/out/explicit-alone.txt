@@ -1,0 +1,8 @@
+== selection: own
+"opening":{"chars":305,"selected":0,"shown":0}
+instructions: 306 characters, rule lines: 0
+{"results":[{"key":"mem_4854e6692f6db9de078465642240fb12","label":"inferred"},{"key":"mem_c7b8ea15afdf3ba5d46839ad78c2ff02","label":"inferred"},{"key":"mem_9a2e3bf3fbc3374eec93bc522bd0ed93","label":"inferred"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+== selection: block
+"opening":{"chars":305,"selected":0,"shown":0}
+instructions: 306 characters, rule lines: 0
+{"results":[{"key":"mem_4854e6692f6db9de078465642240fb12","label":"inferred"},{"key":"mem_c7b8ea15afdf3ba5d46839ad78c2ff02","label":"inferred"},{"key":"mem_9a2e3bf3fbc3374eec93bc522bd0ed93","label":"inferred"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}

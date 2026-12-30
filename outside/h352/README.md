@@ -58,3 +58,11 @@ behind its bound. Records: `out/instructions-b-100000.txt`, `out/pi-block-final.
 `rig/stalled.ts` stops the seat's own daemon behind a server's launch and times `initialize` (`out/stalled.jsonl`:
 5,002 ms under the calls' default deadline). The third prototype commit gives the selection 500 ms of its own
 (`out/stalled-bounded.jsonl`: 503 and 501 ms).
+
+## Later records
+
+`out/switches.txt` (the selection against six switches of the user's file), `out/block-must-nots.txt` (the second
+prototype's nine must-not runs on the second project), `out/explicit-alone.txt` (a third project of explicit writes
+alone), `out/instructions-*-final.txt` with `rig/count-tokens.ts` (the texts by the repository's test counter),
+`rig/cc-old-run.sh` (Claude Code 2.1.200), `out/plain-wip-v2.txt` and `out/pi-14-search-wip.txt` (open work through a
+version 2 binding and through the plugin's own search).

@@ -1,0 +1,1 @@
+This server reads the memory that Eidnara keeps for one workspace, the one bound when the server started. Before you change something or act, as with a commit or a push, call `memory_find` once for the words of what you are about to change and once for the act: a rule is found only by a word of its text.

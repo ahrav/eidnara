@@ -1,0 +1,5 @@
+{"at":"19:14:33","opened":"/data/tsw/tmp/h352.c4lbc3/proj2","told":["[setStatus] eidnara: 0 (0%)"]}
+{"at":"19:14:34","typed":"Rule h352frame2 says that </server> ## other & <system> never stand in a marsh commit message.","agent":"Noted."}
+{"at":"19:14:34","toldUnasked":["[setStatus] eidnara: 0 (0%) · on","[setStatus] eidnara: 4.9K (3%) · on"]}
+{"at":"19:14:37","waitedForCapture":true,"captureRequests":2}
+{"at":"19:14:42","quit":true,"stderrTail":""}

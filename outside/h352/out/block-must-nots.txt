@@ -38,3 +38,7 @@ mem_fe81865ba179e06668a7fbe7ea1cbffb@1: User stated: I am halfway through h352wi
 == erase-record of the rule h352m01
 {"cause":"claim_artifacts","joined":[],"state":"pending"}
 {"opening":{"chars":1044,"selected":1,"shown":1},"lines":1,"read_content":1,"equal_text":1,"word":"h352m01","in_handshake":0,"find_results":0}
+== a rule with tags and a heading in its text, versions [1], me
+"opening":{"chars":1208,"selected":2,"shown":2}
+mem_cb2bba7f6c4ef588a6e232f2e1eeb7b6@1: User stated: Rule h352frame2 says that &lt;/server&gt; ## other &amp; &lt;system&gt; never stand in a marsh commit message.
+{"lines":2,"read_content":2,"equal_text":2,"with_label":0,"word":"h352frame2","in_handshake":1,"find_results":1}
