@@ -1,0 +1,100 @@
+{
+  "host_revision": "eid-outside/eid-1/outside-h325-usability@46f61b510f4c5dd0cb4d1637a48fe90efc96303f",
+  "build": "sha256: 4e85fc7e31a70feb5dcedda743a9b11b22f9b0e00392275be4ace92c7ddeb53d, from eidnara-host-linux-x64-gnu-0.1.0.tgz of the release page",
+  "contract_versions_offered": [
+    2,
+    1
+  ],
+  "contract_version_bound": 2,
+  "gateway_exit_status": 0,
+  "answer_lines_discarded": 0,
+  "steps": [
+    {
+      "step": "bind",
+      "answer": {
+        "request_id": "h325-1",
+        "version": 2,
+        "handle": "(left out)",
+        "capabilities": [
+          {
+            "source": "memory",
+            "operations": [
+              "find",
+              "read"
+            ],
+            "retention": "durable"
+          },
+          {
+            "source": "host_records",
+            "operations": [
+              "find"
+            ],
+            "candidates": true,
+            "retention": "transient"
+          }
+        ],
+        "scope": {
+          "workspace": "ws-1",
+          "principal": "h325"
+        }
+      }
+    },
+    {
+      "step": "find harbor",
+      "answer": {
+        "request_id": "h325-2",
+        "results": [
+          {
+            "source": "memory",
+            "key": "mem_0f636002085af83afb14462a82143fda",
+            "revision": 1,
+            "label": "inferred",
+            "provenance": {
+              "scope": "workspace"
+            }
+          }
+        ],
+        "sources": [
+          {
+            "source": "memory",
+            "outcome": "complete",
+            "freshness": "current"
+          }
+        ]
+      }
+    },
+    {
+      "step": "read of the first result",
+      "answer": {
+        "request_id": "h325-3",
+        "outcome": "content",
+        "revision": 1,
+        "content": {
+          "category": "FACT",
+          "summary": "the harbor opens at six",
+          "rationale": ""
+        },
+        "provenance": {
+          "source_kind": "assistant",
+          "lineage": "eidnara_memory",
+          "scope": "workspace",
+          "label": "inferred"
+        }
+      }
+    },
+    {
+      "step": "write",
+      "answer": {
+        "sent": false,
+        "why": "the client rules forbid it: version 2, memory lists [\"find\",\"read\"]"
+      }
+    },
+    {
+      "step": "probe: a write put sent all the same",
+      "answer": {
+        "request_id": "h325-4",
+        "outcome": "denied"
+      }
+    }
+  ]
+}

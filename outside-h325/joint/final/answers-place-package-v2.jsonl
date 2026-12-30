@@ -1,0 +1,384 @@
+{"request_id":"h325-1","version":2,"handle":"568d151650bd6ed0604e7a0423feff77c0b4070fe7ff3a05f6a56e84201182f2","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-0-a","principal":"bob"}}
+{"request_id":"h325-2","results":[{"source":"memory","key":"mem_cf7ee8aca62886c1c6d09ced346e6e63","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_4985e0c8350b5bde8315e59373b2841a","revision":1,"label":"inferred","provenance":{"scope":"workspace","author":"alice"}},{"source":"host_records","key":"ticket-7","revision":3}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"host_records","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-3","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"delta","rationale":"written in alice's name"},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"alice"}}
+{"request_id":"h325-4","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"delta","rationale":"written in nobody's name"},"provenance":{"source_kind":"assistant","lineage":"unnamed","label":"inferred","scope":"workspace"}}
+{"request_id":"h325-1","version":1,"handle":"bae97cec3fcecf85e8267588efdd160abfade2e3728e90903ad03b12b6ca4f01","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"host_records","operations":["find"],"candidates":true}],"scope":{"workspace":"case-0-a","principal":"alice"}}
+{"request_id":"h325-2","results":[{"source":"memory","key":"mem_cf7ee8aca62886c1c6d09ced346e6e63","revision":1,"label":"inferred"},{"source":"memory","key":"mem_4985e0c8350b5bde8315e59373b2841a","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-3","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"delta","rationale":"written in alice's name"},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"request_id":"h325-5","outcome":"content","revision":2,"content":{"category":"DECISION","summary":"delta echo","rationale":"corrected in alice's name"},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"alice"}}
+{"request_id":"h325-1","version":1,"handle":"21a852cb1c574b6d455c6143f22750b2ad2069b11c8bc320aeee317001a91a71","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"host_records","operations":["find"],"candidates":true}],"scope":{"workspace":"case-1-a","principal":"p"}}
+{"request_id":"h325-1","version":2,"handle":"a37d9921cc1c5ae95e904a8ac4f26fdbd4850ced0342edc1ce54998803f9ed25","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-1-a","principal":"p"}}
+{"request_id":"h325-2","results":[{"source":"host_records","key":"k","revision":1}],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-2","results":[{"source":"host_records","key":"k","revision":1}],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-1","version":2,"handle":"bf45ba460821dcb551a915b3f400ed989bd1696578c0bb96b4918bc94866e261","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-2-a","principal":"p"}}
+{"request_id":"h325-1","version":2,"handle":"35893c039aab38cb7af30e3f1955be48ecf0c141d9de49f2c3635980ad7e0c2a","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-3-a","principal":"p"}}
+{"request_id":"h325-2","results":[{"source":"memory","key":"mem_8fab5ab9eb76b75b4e7ddd0a521d3c9b","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-1","outcome":"denied"}
+{"request_id":"h325-3","results":[{"source":"memory","key":"mem_8fab5ab9eb76b75b4e7ddd0a521d3c9b","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-2","outcome":"denied"}
+{"request_id":"h325-3","outcome":"denied"}
+{"request_id":"h325-4","results":[{"source":"memory","key":"mem_8fab5ab9eb76b75b4e7ddd0a521d3c9b","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-4","version":2,"handle":"6dfe25cf6029456db8b2c0baee08e2a6657f16911f8739bad0b61cdd34f3db34","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-3-a","principal":"p"}}
+{"request_id":"h325-5","results":[{"source":"memory","key":"mem_8fab5ab9eb76b75b4e7ddd0a521d3c9b","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-6","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"delta","rationale":"the memory that each of these leaves served alone"},"provenance":{"source_kind":"assistant","lineage":"own","label":"inferred","scope":"workspace"}}
+{"request_id":"h325-1","version":2,"handle":"cf4e4e9277b0d21701d59e8e362151f9491a3f5ae5f575a3dc8c7a8958512320","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-4-a","principal":"p"}}
+{"request_id":"h325-1","version":2,"handle":"f7614593c896ac3659c3ee3d2276f0b70a67dbf0f7f6ed61f4876d9d72963280","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-5-a","principal":"p"}}
+{"request_id":"h325-2","results":[{"source":"memory","key":"mem_7b03fa96d0e233b861f4f61b7f91f2a4","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-3","outcome":"denied"}
+{"request_id":"h325-4","results":[{"source":"memory","key":"mem_7b03fa96d0e233b861f4f61b7f91f2a4","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-5","outcome":"denied"}
+{"request_id":"h325-6","outcome":"denied"}
+{"request_id":"h325-7","results":[{"source":"memory","key":"mem_7b03fa96d0e233b861f4f61b7f91f2a4","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-8","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"delta","rationale":"the memory that each of these leaves served alone"},"provenance":{"source_kind":"assistant","lineage":"own","label":"inferred","scope":"workspace"}}
+{"request_id":"h325-9","outcome":"denied"}
+{"request_id":"h325-10","outcome":"denied"}
+{"request_id":"h325-11","results":[{"source":"memory","key":"mem_7b03fa96d0e233b861f4f61b7f91f2a4","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-1","version":2,"handle":"8ea5f0002f4adce2f49e6ac9583820295ab475e9114ad87a249b4c20510166d6","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-6-a","principal":"p"}}
+{"request_id":"h325-2","results":[{"source":"memory","key":"mem_11ced203d6a90deabd0d1914d297fb9f","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-1","version":2,"handle":"d5f8bed04aebbc10a232c124d17de167dc13b5dfa71b89bd1423656f52456503","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-6-a","principal":"p"}}
+{"request_id":"h325-2","outcome":"denied"}
+{"request_id":"h325-3","outcome":"reached"}
+{"request_id":"h325-4","results":[{"source":"north","key":"mem_3153b376593738cd9203292a294db8e5","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"north","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-5","outcome":"denied"}
+{"request_id":"h325-6","outcome":"denied"}
+{"request_id":"h325-7","results":[{"source":"north","key":"mem_3153b376593738cd9203292a294db8e5","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"north","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-3","results":[{"source":"memory","key":"mem_11ced203d6a90deabd0d1914d297fb9f","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-1","version":2,"handle":"5646433c197663457152719e13260b07a54fd8107d05c48ad9c85f06c482c011","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-7-a","principal":"p"}}
+{"request_id":"h325-1","version":1,"handle":"e85a5bcd5b1adf855a444fbe56c4df13b2d80ff3af7ad9d538c5b87af61d2cd0","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"host_records","operations":["find"],"candidates":true}],"scope":{"workspace":"case-8-a","principal":"p"}}
+{"request_id":"h325-2","results":[{"source":"memory","key":"mem_e6056be25f4852fbea1d63b25df1c551","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-3","outcome":"denied"}
+{"request_id":"h325-4","results":[{"source":"memory","key":"mem_e6056be25f4852fbea1d63b25df1c551","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-5","outcome":"denied"}
+{"request_id":"h325-6","outcome":"denied"}
+{"request_id":"h325-7","results":[{"source":"memory","key":"mem_e6056be25f4852fbea1d63b25df1c551","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-8","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"delta","rationale":"the memory that each of these leaves served alone"},"provenance":{"source_kind":"assistant","lineage":"own","label":"inferred","scope":"workspace"}}
+{"request_id":"h325-1","version":2,"handle":"23d4cd3221e1b5392db6b4c0dad2e1d0319456da60d923fec529fc08973de2dd","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-9-a","principal":"p"}}
+{"request_id":"h325-2","results":[{"source":"memory","key":"mem_8f9660d539eb3fedf95e3b96e9152b5b","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-3","outcome":"denied"}
+{"request_id":"h325-4","outcome":"denied"}
+{"request_id":"h325-5","results":[{"source":"memory","key":"mem_8f9660d539eb3fedf95e3b96e9152b5b","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-6","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"delta","rationale":"the memory that each of these leaves served alone"},"provenance":{"source_kind":"assistant","lineage":"own","label":"inferred","scope":"workspace"}}
+{"request_id":"h325-7","refusal":"already_bound"}
+{"request_id":"h325-8","outcome":"denied"}
+{"request_id":"h325-9","results":[{"source":"memory","key":"mem_8f9660d539eb3fedf95e3b96e9152b5b","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-1","version":2,"handle":"d23326064a768efd971bde2a05813ec76d2608eb04dfbda3f420d537baed4509","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-10-a","principal":"p"}}
+{"request_id":"h325-1","version":2,"handle":"86ae0192ae55ea6e494e1591686d02e92189621dd7c87a52b2b4ce2ae72c665d","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-11-a","principal":"p"}}
+{"request_id":"h325-2","outcome":"reached"}
+{"request_id":"h325-1","version":2,"handle":"1cf9bc775bf692f95567492f28af2e01bb24bc1e89bcf09e54e83d12e684bd7f","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-11-b","principal":"p"}}
+{"request_id":"h325-1","version":2,"handle":"b467f1fd84a6183459e704bbc2535cdfe49a7b1a8c805d963fde2cda7ccd63cc","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-12-a","principal":"p"}}
+{"request_id":"h325-2","outcome":"reached"}
+{"request_id":"h325-3","results":[{"source":"south","key":"mem_f019810f23802326706e39ca2f24caf1","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"north","key":"mem_93398f19c52bef441bbcf06e5a2c48c4","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"north","outcome":"partial","gap":"scan_bound","freshness":"current"},{"source":"south","outcome":"complete","freshness":"current"},{"source":"east","outcome":"denied"}]}
+{"request_id":"h325-4","results":[],"sources":[{"source":"north","outcome":"unavailable"},{"source":"south","outcome":"unavailable"},{"source":"east","outcome":"denied"}]}
+{"request_id":"h325-1","refusal":"daemon_unreachable"}
+{"request_id":"h325-1","version":2,"handle":"944406b04410e41e567768914e21f4a181321ce261b501d068c8ed8ff2339fb6","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-13-a","principal":"p"}}
+{"request_id":"h325-1","version":2,"handle":"a74a3ef1da2cee28d91cf5861eb3e0be0a3a2079f0ce1db8016423628214fed8","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-14-a","principal":"p"}}
+{"request_id":"h325-2","outcome":"ended"}
+{"request_id":"h325-3","outcome":"denied"}
+{"request_id":"h325-4","results":[],"sources":[{"source":"north","outcome":"denied"},{"source":"south","outcome":"denied"}]}
+{"request_id":"h325-5","outcome":"reached"}
+{"request_id":"h325-6","results":[{"source":"south","key":"mem_084664bb516e7784dd2e4664158c733a","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"north","outcome":"denied"},{"source":"south","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-7","outcome":"denied"}
+{"request_id":"h325-8","outcome":"ended"}
+{"request_id":"h325-9","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"delta","rationale":"the memory of the alias that is mapped"},"provenance":{"source_kind":"assistant","lineage":"in-c","label":"inferred","scope":"workspace"}}
+{"request_id":"h325-10","outcome":"denied"}
+{"request_id":"h325-11","outcome":"ended"}
+{"request_id":"h325-12","outcome":"denied"}
+{"request_id":"h325-1","outcome":"denied"}
+{"request_id":"h325-2","version":2,"handle":"6de67b8b4ce3735dbcce844c05e1114e172a76b1dbe9993963aee3fec24d591c","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-15-a","principal":"p"}}
+{"request_id":"h325-1","version":1,"handle":"0096866a4b8cca4eb4f4ab408c78ac66706234971acd30def5b462e1300cb674","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"host_records","operations":["find"],"candidates":true}],"scope":{"workspace":"case-15-a","principal":"p"}}
+{"request_id":"h325-1","version":2,"handle":"47f0c7e948f7d553ba2faccffd3271307b76e111fc8ce9e58dbc3c45491d2664","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-15-a","principal":"p"}}
+{"request_id":"h325-3","outcome":"reached"}
+{"request_id":"h325-2","outcome":"denied"}
+{"request_id":"h325-3","outcome":"denied"}
+{"request_id":"h325-2","outcome":"denied"}
+{"request_id":"h325-4","outcome":"denied"}
+{"request_id":"h325-5","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"delta","rationale":"the memory that each of these leaves served"},"provenance":{"source_kind":"assistant","lineage":"own","label":"inferred","scope":"workspace"}}
+{"request_id":"h325-6","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"delta","rationale":"the memory of the mapped alias, which each of these leaves served too"},"provenance":{"source_kind":"assistant","lineage":"in-b","label":"inferred","scope":"workspace"}}
+{"request_id":"h325-4","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"delta","rationale":"the memory that each of these leaves served"},"provenance":{"source_kind":"assistant","lineage":"own","label":"inferred","scope":"workspace"}}
+{"request_id":"h325-3","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"delta","rationale":"the memory that each of these leaves served"},"provenance":{"source_kind":"assistant","lineage":"own","label":"inferred","scope":"workspace"}}
+{"request_id":"h325-1","version":2,"handle":"29f7227a932ad59ecbbca3856ac2f0cfcbe60c57d581ae577d59a5cfb261763b","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-16-a","principal":"p"}}
+{"request_id":"h325-1","version":2,"handle":"4a75ed4b3fc619a0d0e827578337d362b9c6c8e9ec167225b21f0fb6d42778da","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-16-a","principal":"p"}}
+{"request_id":"h325-2","outcome":"reached"}
+{"request_id":"h325-2","outcome":"reached"}
+{"request_id":"h325-3","results":[{"source":"north","key":"mem_df52cdc506f682eb53f4a6016d7968c5","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_7a63fa645a098f775ae0bb13a43738f6","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"north","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-4","outcome":"ended"}
+{"request_id":"h325-1","results":[],"sources":[{"source":"memory","outcome":"denied"},{"source":"north","outcome":"denied"}]}
+{"request_id":"h325-5","results":[],"sources":[{"source":"memory","outcome":"denied"},{"source":"north","outcome":"denied"}]}
+{"request_id":"h325-2","outcome":"denied"}
+{"request_id":"h325-6","outcome":"denied"}
+{"request_id":"h325-7","outcome":"denied"}
+{"request_id":"h325-8","outcome":"denied"}
+{"request_id":"h325-9","outcome":"denied"}
+{"request_id":"h325-10","outcome":"denied"}
+{"request_id":"h325-11","refusal":"already_bound"}
+{"request_id":"h325-12","outcome":"denied"}
+{"request_id":"h325-3","results":[{"source":"north","key":"mem_df52cdc506f682eb53f4a6016d7968c5","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_7a63fa645a098f775ae0bb13a43738f6","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"north","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-4","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"delta","rationale":"the memory of the alias"},"provenance":{"source_kind":"assistant","lineage":"in-b","label":"inferred","scope":"workspace"}}
+{"request_id":"h325-5","outcome":"ended"}
+{"request_id":"h325-1","version":2,"handle":"832a4730c2fa0e537cc46ffb2c004c7f60376172db98577ac1524aea56d239fe","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-17-a","principal":"p"}}
+{"request_id":"h325-1","version":2,"handle":"ca862f075b6e3e96a2c4aae117f991d9493886fb7939631b0d65b9b1c523bad8","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-17-a","principal":"p"}}
+{"request_id":"h325-1","version":2,"handle":"4f6ba78d10fa3f5dbd28f8ed83db1c7bd56d53c318ca17c23057899b30a819a1","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-17-a","principal":"p"}}
+{"request_id":"h325-2","outcome":"reached"}
+{"request_id":"h325-2","outcome":"reached"}
+{"request_id":"h325-3","results":[{"source":"north","key":"mem_b5a81389cca0989cd359633d6db9d6c1","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"north","key":"mem_340f3d352800310954f8c81a13d07535","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"north","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-4","outcome":"denied"}
+{"request_id":"h325-5","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"delta echo","rationale":"a memory that fills the limit ahead of the end"},"provenance":{"source_kind":"assistant","lineage":"first","label":"inferred","scope":"workspace"}}
+{"request_id":"h325-6","outcome":"ended"}
+{"request_id":"h325-2","results":[{"source":"memory","key":"mem_5f8e1e35741ab2d9942d38a035e01c80","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"north","outcome":"denied"}]}
+{"request_id":"h325-7","results":[{"source":"memory","key":"mem_5f8e1e35741ab2d9942d38a035e01c80","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"north","outcome":"denied"}]}
+{"request_id":"h325-8","outcome":"denied"}
+{"request_id":"h325-9","outcome":"denied"}
+{"request_id":"h325-10","outcome":"denied"}
+{"request_id":"h325-11","outcome":"missing"}
+{"request_id":"h325-12","outcome":"missing"}
+{"request_id":"h325-13","outcome":"missing"}
+{"request_id":"h325-14","outcome":"missing"}
+{"request_id":"h325-15","outcome":"denied"}
+{"request_id":"h325-16","outcome":"denied"}
+{"request_id":"h325-17","outcome":"denied"}
+{"request_id":"h325-18","outcome":"denied"}
+{"request_id":"h325-19","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"delta","rationale":"the memory of Bind's own workspace"},"provenance":{"source_kind":"assistant","lineage":"own","label":"inferred","scope":"workspace"}}
+{"request_id":"h325-20","outcome":"ended"}
+{"request_id":"h325-21","outcome":"ended"}
+{"request_id":"h325-22","outcome":"denied"}
+{"request_id":"h325-3","results":[{"source":"north","key":"mem_b5a81389cca0989cd359633d6db9d6c1","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"north","key":"mem_340f3d352800310954f8c81a13d07535","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"north","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-4","outcome":"ended"}
+{"request_id":"h325-3","outcome":"ended"}
+{"request_id":"h325-4","outcome":"denied"}
+{"request_id":"h325-5","results":[],"sources":[{"source":"memory","outcome":"unavailable"},{"source":"north","outcome":"denied"}]}
+{"request_id":"h325-1","version":2,"handle":"7973f85135d0be1fea7430f7a28307a682024163b7c8246e57cec51538b318a2","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-18-a","principal":"p"}}
+{"request_id":"h325-2","refusal":"directory_unresolved"}
+{"request_id":"h325-3","results":[],"sources":[{"source":"north","outcome":"denied"},{"source":"south","outcome":"denied"}]}
+{"request_id":"h325-4","refusal":"malformed_request"}
+{"request_id":"h325-5","outcome":"reached"}
+{"request_id":"h325-6","results":[{"source":"south","key":"mem_4435491461ab739a78e3c79c8323f350","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"north","outcome":"complete","freshness":"current"},{"source":"south","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-7","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"delta","rationale":"the memory of the existing project"},"provenance":{"source_kind":"assistant","lineage":"kept","label":"inferred","scope":"workspace"}}
+{"request_id":"h325-1","version":2,"handle":"78329c62bc59740ef687fba887ab09ac3d6a5c9cb008d72da42b9013326d56ce","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-18-project","principal":"p"}}
+{"request_id":"h325-2","refusal":"malformed_request"}
+{"request_id":"h325-3","outcome":"denied"}
+{"request_id":"h325-1","version":2,"handle":"e500ed5030b94e9d3545248348df4b99c8239f94bc3f0e399b52430cb1185a95","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-19-a","principal":"p"}}
+{"request_id":"h325-2","outcome":"reached"}
+{"request_id":"h325-3","results":[{"source":"west","key":"mem_f009d90b7e59f197aae165b0cc2cf2cb","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"west","key":"mem_fad14cb217cdf1d3bd8150ac577ea8a9","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"south","key":"mem_33432636ca8b0f45e0c1ecd8c77be468","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"east","key":"mem_f95ade7171293e6a67b339bb9fb0fae0","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"north","key":"mem_cf7f5c0dc06ad70dedb4fd318f4ca217","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"north","outcome":"complete","freshness":"current"},{"source":"south","outcome":"complete","freshness":"current"},{"source":"east","outcome":"complete","freshness":"current"},{"source":"west","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-4","results":[{"source":"west","key":"mem_f009d90b7e59f197aae165b0cc2cf2cb","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_4adab26080c1bbcce3a97591dd018d67","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"west","key":"mem_fad14cb217cdf1d3bd8150ac577ea8a9","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"north","outcome":"complete","freshness":"current"},{"source":"south","outcome":"complete","freshness":"current"},{"source":"east","outcome":"complete","freshness":"current"},{"source":"west","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-5","results":[{"source":"west","key":"mem_f009d90b7e59f197aae165b0cc2cf2cb","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"north","outcome":"complete","freshness":"current"},{"source":"south","outcome":"complete","freshness":"current"},{"source":"east","outcome":"complete","freshness":"current"},{"source":"west","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-6","outcome":"denied"}
+{"request_id":"h325-1","version":2,"handle":"f56b6ada729f9535340553802409122b6680e0741053c21923a7bcb5f191d373","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-19-a","principal":"p"}}
+{"request_id":"h325-2","outcome":"reached"}
+{"request_id":"h325-3","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"delta echo foxtrot golf","rationale":"every term, and written ahead of the others"},"provenance":{"source_kind":"assistant","lineage":"best","label":"inferred","scope":"workspace"}}
+{"request_id":"h325-4","results":[],"sources":[{"source":"west","outcome":"denied"}]}
+{"request_id":"h325-1","version":2,"handle":"36113560119f9040344b8ca6499c36c65ca7cbe01f20ec97ba932c1cfe38d1f5","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-20-a","principal":"p"}}
+{"request_id":"h325-2","outcome":"reached"}
+{"request_id":"h325-3","results":[{"source":"memory","key":"mem_47535435bbc713d903cdc54c82ffe8de","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"host_records","key":"changes","revision":4},{"source":"north","key":"mem_3dae762dc5b6bea7786d58a384ab292d","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"host_records","key":"goes","revision":1}],"sources":[{"source":"north","outcome":"complete","freshness":"current"},{"source":"host_records","outcome":"complete","freshness":"current"},{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-4","results":[{"source":"memory","key":"mem_47535435bbc713d903cdc54c82ffe8de","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"north","key":"mem_3dae762dc5b6bea7786d58a384ab292d","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"host_records","key":"changes","revision":5}],"sources":[{"source":"north","outcome":"complete","freshness":"current"},{"source":"host_records","outcome":"complete","freshness":"current"},{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-5","results":[{"source":"memory","key":"mem_47535435bbc713d903cdc54c82ffe8de","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"north","key":"mem_3dae762dc5b6bea7786d58a384ab292d","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"north","outcome":"complete","freshness":"current"},{"source":"host_records","outcome":"complete","freshness":"current"},{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-6","results":[{"source":"memory","key":"mem_47535435bbc713d903cdc54c82ffe8de","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"north","key":"mem_3dae762dc5b6bea7786d58a384ab292d","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"north","outcome":"complete","freshness":"current"},{"source":"host_records","outcome":"complete","freshness":"current"},{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-7","results":[{"source":"memory","key":"mem_47535435bbc713d903cdc54c82ffe8de","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"host_records","key":"changes","revision":6}],"sources":[{"source":"north","outcome":"complete","freshness":"current"},{"source":"host_records","outcome":"complete","freshness":"current"},{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-1","version":2,"handle":"8ad865159450e9c7d6c72d4fbaa9d7006dba6e0330362bccc11c5290f67d8752","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-21-a","principal":"p"}}
+{"request_id":"h325-2","results":[{"source":"host_records","key":" Notes/\"Ä\" #7\n","revision":9007199254740991},{"source":"host_records","key":"conformance-unwritten","revision":0}],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-3","results":[{"source":"host_records","key":" Notes/\"Ä\" #7\n","revision":9007199254740991},{"source":"host_records","key":"conformance-unwritten","revision":0}],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-4","outcome":"denied"}
+{"request_id":"h325-1","version":2,"handle":"25e2832b49e87fb12dc53ca5606c128fc9cd15e95e3d1e0b7f7a546e1306b178","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-22-a","principal":"p"}}
+{"request_id":"h325-2","outcome":"reached"}
+{"request_id":"h325-3","results":[{"source":"north","key":"mem_9c006c201e253c7ce35f5282e3211264","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"north","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-4","results":[{"source":"south","key":"mem_7b52af80ff66fe06238d720f460c325e","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"south","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-5","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"delta foxtrot","rationale":"the memory of the workspace the other alias reaches"},"provenance":{"source_kind":"assistant","lineage":"in-c","label":"inferred","scope":"workspace"}}
+{"request_id":"h325-6","outcome":"missing"}
+{"request_id":"h325-1","version":2,"handle":"04ee9cdb107c975435ff323718f117cf554e3bc9fe5b87c9e24128d3a633ac50","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-23-a","principal":"alice"}}
+{"request_id":"h325-2","outcome":"reached"}
+{"request_id":"h325-3","results":[{"source":"north","key":"mem_406631486d991cfe4fb6ad2f7e67d170","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}},{"source":"memory","key":"mem_a8e7e7cd0b8ed99407c6dfc60c7f0222","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}},{"source":"memory","key":"mem_1211a749af8b384dd283e8ea7eebb192","revision":1,"label":"inferred","provenance":{"scope":"workspace","author":"alice"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"north","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-4","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"delta","rationale":"alice's own note, newer than the shared one"},"provenance":{"source_kind":"assistant","lineage":"hers-in-a","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"h325-5","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"delta","rationale":"alice's own note in the workspace of an alias"},"provenance":{"source_kind":"assistant","lineage":"hers-in-b","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"h325-1","version":2,"handle":"0138918a33ec222c395c469ef346b942c6812b412f85649f275de348b5c2a0af","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-23-a","principal":"bob"}}
+{"request_id":"h325-2","outcome":"reached"}
+{"request_id":"h325-3","results":[{"source":"memory","key":"mem_1211a749af8b384dd283e8ea7eebb192","revision":1,"label":"inferred","provenance":{"scope":"workspace","author":"alice"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"north","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-4","outcome":"missing"}
+{"request_id":"h325-5","outcome":"missing"}
+{"request_id":"h325-6","outcome":"missing"}
+{"request_id":"h325-1","version":1,"handle":"92381b28de8f8350007e4250009a2def82dcb635b6f395019b6dea96e4c71422","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"host_records","operations":["find"],"candidates":true}],"scope":{"workspace":"case-23-a","principal":"alice"}}
+{"request_id":"h325-2","results":[{"source":"memory","key":"mem_1211a749af8b384dd283e8ea7eebb192","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-3","outcome":"missing"}
+{"request_id":"h325-6","outcome":"changed","key":"mem_a8e7e7cd0b8ed99407c6dfc60c7f0222","revision":2}
+{"request_id":"h325-7","outcome":"content","revision":2,"content":{"category":"DECISION","summary":"delta echo","rationale":"alice's own note, corrected"},"provenance":{"source_kind":"assistant","lineage":"hers-in-a","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+{"request_id":"h325-7","outcome":"missing"}
+{"request_id":"h325-8","outcome":"missing"}
+{"request_id":"h325-1","outcome":"denied"}
+{"request_id":"h325-2","version":2,"handle":"97e84cbf16b45bbb10dccff6abb8b48584b24ec04a6148019053c42e19ecdb55","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-24-a","principal":"p"}}
+{"request_id":"h325-3","results":[],"sources":[{"source":"north","outcome":"denied"}]}
+{"request_id":"h325-1","version":2,"handle":"2088d0d8d192c3fa30c7b86658c6d278a42a06bbc2971c6c7f6f2ece163b1bb9","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-24-a","principal":"p"}}
+{"request_id":"h325-4","outcome":"denied"}
+{"request_id":"h325-5","results":[],"sources":[{"source":"north","outcome":"denied"}]}
+{"request_id":"h325-2","results":[],"sources":[{"source":"north","outcome":"denied"}]}
+{"request_id":"h325-1","version":2,"handle":"e9c6b124f7578755a60e7e7414c81a9370f60048737efae710f8d871723228ff","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-24-a","principal":"p"}}
+{"request_id":"h325-2","outcome":"denied"}
+{"request_id":"h325-3","results":[],"sources":[{"source":"north","outcome":"denied"}]}
+{"request_id":"h325-6","outcome":"denied"}
+{"request_id":"h325-7","results":[],"sources":[{"source":"north","outcome":"denied"},{"source":"west","outcome":"denied"}]}
+{"request_id":"h325-8","outcome":"reached"}
+{"request_id":"h325-3","outcome":"reached"}
+{"request_id":"h325-9","results":[{"source":"north","key":"mem_efe781e82e19e745b1f4ba8d4df595b7","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"north","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-1","version":2,"handle":"d4342ddf0c8a90102021545645fdc6732d69258f71a8d43575d4ccd13f4b570c","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-25-a","principal":"p"}}
+{"request_id":"h325-2","outcome":"reached"}
+{"request_id":"h325-3","outcome":"denied"}
+{"request_id":"h325-4","results":[{"source":"north","key":"mem_79a5d366cf7da2a95bf8a844a89a6b0c","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"north","outcome":"complete","freshness":"current"},{"source":"south","outcome":"denied"}]}
+{"request_id":"h325-5","outcome":"denied"}
+{"request_id":"h325-6","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"delta","rationale":"the memory the first reach maps"},"provenance":{"source_kind":"assistant","lineage":"in-b","label":"inferred","scope":"workspace"}}
+{"request_id":"h325-7","outcome":"missing"}
+{"request_id":"h325-8","outcome":"denied"}
+{"request_id":"h325-1","version":2,"handle":"415c001bf52fd326c5053371365f93a4a3c50d6e469dbfd801e5882f1561eb80","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-25-a","principal":"p"}}
+{"request_id":"h325-2","outcome":"denied"}
+{"request_id":"h325-3","outcome":"reached"}
+{"request_id":"h325-4","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"delta","rationale":"the memory a second reach would map"},"provenance":{"source_kind":"assistant","lineage":"in-c","label":"inferred","scope":"workspace"}}
+{"request_id":"h325-1","version":2,"handle":"08f40ceaba4bda102d087fb9f06abac8cffc2389085bd5fc3748ebc97efb3095","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-26-a","principal":"p"}}
+{"request_id":"h325-2","refusal":"malformed_request"}
+{"request_id":"h325-3","results":[],"sources":[{"source":"s1","outcome":"denied"},{"source":"s2","outcome":"denied"}]}
+{"request_id":"h325-4","refusal":"malformed_request"}
+{"request_id":"h325-5","results":[],"sources":[{"source":"s1","outcome":"denied"},{"source":"s2","outcome":"denied"}]}
+{"request_id":"h325-6","results":[],"sources":[{"source":"s1","outcome":"denied"},{"source":"s2","outcome":"denied"},{"source":"s3","outcome":"denied"},{"source":"s4","outcome":"denied"},{"source":"s5","outcome":"denied"},{"source":"s6","outcome":"denied"},{"source":"s7","outcome":"denied"},{"source":"s8","outcome":"denied"}]}
+{"request_id":"h325-7","outcome":"reached"}
+{"request_id":"h325-8","results":[{"source":"s1","key":"mem_c6af50ee66e8cf8583a5e61b0908c1cf","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"s1","outcome":"complete","freshness":"current"},{"source":"s2","outcome":"denied"},{"source":"s9","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-1","version":2,"handle":"89e632f408fef0f6f10f29a9bdcf89ffd06cf269687056c81d8f19436b1203df","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-26-a","principal":"p"}}
+{"request_id":"h325-2","refusal":"daemon_unreachable"}
+{"request_id":"h325-1","version":2,"handle":"8bd01d8323a743e154a0fe6d089f6985ff89c9316675d3c1a078a378c1c2fef4","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-27-a","principal":"p"}}
+{"request_id":"h325-2","outcome":"reached"}
+{"request_id":"h325-3","results":[{"source":"north","key":"mem_e02a3fc921251af8f2d37b40e5445956","revision":2,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"north","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-4","outcome":"changed","key":"mem_e02a3fc921251af8f2d37b40e5445956","revision":2}
+{"request_id":"h325-1","version":2,"handle":"9660800f2987bee724436a6fb46065d647ba44fe233e1a123f8c4a48c030b31d","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-28-a","principal":"p"}}
+{"request_id":"h325-1","version":2,"handle":"4932e23851b38ec110633fb330a307ec11a54dd736f026f012444697e003ec08","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-29-a","principal":"p"}}
+{"request_id":"h325-1","version":2,"handle":"aebdd35683b101d509b9d6e3a97cc9ec7982f500e68cb5f5aead3f5158dc521e","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-30-a","principal":"p"}}
+{"request_id":"h325-2","outcome":"reached"}
+{"request_id":"h325-1","version":2,"handle":"9465af447ae4069f14b61fc30fd2627baf606f10da57eefd948bd35a30380f74","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-30-a","principal":"p"}}
+{"request_id":"h325-2","outcome":"reached"}
+{"request_id":"h325-3","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"delta","rationale":"a memory the same workspace no longer holds"},"provenance":{"source_kind":"assistant","lineage":"retired","label":"inferred","scope":"workspace"}}
+{"request_id":"h325-3","results":[{"source":"north","key":"mem_19668d4aaa3b73410b3aab8628431ea2","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_5abf2f9c733f1b5865e3b1c4712131d4","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"north","outcome":"complete","freshness":"current"},{"source":"derived","outcome":"denied"},{"source":"west","outcome":"denied"}]}
+{"request_id":"h325-4","outcome":"denied"}
+{"request_id":"h325-5","outcome":"denied"}
+{"request_id":"h325-6","outcome":"denied"}
+{"request_id":"h325-7","outcome":"denied"}
+{"request_id":"h325-8","outcome":"denied"}
+{"request_id":"h325-9","outcome":"denied"}
+{"request_id":"h325-4","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"delta","rationale":"the memory of an alias the first binding leaves unmapped"},"provenance":{"source_kind":"assistant","lineage":"in-c","label":"inferred","scope":"workspace"}}
+{"request_id":"h325-5","outcome":"missing"}
+{"request_id":"h325-10","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"delta","rationale":"the memory of the alias that is mapped"},"provenance":{"source_kind":"assistant","lineage":"in-b","label":"inferred","scope":"workspace"}}
+{"request_id":"h325-11","outcome":"missing"}
+{"request_id":"h325-12","outcome":"missing"}
+{"request_id":"h325-13","outcome":"missing"}
+{"request_id":"h325-14","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"delta","rationale":"the memory of Bind's own workspace"},"provenance":{"source_kind":"assistant","lineage":"own","label":"inferred","scope":"workspace"}}
+{"request_id":"h325-15","outcome":"denied"}
+{"request_id":"h325-16","outcome":"denied"}
+{"request_id":"h325-17","results":[],"sources":[{"source":"north","outcome":"denied"}]}
+{"request_id":"h325-1","version":2,"handle":"8a52dcc2682126d7f12e1d43a1104c162400aaea9fd561a5461e638b51f5f906","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-31-a","principal":"p"}}
+{"request_id":"h325-1","version":2,"handle":"8ac856ff9b1f2b140108da641886ffa9c8ea2c8506840e673bbd82ee28e9bc38","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-32-a","principal":"p"}}
+{"request_id":"h325-1","version":1,"handle":"c7967ba11eed441b73b8bee1442b0375fb57bcd715d2a51f7a5db8e1cf22216b","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"host_records","operations":["find"],"candidates":true}],"scope":{"workspace":"case-33-a","principal":"p"}}
+{"request_id":"h325-2","outcome":"denied"}
+{"request_id":"h325-3","results":[{"source":"memory","key":"mem_c10649b005fa7f5fc9d4942853fea9c4","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"north","outcome":"denied"}]}
+{"request_id":"h325-4","outcome":"denied"}
+{"request_id":"h325-1","version":2,"handle":"5128296633c2072ba3693ef3c9da262de363d5ae272cb1839f3fe3e7f1990a0a","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-33-a","principal":"p"}}
+{"request_id":"h325-2","outcome":"reached"}
+{"request_id":"h325-3","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"delta","rationale":"the memory an alias reaches under version 2 alone"},"provenance":{"source_kind":"assistant","lineage":"in-b","label":"inferred","scope":"workspace"}}
+{"request_id":"h325-1","version":1,"handle":"e281e72c172966f43b477f7aeae6923cf6bb5c94f840d8da6678ef2885bec1a6","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"host_records","operations":["find"],"candidates":true}],"scope":{"workspace":"case-34-a","principal":"p"}}
+{"request_id":"h325-1","version":2,"handle":"c1123dc368ba3c611a58bef2885e824f96a591cac3add02ea05e50a7393abf88","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-35-a","principal":"bob"}}
+{"request_id":"h325-1","version":2,"handle":"3b277c92512396c5c4b58de86e77a3cc78884f6fa8c678705079217d014c41fb","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-36-a","principal":"bob"}}
+{"request_id":"h325-1","outcome":"denied"}
+{"request_id":"h325-2","outcome":"denied"}
+{"request_id":"h325-3","outcome":"denied"}
+{"request_id":"h325-4","outcome":"denied"}
+{"request_id":"h325-5","outcome":"denied"}
+{"request_id":"h325-6","outcome":"denied"}
+{"request_id":"h325-7","outcome":"denied"}
+{"request_id":"h325-8","outcome":"denied"}
+{"request_id":"h325-9","version":2,"handle":"9fbe2fc5a56d9fa9536aa7ac689142187e06d065f54c1b331bfd45e31deff57d","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-37-a","principal":"p"}}
+{"request_id":"h325-10","results":[{"source":"memory","key":"mem_cf99f326bba0f00f9ea0a275dc86e992","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-11","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"delta","rationale":"the memory that each of these leaves served"},"provenance":{"source_kind":"assistant","lineage":"own","label":"inferred","scope":"workspace"}}
+{"request_id":"h325-1","version":2,"handle":"a8b86f48b84acf8a8597b6349eb56538c3713d59369d0021ae72af01e6c3511c","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-38-a","principal":"p"}}
+{"request_id":"h325-1","version":2,"handle":"40f48da2c93f36af10d7680d9a51e1730d77c7da6ecc72b63a0c97f8f5472589","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-38-a","principal":"p"}}
+{"request_id":"h325-2","results":[{"source":"memory","key":"mem_afdbf3e1d31e4d9259f7432e9f09747c","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-2","outcome":"ended"}
+{"request_id":"h325-3","outcome":"denied"}
+{"request_id":"h325-4","outcome":"denied"}
+{"request_id":"h325-5","outcome":"denied"}
+{"request_id":"h325-6","outcome":"denied"}
+{"request_id":"h325-7","outcome":"denied"}
+{"request_id":"h325-8","outcome":"denied"}
+{"request_id":"h325-9","outcome":"denied"}
+{"request_id":"h325-10","outcome":"denied"}
+{"request_id":"h325-3","results":[{"source":"memory","key":"mem_afdbf3e1d31e4d9259f7432e9f09747c","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-4","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"delta","rationale":"the memory that each of these leaves served"},"provenance":{"source_kind":"assistant","lineage":"own","label":"inferred","scope":"workspace"}}
+{"request_id":"h325-1","version":2,"handle":"2e194ea04b4fe69336289c6f8ace99cc2cb0272b69f7a0c82ccc456e2cb6d798","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-39-a","principal":"bob"}}
+{"request_id":"h325-1","version":2,"handle":"a7c9dcc39b083e37ffa6cd5360cf373eb7f50e1e483bf492b2ad3ca43b365366","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-40-a","principal":"p"}}
+{"request_id":"h325-2","results":[{"source":"memory","key":"mem_a26babce3fec36dbf3382082cacf4e70","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-3","outcome":"denied"}
+{"request_id":"h325-4","outcome":"denied"}
+{"request_id":"h325-5","outcome":"denied"}
+{"request_id":"h325-6","outcome":"denied"}
+{"request_id":"h325-7","outcome":"denied"}
+{"request_id":"h325-8","outcome":"denied"}
+{"request_id":"h325-9","outcome":"denied"}
+{"request_id":"h325-10","outcome":"denied"}
+{"request_id":"h325-11","results":[{"source":"memory","key":"mem_a26babce3fec36dbf3382082cacf4e70","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-12","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"delta","rationale":"the memory that each of these leaves served"},"provenance":{"source_kind":"assistant","lineage":"own","label":"inferred","scope":"workspace"}}
+{"request_id":"h325-1","version":2,"handle":"9485c95e5d38689e70c23c45b629f7c8b413acf08af13c5ade7c6b9f5650fe6f","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-41-a","principal":"bob"}}
+{"request_id":"h325-1","version":2,"handle":"a7a4919cc2699d82e4cc4262350315dc26df018aa49f4936edfb6fe589562ecb","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-42-a","principal":"p"}}
+{"request_id":"h325-2","outcome":"denied"}
+{"request_id":"h325-3","outcome":"reached"}
+{"request_id":"h325-4","outcome":"denied"}
+{"request_id":"h325-5","outcome":"denied"}
+{"request_id":"h325-6","outcome":"denied"}
+{"request_id":"h325-7","outcome":"denied"}
+{"request_id":"h325-8","outcome":"denied"}
+{"request_id":"h325-9","outcome":"denied"}
+{"request_id":"h325-10","outcome":"denied"}
+{"request_id":"h325-11","outcome":"denied"}
+{"request_id":"h325-12","results":[{"source":"north","key":"mem_2d835ec240efb3f268f1b57a7a7f7d38","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"north","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-13","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"delta","rationale":"the memory that each of these leaves served"},"provenance":{"source_kind":"assistant","lineage":"own","label":"inferred","scope":"workspace"}}
+{"request_id":"h325-1","version":2,"handle":"e2395c2fb3b1a81f69630061f8a20234328e0bbee940dafcf6530fa3b0741590","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-43-a","principal":"p"}}
+{"request_id":"h325-2","results":[{"source":"memory","key":"mem_91789efb114bc06de3ea86af56523b48","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-3","outcome":"denied"}
+{"request_id":"h325-4","outcome":"denied"}
+{"request_id":"h325-5","outcome":"denied"}
+{"request_id":"h325-6","outcome":"denied"}
+{"request_id":"h325-7","outcome":"denied"}
+{"request_id":"h325-8","outcome":"denied"}
+{"request_id":"h325-9","outcome":"denied"}
+{"request_id":"h325-10","outcome":"denied"}
+{"request_id":"h325-11","results":[{"source":"memory","key":"mem_91789efb114bc06de3ea86af56523b48","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-12","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"delta","rationale":"the memory that each of these leaves served"},"provenance":{"source_kind":"assistant","lineage":"own","label":"inferred","scope":"workspace"}}
+{"request_id":"h325-1","version":2,"handle":"5995abd31250fda75a32f5fc7254f7f5fe6fe23fa929450b446685becfaebf74","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-44-a","principal":"p"}}
+{"request_id":"h325-1","version":2,"handle":"664164e119d32ac8ddcc93837cbb39d08fcd25c86037605a0d4cf3bb7a5efefe","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-44-a","principal":"p"}}
+{"request_id":"h325-2","results":[{"source":"memory","key":"mem_0cff159b37fc79f83b540b97112f5b88","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-2","outcome":"denied"}
+{"request_id":"h325-3","outcome":"denied"}
+{"request_id":"h325-4","outcome":"denied"}
+{"request_id":"h325-5","outcome":"denied"}
+{"request_id":"h325-6","outcome":"denied"}
+{"request_id":"h325-7","outcome":"denied"}
+{"request_id":"h325-8","outcome":"denied"}
+{"request_id":"h325-9","outcome":"denied"}
+{"request_id":"h325-3","results":[{"source":"memory","key":"mem_0cff159b37fc79f83b540b97112f5b88","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-4","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"delta","rationale":"the memory that each of these leaves served"},"provenance":{"source_kind":"assistant","lineage":"own","label":"inferred","scope":"workspace"}}
+{"request_id":"h325-1","version":1,"handle":"6d253e8f4e560118e7d58c64de90f181b7c3565e80750557ce51c960334c8d30","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"host_records","operations":["find"],"candidates":true}],"scope":{"workspace":"case-45-a","principal":"p"}}
+{"request_id":"h325-2","results":[{"source":"memory","key":"mem_7cc863449a43c32b0655c8b8bb44d14e","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-3","outcome":"denied"}
+{"request_id":"h325-4","outcome":"denied"}
+{"request_id":"h325-5","outcome":"denied"}
+{"request_id":"h325-6","outcome":"denied"}
+{"request_id":"h325-7","outcome":"denied"}
+{"request_id":"h325-8","outcome":"denied"}
+{"request_id":"h325-9","outcome":"denied"}
+{"request_id":"h325-10","outcome":"denied"}
+{"request_id":"h325-11","results":[{"source":"memory","key":"mem_7cc863449a43c32b0655c8b8bb44d14e","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-12","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"delta","rationale":"the memory that each of these leaves served"},"provenance":{"source_kind":"assistant","lineage":"own","label":"inferred","scope":"workspace"}}
+{"request_id":"h325-1","version":2,"handle":"648274b3c6fb1f6fadaf3296f37cb1fa5c8cb8b5fa27058419bd1a014b5970e2","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-46-a","principal":"bob"}}
+{"request_id":"h325-1","version":2,"handle":"30a9aa9e61df03305bf4c3f34accef5b899bf2448161f645c0645d5608029c73","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-47-a","principal":"bob"}}
+{"request_id":"h325-1","version":2,"handle":"7beeb2f010e3268757e61434cae27f1fb6762618bf4fc797d4f6f29e4259b323","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-48-a","principal":"p"}}
+{"request_id":"h325-1","version":2,"handle":"cda3950dd2a46d01787f6005e0f103da2150e1a86310eca358d5609e78dc090a","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"case-48-a","principal":"p"}}
+{"request_id":"h325-2","results":[{"source":"memory","key":"mem_c25b1f191b1a759651ed0b559f942da7","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-3","outcome":"denied"}
+{"request_id":"h325-4","outcome":"denied"}
+{"request_id":"h325-5","outcome":"denied"}
+{"request_id":"h325-6","outcome":"denied"}
+{"request_id":"h325-7","outcome":"denied"}
+{"request_id":"h325-8","outcome":"denied"}
+{"request_id":"h325-9","outcome":"denied"}
+{"request_id":"h325-10","outcome":"denied"}
+{"request_id":"h325-11","results":[{"source":"memory","key":"mem_c25b1f191b1a759651ed0b559f942da7","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"h325-12","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"delta","rationale":"the memory that each of these leaves served"},"provenance":{"source_kind":"assistant","lineage":"own","label":"inferred","scope":"workspace"}}

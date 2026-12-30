@@ -66,3 +66,8 @@ Beside each report `<label>.json` the harness writes `<label>.joint.json`, the s
 revision, the build as the run names it and as the suite names it, the contract version of each Bind that was bound
 with its count (taken by `suite/tests/support/recording.rs`, a provider that stands next to the real one), the
 version the suite's report states, the case set with a digest of its files, the road and the counts.
+
+The provider `package` in `joint/final/` is `payload/bin/eidnara-host` of `eidnara-host-linux-x64-gnu-0.1.0.tgz` from
+the release's page (its sum in `release-page-SHA256SUMS`), started as the pinned build's block starts its build, with
+the unpacked package as `--payload-dir`. `walk-package.json`, the two `replay-*-package.gatewaylog` and
+`diff/probe-package-diffs.tsv` are the walk, the replays and the probe on that build.

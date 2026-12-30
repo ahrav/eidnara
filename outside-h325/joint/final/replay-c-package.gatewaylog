@@ -1,0 +1,5 @@
+{"event":"answered","request_id":"b","outcome":"bound","duration_us":3404,"wait_us":352}
+{"event":"answered","request_id":"r","outcome":"reached","duration_us":469,"wait_us":12}
+{"event":"answered","request_id":"f0","outcome":"complete","duration_us":1095,"wait_us":9}
+{"event":"answered","request_id":"e","outcome":"ended","duration_us":32,"wait_us":23}
+{"event":"daemon_lost"}

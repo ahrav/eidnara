@@ -1,0 +1,33 @@
+{
+  "binds_refused": 0,
+  "case_set": {
+    "directory": "crates/portable-conformance/fixtures-version-2",
+    "files": 49,
+    "sha256_of_the_files_in_name_order": "80028215f3d78090b67bada2a2a79cf208d84befc210c2e38aff90651fbaafa4",
+    "suite": "eidnara-2026.12.29 at 64398ec5bae7"
+  },
+  "contract_version_in_the_suites_report": 1,
+  "contract_versions_bound": [
+    {
+      "binds": 5,
+      "version": 1
+    },
+    {
+      "binds": 42,
+      "version": 2
+    }
+  ],
+  "eidnara_build": {
+    "named_by_the_run": "4e85fc7e31a70feb5dcedda743a9b11b22f9b0e00392275be4ace92c7ddeb53d, the SHA-256 of payload/bin/eidnara-host as its --version prints it; from eidnara-host-linux-x64-gnu-0.1.0.tgz (60e3d418f223…) of the release page of eidnara-2026.12.29",
+    "named_by_the_suite": "4e85fc7e31a70feb5dcedda743a9b11b22f9b0e00392275be4ace92c7ddeb53d"
+  },
+  "fail": 48,
+  "host_revision": "eid-outside/eid-1/outside-h325-usability@46f61b510f4c5dd0cb4d1637a48fe90efc96303f",
+  "not_served": 1,
+  "pass": 0,
+  "passed": false,
+  "provider": "launcher",
+  "report": "prog-package-v2.json",
+  "road": "the host's program behind ThroughProgram",
+  "variations": ""
+}

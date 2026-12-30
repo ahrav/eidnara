@@ -1,0 +1,3 @@
+{"event":"answered","request_id":"b","outcome":"bound","duration_us":3105,"wait_us":368}
+{"event":"answered","request_id":"r1","outcome":"daemon_unreachable","cause":"connection_retired","duration_us":71,"wait_us":31}
+{"event":"daemon_lost"}
