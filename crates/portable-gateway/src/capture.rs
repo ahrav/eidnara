@@ -137,14 +137,18 @@ struct StepAnswer {
     system: Option<String>,
     prompt: Option<String>,
     max_output_tokens: Option<u64>,
+    /// Whether the daemon dropped a submit since an earlier one under its lease is still being settled.
+    #[serde(default)]
+    settling: bool,
 }
 
 impl StepAnswer {
     /// The outcome of `step`; `None` where it is `unavailable`, as for a full queue, a store that failed and a session that
     /// the queue still knows under another root. So is the `pending` of an output: the daemon still settles the lease, or it
     /// met a failure behind which part of the output may be stored. Behind an outcome `pending` says that the lease is over
-    /// and its sources wait, or that an earlier send is still being settled, and `processed` that a reading of one is
-    /// settled.
+    /// and its sources wait, and `processed` that a reading of one is settled. An outcome that the daemon dropped, since an
+    /// earlier `result` under the lease is still being settled, is `unavailable` as well: that one decides what is stored
+    /// and whether the lease ends.
     fn outcome(self, step: CaptureStep<'_>) -> Option<CaptureOutcome> {
         Some(match (step, self.state.as_str()) {
             (_, "disabled") => CaptureOutcome::Denied,
@@ -157,8 +161,10 @@ impl StepAnswer {
                 lease_ms: LEASE_MS,
             }),
             (CaptureStep::Next, "ready" | "pending" | "stale") => CaptureOutcome::Idle,
-            (CaptureStep::Submit { .. }, "processed")
-            | (CaptureStep::Submit { result: Err(_), .. }, "pending") => CaptureOutcome::Taken,
+            (CaptureStep::Submit { .. }, "processed") => CaptureOutcome::Taken,
+            (CaptureStep::Submit { result: Err(_), .. }, "pending") if !self.settling => {
+                CaptureOutcome::Taken
+            }
             (CaptureStep::Submit { .. }, "stale") => CaptureOutcome::Expired,
             _ => return None,
         })

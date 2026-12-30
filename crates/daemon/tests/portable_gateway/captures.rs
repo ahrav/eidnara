@@ -241,7 +241,8 @@ async fn an_offer_is_one_step_that_holds_its_parts_of_the_user_and_of_the_assist
 /// What the daemon says of each step, and a step that gave no answer, as an outcome of the contract. The work's answer
 /// holds the lease's token, the daemon's two texts and its bound of the output, 180,000 ms, and none of the daemon's
 /// counts. The daemon's `pending` behind an outcome says that the lease is over, and behind an output that it may still
-/// settle it. A step that failed is `unavailable` whether or not it can have taken effect, and marks the gateway lost only
+/// settle it; one that it marks as dropped, since an earlier `result` under the lease is still being settled, is
+/// `unavailable` behind either. A step that failed is `unavailable` whether or not it can have taken effect, and marks the gateway lost only
 /// where its connection or Bind's own route ended.
 #[tokio::test]
 async fn each_word_of_the_daemon_is_one_outcome_of_the_contract() {
@@ -285,7 +286,10 @@ async fn each_word_of_the_daemon_is_one_outcome_of_the_contract() {
         (result(), Err(CallFailed::InvalidParams), unavailable),
     ];
     let mut cases = cases.to_vec();
+    let dropped = || Ok(json!({"state": "pending", "settling": true}));
+    cases.push((result(), dropped(), unavailable));
     for outcome in ["refused", "cancelled", "failed"] {
+        cases.push((outcome_of(LEASE, outcome), dropped(), unavailable));
         for (word, answer) in [
             ("pending", "taken"),
             ("processed", "taken"),

@@ -448,6 +448,69 @@ async fn a_look_that_gets_no_answer_is_no_no_to_a_host_and_leaves_its_lease() {
     }
 }
 
+/// Alone here: a second answer under a lease whose first is still being settled. The first one, an output, is held at its
+/// look at the user's file. A `cancelled` under the same lease is dropped meanwhile and answered `pending` with `settling`,
+/// so that its sender is not told that it ended the lease. Where the look then says yes, the output is stored and the
+/// lease is over. Where the look gets no answer, the lease stands, and the same `cancelled` then ends it: without the
+/// member that answer reads as the one of an outcome that was settled.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_answer_under_a_lease_that_is_being_settled_is_dropped_and_says_so() {
+    use crate::memory_capture::{UserConsent, switch::CaptureWord};
+    for (is_answered, first, then, stored) in [
+        (true, "processed", "stale", &[STATED_BY_THE_USER][..]),
+        (false, "unavailable", "pending", &[]),
+    ] {
+        let (mut handler, _store, _dir, project) = handler_on_a_kernel().await;
+        let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
+        // 0: every look answers. 1: the next look waits. 2: a look waits. 3: it may go on.
+        let held = Arc::new(AtomicUsize::new(0));
+        let (at, of_the_file) = (Arc::clone(&held), core.capture_consent.clone());
+        core.capture_consent = UserConsent::of(move || {
+            if at
+                .compare_exchange(1, 2, Ordering::SeqCst, Ordering::SeqCst)
+                .is_err()
+            {
+                return of_the_file.word();
+            }
+            while at.load(Ordering::SeqCst) != 3 {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            at.store(0, Ordering::SeqCst);
+            if is_answered {
+                of_the_file.word()
+            } else {
+                CaptureWord::Unanswered
+            }
+        });
+        let host = Host::bind(
+            &handler,
+            7,
+            binding_of(&project, OBSERVATIONAL_HARNESS, "ses"),
+        );
+        host.offer("m1", "user", STATED).await;
+        let work = host.work().await;
+        let output = extraction(&work, said_by_the_user(STATED));
+        let cancelled = || json!({"lease": work["lease"], "error": "cancelled"});
+        held.store(1, Ordering::SeqCst);
+        let second = async {
+            while held.load(Ordering::SeqCst) != 2 {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+            let dropped = tool_body(host.submit(cancelled()).await);
+            held.store(3, Ordering::SeqCst);
+            dropped
+        };
+        let (settled, dropped) = tokio::join!(host.answer(&work, &output), second);
+        assert_eq!(dropped, json!({"state": "pending", "settling": true}));
+        assert_eq!(settled["state"], first);
+        assert_eq!(summaries(&handler, &project), stored);
+        assert_eq!(
+            tool_body(host.submit(cancelled()).await),
+            json!({ "state": then })
+        );
+    }
+}
+
 /// Alone here: a host's extraction that carries what a reading named. The user turns the reading off, or the change reading
 /// alone, while the extraction is made ready. It goes to nobody and counts as no attempt, and the next one stores nothing of
 /// what was turned off. With the switches as they were the statement is stored, and the change replaces it. A plugin's
