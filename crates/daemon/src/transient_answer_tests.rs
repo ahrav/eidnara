@@ -1101,20 +1101,31 @@ async fn an_answer_stays_withheld_once_its_result_has_left_the_window() {
     }
 }
 
-/// A session that the harness folds holds the rows of its transient answers alone, and they are no content that a second
-/// root would have to show: it joins by the ids of the session's row, as without a listed tool. One without them is refused, and so is
-/// each behind a reset, which leaves the row no id.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_second_root_joins_a_session_that_holds_rows_of_transient_answers_alone() {
-    let (handler, store, dir, first) = bound(Arc::default(), "pi", &[]).await;
+/// A session `ses` of `harness` that the harness folds, bound on a root of its own at each of the routes 7, 8 and 9.
+async fn three_roots(harness: &str) -> (Handler, Arc<MemoryStore>, tempfile::TempDir) {
+    let (handler, store, dir, first) = bound(Arc::default(), harness, &[]).await;
     let [second, third] = ["second", "third"].map(|root| dir.path().join(root));
     for (route, root) in [(7, &first), (8, &second), (9, &third)] {
         std::fs::create_dir_all(root).unwrap();
-        let mut bound = binding_with_harness(root.to_str().unwrap(), "pi", SESSION);
+        let mut bound = binding_with_harness(root.to_str().unwrap(), harness, SESSION);
         bound.config = keeping(listed(&[VAULT]));
         bound.config.compaction_enabled = false;
         handler.bind_route(test_route(route), bound);
     }
+    (handler, store, dir)
+}
+
+async fn is_refused(handler: &Handler, route: u16, request: Value) -> bool {
+    let asked = handler.handle_transform_for_test(test_route(route), request);
+    matches!(asked.await, PreparedOutcome::Error { code, .. } if code == "session_unresolved")
+}
+
+/// A session that the harness folds holds the rows of its transient answers alone, and they are no content that a second
+/// root would have to show: it joins by the ids of the session's row, as without a listed tool. One without them is refused,
+/// one beside an ordinary row of a message outside the window too, and each behind a reset, which leaves the row no id.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_second_root_joins_a_session_that_holds_rows_of_transient_answers_alone() {
+    let (handler, store, _dir) = three_roots("pi").await;
     let shown = [
         ("u1", "ask"),
         ("a1", "call vault"),
@@ -1122,18 +1133,45 @@ async fn a_second_root_joins_a_session_that_holds_rows_of_transient_answers_alon
         ("a2", "say"),
         ("u2", "ask"),
     ];
-    pass(&handler, shown_as("pi", &shown)).await;
+    let window = |shown: &[(&str, &str)]| shown_as("pi", shown);
+    pass(&handler, window(&shown)).await;
     let stored = store.all_block_identities_for_test(SESSION).into_keys();
     assert!(stored.eq(["a2"]));
-    let is_refused = async |route: u16, shown| {
-        let asked = handler.handle_transform_for_test(test_route(route), shown_as("pi", shown));
-        matches!(asked.await, PreparedOutcome::Error { code, .. } if code == "session_unresolved")
+    assert!(is_refused(&handler, 8, window(&shown[..2])).await);
+    source_capture_tests::pass_on(&handler, test_route(8), window(&shown)).await;
+    let ordinary = BlockIdentity {
+        kind_tag: "text".to_owned(),
+        byte_fingerprint: "a digest".to_owned(),
     };
-    assert!(is_refused(8, &shown[..2]).await);
-    source_capture_tests::pass_on(&handler, test_route(8), shown_as("pi", &shown)).await;
+    let ordinary = BTreeMap::from([("outside".to_owned(), vec![ordinary])]);
+    store.upsert_block_identities_for_test(SESSION, ordinary);
+    assert!(is_refused(&handler, 9, window(&shown)).await);
     let version = store.load(SESSION).unwrap().row_version;
     store.reset_session_for_recomp(SESSION, version).unwrap();
-    assert!(is_refused(9, &shown).await);
+    assert!(is_refused(&handler, 9, window(&shown)).await);
+}
+
+/// One message of OpenCode's can hold a durable step and the answer, so its row holds digests and the word. It is no content
+/// either, and the ids alone let a second root join, also with other words in the durable step.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_second_root_joins_beside_a_message_that_is_withheld_in_part() {
+    let (handler, store, _dir) = three_roots("opencode").await;
+    let steps = "step, say, call vault, step, say";
+    let shown = [("u1", "ask"), ("a1", steps), ("u2", "ask")];
+    pass(&handler, shown_as("opencode", &shown)).await;
+    let stored = store.all_block_identities_for_test(SESSION);
+    assert!(stored.keys().eq(["a1"]));
+    let words = stored["a1"]
+        .iter()
+        .map(|block| block.byte_fingerprint == TRANSIENT_DIGEST);
+    assert_eq!(
+        words.collect::<Vec<_>>(),
+        [false, false, false, true, true, true]
+    );
+    assert!(is_refused(&handler, 8, shown_as("opencode", &shown[..2])).await);
+    let mut other = shown_as("opencode", &shown);
+    other["native_messages"][1]["parts"][1]["text"] = json!("other words");
+    source_capture_tests::pass_on(&handler, test_route(8), other).await;
 }
 
 /// A bare text of Pi's has no block, so no block's row says that it is an answer. It is a source once unlisted alone.
