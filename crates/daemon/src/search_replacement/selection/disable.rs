@@ -93,6 +93,7 @@ impl SearchSelection {
             return Err(BuildError::Invalid("maintenance already owned"));
         }
         let family = self
+            .reader
             .selected
             .load_full()
             .ok_or(BuildError::Invalid("search unavailable"))?;
@@ -165,7 +166,7 @@ impl SearchSelection {
         observer: &mut (dyn FnMut(DisableEvent) + Send),
     ) -> Result<DisabledIntent, BuildError> {
         gate.disable();
-        if let Some(family) = self.selected.load_full() {
+        if let Some(family) = self.reader.selected.load_full() {
             family.unavailable.store(true, Ordering::Release);
         }
         if let Some(owner) = &self.maintenance {
@@ -219,7 +220,7 @@ impl SearchSelection {
                 .outbox_consumer_checkpoint_within_budget(budget, &handoff.consumer.consumer_id)?
                 .is_some())
         };
-        if self.maintenance.is_none() && self.selected.load().is_none() {
+        if self.maintenance.is_none() && self.reader.selected.load().is_none() {
             if disabled.deregistered {
                 if registered_again(&disabled)? {
                     return Err(BuildError::Invalid(
@@ -333,11 +334,11 @@ impl SearchSelection {
             lifecycle.update_disabled(&disabled, &next)?;
             disabled = next;
             let intent = &*handoff;
-            let family = match self.selected.load_full() {
+            let family = match self.reader.selected.load_full() {
                 Some(family) => family,
                 None => {
                     let family = Arc::new(self.open_family(digest, kernel, budget)?.0);
-                    self.selected.store(Some(Arc::clone(&family)));
+                    self.reader.selected.store(Some(Arc::clone(&family)));
                     family
                 }
             };
@@ -401,7 +402,7 @@ impl SearchSelection {
                 return Err(BuildError::Invalid("disabled prefix changed"));
             }
             settled(&disabled, history)?;
-            self.selected.store(None);
+            self.reader.selected.store(None);
             // Taking the last reference is atomic; a count can be satisfied and then raced by a `Weak` upgrade.
             let SelectedFamily { projection, .. } =
                 Arc::into_inner(family).ok_or(IntentRefusal::FamilyHeld)?;

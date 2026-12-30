@@ -81,6 +81,7 @@ impl SearchSelection {
         let transaction = LifecycleTransactionLock::acquire_exclusive(Some(&self.data_home))?;
         self.reopen_locked(kernel, gate, budget, &transaction)?;
         let family = self
+            .reader
             .selected
             .load_full()
             .ok_or(BuildError::Invalid("search unavailable"))?;

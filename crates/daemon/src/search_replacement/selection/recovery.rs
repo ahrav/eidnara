@@ -115,7 +115,7 @@ impl SearchSelection {
         if self.maintenance.is_some() {
             return Err(IntentRefusal::FamilyHeld.into());
         }
-        if self.selected.load_full().is_some_and(|family| {
+        if self.reader.selected.load_full().is_some_and(|family| {
             Arc::strong_count(&family) != 2 || Arc::strong_count(&family.projection) != 1
         }) {
             return Err(IntentRefusal::FamilyHeld.into());
@@ -145,7 +145,7 @@ impl SearchSelection {
                     &InvalidationIdentity::from(&self.identity),
                     wall_ms()?,
                 )?;
-                self.selected.store(None);
+                self.reader.selected.store(None);
                 self.recovery_incarnation = None;
                 return Ok(());
             }
@@ -230,7 +230,7 @@ impl SearchSelection {
             &InvalidationIdentity::from(&self.identity),
             wall_ms()?,
         )?;
-        self.selected.store(None);
+        self.reader.selected.store(None);
         self.recovery_incarnation = None;
         Ok(())
     }
@@ -279,6 +279,7 @@ impl SearchSelection {
                 .reopen_locked(kernel, gate, budget, &transaction)?
                 .ok_or(BuildError::Invalid("missing selected owner"))?;
             let family = self
+                .reader
                 .selected
                 .load_full()
                 .ok_or(BuildError::Invalid("missing selected owner"))?;
@@ -378,6 +379,7 @@ impl SearchSelection {
         }
         let reopened = self.reopen_locked(kernel, gate, budget, &transaction)?;
         let family = self
+            .reader
             .selected
             .load_full()
             .ok_or(BuildError::Invalid("missing selected owner"))?;

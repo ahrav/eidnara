@@ -44,7 +44,9 @@ use crate::search_catchup::{
 use crate::search_replacement::selection::disable::{DisableEvent, MaintenanceHandle, cleanup_end};
 use crate::search_replacement::selection::recovery::{RecoveryFailure, RecoveryProgress};
 use crate::search_replacement::selection::retirement::DISPOSITION_ROW_BYTES;
-use crate::search_replacement::selection::{SearchReader, SearchSelection, damages_family};
+use crate::search_replacement::selection::{
+    ReaderSide, SearchReader, SearchSelection, damages_family,
+};
 use crate::search_replacement::{BuildError, ReplacementSpec, RetirementBounds};
 use crate::search_seed::SeedBounds;
 
@@ -179,6 +181,8 @@ pub struct SearchLifecycleOwner {
     local_embeddings: LocalEmbeddingsComponent,
     admission: ProjectionAdmission,
     managed: Mutex<Managed>,
+    /// The reader side of the installed selection manager, or nothing while none is installed: what a pin goes through while a slice holds the manager.
+    readers: arc_swap::ArcSwapOption<ReaderSide>,
     roster: ProjectRoster,
     /// Woken when a disable hands the manager back, so a shutdown that found the manager disabling can retry.
     disabled: tokio::sync::Notify,
@@ -281,7 +285,8 @@ impl Drop for Restore<'_> {
     fn drop(&mut self) {
         let mut managed = self.owner.lock();
         if let (Managed::Disabling, Some(selection)) = (&*managed, self.selection.take()) {
-            *managed = Managed::Selection(selection);
+            self.owner
+                .install(&mut managed, Managed::Selection(selection));
         }
         drop(managed);
         self.owner.disabled.notify_waiters();
@@ -311,6 +316,7 @@ impl SearchLifecycleOwner {
             local_embeddings,
             admission: ProjectionAdmission::for_home(home),
             managed: Mutex::new(Managed::None),
+            readers: arc_swap::ArcSwapOption::empty(),
             roster: Arc::new(Vec::new),
             tenure: Mutex::new(None),
             disabled: tokio::sync::Notify::new(),
@@ -566,7 +572,7 @@ impl SearchLifecycleOwner {
                 if let Some(handle) = live {
                     return Err(Unprepared::Rotate(handle));
                 }
-                *managed = Managed::None;
+                self.install(managed, Managed::None);
                 return Err(Unprepared::Refused(refusal));
             }
         };
@@ -575,10 +581,11 @@ impl SearchLifecycleOwner {
             if let Some(handle) = live {
                 return Err(Unprepared::Rotate(handle));
             }
-            *managed = Managed::None;
+            self.install(managed, Managed::None);
         }
         if matches!(*managed, Managed::None) {
-            *managed = Managed::Selection(Box::new(self.new_selection(identity.clone(), bounds)));
+            let selection = Box::new(self.new_selection(identity.clone(), bounds));
+            self.install(managed, Managed::Selection(selection));
         }
         Ok((inputs, identity, budget))
     }
@@ -1896,11 +1903,40 @@ impl SearchLifecycleOwner {
     ///
     /// Returns the selection's error, including unavailability when no family is selected or no slice has run.
     pub fn pin(&self, budget: &EvalBudget) -> Result<SearchReader, BuildError> {
-        let managed = self.lock_within(budget)?;
+        // A slice holds the manager across its whole work, a whole-store build among them. A reader that finds the manager held pins the family that stands selected through the installed manager's reader side, under the checks a pin with the manager runs, as a reader that pinned ahead of the slice still reads it. Where no family stands selected there, as in a start's first slice, or that pin is refused, the reader waits for the manager as before and is judged under it.
+        let Some(managed) = self.try_lock(budget)? else {
+            let selected = self
+                .readers
+                .load_full()
+                .filter(|reader| reader.has_selected());
+            if let Some(pinned) = selected
+                .and_then(|reader| reader.pin(&self.kernel, self.admission.gate(), budget).ok())
+            {
+                return Ok(pinned);
+            }
+            return self.pin_with_manager(self.lock_within(budget)?, budget);
+        };
+        self.pin_with_manager(managed, budget)
+    }
+
+    fn pin_with_manager(
+        &self,
+        managed: MutexGuard<'_, Managed>,
+        budget: &EvalBudget,
+    ) -> Result<SearchReader, BuildError> {
         let Managed::Selection(selection) = &*managed else {
             return Err(BuildError::Invalid("search unavailable; no slice has run"));
         };
         selection.pin(&self.kernel, self.admission.gate(), budget)
+    }
+
+    /// Installs `to` as the manager's state, and publishes its reader side where it is a selection manager and none where it is not.
+    fn install(&self, managed: &mut Managed, to: Managed) {
+        self.readers.store(match &to {
+            Managed::Selection(selection) => Some(selection.reader_side()),
+            _ => None,
+        });
+        *managed = to;
     }
 
     /// Closes admission, persists the disabled intent, then reconciles the disabled family within the manifest's cleanup envelope; a home with no lifecycle record has no family, so its persisted stop completes the disable. Admission is closed before any filesystem write. A dropped future leaves the persisted intent for a later disable to reconcile.
@@ -1920,11 +1956,11 @@ impl SearchLifecycleOwner {
                 let mut managed = self.lock_within_async(budget).await?;
                 match std::mem::take(&mut *managed) {
                     Managed::Selection(selection) => {
-                        *managed = Managed::Disabling;
+                        self.install(&mut managed, Managed::Disabling);
                         Some(selection)
                     }
                     other => {
-                        *managed = other;
+                        self.install(&mut managed, other);
                         return Err(BuildError::Invalid("search unavailable; no slice has run"));
                     }
                 }
@@ -1976,15 +2012,15 @@ impl SearchLifecycleOwner {
                 };
                 match std::mem::take(&mut *managed) {
                     Managed::Disabling => {
-                        *managed = Managed::Disabling;
+                        self.install(&mut managed, Managed::Disabling);
                         None
                     }
                     Managed::Selection(selection) | Managed::ShutDown(Some(selection)) => {
-                        *managed = Managed::ShutDown(None);
+                        self.install(&mut managed, Managed::ShutDown(None));
                         Some(Some(selection))
                     }
                     _ => {
-                        *managed = Managed::ShutDown(None);
+                        self.install(&mut managed, Managed::ShutDown(None));
                         Some(None)
                     }
                 }

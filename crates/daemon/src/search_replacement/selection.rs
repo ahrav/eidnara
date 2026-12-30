@@ -268,7 +268,8 @@ pub struct SearchSelection {
     data_home: PathBuf,
     identity: ProjectionIdentity,
     bounds: CoverageBounds,
-    selected: ArcSwapOption<SelectedFamily>,
+    /// What a reader pins through: the home, identity and bounds as above, and the family this manager has selected.
+    reader: Arc<ReaderSide>,
     maintenance: Option<disable::Maintenance>,
     recovery_incarnation: Option<(String, CommitReadIncarnation)>,
     #[cfg(feature = "test-support")]
@@ -279,13 +280,119 @@ pub struct SearchSelection {
     recovery_sync_failure: Option<Arc<std::sync::atomic::AtomicBool>>,
 }
 
+/// What a pin needs of a manager and nothing a slice changes but the selected family, which it swaps whole: a reader pins through this side while a slice holds the manager for a build, as a reader that pinned ahead of that slice still reads.
+pub(crate) struct ReaderSide {
+    data_home: PathBuf,
+    identity: ProjectionIdentity,
+    bounds: CoverageBounds,
+    selected: ArcSwapOption<SelectedFamily>,
+}
+
+impl ReaderSide {
+    /// Whether a family stands selected, so that a pin through this side has one to judge.
+    pub(crate) fn has_selected(&self) -> bool {
+        self.selected.load().is_some()
+    }
+
+    pub(crate) fn pin(
+        &self,
+        kernel: &KernelStore,
+        gate: &HookGate,
+        budget: &EvalBudget,
+    ) -> Result<SearchReader, BuildError> {
+        deadline(budget)?;
+        let grant = self.admit_reader(gate)?;
+        let family = self
+            .selected
+            .load_full()
+            .ok_or(BuildError::Invalid("search unavailable; rebuild required"))?;
+        self.validate_seed(&family)?;
+        self.revalidate_certificate(&family._seed_pin.digest, &family.certificate)?;
+        family
+            .certificate
+            .seed
+            .identity()
+            .require_compatible(&self.identity)?;
+        family.check_kernel(kernel, budget)?;
+        if family.projection.quarantine().is_some() {
+            return Err(BuildError::Invalid("search quarantined; rebuild required"));
+        }
+        admit_transition_hook(gate, &family.certificate)?;
+        Ok(SearchReader { family, grant })
+    }
+
+    /// Validates the selected family's seed for one pin. The seed is immutable and as large as the projection, so its bytes are hashed only where its directory or one of its files shows another stamp than on both sides of the last hash; a pin that finds the stamp as it was checks the manifest's digest, each file's shape, and that the directory holds no other file.
+    fn validate_seed(&self, family: &SelectedFamily) -> Result<(), BuildError> {
+        let store = GenerationStore::open(Some(&self.data_home))?;
+        let seed = &family._seed_pin;
+        let stamp = || seed_stamp(&self.data_home, &seed.digest, &seed.manifest);
+        let before = stamp();
+        let mut seen = family
+            .seed_seen
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if before.is_some() && *seen == before {
+            store.validate_streaming_all(&seed.digest)?;
+            return Ok(());
+        }
+        *seen = None;
+        store.validate(&seed.digest)?;
+        *seen = before.filter(|before| stamp().as_ref() == Some(before));
+        Ok(())
+    }
+
+    fn admit_reader(&self, gate: &HookGate) -> Result<Admission, BuildError> {
+        gate.require_selection_home(&self.data_home)?;
+        Ok(gate.admit_within_limits(
+            ProjectionHook::EmbeddingBootstrap,
+            EntryPoint::Reload,
+            &self.identity,
+            &[
+                ("local_transaction_rows", self.bounds.max_rows() as u64),
+                (
+                    "export_page_rows",
+                    self.bounds.max_live_per_class.get() as u64,
+                ),
+            ],
+        )?)
+    }
+
+    /// The durable certificate must still be the one the cached family was opened from.
+    fn revalidate_certificate(&self, digest: &str, cached: &Bootstrap) -> Result<(), BuildError> {
+        let found = match certificate_bytes(&self.family_home(digest)?) {
+            Err(BuildError::Io(error)) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Err(BuildError::Invalid("bootstrap certificate missing"));
+            }
+            result => result?,
+        };
+        let expected =
+            serde_json::to_vec(cached).map_err(|_| BuildError::Invalid("bootstrap encoding"))?;
+        if found != expected {
+            return Err(BuildError::Invalid("bootstrap certificate changed"));
+        }
+        Ok(())
+    }
+
+    fn family_home(&self, digest: &str) -> Result<PathBuf, BuildError> {
+        if !host_runtime::lifecycle::is_canonical_payload_digest(digest) {
+            return Err(BuildError::Invalid("noncanonical family digest"));
+        }
+        Ok(self.data_home.join(FAMILIES).join(digest))
+    }
+}
+
 impl SearchSelection {
     pub fn new(data_home: &Path, identity: ProjectionIdentity, bounds: CoverageBounds) -> Self {
         Self {
             data_home: data_home.to_owned(),
+            reader: Arc::new(ReaderSide {
+                data_home: data_home.to_owned(),
+                identity: identity.clone(),
+                bounds,
+                selected: ArcSwapOption::empty(),
+            }),
             identity,
             bounds,
-            selected: ArcSwapOption::empty(),
             maintenance: None,
             recovery_incarnation: None,
             #[cfg(feature = "test-support")]
@@ -307,11 +414,12 @@ impl SearchSelection {
 
     /// Whether a family is selected in this process; a selected family may still refuse a pin.
     pub fn has_selected(&self) -> bool {
-        self.selected.load().is_some()
+        self.reader.selected.load().is_some()
     }
 
     pub fn holds_operation(&self, intent: &LifecycleIntent) -> bool {
-        self.selected
+        self.reader
+            .selected
             .load()
             .as_ref()
             .is_some_and(|family| family.names_operation(intent))
@@ -324,6 +432,7 @@ impl SearchSelection {
     /// Returns `BuildError::Invalid` when no family is selected, the family is unavailable or quarantined, or a class exceeds the family's coverage bounds; propagates errors from `deadline` and `read_within`. Any other unavailable observation returns `ProjectionError::CorruptRow`, and an error `family_damage` classifies quarantines the family before it returns.
     pub fn observe_selected(&self, budget: &EvalBudget) -> Result<CoverageReport, BuildError> {
         let family = self
+            .reader
             .selected
             .load_full()
             .ok_or(BuildError::Invalid("search unavailable; rebuild required"))?;
@@ -375,6 +484,7 @@ impl SearchSelection {
         budget: &EvalBudget,
     ) -> Result<(), BuildError> {
         let family = self
+            .reader
             .selected
             .load_full()
             .ok_or(BuildError::Invalid("search unavailable; rebuild required"))?;
@@ -401,14 +511,15 @@ impl SearchSelection {
     }
 
     pub fn selected_quarantined(&self) -> bool {
-        self.selected
+        self.reader
+            .selected
             .load()
             .as_ref()
             .is_some_and(|family| family.projection.quarantine().is_some())
     }
 
     pub fn selected_over_another_kernel(&self, kernel: &KernelStore, budget: &EvalBudget) -> bool {
-        self.selected.load().as_ref().is_some_and(|family| {
+        self.reader.selected.load().as_ref().is_some_and(|family| {
             matches!(
                 family.check_kernel(kernel, budget),
                 Err(BuildError::Mutation(ProjectionError::IdentityMismatch))
@@ -422,54 +533,18 @@ impl SearchSelection {
         gate: &HookGate,
         budget: &EvalBudget,
     ) -> Result<SearchReader, BuildError> {
-        let grant = self.admit(gate, budget)?;
-        let family = self
-            .selected
-            .load_full()
-            .ok_or(BuildError::Invalid("search unavailable; rebuild required"))?;
-        self.validate_seed(&family)?;
-        self.revalidate_certificate(&family._seed_pin.digest, &family.certificate)?;
-        family
-            .certificate
-            .seed
-            .identity()
-            .require_compatible(&self.identity)?;
-        family.check_kernel(kernel, budget)?;
-        if family.projection.quarantine().is_some() {
-            return Err(BuildError::Invalid("search quarantined; rebuild required"));
-        }
-        admit_transition_hook(gate, &family.certificate)?;
-        Ok(SearchReader { family, grant })
+        self.reader.pin(kernel, gate, budget)
     }
 
-    fn admit(&self, gate: &HookGate, budget: &EvalBudget) -> Result<Admission, BuildError> {
-        deadline(budget)?;
-        self.admit_reader(gate)
-    }
-
-    /// Validates the selected family's seed for one pin. The seed is immutable and as large as the projection, so its bytes are hashed only where its directory or one of its files shows another stamp than on both sides of the last hash; a pin that finds the stamp as it was checks the manifest's digest, each file's shape, and that the directory holds no other file.
-    fn validate_seed(&self, family: &SelectedFamily) -> Result<(), BuildError> {
-        let store = GenerationStore::open(Some(&self.data_home))?;
-        let seed = &family._seed_pin;
-        let stamp = || seed_stamp(&self.data_home, &seed.digest, &seed.manifest);
-        let before = stamp();
-        let mut seen = family
-            .seed_seen
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if before.is_some() && *seen == before {
-            store.validate_streaming_all(&seed.digest)?;
-            return Ok(());
-        }
-        *seen = None;
-        store.validate(&seed.digest)?;
-        *seen = before.filter(|before| stamp().as_ref() == Some(before));
-        Ok(())
+    /// The side of this manager that a reader pins through, which a pin may hold while a slice holds the manager.
+    pub(crate) fn reader_side(&self) -> Arc<ReaderSide> {
+        Arc::clone(&self.reader)
     }
 
     pub(crate) fn admit_selected_hooks(&self, gate: &HookGate) -> Result<(), BuildError> {
         self.admit_reader(gate)?;
         let family = self
+            .reader
             .selected
             .load_full()
             .ok_or(BuildError::Invalid("search unavailable; rebuild required"))?;
@@ -482,19 +557,12 @@ impl SearchSelection {
     ///
     /// Returns the gate's denial.
     pub(crate) fn admit_reader(&self, gate: &HookGate) -> Result<Admission, BuildError> {
-        gate.require_selection_home(&self.data_home)?;
-        Ok(gate.admit_within_limits(
-            ProjectionHook::EmbeddingBootstrap,
-            EntryPoint::Reload,
-            &self.identity,
-            &[
-                ("local_transaction_rows", self.bounds.max_rows() as u64),
-                (
-                    "export_page_rows",
-                    self.bounds.max_live_per_class.get() as u64,
-                ),
-            ],
-        )?)
+        self.reader.admit_reader(gate)
+    }
+
+    fn admit(&self, gate: &HookGate, budget: &EvalBudget) -> Result<Admission, BuildError> {
+        deadline(budget)?;
+        self.admit_reader(gate)
     }
 
     /// Publishes the durable pointer before swapping the in-process family; errors require reconciliation through `reopen`.
@@ -639,14 +707,14 @@ impl SearchSelection {
         );
         if let Err(error) = result {
             if published {
-                self.selected.store(None);
+                self.reader.selected.store(None);
             }
             return Err(retention_error.unwrap_or_else(|| error.into()));
         }
         candidate
             .revalidate()
-            .inspect_err(|_| self.selected.store(None))?;
-        self.selected.store(Some(Arc::new(family)));
+            .inspect_err(|_| self.reader.selected.store(None))?;
+        self.reader.selected.store(Some(Arc::new(family)));
         Ok(())
     }
 
@@ -686,15 +754,16 @@ impl SearchSelection {
         let store = GenerationStore::open(Some(&self.data_home))?;
         match store.reconcile_search(transaction)? {
             CurrentProfile::Absent => {
-                self.selected.store(None);
+                self.reader.selected.store(None);
                 Ok(None)
             }
             CurrentProfile::Quarantined => {
-                self.selected.store(None);
+                self.reader.selected.store(None);
                 Err(BuildError::Invalid("search selector quarantined"))
             }
             CurrentProfile::Current(digest) => {
                 let (family, validated) = match self
+                    .reader
                     .selected
                     .load_full()
                     .filter(|family| family._seed_pin.digest == digest)
@@ -707,7 +776,7 @@ impl SearchSelection {
                             self.revalidate_certificate(&digest, &family.certificate)
                         {
                             if matches!(error, BuildError::Invalid(_)) {
-                                self.selected.store(None);
+                                self.reader.selected.store(None);
                             }
                             return Err(error);
                         }
@@ -721,7 +790,7 @@ impl SearchSelection {
                             Err(error) => {
                                 if let Some(kind) = family_damage(&error) {
                                     family.projection.enter_quarantine(kind, &error);
-                                    self.selected.store(None);
+                                    self.reader.selected.store(None);
                                 }
                                 return Err(error);
                             }
@@ -731,14 +800,14 @@ impl SearchSelection {
                         // The durable pointer names a family this manager does not hold, so
                         // whatever is cached is stale whether or not the open succeeds.
                         self.require_unpinned()?;
-                        self.selected.store(None);
+                        self.reader.selected.store(None);
                         let (family, validated) = self.open_family(&digest, kernel, budget)?;
                         (Arc::new(family), validated)
                     }
                 };
                 self.admit(gate, budget)?;
                 admit_transition_hook(gate, &family.certificate)?;
-                self.selected.store(Some(family));
+                self.reader.selected.store(Some(family));
                 Ok(Some(validated))
             }
         }
@@ -746,25 +815,11 @@ impl SearchSelection {
 
     /// The durable certificate must still be the one the cached family was opened from.
     fn revalidate_certificate(&self, digest: &str, cached: &Bootstrap) -> Result<(), BuildError> {
-        let found = match certificate_bytes(&self.family_home(digest)?) {
-            Err(BuildError::Io(error)) if error.kind() == std::io::ErrorKind::NotFound => {
-                return Err(BuildError::Invalid("bootstrap certificate missing"));
-            }
-            result => result?,
-        };
-        let expected =
-            serde_json::to_vec(cached).map_err(|_| BuildError::Invalid("bootstrap encoding"))?;
-        if found != expected {
-            return Err(BuildError::Invalid("bootstrap certificate changed"));
-        }
-        Ok(())
+        self.reader.revalidate_certificate(digest, cached)
     }
 
     fn family_home(&self, digest: &str) -> Result<PathBuf, BuildError> {
-        if !host_runtime::lifecycle::is_canonical_payload_digest(digest) {
-            return Err(BuildError::Invalid("noncanonical family digest"));
-        }
-        Ok(self.data_home.join(FAMILIES).join(digest))
+        self.reader.family_home(digest)
     }
 
     fn open_family(

@@ -1266,10 +1266,20 @@ async fn h328_run() {
                 });
                 json!(files.collect::<Vec<_>>())
             }
+            // The operator's rebuild, waited for until the record is current or the seconds named have passed.
             "rebuild" => match request_rebuild(&world.daemon).await {
-                Ok(attempt) => until_current(&world.daemon, &attempt, 1_800).await.into(),
+                Ok(attempt) => {
+                    let within = argument.parse().unwrap_or(1_800);
+                    until_current(&world.daemon, &attempt, within).await.into()
+                }
                 Err(told) => told.into(),
             },
+            // What the operator's status says: the record, the admission and the progress.
+            "status" => {
+                let request =
+                    envelope("search.lifecycle.status", world.daemon.project(), json!({}));
+                world.call(None, request).await
+            }
             // Readers at work for a second and a half, the operator's rebuild with the writers named behind `=`
             // at work inside it, and readers still at work for a second and a half behind the current record.
             "load-rebuild" | "abort-in-rebuild" => {
@@ -1402,7 +1412,9 @@ async fn h328_run() {
                 }
                 "woken".into()
             }
-            "settle" => settle(&world.daemon, 1_800).await.into(),
+            "settle" => settle(&world.daemon, argument.parse().unwrap_or(1_800))
+                .await
+                .into(),
             "erase-again" => {
                 said(&world.commit("erase-latera", vec![erase("latera")]).await).into()
             }
