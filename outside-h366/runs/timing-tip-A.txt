@@ -1,0 +1,37 @@
+the store served every source 1.2 s behind the binding
+build tip, run A: 15 Finds a cell at limit 8; median (least to most) in ms, the results, and the sources' reports
+| query | sources | median ms | least | most | results | results by source | reports |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| quorvane | 1 | 45.53 | 42.21 | 46.84 | 8 | memory 8 | complete |
+| quorvane | 2 | 75.01 | 70.20 | 77.14 | 8 | memory 3, task 5 | complete,complete |
+| quorvane | 3 | 107.43 | 102.28 | 109.28 | 8 | memory 3, team 3, task 2 | complete,complete,complete |
+| quorvane | 4 | 140.06 | 139.27 | 141.63 | 8 | memory 3, team 2, task 1, shared 2 | complete,complete,complete,complete |
+| quorvane | 5 | 169.62 | 168.42 | 173.41 | 8 | memory 3, team 2, task 1, org 1, shared 1 | complete,complete,complete,complete,complete |
+| projword | 1 | 46.56 | 45.74 | 48.45 | 8 | memory 8 | complete |
+| projword | 2 | 57.47 | 55.94 | 58.91 | 8 | memory 8 | complete,complete |
+| projword | 3 | 68.96 | 68.17 | 71.04 | 8 | memory 8 | complete,complete,complete |
+| projword | 4 | 78.84 | 78.17 | 81.63 | 8 | memory 8 | complete,complete,complete,complete |
+| projword | 5 | 88.78 | 87.80 | 90.29 | 8 | memory 8 | complete,complete,complete,complete,complete |
+| quorvane projword | 1 | 46.62 | 44.77 | 47.64 | 8 | memory 8 | complete |
+| quorvane projword | 2 | 81.98 | 81.13 | 85.07 | 8 | memory 8 | complete,complete |
+| quorvane projword | 3 | 120.16 | 119.29 | 122.04 | 8 | memory 8 | complete,complete,complete |
+| quorvane projword | 4 | 156.96 | 155.80 | 159.63 | 8 | memory 8 | complete,complete,complete,complete |
+| quorvane projword | 5 | 194.01 | 192.93 | 196.77 | 8 | memory 8 | complete,complete,complete,complete,complete |
+| zyxrare | 1 | 27.94 | 27.69 | 29.60 | 1 | memory 1 | complete |
+| zyxrare | 2 | 39.58 | 38.89 | 41.05 | 2 | task 1, memory 1 | complete,complete |
+| zyxrare | 3 | 49.37 | 48.03 | 50.45 | 3 | team 1, task 1, memory 1 | complete,complete,complete |
+| zyxrare | 4 | 58.63 | 58.10 | 60.50 | 4 | shared 1, team 1, task 1, memory 1 | complete,complete,complete,complete |
+| zyxrare | 5 | 68.42 | 67.67 | 69.99 | 5 | shared 1, org 1, team 1, task 1, memory 1 | complete,complete,complete,complete,complete |
+| orgword | 1 | 28.26 | 27.84 | 28.80 | 0 | none | complete |
+| orgword | 2 | 37.10 | 36.58 | 39.12 | 0 | none | complete,complete |
+| orgword | 3 | 47.88 | 46.26 | 49.14 | 0 | none | complete,complete,complete |
+| orgword | 4 | 57.13 | 55.63 | 63.59 | 0 | none | complete,complete,complete,complete |
+| orgword | 5 | 91.29 | 89.40 | 125.31 | 8 | org 8 | complete,complete,complete,complete,complete |
+
+quorvane: a word of every record of every source
+projword: a word of every record of the project and of no other
+quorvane projword: two words: the project's records hold both, every other record one
+zyxrare: a word of one record, the oldest, of each source
+orgword: a word of every record of the last source and of no other
+gateway exit 0
+exit=0

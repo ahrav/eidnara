@@ -805,12 +805,14 @@ pub(crate) struct Searched {
 pub(crate) async fn search<D: Daemon>(
     daemon: &D,
     sources: &[Source<'_, D::Route>],
-    has_candidates: bool,
+    // How many of `sources` stand ahead of the host's records in the request, where the Find searches its candidates.
+    candidates_at: Option<usize>,
     clock: &Clock,
     met: &Met,
     query: &Query<'_>,
     scan_bound: usize,
 ) -> Searched {
+    let has_candidates = candidates_at.is_some();
     let unavailable = || Searched {
         results: Vec::new(),
         coverages: vec![Coverage::Unavailable; sources.len()],
@@ -832,7 +834,8 @@ pub(crate) async fn search<D: Daemon>(
     let mut waiting: Vec<Vec<(usize, Memory)>> = sources.iter().map(|_| Vec::new()).collect();
     // A deadline that ended a scan leaves no memory a candidate's place, and the candidates are within the limit.
     let (is_late, limit) = (budget.left().is_zero(), query.limit());
-    let list = ranking(memories, candidates.unwrap_or_default());
+    let candidates_at = candidates_at.unwrap_or(sources.len());
+    let list = ranking(memories, candidates.unwrap_or_default(), candidates_at);
     // The source and the standing of the equal memories that the cut parts, where their keys decide which it takes.
     let parted = match list.get(limit.saturating_sub(1)..=limit) {
         Some([Ranked::Memory(of, last), Ranked::Memory(of_next, next)])
@@ -933,24 +936,30 @@ pub(crate) async fn search<D: Daemon>(
 }
 
 /// The one ranked list of a Find, which [`search`] cuts: more distinct terms first, and of records that hold equally many
-/// a memory ahead of a candidate, then the memory whose source stands earlier in the request, then the newer memory,
-/// then the lower object id, which on a version 2 binding [`keys`] replaces by the key. So the order in which a host
-/// lists its sources is its order of precedence among records that match equally: a later write under a source that
-/// stands behind takes no place from a record of one that stands ahead. (Prototype of the outside seat h366; on the
-/// default branch the newer memory stood ahead of the source's place, which then decided between no two workspaces of
-/// one store, since a store counts its commits across all of them.)
+/// the record whose source stands earlier in the request, then the newer memory, then the lower object id, which on a
+/// version 2 binding [`keys`] replaces by the key. The candidates stand where `host_records` stands among the request's
+/// sources: behind the memories of the `candidates_at` sources of memory that stand ahead of it, and ahead of the others'.
+/// So the order in which a host lists its sources is its order of precedence among records that match equally: a later
+/// write under a source that stands behind takes no place from a record of one that stands ahead. (Prototype of the
+/// outside seat h366; on the default branch the newer memory stood ahead of the source's place, which then decided
+/// between no two workspaces of one store, since a store counts its commits across all of them, and a memory stood
+/// ahead of every candidate that held as many terms.)
 /// The candidates keep the order they are given in. `memories` are laid in the order of their
 /// sources, each source's in rank order, and the sort is stable.
-fn ranking(memories: Vec<(usize, Memory)>, candidates: Vec<Ranked>) -> Vec<Ranked> {
+fn ranking(
+    memories: Vec<(usize, Memory)>,
+    candidates: Vec<Ranked>,
+    candidates_at: usize,
+) -> Vec<Ranked> {
     let ranked = |(position, memory)| Ranked::Memory(position, memory);
     let mut list: Vec<Ranked> = memories.into_iter().map(ranked).chain(candidates).collect();
     list.sort_by_key(|record| match record {
         Ranked::Memory(position, memory) => (
             Reverse(memory.matched),
-            *position,
+            2 * *position + 1,
             Reverse(Some(memory.recency)),
         ),
-        Ranked::Candidate(matched, _) => (Reverse(*matched), usize::MAX, Reverse(None)),
+        Ranked::Candidate(matched, _) => (Reverse(*matched), 2 * candidates_at, Reverse(None)),
     });
     list
 }

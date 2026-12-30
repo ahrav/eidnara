@@ -19,6 +19,15 @@ const RUNS = 15;
 await startDaemon(root, false);
 const reach = aliases.map((source) => ({ source, workspace: `ws-${source}` }));
 const aun = await Gateway.bound(root, "proj", "aun", all, reach);
+// The store of a daemon that was started on a standing root takes a while to serve: wait until every source reports.
+const began = performance.now();
+for (;;) {
+    const { answer } = await aun.find("quorvane", all, LIMIT);
+    if ((answer.sources ?? []).every((report: any) => report.outcome === "complete")) break;
+    if (performance.now() - began > 600_000) throw new Error(`the store did not serve: ${JSON.stringify(answer)}`);
+    await Bun.sleep(250);
+}
+console.log(`the store served every source ${((performance.now() - began) / 1000).toFixed(1)} s behind the binding`);
 // A first Find over everything, so that no measured one opens a file or a statement for the first time.
 for (const [query] of QUERIES) await aun.find(query, all, LIMIT);
 console.log(`build ${BUILD}, run ${label}: ${RUNS} Finds a cell at limit ${LIMIT}; median (least to most) in ms, the results, and the sources' reports`);

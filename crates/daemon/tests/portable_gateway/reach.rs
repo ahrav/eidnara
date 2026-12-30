@@ -1769,7 +1769,8 @@ async fn a_row_with_a_name_that_is_null_is_no_page() {
 /// Prototype of the outside seat h366. A Find lays its records by the terms they hold, then by the place of their source
 /// in the request, then by their commits: a later write under a source that stands behind takes no place from a record
 /// of one that stands ahead, at any limit, and the order of the request's sources alone turns that. The terms still come
-/// first. Where the sources ahead hold `limit` records that each hold every term, a source behind them is not read.
+/// first. Where the sources ahead hold `limit` records that each hold every term, a source behind them is not read. The
+/// host's own records stand where `host_records` stands among the request's sources.
 /// A ranking by commits ahead of the source's place, as the default branch has it, fails the first assertion at limit 1
 /// with `in-a` in the place of `own-2`.
 #[tokio::test]
@@ -1778,7 +1779,7 @@ async fn the_place_of_a_source_orders_its_records_ahead_of_newer_ones_of_a_sourc
     double.write("ws-own", 1, "own-1", "alpha");
     double.write("ws-own", 2, "own-2", "alpha beta");
     double.write("w-a", 3, "in-a", "alpha");
-    let bound = Bound::reached(&double, &[("a", "w-a")]).await;
+    let mut bound = Bound::reached(&double, &[("a", "w-a")]).await;
     let (own_1, own_2, in_a) = (("memory", "own-1"), ("memory", "own-2"), ("a", "in-a"));
     for (order, laid) in [
         (["memory", "a"], [own_2, own_1, in_a]),
@@ -1797,15 +1798,23 @@ async fn the_place_of_a_source_orders_its_records_ahead_of_newer_ones_of_a_sourc
     double.write("w-a", 4, "both", "alpha beta");
     let answer = bound.find(&["memory", "a"], "alpha beta", 4).await;
     let reports = ["memory", "a"].map(complete).to_vec();
-    assert_eq!(
-        answer,
-        found(&[own_2, ("a", "both"), own_1, in_a], reports)
-    );
+    assert_eq!(answer, found(&[own_2, ("a", "both"), own_1, in_a], reports));
     for (limit, is_read) in [(2, false), (3, true)] {
         double.store().calls.clear();
         bound.find(&["memory", "a"], "alpha", limit).await;
         let made = std::mem::take(&mut double.store().calls).into_iter();
         let behind = made.filter(|(root, _)| *root == unmapped_root("w-a"));
         assert_eq!(behind.count() > 0, is_read, "limit {limit}");
+    }
+    bound.candidates = vec![candidate("mine", "alpha")];
+    let (mine, both) = ((HOST, "mine"), ("a", "both"));
+    for (order, laid) in [
+        ([HOST, "memory", "a"], [mine, own_2, own_1]),
+        (["memory", HOST, "a"], [own_2, own_1, mine]),
+        (["memory", "a", HOST], [own_2, own_1, both]),
+    ] {
+        let answer = bound.find(&order, "alpha", 3).await;
+        let reports = order.map(complete).to_vec();
+        assert_eq!(answer, found(&laid, reports), "{order:?}");
     }
 }

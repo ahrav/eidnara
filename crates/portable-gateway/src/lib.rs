@@ -992,11 +992,20 @@ impl<D: Daemon> Gateway<D> {
             .collect();
         let has_candidates = request.sources.iter().any(|it| it == HOST_RECORDS_SOURCE)
             && binding.is_some_and(|it| it.allows(HOST_RECORDS_SOURCE, Operation::Find));
+        // Prototype of the outside seat h366: the place of the host's records among the sources of memory, by which the
+        // candidates stand in the ranking.
+        let listed = (request.sources.iter()).position(|it| it == HOST_RECORDS_SOURCE);
+        let candidates_at = listed.filter(|_| has_candidates).map(|at| {
+            let ahead = request.sources[..at].iter();
+            ahead
+                .filter(|source| memories.iter().any(|memory| memory.name == source.as_str()))
+                .count()
+        });
         let orders_by_key = binding.is_some_and(|it| it.version == CONTRACT_VERSION_2);
         let searched = find::search(
             &self.daemon,
             &memories,
-            has_candidates,
+            candidates_at,
             &self.clock,
             &self.met,
             &find::Query::new(request, received, orders_by_key),
