@@ -1258,11 +1258,6 @@ async fn a_persons_source_that_the_kernel_took_in_before_is_extracted_once_more_
     rig.state(ALICE, ("a1", "user", RULE), |_| fact(RULE)).await;
     let rows = "DELETE FROM memory_capture_jobs";
     rig.store.execute_tag_sql_for_test(rows).unwrap();
-    rig.handler.purge_session_state(
-        session,
-        "session_delete",
-        &[capture_key(&rig.project)].into(),
-    );
     rig.offer(ALICE, "a1", RULE).await;
     let work = rig.next(ALICE).await;
     let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();

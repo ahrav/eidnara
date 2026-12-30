@@ -97,6 +97,10 @@ evidence for it.
 | `a_delete_that_another_projects_first_pass_overtakes_is_refused_and_takes_nothing_of_it` | `crates/daemon/src/session_delete_race_tests.rs#a_delete_that_another_projects_first_pass_overtakes_is_refused_and_takes_nothing_of_it` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |
 | `a_delete_that_another_persons_first_pass_overtakes_is_refused_and_takes_nothing_of_it` | `crates/daemon/src/session_delete_race_tests.rs#a_delete_that_another_persons_first_pass_overtakes_is_refused_and_takes_nothing_of_it` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |
 | `a_delete_let_in_by_a_session_that_is_gone_takes_nothing_of_the_next_persons` | `crates/daemon/src/session_delete_race_tests.rs#a_delete_let_in_by_a_session_that_is_gone_takes_nothing_of_the_next_persons` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |
+| `a_proof_with_nothing_stored_behind_it_takes_nothing_of_another_projects_session` | `crates/daemon/src/session_delete_race_tests.rs#a_proof_with_nothing_stored_behind_it_takes_nothing_of_another_projects_session` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |
+| `a_delete_refused_behind_the_kernel_step_has_marked_the_use_outcome_records` | `crates/daemon/src/session_delete_race_tests.rs#a_delete_refused_behind_the_kernel_step_has_marked_the_use_outcome_records` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |
+| `a_delete_whose_read_fails_takes_no_row_of_the_session` | `crates/daemon/src/session_delete_race_tests.rs#a_delete_whose_read_fails_takes_no_row_of_the_session` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |
+| `a_delete_that_nothing_overtakes_is_served_as_before` | `crates/daemon/src/session_delete_race_tests.rs#a_delete_that_nothing_overtakes_is_served_as_before` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |
 | `a_deletion_let_in_ahead_of_another_one_takes_no_message_of_a_session_begun_between_them` | `crates/daemon/src/lib.rs#a_deletion_let_in_ahead_of_another_one_takes_no_message_of_a_session_begun_between_them` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |
 | `session_delete_with_the_kernel_starting_deletes_nothing` | `crates/daemon/src/source_capture_tests.rs#session_delete_with_the_kernel_starting_deletes_nothing` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |
 | `session_delete_retires_only_its_own_captures_and_recovers_a_stop_between_pages` | `crates/daemon/src/source_capture_tests.rs#session_delete_retires_only_its_own_captures_and_recovers_a_stop_between_pages` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |
@@ -175,6 +179,7 @@ evidence for it.
 | Check | Location | Records | Status |
 | --- | --- | --- | --- |
 | `delete_session_sweeps_every_session_table_once_and_scopes_notes` | `crates/memory-store/src/lib.rs#delete_session_sweeps_every_session_table_once_and_scopes_notes` | `uo-per-session-pass-timestamps-die-with-the-session` | unaudited |
+| `a_deletion_is_refused_by_another_root_or_another_persons_mark_alone` | `crates/memory-store/src/memory_capture.rs#a_deletion_is_refused_by_another_root_or_another_persons_mark_alone` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |
 
 ## TypeScript
 

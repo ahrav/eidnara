@@ -590,13 +590,17 @@ page, and the session's waiting messages at a refusal, at a stop between the
 stores, at a refused later page, at a failed first write and at a failed sweep,
 three of them with the evidence of the session's captures; two delivery tests
 cover an answer that was out and a memory that was committed already; two race
-tests cover another project's and another person's first pass at the gate and
-behind the Kernel step, and two more a delete that another delete overtook; the
+tests cover another project's first pass at the gate and behind the Kernel step,
+and another person's first pass at the gate and ahead of the Memory Store's
+delete with no Kernel, and two more a delete that another delete overtook; one
+lays a proof with no stored row behind it, one a live use-outcome record, and one
+a lineage read that fails at the gate and in the Memory Store's delete; the
 use-outcome step runs in the same Kernel step. Four more reach what the
 maintenance pass asks for again: the state that a stop between a page's commit
 and the hand-over leaves, laid with no stop of a process; a capture under a live
 twin, a pin and a reservation; a consumer that lags; and a hold that a rebuild
-ends. Unexercised: a waiting message where a page's commit or a later inventory
+ends. Unexercised: another person's first pass behind a Kernel step that ran; a
+waiting message where a page's commit or a later inventory
 read fails transiently, and one behind a daemon that was killed inside the
 delete and started again; a hand-over behind a lock of another process, and a
 panic: under the gate it makes no hand-over, and behind the gated block the
@@ -626,13 +630,19 @@ the refusal came ahead of the first page and of the mark, and else ended with no
 text and no prepared answer. After a stop between the stores no session is handed
 a message of the deleted session that waited when the delete began, no answer
 that was out stores anything of such a message, and another session's own
-messages wait as before. A delete whose lineage check no longer stands, or did
-not prove the root, answers `session_unresolved` where another project's first
-pass for the session id has committed meanwhile and the session has no lineage on
-the route's root; so does one on a route that names a person with no mark on that
-root, where another person's first pass has marked it. Ahead of the Kernel step
-nothing has changed then, and behind it every other Memory Store row is in
-place. Evidence whose descriptor's
+messages wait as before. A delete whose lineage check did not prove the root, or
+proved it with no cache row of the session in the store, or whose proof another
+deletion of the session has followed, answers `session_unresolved` where another
+project's first pass for the session id has committed meanwhile and the session
+has no lineage on the route's root. A delete on a route that names a person whose
+mark the lineage check had not seen, or saw under the same two conditions,
+answers it where another person's first pass has marked that root and the
+person's own mark is not there. Ahead of the Kernel step nothing has changed
+then. Behind it the refused delete writes nothing in the Memory Store: the step's
+own earlier write has ended the waiting messages, with the scan rows of their
+text and prepared answers, the sources are retired and the use-outcome records
+marked. A repeat on that route is refused ahead of either step while the other
+lineage or mark stands. Evidence whose descriptor's
 commit failed has none and stays until its retention ends. In one open store
 whose pass has read the commit that ended an artifact, with no other file
 waiting, no writer in the way and its shard readable, the first pass behind the
@@ -650,7 +660,10 @@ of it that ran again, and one capture that a live memory cites; the
 `stop_after_retirement` hook. For the waiting messages: a typed one, one with a
 prepared answer, one behind a failed reading, one that a claim holds, one whose
 memory the Kernel has committed, one of another session of the project and
-harness, and a refused update and a refused sweep of the queue. For the hand-over: a registered consumer that has
+harness, and a refused update and a refused sweep of the queue. For the lineage:
+a first pass of another project, and one of another person, that commits while
+the delete waits for the gate or between its two stores. For the hand-over: a
+registered consumer that has
 passed the descriptors, an unlink that is refused, slowed or held
 (`ArtifactStorageStep::Unlink`), and a bound route of another session. For the
 pass: a page committed with no hand-over, a consumer that lags, a search
@@ -705,6 +718,16 @@ whose waiting messages stand behind a listing that did not start;
 (`crates/daemon/src/session_delete_race_tests.rs#a_delete_that_another_persons_first_pass_overtakes_is_refused_and_takes_nothing_of_it`);
 `a_delete_let_in_by_a_session_that_is_gone_takes_nothing_of_the_next_persons`
 (`crates/daemon/src/session_delete_race_tests.rs#a_delete_let_in_by_a_session_that_is_gone_takes_nothing_of_the_next_persons`);
+`a_proof_with_nothing_stored_behind_it_takes_nothing_of_another_projects_session`
+(`crates/daemon/src/session_delete_race_tests.rs#a_proof_with_nothing_stored_behind_it_takes_nothing_of_another_projects_session`);
+`a_delete_refused_behind_the_kernel_step_has_marked_the_use_outcome_records`
+(`crates/daemon/src/session_delete_race_tests.rs#a_delete_refused_behind_the_kernel_step_has_marked_the_use_outcome_records`);
+`a_delete_whose_read_fails_takes_no_row_of_the_session`
+(`crates/daemon/src/session_delete_race_tests.rs#a_delete_whose_read_fails_takes_no_row_of_the_session`);
+`a_delete_that_nothing_overtakes_is_served_as_before`
+(`crates/daemon/src/session_delete_race_tests.rs#a_delete_that_nothing_overtakes_is_served_as_before`);
+`a_deletion_is_refused_by_another_root_or_another_persons_mark_alone`
+(`crates/memory-store/src/memory_capture.rs#a_deletion_is_refused_by_another_root_or_another_persons_mark_alone`);
 `a_deletion_let_in_ahead_of_another_one_takes_no_message_of_a_session_begun_between_them`
 (`crates/daemon/src/lib.rs#a_deletion_let_in_ahead_of_another_one_takes_no_message_of_a_session_begun_between_them`);
 `a_delete_marks_the_records_before_the_memory_rows_go_and_a_retry_keeps_the_first_time`

@@ -16,7 +16,8 @@ const OTHER: u16 = 8;
 enum Place {
     /// The delete has asked the lineage rule, and waits for the capture gate.
     AtTheGate,
-    /// Its Kernel step has run, and its delete in the memory store has not.
+    /// Its Kernel step has run, or was passed over where the daemon expects no Kernel, and its delete in the memory store
+    /// has not.
     BehindTheKernelStep,
 }
 
@@ -30,7 +31,8 @@ fn a_runtime() -> tokio::runtime::Runtime {
 }
 
 /// The delete of `ses` on `route` with `beside` run at `place` of it, which is handed what a held gate guards: the
-/// delete's answer, or its error's code. A delete that is refused at the gate has not come as far as the other place.
+/// delete's answer, or its error's text. A delete that is refused at the gate has not come as far as the other place. One
+/// that fails has counted no deletion, and the process holds the roots that it held of the session behind `beside`.
 fn deleted_beside(
     runtime: &tokio::runtime::Runtime,
     handler: &Handler,
@@ -39,16 +41,24 @@ fn deleted_beside(
 ) -> Value {
     let core = &handler.core;
     let idle = Arc::strong_count(core);
+    let counted = || core.source_capture.epoch();
+    let roots = || {
+        core.transform_session_roots
+            .lock()
+            .unwrap()
+            .get("ses")
+            .cloned()
+    };
+    let ahead = counted();
     let (there, arrived) = std::sync::mpsc::channel();
     let (go, gone) = std::sync::mpsc::channel::<()>();
     let gone = Mutex::new(gone);
     let mut gate = (place == Place::AtTheGate).then(|| core.capture_commit_gate.lock().unwrap());
-    core.native_capture.lock().unwrap().step_for_test = Some(Arc::new(move |step| {
-        if step == "session" {
-            there.send(()).unwrap();
-            if place == Place::BehindTheKernelStep {
-                let _ = gone.lock().unwrap().recv();
-            }
+    let ahead_of_the_sweep = &core.source_capture.before_session_sweep;
+    *ahead_of_the_sweep.lock().unwrap() = Some(Arc::new(move || {
+        there.send(()).unwrap();
+        if place == Place::BehindTheKernelStep {
+            let _ = gone.lock().unwrap().recv();
         }
     }));
     let deleting = {
@@ -68,14 +78,21 @@ fn deleted_beside(
         assert!(Instant::now() < deadline, "the delete never came {place:?}");
         runtime.block_on(tokio::task::yield_now());
     }
+    assert_eq!(
+        counted(),
+        ahead,
+        "a deletion that has not come to its sweep"
+    );
     beside(gate.as_deref_mut());
+    let stands = (counted(), roots());
     drop((gate, go));
     let answer = runtime.block_on(deleting).unwrap();
-    core.native_capture.lock().unwrap().step_for_test = None;
+    *ahead_of_the_sweep.lock().unwrap() = None;
     match answer {
-        PreparedOutcome::Error { code, .. } => {
+        PreparedOutcome::Error { code, message } => {
             assert!(arrived.try_recv().is_err(), "refused behind the Kernel");
-            json!(code)
+            assert_eq!((counted(), roots()), stands, "{code}");
+            json!(format!("{code}: {message}"))
         }
         answer => tool_body(answer),
     }
@@ -104,12 +121,17 @@ fn beside_the_project(project: &Path) -> PathBuf {
 /// delete is refused, and each row of the memory store stands as that pass left it. At the gate nothing has changed: the
 /// session's source in the Kernel is live, its message waits, and a failed command and a named file handed off ahead of
 /// the delete are recorded. Behind the Kernel step the source is retired, the message that waited has ended, and neither
-/// hand-off writes. Fails for a delete with no read of its own, for a first read behind the fence, and for a second one
-/// ahead of the Kernel step's end. That the second stands in the store's transaction is held by the store's own test of
-/// what the lineage refuses.
+/// hand-off writes. Without a Kernel there is no such step: the source and the message stand, and the hand-offs still
+/// write nothing. Fails for a delete with no read of its own, for a first read behind the fence, for a second one ahead of
+/// the Kernel step's end, and for a message that a delete without a Kernel ends ahead of its sweep. That the second stands
+/// in the store's transaction is held by the store's own test of what the lineage refuses.
 #[test]
 fn a_delete_that_another_projects_first_pass_overtakes_is_refused_and_takes_nothing_of_it() {
-    for place in PLACES {
+    for (place, has_a_kernel) in [
+        (Place::AtTheGate, true),
+        (Place::BehindTheKernelStep, true),
+        (Place::BehindTheKernelStep, false),
+    ] {
         let runtime = a_runtime();
         let producer = Arc::new(ProducerState::default());
         let opened = handler_with_store_and_kernel(producer, default_test_config());
@@ -120,14 +142,7 @@ fn a_delete_that_another_projects_first_pass_overtakes_is_refused_and_takes_noth
         bind_ses(&handler, OTHER, &other);
 
         // A source in the Kernel of a session that the memory store holds nothing of.
-        let said = json!({"id": "pi-u1", "type": "message", "parentId": null, "message": {
-            "role": "user", "content": "list the files", "timestamp": 1_000}});
-        let said = pi_request(&[said], "base-1");
-        runtime.block_on(async {
-            super::super::source_capture_tests::pass_on(&handler, test_route(DELETING), said).await;
-            settle(&handler).await;
-            passes_settled(&handler).await;
-        });
+        runtime.block_on(pass_with_a_source(&handler));
         store.delete_session("ses", "no-notes").unwrap();
         handler.purge_session_state("ses", "route_teardown", &BTreeSet::new());
         handler.transform_route_channels.lock().unwrap().clear();
@@ -149,6 +164,8 @@ fn a_delete_that_another_projects_first_pass_overtakes_is_refused_and_takes_noth
         let [own_key, other_key] = [&project, &other].map(|root| capture_key(root));
         let pending = |key: &str| store.memory_capture_status(key).unwrap().pending;
         let mut before = None;
+        // The Kernel stays open, so that the hand-offs could write.
+        handler.kernel.set_expected(has_a_kernel);
         let answer = deleted_beside(&runtime, &handler, (DELETING, place), |_| {
             first_pass(&runtime, &handler, OTHER, request(vec![ck("m1", 1, "a")]));
             let theirs = memory_store::memory_capture::CaptureSource {
@@ -168,16 +185,18 @@ fn a_delete_that_another_projects_first_pass_overtakes_is_refused_and_takes_noth
         assert_eq!((rows.0.is_some(), &rows.2), (true, &vec![root]));
         assert_eq!(
             (answer, rows_of(&store, "ses")),
-            (json!("session_unresolved"), rows),
+            (json!(ANOTHER_ROOTS_SESSION), rows),
             "{place:?}: the answer, and the other project's cache row and lineage"
         );
         assert!(held(&handler, &store) == held_before, "{place:?}");
-        let stands = usize::from(place == Place::AtTheGate);
+        handler.kernel.set_expected(true);
+        let writes = usize::from(place == Place::AtTheGate);
+        let stands = usize::from(place == Place::AtTheGate || !has_a_kernel);
         assert_eq!(sources, stands, "{place:?}");
         assert_eq!(live(&kernel, Messages).len(), stands, "{place:?}");
         assert_eq!((pending(&own_key), pending(&other_key)), (stands as i64, 1));
-        assert_eq!(runtime.block_on(failure.run()), stands, "{place:?}");
-        assert_eq!(write_named_files(&handler, named), stands, "{place:?}");
+        assert_eq!(runtime.block_on(failure.run()), writes, "{place:?}");
+        assert_eq!(write_named_files(&handler, named), writes, "{place:?}");
         assert!(!handler.capture_commit_gate.lock().unwrap().contains("ses"));
 
         let again = answer_on(&handler, DELETING, delete_ses());
@@ -185,6 +204,94 @@ fn a_delete_that_another_projects_first_pass_overtakes_is_refused_and_takes_noth
         let theirs = answer_on(&handler, OTHER, delete_ses());
         assert!(runtime.block_on(theirs).contains("\"ok\":true"));
         assert_eq!(rows_of(&store, "ses"), (None, 0, Vec::new()));
+    }
+}
+
+/// A delete that is refused behind its Kernel step has marked the session's live use-outcome record deleted. Fails for a
+/// Kernel step that leaves the mark to the sweep, and for a refusal in other words than the ones ahead of the gate.
+#[test]
+fn a_delete_refused_behind_the_kernel_step_has_marked_the_use_outcome_records() {
+    let runtime = a_runtime();
+    let recorded = super::super::use_outcome_lifecycle_tests::served_handler();
+    let (handler, store, _dir, project) = runtime.block_on(recorded);
+    store.delete_session("ses", "no-notes").unwrap();
+    handler.purge_session_state("ses", "route_teardown", &BTreeSet::new());
+    handler.transform_route_channels.lock().unwrap().clear();
+    bind_ses(&handler, OTHER, &beside_the_project(&project));
+    let is_marked = || {
+        let records = super::super::use_outcome_writer_tests::served(&handler, &project);
+        assert_eq!(records.len(), 1);
+        records[0].serve.deleted_at.is_some()
+    };
+    assert!(!is_marked());
+    let behind = (DELETING, Place::BehindTheKernelStep);
+    let answer = deleted_beside(&runtime, &handler, behind, |_| {
+        first_pass(&runtime, &handler, OTHER, request(vec![ck("m1", 1, "a")]));
+    });
+    assert_eq!((answer, is_marked()), (json!(ANOTHER_ROOTS_SESSION), true));
+}
+
+/// A delete is let in by its live route alone: of a session whose rows have gone from the store, and of one whose last
+/// pass a delete overtook, which put the root back behind that delete. The route closes, and another project's first pass
+/// commits: the delete is refused, and that session stands. A first pass of its own project refuses it nothing. Fails for
+/// a proof that settles the root with no row behind it, at either read.
+#[test]
+fn a_proof_with_nothing_stored_behind_it_takes_nothing_of_another_projects_session() {
+    for place in PLACES {
+        for (is_overtaken, passing) in [
+            (false, OTHER),
+            (true, OTHER),
+            (false, DELETING),
+            (true, DELETING),
+        ] {
+            let case = format!("{place:?}, overtaken: {is_overtaken}, beside {passing}");
+            let runtime = a_runtime();
+            let producer = Arc::new(ProducerState::default());
+            let (handler, store, _dir, project) =
+                handler_with_store(producer, default_test_config());
+            let other = beside_the_project(&project);
+            bind_ses(&handler, DELETING, &project);
+            let window = || request(vec![ck("m1", 1, "a")]);
+            let (deleting, pruned) = (Arc::clone(&handler.core), Arc::clone(&store));
+            *handler.after_transform_commit.lock().unwrap() = Some(Box::new(move || {
+                if is_overtaken {
+                    let deleted = std::thread::spawn(move || {
+                        let delete = delete_ses();
+                        let deleted =
+                            deleting.handle_session_delete_value(test_route(DELETING), &delete);
+                        a_runtime().block_on(deleted)
+                    });
+                    assert_eq!(tool_body(deleted.join().unwrap())["ok"], json!(true));
+                } else {
+                    pruned.delete_session("ses", "no-notes").unwrap();
+                }
+            }));
+            first_pass(&runtime, &handler, DELETING, window());
+            runtime.block_on(passes_settled(&handler));
+            assert_eq!(rows_of(&store, "ses"), (None, 0, Vec::new()), "{case}");
+            let own = canonical_root(&project);
+            assert!(handler.process_proves_session("ses", &own, false), "{case}");
+
+            let mut rows = None;
+            let answer = deleted_beside(&runtime, &handler, (DELETING, place), |_| {
+                if passing == OTHER {
+                    handler.unbind_route(test_route(DELETING));
+                    bind_ses(&handler, OTHER, &other);
+                }
+                first_pass(&runtime, &handler, passing, window());
+                rows = Some(rows_of(&store, "ses"));
+            });
+            if passing == OTHER {
+                assert_eq!(
+                    (answer, Some(rows_of(&store, "ses"))),
+                    (json!(ANOTHER_ROOTS_SESSION), rows),
+                    "{case}"
+                );
+            } else {
+                assert_eq!(answer["ok"], json!(true), "{case}: {answer}");
+                assert_eq!(rows_of(&store, "ses"), (None, 0, Vec::new()), "{case}");
+            }
+        }
     }
 }
 
@@ -228,7 +335,7 @@ fn a_delete_that_another_persons_first_pass_overtakes_is_refused_and_takes_nothi
                 }
                 assert_eq!(
                     (answer, rows_of(&store, "ses")),
-                    (json!("session_unresolved"), rows),
+                    (json!(ANOTHER_ROOTS_SESSION), rows),
                     "{case}: the answer, and the other person's session"
                 );
                 assert!(held(&handler, &store) == held_before, "{case}");
@@ -239,8 +346,10 @@ fn a_delete_that_another_persons_first_pass_overtakes_is_refused_and_takes_nothi
 
 /// Alice's second delete asks while her first is under way, and bob's first pass begins a session of the id on the same
 /// root behind the first. The second is refused, whether it asked ahead of the first one's end or in its wake, where the
-/// first has let go of the gate and not yet dropped all that the process holds. Fails for a proof or a mark that outlives
-/// the deletion of its session, and for roots that outlive the first delete's hold of the gate.
+/// first has let go of the gate and not yet dropped all that the process holds. Fails for a mark that outlives the deletion
+/// of its session, and for roots that outlive the first delete's hold of the gate. On one root a proof that outlives it
+/// changes no answer: `a_deletion_let_in_ahead_of_another_one_takes_no_message_of_a_session_begun_between_them` fails for
+/// that.
 #[test]
 fn a_delete_let_in_by_a_session_that_is_gone_takes_nothing_of_the_next_persons() {
     for is_in_its_wake in [false, true] {
@@ -288,51 +397,72 @@ fn a_delete_let_in_by_a_session_that_is_gone_takes_nothing_of_the_next_persons()
         });
         assert_eq!(
             (answer, Some(rows_of(&store, "ses"))),
-            (json!("session_unresolved"), rows),
+            (json!(ANOTHER_ROOTS_SESSION), rows),
             "in its wake: {is_in_its_wake}"
         );
     }
 }
 
-/// Where the delete's first read of the store fails, the delete says so and has changed nothing: its message waits, and a
-/// failed command handed off ahead of it is recorded. Fails for a delete that goes on without that read's answer, and for
-/// one that raises its fence first.
+/// Where a read by which the delete goes on fails, the delete says so and takes no row of the session. At the gate it has
+/// changed nothing: the source in the Kernel is live, its message waits, and a failed command handed off ahead of it is
+/// recorded. In the memory store's delete the Kernel step stands: the source is retired, the message has ended, and the
+/// failed command is not recorded. Fails for a delete that goes on without that read's answer, for one that raises its
+/// fence ahead of the first, and for one that answers for the second as for the first.
 #[test]
-fn a_delete_whose_read_behind_the_gate_fails_changes_nothing() {
-    let runtime = a_runtime();
-    let producer = Arc::new(ProducerState::default());
-    let opened = handler_with_store_and_kernel(producer, default_test_config());
-    let (handler, store, _dir, project) = runtime.block_on(opened);
-    let own = failure_binding(&project, "pi", "ses");
-    handler.bind_route(test_route(DELETING), own.clone());
-    runtime.block_on(enqueue(
-        &handler,
-        DELETING,
-        "ses",
-        &[("u1", "user", THURSDAY)],
-    ));
-    let ran = [failed_run("call-1", "cargo test -p api", 1_000)];
-    let failure = handler.failure_checkpoint(&own, &command_window("ses", &ran));
-    let rename = |from: &str, to: &str| {
-        let rename = format!("ALTER TABLE {from} RENAME TO {to}");
-        store.execute_tag_sql_for_test(&rename).unwrap();
-    };
-    let at_the_gate = (DELETING, Place::AtTheGate);
-    let answer = deleted_beside(&runtime, &handler, at_the_gate, |_| {
-        rename("transform_session_roots", "unread");
-    });
-    rename("unread", "transform_session_roots");
-    assert_eq!(answer, json!("store_unavailable"));
-    let queue = store.memory_capture_status(&capture_key(&project));
-    assert_eq!(queue.unwrap().pending, 1);
-    assert_eq!(runtime.block_on(failure.unwrap().run()), 1);
+fn a_delete_whose_read_fails_takes_no_row_of_the_session() {
+    for place in PLACES {
+        let runtime = a_runtime();
+        let producer = Arc::new(ProducerState::default());
+        let opened = handler_with_store_and_kernel(producer, default_test_config());
+        let (handler, store, _dir, project) = runtime.block_on(opened);
+        let own = failure_binding(&project, "pi", "ses");
+        handler.bind_route(test_route(DELETING), own.clone());
+        runtime.block_on(pass_with_a_source(&handler));
+        let waits = [("u1", "user", THURSDAY)];
+        runtime.block_on(enqueue(&handler, DELETING, "ses", &waits));
+        let ran = [failed_run("call-1", "cargo test -p api", 1_000)];
+        let failure = handler.failure_checkpoint(&own, &command_window("ses", &ran));
+        let rename = |from: &str, to: &str| {
+            let rename = format!("ALTER TABLE {from} RENAME TO {to}");
+            store.execute_tag_sql_for_test(&rename).unwrap();
+        };
+        let rows = rows_of(&store, "ses");
+        assert!(rows.0.is_some() && rows.2.len() == 1, "{rows:?}");
+        let answer = deleted_beside(&runtime, &handler, (DELETING, place), |_| {
+            rename("transform_session_roots", "unread");
+        });
+        rename("unread", "transform_session_roots");
+        let (code, stands) = match place {
+            Place::AtTheGate => ("store_unavailable: ", 1),
+            Place::BehindTheKernelStep => ("store_write_failed: ", 0),
+        };
+        assert!(answer.as_str().unwrap().starts_with(code), "{answer}");
+        assert_eq!(rows_of(&store, "ses"), rows, "{place:?}");
+        let queue = store.memory_capture_status(&capture_key(&project));
+        assert_eq!(queue.unwrap().pending, stands, "{place:?}");
+        let kernel = handler.kernel.kernel_store().unwrap();
+        let stands = stands as usize;
+        assert_eq!(live(&kernel, Messages).len(), stands, "{place:?}");
+        assert_eq!(runtime.block_on(failure.unwrap().run()), stands);
+    }
+}
+
+/// A pass of the session on `DELETING` whose message is a source in the Kernel.
+async fn pass_with_a_source(handler: &Handler) {
+    let said = json!({"id": "pi-u1", "type": "message", "parentId": null, "message": {
+        "role": "user", "content": "list the files", "timestamp": 1_000}});
+    let said = pi_request(&[said], "base-1");
+    super::super::source_capture_tests::pass_on(handler, test_route(DELETING), said).await;
+    settle(handler).await;
+    passes_settled(handler).await;
 }
 
 /// A delete that nothing overtakes is served as it was without the two reads: of a session with no lineage; of one whose
-/// root's row is gone and whose mark is left, whoever asks; and of one whose root and mark stand under an earlier spelling
-/// of the directory, also beside another person's mark under today's. Fails for a mark that is read as another root or
-/// counts without its root's row, for a comparison by value where the root is proven, and for one that passes over the
-/// mark that the lineage rule saw.
+/// root's row is gone and whose mark is left, whoever asks; of one whose root and mark stand under an earlier spelling
+/// of the directory, also beside another person's mark under today's; and of one whose directory was gone at the route's
+/// bind, whose root and mark stand under the directory's own name. Fails for a mark that is read as another root or
+/// counts without its root's row, for a comparison by value where the root is proven, for one that passes over the
+/// mark that the lineage rule saw, and for one that looks for her mark under the route's first queue alone.
 #[cfg(unix)]
 #[tokio::test(flavor = "current_thread")]
 async fn a_delete_that_nothing_overtakes_is_served_as_before() {
@@ -380,6 +510,16 @@ async fn a_delete_that_nothing_overtakes_is_served_as_before() {
         };
         let (handler, store, _dir) = at_a_restart(&earlier).await;
         assert_served(&handler, &store, HERS, "an earlier spelling").await;
+
+        let (_, store, dir, root) = session_made_by(HERS, default_test_config()).await;
+        if is_beside_his {
+            store_mark(&store, &root, BOBS_TERM);
+        }
+        std::os::unix::fs::symlink(dir.path(), dir.path().join("home")).unwrap();
+        std::fs::remove_dir_all(&root).unwrap();
+        let gone = dir.path().join("home").join(root.file_name().unwrap());
+        let handler = restarted_with_persons(&store, &gone);
+        assert_served(&handler, &store, HERS, "a root that was gone").await;
     }
 }
 
@@ -464,6 +604,9 @@ async fn a_served_delete_drops_the_capture_state_of_its_own_projects_and_of_no_o
         };
         assert_eq!(checkpoint(&handed_in).unwrap().run().await, 1);
         let on_its_way = checkpoint(&pass("m2", "Use port 4322 for the canary.")).unwrap();
+        // The first checkpoint has let go of the memo, and this one holds it.
+        let pins = || handler.capture_memo.lock().unwrap().pins_for_test();
+        assert_eq!(pins(), [1]);
         let usage = &handler.model_usage;
         for binding in [&own, &theirs] {
             let run = usage.prepare_summary(binding).unwrap();
@@ -498,6 +641,10 @@ async fn a_served_delete_drops_the_capture_state_of_its_own_projects_and_of_no_o
             assert!(stays || native.held_repeats_for_test().is_empty());
         }
         assert_eq!(on_its_way.run().await, usize::from(stays));
+        assert_eq!(pins(), [0]);
+        let queued = queued_texts(&store, &theirs.reader().reader_key());
+        let is_queued = (queued.iter()).any(|text| text == "Use port 4322 for the canary.");
+        assert_eq!(is_queued, stays, "{queued:?}");
         let late = late.map(|run| run.observe(None).is_some());
         assert_eq!(late, [false, stays], "late runs");
         let new = [&own, &theirs].map(|binding| usage.prepare_summary(binding).is_some());

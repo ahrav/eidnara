@@ -36,8 +36,9 @@ pub(crate) type CommitGate = Mutex<DeletedSessions>;
 /// A session's id is added once the store has deleted its rows, in the same hold of the gate, and
 /// is never taken out but to keep the bound: no host goes on with a deleted session in its project, and
 /// a request there that still names one is late or repeated. A daemon that starts again keeps none.
-/// Beside each id stands the number of its last deletion, which rises from one to the next, and the projects that its
-/// deletions were for: another project's session of the same id is another conversation, which goes on.
+/// Beside each id stands the number of its last deletion, which rises from one to the next in the gate's list, and the
+/// projects that its deletions were for: another project's session of the same id is another conversation, which goes on.
+/// The model usage's list keeps no numbers, so [`Self::deleted_since`] is for the gate's alone.
 #[derive(Default)]
 pub(crate) struct DeletedSessions(VecDeque<Deletion>);
 

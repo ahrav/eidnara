@@ -43,7 +43,7 @@ pub(crate) struct NativeCaptureState {
     /// Runs in each claim before it looks for work.
     #[cfg(test)]
     pub(crate) preparing_for_test: Option<Arc<dyn Fn() + Send + Sync>>,
-    /// Runs ahead of each `batch` of a project's erase, behind each publication's commit, ahead of the `hold` of its repeats, and in the delete of a `session` between its Kernel step and the memory store's.
+    /// Runs ahead of each `batch` of a project's erase, and behind each publication's commit, ahead of the `hold` of its repeats.
     #[cfg(test)]
     pub(crate) step_for_test: Option<Arc<dyn Fn(&'static str) + Send + Sync>>,
 }
@@ -174,7 +174,7 @@ impl NativeCaptureState {
     }
 
     /// Releases what is held for a deleted session in each of `projects`, which its deletion was for: its sources' readings,
-    /// their ends without an answer, and its user's repeats of rejected statements.
+    /// their ends without an answer, and the repeats of rejected statements, of each person of the project.
     pub(crate) fn forget_session(&mut self, session_id: &str, projects: &BTreeSet<String>) {
         for project in projects {
             let session = session_in(project, session_id);

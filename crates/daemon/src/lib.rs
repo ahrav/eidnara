@@ -8164,20 +8164,21 @@ impl HandlerCore {
         Ok((session_id, binding))
     }
 
-    /// The rule of `session_proven_on_root` for a route's binding and its session, as `bound_session` describes it.
+    /// The rule of `session_proven_on_root` for a route's binding and its session, as `bound_session` describes it. Beside
+    /// its answer stands whether the store held cache state of the session then: a proof without it is of a live route alone.
     async fn ask_lineage(
         &self,
         session_id: &str,
         binding: &SessionBinding,
-    ) -> Result<bool, PreparedOutcome> {
+    ) -> Result<(bool, bool), PreparedOutcome> {
         let (store, session) = (self.store(), session_id.to_string());
         let read = move || store.map_or(Ok(false), |store| store.has_cache_state(&session));
         let Ok(Ok(cached)) = kernel_routes::blocking(read).await else {
             return Err(store_unavailable_error());
         };
         let project = &binding.reader();
-        self.session_proven_on_root(session_id, project, cached, LINEAGE_WAIT)
-            .await
+        let proven = self.session_proven_on_root(session_id, project, cached, LINEAGE_WAIT);
+        Ok((proven.await?, cached))
     }
 
     /// The rule for a transform, which can give its root lineage. Where the root alone refuses the session on the route,
@@ -8542,10 +8543,10 @@ impl HandlerCore {
     /// `session.delete` removes the bound session in two stores, in order, under the capture commit gate:
     ///
     /// 1. Ahead of whatever the Kernel commits here, the memory store ends, in one write, each message of capture's queue that step 2 takes and that waits to become a memory, one with a prepared answer too, and clears its text and that answer. Once that write has committed, a delete that ends partway, as where the daemon is killed, leaves none of them to be handed out again, and their rows publish nothing. The Kernel retires every live `messages` and `raw_tool_spans` descriptor the bound project, harness, and session own, in receipt-keyed pages, and with them each capture that a descriptor of the session names, one retired earlier included, and that no live row cites. A read of a retired capture by its evidence id is refused, and its object goes at once where no other live row, pin or reservation holds the same bytes, a consumer is registered, each registered one has passed its descriptors, and its hand-over to the collector succeeds. The hand-overs run behind the release of the gate, ahead of the answer. A hand-over that fails may have removed it all the same. What a hand-over left, and what never had one, the maintenance pass asks for again, from the first pass that holds the Kernel on, and it goes once the collector's checks allow it. An object that no pass gets stays until the collector's own run takes it, behind the latest, over each capture and each pin of the same bytes, of a capture's retention deadline, 30 days after it, of 14 days after its end, as by this delete, and of 14 days after the end of a pin, as a current search projection's hold is; a later delete or erase that hands the same bytes over can take it earlier. Of the text the Kernel keeps the SHA-256 in the retired row. A capture that a live memory cites stays readable. Then it sets `deleted_at` on the session's live use-outcome records; the served set stays readable. For a route bound through a link above the project's directory, behind that directory's removal, it does both again under the directory's own name.
-    /// 2. The memory store deletes the session's rows, and the capture memo and generation ticket drop the session's pending work. What the process holds of it for capture, and its model usage, go for the projects that the deletion was for. Of capture's queue it takes every row of the session where the lineage check proves the session on the route's root, no other deletion of the id has ended since, and the store still holds lineage of it, and else those of the route's own project and person, with those of the project that name nobody ([`memory_store::MemoryStore::delete_session_of`]). The gate keeps the session's id with the projects that its deletions were for, or as deleted for every project behind more than four, and a `memory.capture` request of it from one of them stores nothing until the daemon restarts or the deletions of 4,096 other sessions have pushed the id out.
+    /// 2. The memory store deletes the session's rows, and the capture memo and generation ticket drop the session's pending work. What the process holds of it goes in two ways. The readings, the sources with no answer, the repeats, the capture memo and the model usage go for the projects that the deletion was for. The rest goes by the id: the memo of failed commands and the named files, which a delete that raised its fence and then failed has dropped too, the summarizer's work and the session's caches. Of capture's queue it takes every row of the session where the lineage check proves the session on the route's root, no other deletion of the id has ended since, and the store still holds lineage of it, and else those of the route's own project and person, with those of the project that name nobody ([`memory_store::MemoryStore::delete_session_of`]). The gate keeps the session's id with the projects that its deletions were for, or as deleted for every project behind more than four, and a `memory.capture` request of it from one of them stores nothing until the daemon restarts or the deletions of 4,096 other sessions have pushed the id out.
     ///
     /// Outcomes, each safe to retry with the same session. A retry passes the lineage check first: behind a committed delete, live transform routes of the session on two roots refuse it on both, and a transform with it, until one closes.
-    /// - `session_unresolved` when the session has transform lineage under another project root and the daemon holds no accepted transform of it on the route's own, before either step. Both stores are untouched. The same question is asked of the stored rows once the gate is held, still before either step, and in the memory store's own delete, since a pass commits without the gate: where another project's first pass has given the session lineage by then and it has none on the route's own root, or where another person's has marked that root and the route names a person with no mark there, the delete answers this too, unless the lineage check had proven the root, or seen the mark. The refusal in the memory store's delete stands behind step 1's commits and leaves every other row of that store. A route of a root with an accepted transform deletes the session's shared rows; session notes go where they are of that route's notes project, and the Kernel's part of step 1 covers the bound project and harness. Its write in the memory store takes each waiting message that step 2 takes.
+    /// - `session_unresolved` when the session has transform lineage under another project root and the daemon holds no accepted transform of it on the route's own, before either step. Both stores are untouched. The same question is asked of the stored rows once the gate is held, still before either step, and in the memory store's own delete, since a pass commits without the gate: where another project's first pass has given the session lineage by then and it has none on the route's own root, or where another person's has marked that root and the route names a person with no mark there, the delete answers this too. The lineage check's proof of the root lifts the first of the two, and a mark that it saw the second, as long as the store held the session then and no other deletion of it has ended since. The refusal in the memory store's delete stands behind step 1's commits, if there is a kernel: the captured sources are retired, the use-outcome records marked, and the waiting messages that this deletion takes have ended, with the scan rows of their text. That delete itself writes nothing. A retry on the same route completes none of it while the other lineage or mark stands. A route of a root with an accepted transform deletes the session's shared rows; session notes go where they are of that route's notes project, and the Kernel's part of step 1 covers the bound project and harness. Its write in the memory store takes each waiting message that step 2 takes.
     /// - `{ok: true, deleted_rows}` once both steps and the checkpoint that truncates the memory store's write-ahead log completed. The count leaves out what went from capture's queue of another person or another project. A repeat runs them again. The store's file can still hold a note's text, in the change feed, the command ledger and, for a note that an authority seed carried, the authority's seed rows, and the copies that the memory store's connection profile names.
     /// - `authority_project_resolution_failed` when the memory store's read of the notes authority project fails, before either step. Both stores are untouched, and a retry reads it again.
     /// - `kernel_unavailable` when the Kernel is starting or unavailable, or its inventory or a page commit fails transiently. The memory store is untouched where that comes ahead of the write in step 1. Behind that write the session's waiting messages have ended, also where the Kernel then committed nothing. A retry continues from what is still live.
@@ -8553,7 +8554,7 @@ impl HandlerCore {
     /// - `store_write_failed` when the write that ends the waiting messages fails, with nothing retired, or when the memory-store delete fails after step 1 committed. Behind the latter the captured sources are already retired, and a retry completes step 2. Also when both steps completed and that checkpoint failed, as behind another connection's open read of the store's file: the log may still hold the session's text. A retry deletes what the session wrote since and runs the checkpoint again, which can be held off again.
     /// - `store_unavailable` when no store is open or the lineage check could not settle, as behind deletes that overtook its questions for as long as it asks or a read that failed, that behind the gate among them, before either step, or when the blocking work did not report back, after which either step may have committed and the checkpoint may not have run. A retry converges, unless the read goes on failing, or an earlier panic poisoned a lock that stands ahead of the checkpoint: each retry then ends at that lock until the daemon restarts.
     ///
-    /// A deployment without a kernel skips step 1. Recovery from a failed outcome is the caller's next `session.delete` of the session. A harness session that keeps running after the delete republishes its sources on its next pass: stored receipts answer for its earlier units, and new messages publish fresh descriptors. What it offers through `memory.capture`, and what its passes hold for capture, is not taken while the gate keeps its id.
+    /// A deployment without a kernel skips step 1. Recovery from a failed outcome is the caller's next `session.delete` of the session, but for a refusal behind step 1. A harness session that keeps running after the delete republishes its sources on its next pass: stored receipts answer for its earlier units, and new messages publish fresh descriptors. What it offers through `memory.capture`, and what its passes hold for capture, is not taken while the gate keeps its id.
     ///
     /// The lineage check and the deletion are one task of the daemon's, with the binding as it stood when the request came: a request dropped ahead of the answer, as by a closed route, ends neither. Once shutdown has closed the admission of tasks, both run in the request. The store is taken ahead of the check, since one that opens behind it was not asked.
     async fn handle_session_delete_value(
@@ -8583,8 +8584,8 @@ impl HandlerCore {
         store: Option<Arc<MemoryStore>>,
     ) -> PreparedOutcome {
         let asked_behind = self.source_capture.epoch();
-        let is_proven = match self.ask_lineage(&session_id, &binding).await {
-            Ok(is_proven) => is_proven,
+        let (is_proven, is_stored) = match self.ask_lineage(&session_id, &binding).await {
+            Ok(lineage) => lineage,
             Err(outcome) => return outcome,
         };
         // The process holds each mark that the question saw, but for a root that was gone at its bind. A route that names nobody needs none.
@@ -8613,8 +8614,8 @@ impl HandlerCore {
                     .capture_commit_gate
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
-                // Another deletion of the session can have taken the lineage since the rule was asked, and another project's session of the id begun behind it. The proof is then of a session that is gone.
-                let stands = !capture_gate.deleted_since(&session_id, asked_behind);
+                // Another deletion of the session can have taken the lineage since the rule was asked, and another project's session of the id begun behind it. The proof is then of a session that is gone. So is one with nothing stored behind it, as of a pass that a deletion overtook, or it ends with its route: each row that stands now was written since.
+                let stands = is_stored && !capture_gate.deleted_since(&session_id, asked_behind);
                 let asked = memory_store::memory_capture::AskedLineage {
                     is_proven: is_proven && stands,
                     is_marked: is_marked && stands,
@@ -8624,7 +8625,7 @@ impl HandlerCore {
                 if refuses.map_err(|_| store_unavailable_error())? {
                     return Err(cross_root_lineage_error());
                 }
-                // A failure recorder task reads its memo entry under the same gate. The fence holds the gate, retires the session's entry before the delete changes either store, and on every way out of this block retires it again and then releases the gate, so a task handed off before the delete or while it holds the gate has nothing to write, also when the delete ends partway.
+                // A failure recorder task reads its memo entry under the same gate. The fence holds the gate, retires the session's entry before the delete changes either store, and on every way out of this block behind it retires it again and then releases the gate, so a task handed off before the delete or while it holds the gate has nothing to write, also when the delete ends partway. A delete refused above has retired none.
                 let mut fence = memory_capture::DeleteFence::raise(
                     capture_gate,
                     &core.failure_memo,
@@ -8667,7 +8668,7 @@ impl HandlerCore {
                     });
                 }
                 #[cfg(test)]
-                memory_capture::step_for_test(&core.native_capture, "session");
+                crate::source_capture::run_hook(&core.source_capture.before_session_sweep);
                 let mut deleted = store
                     .delete_session_of(&session_id, &note_project_path, &queues, asked)
                     .map_err(|error| PreparedOutcome::Error {
@@ -8682,7 +8683,7 @@ impl HandlerCore {
                 // No panic may stand between the store's delete and the two advances below: it would leave the gate to later holders, and one queued ahead of this delete would write for the deleted session. So the memos are taken past their poison. Their other users still report it, but for the release of a pin or a lease and this delete's purge.
                 // The statements a reading named for the session's messages
                 // are released with them; an answer that arrives later finds
-                // its source gone from the queue and is dropped. What another project's session of the id has stays, here and in the two below.
+                // its source gone from the queue and is dropped. What another project's session of the id has stays, here and in the two below. What another person's has in one of these projects goes with it, also where that person's row stays in the queue: the message can be read once more, and a repeat of a statement that person rejected is not told.
                 {
                     let mut capture = core
                         .native_capture
@@ -31256,8 +31257,14 @@ mod tests {
             text: "Use port 4321 for staging.",
         };
         store.enqueue_memory_capture(source, now_ms()).unwrap();
-        let pending = || store.memory_capture_status(&key).unwrap().pending;
-        assert_eq!(pending(), 1);
+        let stored = || {
+            let rows = "SELECT COUNT(*) FROM memory_capture_jobs WHERE session_id = ?1";
+            let count = store.with_conn_for_test(|conn| {
+                conn.query_row(rows, [session], |row| row.get::<_, i64>(0))
+            });
+            count.unwrap()
+        };
+        assert_eq!(stored(), 1);
         let release_leases = hold(&handler.native_capture);
         let core = Arc::clone(&handler.core);
         let request = json!({"method":"session.delete","session_id":session});
@@ -31266,7 +31273,7 @@ mod tests {
                 .await
         });
         let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
-        while pending() > 0 {
+        while stored() > 0 {
             assert!(tokio::time::Instant::now() < deadline, "the store deletes");
             tokio::time::sleep(Duration::from_millis(5)).await;
         }

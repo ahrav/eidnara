@@ -16,6 +16,7 @@ the link between a marker and its test is the Observed column.
 | A CAS conflict inside a fold | available; the one-shot per-session attempt hook |
 | A fault between the memory-store commit of a fold and the Kernel write | available; the per-handler `use_outcome_fault` injection, taken at the hand-off (`crates/daemon/src/lib.rs#record_use_outcome`) |
 | A stop between the stores on `session.delete` | available; `stop_after_retirement` |
+| A pass that commits lineage beside a `session.delete` | available; the held `capture_commit_gate`, and `before_session_sweep` ahead of the Memory Store's delete |
 | An unlink of the collector that is refused, slowed or held | available; `crates/kernel/src/cas/mod.rs#on_storage_step_for_test` with `ArtifactStorageStep::Unlink` |
 | A Kernel Starting or Unavailable at a read or write | available; the Kernel coordinator test states |
 | A config reload between bind and a later pass or wrapup | available |

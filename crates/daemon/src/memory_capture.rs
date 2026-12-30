@@ -2037,10 +2037,11 @@ struct SessionCaptureMemo {
     order: VecDeque<FragmentDigest>,
 }
 
-/// A session by its project too, as what the process holds for capture names it: another project's session of the same id
-/// is another conversation, which a deletion that was not for it leaves.
+/// A session by its project too, as what the process holds for capture names it, but for the memo of failed commands and
+/// the named files: another project's session of the same id is another conversation, which a deletion that was not for it
+/// leaves. The project's part holds no `:` ([`queue_project`]), so no two sessions have one name.
 fn session_in(queue: &str, session: &str) -> String {
-    format!("{} {session}", queue_project(queue))
+    format!("{}:{session}", queue_project(queue))
 }
 
 /// The memo suppresses replayed fragments already accepted by the store.
@@ -2166,6 +2167,11 @@ impl CaptureCheckpointMemo {
     #[cfg(test)]
     pub(crate) fn session_len(&self, project: &str, session: &str) -> usize {
         (self.sessions.get(&session_in(project, session))).map_or(0, |memo| memo.seen.len())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn pins_for_test(&self) -> Vec<u32> {
+        self.sessions.values().map(|memo| memo.pinned).collect()
     }
 }
 
@@ -15781,6 +15787,10 @@ mod tests {
             !memo.matches("ses", epoch),
             "once released, the oldest session is ordinary eviction fodder again"
         );
+        let gone = session_in("p", "gone");
+        memo.epoch(&gone);
+        memo.remove_session("gone", &["p".to_owned()].into());
+        assert!(!memo.sessions.contains_key(&gone) && !memo.order.contains(&gone));
     }
 
     #[test]

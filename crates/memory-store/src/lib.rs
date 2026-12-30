@@ -9917,7 +9917,7 @@ impl MemoryStore {
             is_marked: true,
         };
         let deleted = self.delete_session_of(session_id, project_path, &queues, proven)?;
-        Ok(deleted.map_or(0, |deleted| deleted.rows))
+        Ok(deleted.expect("nothing refuses a proven deletion").rows)
     }
 
     /// Moves the write-ahead log's frames into the database file and truncates the log, which

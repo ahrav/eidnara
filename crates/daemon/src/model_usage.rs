@@ -329,7 +329,8 @@ impl ModelUsage {
 
     /// Forgets a successfully deleted session in each of `projects`, which its deletion was for: under each harness, and
     /// with the runs that had not settled yet. Project-wide sorting and review counts remain, and so does another
-    /// project's session of the same id.
+    /// project's session of the same id. Once the deletions of the id that the list holds were for more than four projects
+    /// together, no project registers a new run of it, and what another project has counted or registered by then stays.
     pub(crate) fn forget_session(&self, session: &str, projects: &BTreeSet<String>) {
         let belongs = |scope: &Scope| {
             matches!(scope, Scope::Session { project, session: kept, .. }
@@ -634,6 +635,26 @@ mod tests {
         drop(pending);
         assert!(usage.prepare_session("root", "pi", "s").is_some());
         assert!(usage.read("root", "pi", "s").is_none());
+    }
+
+    /// Behind deletions for more than four projects no project registers a run of the id, until 4,096 other sessions have
+    /// been deleted. What a further project had registered by then still counts. The wire document names both numbers, so
+    /// they are written out here. Fails for a list that forgets the id's oldest project instead, and for one that drops
+    /// the accounts of a project that no deletion was for.
+    #[test]
+    fn a_session_deleted_for_five_projects_registers_no_run_until_4096_others_are_deleted() {
+        let usage = ModelUsage::default();
+        let ahead = usage.prepare_session("sixth", "pi", "s").unwrap();
+        let five = ["first", "second", "third", "fourth", "fifth"];
+        usage.forget_session("s", &five.map(String::from).into());
+        assert!(usage.prepare_session("sixth", "pi", "s").is_none());
+        assert!(ahead.observe(None).is_some());
+        assert!(usage.read("sixth", "pi", "s").is_some());
+        for other in 1..=4096 {
+            assert!(usage.prepare_session("sixth", "pi", "s").is_none());
+            usage.forget_session(&format!("other-{other}"), &["first".to_owned()].into());
+        }
+        assert!(usage.prepare_session("sixth", "pi", "s").is_some());
     }
 
     #[test]

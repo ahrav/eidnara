@@ -14923,7 +14923,6 @@ async fn a_source_that_the_kernel_took_in_before_is_extracted_once_more_and_not_
     store
         .execute_tag_sql_for_test("DELETE FROM memory_capture_jobs")
         .unwrap();
-    handler.purge_session_state("s1", "session_delete", &[digest.clone()].into());
     let jobs = enqueue(&handler, FIRST, "s1", &message).await;
     let job = jobs[0].as_str();
 

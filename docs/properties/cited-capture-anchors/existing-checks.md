@@ -1,5 +1,7 @@
 # Cited capture anchors: existing checks
 
+<!-- line anchors: pinned -->
+
 Every check below has status `unaudited`. A listed check is evidence that a
 claim is exercised, not a verdict that it is adequate; adequacy belongs to
 `/testing:invariant-test-review` for tests and
@@ -25,7 +27,7 @@ part.
 | Job identity | `crates/memory-store/src/memory_capture.rs:138` (`job_id`) | job id derives from the source tuple and redacted text | unaudited |
 | Hashed fragment id | `crates/daemon/src/memory_capture.rs:1631` (`native_capture_fragments`) | out-of-grammar or oversized ids become `{sha256}:{offset}` | unaudited |
 | Capture commit gate | `crates/daemon/src/memory_capture.rs:2455`; `crates/daemon/src/lib.rs:7205`; `crates/daemon/src/memory_capture/failures.rs:1829` | publish, checkpoint, source publish, failed-command judgment, and delete serialize | unaudited |
-| Delete fence of the failed-command recorder | `crates/daemon/src/memory_capture/failures.rs:328` (`DeleteFence`), raised at `crates/daemon/src/lib.rs:7210`; the epoch check under the gate at `crates/daemon/src/memory_capture/failures.rs:1839` | a failed-command task handed off before a delete of its session, or while the delete holds the gate, writes nothing after it | unaudited |
+| Delete fence of the failed-command recorder | `crates/daemon/src/memory_capture/failures.rs:328` (`DeleteFence`), raised at `crates/daemon/src/lib.rs:7210`; the epoch check under the gate at `crates/daemon/src/memory_capture/failures.rs:1839` | a failed-command task handed off before a delete of its session that raises the fence, or while that delete holds the gate, writes nothing after it | unaudited |
 | Message unit identity | `crates/daemon/src/harness_sources.rs:214` (`SessionIdentity::message_unit`) | one unit per text block | unaudited |
 | Evidence id from receipt key | `crates/daemon/src/harness_sources.rs:1066` (`evidence_request`) | `srcev:` plus the unit key | unaudited |
 | Isolated bounded open | `crates/daemon/src/git_sources.rs:131` (`isolated_options`), `:138` (`open`), `:148` (`open_with_slots`) | isolation, replacement refs ignored, allocation limit; `open_with_slots` sizes the pack index slot map and, for a given size, refuses the repositories the default sizing refuses | unaudited |

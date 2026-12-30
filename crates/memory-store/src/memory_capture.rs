@@ -790,9 +790,10 @@ fn lineage_projects(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<
 fn lineage_marks(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<Vec<String>> {
     let mut statement = tx.prepare_cached("SELECT project_root FROM transform_session_roots WHERE session_id=?1 AND instr(project_root,?2)>0")?;
     let marks = statement.query_map(params![session_id, super::MARK.to_string()], |row| {
-        let value = String::from_utf8_lossy(row.get_ref(0)?.as_bytes()?);
-        let (root, person) = value.split_once(super::MARK).unwrap_or_default();
-        Ok(format!("{:x}:{person}", Sha256::digest(root)))
+        let value = row.get_ref(0)?.as_bytes()?;
+        let mut parts = value.splitn(2, |byte| *byte == super::MARK as u8);
+        let [root, who] = [parts.next(), parts.next()].map(Option::unwrap_or_default);
+        Ok(format!("{:x}:{}", Sha256::digest(root), who.escape_ascii()))
     })?;
     marks.collect()
 }
@@ -825,10 +826,12 @@ pub(crate) fn refuses_deletion(
     if roots.is_empty() {
         return Ok(has_a_root && !asked.is_proven);
     }
-    let marks = lineage_marks(tx, session_id)?;
     // The key of a route that names nobody is its root's, which stands here.
-    let is_marked =
-        asked.is_marked || (own.iter()).any(|key| roots.contains(key) || marks.contains(key));
+    if asked.is_marked || own.iter().any(|key| roots.contains(key)) {
+        return Ok(false);
+    }
+    let marks = lineage_marks(tx, session_id)?;
+    let is_marked = own.iter().any(|key| marks.contains(key));
     Ok(!is_marked && marks.iter().any(|mark| roots.contains(queue_project(mark))))
 }
 
@@ -6395,16 +6398,18 @@ mod tests {
 
     /// What the stored lineage refuses, once for the read ahead of a deletion and once for the deletion itself, which then
     /// changes nothing. Fails for a rule that takes a mark for a root, one that counts a mark without its root's row or on
-    /// another root, one that holds a mark against a route that names nobody, one that passes over what was asked, and a
-    /// deletion that reads the lineage ahead of its transaction.
+    /// another root, one that holds a mark against a route that names nobody, one that passes over what was asked, one
+    /// that looks for the person's mark under the route's first queue alone, and a deletion that reads the lineage outside
+    /// the transaction that it writes in.
     #[test]
     fn a_deletion_is_refused_by_another_root_or_another_persons_mark_alone() {
         let [alice, bob] = ["alice", "bob"].map(|name| format!("{ACME}:principal:{name}"));
         let (acme, globex) = ("/acme", "/globex");
-        let (nobodys, proven, marked) = (ACME.to_owned(), (true, false), (true, true));
-        let unasked = (false, false);
+        let (proven, marked, unasked) = ((true, false), (true, true), (false, false));
+        let beside = [format!("{GLOBEX}:principal:alice"), alice.clone()];
+        let [nobodys, alice, bob] = [ACME.to_owned(), alice, bob].map(|key| [key]);
         for (roots, marks, own, asked, is_refused) in [
-            (&[][..], &[][..], &nobodys, unasked, false),
+            (&[][..], &[][..], &nobodys[..], unasked, false),
             (&[globex], &[], &nobodys, unasked, true),
             (&[globex], &[], &nobodys, proven, false),
             (&[acme, globex], &[], &nobodys, unasked, false),
@@ -6423,10 +6428,25 @@ mod tests {
             (&[], &[(acme, "bob")], &alice, unasked, false),
             (&[acme, globex], &[(globex, "bob")], &alice, unasked, false),
             (&[globex], &[(globex, "alice")], &alice, unasked, true),
+            (
+                &[acme, globex],
+                &[(acme, "bob"), (globex, "alice")],
+                &alice,
+                unasked,
+                true,
+            ),
+            (
+                &[acme],
+                &[(acme, "bob"), (acme, "alice")],
+                &beside,
+                proven,
+                false,
+            ),
+            (&[acme], &[(acme, "bob")], &beside, proven, true),
         ] {
             let case =
-                format!("lineage on {roots:?}, marks {marks:?}, a route of {own}, {asked:?}");
-            let (_dir, store) = session_of(roots, &[(own, true)]);
+                format!("lineage on {roots:?}, marks {marks:?}, a route of {own:?}, {asked:?}");
+            let (_dir, store) = session_of(roots, &[(own.last().unwrap(), true)]);
             for (root, name) in marks {
                 let mark = format!(
                     "INSERT INTO transform_session_roots(session_id,project_root,observed_at)
@@ -6439,17 +6459,19 @@ mod tests {
                 is_proven,
                 is_marked,
             };
-            let own = std::slice::from_ref(own);
             let refuses = store.refuses_session_deletion("session", own, asked);
             assert_eq!(refuses.unwrap(), is_refused, "{case}");
             store.start_statement_work_ledger();
             let deleted = store.delete_session_of("session", "/notes", own, asked);
             assert_eq!(deleted.unwrap().is_none(), is_refused, "{case}");
-            // A pass can commit between a read that stands ahead of the transaction and its begin.
+            // A pass can commit between a read that stands ahead of the transaction, or in one of its own, and its begin.
             let ran = store.take_statement_work();
             let at = |part: &str| ran.iter().position(|work| work.sql.contains(part)).unwrap();
+            let begins = (ran.iter()).filter(|work| work.sql.contains("BEGIN IMMEDIATE"));
+            assert_eq!(begins.count(), 1, "{case}");
+            let read = at("SELECT project_root FROM transform_session_roots");
             assert!(
-                at("BEGIN IMMEDIATE") < at("FROM transform_session_roots"),
+                at("BEGIN IMMEDIATE") < read && read < at("COMMIT"),
                 "{case}"
             );
             let rows =
@@ -6460,6 +6482,33 @@ mod tests {
             let stands = (roots.len() + marks.len() + 1) as i64;
             let left = store.with_conn_for_test(left).unwrap();
             assert_eq!(left, if is_refused { stands } else { 0 }, "{case}");
+        }
+    }
+
+    /// A root whose stored bytes are no UTF-8 is one root in its own row and in a mark on it. Fails for a mark that is
+    /// decoded ahead of its hash: bob's mark is then of another root, and alice's deletion takes his session.
+    #[test]
+    fn a_mark_on_a_root_that_is_no_utf8_refuses_as_on_any_other() {
+        let root = b"/ac\xffme";
+        let (_dir, store) = session_of(&[], &[]);
+        for value in [root.to_vec(), [&root[..], b"\0principal:bob"].concat()] {
+            let hex: String = value.iter().map(|byte| format!("{byte:02x}")).collect();
+            let row = format!(
+                "INSERT INTO transform_session_roots(session_id,project_root,observed_at)
+                 VALUES ('session',CAST(x'{hex}' AS TEXT),0);"
+            );
+            store.execute_tag_sql_for_test(&row).unwrap();
+        }
+        let asked = AskedLineage {
+            is_proven: false,
+            is_marked: false,
+        };
+        for (name, is_refused) in [("alice", true), ("bob", false)] {
+            let own = [format!("{:x}:principal:{name}", Sha256::digest(root))];
+            let refuses = store.refuses_session_deletion("session", &own, asked);
+            assert_eq!(refuses.unwrap(), is_refused, "{name}");
+            let deleted = store.delete_session_of("session", "/notes", &own, asked);
+            assert_eq!(deleted.unwrap().is_none(), is_refused, "{name}");
         }
     }
 
