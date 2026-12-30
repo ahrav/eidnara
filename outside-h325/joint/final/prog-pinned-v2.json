@@ -1,7 +1,7 @@
 {
   "contract_version": 1,
   "build": "560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13",
-  "host_revision": "eid-outside/eid-1/outside-h325-usability@a3dfb5be5174b0879a3e5cdd08ef08bfae5aa47b",
+  "host_revision": "eid-outside/eid-1/outside-h325-usability@debdf2a49e65e0036f9a1ffe02b45bbdfde943d8",
   "cases": [
     {
       "name": "a note to the workspace answers the principal that wrote it, and a host's own record answers no provenance",
@@ -57,7 +57,7 @@
       "name": "an offer on a binding of version 1 is denied though its Bind listed capture, infer and memory, whatever was offered before, and changes nothing",
       "result": "fail",
       "step": 4,
-      "reason": "the provider failed: portable_conformance::through_program::ThroughProgram<portable_conformance::build_provider::BuildProvider> carries no `capture`"
+      "reason": "the provider failed: portable_conformance::through_program::ThroughProgram<joint::recording::Recording<portable_conformance::build_provider::BuildProvider>> carries no `capture`"
     },
     {
       "name": "a Find or a Read with a member that lists capture, or that carries an offer, is refused, and the binding, whose Bind listed no capture, denies an offer behind them as ahead of them, and behind a second Bind that lists capture and is refused",
@@ -99,7 +99,7 @@
       "name": "an end is denied before Bind, on a binding of version 1 and where Bind listed no end, one of memory or of host_records is malformed, a member named end is, and none of these ends anything",
       "result": "fail",
       "step": 4,
-      "reason": "the provider failed: portable_conformance::through_program::ThroughProgram<portable_conformance::build_provider::BuildProvider> carries no `end`"
+      "reason": "the provider failed: portable_conformance::through_program::ThroughProgram<joint::recording::Recording<portable_conformance::build_provider::BuildProvider>> carries no `end`"
     },
     {
       "name": "behind an end of the binding every request answers as under a handle that no gateway issued, the gateway takes no other Bind, and another gateway serves on",
@@ -153,7 +153,7 @@
       "name": "a reach is denied and maps nothing before Bind, under another gateway's handle, where Bind listed no reach and for an alias Bind did not list",
       "result": "fail",
       "step": 4,
-      "reason": "the provider failed: portable_conformance::through_program::ThroughProgram<portable_conformance::build_provider::BuildProvider> carries no `reach`"
+      "reason": "the provider failed: portable_conformance::through_program::ThroughProgram<joint::recording::Recording<portable_conformance::build_provider::BuildProvider>> carries no `reach`"
     },
     {
       "name": "a second reach behind reached is denied and changes nothing: the first map stands, and an alias it left out stays denied until the binding ends",
@@ -207,7 +207,7 @@
       "name": "a build that serves version 2 answers each alias and a reach denied on a binding of version 1",
       "result": "fail",
       "step": 5,
-      "reason": "the provider failed: portable_conformance::through_program::ThroughProgram<portable_conformance::build_provider::BuildProvider> carries no `reach`"
+      "reason": "the provider failed: portable_conformance::through_program::ThroughProgram<joint::recording::Recording<portable_conformance::build_provider::BuildProvider>> carries no `reach`"
     },
     {
       "name": "a binding of version 1 tells of nothing it lacks, whichever of the five words its Bind lists, and finds and reads as one that lists none",
@@ -233,7 +233,7 @@
       "name": "a write before Bind is denied, for a written, a retired and an unwritten key alike, and changes nothing that the Bind behind it reaches",
       "result": "fail",
       "step": 4,
-      "reason": "the provider failed: portable_conformance::through_program::ThroughProgram<portable_conformance::build_provider::BuildProvider> carries no `write`"
+      "reason": "the provider failed: portable_conformance::through_program::ThroughProgram<joint::recording::Recording<portable_conformance::build_provider::BuildProvider>> carries no `write`"
     },
     {
       "name": "behind an end of the binding a write under its handle is denied, for a written, a retired and an unwritten key alike, and changes nothing that another gateway serves",
@@ -281,7 +281,7 @@
       "name": "a write is denied on a binding of version 1 whose Bind listed it, for a written, a retired and an unwritten key alike, and changes nothing",
       "result": "fail",
       "step": 6,
-      "reason": "the provider failed: portable_conformance::through_program::ThroughProgram<portable_conformance::build_provider::BuildProvider> carries no `write`"
+      "reason": "the provider failed: portable_conformance::through_program::ThroughProgram<joint::recording::Recording<portable_conformance::build_provider::BuildProvider>> carries no `write`"
     },
     {
       "name": "a put starts a record of the binding's workspace, which a Find and a Read answer to each principal there and to none elsewhere, and which a later correct moves under its key, each revision in the name of the principal whose binding wrote it",

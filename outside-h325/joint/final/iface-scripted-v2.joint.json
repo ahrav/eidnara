@@ -1,0 +1,33 @@
+{
+  "binds_refused": 4,
+  "case_set": {
+    "directory": "crates/portable-conformance/fixtures-version-2",
+    "files": 49,
+    "sha256_of_the_files_in_name_order": "80028215f3d78090b67bada2a2a79cf208d84befc210c2e38aff90651fbaafa4",
+    "suite": "eidnara-2026.12.29 at 64398ec5bae7"
+  },
+  "contract_version_in_the_suites_report": 1,
+  "contract_versions_bound": [
+    {
+      "binds": 10,
+      "version": 1
+    },
+    {
+      "binds": 86,
+      "version": 2
+    }
+  ],
+  "eidnara_build": {
+    "named_by_the_run": "the scripted provider of the suite's own commit",
+    "named_by_the_suite": "scripted-provider-0.1.0"
+  },
+  "fail": 0,
+  "host_revision": "eid-outside/eid-1/outside-h325-usability@debdf2a49e65e0036f9a1ffe02b45bbdfde943d8",
+  "not_served": 0,
+  "pass": 49,
+  "passed": true,
+  "provider": "scripted-write",
+  "report": "iface-scripted-v2.json",
+  "road": "the suite alone, no host between",
+  "variations": ""
+}

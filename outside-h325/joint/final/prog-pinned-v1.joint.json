@@ -1,0 +1,29 @@
+{
+  "binds_refused": 11,
+  "case_set": {
+    "directory": "crates/portable-conformance/fixtures",
+    "files": 42,
+    "sha256_of_the_files_in_name_order": "8956a94bc14f78adeddfea28f0d05e078936ace995bb03bfbd59d55b7e962b88",
+    "suite": "eidnara-2026.12.29 at 64398ec5bae7"
+  },
+  "contract_version_in_the_suites_report": 1,
+  "contract_versions_bound": [
+    {
+      "binds": 63,
+      "version": 1
+    }
+  ],
+  "eidnara_build": {
+    "named_by_the_run": "560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13, the build.sha256 of release/contract-release.json: the pinned build of release 1",
+    "named_by_the_suite": "560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13"
+  },
+  "fail": 0,
+  "host_revision": "eid-outside/eid-1/outside-h325-usability@debdf2a49e65e0036f9a1ffe02b45bbdfde943d8",
+  "not_served": 10,
+  "pass": 32,
+  "passed": true,
+  "provider": "build",
+  "report": "prog-pinned-v1.json",
+  "road": "the host's program behind ThroughProgram",
+  "variations": ""
+}

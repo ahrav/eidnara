@@ -1,7 +1,7 @@
 {
   "contract_version": 1,
   "build": "d4033f3c764f1d51fbf6afae375ce88203b62a21d94f5b33e6275eeaeb7c6999",
-  "host_revision": "eid-outside/eid-1/outside-h325-usability@a3dfb5be5174b0879a3e5cdd08ef08bfae5aa47b",
+  "host_revision": "eid-outside/eid-1/outside-h325-usability@debdf2a49e65e0036f9a1ffe02b45bbdfde943d8",
   "cases": [
     {
       "name": "a find or a read that names a project, a user, a harness or any other member the request does not define is refused before its handle is weighed, and so is a find that carries candidates",
