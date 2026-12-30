@@ -53,12 +53,13 @@ export const KEPT_FOR_SEARCH = "written with the memory tool; a search finds it"
 /** What follows "it can enter the block" where the plugin loaded `memory.auto_inject.enabled` as off. */
 export const BLOCK_OFF =
     ", but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.";
+const MARKS_UNREAD = "Which of these are marked stale could not be read.";
 const LIST_WORD = "list";
 const ALL_WORD = "--all";
 /** The rows of a page in both harnesses. OpenCode's dialog on a terminal of 24 lines shows the usual ids of this many at once, and of a page of five it cuts the last. */
 export const MEMORY_LIST_PAGE_ROWS = 3;
-/** All reads of what contests the rows of one answer together, and the question for their marks behind them. It is as long as the client gives a single read. */
-const CONTESTS_DEADLINE_MS = 10_000;
+/** All that is asked about the marks of the rows of one answer: which are stale, what contests them, and the marks of that. It is as long as the client gives a single read. */
+const MARKS_DEADLINE_MS = 10_000;
 const MAX_SHOWN_TEXT_CHARS = 90;
 const MAX_SHOWN_WORDS_CHARS = 60;
 
@@ -89,14 +90,14 @@ export interface MemoryListRequest {
 
 /** The bare command, `list [<page>|<words>]` and `list --all [<words>]`; `undefined` for the command's other forms. Any other word that begins with `--` is looked for. */
 export function parseMemoryListArgs(raw: string): MemoryListRequest | undefined {
-    const [first = "", ...rest] = raw.trim().toLowerCase().split(/\s+/);
-    if (first !== "" && first !== LIST_WORD) return undefined;
+    const [first = "", ...rest] = raw.trim().split(/\s+/);
+    if (first !== "" && first.toLowerCase() !== LIST_WORD) return undefined;
     const [page = ""] = rest;
     if (rest.length === 1 && /^\d+$/.test(page)) {
         return { page: Number(page), asked: page, words: [] };
     }
-    const words = [...new Set(rest)].filter((word) => word !== ALL_WORD);
-    return { page: rest.includes(ALL_WORD) ? "all" : 1, words };
+    const words = rest.filter((word) => word !== ALL_WORD).map((word) => word.toLowerCase());
+    return { page: rest.includes(ALL_WORD) ? "all" : 1, words: [...new Set(words)] };
 }
 
 /**
@@ -112,11 +113,15 @@ export function entersBlock(row: ReadRow): boolean {
     );
 }
 
+/** Whether the agent's search goes by the memories that are listed here. Below a checkout's root, where a session of OpenCode can start, it goes by the checkout. */
+function isSearched(client: KernelClient): boolean {
+    return memoryRoots(client.projectRoot).checkout === undefined;
+}
+
 /**
  * Which of `rows` the memory tool wrote for the search alone. A captured memory that the tool revised keeps capture's
  * lineage, so it is none of them. A row in `stale` is left out, as the ranked search leaves it out. The set is empty where
- * `readStaleMarks` got no answer, and below a checkout's root, where a session of OpenCode searches the memories of
- * the checkout and not these.
+ * `readStaleMarks` got no answer, and where the search does not go by the listed memories.
  */
 function keptForSearchByTool(
     client: KernelClient,
@@ -129,7 +134,7 @@ function keptForSearchByTool(
             object.source_id === EIDNARA_MEMORY_SOURCE_ID &&
             stale?.has(object.object_id) === false,
     );
-    if (written.length === 0 || memoryRoots(client.projectRoot).checkout) return new Set();
+    if (written.length === 0 || !isSearched(client)) return new Set();
     return new Set(written);
 }
 
@@ -212,6 +217,13 @@ function laterWords(result: KernelMemorySearchResult): string[] {
     return [
         ...(result.work?.state === "ended" ? ["ended"] : []),
         ...(result.changedBy ? [changedState(result.changedBy)] : []),
+    ];
+}
+
+function laterLines(results: readonly KernelMemorySearchResult[]): string[] {
+    if (!results.some((result) => laterWords(result).length > 0)) return [];
+    return [
+        '"replaced", "no longer applies", "ended": a later message of yours set it. To take it back, state the rule again.',
     ];
 }
 
@@ -402,9 +414,8 @@ export function unreadList(state: Parameters<typeof renderToolStateText>[0]): Me
 }
 
 function missingPage(asked: string, pages: number): string {
-    const shown = shownPlainText(asked, MAX_SHOWN_WORDS_CHARS);
     const existing = pages === 1 ? "is 1 page" : `are ${pages} pages`;
-    return `No page ${shown}: there ${existing}. To list the memories that hold "${shown}", put \`${ALL_WORD}\` ahead of it.`;
+    return `No page ${asked}: there ${existing}. To list the memories that hold "${asked}", put \`${ALL_WORD}\` ahead of it.`;
 }
 
 /** The answer as plain text, or the state's text for a store that cannot be read; `undefined` once cancelled. */
@@ -445,8 +456,7 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     const found = stored.filter((row) => holdsWords(row, request.words));
     const leftOut = read.block_left_out;
     const withoutRoom = new Set(leftOut);
-    // Below a checkout's root the agent's search goes by the checkout, and reads none of these.
-    const isSearched = memoryRoots(client.projectRoot).checkout === undefined;
+    const searched = isSearched(client);
     const findsNoRoom = (row: ReadRow) => placeOf(row, withoutRoom) === "no room in block";
     // What explains the room of the rows that are shown.
     const roomLines = (rows: readonly ReadRow[], isTold = leftOut !== undefined) => [
@@ -455,7 +465,7 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
             : []),
         ...(isTold && rows.some(findsNoRoom)
             ? [
-                  `"no room in block": it can enter the block and finds no room there, so your next session here starts without it${isSearched ? " and the agent has to search for it" : ""}. Open work has a quarter of the block at most. To make room, mark one stale that you no longer need, or set a larger memory.injection_budget_tokens, 20000 at most, in your own configuration file. To shorten a long rule, mark it stale first and then state it in fewer words: what memory still holds is not stored a second time.`,
+                  `"no room in block": it can enter the block and finds no room there, so your next session here starts without it${searched ? " and the agent has to search for it" : ""}. Open work has a quarter of the block at most. To make room, mark one stale that you no longer need, or set a larger memory.injection_budget_tokens, 20000 at most, in your own configuration file. To shorten a long rule, mark it stale first and then state it in fewer words: what memory still holds is not stored a second time.`,
               ]
             : []),
     ];
@@ -469,6 +479,8 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
                 newest.sentence,
                 newest.listed,
                 ...roomLines([newest.row], newest.isRoomTold),
+                ...(newest.unread ? [MARKS_UNREAD] : []),
+                ...(newest.isStale ? [] : laterLines([newest.result])),
             ].join("\n");
     }
     if (found.length === 0 && read.truncated) {
@@ -503,7 +515,8 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     const pageRows = isAll ? ordered.length : MEMORY_LIST_PAGE_ROWS;
     const pages = Math.ceil(ordered.length / pageRows);
     const shown = ordered.slice((page - 1) * pageRows, page * pageRows);
-    const stale = await readStaleMarks(client, shown, input.signal);
+    const deadline = client.startDeadline(MARKS_DEADLINE_MS);
+    const stale = await readStaleMarks(client, shown, input.signal, deadline.remainingMs());
     const listed = shown.map((row) => ({
         row,
         result: memoryResultFromRow(row, 0, "exact"),
@@ -511,12 +524,10 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     }));
     const results = listed.filter(({ isStale }) => !isStale).map(({ result }) => result);
     const asOf = read.known_as_of;
-    const deadline = client.startDeadline(CONTESTS_DEADLINE_MS);
     await resolveContests({ client, results, rows: read.rows, asOf, deadline, ...lifetime });
     if (input.signal?.aborted) return undefined;
     const keptForSearch = keptForSearchByTool(client, shown, stale);
 
-    const searched = isSearched ? ", and `eidnara_search` returns them" : "";
     const command = `/${MEMORY_MARK_COMMAND}`;
     const memories = stored.length === 1 && !read.truncated ? "memory" : "memories";
     const total = `${stored.length}${read.truncated ? "+" : ""}`;
@@ -537,7 +548,6 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     const contested = results.some(
         (result) => result.source === "memory" && result.contestedBy?.excerpt !== undefined,
     );
-    const changed = results.some((result) => laterWords(result).length > 0);
     return [
         place,
         "",
@@ -556,23 +566,19 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
         ...(shown.some(findsNoRoom)
             ? []
             : [
-                  `The block holds up to \`memory.injection_budget_tokens\` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule${searched}.`,
+                  `The block holds up to \`memory.injection_budget_tokens\` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule${searched ? ", and `eidnara_search` returns them" : ""}.`,
               ]),
         ...roomLines(shown),
         ...(stale?.size
             ? ['"stale": you marked it so. To have it back, state the rule again.']
             : []),
-        ...(stale === undefined ? ["Which of these are marked stale could not be read."] : []),
+        ...(stale === undefined ? [MARKS_UNREAD] : []),
         ...(keptForSearch.size > 0
             ? [
                   "A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).",
               ]
             : []),
-        ...(changed
-            ? [
-                  '"replaced", "no longer applies", "ended": a later message of yours set it. To take it back, state the rule again.',
-              ]
-            : []),
+        ...laterLines(results),
         ...(contested
             ? [
                   '"contested": another stored statement says otherwise. To settle it, mark this one stale and state again what is right.',

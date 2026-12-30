@@ -435,23 +435,29 @@ export async function resolveContests(args: {
         },
     );
     const marked = new Set<string>();
-    const deadline = args.deadline?.stage(2_000) ?? Deadline.start(2_000);
+    const deadline = args.deadline?.stage(2_000) ?? args.client.startDeadline(2_000);
+    const isCurrent = () => args.client.connectionIdentity() === connection;
     for (let from = 0; from < candidates.length; from += CHAIN_IDS) {
         const asked = candidates.slice(from, from + CHAIN_IDS);
-        const marks = await args.client.contestMarks({
-            objectIds: asked,
-            ...(args.signal ? { signal: args.signal } : {}),
-            deadlineMs: deadline.remainingMs(),
-        });
+        // A daemon that did not give the rows is asked nothing about them.
+        const marks = isCurrent()
+            ? await args.client.contestMarks({
+                  objectIds: asked,
+                  ...(args.signal ? { signal: args.signal } : {}),
+                  deadlineMs: deadline.remainingMs(),
+              })
+            : undefined;
         const checked =
+            marks !== undefined &&
             isAvailable(marks) &&
             !args.signal?.aborted &&
             !deadline.isExpired() &&
-            args.client.connectionIdentity() === connection;
+            isCurrent();
         for (const id of checked ? marks.marked : []) marked.add(id);
         for (const id of checked ? marks.unread : asked) unreadIds.add(id);
     }
     let unresolved = false;
+    const excerpts = new Map<string, string>();
     for (const result of pending) {
         delete result.contestedBy;
         if (marked.has(result.contestingMemoryId)) continue;
@@ -460,10 +466,10 @@ export async function resolveContests(args: {
             result.contestedBy = { memory: result.contestingMemoryId };
             unresolved = true;
         } else if (row !== undefined && servesAsObservation(row) && row.decision) {
-            result.contestedBy = {
-                memory: result.contestingMemoryId,
-                excerpt: contestExcerpt(row.decision.payload.summary),
-            };
+            const memory = result.contestingMemoryId;
+            const excerpt = excerpts.get(memory) ?? contestExcerpt(row.decision.payload.summary);
+            excerpts.set(memory, excerpt);
+            result.contestedBy = { memory, excerpt };
         }
     }
     return unresolved

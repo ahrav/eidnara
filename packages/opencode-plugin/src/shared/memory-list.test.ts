@@ -177,6 +177,11 @@ describe("parseMemoryListArgs", () => {
         });
         for (const args of ["list --all 80", "list 80 --all"])
             expect(parseMemoryListArgs(args)).toEqual({ page: "all", words: ["80"] });
+        expect(parseMemoryListArgs("LIST --all Tabs --ALL")).toEqual({
+            page: "all",
+            words: ["tabs", "--all"],
+        });
+        expect(parseMemoryListArgs("list --ALL")).toEqual({ page: 1, words: ["--all"] });
         for (const word of ["--al", "--all=tabs", "--path", "all"])
             expect(parseMemoryListArgs(`list ${word}`)).toEqual({ page: 1, words: [word] });
         expect(parseMemoryListArgs("--all")).toBeUndefined();
@@ -1001,7 +1006,7 @@ describe("renderMemoryList", () => {
         expect(last).not.toContain("Next page");
         expect(ids(last)).toEqual(newest.slice(9));
         h.transport.calls.length = 0;
-        const long = "90071992547409931";
+        const long = "90071992547409931".repeat(5);
         for (const asked of ["5", "99", long]) {
             const past = await h.list(`list ${asked}`);
             expect(past).toStartWith(
@@ -1027,6 +1032,7 @@ describe("renderMemoryList", () => {
         expect(ids(await h.list(`list ${id(3)}`))).toEqual([id(3)]);
         const tabs = await h.list("list tabs");
         expect(ids(tabs)).toEqual([5, 2, 3].map(id));
+        expect(tabs).not.toContain("Next page");
         expect(tabs).toContain(
             '6 of 7 memories of /repo/project with "tabs". The first 3 are listed; add a word to narrow them, or put `--all` ahead of the words to list them all.\n',
         );
@@ -1549,6 +1555,21 @@ describe("a rule marked stale", () => {
 });
 
 describe("list --all", () => {
+    test("looks for the word in other letters, on a page and in every row", async () => {
+        const h = harness();
+        for (let n = 1; n <= 4; n += 1) h.capture(n, `User stated: Run ${n} with --all.`, false);
+        h.capture(5, "User stated: Use tabs.", false);
+        const page = await h.list("list --ALL");
+        expect(page).toStartWith(
+            '4 of 5 memories of /repo/project with "--all". The first 3 are listed; ',
+        );
+        expect(ids(page)).toEqual([4, 3, 2].map(id));
+        const all = await h.list("list --all --ALL");
+        expect(all).toStartWith('4 of 5 memories of /repo/project with "--all".\n');
+        expect(ids(all)).toEqual([4, 3, 2, 1].map(id));
+        expect(ids(await h.list("list --all"))).toEqual([5, 4, 3, 2, 1].map(id));
+    });
+
     test("says that older rows were not read, and names no page", async () => {
         const h = harness();
         for (let n = 1; n <= 7; n += 1) h.capture(n, `Rule ${n}.`, n === 7);
@@ -1637,12 +1658,18 @@ describe("list --all", () => {
             });
     };
     const contests = (text: string) =>
-        [", contested: ", ", may be contested: "].map((word) => text.split(word).length - 1);
+        ["contested", "may be contested"].map((word) =>
+            [...text.matchAll(new RegExp(`^- (\\S+)\\n  block, ${word}: `, "gm"))].map(
+                ([, rule]) => rule,
+            ),
+        );
+    const rules = (from: number, to: number) =>
+        Array.from({ length: from - to + 1 }, (_, at) => id(from - at));
 
     test.each([
-        ["no call fails", 0, [70, 0]],
-        ["the first call fails", 1, [6, 64]],
-        ["the last call fails", 2, [64, 6]],
+        ["no call fails", 0, [rules(170, 101), []]],
+        ["the first call fails", 1, [rules(106, 101), rules(170, 107)]],
+        ["the last call fails", 2, [rules(170, 107), rules(106, 101)]],
     ])("reads the marks of 70 contesting memories in two calls: %s", async (_what, failing, counts) => {
         const h = harness();
         contested(h);
@@ -1661,16 +1688,17 @@ describe("list --all", () => {
         for (const n of [1, 70])
             Object.assign(h.kernel.objects.get(id(n)) as object, { disposition: "disputed" });
         const all = await h.list("list --all");
-        expect(contests(all)).toEqual([68, 0]);
+        expect(contests(all)).toEqual([rules(169, 102), []]);
         for (const n of [1, 70])
             expect(all).toContain(`- ${id(100 + n)}\n  block: User stated: ${n} sheets.\n`);
     });
 
-    test("spends one deadline on the reads of what contests, and one on their marks", async () => {
+    test("spends one deadline on the marks of the rows and on what contests them, and a part of it on each question", async () => {
         const h = harness();
         contested(h);
         // The list's own read gives the 70 rules alone, so what contests them is read behind it.
-        h.kernel.readRowCap = 70;
+        h.kernel.readRowCap = 71;
+        h.capture(200, "Assistant reported: a labeled row.", true);
         let now = 0;
         const client = new KernelClient({
             transport: h.transport,
@@ -1687,13 +1715,32 @@ describe("list --all", () => {
         };
         const listed = await h.list("list --all", undefined, { client });
         // The second call for marks is answered behind their deadline, so its six rows stand in doubt.
-        expect(contests(listed)).toEqual([64, 6]);
+        expect(contests(listed)).toEqual([rules(170, 107), rules(106, 101)]);
         expect(h.transport.calls.map(({ method, timeoutMs }) => [method, timeoutMs])).toEqual([
             ["kernel.read", 10_000],
-            ["kernel.read", 10_000],
+            ["kernel.chain", 2_000],
             ["kernel.read", 8_500],
+            ["kernel.read", 7_000],
             ["kernel.chain", 2_000],
             ["kernel.chain", 500],
+        ]);
+    });
+
+    test("asks a daemon that comes between two calls for marks nothing about the rows of the one before", async () => {
+        const h = harness();
+        contested(h);
+        let generation = 1;
+        Object.assign(h.transport, { connectionIdentity: () => `gen-${generation}` });
+        const call = h.transport.call.bind(h.transport);
+        h.transport.call = async (request) => {
+            const answer = await call(request);
+            if (h.transport.calls.length === 2) generation = 2;
+            return answer;
+        };
+        expect(contests(await h.list("list --all"))).toEqual([rules(170, 101), []]);
+        expect(h.transport.methods()).toEqual([
+            ...["kernel.read", "kernel.chain"],
+            ...["kernel.read", "kernel.chain", "kernel.chain"],
         ]);
     });
 });
@@ -1718,6 +1765,34 @@ describe("the footer", () => {
         // A row that is marked stale shows that word alone.
         rule.disposition = "stale";
         expect(await h.list("list releases")).not.toContain(LATER);
+    });
+
+    test("explains the newest version of an earlier id as it explains a listed row, and says where its mark was not read", async () => {
+        const unread = "Which of these are marked stale could not be read.";
+        for (const args of [`list ${id(1)}`, `list --all ${id(1)}`]) {
+            const h = harness();
+            h.capture(1, "User stated: Cut releases on Mondays.", false);
+            const head = h.kernel.seedCorrection(id(1), {
+                object_id: id(2),
+                decision_kind: "PROJECT_RULES",
+                summary: "User stated: Cut releases on Thursdays.",
+                rationale: JSON.stringify({ changed_by: WHOLE_CHANGE }),
+            });
+            const lines = async () => (await h.list(args)).split("\n").slice(2);
+            const row = "  not in block, replaced: User stated: Cut releases on Thursdays.";
+            expect(await lines()).toEqual([row, LATER]);
+            const reply = h.kernel.reply.bind(h.kernel);
+            h.kernel.reply = (call) =>
+                call.method === "kernel.chain" && (call.body as { ids: string[] }).ids[0] === id(2)
+                    ? { state: { kind: "unavailable", reason: "store_unavailable" } }
+                    : reply(call);
+            expect(await lines()).toEqual([row, unread, LATER]);
+            h.kernel.reply = reply;
+            head.disposition = "stale";
+            expect(await lines()).toEqual([
+                "  stale, not in block: User stated: Cut releases on Thursdays.",
+            ]);
+        }
     });
 
     test("explains no such word for a rule of open work, nor for one on another page", async () => {
@@ -1793,7 +1868,13 @@ describe("the footer", () => {
         expect(await h.list("list 5")).toStartWith(
             '3 memories of /repo/project.\n\nNo page 5: there is 1 page. To list the memories that hold "5", put `--all` ahead of it.\n\n',
         );
-        expect(ids(await h.list("list --all 5"))).toEqual([3, 1].map(id));
+        const byId = `mem_${"5".repeat(32)}`;
+        h.kernel.seedDecision({
+            object_id: byId,
+            decision_kind: "PROJECT_RULES",
+            summary: "User stated: Use tabs.",
+        });
+        expect(ids(await h.list("list --all 5"))).toEqual([id(3), id(1), byId]);
 
         h.capture(4, "User stated: The gateway listens on port 5500.", false);
         const missing = await h.list("list 5500");

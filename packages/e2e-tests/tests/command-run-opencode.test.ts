@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { spawn } from "node:child_process";
+import { createdId } from "../src/memory-tool-results";
 import { openCodeChildEnv, stopChild } from "../src/opencode-runner/spawn";
 import { RustTestHarness } from "../src/rust-harness";
 import { buildDirectHostFixture, HermeticHostStack } from "../src/rust-runner/hermetic-host";
@@ -9,6 +10,8 @@ const prereqs = RustTestHarness.detectPrereqs();
 
 /** Far more than a start of OpenCode and one answer of the daemon take. */
 const ENDS_WITHIN_MS = 60_000;
+/** A process that the run left behind can hold its pipes open, so their end is not waited for without a bound. */
+const CLOSES_WITHIN_MS = 5_000;
 
 describe.skipIf(!prereqs.ok)("a command of Eidnara in a script", () => {
     let h: RustTestHarness<HermeticHostStack>;
@@ -37,11 +40,12 @@ describe.skipIf(!prereqs.ok)("a command of Eidnara in a script", () => {
                 resolve(false);
             });
         });
+        const closed = new Promise<void>((resolve) => child.once("close", () => resolve()));
         const ended = await Promise.race([exited, Bun.sleep(ENDS_WITHIN_MS).then(() => false)]);
         const status = child.exitCode;
         await stopChild(child);
         // The last of the output can come behind the exit.
-        await Bun.sleep(100);
+        await Promise.race([closed, Bun.sleep(CLOSES_WITHIN_MS)]);
         child.stdout.destroy();
         child.stderr.destroy();
         const { stdout, stderr } = output;
@@ -107,8 +111,7 @@ describe.skipIf(!prereqs.ok)("a command of Eidnara in a script", () => {
             input: { action: "create", content: "Spaces indent.", category: "PROJECT_RULES" },
             prompt: "Record this convention.",
         });
-        const anchor = /"objectId":"(mem_[0-9a-f]{32})"/.exec(resultText)?.[1] ?? "";
-        expect(anchor, resultText).not.toBe("");
+        const anchor = createdId(resultText);
         h.resetMock();
         const seeded = ["c", "d", "e", "f"].map((digit) => `mem_${digit.repeat(32)}`);
         for (const id of seeded) await h.host.memorySeed(anchor, id, "PROJECT_RULES", `${id}.`);
@@ -119,7 +122,9 @@ describe.skipIf(!prereqs.ok)("a command of Eidnara in a script", () => {
         const first = await list();
         const next = /^\/eidnara-memory-mark list (0\d+)$/m.exec(first)?.[1] ?? "";
         expect(next, first).toBe("02");
-        expect(await list("2")).not.toContain("Eidnara Memory");
+        // README says it of this version alone. A later one can take the bare number, and then its sentence goes.
+        const version = Bun.spawnSync(["opencode", "--version"]).stdout.toString().trim();
+        if (version === "1.19.6") expect(await list("2")).not.toContain("Eidnara Memory");
         const second = await list(next);
         expect(second).toMatch(/, page 2 of \d+\.\n/);
         const all = idsOf(await list("--all"));
@@ -135,8 +140,7 @@ describe.skipIf(!prereqs.ok)("a command of Eidnara in a script", () => {
             input: { action: "create", content: "Tabs indent.", category: "PROJECT_RULES" },
             prompt: "Record this convention.",
         });
-        const anchor = /"objectId":"(mem_[0-9a-f]{32})"/.exec(resultText)?.[1] ?? "";
-        expect(anchor, resultText).not.toBe("");
+        const anchor = createdId(resultText);
         h.resetMock();
         const [stale, disputed] = [`mem_${"a".repeat(32)}`, `mem_${"b".repeat(32)}`];
         for (const id of [stale, disputed]) {

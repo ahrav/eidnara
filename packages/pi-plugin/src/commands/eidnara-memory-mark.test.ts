@@ -1090,6 +1090,14 @@ describe("Pi /eidnara-memory-mark", () => {
                 `\n7 of 300 memories of ${PROJECT} with "amber". The first 3 are listed; add a word to narrow them, or put \`--all\` ahead of the words to list them all.\n`,
             );
             expect(idsOf(first)).toEqual(amber.slice(0, 3));
+            expect(first).not.toContain("Next page");
+
+            const missing = await answer("list 400");
+            expect(missing).toStartWith(
+                `Eidnara Memory\n\n300 memories of ${PROJECT}.\n\nNo page 400: there are 100 pages. To list the memories that hold "400", put \`--all\` ahead of it.\n\n`,
+            );
+            expect(idsOf(missing)).toEqual([]);
+            expect(missing).not.toContain("Next page");
         }
     });
 
