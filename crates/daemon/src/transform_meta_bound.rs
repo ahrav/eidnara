@@ -768,6 +768,7 @@ fn recorded_metadata_bounds() -> Vec<(&'static str, usize)> {
         block_identity_basis => label;
         tail_identity_re_adopt_count => int;
         newest_live_block_id => block_id;
+        transient_behind => ascii(18);
         first_message_digest => ascii(16);
         last_usage => 256;
         last_serializer_profile => label;
@@ -797,7 +798,19 @@ fn recorded_metadata_bounds() -> Vec<(&'static str, usize)> {
         anchor_block_id => block_id;
         anchor_content_hash => hash;
         lineage_descent_materialized => boolean;
-        lineage_descent_counters => 512;
+        lineage_descent_counters => object(&inventory!(memory_store::LineageDescentCounters {
+            compaction_seen => INT;
+            compaction_answered => INT;
+            fork_arm => INT;
+            descended => INT;
+            unknown_ancestor => INT;
+            already_bootstrapped => INT;
+            not_compaction_shape => INT;
+            observed_flag_missing_shape_present => INT;
+            cycle_detected => INT;
+            pending_build_skew => INT;
+            pending_no_responses => INT;
+        }));
         channel2_nudge_state => text(memory_store::MAX_STATE_SYNC_DIRECTIVE_BYTES);
         pending_channel2_directive => 2 * 1024;
         channel2_pressure_latched => boolean;
@@ -1007,6 +1020,7 @@ fn worst_case_module_meta() -> memory_store::ModuleMeta {
         block_identity_basis: memory_store::BlockIdentityBasis::Replay,
         tail_identity_re_adopt_count: u64::MAX,
         newest_live_block_id: Some(escaped(block_id)),
+        transient_behind: Some("01234567@89abcdef+".to_owned()),
         first_message_digest: Some(crate::injection::id_digest("the first message")),
         last_usage: Some(memory_store::ModuleUsage {
             current_total_input_tokens: u64::MAX,

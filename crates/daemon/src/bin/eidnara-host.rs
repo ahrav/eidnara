@@ -1102,8 +1102,8 @@ impl Write for QueuedLog {
 }
 
 /// The managed directory under the default data root and the connection file in it, or why a command that goes through
-/// its daemon takes none: no data root is named, its path is too long, or the rule of owner, mode and link refuses it. The
-/// reason is one line, whatever the path holds.
+/// its daemon takes none: no data root is named or its spelling is refused, which both read `no data directory`, its path is
+/// too long, or the rule of owner, mode and link refuses it. The reason is one line, whatever the path holds.
 fn admitted_paths() -> Result<(PathBuf, PathBuf), String> {
     let unnamed = |error| match error {
         InstanceError::DataDirTooLong(_) => error.to_string(),
@@ -1732,6 +1732,7 @@ fn instance_failure(error: &InstanceError) -> (&'static str, &'static str) {
     match error {
         InstanceError::NoDataDir => ("unavailable", "no_data_dir"),
         InstanceError::DataHomeNotAbsolute(_) => ("unavailable", "no_data_dir"),
+        InstanceError::DataRootClimbs { .. } => ("unavailable", "data_dir_insecure"),
         InstanceError::DataDirTooLong(_) => ("unavailable", "data_dir_too_long"),
         InstanceError::UnsupportedPlatform => ("stopped", "unsupported_platform"),
         InstanceError::AlreadyRunning => ("stopped", "lifecycle_busy"),
