@@ -3313,9 +3313,12 @@ impl CaptureWork {
         else {
             return Ok(());
         };
+        let named: Vec<_> = (existing.iter().filter_map(|row| row.stated_in.as_ref()))
+            .map(|stated| stated.message.clone())
+            .collect();
         let arrived = self
             .store
-            .memory_captures_queued_behind(&earliest.project, earliest.rowid)
+            .memory_captures_queued_behind(&earliest.project, earliest.rowid, &named)
             .map_err(|_| "store_failed")?;
         for stated in existing.iter_mut().filter_map(|row| row.stated_in.as_mut()) {
             let row = arrived.get(&stated.message);
@@ -3424,21 +3427,32 @@ impl CaptureWork {
         // A repeat of a stored statement is recorded only while a message that was queued ahead of it still waits
         // for its extraction or its commit, since no other message can be read late. It is judged against the
         // messages queued behind the last message that waits: a statement that one of those states stands behind
-        // each message that can still be read late, the repeat's own message among them. A queue that cannot be
-        // read keeps the plan for another try.
+        // each message that can still be read late, the repeat's own message among them. The queue is asked for the
+        // messages that the repeated statements name, and for no other. A queue or a statement that cannot be read
+        // keeps the plan for another try.
         let observed = [crate::OBSERVATIONAL_HARNESS];
         let behind = || {
             let mut last = None;
             for harness in CAPTURE_HARNESSES.into_iter().chain(observed) {
-                let queued = (self.store).queued_memory_capture_rowids(&job.project, harness)?;
-                last = last.max(queued.into_iter().filter(|&row| row < job.rowid).max());
+                let queued = (self.store).queued_memory_capture_rowids(&job.project, harness);
+                last = last.max(
+                    queued
+                        .ok()?
+                        .into_iter()
+                        .filter(|&row| row < job.rowid)
+                        .max(),
+                );
             }
-            let behind =
-                last.map(|row| self.store.memory_captures_queued_behind(&job.project, row));
-            behind.transpose()
+            let Some(last) = last else { return Some(None) };
+            let copies = (output.memories.iter()).filter_map(|memory| memory.duplicate_of.clone());
+            let copies: Vec<String> = copies.collect();
+            let rows = kernel.decisions_for_objects_as_of(&copies, kernel.tip().ok()?);
+            let named: Vec<_> = rows.ok()?.iter().filter_map(newest_statement).collect();
+            let behind = (self.store).memory_captures_queued_behind(&job.project, last, &named);
+            behind.ok().map(Some)
         };
         let repeats = (output.memories.iter()).any(|memory| memory.duplicate_of.is_some());
-        let Ok(behind) = repeats.then(behind).transpose().map(Option::flatten) else {
+        let Some(behind) = (if repeats { behind() } else { Some(None) }) else {
             return Err((Unpublished::Retained, Some(frozen)));
         };
         let committed = publish_captured_memories(
@@ -8490,17 +8504,29 @@ fn write_captured_memories(
     // contests it a statement which this commit wrote anew, follows that
     // statement to its new row, and so does one that names the follower. One
     // that the commit rewrote itself, by a contest among its ways, names what
-    // that write gave it.
+    // that write gave it, and one through which the commit records a contest
+    // keeps its row, which that contest names. A pending contest with no
+    // target records nothing.
+    let observed = |row: &String| {
+        let records = |c: &PendingContest<'_>| c.observation == *row && !c.targets.is_empty();
+        pending.iter().any(records)
+    };
     while let Some((statement, contest)) = output.existing.iter().find_map(|listed| {
         let statement = earlier.get(&listed.id)?;
         let contest = capture_rationale(statement).contested_by?;
         let memory = renamed.get(&contest.memory)?.clone();
-        let follows = listed.can_replace && memory != contest.memory;
+        let follows = listed.can_replace && memory != contest.memory && !observed(&listed.id);
         (follows && !renamed.contains_key(&listed.id) && !passed_over.contains(&listed.id))
             .then_some((statement, Contest { memory, ..contest }))
     }) {
         let target = &statement.object_id;
-        let id = match checked_capture_target(envelope, project, output, target, false)? {
+        // A statement that is no longer served as approved, as one that the
+        // user rejected since the claim, keeps its row.
+        let revision = match approved(envelope, target)? {
+            true => checked_capture_target(envelope, project, output, target, false)?,
+            false => None,
+        };
+        let id = match revision {
             Some(revision) => rewrite_statement(
                 envelope,
                 (plan.project, &plan.job.job_id),

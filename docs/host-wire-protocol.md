@@ -868,9 +868,9 @@ daemon's for a model that the file names as the status looks, which has capture 
 no wish of the user, for one whose capture an address's word withholds (Section
 13.7), for one that the daemon knows as deleted, unless the member says
 `"off"` of it, and where the store does not keep the user's word. A consumer that does
-not hand in what is said, as in a subagent's session, says nothing of `"on"` and
-`"unanswered"`. While the user's file says no, nothing is queued; what waits can still
-expire (`memory.capture`, Section 7.9).
+not hand in what is said says nothing of `"on"` or `"unanswered"`; in a session of the user's own it
+may say instead that it takes nothing now. While the user's file says no, nothing is queued; what waits
+can still expire (`memory.capture`, Section 7.9).
 
 It reports the models of a session's
 last failed summarizer run as `history_summarizer.model_failures`: an array of
@@ -2372,7 +2372,7 @@ tier may only turn `memory.enabled`, `memory.auto_promote` or `memory.auto_captu
 daemon and each plugin ignore a project `true` with a warning. The same goes for `terse_text_compression.enabled`, which
 is off by default, so a project `true` counts only over a user-tier `true`, and a project may only raise
 `terse_text_compression.min_chars`. A route takes the three as they stood when it was bound, and capture asks the user's
-own file once more for them and for `enabled`, the switch of the plugins, which a running one no longer reads: ahead of
+own file once more for them and for `enabled`, the switch of the plugins, which stops no running one: ahead of
 a request's messages that it queues, of the text, the failed commands and the named files of a transform, of a batch
 that `next` makes ready, of that batch's answer, behind the record of its dispatch, of the judging that a drained `next`
 starts and of each request and each reply of it, and of an answer that `submit` keeps. That file alone is asked, and no
@@ -2651,17 +2651,11 @@ sentence it would widen to holds, at any place the message has that sentence, te
 attributes to another speaker or to none; the widened sentence is compared as it would be stored, so text that follows a
 copy of it is outside it. A run of sentences joins quotations the agreement rule left with the user and sentences the
 widening rule judged, with their closing marks and the whitespace between them, so the joined statement holds no such
-text at any place the message has the joined words. A captured fact's rationale holds the value under `speaker` when its
-proposal carried one, `stands_alone: true` when a reading judged that its quotation stands alone, and the statement's
-`lead` when a statement reading named one that stands in the message before an occurrence of the quotation, is no part
-of the quotation, lies in text the user wrote under the conditions of the statement rule, holds no text a proposal of
-the message attributes to another speaker or to none, neither holds the words of a fact of the message kept under the
-rule for a later statement (below) nor stands within them, and fits 2,048 bytes together with the quotation; any other
-`lead` is dropped. On a fact kept under the rule for a later statement (below), the daemon records under `typed_before` the
+text at any place the message has the joined words. A captured fact's rationale holds the value under `speaker` when its proposal carried one, `stands_alone: true` when a reading judged that its quotation stands alone, and the statement's `lead` when a statement reading named one that stands in the message before an occurrence of the quotation, is no part of the quotation, lies in text the user wrote under the conditions of the statement rule, holds no text a proposal of the message attributes to another speaker or to none, does not hold the words of a fact of the message kept under the rule for a later statement (below) at every place the message has them, does not stand within those words at every place the message has the `lead`, and fits 2,048 bytes together with the quotation; any other `lead` is dropped. On a fact kept under the rule for a later statement (below), the daemon records under `typed_before` the
 object id of the later statement named under `replaces` for that quotation of the source. In an extractor's answer a
 `stands_alone`, `lead` or `typed_before` member of a proposal is read as absent, whatever value it holds. A plugin that
 shows the member says that the statement was typed before that rule only while the rule is served, is marked neither
-stale nor disputed, was neither replaced nor ended, and holds no `typed_before` itself.
+stale nor disputed, was neither replaced nor ended, and holds no `typed_before` itself. If no read serves the id under `typed_before`, the plugin asks for the newest version, applies the standing check to that capture row, and names its id rather than the old one.
 The rationale's `model` names the model of the extraction that completed the source,
 for a statement a reading named as for any other fact. It is the empty string where that extraction was leased to an observational route (Section 8.2), whose work names no `model`. A `speaker` on a proposal of an assistant source is stored in the
 same way and changes nothing. The attribution is a model's reading and can be wrong in either direction: a quotation of
@@ -2745,11 +2739,7 @@ accepts supersedes or retires it (below). Every other captured fact remains labe
 or automatic-context eligibility; the one text of such a fact that reaches automatic context is the bounded, quoted
 excerpt on a contested statement's line (below). Each reference memory offered to the extractor carries
 `user_statement`, true when the Kernel serves it on automatic surfaces, which a user's recorded statement is, and
-`current_work: true` when it is live work in progress. A proposal that names `duplicate_of` writes no fact, with three
-exceptions, may still record a contest through the fact it duplicates, can settle a contest when it is the user's
-word-for-word statement of a contested fact and the statement's own `lifetime` is `lasting`, `unsettled`, or absent,
-and can be recorded on a fact of the user as its newest statement when it is such a statement of that fact, each
-under the conditions below: a user's statement that duplicates a memory the Kernel does not serve as
+`current_work: true` when it is live work in progress. A proposal that names `duplicate_of` writes no fact, with the three exceptions below. It may still record a contest through the fact it duplicates. When it is the user's word-for-word statement of that fact and its own `lifetime` is `lasting`, `unsettled`, or absent, it can settle a contest of the fact, and it can be recorded on the fact, contested or not, as the fact's newest statement. The conditions of all three stand with the contest rule (below). The first exception: a user's statement that duplicates a memory the Kernel does not serve as
 approved, such as an assistant's report or a memory the host memory tool wrote, is recorded as its own fact with its
 statement record, subject to the refusal rule above, or as a labeled fact when it is not eligible for approval, the
 duplicated memory stays, and the new fact's rationale names it under `restates`; a statement whose `lifetime` is
@@ -3289,12 +3279,7 @@ shares no content word with the quotation of a proposal that also names
 `contests`, is released; a `contests`
 target that is unprovided, shares no content word with the quotation, is
 also replaced, is the proposal's `duplicate_of` target, or is past the fourth is released; and the `replaces` and `also_replaces` targets an
-assistant source names become contests under the contest check, counted after the contests it names. A reference memory
-that capture or the session review stored under the `User stated: ` label is a later statement for a source when one of
-the project's queues for the same principal, or for none where the route names none, of either harness, still holds a
-source, finished or not, under the session and message id that the memory's rationale names, under `stated_again` where
-it holds that member (below), and that source was queued
-after the source under extraction; the order is that of arrival over those queues and reads no clock. The rule for a
+assistant source names become contests under the contest check, counted after the contests it names. A reference memory that capture or the session review stored under the `User stated: ` label is a later statement for a source when one of the project's queues for the same principal, or for none where the route names none, those of an observational route among them, still holds a source, finished or not, under the session and message id that the memory's rationale names, read from `stated_again` when that member is present (below) and from the rationale itself otherwise, and that source was queued after the source under extraction; the order is that of arrival over those queues and reads no clock. The rule for a
 later statement comes after the speaker and place rules (above) and ahead of the other checks of a link: a user's
 proposal or change whose `replaces` still names a later statement with which its quotation shares a content word keeps
 its fact and loses that link with its `also_replaces`, `contests` and `duplicate_of` targets. The fact is stored under
@@ -3363,10 +3348,7 @@ and writes no fact records
 the fact it duplicates as the contesting fact, so an observation the store
 already holds, such as a note the agent wrote in the same turn, contests what
 the message contradicts. A contest recorded through live work in progress
-names that fact's id, so the rule below shows it no longer than until the work in progress is ended,
-contested, settled, or replaced by a newer plan, each of which supersedes or retires the fact. The contests of a commit are recorded after its
-other writes, and a target the commit replaced, retired, or settled is passed
-over. A contest recorded through a duplicated fact that the commit retires as
+names that fact's id, so the rule below no longer shows it once a commit ends the work in progress or replaces it with a newer plan. A commit that contests the work in progress, settles it or records a repeat on it supersedes it too, and the contest is then still shown only where the contested fact follows the work in progress to its new row (below). The contests of a commit are recorded after its other writes, and a target that the commit replaced, retired, settled, or recorded a repeat on is passed over. A contest recorded through a duplicated fact that the commit retires as
 a restated memory is dropped, and its target keeps its row. A governing stale
 or disputed mark on the observation's final row in the write transaction also
 prevents the contest. The target keeps its row and any existing contest; an
@@ -3428,9 +3410,7 @@ two; the stored summary is `User stated: <quotation>`, and the contest,
 replacement, and recorded-time forms wrap the two-span text. The `<project-memory>` block renders
 a contested statement as
 `<statement> (stated <date>; contested <date> by <fact id>: "<excerpt>")`,
-the dates being the UTC days on which the statement's first commit and the
-newest contest's commit were recorded, `unknown date` when the commit log
-holds none or the record names a commit later than the row's own. The fact id
+the first date being the UTC day on which the statement's first commit was recorded, and the second the UTC day on which the commit that wrote the contested fact's row was recorded. That is the newest contest's commit, except where the fact has since followed its contesting fact to a new row (below): the second date is then the day of that later commit, and the line does not show the day of the contest. Either date reads `unknown date` when the commit log holds none or the record names a commit later than the row's own. The fact id
 is shown as written when it is 1 to 128 characters of
 ASCII letters, digits, `_`, `-`, `.`, and `:`, which the ids capture and the
 host memory tool derive are; an object id is text its writer chose, so any
@@ -3525,24 +3505,19 @@ edge whitespace and its closing end marks, which names it under
 served as approved at normal sensitivity, with a fact of the same
 text and approval whose rationale holds no `contested_by` and keeps the
 record's `stated_seq` as its own `stated_seq`, so a later contest dates the
-statement from its first commit. Such a repeat of a fact stored under the `User stated: ` label whose rationale names a
-session and a message, contested or not, is
-recorded on the fact while a source of the project's queues for the same principal, those of an observational route
-among them, that was queued ahead of the repeat's source still awaits its extraction or its commit, unless one of
-those queues holds, behind the last such source, a source under the session and message id that the fact's rationale
-names, under `stated_again` where it holds that member; the repeat's own source is one behind it. The commit then
-supersedes the fact in the same way with a fact whose rationale holds under `stated_again` an object of the repeat's
-`session` and `message` and under `stated_seq` the commit that first recorded the statement. Otherwise an uncontested
-fact stays as it is: no statement that can still be read late was typed between the last one that the fact names and
-the repeat. Where a queue cannot be read, the plan is kept and published later. For a user's message offered under its
-own id whose plan holds no memory once its links are settled and its read statements are joined, the daemon adds such
-a repeat itself for each uncontested reference memory offered to the message's request under that label that is served
-on `auto_inject`, is no work in progress, is one that the route's capture may change, and whose stored words,
-as they are stored or else without their closing end marks, are whole sentences of the message that read as statements. The added proposal names the user as its speaker and
-carries no class and no reading's judgement, so it counts where those words are whole sentences of plain prose under
-the statement rule (above); it settles no contest, and a move of the fact since the claim, by an earlier plan of the
-same pass among others, makes its commit a conflict, as for a link the extractor named, so that the source is
-extracted again. A user statement
+statement from its first commit. Such a word-for-word repeat under `duplicate_of` can also be recorded on a `User stated: ` fact, contested or not, that names a source under the rule for a later statement above. In the project's queues for the repeat's principal, or for none where it names none, find the last source queued before the repeat that still awaits extraction or commit, counting both harnesses and observational routes. If there is such a source and no row for the fact's named source was queued after it, the commit supersedes the fact as in a settlement: the successor's rationale holds the repeat's `session` and `message` in an object under `stated_again` and the sequence of the statement's first commit under `stated_seq`. Otherwise the repeat is not recorded as newest; it can still settle a contest as above. A commit that so supersedes a fact for a user's repeat, as a settlement or as its newest statement, keeps the contests that the fact makes: a contested fact whose `contested_by` names it is superseded in turn by a fact of the same text and approval whose `contested_by` names the successor and keeps the record's `stated_seq` and `session`. The same holds for a contested fact that names a fact which that commit contests, and for one that names such a follower. A contested fact follows only when it was read as contested for the repeat's extraction, among the reference memories or the withheld rows, when the route's capture may change it, and when the Kernel serves it as approved at normal sensitivity. A fact that the commit itself replaces, retires, settles or contests keeps what that write gave it, and a fact through which it records a contest keeps its row. Any other contested fact keeps the older id, and a reader is then shown no contest, as for any retired contesting fact (above).
+
+The daemon adds such a repeat itself for a user's message that reaches capture under its own message id and whose plan, pasted blocks (above) aside, holds no memory once its links are settled and its read statements are joined. It adds one for each reference memory offered to the message's request that meets each of these conditions:
+
+- It is stored under the `User stated: ` label and served on `auto_inject`, and is neither contested nor work in progress.
+- The route's capture may change it.
+- Its words, as stored or else as the word-for-word comparison reads them, pass the structure check of the statement rule (above) in the message.
+- Those words hold, at no place where the message has them, text that a proposal or a reading of the message quotes and whose settled speaker (above) is another speaker or nobody.
+- No plan of a later message, committed in the pass ahead of this source, moved or contests it (above).
+
+Where the fact moved since the claim in any other way, the commit of its repeat is a conflict (above).
+
+A user statement
 of another text can name a word-for-word copy of its own delivery class instead.
 Otherwise, when it names a contested fact under `duplicate_of`, it is stored as
 its own fact and the contest stays. A whole user statement of another text that names an uncontested fact served on `auto_inject` under `duplicate_of` is stored as its own fact too when its `lifetime` is `lasting`, `unsettled`, or absent. The lifetime check applies when the extractor matched the whole quotation. Where only a part was matched, or a statement reading independently named the quotation, the quotation keeps its own lifetime. A statement is not written beside the named fact when a still-queued source of the batch names that fact under `replaces` or `also_replaces`.
@@ -3551,7 +3526,7 @@ This check applies to widened, joined and collapsed quotations, except those kep
 A word-for-word repeat under `duplicate_of` of a contested later statement (above) settles no contest and follows the
 duplicate rule (above) as a `request`. A statement of another text may be written beside a later statement under the
 same duplicate rules as any other statement.
-The frozen plan lists under `beside` an uncontested fact that a new statement is written beside and the later statement that a fact of the plan names under `typed_before`; where one of them moved since the claim read it the commit is a conflict and the source is extracted again. A statement classed `current_work`, `request`, or
+The frozen plan lists under `beside` each uncontested fact that a new statement is written beside, and each later statement named under `typed_before`, contested or not. If a listed fact moved since the claim read it, the commit is a conflict (above). A statement classed `current_work`, `request`, or
 `status` settles no contest: its word-for-word repeat that names the contested fact under `duplicate_of` writes no fact while the Kernel serves that fact as approved and otherwise follows the duplicate rule (above), and its
 statement of another text is stored under the class its frozen plan gives it; a `current_work` repeat extracted without reference memories takes that link only to live work in progress of the same words among the reference memories selected for its request (above), and with none there it is stored as its own fact beside a contested fact of another class; the contest stays in either case. A statement of any
 class that ends contested work in progress (above) ends that statement, and

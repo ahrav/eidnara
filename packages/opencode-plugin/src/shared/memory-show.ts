@@ -85,14 +85,16 @@ async function blockSentence(
     const { changedBy, work }: Pick<MemorySearchResult, "changedBy" | "work"> =
         result.source === "memory" ? result : {};
     const cannot = "It cannot enter the block:";
-    if (isStale && changedBy?.effect !== "replaced") return `${cannot} you marked it stale.`;
+    // In a session that names a person another one can have marked a memory of the project.
+    const marked = client.person() ? "it was marked stale" : "you marked it stale";
+    if (isStale && changedBy?.effect !== "replaced") return `${cannot} ${marked}.`;
     if (changedBy || work?.state === "ended") {
         const id = changedBy ? changedBy.memory : work?.endedBy;
         // A caller can write any text in the id's place, so it is printed where it is plain by the rule of the agent's search.
         const later = id !== undefined && contestMemoryId(id) === id ? id : undefined;
         if (changedBy?.effect === "replaced") {
-            const marked = isStale ? "you marked it stale, and it was " : "";
-            return `${cannot} ${marked}replaced${later === undefined ? "" : ` by ${markableId(later)}`}.`;
+            const lead = isStale ? `${marked}, and it was ` : "";
+            return `${cannot} ${lead}replaced${later === undefined ? "" : ` by ${markableId(later)}`}.`;
         }
         const state = `${cannot} ${changedBy ? "no longer applies" : "ended"}.`;
         if (later === undefined) return state;
