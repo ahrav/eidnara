@@ -421,7 +421,7 @@ default, it goes on in the first one's session. With a `principal` each,
 what was captured under a name is given to sessions of that name alone; what was captured before the names were set,
 and what the agent writes with `eidnara_memory`, stays the project's and reaches both.
 
-OpenCode keeps one database for a data home, unless `OPENCODE_DB` names another by an absolute path: in a run with
+OpenCode keeps one database for a data home, unless `OPENCODE_DB` names another: in a run with
 OpenCode 1.19.6, `opencode session list` and `opencode export` showed each person the other's sessions, and each can
 open, continue and delete the other's there, whatever `principal` is set.
 
