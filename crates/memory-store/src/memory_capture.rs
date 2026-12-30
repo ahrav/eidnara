@@ -207,11 +207,11 @@ const WAITS_FOR_SESSION_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_
 const UNPREPARED_OF_HARNESS_SQL: &str = "SELECT project,job_id,rowid FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE harness=?1 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL";
 const HIGHEST_ROWID_SQL: &str = "SELECT COALESCE(MAX(rowid),0) FROM memory_capture_jobs";
 /// The last row behind row `?2` of each message of the project that the JSON array `?3` names, as pairs of a session
-/// and a message id, with the clock of its enqueue and whether the queue holds a further row of the message: SQLite takes a bare column from the row that
-/// holds the `MAX`. The
-/// read runs one search of a session's rows for each named pair, so its cost is the number of
-/// pairs times the messages of each pair's session behind that row, finished ones among them, and its answer grows
-/// with the messages named: neither grows with the rows of any other session.
+/// and a message id, with the clock of its enqueue and whether the queue holds a further row of the message: SQLite
+/// takes a bare column from the row that holds the `MAX`. The read runs one search of a session's rows for each named
+/// pair, so its cost is the number of pairs times the messages of each pair's session behind that row, finished ones
+/// among them, and one search more of the whole session for each message found, for its further rows. Its answer grows
+/// with the messages named. Neither grows with the rows of any other session.
 const QUEUED_BEHIND_SQL: &str = "SELECT job.session_id,job.message_id,MAX(job.rowid),job.created_at_ms,(SELECT COUNT(*) FROM memory_capture_jobs AS held WHERE held.session_id=job.session_id AND held.project=?1 AND held.message_id=job.message_id)>1 FROM json_each(?3) AS named CROSS JOIN memory_capture_jobs AS job INDEXED BY idx_memory_capture_session_project ON job.session_id=named.value->>0 AND job.project=?1 WHERE job.message_id=named.value->>1 AND job.rowid>?2 GROUP BY job.session_id,job.message_id";
 /// Whether a row of the project ahead of row `?2` has a later clock than `?3`.
 const LATER_CLOCK_AHEAD_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE project=?1 AND rowid<?2 AND created_at_ms>?3)";
