@@ -339,7 +339,7 @@ describe("createEidnaraSearchTool", () => {
             const kind = "category=PROJECT_RULES match=newest";
             expect(textOf(result)).toBe(
                 [
-                    "No query given: the 2 newest memories of this project, newest first, those marked stale last.",
+                    "No query given: memories of this project, newest first, those known to be marked stale last.",
                     `[1] [memory] score=1.00 id=${OBJECT_A} ${kind} trust=[labeled] (kept for search; no line of its own in <project-memory>)\nInvoices close monthly.`,
                     `[2] [memory] score=1.00 id=${OBJECT_B} ${kind} trust=[stale] (marked stale: it no longer holds)\nTokens rotate weekly.`,
                 ].join("\n\n"),

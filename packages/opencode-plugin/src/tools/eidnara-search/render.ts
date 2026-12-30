@@ -226,13 +226,6 @@ function missLine(query: string, projectRoot: string, isWordless: boolean): stri
     return `No results found for "${bounded}" in the memories of ${shownFilePath(projectRoot)}.`;
 }
 
-/** The line over the newest memories, of which an answer shows `shown`. */
-function newestHeader(shown: number): string {
-    return shown === 1
-        ? "No query given: one memory of this project, the first in the order newest first, those marked stale last."
-        : `No query given: the ${shown} newest memories of this project, newest first, those marked stale last.`;
-}
-
 /**
  * The packer appends an omission notice when it excludes result blocks.
  * Empty results and failure to fit any block produce an empty delivery rather than an error.
@@ -264,9 +257,9 @@ export function packSearchResults(
         };
     }
 
-    const headerFor = (shown: number) =>
+    const header =
         query === ""
-            ? newestHeader(shown)
+            ? "No query given: memories of this project, newest first, those known to be marked stale last."
             : `Found ${results.length} result${results.length === 1 ? "" : "s"} for "${boundDynamicField(query)}":`;
     const noticeFor = (omitted: number) =>
         `(${omitted} result${omitted === 1 ? "" : "s"} omitted to fit the output budget — refine the query or lower the limit)`;
@@ -276,12 +269,12 @@ export function packSearchResults(
         return blocks[index];
     };
     const sectionsFor = (kept: number): string[] => {
-        const sections = [...lead, headerFor(kept)];
+        const sections = [...lead, header];
         for (let index = 0; index < kept; index += 1) sections.push(blockAt(index));
         if (kept < results.length) sections.push(noticeFor(results.length - kept));
         return sections;
     };
-    const whole = fitWhole([...lead, headerFor(results.length)], results.length, blockAt, budget);
+    const whole = fitWhole([...lead, header], results.length, blockAt, budget);
     if (whole) {
         return {
             text: whole.text,
@@ -291,15 +284,13 @@ export function packSearchResults(
             reason: "delivered",
         };
     }
-    // `headerFor(1)` is the longest line over the newest memories, so the fit holds for each count of them.
     const fit =
-        fitBySections([...lead, headerFor(1)], results.length, blockAt, noticeFor, budget) ??
+        fitBySections([...lead, header], results.length, blockAt, noticeFor, budget) ??
         fitByText(results.length, (kept) => estimateTokens(assemble(sectionsFor(kept))), budget);
-    const text = assemble(sectionsFor(fit.kept));
     return {
-        text,
+        text: assemble(sectionsFor(fit.kept)),
         delivered: results.slice(0, fit.kept),
-        tokenCount: query === "" ? estimateTokens(text) : fit.tokenCount,
+        tokenCount: fit.tokenCount,
         omittedCount: results.length - fit.kept,
         reason: fit.kept === 0 ? "packer-empty" : "delivered",
     };

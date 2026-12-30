@@ -659,7 +659,7 @@ describe("executeEidnaraSearch", () => {
         }
         expect(new Set(texts)).toEqual(
             new Set([
-                `No query given: one memory of this project, the first in the order newest first, those marked stale last.\n\n[1] [memory] score=1.00 id=${OBJECT_A} category=ARCHITECTURE match=newest trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe export goes out at six.`,
+                `No query given: memories of this project, newest first, those known to be marked stale last.\n\n[1] [memory] score=1.00 id=${OBJECT_A} category=ARCHITECTURE match=newest trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe export goes out at six.`,
             ]),
         );
     });
@@ -743,10 +743,8 @@ describe("eidnara_search with no query", () => {
     const id = (letter: string) => `mem_${letter.repeat(32)}`;
     const idsOf = (text: string) =>
         [...text.matchAll(/^\[\d+\] .* id=mem_(\w)\w* /gm)].map((match) => match[1]).join("");
-    const listed = (shown: number) =>
-        shown === 1
-            ? "No query given: one memory of this project, the first in the order newest first, those marked stale last."
-            : `No query given: the ${shown} newest memories of this project, newest first, those marked stale last.`;
+    const LISTED =
+        "No query given: memories of this project, newest first, those known to be marked stale last.";
 
     /** Five memories, `a` the oldest and the only unlabeled one, whose texts share no word. `b` and `e` are marked stale, and `d` is a finding. */
     function fiveMemories() {
@@ -814,7 +812,7 @@ describe("eidnara_search with no query", () => {
             ] as const) {
                 const args = { ...query, ...(limit === undefined ? {} : { limit }) };
                 const { text } = await executeEidnaraSearch(deps, args, toolContext());
-                expect(text).toStartWith(`${listed(order.length)}\n\n[1] `);
+                expect(text).toStartWith(`${LISTED}\n\n[1] `);
                 expect(idsOf(text)).toBe(order);
                 expect(text).not.toContain("Hidden");
                 // A finding shows what showed it, and a stale rule says that it is stale.
@@ -944,14 +942,14 @@ describe("eidnara_search with no query", () => {
         harness.kernel.readRowCap = 3;
         const { text } = await executeEidnaraSearch(harness.deps, {}, toolContext());
         expect(text).toStartWith(
-            `Memory: the memory read was truncated; older memories were not searched.\n\n${listed(3)}\n\n`,
+            `Memory: the memory read was truncated; older memories were not searched.\n\n${LISTED}\n\n`,
         );
         expect(idsOf(text)).toBe("dce");
         expect(kernelReads(harness)).toHaveLength(1);
     });
 
-    // Rejects a first line that counts the rows that found no room.
-    it("counts in its first line the memories that the answer shows", async () => {
+    // Rejects an answer over its budget, and one that hides what found no room.
+    it("says how many memories found no room and stays in its budget", async () => {
         const harness = kernelHarness();
         seedMany(harness.kernel, 32, (index) => `Rule ${index} ${"staging import ".repeat(60)}`);
         const execution = await executeEidnaraSearch(harness.deps, { limit: 32 }, toolContext());
@@ -961,7 +959,7 @@ describe("eidnara_search with no query", () => {
         expect(execution.delivered).toHaveLength(shown);
         expect(execution.omittedCount).toBe(32 - shown);
         expect(execution.omittedCount).toBeGreaterThan(0);
-        expect(execution.text).toStartWith(`${listed(shown)}\n\n[1] `);
+        expect(execution.text).toStartWith(`${LISTED}\n\n[1] `);
         expect(execution.text).toContain(`(${32 - shown} results omitted`);
         expect(execution.tokenCount).toBe(estimateTokens(execution.text));
         expect(execution.tokenCount).toBeLessThanOrEqual(MAX_RENDERED_RESULT_TOKENS);

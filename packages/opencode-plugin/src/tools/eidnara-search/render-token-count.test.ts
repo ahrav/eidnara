@@ -115,21 +115,30 @@ describe("packSearchResults token accounting", () => {
         expect(packed.tokenCount).toBeLessThanOrEqual(MAX_RENDERED_RESULT_TOKENS);
     });
 
-    // Rejects a count of the line over all memories where one is shown, and a budget that the longer line passes.
-    it("counts the line over the one memory shown where no query is given", () => {
-        const counts: number[] = [];
-        for (let words = 3_900; words < 4_100; words += 1) {
-            const results = [0, 1].map((index) => ({
-                ...result(index, "a"),
-                contestedBy: { memory: `mem_${"c".repeat(32)}`, excerpt: "retry ".repeat(words) },
-            }));
-            const packed = packSearchResults("", results, "/repo");
-            if (packed.delivered.length === 0) break;
-            expect(packed.delivered).toHaveLength(1);
-            expect(packed.tokenCount).toBe(estimateTokens(packed.text));
-            counts.push(packed.tokenCount);
-        }
-        expect(Math.max(...counts)).toBe(MAX_RENDERED_RESULT_TOKENS);
+    // Rejects a fit that counts another line than the one printed over the newest memories.
+    it("fits the newest memories under their own line, whether one finds room or none", () => {
+        const line =
+            "No query given: memories of this project, newest first, those known to be marked stale last.";
+        const notice = (omitted: string) =>
+            `(${omitted} omitted to fit the output budget — refine the query or lower the limit)`;
+        const results = [0, 1].map((index) => result(index, "store retry ".repeat(60)));
+        const [first] = packSearchResults("", results.slice(0, 1), "/repo")
+            .text.split(line)
+            .slice(1);
+        const one = `${line}${first}\n\n${notice("1 result")}`;
+        const budget = estimateTokens(one);
+        expect(packSearchResults("", results, "/repo", undefined, budget)).toMatchObject({
+            text: one,
+            tokenCount: budget,
+            omittedCount: 1,
+        });
+        const none = `${line}\n\n${notice("2 results")}`;
+        expect(packSearchResults("", results, "/repo", undefined, budget - 1)).toMatchObject({
+            text: none,
+            tokenCount: estimateTokens(none),
+            delivered: [],
+            reason: "packer-empty",
+        });
     });
 
     it("falls back to the largest fitting prefix when short text holds more tokens than the budget", () => {

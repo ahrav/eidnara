@@ -121,7 +121,7 @@ describe("the summaries of a session as a source of eidnara_search", () => {
                 );
                 expect(asked).toEqual([]);
                 expect(text).toStartWith(
-                    "No query given: one memory of this project, the first in the order newest first, those marked stale last.\n\n[1] ",
+                    "No query given: memories of this project, newest first, those known to be marked stale last.\n\n[1] ",
                 );
                 expect(text).not.toContain(UNSEARCHED);
             }
