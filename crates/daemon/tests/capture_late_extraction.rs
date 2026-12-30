@@ -2747,3 +2747,67 @@ async fn a_statement_whose_call_failed_replaces_no_rule_stated_again_meanwhile()
     );
     daemon.shutdown().await;
 }
+
+/// A plan typed in Pi waits there while its newer plan, typed in OpenCode, is extracted. The answer for the older plan
+/// then names the newer one under `replaces`. The message read last is not the newer plan: a rule that supersedes by the
+/// order of extraction serves the older plan and leaves the newer one on no surface.
+#[tokio::test]
+async fn a_newer_plan_outlives_the_late_extraction_of_the_plan_it_replaces() {
+    if ran_in_a_child("a_newer_plan_outlives_the_late_extraction_of_the_plan_it_replaces") {
+        return;
+    }
+    const OLDER: &str = "Next, move the retry budget into the client config.";
+    const NEWER: &str = "Next, move the retry budget into the server config instead.";
+    let daemon = start().await;
+    let opencode = (bind_opencode(&daemon).await, SECOND);
+    offer_on(&daemon, PI_SESSION, ("typed-1", "user", OLDER)).await;
+    offer_on(&daemon, opencode, ("typed-2", "user", NEWER)).await;
+    let plan = |_: &Value| json!({"lifetime": "current_work"});
+    extract_on(&daemon, opencode, plan).await;
+    // The row but for its read token, which names the commit that the read saw.
+    let served = |rows: Vec<Value>| {
+        let [row] = rows.as_slice() else {
+            panic!("one memory holds the newer plan: {rows:?}");
+        };
+        ["object", "decision", "visibility"].map(|part| row[part].clone())
+    };
+    let newer = served(memories_of(&daemon, "explicit_search", NEWER).await);
+    let (id, _) = record_of(&daemon, NEWER).await;
+    extract_on(&daemon, PI_SESSION, |offered| {
+        assert_eq!(offered[0]["current_work"], true, "{offered}");
+        json!({"lifetime": "current_work", "replaces": offered[0]["id"]})
+    })
+    .await;
+    assert_eq!(
+        served(memories_of(&daemon, "explicit_search", NEWER).await),
+        newer,
+        "the newer plan keeps its id, its revision, its approval and its record"
+    );
+    let older = memories_of(&daemon, "explicit_search", OLDER).await;
+    assert_eq!(older[0]["visibility"], "labeled", "{older:?}");
+    let (_, record) = record_of(&daemon, OLDER).await;
+    assert_eq!(
+        (&record["typed_before"], &record["lifetime"]),
+        (&id, &json!("request")),
+        "{record}"
+    );
+    for statement in [NEWER, OLDER] {
+        let (_, record) = record_of(&daemon, statement).await;
+        for link in ["ended_by", "contested_by", "contests"] {
+            assert_eq!(record.get(link), None, "{statement}: {record}");
+        }
+    }
+    assert_eq!(
+        (
+            delivered_of(&daemon, NEWER).await,
+            delivered_of(&daemon, OLDER).await
+        ),
+        (1, 0)
+    );
+    let block = next_block(&daemon).await;
+    let line = format!(r"\n{}: User stated: {NEWER}\n", id.as_str().unwrap());
+    assert!(block.contains(&line), "{block}");
+    assert!(!block.contains(OLDER), "{block}");
+    assert_drained(&daemon, 2).await;
+    daemon.shutdown().await;
+}
