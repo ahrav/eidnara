@@ -13,7 +13,10 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
-use memory_store::{BlockIdentity, MemoryStore, MemoryStoreError, ModuleMeta};
+use aho_corasick::{AhoCorasickBuilder, AhoCorasickKind};
+use memory_store::{
+    BlockIdentity, MemoryStore, MemoryStoreError, ModuleMeta, OutputKind, ResultBlockKind,
+};
 use serde_json::Value;
 
 use crate::codec;
@@ -195,6 +198,8 @@ pub(crate) struct TransientAnswers {
     not_ended: Arc<BTreeSet<String>>,
     /// The [`place_of`] the window's last message, where the window holds a transient result that no assistant message answers.
     pub(crate) waits_behind: Option<String>,
+    /// The ids of the calls whose results are withheld though their tools are not listed: each repeats a line of what the window withholds ([`withhold_repeats`]). OpenCode keeps such a result in the part of its call.
+    repeated_results: Arc<BTreeSet<String>>,
 }
 
 impl TransientAnswers {
@@ -296,12 +301,32 @@ impl TransientAnswers {
             }
             is_awaited |= resumes_at == Some(at + 1) && !has_answered;
         }
+        withhold_repeats(
+            messages,
+            tools,
+            &commands,
+            &mut blocks,
+            LEAST_REPEATED_BYTES,
+        );
+        let repeated_results =
+            placed(messages).filter_map(|(at, index, block)| match block.kind() {
+                BlockKind::ToolResult { id, .. }
+                    if !tools.marks(block)
+                        && (blocks.get(&messages[at].mid))
+                            .is_some_and(|held| held.contains(&index)) =>
+                {
+                    Some(id.clone())
+                }
+                _ => None,
+            });
+        let repeated_results = Arc::new(repeated_results.collect());
         let newest = messages.last().map(|message| place_of(&message.mid));
         let newest = newest.or_else(|| last.waits_behind.map(str::to_owned));
         Self {
             blocks: Arc::new(blocks),
             not_ended: Arc::new(not_ended),
             waits_behind: newest.filter(|_| is_awaited),
+            repeated_results,
         }
     }
 
@@ -374,10 +399,22 @@ impl TransientAnswers {
                     let is_kept = text("type") == Some("tool")
                         && !text("tool").is_some_and(is_injected_todo_tool);
                     let is_question = text("tool") == Some(QUESTION_TOOL);
+                    // What the person typed into a question is the person's own, and its part keeps the mark above.
+                    let repeats = !is_question
+                        && text("callID").is_some_and(|call| self.repeated_results.contains(call));
                     if is_question {
                         part[IS_WITHHELD] = Value::Bool(true);
                     } else if let Some(input) = part.pointer_mut("/state/input") {
                         *input = Value::Null;
+                    }
+                    // The part of a call whose result repeats what the window withholds keeps what a listed tool's part keeps.
+                    if let Some(state) = part.get_mut("state").and_then(Value::as_object_mut)
+                        && repeats
+                    {
+                        state.retain(|member, _| {
+                            !["output", "error", "attachments", "title", "metadata"]
+                                .contains(&member.as_str())
+                        });
                     }
                     is_kept
                 });
@@ -396,6 +433,11 @@ impl TransientAnswers {
             + btree_map_allocation_bytes::<String, ()>(self.not_ended.len())
             + self.not_ended.iter().map(String::capacity).sum::<usize>()
             + self.waits_behind.as_ref().map_or(0, String::capacity)
+            + ARC_ALLOCATION_OVERHEAD_BYTES
+            + btree_map_allocation_bytes::<String, ()>(self.repeated_results.len())
+            + (self.repeated_results.iter())
+                .map(String::capacity)
+                .sum::<usize>()
     }
 
     pub(crate) fn is_empty(&self) -> bool {
@@ -629,4 +671,157 @@ pub(crate) fn unread_line(path: impl std::fmt::Display, cause: &str) -> String {
     format!(
         "{path}: {cause}, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again"
     )
+}
+
+/// The least length, in bytes, of a line of a withheld text that a later block can repeat. A shorter line is an everyday
+/// word or a brace, and a block that holds one says nothing of the text.
+pub(crate) const LEAST_REPEATED_BYTES: usize = 24;
+
+/// Calls `take` with each string of `value`, the names of its members among them.
+fn texts_of_value<'v>(value: &'v Value, take: &mut dyn FnMut(&'v str)) {
+    match value {
+        Value::String(text) => take(text),
+        Value::Array(items) => {
+            for item in items {
+                texts_of_value(item, take);
+            }
+        }
+        Value::Object(members) => {
+            for (name, member) in members {
+                take(name);
+                texts_of_value(member, take);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Calls `take` with each text of `block` that a row, a summary or a source can keep: what a text or a reasoning says,
+/// what a call is given, and what a result prints.
+fn texts_of_block<'b>(block: &'b WireBlock, take: &mut dyn FnMut(&'b str)) {
+    match block.kind() {
+        BlockKind::Text { text } | BlockKind::Reasoning { text, .. } => take(text),
+        BlockKind::ToolCall { input, .. } => texts_of_value(input, take),
+        BlockKind::ToolResult { output, .. } => match &output.kind {
+            OutputKind::Text { text } | OutputKind::ErrorText { text } => take(text),
+            OutputKind::Json { value } | OutputKind::ErrorJson { value } => {
+                texts_of_value(value, take);
+            }
+            OutputKind::ExecutionDenied { reason } => {
+                if let Some(reason) = reason {
+                    take(reason);
+                }
+            }
+            OutputKind::Content { blocks } | OutputKind::ErrorContent { blocks } => {
+                for block in blocks {
+                    if let ResultBlockKind::Text { text } = &block.kind {
+                        take(text);
+                    }
+                }
+            }
+        },
+        _ => {}
+    }
+}
+
+/// The lines of `text` that a later block can repeat: each without the blanks around it, of `least` bytes or more.
+pub(crate) fn repeatable_lines(text: &str, least: usize) -> impl Iterator<Item = &str> {
+    text.lines()
+        .map(str::trim)
+        .filter(move |line| line.len() >= least)
+}
+
+/// The most of a line, in bytes, that a later block is searched for. A longer line, as a file in one line is, is known by
+/// its beginning, which bounds the machine that the search builds.
+const MOST_SEARCHED_BYTES: usize = 256;
+
+/// The beginning of `line` that a later block is searched for.
+pub(crate) fn beginning_of(line: &str) -> &str {
+    &line[..line.floor_char_boundary(MOST_SEARCHED_BYTES)]
+}
+
+/// Each block of `messages` beside its place: the index of its message, and its own index in that message.
+fn placed(messages: &[Arc<IngressMessage>]) -> impl Iterator<Item = (usize, usize, &WireBlock)> {
+    messages.iter().enumerate().flat_map(|(at, message)| {
+        let content = message.ck.content().iter().enumerate();
+        content.map(move |(index, block)| (at, index, block))
+    })
+}
+
+/// Withholds each block of `messages` that repeats a line of what the window withholds already: of a transient result,
+/// of an answer in `blocks`, or of a block that this walk has withheld for the same cause. The block stands behind the
+/// first transient result, and it is a result of a tool that is not listed, or what the model said or gave a call. It
+/// repeats a line where one of its texts holds the line whole, of `least` bytes or more, word for word. What the person
+/// typed or ran is the person's own, and stays. Nothing of the lines is kept: the window of each pass holds them while
+/// the result stands in it. What the model said in a block that a pass has withheld is known again by the word that the
+/// pass stored of it, as an answer is. A result of a tool that is not listed is withheld while a pass sees what it
+/// repeats, and no longer.
+///
+/// Answers how many blocks it withheld.
+pub(crate) fn withhold_repeats(
+    messages: &[Arc<IngressMessage>],
+    tools: &TransientTools,
+    commands: &BTreeSet<String>,
+    blocks: &mut BTreeMap<String, BTreeSet<usize>>,
+    least: usize,
+) -> usize {
+    let is_held = |blocks: &BTreeMap<String, BTreeSet<usize>>, mid: &str, index: usize| {
+        blocks.get(mid).is_some_and(|held| held.contains(&index))
+    };
+    let Some(first) = placed(messages).find(|(.., block)| tools.marks(block)) else {
+        return 0;
+    };
+    let first = (first.0, first.1);
+    let mut withheld = 0;
+    // Each round takes the lines of what the round before it withheld. A window ends them at its count of blocks.
+    loop {
+        let mut lines: Vec<&str> = Vec::new();
+        for (at, index, block) in placed(messages) {
+            if tools.marks(block) || is_held(blocks, &messages[at].mid, index) {
+                texts_of_block(block, &mut |text| {
+                    lines.extend(repeatable_lines(text, least).map(beginning_of));
+                });
+            }
+        }
+        lines.sort_unstable();
+        lines.dedup();
+        // A machine that is built in time linear in the lines: a table of every state by every byte is not, for a line
+        // of one letter many times.
+        let mut search = AhoCorasickBuilder::new();
+        search.kind(Some(AhoCorasickKind::ContiguousNFA));
+        let Ok(search) = search.build(&lines) else {
+            return withheld;
+        };
+        let mut found = Vec::new();
+        for (at, index, block) in placed(messages) {
+            let message = &messages[at];
+            let is_a_persons = commands.contains(&message.mid);
+            let can_repeat = match block.kind() {
+                BlockKind::ToolResult { .. } => !is_a_persons,
+                BlockKind::Text { .. }
+                | BlockKind::Reasoning { .. }
+                | BlockKind::ToolCall { .. } => is_the_models(message) && !is_a_persons,
+                _ => false,
+            };
+            if !can_repeat
+                || (at, index) <= first
+                || tools.marks(block)
+                || is_held(blocks, &message.mid, index)
+            {
+                continue;
+            }
+            let mut repeats = false;
+            texts_of_block(block, &mut |text| repeats |= search.is_match(text));
+            if repeats {
+                found.push((message.mid.clone(), index));
+            }
+        }
+        if found.is_empty() {
+            return withheld;
+        }
+        withheld += found.len();
+        for (mid, index) in found {
+            blocks.entry(mid).or_default().insert(index);
+        }
+    }
 }

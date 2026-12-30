@@ -82,7 +82,11 @@ fn pi_rows() -> (Vec<Value>, Vec<usize>) {
             "toolUse",
             json!([
                 says("I will check one line.".to_owned()),
-                call("c2", "bash", json!({ "command": format!("echo '{ECHOED}'") })),
+                call(
+                    "c2",
+                    "bash",
+                    json!({ "command": format!("echo '{ECHOED}'") })
+                ),
             ]),
         ),
         result("r2", 4, ["c2", "bash"], format!("{ECHOED}\n")),
@@ -92,7 +96,11 @@ fn pi_rows() -> (Vec<Value>, Vec<usize>) {
             "toolUse",
             json!([
                 says(format!("The vault says: {SAID}.")),
-                call("c3", "bash", json!({ "command": format!("echo '{WRITTEN}' >> notes.txt") })),
+                call(
+                    "c3",
+                    "bash",
+                    json!({ "command": format!("echo '{WRITTEN}' >> notes.txt") })
+                ),
             ]),
         ),
         result("r3", 6, ["c3", "bash"], format!("appended\n{PLAIN}")),
@@ -100,12 +108,21 @@ fn pi_rows() -> (Vec<Value>, Vec<usize>) {
             "a4",
             7,
             "toolUse",
-            json!([call("c4", "read", json!({ "path": "/made/saved-result.log" }))]),
+            json!([call(
+                "c4",
+                "read",
+                json!({ "path": "/made/saved-result.log" })
+            )]),
         ),
         result("r4", 8, ["c4", "read"], format!("1: {READ}\n2: end")),
         assistant("a5", 9, "stop", json!([says("All done.".to_owned())])),
         user("u2", 10, "thanks, and what was the last line?"),
-        assistant("a6", 11, "stop", json!([says(format!("The last line was: {LATER}."))])),
+        assistant(
+            "a6",
+            11,
+            "stop",
+            json!([says(format!("The last line was: {LATER}."))]),
+        ),
     ];
     (rows, vec![3, 5, 7, 9, 11, 12])
 }
@@ -121,7 +138,12 @@ fn opencode_rows() -> (Vec<Value>, Vec<usize>) {
         } })
     };
     let user = |id: &str, at: u64, text: &str| {
-        opencode_row(id, "user", AT_MS + at, json!([{ "type": "text", "text": text }]))
+        opencode_row(
+            id,
+            "user",
+            AT_MS + at,
+            json!([{ "type": "text", "text": text }]),
+        )
     };
     let rows = vec![
         user("u1", 0, "count the coins"),
@@ -129,7 +151,15 @@ fn opencode_rows() -> (Vec<Value>, Vec<usize>) {
             "a1",
             "assistant",
             AT_MS + 1,
-            json!([step(), tool("c1", VAULT, json!({ "command": "make coins" }), result_text())]),
+            json!([
+                step(),
+                tool(
+                    "c1",
+                    VAULT,
+                    json!({ "command": "make coins" }),
+                    result_text()
+                )
+            ]),
         ),
         opencode_row(
             "a2",
@@ -138,7 +168,12 @@ fn opencode_rows() -> (Vec<Value>, Vec<usize>) {
             json!([
                 step(),
                 says("I will check one line.".to_owned()),
-                tool("c2", "bash", json!({ "command": format!("echo '{ECHOED}'") }), format!("{ECHOED}\n")),
+                tool(
+                    "c2",
+                    "bash",
+                    json!({ "command": format!("echo '{ECHOED}'") }),
+                    format!("{ECHOED}\n")
+                ),
             ]),
         ),
         opencode_row(
@@ -162,10 +197,20 @@ fn opencode_rows() -> (Vec<Value>, Vec<usize>) {
             AT_MS + 4,
             json!([
                 step(),
-                tool("c4", "read", json!({ "path": "/made/saved-result.log" }), format!("1: {READ}\n2: end")),
+                tool(
+                    "c4",
+                    "read",
+                    json!({ "path": "/made/saved-result.log" }),
+                    format!("1: {READ}\n2: end")
+                ),
             ]),
         ),
-        opencode_row("a5", "assistant", AT_MS + 5, json!([step(), says("All done.".to_owned())])),
+        opencode_row(
+            "a5",
+            "assistant",
+            AT_MS + 5,
+            json!([step(), says("All done.".to_owned())]),
+        ),
         user("u2", 6, "thanks, and what was the last line?"),
         opencode_row(
             "a6",
@@ -179,7 +224,11 @@ fn opencode_rows() -> (Vec<Value>, Vec<usize>) {
 
 /// A request over `rows`, behind which `exchanges` later ones stand.
 fn request(harness: &str, rows: &[Value], exchanges: u64, tokens: u64) -> Value {
-    let turn = if harness == "pi" { pi_turn() } else { opencode_turn() };
+    let turn = if harness == "pi" {
+        pi_turn()
+    } else {
+        opencode_turn()
+    };
     let mut request = turn.request(0, tokens);
     let later = (1..=exchanges).flat_map(turn.later);
     request["native_messages"] = rows.iter().cloned().chain(later).collect();
@@ -263,7 +312,11 @@ pub(super) async fn play(harness: &str, tools: &[&str]) -> Left {
         said("a2", "assistant", "I will check one line.".to_owned()),
         said("a3", "assistant", format!("The vault says: {SAID}.")),
         said("a5", "assistant", "All done.".to_owned()),
-        said("u2", "user", "thanks, and what was the last line?".to_owned()),
+        said(
+            "u2",
+            "user",
+            "thanks, and what was the last line?".to_owned()
+        ),
         said("a6", "assistant", format!("The last line was: {LATER}.")),
     ]);
     let offer = json!({ "method": "memory.capture", "session_id": SESSION, "messages": offered });
@@ -284,23 +337,34 @@ pub(super) async fn play(harness: &str, tools: &[&str]) -> Left {
     let needles: Vec<(String, Vec<u8>)> = (ROADS.iter())
         .map(|(road, line)| ((*road).to_owned(), line.as_bytes().to_vec()))
         .collect();
-    let mut places: BTreeMap<&'static str, BTreeSet<String>> =
-        ROADS.iter().map(|(road, _)| (*road, BTreeSet::new())).collect();
+    let mut places: BTreeMap<&'static str, BTreeSet<String>> = ROADS
+        .iter()
+        .map(|(road, _)| (*road, BTreeSet::new()))
+        .collect();
     for found in found_below(dir.path(), &needles) {
         let (place, road) = found.rsplit_once(": ").unwrap();
         let road = ROADS.iter().find(|(name, _)| *name == road).unwrap().0;
         places.get_mut(road).unwrap().insert(place.to_owned());
     }
     let prompts = producer.prompts.lock().unwrap().concat();
-    let queue = rusqlite::Connection::open(super::transient_tests::store_file(&dir.path().join("data"))).unwrap();
+    let queue =
+        rusqlite::Connection::open(super::transient_tests::store_file(&dir.path().join("data")))
+            .unwrap();
     let mut ids = queue
         .prepare("SELECT message_id FROM memory_capture_jobs ORDER BY rowid")
         .unwrap();
-    let queued = ids.query_map([], |row| row.get(0)).unwrap().map(Result::unwrap).collect();
+    let queued = ids
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
     Left {
         raw: raw_below(dir.path()),
         places,
-        prompted: ROADS.iter().map(|(road, line)| (*road, prompts.contains(line))).collect(),
+        prompted: ROADS
+            .iter()
+            .map(|(road, line)| (*road, prompts.contains(line)))
+            .collect(),
         queued,
         served: served.to_string(),
     }
@@ -321,10 +385,17 @@ fn record(harness: &str, arm: &str, left: &Left) {
             places_shown.join(" ; "),
         );
     }
-    lines += &format!("{label}|{harness}|{arm}|capture-queue|{}\n", left.queued.join(","));
+    lines += &format!(
+        "{label}|{harness}|{arm}|capture-queue|{}\n",
+        left.queued.join(",")
+    );
     print!("{lines}");
     if let Ok(out) = std::env::var("H371_OUT") {
-        let mut file = std::fs::OpenOptions::new().create(true).append(true).open(out).unwrap();
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(out)
+            .unwrap();
         file.write_all(lines.as_bytes()).unwrap();
     }
 }
@@ -343,7 +414,10 @@ async fn the_roads_of_a_repeat_are_measured() {
             assert!(is_kept("control:unlisted-line"), "{case}");
             assert_eq!(is_kept("only-in-result"), arm == "unlisted", "{case}");
             for (road, line) in ROADS {
-                assert!(left.served.contains(line), "the model gets it: {case}: {road}");
+                assert!(
+                    left.served.contains(line),
+                    "the model gets it: {case}: {road}"
+                );
                 if arm == "unlisted" {
                     assert!(is_kept(road), "the search sees it: {case}: {road}");
                 }
@@ -362,9 +436,15 @@ async fn a_repeat_of_a_listed_result_is_kept_nowhere() {
         let left = play(harness, &[VAULT]).await;
         let mut kept = Vec::new();
         for (road, line) in ROADS {
-            assert!(left.served.contains(line), "the model gets it: {harness}: {road}");
+            assert!(
+                left.served.contains(line),
+                "the model gets it: {harness}: {road}"
+            );
             if road.starts_with("control") {
-                assert!(!left.places[road].is_empty(), "{harness}: the search sees nothing");
+                assert!(
+                    !left.places[road].is_empty(),
+                    "{harness}: the search sees nothing"
+                );
                 continue;
             }
             if left.raw[road].0 > 0 || !left.places[road].is_empty() || left.prompted[road] {
@@ -375,5 +455,245 @@ async fn a_repeat_of_a_listed_result_is_kept_nowhere() {
             }
         }
         assert!(kept.is_empty(), "{harness}: {kept:#?}");
+    }
+}
+
+/// A window in Pi's rows: a listed tool's result that holds `listed`, the answer to it, and then each of `later`, a
+/// file that a tool that is not listed prints (`true`) or a text that the model says.
+fn window_of(listed: &str, later: &[(bool, &str)]) -> Vec<Arc<IngressMessage>> {
+    let assistant = |id: String, stop: &str, content: Value| {
+        pi_row(
+            &id,
+            json!({ "role": "assistant", "stopReason": stop, "timestamp": AT_MS, "content": content }),
+        )
+    };
+    let call = |id: String, name: &str| json!({ "type": "toolCall", "id": id, "name": name, "arguments": { "path": "made" } });
+    let result = |id: String, call: String, name: &str, text: &str| {
+        pi_row(
+            &id,
+            json!({ "role": "toolResult", "toolCallId": call, "toolName": name, "isError": false,
+            "content": [{ "type": "text", "text": text }], "timestamp": AT_MS }),
+        )
+    };
+    let mut rows = vec![
+        pi_row(
+            "u0",
+            json!({ "role": "user", "content": "read it", "timestamp": AT_MS }),
+        ),
+        assistant(
+            "a0".to_owned(),
+            "toolUse",
+            json!([call("c0".to_owned(), VAULT)]),
+        ),
+        result("r0".to_owned(), "c0".to_owned(), VAULT, listed),
+        assistant(
+            "b0".to_owned(),
+            "stop",
+            json!([{ "type": "text", "text": "Read." }]),
+        ),
+    ];
+    for (number, (is_printed, text)) in later.iter().enumerate() {
+        let number = number + 1;
+        if *is_printed {
+            rows.push(assistant(
+                format!("a{number}"),
+                "toolUse",
+                json!([call(format!("c{number}"), "read")]),
+            ));
+            rows.push(result(
+                format!("r{number}"),
+                format!("c{number}"),
+                "read",
+                text,
+            ));
+        } else {
+            rows.push(pi_row(
+                &format!("u{number}"),
+                json!({ "role": "user", "content": "go on", "timestamp": AT_MS }),
+            ));
+            rows.push(assistant(
+                format!("b{number}"),
+                "stop",
+                json!([{ "type": "text", "text": text }]),
+            ));
+        }
+    }
+    let rows: Vec<_> = rows.into_iter().map(Arc::new).collect();
+    let messages = codec::pi::derive_pi_window(&rows).unwrap();
+    messages.into_iter().map(Arc::new).collect()
+}
+
+/// The bytes of the lines of `text` that hold a line of `listed` of `least` bytes or more: what a cut by lines would take.
+fn bytes_of_repeated_lines(listed: &str, text: &str, least: usize) -> usize {
+    let lines = transient::repeatable_lines(listed, least).map(transient::beginning_of);
+    let lines: BTreeSet<&str> = lines.collect();
+    let mut search = aho_corasick::AhoCorasickBuilder::new();
+    search.kind(Some(aho_corasick::AhoCorasickKind::ContiguousNFA));
+    let Ok(search) = search.build(&lines) else {
+        return 0;
+    };
+    let repeated = text.lines().filter(|line| search.is_match(*line));
+    repeated.map(|line| line.len() + 1).sum()
+}
+
+/// The reach of the rule on windows in which nothing repeats the listed result on purpose, and its cost. `H371_CORPUS`
+/// names a file that lists the files of the corpus, one path a line; without it the test does nothing. Each file in
+/// turn is the listed result, and the 24 files behind it in the list are printed by a tool that is not listed, each
+/// followed by a paragraph that the model says. A later block that the rule withholds shares a line with the listed
+/// file by chance: an import, a derive, a table's rule.
+#[test]
+fn the_reach_and_the_cost_of_the_rule_are_measured() {
+    let Ok(list) = std::env::var("H371_CORPUS") else {
+        return;
+    };
+    let read = |path: &str| {
+        std::fs::read_to_string(path)
+            .ok()
+            .filter(|text| !text.is_empty())
+    };
+    let list = std::fs::read_to_string(list).unwrap();
+    let files: Vec<(&str, String)> = (list.lines())
+        .filter_map(|path| Some((path, read(path)?)))
+        .collect();
+    let prose = std::fs::read_to_string(std::env::var("H371_PROSE").unwrap()).unwrap();
+    let prose: Vec<&str> = (prose.split("\n\n"))
+        .filter(|paragraph| (200..4_000).contains(&paragraph.len()))
+        .collect();
+    assert!(
+        files.len() > 50 && prose.len() > 50,
+        "{} files, {} paragraphs",
+        files.len(),
+        prose.len()
+    );
+    let kind = |path: &str| path.rsplit('.').next().unwrap_or("").to_owned();
+    let tools = listed(&[VAULT]);
+    let mut lines = String::new();
+    for least in [12_usize, 16, 24, 32, 48] {
+        // By class of the later block: its count, how many the rule withheld, its bytes, the bytes of the withheld
+        // blocks, and the bytes of the lines alone that repeat.
+        let mut classes: BTreeMap<&str, [usize; 5]> = BTreeMap::new();
+        for (at, (path, listed_text)) in files.iter().enumerate() {
+            let behind = (1..=24).map(|step| &files[(at + step) % files.len()]);
+            let behind: Vec<_> = behind.collect();
+            let mut later = Vec::new();
+            for (step, (_, text)) in behind.iter().enumerate() {
+                later.push((true, text.as_str()));
+                later.push((false, prose[(at * 24 + step) % prose.len()]));
+            }
+            let messages = window_of(listed_text, &later);
+            let mut blocks = BTreeMap::new();
+            transient::withhold_repeats(&messages, &tools, &BTreeSet::new(), &mut blocks, least);
+            for (step, (is_printed, text)) in later.iter().enumerate() {
+                let number = step + 1;
+                let (mid, class) = match (is_printed, kind(behind[step / 2].0) == kind(path)) {
+                    (true, true) => (format!("r{number}"), "printed file, same kind"),
+                    (true, false) => (format!("r{number}"), "printed file, other kind"),
+                    (false, _) => (format!("b{number}"), "said paragraph"),
+                };
+                let is_withheld = blocks.contains_key(&mid);
+                let counted = classes.entry(class).or_default();
+                counted[0] += 1;
+                counted[1] += usize::from(is_withheld);
+                counted[2] += text.len();
+                counted[3] += if is_withheld { text.len() } else { 0 };
+                counted[4] += bytes_of_repeated_lines(listed_text, text, least);
+            }
+        }
+        for (class, [count, withheld, bytes, withheld_bytes, line_bytes]) in classes {
+            lines += &format!(
+                "reach|least={least}|{class}|blocks={count}|withheld={withheld}|bytes={bytes}|bytes_of_withheld_blocks={withheld_bytes}|bytes_of_repeated_lines={line_bytes}\n"
+            );
+        }
+    }
+    print!("{lines}");
+    if let Ok(out) = std::env::var("H371_OUT") {
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(out)
+            .unwrap();
+        file.write_all(lines.as_bytes()).unwrap();
+    }
+}
+
+/// The time of the rule beside the time of the projection of the same window, which each pass makes. `H371_CORPUS`
+/// names the list of the corpus's files; without it the test does nothing. The listed result is the first files of the
+/// list up to its size, and each file behind them is printed by a tool that is not listed. Seven runs a window.
+#[test]
+fn the_time_of_the_rule_is_measured() {
+    let Ok(list) = std::env::var("H371_CORPUS") else {
+        return;
+    };
+    let list = std::fs::read_to_string(list).unwrap();
+    let read = |path: &str| {
+        std::fs::read_to_string(path)
+            .ok()
+            .filter(|text| !text.is_empty())
+    };
+    let files: Vec<String> = list.lines().filter_map(read).collect();
+    let tools = listed(&[VAULT]);
+    let mut lines = String::new();
+    let sizes = [
+        (4_000, 250_000),
+        (4_000, 2_000_000),
+        (64_000, 2_000_000),
+        (1_000_000, 2_000_000),
+        (1_000_000, 8_000_000),
+    ];
+    for (listed_bytes, later_bytes) in sizes {
+        let mut files = files.iter();
+        let mut listed_text = String::new();
+        while listed_text.len() < listed_bytes {
+            listed_text += files.next().expect("a corpus of the window's size");
+        }
+        listed_text.truncate(listed_text.floor_char_boundary(listed_bytes));
+        let (mut later, mut total) = (Vec::new(), 0);
+        while total < later_bytes {
+            let text = files.next().expect("a corpus of the window's size");
+            later.push((true, text.as_str()));
+            total += text.len();
+        }
+        let messages = window_of(&listed_text, &later);
+        let (mut rule, mut projection, mut withheld) = (Vec::new(), Vec::new(), 0);
+        for _ in 0..7 {
+            let started = std::time::Instant::now();
+            let mut blocks = BTreeMap::new();
+            withheld = transient::withhold_repeats(
+                &messages,
+                &tools,
+                &BTreeSet::new(),
+                &mut blocks,
+                transient::LEAST_REPEATED_BYTES,
+            );
+            rule.push(started.elapsed().as_micros());
+            let started = std::time::Instant::now();
+            let projected = wire::MessageProjection::new(&messages)
+                .project(&tools)
+                .unwrap();
+            projection.push(started.elapsed().as_micros());
+            std::hint::black_box(projected);
+        }
+        rule.sort_unstable();
+        projection.sort_unstable();
+        lines += &format!(
+            "time|listed_bytes={}|later_bytes={total}|later_blocks={}|withheld={withheld}|rule_us min={} median={} max={}|projection_us min={} median={} max={}\n",
+            listed_text.len(),
+            later.len(),
+            rule[0],
+            rule[3],
+            rule[6],
+            projection[0],
+            projection[3],
+            projection[6],
+        );
+    }
+    print!("{lines}");
+    if let Ok(out) = std::env::var("H371_OUT") {
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(out)
+            .unwrap();
+        file.write_all(lines.as_bytes()).unwrap();
     }
 }
