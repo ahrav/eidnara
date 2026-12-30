@@ -2412,9 +2412,17 @@ async fn a_corrupt_stored_range_drops_no_segment() {
 
 /// Binds the route once more under a list that cannot be read, so that every tool is transient on it.
 fn list_every_tool(handler: &Handler, dir: &tempfile::TempDir) {
+    bind_with(handler, dir, crate::transient::TransientTools::every());
+}
+
+fn bind_with(
+    handler: &Handler,
+    dir: &tempfile::TempDir,
+    transient_tools: crate::transient::TransientTools,
+) {
     let mut bound = binding(dir.path().join("project").to_str().unwrap(), session());
     bound.config = DaemonConfig {
-        transient_tools: crate::transient::TransientTools::every(),
+        transient_tools,
         ..default_test_config()
     };
     handler.bind_route(test_route(7), bound);
@@ -2516,8 +2524,9 @@ async fn a_fold_over_a_withheld_summary_stands_over_an_edit_of_what_was_withheld
         ("withheld-edited", true, "other words", true),
         ("stored-edited", false, "other words", false),
         ("withheld-longer", true, "one part more", false),
-        // The list alone is no edit.
+        // The list alone is no edit, whether it takes its first tool up or lets go of its last.
         ("stored-as-it-was", false, "", true),
+        ("let-go", true, "let go", true),
     ] {
         let (handler, store, dir) = handler_for(id);
         if is_listed_ahead {
@@ -2535,10 +2544,13 @@ async fn a_fold_over_a_withheld_summary_stands_over_an_edit_of_what_was_withheld
             .append_history_segments(session(), &[published])
             .unwrap();
         let epoch = store.load(session()).unwrap().meta.revert_epoch;
-        list_every_tool(&handler, &dir);
+        match edit {
+            "let go" => bind_with(&handler, &dir, crate::transient::TransientTools::default()),
+            _ => list_every_tool(&handler, &dir),
+        }
         let parts = host[1]["parts"].as_array_mut().unwrap();
         match edit {
-            "" => {}
+            "" | "let go" => {}
             "one part more" => parts.push(json!({ "type": "text", "text": edit })),
             _ => parts[0]["text"] = json!(edit),
         }

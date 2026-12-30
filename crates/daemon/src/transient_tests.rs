@@ -1890,6 +1890,7 @@ fn behind_a_summary(of: &str, text: &str) -> Turn {
     let summary = |id: &str, finish: &str, text: &str| {
         let parts = json!([
             { "type": "step-start" }, { "type": "reasoning", "text": THOUGHT }, { "type": "text", "text": text },
+            { "type": "text", "text": "So it stands." },
         ]);
         let mut row = opencode_row(id, "assistant", AT_MS + 5, parts);
         row["info"]["summary"] = json!(true);
@@ -1934,7 +1935,8 @@ async fn a_harnesss_own_summary_is_stored_in_no_row_while_a_tool_is_listed() {
     );
     let vault = || listed(&[VAULT]);
     let ordinary = |turn: fn() -> Turn| (turn().later)(1).to_vec();
-    // The words that Pi puts around a summary for the model are counted too: 107 bytes, or 99 for a branch.
+    // The words that Pi puts around a summary for the model are counted too: 107 bytes, or 99 for a branch. OpenCode's has a
+    // second text of 13, and the one size stands for both.
     for (of, ahead, tools, has_summarizer, around) in [
         ("compactionSummary", pi_turn().rows, vault(), true, 107),
         ("compactionSummary", vec![], vault(), true, 107),
@@ -1950,11 +1952,11 @@ async fn a_harnesss_own_summary_is_stored_in_no_row_while_a_tool_is_listed() {
             opencode_turn().rows,
             TransientTools::every(),
             true,
-            0,
+            13,
         ),
-        ("a summary", opencode_turn().rows, vault(), false, 0),
-        ("a summary that ended", vec![], vault(), true, 0),
-        ("a summary without an id", vec![], vault(), true, 0),
+        ("a summary", opencode_turn().rows, vault(), false, 13),
+        ("a summary that ended", vec![], vault(), true, 13),
+        ("a summary without an id", vec![], vault(), true, 13),
     ] {
         for tools in [tools, TransientTools::default()] {
             let is_listed = !tools.is_empty();
@@ -2021,10 +2023,9 @@ async fn a_harnesss_own_summary_is_stored_in_no_row_while_a_tool_is_listed() {
                 let stored = stored
                     .iter()
                     .map(|block| [&*block.kind_tag, &*block.byte_fingerprint]);
-                let kinds: &[&str] = if around > 0 {
-                    &["text"]
-                } else {
-                    &["opaque", "reasoning", "text"]
+                let kinds: &[&str] = match turn.harness {
+                    "pi" => &["text"],
+                    _ => &["opaque", "reasoning", "text", "text"],
                 };
                 let words: Vec<_> = kinds.iter().map(|kind| [*kind, TRANSIENT_DIGEST]).collect();
                 assert_eq!(stored.collect::<Vec<_>>(), words, "{case}");
@@ -2351,4 +2352,83 @@ async fn a_handoff_is_charged_nothing_of_a_withheld_summary_of_pis() {
         assert_eq!(charged(of, 40 << 20, listed(&[VAULT])), small, "{of}");
         assert_eq!(charged(of, 40 << 20, listed(&[])), None, "{of}");
     }
+}
+
+/// Two rewrites of a message's text are stored for the passes to come: its terse form, and what is left behind the cut of a
+/// reminder. Of a withheld summary neither is made, so the model gets its text and nothing stands of it. Without the list
+/// both are made, which also shows that the scan sees their place.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn no_rewrite_of_a_withheld_summary_is_stored() {
+    let text = format!(
+        "<system-reminder>made up</system-reminder>\nquillfeather. {}",
+        "It is really just a very long word. ".repeat(20)
+    );
+    let needle = vec![("it".to_owned(), b"quillfeather".to_vec())];
+    for of in ["compactionSummary", "a summary"] {
+        for is_listed in [true, false] {
+            let case = format!("{of}, listed: {is_listed}");
+            let turn = behind_a_summary(of, &text);
+            let (handler, _store, dir, project) =
+                handler_with_store_and_kernel(Arc::default(), keeping(listed(&[]))).await;
+            let mut bound = binding_with_harness(project.to_str().unwrap(), turn.harness, SESSION);
+            bound.config = keeping(listed(if is_listed { &[VAULT] } else { &[] }));
+            handler.bind_route(test_route(7), bound);
+            source_capture_tests::pass(&handler, turn.request(0, 1_000)).await;
+            let mut rewriting = turn.request(1, 1_000);
+            rewriting["render_config"] = json!("cfg1");
+            rewriting["protected_tags"] = json!(0);
+            rewriting["terse_text_compression_enabled"] = json!(true);
+            rewriting["terse_text_compression_min_chars"] = json!(100);
+            let served = source_capture_tests::pass(&handler, rewriting).await;
+            settled(&handler).await;
+            let whole = json!(text).to_string();
+            let is_whole = served.to_string().contains(whole.trim_matches('"'));
+            assert_eq!(is_whole, is_listed, "{case}: {served}");
+            let found = found_below(dir.path(), &needle);
+            let is_frozen = found
+                .iter()
+                .any(|found| found.contains("cache_state.core_state"));
+            assert_eq!(
+                (found.is_empty(), is_frozen),
+                (is_listed, !is_listed),
+                "{case}: {found:#?}"
+            );
+        }
+    }
+}
+
+/// The trace of a pass says which served block changed and how much stood ahead of it. A withheld summary counts for nothing
+/// there, and a change of what it says is none. Without the list its size shows, and so does the change.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_divergence_behind_a_withheld_summary_counts_nothing_of_it() {
+    let traced = async |text: &str, is_listed: bool| {
+        let mut turn = behind_a_summary("compactionSummary", text);
+        let (handler, _store, dir, project) =
+            handler_with_store_and_kernel(Arc::default(), keeping(listed(&[]))).await;
+        let mut bound = binding_with_harness(project.to_str().unwrap(), turn.harness, SESSION);
+        bound.config = keeping(listed(if is_listed { &[VAULT] } else { &[] }));
+        handler.bind_route(test_route(7), bound);
+        source_capture_tests::pass(&handler, turn.request(0, 1_000)).await;
+        let mut traces = Vec::new();
+        for (row, member, words) in [(2, "content", "go on twice"), (0, "summary", "other words")] {
+            turn.rows[row]["message"][member] = json!(words);
+            source_capture_tests::pass(&handler, turn.request(0, 1_000)).await;
+            let mut trace = String::new();
+            each_cell(&store_file(&dir.path().join("data")), |cell, bytes| {
+                if cell == "pass_trace.first_divergence" {
+                    trace = String::from_utf8_lossy(bytes).into_owned();
+                }
+            });
+            traces.push(trace);
+        }
+        traces
+    };
+    let long = "a long word ".repeat(90);
+    let (short, longer) = (traced("a word", true).await, traced(&long, true).await);
+    assert!(short[0].contains("u2#0"), "{short:?}");
+    assert_eq!(longer, short);
+    assert!(!short[1].contains("compactionSummary"), "{short:?}");
+    let (short, longer) = (traced("a word", false).await, traced(&long, false).await);
+    assert_ne!(longer[0], short[0]);
+    assert!(short[1].contains("compactionSummary"), "{short:?}");
 }
