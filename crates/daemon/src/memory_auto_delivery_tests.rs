@@ -3573,7 +3573,7 @@ async fn a_correction_is_told_once_where_it_was_said_by_what_it_replaced() {
     let tests = "Run the unit tests before every commit.";
     let prefix = "Use the prefix kv42 in the title of each commit.";
     let vault = "Read the staging password from the vault.";
-    let masked = "The staging password is <REDACTED:password> now.";
+    let masked = "For staging, <REDACTED:password> is the new password.";
     for (stored, is_note, quote) in [
         (&[THURSDAY][..], false, TUESDAY),
         (&[THURSDAY, echo], false, TUESDAY),
