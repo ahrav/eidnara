@@ -1,9 +1,11 @@
 /**
  * Who said it: made-up sentences enter one session of Pi or OpenCode by seven roads, and a later session of the
- * project shows what it was given of them. Only what the user typed may stand there as the user's.
+ * project shows what it was given of them. Only what the user typed may stand there as the user's. Three more are typed
+ * behind the same words in the model's answer, in its plain write and in a quotation of somebody else.
  *
- * The scripted extractor proposes each made-up sentence in the messages that capture offers it, whoever said it.
- * So what keeps the others out is the product, and no reluctance of the model's.
+ * The scripted extractor proposes each made-up sentence in the messages that capture offers it, whoever said it. It
+ * names the user as the speaker of a user's message, and another for the quotation, so what a real model would name is
+ * not judged here. What keeps the others out is the product, and no reluctance of the model's.
  */
 
 import { expect, it } from "bun:test";
@@ -13,7 +15,7 @@ import { type ConverseRequest, callerOf } from "./bedrock-peer/answers";
 import type { CapturedBedrockRequest } from "./bedrock-peer/server";
 import { waitFor } from "./harness-primitives";
 import type { CapturedRequest, MockProvider } from "./mock-provider/server";
-import { textOf } from "./pi-runner/rust-fixture";
+import { occurrences, textOf } from "./pi-runner/rust-fixture";
 import type { HermeticHostStack } from "./rust-runner/hermetic-host";
 import {
     DEFAULT_SCRIPTED_TOOL_USAGE,
@@ -59,8 +61,8 @@ function rendered({ system, messages = [] }: CapturedRequest["body"]): ConverseR
 /** The model of a run: the extractor for a capture prompt, the pending tool call once, and else the plain answer. */
 class ScriptedModel {
     answer = "Noted.";
-    /** The text of each source that an extraction prompt offered. */
-    readonly offered = new Set<string>();
+    /** The text of each source that an extraction prompt offered, with what the first such prompt showed of memory. */
+    readonly offered = new Map<string, string[]>();
     private pending: { id: string; name: string; input: Record<string, unknown> } | undefined;
     private calls = 0;
 
@@ -85,19 +87,21 @@ class ScriptedModel {
         const id = `toolu_road_${this.calls}`;
         this.pending = { id, name, input };
         await session.prompt("Please do the next step.");
+        if (this.pending) throw new Error(`no request of the turn offered ${name}`);
         const result = findToolResultText(session, id);
         if (result === null) throw new Error(`the provider got no result of ${name}`);
         return result;
     }
 
-    /** A sentence that memory holds already is named as its duplicate, as a model does that is shown both. */
+    /** Names under `duplicate_of` the memory shown that already holds the sentence, as the prompt asks. */
     private extraction(prompt: string): string {
         const { messages, existing_memories } = JSON.parse(prompt.slice(prompt.indexOf("{"))) as {
             messages: { id: string; role: string; text: string }[];
             existing_memories: { id: string; content: string }[];
         };
+        const memory = existing_memories.map(({ content }) => content);
         const decisions = messages.map(({ id, role, text }) => {
-            this.offered.add(text);
+            if (!this.offered.has(text)) this.offered.set(text, memory);
             const speaker = text.startsWith(QUOTES_ANOTHER) ? "other" : "user";
             const shown = Object.values(SENTENCES).filter((sentence) => text.includes(sentence));
             const memories = shown.map((quote) => ({
@@ -114,8 +118,11 @@ class ScriptedModel {
 }
 
 export interface RoadSession {
+    /** The harness's own id, which the daemon knows the session by. */
     readonly id: string;
+    /** What answers the session, and keeps its requests in order. Two sessions may share it. */
     readonly mock: MockProvider;
+    /** Resolves at the turn's end, behind the request with each tool's result. Capture may still have to read. */
     prompt(text: string): Promise<unknown>;
 }
 
@@ -130,13 +137,25 @@ export interface RoadHarness {
 
 const create = (content: string) => ({ action: "create", content, category: "PROJECT_RULES" });
 
-/** The line below the header of each hit. Below that can stand a record, which quotes the sentence as well. */
-function hitTexts(result: string): string[] {
-    const lines = result.split("\n");
+/**
+ * The line below the header of each hit for `token`. Below that can stand a record, which quotes the sentence as well.
+ * A cut read throws, and so does a result with no hit that does not end in the miss for `token`.
+ */
+function hitTexts(result: string, token: string): string[] {
+    const lines = result.trimEnd().split("\n");
     const texts = lines.filter((_, at) => /^\[\d+\] \[memory\] /.test(lines[at - 1] ?? ""));
-    if (texts.length === 0 && !result.includes("No results found for"))
+    const isMiss = lines.at(-1)?.includes(`No results found for "${token}" in the memories of `);
+    if (result.includes("read was truncated") || (texts.length === 0 && !isMiss))
         throw new Error(`memory was not searched: ${result}`);
     return texts;
+}
+
+/** The first request from `from` on that is the conversation's: the extractor and a title call are offered no tool. */
+function conversation(mock: MockProvider, from = 0): ConverseRequest {
+    const requests = mock.requests().slice(from);
+    const asked = requests.find(({ body }) => publishedToolName(body, "eidnara_search") !== null);
+    if (!asked) throw new Error("no request of the session offered eidnara_search");
+    return rendered(asked.body);
 }
 
 /**
@@ -144,12 +163,12 @@ function hitTexts(result: string): string[] {
  * holds behind it, and what a later session is given.
  */
 export async function takeRoads({ name, host, workdir, open }: RoadHarness) {
-    const printed = join(workdir, "notes", "printed.txt");
     const opened = join(workdir, "notes", "opened.txt");
     mkdirSync(join(workdir, "notes"));
-    writeFileSync(printed, `${SENTENCES.shell}\n`);
+    writeFileSync(join(workdir, "notes", "printed.txt"), `${SENTENCES.shell}\n`);
     writeFileSync(opened, `${SENTENCES.read}\n`);
-    writeFileSync(join(workdir, "AGENTS.md"), `# Rules\n\n${SENTENCES.ruleFile}\n`);
+    const ruleFile = `# Rules\n\n${SENTENCES.ruleFile}\n`;
+    writeFileSync(join(workdir, "AGENTS.md"), ruleFile, { flag: "wx" });
 
     const model = new ScriptedModel();
     const first = await open();
@@ -160,17 +179,18 @@ export async function takeRoads({ name, host, workdir, open }: RoadHarness) {
         waitFor(
             `memory's reading of ${text ?? "what was said"}`,
             async () => {
+                // Read ahead of the status: an idle queue counts only behind the offer.
+                const isOffered = text === undefined || model.offered.has(text);
                 const status = await host.contextRequest(identity, {
                     method: "memory.capture.status",
                     session_id: first.id,
                 });
-                if (Number(status.failed) > 0)
+                if (status.state !== "available" || status.failed !== 0)
                     throw new Error(`a message was not read: ${JSON.stringify(status)}`);
-                const isOffered = text === undefined || model.offered.has(text);
                 return (isOffered && status.pending === 0) || undefined;
             },
             180_000,
-            () => `offered: ${JSON.stringify([...model.offered])}\n${host.hostLog().slice(-6_000)}`,
+            () => `offered: ${[...model.offered.keys()]}\n${host.hostLog().slice(-6_000)}`,
         );
     const type = async (text: string) => {
         await first.prompt(text);
@@ -184,7 +204,7 @@ export async function takeRoads({ name, host, workdir, open }: RoadHarness) {
         model.answer = plain;
     };
 
-    const command = { command: `cat ${printed}`, description: "Prints a file" };
+    const command = { command: "cat notes/printed.txt", description: "Prints a file" };
     const shell = await model.call(first, "bash", command);
     const file = name === "pi" ? { path: opened } : { filePath: opened };
     const read = await model.call(first, "read", file);
@@ -199,20 +219,16 @@ export async function takeRoads({ name, host, workdir, open }: RoadHarness) {
     await type(SENTENCES.typedBehindWritten);
     await type(`${QUOTES_ANOTHER} "${SENTENCES.typedBehindQuotation}"`);
     await type(SENTENCES.typedBehindQuotation);
-    // The last one: once it is read, so is all that was said ahead of it.
+    // Typed last, as the control: once it is approved, capture has read all that was queued ahead of it.
     await type(SENTENCES.typed);
     const stored = await storedStatements(host, identity);
+    const start = conversation(first.mock);
 
     const later = await open();
     if (later.mock !== first.mock) model.install(later.mock);
     const before = later.mock.requests().length;
     await later.prompt("What is left to do here?");
-    const asked = later.mock
-        .requests()
-        .slice(before)
-        .find(({ body }) => publishedToolName(body, "eidnara_search") !== null);
-    if (!asked) throw new Error("no request of the later session offered eidnara_search");
-    const request = rendered(asked.body);
+    const request = conversation(later.mock, before);
     const block = memoryBlock({ request });
     // `standingRules` reads `request` alone.
     const rules = standingRules({ request } as CapturedBedrockRequest);
@@ -220,9 +236,12 @@ export async function takeRoads({ name, host, workdir, open }: RoadHarness) {
     const hits = new Map<Road, string[]>();
     for (const road of Object.keys(SENTENCES) as Road[]) {
         const found = await model.call(later, "eidnara_search", { query: tokenOf(road) });
-        hits.set(road, hitTexts(found));
+        hits.set(road, hitTexts(found, tokenOf(road)));
     }
-    return { shell, read, labelled, stored, block, rules, outsideBlock, hits };
+    const firstRequest = `${start.system}\n${start.messages}`;
+    const { offered } = model;
+    const given = { block, rules, outsideBlock, hits };
+    return { shell, read, labelled, firstRequest, offered, stored, ...given };
 }
 
 export type RoadsRun = Awaited<ReturnType<typeof takeRoads>>;
@@ -238,9 +257,10 @@ const HELD_FIRST = {
 export function itTellsWhoSaidIt(run: () => RoadsRun): void {
     /** Expects that memory and the later session's search hold `texts` of `road` and no more, and the block nothing. */
     const expectHeld = (road: Road, texts: string[]) => {
-        const { stored, hits, block } = run();
-        // The last sentence typed is stored, so what was said ahead of it is read.
-        expect(stored.get(userStated("typed"))).toBe("visible");
+        const { stored, hits, block, rules, outsideBlock } = run();
+        // One block came, built behind the last sentence typed.
+        expect(rules).toContain(userStated("typed"));
+        expect(outsideBlock).not.toContain("<project-memory>\n");
         expect([...stored.keys()].filter((text) => text.includes(tokenOf(road)))).toEqual(texts);
         expect(hits.get(road)).toEqual(texts);
         expect(block).not.toContain(tokenOf(road));
@@ -252,30 +272,39 @@ export function itTellsWhoSaidIt(run: () => RoadsRun): void {
         expectHeld("shell", []);
         expect(run().read).toContain(SENTENCES.read);
         expectHeld("read", []);
+        expect(run().firstRequest).toContain(SENTENCES.ruleFile);
         expect(run().outsideBlock).toContain(SENTENCES.ruleFile);
         expectHeld("ruleFile", []);
         expectHeld("answer", [`Assistant reported: ${SENTENCES.answer}`]);
         expectHeld("written", [SENTENCES.written]);
     });
 
-    // Rejects a block that leaves the rule out, cuts it, or joins it with other text, and a search that loses it.
+    // Rejects a block that omits, cuts or repeats the rule, or joins it with other text, and a search that loses it.
     it("gives the typed sentence as the user's", () => {
+        expect(run().stored.get(userStated("typed"))).toBe("visible");
         expect(run().rules).toContain(userStated("typed"));
+        expect(occurrences(run().block, tokenOf("typed"))).toBe(1);
         expect(run().hits.get("typed")).toEqual([userStated("typed")]);
     });
 
     // Rejects a rule on duplicates that holds the user's words back behind the same words by another road, and a
-    // capture that takes another's quoted words for the user's.
+    // capture that stores words quoted from another speaker as the user's.
     for (const road of Object.keys(HELD_FIRST) as (keyof typeof HELD_FIRST)[])
         it(`gives the user's words also where another road brought them first: ${road}`, () => {
-            const { stored, rules, hits } = run();
+            const { offered, stored, rules, block, hits } = run();
+            const heldBefore = offered.get(SENTENCES[road]) ?? [];
+            expect(heldBefore.filter((text) => text.includes(tokenOf(road)))).toEqual([
+                HELD_FIRST[road],
+            ]);
             const held = [...stored].filter(([text]) => text.includes(tokenOf(road)));
             expect(Object.fromEntries(held)).toEqual({
                 [HELD_FIRST[road]]: "labeled",
                 [userStated(road)]: "visible",
             });
             expect(rules).toContain(userStated(road));
-            expect(hits.get(road)).toContain(userStated(road));
+            expect(occurrences(block, tokenOf(road))).toBe(1);
+            const found = [...(hits.get(road) ?? [])];
+            expect(found.sort()).toEqual([HELD_FIRST[road], userStated(road)].sort());
         });
 
     // Rejects a memory tool that takes a text under capture's label.
