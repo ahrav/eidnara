@@ -120,13 +120,21 @@ pub enum CaseResult {
     },
 }
 
-/// The call of a run that came nearest to its deadline.
+/// The call of a run that came nearest to its deadline. Under a tenth of a deadline the call is not named: which one of
+/// many quick calls was the slowest is chance, and would make two reports of one run differ.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Tightest {
+    pub used: Used,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub at: Option<TightestCall>,
+}
+
+/// The case, the step and the deadline of a call.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TightestCall {
     pub case: String,
     pub step: usize,
     pub deadline_ms: u32,
-    pub used: Used,
 }
 
 /// How much of its deadline a call took.
@@ -259,12 +267,12 @@ fn report(
         } else {
             Used::UnderATenth
         };
-        Tightest {
+        let at = (used != Used::UnderATenth).then(|| TightestCall {
             case: cases[case].name.clone(),
             step,
             deadline_ms,
-            used,
-        }
+        });
+        Tightest { used, at }
     });
     Report {
         contract_version: CONTRACT_VERSION,

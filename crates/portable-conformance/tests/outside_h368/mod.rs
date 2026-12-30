@@ -350,7 +350,10 @@ pub fn measured<P: Provider>(
     let tightest = members.get("tightest").filter(|held| !held.is_null());
     let tightest = tightest.map_or("-".to_owned(), |held| {
         let used = held["used"].as_str().unwrap_or("-");
-        format!("{used}@{}", held["step"])
+        match held["at"]["step"].as_u64() {
+            Some(step) => format!("{used}@{step}"),
+            None => used.to_owned(),
+        }
     });
     write("report.json", pretty + "\n");
 
