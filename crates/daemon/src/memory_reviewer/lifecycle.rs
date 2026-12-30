@@ -1,11 +1,13 @@
-//! The MemoryReviewer's operator surface and expiry maintenance: one task per data home samples content-free ledger facts from the Memory Store into the `metrics.memory_reviewer` block and runs the kind-specific cleanup between samples. The Memory Store closes jobs and frozen selections past their queue deadlines with recorded terminal outcomes. The Kernel retires expired MemoryReviewer-only captures, then abandons expired staging runs and review inputs, releases capture pins, and reclaims unreferenced artifacts through its own staging maintenance. Behind that it asks its collector again for the artifacts that a deleted session or an erased record left. Neither sweep touches a live reservation, an accepted dependency, or an independent original: the Memory Store spares receipts in progress, and the Kernel's staging maintenance abandons only runs past their deadline and deletes only terminal rows past retention. The same pass prunes the capture queue under the hour's claim that an enqueue takes too, and last the Kernel's outbox: each row up to the lowest checkpoint of the registered consumers, whatever its age, and none where no consumer is registered.
+//! The MemoryReviewer's operator surface and expiry maintenance: one task per data home samples content-free ledger facts from the Memory Store into the `metrics.memory_reviewer` block and runs the kind-specific cleanup between samples. The Memory Store closes jobs and frozen selections past their queue deadlines with recorded terminal outcomes. The Kernel retires expired MemoryReviewer-only captures and each captured message that a memory once cited, once no live row cites it and no memory review holds it, then abandons expired staging runs and review inputs, releases capture pins, and reclaims unreferenced artifacts through its own staging maintenance. Behind that it asks its collector again for the artifacts that a deleted session, an erased record or a message behind its last citation left. Neither sweep touches a live reservation, an accepted dependency, or an independent original: the Memory Store spares receipts in progress, and the Kernel's staging maintenance abandons only runs past their deadline and deletes only terminal rows past retention. The same pass prunes the capture queue under the hour's claim that an enqueue takes too, and last the Kernel's outbox: each row up to the lowest checkpoint of the registered consumers, whatever its age, and none where no consumer is registered.
 
 use std::collections::HashSet;
+use std::num::NonZeroUsize;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use arc_swap::ArcSwap;
+use kernel::source_identity::identity_digest;
 use memory_store::{MemoryReviewerStatusFacts, MemoryStore};
 use serde::Serialize;
 use serde_json::Value;
@@ -23,11 +25,20 @@ pub const SAMPLE_RETRY_INTERVAL: Duration = Duration::from_secs(5);
 pub const SAMPLE_STALE_AFTER: Duration = Duration::from_secs(300);
 /// Cap on staging maintenance calls per slice. Only the staging-run deleter inside a call is batched; artifact GC walks every object each call, so a repeat is earned only by a full deleter batch.
 pub const MAINTENANCE_PASSES_PER_SLICE: usize = 4;
-/// The commits whose ended artifacts each pass asks the collector for again: the pages of a session's retirement, and the retirement of an erased record's claims. Each is a producer and the kind that leads its operation key. An erase that ended `done` beside live evidence of the same bytes has overwritten the address in its own rows, so a walk that reads the erase's commit behind that finds no file by it.
-pub(crate) const ENDED_BY: [(&str, &str); 2] = [
+/// The kind of a commit of [`end_uncited_captures`], which leads its operation key.
+const CITATION_END: &str = "source-citation-end";
+/// The commits whose ended artifacts each pass asks the collector for again: the pages of a session's retirement, the retirement of an erased record's claims, and the end of captured messages behind their last citation. Each is a producer and the kind that leads its operation key. An erase that ended `done` beside live evidence of the same bytes has overwritten the address in its own rows, so a walk that reads the erase's commit behind that finds no file by it.
+pub(crate) const ENDED_BY: [(&str, &str); 3] = [
     (source_capture::PRODUCER, source_capture::SESSION_RETIRE),
     (erase::PRODUCER, erase::CLAIMS),
+    (source_capture::PRODUCER, CITATION_END),
 ];
+
+/// The most captures that one pass ends behind their last citation, in one commit: as many as the expiry sweep takes.
+const CITATION_END_PAGE: NonZeroUsize =
+    NonZeroUsize::new(kernel::MAX_EXPIRED_CAPTURES_PER_CALL).unwrap();
+/// How long the read of [`end_uncited_captures`] waits for a pooled reader.
+const CITATION_READ_WAIT: Duration = Duration::from_secs(5);
 
 /// Whether the deployment owner's activation record admits MemoryReviewer disclosure, from a closed set: `open`, or the closed reason's kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -350,7 +361,47 @@ pub fn reconcile_review_holds(
     Ok(Some(released))
 }
 
-/// Returns whether capture expiry, use-outcome expiry, staging maintenance, or an asked reclaim advanced, or `None` when `cancelled` fired before a step. The MemoryReviewer and harness capture sweeps run first, so the artifact walk in staging maintenance sees the references they retired; the harness sweep's progress is stored in `harness_expiry` as soon as it returns. The use-outcome sweep runs after the capture sweeps. Last, behind the collection, the collector is asked again for what a deleted session or an erased record left ([`kernel::KernelStore::reclaim_ended`]). That step reads `cancelled` ahead of each artifact.
+/// Ends one page of the captured messages whose last citation ended ([`kernel::Envelope::captures_past_their_last_citation`]), [`CITATION_END_PAGE`] at most, and returns whether it made a commit. The commit lists the page anew under the writer, so that a message which a row came to cite, or a review to hold, since the read stays. Where either listing is empty, nothing is committed.
+fn end_uncited_captures(
+    kernel: &kernel::KernelStore,
+    now_ms: i64,
+) -> Result<bool, kernel::KernelError> {
+    let page = |envelope: &kernel::Envelope<'_>| {
+        envelope.captures_past_their_last_citation(now_ms, CITATION_END_PAGE)
+    };
+    let (tip, owed) =
+        kernel.preview(Instant::now() + CITATION_READ_WAIT, |preview| page(preview))?;
+    if owed.is_empty() {
+        return Ok(false);
+    }
+    // The commit judges the page anew, so nothing rests on a receipt. The time beside the tip keeps an earlier one, whoever left it, from answering for this pass.
+    let operation_key = format!("{CITATION_END}:{tip}@{now_ms}");
+    let intent = kernel::CommitIntent {
+        producer: source_capture::PRODUCER.to_owned(),
+        request_digest: identity_digest(operation_key.as_bytes()),
+        operation_key,
+        actor: "daemon".to_owned(),
+        cause: "last citation ended".to_owned(),
+    };
+    let mut none_left = false;
+    let receipt = kernel.commit(intent, |envelope| {
+        let owed = page(envelope)?;
+        none_left = owed.is_empty();
+        if none_left {
+            return Err(kernel::KernelError::NotFound);
+        }
+        for id in &owed {
+            envelope.retire_evidence(id)?;
+        }
+        Ok(String::new())
+    });
+    if none_left {
+        return Ok(false);
+    }
+    Ok(!receipt?.replayed)
+}
+
+/// Returns whether capture expiry, the end of uncited captures, use-outcome expiry, staging maintenance, or an asked reclaim advanced, or `None` when `cancelled` fired before a step. The MemoryReviewer and harness capture sweeps and the end of uncited captures run first, so the artifact walk in staging maintenance sees the references they retired; the harness sweep's progress is stored in `harness_expiry` as soon as it returns. The use-outcome sweep runs after them. Last, behind the collection, the collector is asked again for what the commits of [`ENDED_BY`] left ([`kernel::KernelStore::reclaim_ended`]). That step reads `cancelled` ahead of each artifact.
 fn kernel_slice(
     kernel: &kernel::KernelStore,
     now_ms: i64,
@@ -371,6 +422,11 @@ fn kernel_slice(
     if cancelled() {
         return Ok(None);
     }
+    // A failure here is the slice's answer behind the steps below, which need nothing of it.
+    let ended = end_uncited_captures(kernel, now_ms);
+    if cancelled() {
+        return Ok(None);
+    }
     // A cited use outcome is kept and counted again on every pass while its citation holds, so only retirements earn the next pass without the idle interval.
     advanced |= kernel.expire_use_outcomes(now_ms)?.retired > 0;
     let Some(maintained) = maintenance_slice(cancelled, || kernel.run_staging_maintenance(now_ms))?
@@ -378,7 +434,8 @@ fn kernel_slice(
         return Ok(None);
     };
     let (_, reclaimed) = kernel.reclaim_ended(&ENDED_BY, now_ms, cancelled)?;
-    advanced |= maintained || reclaimed > 0;
+    let ended = ended?;
+    advanced |= ended || maintained || reclaimed > 0;
     Ok(Some(advanced))
 }
 
@@ -1068,7 +1125,7 @@ mod tests {
         let checks = std::cell::Cell::new(0);
         let after_the_capture_sweeps = || {
             checks.set(checks.get() + 1);
-            checks.get() > 2
+            checks.get() > 3
         };
         let harness = std::cell::Cell::new(kernel::CaptureExpiry::default());
         assert_eq!(
@@ -1080,7 +1137,7 @@ mod tests {
             ),
             Ok(None)
         );
-        assert_eq!(checks.get(), 3, "the capture sweeps ran");
+        assert_eq!(checks.get(), 4, "the capture sweeps ran");
         assert!(!use_outcome_retired(&kernel_store));
     }
 
@@ -1634,16 +1691,16 @@ mod tests {
         let ahead = outbox_commits(&kernel_db);
         assert!(ahead.starts_with(&planted));
         kernel_db.execute_batch("DROP TRIGGER kept").unwrap();
-        // The eleventh check of a pass with a Kernel stands between the maintenance and the prune.
+        // The twelfth check of a pass with a Kernel stands between the maintenance and the prune.
         let checks = std::cell::Cell::new(0);
         let shutdown = || {
             checks.set(checks.get() + 1);
-            checks.get() > 10
+            checks.get() > 11
         };
         assert!(sweep_and_sample(&store, Some(&kernel_store), now_ms, None, &shutdown).is_none());
         assert_eq!(
             (checks.get(), outbox_commits(&kernel_db)),
-            (11, ahead.clone())
+            (12, ahead.clone())
         );
         assert_eq!(pass(), (true, false), "no row is left for an early pass");
         let behind: Vec<i64> = ahead.into_iter().filter(|commit| *commit > read).collect();
