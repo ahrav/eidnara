@@ -5,7 +5,7 @@ search projection that the retrieval crate's
 [baseline](../../../crates/retrieval/baseline.sql) creates. Identity or schema
 incompatibility requires a rebuild from the canonical store, not a schema
 migration. A change to this inventory requires a new schema version and a
-rebuild. The schema version is 8.
+rebuild. The schema version is 9.
 
 The [lifecycle contract](spec-traceability.md) requires staging and verifying a
 complete, compatible replacement before selecting it. During replacement,
@@ -350,3 +350,19 @@ Missing or extra rows refuse acknowledgement even when the count matches.
 Table constraints:
 
 - `PRIMARY KEY(receipt_id,kind,identity)`
+
+## `live_set`
+
+The live occurrences of each class as a count and a sum of their identifiers.
+The writer moves both in the transaction that inserts or tombstones an
+occurrence (`crates/retrieval/src/batch.rs#apply_batch_inner`), and a window
+applied through `crates/retrieval/src/batch.rs#apply_batch_verified` is refused
+where they differ from what the source of its rows states for the window's end.
+An identifier is a SHA-256; `lanes` holds the sum of its four little-endian
+64-bit words, lane by lane, modulo 2^64. A class with no row holds nothing live.
+
+| Column | Type | Not null | Primary key | Column constraints |
+| --- | --- | --- | --- | --- |
+| `class` | TEXT | yes | yes | `CHECK(class IN ('messages','canonical_claims','promoted_memory','git_commits','raw_tool_spans','repository_documents'))` |
+| `live` | INTEGER | yes | no | `CHECK(live>=0)` |
+| `lanes` | BLOB | yes | no | `CHECK(length(lanes)=32)` |

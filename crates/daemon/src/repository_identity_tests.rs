@@ -212,7 +212,7 @@ fn the_derived_value_fits_the_unchanged_identity_encoding() {
         kernel::source_identity::OccurrenceClass::RepositoryDocuments.identity_fields(),
         ["project_id", "repository_id", "relative_path"]
     );
-    assert_eq!(retrieval::SCHEMA_VERSION, 8);
+    assert_eq!(retrieval::SCHEMA_VERSION, 9);
     assert!(kernel::source_identity::well_formed_value(&format!(
         "git:{}",
         "f".repeat(64)

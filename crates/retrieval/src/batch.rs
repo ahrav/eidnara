@@ -20,6 +20,7 @@ use rusqlite::{OptionalExtension, params};
 use sha2::{Digest, Sha256};
 use storage::GuardedConn;
 
+use crate::live_set::{LiveSet, LiveSetMismatch};
 use crate::{
     OccurrenceRecord, Payload, PersistBounds, ProjectionError, ProjectionIdentity, QueryRow,
     Tombstone, TombstoneReason, persist_occurrences, tombstone_occurrence,
@@ -394,6 +395,44 @@ pub fn apply_batch(
     now: i64,
 ) -> Result<BatchOutcome, ProjectionError> {
     apply_batch_inner(conn, batch, bounds, now, NO_FAULT)
+}
+
+/// Why [`apply_batch_verified`] refused a window.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum VerifiedBatchError {
+    #[error(transparent)]
+    Projection(#[from] ProjectionError),
+    /// The window ends with another live set than its source states: a row or an invalidation of the window is
+    /// missing from the batch, or one stands in it twice.
+    #[error(transparent)]
+    LiveSet(#[from] LiveSetMismatch),
+}
+
+/// [`apply_batch`], then the comparison that `apply_batch` cannot make: the live occurrences the family holds behind
+/// the batch, as [`crate::persist_occurrences`] and [`crate::tombstone_occurrence`] keep them, against `stated`, what
+/// the source of the rows holds live at `batch.identity.through_commit_seq`. A window
+/// that leaves out a source row or an invalidation ends with another count or another sum and is refused whole; as with
+/// every refusal the caller rolls back, and the checkpoint stays where it was. A batch that ends below the stored
+/// checkpoint ran no statement and is not compared: `stated` describes its own end, which the family has passed.
+///
+/// # Errors
+///
+/// [`VerifiedBatchError::LiveSet`] names the first class that differs; every refusal of [`apply_batch`] comes back as
+/// [`VerifiedBatchError::Projection`].
+pub fn apply_batch_verified(
+    conn: &GuardedConn<'_>,
+    batch: &ProjectionBatch<'_>,
+    bounds: BatchBounds,
+    now: i64,
+    stated: &LiveSet,
+) -> Result<BatchOutcome, VerifiedBatchError> {
+    let outcome = apply_batch_inner(conn, batch, bounds, now, NO_FAULT)?;
+    if !outcome.older_prefix
+        && let Some(mismatch) = crate::live_set::kept(conn)?.first_difference(stated)
+    {
+        return Err(mismatch.into());
+    }
+    Ok(outcome)
 }
 
 /// A phase after which [`apply_batch_with_fault_for_test`] fails.

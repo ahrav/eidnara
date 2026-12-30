@@ -343,7 +343,7 @@ fn the_baseline_matches_the_frozen_inventory_field_for_field() {
         .unwrap();
     assert_eq!(documented_extraction, retrieval::exact::EXTRACTION_VERSION);
     let documented = with_implied_not_null(documented());
-    assert_eq!(documented.len(), 13, "every baseline table is documented");
+    assert_eq!(documented.len(), 14, "every baseline table is documented");
     assert_eq!(
         documented["lexical"].constraints,
         [format!("fts5({})", retrieval::lexical::fts5_table_args())],

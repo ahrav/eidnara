@@ -204,3 +204,14 @@ CREATE TABLE retirement_dispositions(
     disposition TEXT NOT NULL CHECK(disposition='removed'),
     PRIMARY KEY(receipt_id,kind,identity)
 ) STRICT;
+
+-- The live occurrences of each class as a count and a sum of their
+-- identifiers, moved by the writer in the transaction that inserts or
+-- tombstones an occurrence. An identifier is a SHA-256; the sum adds its four
+-- little-endian 64-bit words lane by lane, modulo 2^64. A window's end is
+-- compared with what the source of its rows states it holds live there.
+CREATE TABLE live_set(
+    class TEXT PRIMARY KEY CHECK(class IN ('messages','canonical_claims','promoted_memory','git_commits','raw_tool_spans','repository_documents')),
+    live INTEGER NOT NULL CHECK(live>=0),
+    lanes BLOB NOT NULL CHECK(length(lanes)=32)
+) STRICT;

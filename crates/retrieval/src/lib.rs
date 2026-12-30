@@ -23,6 +23,7 @@ pub mod exact;
 pub mod fusion;
 pub mod identity_sweep;
 pub mod lexical;
+pub mod live_set;
 pub mod message_cleanup;
 pub mod packing;
 pub mod retirement;
@@ -46,7 +47,7 @@ use storage::{CachedStatement, GuardedConn};
 pub const BASELINE: &str = include_str!("../baseline.sql");
 
 /// A schema mismatch requires a rebuild from canonical state.
-pub const SCHEMA_VERSION: u32 = 8;
+pub const SCHEMA_VERSION: u32 = 9;
 
 /// Connection opening does not compare projection identities.
 /// A matching identity does not establish completeness or authorize search.
@@ -802,6 +803,8 @@ fn persist_with_digests<'c>(
     }
     // Insert payload rows before occurrence rows to satisfy the foreign key.
     let mut inserted = false;
+    // A new occurrence is live: no tombstone can name a row that did not stand.
+    let mut change = live_set::LiveSet::default();
     for item in &prepared {
         if item.insert_payload {
             statements.insert_payload(item, persisted_at)?;
@@ -809,9 +812,11 @@ fn persist_with_digests<'c>(
         }
         if item.insert_occurrence {
             statements.insert_occurrence(item, persisted_at)?;
+            change.insert(item.encoded.class, &item.occurrence_id)?;
             inserted = true;
         }
     }
+    live_set::move_by(conn, &change)?;
     if inserted {
         write_observer::record(
             write_observer::Boundary::Projection,
@@ -852,14 +857,14 @@ pub fn tombstone_occurrence(
             occurrence_id: occurrence_id.to_string(),
         });
     }
-    let created_commit_seq: Option<i64> = conn
+    let created: Option<(i64, String)> = conn
         .query_row(
-            "SELECT created_commit_seq FROM occurrences WHERE occurrence_id=?1",
+            "SELECT created_commit_seq,class FROM occurrences WHERE occurrence_id=?1",
             [occurrence_id],
-            |row| row.get(0),
+            |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()?;
-    let Some(created_commit_seq) = created_commit_seq else {
+    let Some((created_commit_seq, class)) = created else {
         return Err(ProjectionError::UnknownOccurrence {
             occurrence_id: occurrence_id.to_string(),
         });
@@ -902,6 +907,12 @@ pub fn tombstone_occurrence(
                 write_observer::Boundary::Projection,
                 write_observer::PROJECTION_CAUSE,
             );
+            // The occurrence stops being live with this row, and with no later one.
+            let class = kernel::source_identity::OccurrenceClass::from_code(&class)
+                .ok_or(ProjectionError::CorruptRow)?;
+            let mut change = live_set::LiveSet::default();
+            change.remove(class, occurrence_id)?;
+            live_set::move_by(conn, &change)?;
             true
         }
     };

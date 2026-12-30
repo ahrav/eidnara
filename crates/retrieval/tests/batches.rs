@@ -558,6 +558,7 @@ fn a_ledger_predicts_the_reopened_state_after_multi_ordinal_empty_and_control_ba
             "table:lexical_data",
             "table:lexical_docsize",
             "table:lexical_idx",
+            "table:live_set",
             "table:occurrence_tombstones",
             "table:occurrence_vectors",
             "table:occurrences",
