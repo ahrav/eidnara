@@ -258,10 +258,12 @@ Fault/timing angle: none; single snapshot.
 Required faults and enabling state: decisions in two domains at one snapshot;
 a corrupt or oversize payload in the other domain.
 Confidence: high - [evidence](evidence/p5dep-domain-decision-read-matches-domain-and-kind-in-sql.md).
-Read `admission.rs:4755-4766` (`ids_predicate`) and `:3472-3578` (the domain reads and `visible_selected_as_of`).
+Read `crates/kernel/src/admission.rs#served_classes_sql` (`ids_predicate`),
+`crates/kernel/src/admission.rs#visible_domain_decisions_as_of_in_scope`, and
+`crates/kernel/src/admission.rs#visible_selected_as_of`.
 Existing check: `the_domain_selection_equals_the_filtered_full_read`,
 `the_domain_selection_reads_no_row_of_another_domains_payload_pressure`,
-in-module `admission.rs:9418-9467`. Status unaudited.
+in-module `crates/kernel/src/admission.rs#the_latest_own_row_at_a_shared_commit_is_the_greater_identifier`. Status unaudited.
 Impact: the P5 candidate set would include non-memory decisions or fail on
 another domain's corruption.
 Open questions: None.
@@ -290,11 +292,11 @@ the filtered read; equivalently the filtered set is a superset of the
 algebra's match set. `always` because a dropped matching row is a silent
 cross-project omission on every read.
 Fault/timing angle: redaction placeholders decode to `Uncertain`; the filter
-must keep them (`admission.rs:4879-4901`).
+must keep them (`crates/kernel/src/admission.rs#matching_scopes_sql`).
 Required faults and enabling state: scopes with no term, with a non-exact
 operator, with a redacted value; a redacted filter value; a NULL scope row.
 Confidence: high - [evidence](evidence/p5dep-scope-prefilter-is-a-superset-of-the-scope-verdict.md).
-Read `admission.rs:4869-4874` (the `WHERE` tail) and `project.rs:221-234`.
+Read `crates/kernel/src/admission.rs#served_classes_sql` (the `WHERE` tail) and `project.rs:221-234`.
 Existing check: `a_scope_filter_keeps_rows_whose_redacted_term_the_algebra_reports_uncertain`.
 Status unaudited.
 Re-exercised by #1167: the pass applies the SQL prefilter and then
@@ -308,7 +310,7 @@ and rows with no scope (D5); a prefilter that dropped uncertain rows would
 hide same-project decisions from the candidate set.
 Open questions:
 - D5: the daemon `ScopeFilter::matches` returns `false` for a `None` scope
-  (`project.rs:226-228`) while the SQL keeps NULL scopes (`admission.rs:4812`). Is a
+  (`project.rs:226-228`) while the SQL keeps NULL scopes (`crates/kernel/src/admission.rs#served_classes_sql`). Is a
   decision with no scope ever written in the `memory` domain at HEAD?
   (partial: `ProjectBinding::scope_spec` always attaches a scope for
   route-written rows; other writers not audited)
@@ -332,14 +334,15 @@ Exercised: yes - on the `newest_page` path,
 over-cap row counts, and `:2365` and `:8188` over-budget payloads. On the
 `read_visible_page` path, `crates/daemon/tests/kernel_routes.rs:2333`
 constructs over-cap inputs for `NewestRows` alone,
-`crates/daemon/src/kernel_routes/read.rs:2786` puts one row more than
+`crates/daemon/src/kernel_routes/read.rs#a_domain_selection_over_the_row_cap_keeps_the_newest_rows` puts one row more than
 `MAX_READ_ROWS` through `read_visible`, and
 `crates/daemon/src/lib.rs#memory_classifier_run_task_refuses_a_pool_over_the_kernel_read_budget_as_too_large` puts over-budget payloads through
 `read_visible`.
 Guarantee: after the Kernel read, the optional `before` cursor of
 `kernel.read`, and the daemon `ScopeFilter` (`read.rs:506`, `:1257`),
 both paths keep at most `MAX_READ_ROWS` (8192) newest rows by
-`(created_commit_seq desc, object_id)`, set `truncated` when any row was dropped, cut
+`(created_commit_seq desc, object_id)`, leave out each row whose decision an operator erased, ahead of the row and byte
+caps, set `truncated` when any other row was dropped, cut
 the row list where the rows' cumulative size passes `MAX_READ_ROW_BYTES` (`read_visible_page` by payload bytes,
 `newest_page` by each row's whole stored text, and `matching_page` between two of its reads by its rows' payloads and other stored texts together; on `kernel.read` each keeps a page's first row whatever it weighs), and
 fail the read as `CorruptCanonicalRow` when a kept decision has no decision
@@ -360,9 +363,9 @@ stored; under `kernel.read` each of these is the read's `_limited`
 sibling, taken with the request's budget.
 Check: `always` - on both paths, `rows.len() <= 8192`; for a page with no count and for each call of `read_visible_page`, `truncated == (filtered_count > row_cap ||
 byte_cut || walk_cut)`, where the row cap is that of the page or of the call, the walk's cut is a matching page's alone, and the filtered set holds the rows that pass the
-selection, the cursor, and the scope filter, and a matching page's end ahead of a row past the frame, or behind two rows or more whose payloads and other stored texts together pass `MAX_READ_ROW_BYTES`, counts as a byte cut; for the same two, the retained set is a prefix of
+selection, the cursor, and the scope filter and are not erased, and a matching page's end ahead of a row past the frame, or behind two rows or more whose payloads and other stored texts together pass `MAX_READ_ROW_BYTES`, counts as a byte cut; for the same two, the retained set is a prefix of
 sort-then-truncate of the filtered set, whole when no byte cut applies; no `decisions_for_objects_as_of` call names an id outside the retained
-set of its page or of its call; and the cut's measure (payload sizes, or row text on `newest_page`) of the retained rows is at most
+set of its page or of its call, but for the ids that the call finds erased, without which the read is made again; `read_visible_page` asks no row behind its cap whether it is erased, so there `truncated` can hold where erased rows alone follow; and the cut's measure (payload sizes, or row text on `newest_page`) of the retained rows is at most
 `MAX_READ_ROW_BYTES`, or the retained set is exactly the prefix the cut allows, with its first row among it on `kernel.read`; and no retained row passes the frame by its measure (stored text on `newest_page`; payload on `read_visible_page`, with the row's other stored texts for a matching page's row). `always` because every read must
 hold these bounds.
 Fault/timing angle: the row bound cannot be a SQL `LIMIT` because the filter
@@ -390,7 +393,7 @@ cursor under the row cap,
 (`:8251`), and `a_full_page_reads_later_chunks_to_decide_truncation`
 (`:8395`); for `read_visible_page`,
 `a_domain_selection_over_the_row_cap_keeps_the_newest_rows`
-(`crates/daemon/src/kernel_routes/read.rs:2786`). The route tests' over-cap
+(`crates/daemon/src/kernel_routes/read.rs#a_domain_selection_over_the_row_cap_keeps_the_newest_rows`). The route tests' over-cap
 and over-budget reads carry no `object_ids` and no `matching`, so `newest_page` serves them.
 Status unaudited.
 Re-exercised by #1167: the pass bounds its candidate set with `NewestRows`
@@ -409,7 +412,7 @@ Reachability: default-production - any in-process `DomainDecisions` read
 through `read_visible` (`read.rs:1172-1187`), such as the canonical memory
 read, on a project with many decisions. `kernel.read` does not call this API.
 Status: active
-Exercised: partial - `crates/daemon/src/kernel_routes/read.rs:2786` puts
+Exercised: partial - `crates/daemon/src/kernel_routes/read.rs#a_domain_selection_over_the_row_cap_keeps_the_newest_rows` puts
 8,193 same-project `memory` decisions through the domain read by way of
 `read_visible` and asserts `truncated`, which holds only when the domain read
 returned more than `MAX_READ_ROWS` rows; the count on the Kernel API's return
@@ -417,7 +420,7 @@ value is not asserted.
 Guarantee: the situation "the Kernel returned more rows than the daemon
 keeps" is reachable at HEAD: `visible_domain_decisions_as_of_in_scope` has
 no `max_rows`, `max_bytes`, or `EvalBudget` parameter and materializes every
-matching row (`admission.rs:3490-3505`); the only bounds are the daemon's,
+matching row (`crates/kernel/src/admission.rs#visible_domain_decisions_as_of_in_scope`); the only bounds are the daemon's,
 applied afterwards.
 Check: `sometimes` - a campaign must produce at least one history in which
 `rows.len() > MAX_READ_ROWS` is observed on the Kernel API's return value
@@ -431,10 +434,10 @@ Fault/timing angle: none; a large project is the enabling state.
 Required faults and enabling state: at least 8193 visible same-project
 `memory` decisions at one snapshot.
 Confidence: high - [evidence](evidence/p5dep-kernel-domain-read-has-no-row-bound.md).
-Read the signature at `admission.rs:3490-3496` and `visible_selected_as_of`.
+Read the signature at `crates/kernel/src/admission.rs#visible_domain_decisions_as_of_in_scope` and `visible_selected_as_of`.
 Existing check: none for the Kernel-side count.
 `a_domain_selection_over_the_row_cap_keeps_the_newest_rows`
-(`crates/daemon/src/kernel_routes/read.rs:2786`) constructs the state and
+(`crates/daemon/src/kernel_routes/read.rs#a_domain_selection_over_the_row_cap_keeps_the_newest_rows`) constructs the state and
 observes it through the daemon's `truncated` flag. The route cap test
 (`kernel_routes.rs:2211`) constructs over-cap rows, but its `kernel.read`
 reads them through `visible_chunk_as_of_in_scope`, so it would witness this
@@ -446,7 +449,7 @@ Impact: the plan's R2 reads the whole scope-filtered domain per pass; the
 work is unbounded in project size at the Kernel layer (plan OQ5-1). A P5
 design that assumes the domain read is bounded is unsound at HEAD; the read
 with row and row-text arguments, `visible_chunk_as_of_in_scope`
-(`admission.rs:3340-3390`), has no domain selection.
+(`crates/kernel/src/admission.rs#visible_chunk_as_of_in_scope`), has no domain selection.
 Open questions:
 - OQ5-1 (plan): add a budgeted or bounded variant, or read ids then page.
   (needs human input)
@@ -536,7 +539,8 @@ Required faults and enabling state: a held reader pool
 (`hold_readers_for_test`, `open.rs:905`, `test-support`); a deadline placed
 inside the statement; a parent interrupt raised mid-read.
 Confidence: medium - [evidence](evidence/p5dep-budget-exhaustion-stops-a-budgeted-kernel-read.md).
-Read `slice/read.rs:134`, `:243`, `open.rs:852-881`, `:2586-2604`,
+Read `crates/kernel/src/slice/read.rs#decision_page_within_budget`,
+`crates/kernel/src/slice/read.rs#decisions_for_objects_as_of_within_budget`, `open.rs:852-881`, `:2586-2604`,
 `:2633-2660`, `claim_facts.rs:248`, `:313`, `:326`, `:568`, `:572`. The
 statement-interrupt path for claim facts is read in code but not observed by
 a test this pass found.
@@ -581,11 +585,11 @@ Fault/timing angle: none beyond the reader wait (previous record).
 Required faults and enabling state: a payload larger than the byte bound;
 pages of only invalidated rows; exactly `max_rows` rows remaining.
 Confidence: high - [evidence](evidence/p5dep-decision-page-returns-an-oversize-decision-alone.md).
-Read `slice/read.rs:126-220`.
+Read `crates/kernel/src/slice/read.rs#decision_page_within_budget`.
 Existing check: `decision_pages_examine_a_bounded_row_count_and_cut_before_the_byte_bound`.
 Status unaudited.
-Impact: for P5, a page is store-wide (no domain or scope predicate,
-`:139-146`), so paging to the `memory` domain of one project examines every
+Impact: for P5, a page is store-wide (its statement has no domain or
+scope predicate), so paging to the `memory` domain of one project examines every
 domain's and every project's rows in `object_id` order (D2).
 Open questions:
 - D2: is a domain- and scope-filtered page variant needed for P5 OQ5-1?
