@@ -98,7 +98,7 @@ export interface Cell {
     readonly endsEarly?: true;
     readonly expects: Reading;
     /** While this stands, the cell expects what the fault shows, and fails where it shows anything else. */
-    readonly limit?: { readonly ticket: number; readonly clause: string; readonly shows: Reading };
+    readonly limit?: { readonly ticket?: number; readonly clause: string; readonly shows: Reading };
 }
 
 const RETRIEVED: Reading = ["the decision", "the correction", "the correction"];
@@ -116,9 +116,8 @@ export const CELLS: readonly Cell[] = [
         endsEarly: true,
         expects: ["nothing", "the correction", "the correction"],
         limit: {
-            ticket: 1678,
-            clause: "a statement read late replaced the correction",
-            shows: ["nothing", "the decision", "the decision"],
+            clause: "the tool mode's Read finds a statement read late beside the correction",
+            shows: ["nothing", "the correction", "the decision and the correction"],
         },
     }),
 ];
@@ -282,8 +281,8 @@ export async function runCells(
         }
         expected += 1;
         if (limit) limits += 1;
-        const known = limit && `known limit, ticket #${limit.ticket}: ${limit.clause}`;
-        print(`${nameOf(cell)}: ${known ?? "retrieved, retrieved"}`);
+        const known = `known limit${limit?.ticket ? `, ticket #${limit.ticket}` : ""}`;
+        print(`${nameOf(cell)}: ${limit ? `${known}: ${limit.clause}` : "retrieved, retrieved"}`);
     }
     print(`${expected} cells as expected, ${limits} of them known limits`);
     return expected === cells.length ? 0 : 1;

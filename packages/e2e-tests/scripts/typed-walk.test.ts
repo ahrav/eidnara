@@ -36,8 +36,8 @@ interface Fault {
     losesStore?: true;
     /** The held answer comes ahead of the session's end, as it does behind a delay. */
     releasesFirst?: true;
-    /** A statement that is read behind its correction leaves it as it is, as #1678 asks. */
-    keepsCorrection?: true;
+    /** A statement that is read behind its correction is read, and nothing is stored of it. */
+    dropsLate?: true;
     /** In a folder of the checkout OpenCode keeps a project of its own, as it did before #2384. */
     keepsFolderApart?: true;
     /** The correction is read, and nothing is stored of it. */
@@ -65,13 +65,14 @@ const blockOf = (rules: readonly string[]): string =>
 /**
  * The cell's world with a list of rules in place of the store. What is typed is read by the script's own extractor, and
  * a named rule gives way. A message is read once somebody waits for it, in OpenCode behind a turn of the open session, and
- * a session that ends ahead of that leaves it. The answer of a turn joins the queue behind what was typed, at the latest
- * where its session ends. One session
+ * a session that ends ahead of that leaves it. A decision that is read behind its correction leaves it, and the tool mode
+ * finds both. The answer of a turn joins the queue behind what was typed, at the latest where its session ends. One session
  * is open at a time, and no restart falls into one.
  */
 function scripted({ place }: Cell, fault: Fault, closed: Left[]): World {
     const lists = { checkout: [] as string[], folder: [] as string[] };
     const waiting = { Pi: [] as string[], OpenCode: [] as string[] };
+    const late: string[] = [];
     const answers: string[] = [];
     const completed = { Pi: 0, OpenCode: 0 };
     const record: string[] = [];
@@ -104,7 +105,10 @@ function scripted({ place }: Cell, fault: Fault, closed: Left[]): World {
             const at = prompt.existing_memories.findIndex(({ id }) => id === replaces);
             if (replaces !== undefined && at < 0)
                 throw new Error(`no rule was offered as ${replaces}`);
-            if (at >= 0 && quote === DECISION.quote && fault.keepsCorrection) continue;
+            if (at >= 0 && quote === DECISION.quote) {
+                if (!fault.dropsLate) late.push(`User stated: ${quote}`);
+                continue;
+            }
             if (at >= 0) rules.splice(at, 1);
             if (quote !== DECISION.quote && fault.dropsCorrection) continue;
             rules.push(`User stated: ${quote}`);
@@ -182,7 +186,7 @@ function scripted({ place }: Cell, fault: Fault, closed: Left[]): World {
         },
         async read(query) {
             acts.push("read");
-            const found = lists.checkout.filter((rule) =>
+            const found = [...late, ...lists.checkout].filter((rule) =>
                 query.split(" ").some((word) => rule.includes(word)),
             );
             const memories = found.map((summary) => ({ summary, rationale: "" }));
@@ -217,7 +221,7 @@ const [PI_FIRST, OPENCODE_FIRST] = CELLS as [Cell, Cell];
 const LATE = {
     ticket: 1,
     clause: "a fault",
-    shows: ["nothing", "the decision", "the decision"],
+    shows: ["nothing", "the correction", "the decision and the correction"],
 } as const;
 const EARLY = CELLS.filter(({ endsEarly }) => endsEarly).map((cell) => ({ ...cell, limit: LATE }));
 const decision = shownAs(DECISION);
@@ -227,7 +231,8 @@ describe("the typed walk", () => {
     it("has ten cells, prints a line for each and one with the counts, and ends with 0 in a sound world", async () => {
         expect(new Set(CELLS.map(nameOf)).size).toBe(10);
         const { status, lines, closed } = await run(CELLS);
-        const late = "known limit, ticket #1678: a statement read late replaced the correction";
+        const late =
+            "known limit: the tool mode's Read finds a statement read late beside the correction";
         expect(lines).toEqual([
             "Pi first, at a checkout's root: retrieved, retrieved",
             "OpenCode first, at a checkout's root: retrieved, retrieved",
@@ -396,22 +401,26 @@ describe("the typed walk", () => {
         }
     });
 
-    it("fails under the limit marker once the correction stays, and without it while it does not", async () => {
+    it("fails under the limit marker once the Read finds the correction alone, and without it while it does not", async () => {
         for (const marked of EARLY) {
             const { limit: _, ...unmarked } = marked;
-            const stays = { keepsCorrection: true } as const;
+            const stays = { dropsLate: true } as const;
             expect((await run([marked])).status).toBe(0);
             expect(await run([marked], stays)).toMatchObject({
                 status: 1,
                 lines: [
-                    expect.stringContaining("; read nothing, then the correction, and"),
+                    expect.stringContaining(
+                        "; read nothing, then the correction, and the correction by",
+                    ),
                     "0 cells as expected, 0 of them known limits",
                 ],
             });
             expect(await run([unmarked])).toMatchObject({
                 status: 1,
                 lines: [
-                    expect.stringContaining("; read nothing, then the decision, and"),
+                    expect.stringContaining(
+                        "; read nothing, then the correction, and the decision and",
+                    ),
                     "0 cells as expected, 0 of them known limits",
                 ],
             });
