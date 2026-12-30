@@ -1,8 +1,9 @@
 import { existsSync } from "node:fs";
+import { resolvedSdkError } from "../../shared/model-suggestion-retry";
 import { normalizeSDKResponse } from "../../shared/normalize-sdk-response";
 import { HOST_SDK_READ_TIMEOUT_MS, TimeoutError, withTimeout } from "../../shared/with-timeout";
 
-/** Child-session create and delete only touch OpenCode's session table; a call still pending after this long is a stuck endpoint, and the command awaiting it must not hang with it. */
+/** How long a caller waits for the create or the delete of a child session. OpenCode can start an instance in the session's directory for either, and the call can still end behind this. */
 const CHILD_SESSION_LIFECYCLE_TIMEOUT_MS = 10_000;
 let childSessionLifecycleTimeoutMs = CHILD_SESSION_LIFECYCLE_TIMEOUT_MS;
 
@@ -82,14 +83,14 @@ export async function createChildSession(args: ChildSessionSpawnArgs): Promise<u
     }
 }
 
-/** Deletion is best-effort cleanup: the caller has already finished with the child, so a failed or slow delete is logged by the caller and never blocks it past the deadline. */
+/** Deletion is best-effort cleanup: the caller has already finished with the child, so a failed, refused or slow delete throws, for the caller to log, and never blocks it past the deadline. */
 export async function deleteChildSession(
     client: ChildSessionDeleteClient,
     sessionId: string,
     signal?: AbortSignal,
     directory?: string,
 ): Promise<void> {
-    await withTimeout(
+    const answer = await withTimeout(
         Promise.resolve(
             client.session.delete({
                 path: { id: sessionId },
@@ -100,6 +101,7 @@ export async function deleteChildSession(
         childSessionLifecycleTimeoutMs,
         "child session delete timed out",
     );
+    if (resolvedSdkError(answer) !== undefined) throw new Error("OpenCode refused it");
 }
 
 interface ChildSessionMessagesClient {
