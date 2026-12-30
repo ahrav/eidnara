@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { EidnaraConfigSchema } from "@eidnara/opencode/config/schema/eidnara";
 import {
     __resetProjectIdentityForTests,
     __setProjectIdentityTestHooks,
@@ -9,6 +10,7 @@ import {
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import { plain } from "@eidnara/opencode/testing/plain";
 import { createFakePi, fakeContext } from "../__tests__/test-utils";
+import { resolveContextResearcherFromConfig } from "../index";
 import * as subagentModule from "../subagent-runner";
 import { registerCtxAugCommand } from "./eidnara-aug";
 
@@ -56,6 +58,32 @@ describe("registerCtxAugCommand", () => {
             expect(fake.sentMessages).toEqual([
                 "implement feature\n\n<context_researcher-augmentation>\nRelevant memory context.\n</context_researcher-augmentation>",
             ]);
+        } finally {
+            runner.constructor.mockRestore();
+        }
+    });
+
+    // Rejects a researcher that Pi starts otherwise where the user's file sets the key.
+    it("starts the researcher alike with maxTokens and without it", async () => {
+        const runner = installRunner({ ok: true, assistantText: "Context.", durationMs: 5 });
+        try {
+            for (const extra of [{}, { maxTokens: 4_096 }]) {
+                const context_researcher = { model: "test/model", timeout_ms: 5_000, ...extra };
+                const config = EidnaraConfigSchema.parse({ context_researcher });
+                const fake = createFakePi();
+                registerCtxAugCommand(
+                    fake.pi as never,
+                    resolveContextResearcherFromConfig(config as never),
+                    noText,
+                );
+                const command = fake.commands.get("eidnara-aug") as {
+                    handler: (args: string, ctx: never) => Promise<void>;
+                };
+                await command.handler("implement feature", fakeContext("ses-aug") as never);
+            }
+            const [without, withKey] = runner.run.mock.calls as unknown[][];
+            expect(without).toMatchObject([{ model: "test/model", timeoutMs: 5_000 }]);
+            expect(withKey).toEqual(without);
         } finally {
             runner.constructor.mockRestore();
         }

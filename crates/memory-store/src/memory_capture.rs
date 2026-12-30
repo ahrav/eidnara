@@ -22,8 +22,8 @@ use sha2::{Digest, Sha256};
 use storage::{GuardedConn, StoreError};
 
 use crate::{
-    DurableWriteFamily, MemoryStore, MemoryStoreError, PreparedWrite, WriteDisposition,
-    retire_active_scan_domain_owner,
+    DurableWriteFamily, JsonScanPolicy, MemoryStore, MemoryStoreError, PreparedWrite,
+    RedactionErrorKind, WriteDisposition, retire_active_scan_domain_owner,
 };
 
 pub const MAX_CAPTURE_SOURCE_BYTES: usize = 64 * 1024;
@@ -732,6 +732,18 @@ fn alone_job_id(source: &CaptureSource<'_>, text: &str) -> String {
 /// audit alone and leaves the source-text audit in place.
 fn prepared_output_owner(job: &str) -> String {
     format!("{job}/prepared_json")
+}
+
+/// Whether the id of a row that `plan` lists reads as a key's name and the opening of a value once a value and a closing
+/// mark of either kind stand behind it. A reader that shows such an id sets text behind it, and a scan of what it shows
+/// would take that text for the value, up to the next mark.
+fn an_id_opens_a_value(plan: &str) -> bool {
+    let plan: serde_json::Value = serde_json::from_str(plan).unwrap_or_default();
+    let rows = plan["existing"].as_array().into_iter().flatten();
+    rows.filter_map(|row| row["id"].as_str()).any(|id| {
+        let read = |mark| redact_durable_text(&format!("{id}{}{mark}", "Qd6Gj5Cc3Ly4".repeat(2)));
+        !(read('\'').detections.is_empty() && read('"').detections.is_empty())
+    })
 }
 
 /// State transitions key an existing row; both identities were scanned and
@@ -1631,7 +1643,25 @@ impl MemoryStore {
         let mut write = prepared_write(row, &prepared_output_owner(row.job_id))?;
         // Redaction here would invalidate source quotations. Refuse instead of
         // storing output different from what the daemon validated.
-        let output = write.identity("prepared_json", output)?;
+        let output = match write.identity("prepared_json", output) {
+            // Behind a credential's name and `=`, this scan reads the backslash that JSON
+            // puts before a double quote as the value. So a finding stands only where the
+            // walk, which scans a plain member unescaped as the queue scanned the source,
+            // refuses the plan too. The walk alone would refuse more: a quotation can end
+            // in a value that the queue keeps where more text follows on its line. A plan
+            // with a row's id that would open a value for the text shown behind it stays
+            // refused: the walk reads the id by itself and finds no value in it.
+            Err(refusal @ MemoryStoreError::Redaction(RedactionErrorKind::SecretDetected))
+                if !an_id_opens_a_value(output) =>
+            {
+                let policy = JsonScanPolicy::DurableRejectProtected;
+                match write.json_content("prepared_json", output, policy) {
+                    Ok(output) if !write.recorded_detections(&["prepared_json"]) => output,
+                    _ => return Err(refusal),
+                }
+            }
+            prepared => prepared?,
+        };
         let (stored, counts) = write.execute(&self.inner, |tx| {
             let changed = tx.tx().execute("UPDATE memory_capture_jobs SET prepared_json=?3,last_error=NULL,retry_at_ms=0 WHERE project=?1 AND job_id=?2 AND rowid=?4 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL",params![row.project,row.job_id,output,row.rowid])?;
             let stored = tx.tx().query_row("SELECT prepared_json FROM memory_capture_jobs WHERE project=?1 AND job_id=?2 AND rowid=?3 AND commit_seq IS NULL",params![row.project,row.job_id,row.rowid],|row| row.get(0)).optional()?.flatten();
@@ -2401,6 +2431,151 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+    }
+
+    /// A plan of the daemon's form whose one memory states and quotes `text` in place of a stored row.
+    /// It ends in a blank, which a plan that is parsed and written again would not keep.
+    fn plan_stating(text: &str) -> String {
+        let replaced = "mem_0123456789abcdef";
+        let plan = serde_json::json!({
+            "version": 3,
+            "model": "test/model",
+            "existing": [{
+                "id": replaced,
+                "category": "PROJECT_RULES",
+                "content": "User stated: Ask Dana.",
+                "can_replace": true,
+                "source_revision": 1,
+                "created_commit_seq": 1,
+            }],
+            "memories": [{
+                "category": "PROJECT_RULES",
+                "content": format!("User stated: {text}"),
+                "quote": text,
+                "replaces": replaced,
+            }],
+            "head": {"commit": "0123456789abcdef0123456789abcdef01234567"},
+        });
+        format!("{plan} ")
+    }
+
+    /// A rule that says where a key comes from holds no key, so the queue takes it as typed. JSON
+    /// puts a backslash before each of its double quotes, which the scan of the whole plan reads as
+    /// a value in the first three. Each plan is taken all the same and keeps its scan receipt.
+    #[test]
+    fn a_plan_that_says_where_a_key_comes_from_freezes_byte_for_byte() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let scan_batches = || -> i64 {
+            let count = "SELECT COUNT(*) FROM scan_batches";
+            (store.with_conn_for_test(|conn| conn.query_row(count, [], |row| row.get(0)))).unwrap()
+        };
+        for (index, text) in [
+            r#"The upload job reads UPLOAD_API_TOKEN = "${UPLOAD_VAR}" on every run."#,
+            r#"Keep UPLOAD_PASSWORD = "" in the sample settings."#,
+            r#"Always set UPLOAD_SECRET = process.env["UPLOAD_VAR"] in the job."#,
+            "The upload job reads UPLOAD_API_TOKEN=${UPLOAD_VAR} on every run.",
+            r#"The settings hold upload_api_token: "${UPLOAD_VAR}" and no value."#,
+            r#"Keep UPLOAD_PASSWORD = "changeme" in the sample settings."#,
+            r#"The settings hold {"upload_api_token": "${UPLOAD_VAR}"} and no value."#,
+            "The upload job sets UPLOAD_SECRET=$(vault read upload) on every run.",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let id = accepted(
+                store
+                    .enqueue_memory_capture(numbered_source(index, text), 1)
+                    .unwrap(),
+            );
+            let queued = job_rows(&store).pop().unwrap();
+            assert_eq!(queued, (id.clone(), text.to_owned()), "taken as typed");
+            let row = store.capture_row_for_test("/project", &id);
+            let plan = plan_stating(text);
+            let is_found_whole = !redact_durable_text(&plan).detections.is_empty();
+            assert_eq!(is_found_whole, index < 3, "{text}");
+            let audited = scan_batches();
+            let answered = store.prepare_memory_capture(row, &plan);
+            assert!(answered.is_ok(), "{text}: {answered:?}");
+            assert_eq!(answered.unwrap().as_ref(), Some(&plan));
+            assert_eq!(scan_batches(), audited + 1, "{text}");
+            let frozen = store.frozen_memory_capture(row).unwrap();
+            assert_eq!(frozen, Some((plan, 0)));
+        }
+    }
+
+    /// The queue holds a mark where the user typed a value. A plan that holds a value of a key's
+    /// form is refused, and so is one with a row's id that ends in a key's name, `=` and a mark
+    /// that would open a value for the text behind it. The job keeps its text and holds no plan;
+    /// the plan that quotes the queue's mark freezes.
+    #[test]
+    fn a_plan_that_holds_a_value_of_a_keys_form_is_refused_and_not_stored() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let value = ["Qd6Gj5", "Cc3Ly4"].concat();
+        let typed = format!("The upload job reads UPLOAD_API_TOKEN={value} on every run.");
+        let id = accepted(store.enqueue_memory_capture(source(&typed), 1).unwrap());
+        let row = store.capture_row_for_test("/project", &id);
+        let queued = "The upload job reads UPLOAD_API_TOKEN=<REDACTED:api_token> on every run.";
+        let waiting = [(id.clone(), queued.to_owned())];
+        assert!(job_rows(&store) == waiting, "the queue holds the mark");
+        let clean = "The upload job stops:";
+        let linked = |id: &str| {
+            serde_json::json!({
+                "existing": [{"id": id, "category": "PROJECT_RULES", "content": "A note."}],
+                "memories": [{"category": "PROJECT_RULES", "content": clean, "contests": [id]}],
+            })
+        };
+        for (held, plan) in [
+            ("a quotation", plan_stating(&typed)),
+            (
+                "an appended line",
+                plan_stating(&format!("{clean}\nERROR: UPLOAD_API_TOKEN={value}")),
+            ),
+            (
+                "a line that ends the assignment of the line ahead",
+                plan_stating(&format!("{clean}\nERROR: UPLOAD_API_TOKEN=\n{value} ERROR")),
+            ),
+            (
+                "a member named as a credential",
+                serde_json::json!({"memories": [{"password": value}]}).to_string(),
+            ),
+            (
+                "a member named as an identity",
+                serde_json::json!({"existing": [{"id": npm_token()}]}).to_string(),
+            ),
+            (
+                "an id that opens a value with an apostrophe",
+                linked("mem-API_KEY='").to_string(),
+            ),
+            (
+                "an id that opens a value with a quotation mark",
+                linked("mem-API_KEY=\"").to_string(),
+            ),
+            (
+                "the first of two members of one name",
+                format!(r#"{{"quote":"UPLOAD_API_TOKEN={value}","quote":"{clean}"}}"#),
+            ),
+        ] {
+            let answered = store.prepare_memory_capture(row, &plan);
+            assert!(
+                matches!(
+                    answered,
+                    Err(MemoryStoreError::Redaction(
+                        RedactionErrorKind::SecretDetected
+                    ))
+                ),
+                "{held}"
+            );
+            assert!(
+                store.frozen_memory_capture(row).unwrap().is_none(),
+                "{held}"
+            );
+            assert!(job_rows(&store) == waiting, "{held}");
+        }
+        let marked = plan_stating(queued);
+        let answered = store.prepare_memory_capture(row, &marked).unwrap();
+        assert_eq!(answered, Some(marked));
     }
 
     #[test]

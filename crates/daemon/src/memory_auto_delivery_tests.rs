@@ -3573,7 +3573,7 @@ async fn a_correction_is_told_once_where_it_was_said_by_what_it_replaced() {
     let tests = "Run the unit tests before every commit.";
     let prefix = "Use the prefix kv42 in the title of each commit.";
     let vault = "Read the staging password from the vault.";
-    let masked = "The staging password is <REDACTED:password> now.";
+    let masked = "For staging, <REDACTED:password> is the new password.";
     for (stored, is_note, quote) in [
         (&[THURSDAY][..], false, TUESDAY),
         (&[THURSDAY, echo], false, TUESDAY),
@@ -7143,7 +7143,7 @@ async fn report_extracted_without_stored_rows(failure: &str) -> (Vec<(String, St
             .unwrap();
     }
     let (bare, prompt) = issue(&handler, SECOND, "s2").await;
-    assert_eq!(prompt_texts(&prompt), [report.as_str()]);
+    assert!(prompt_texts(&prompt) == [report.as_str()], "another source");
     assert_eq!(prompt["existing_memories"], json!([]));
     answer_alone(&handler, SECOND, "s2", &bare, STAGING).await;
     let status = store.memory_capture_status(&digest).unwrap();
@@ -7184,15 +7184,76 @@ async fn a_source_extracted_without_stored_rows_keeps_the_failure_lines_its_quot
     );
 }
 
-/// The store refuses a plan whose appended failure line its secret scan
+/// The store refuses a plan whose appended failure lines its secret scan
 /// flags, and the plan freezes with the quotation alone. That text is the
-/// approved row's, so the frozen memory names the row and adds none.
+/// approved row's, so the frozen memory names the row and adds none. The
+/// source holds a line between the assignment and the value; the appended
+/// lines hold none. An assignment with nothing behind it is no such line, and
+/// the memory is written with it.
 #[tokio::test]
 async fn a_source_extracted_without_stored_rows_names_the_approved_copy_once_its_failure_lines_are_refused()
  {
-    let (rows, statement) =
-        report_extracted_without_stored_rows("ERROR: required secret is empty: NPM_TOKEN=").await;
-    assert_eq!(rows, [(statement, "visible".to_string())]);
+    const EMPTY: &str = "ERROR: required secret is empty: NPM_TOKEN=";
+    let value = ["Qd6Gj5", "Cc3Ly4"].concat();
+    let failure = format!("{EMPTY}\n> npm publish\n{value} ERROR");
+    let (rows, statement) = report_extracted_without_stored_rows(&failure).await;
+    let approved = [(statement, "visible".to_string())];
+    assert!(rows == approved, "the approved row alone, with no value");
+
+    let (rows, statement) = report_extracted_without_stored_rows(EMPTY).await;
+    let reported = format!("Assistant reported: {STAGING}\n{EMPTY}");
+    let expected = [(reported, "labeled"), (statement, "visible")];
+    assert_eq!(rows, expected.map(|(text, seen)| (text, seen.to_string())));
+}
+
+/// Rules of the user that say where a key comes from. JSON text puts a backslash before each of their quotes, which a scan of the whole text reads as a key's value.
+pub(super) const KEY_SOURCES: [&str; 3] = [
+    r#"The upload job always reads UPLOAD_API_TOKEN = "${UPLOAD_VAR}" at its start."#,
+    r#"Keep UPLOAD_PASSWORD = "" in the committed sample settings."#,
+    r#"Release scripts must set SIGNING_SECRET = process.env["SIGNING_VAR"] first."#,
+];
+
+/// A rule that says where a key comes from holds no key. It reaches the next
+/// session's block as the user typed it.
+#[tokio::test]
+async fn a_rule_that_says_where_a_key_comes_from_reaches_the_next_session_word_for_word() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let [token, password, secret] = KEY_SOURCES;
+    let rules = [
+        ("m1", "user", token),
+        ("m2", "user", password),
+        ("m3", "user", secret),
+    ];
+    capture(&handler, FIRST, "s1", &rules, |text, _| vec![fact(text)]).await;
+    assert_eq!(queue_counts(&store, &project), (0, 0, 3));
+    let delivered = serve(&handler, THIRD, "s3").await;
+    let block = project_memory_block(&delivered).expect("a later session carries the block");
+    for rule in KEY_SOURCES {
+        assert!(block.contains(&stated(rule)), "{rule}: {block}");
+    }
+}
+
+/// The queue keeps a value behind a field's name where more text follows on
+/// its line. The scan finds that value in a quotation that ends in it and not
+/// in the plan's JSON text, and the plan is stored: the source's other rule is
+/// not lost with it, and the stored memory holds the value masked.
+#[tokio::test]
+async fn a_quotation_that_ends_in_a_value_the_queue_keeps_costs_its_source_no_memory() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let first = format!("The staging api_key: {}.", ["lantern", "4482"].concat());
+    let last = "Dana owns the runbook.";
+    let text = format!("{first} Deploys run on Fridays. {last}");
+    capture(&handler, FIRST, "s1", &[("m1", "user", &text)], |_, _| {
+        vec![fact(&first), fact(last)]
+    })
+    .await;
+    assert_eq!(queue_counts(&store, &project), (0, 0, 1));
+    let mut rows: Vec<String> = (memory_rows(&handler, &project).into_iter())
+        .map(|row| row.1)
+        .collect();
+    rows.sort_unstable();
+    let masked = stated("The staging api_key: <REDACTED:api_key>");
+    assert!(rows == [stated(last), masked], "two rows, the first masked");
 }
 
 /// Sets short publication waits, so a test that holds the gate or the Kernel
@@ -26227,4 +26288,128 @@ async fn a_sentence_beside_a_rule_that_moved_while_its_answer_was_out_is_judged_
     let mut both = [old, TUESDAY].map(|text| (stated(text), "visible".to_string()));
     both.sort();
     assert_eq!(rows, both);
+}
+
+/// A made-up key of a form that the scan does not know, joined at run time, and a rule of the user that holds it.
+fn rule_with_a_pasted_key() -> [String; 2] {
+    let pasted = ["plm_", &"0a1b2c3d4e5f6071".repeat(4)].concat();
+    let rule = format!("The upload job always signs in with {pasted}.");
+    [pasted, rule]
+}
+
+async fn erase(handler: &Handler, project: &Path, id: &str) {
+    let erase = json!({"op": "erase_decision", "object_id": id, "operator_id": "operator"});
+    let erased = commit_operation(handler, project, format!("erase:{id}").leak(), erase).await;
+    assert_eq!(erased["state"]["kind"], "available", "{erased}");
+}
+
+/// A key that the scan does not know reaches the next session's block, and so does a rule that names a variable and a file
+/// in words. Behind the stale mark on a rule the request of a later extraction still holds its text. Behind a reject of
+/// the stale rule or an erase of it no request does.
+#[tokio::test]
+async fn a_stale_rules_text_is_given_to_the_extracting_model_until_it_is_rejected_or_erased() {
+    const NAMED: &str = "The upload job always reads its key from UPLOAD_VAR in config/upload.env.";
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let [key, pasted] = rule_with_a_pasted_key();
+    let typed = [("m1", "user", pasted.as_str()), ("m2", "user", NAMED)];
+    capture(&handler, FIRST, "s1", &typed, |text, _| vec![fact(text)]).await;
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    // Whether the request of one more extraction holds each rule whole, and whether it holds the key or the variable.
+    let given = async |message: &str| {
+        enqueue(&handler, SECOND, "s2", &[(message, "user", message)]).await;
+        let (work, _) = issue(&handler, SECOND, "s2").await;
+        answer_alone(&handler, SECOND, "s2", &work, message).await;
+        [&pasted, NAMED, &key, "UPLOAD_VAR"].map(|text| work.to_string().contains(text))
+    };
+    let marked = async |id: &str, event: &str| mark(&handler, &project, id, event).await.1;
+    let ids = [&pasted, NAMED].map(|rule| {
+        assert!(block.contains(&stated(rule)), "a rule is not in the block");
+        memory_id(&handler, &project, &stated(rule))
+    });
+    for id in &ids {
+        assert_eq!(marked(id, "mark_stale").await, "stale");
+    }
+    assert_eq!(given("Dana owns the runbook.").await, [true; 4]);
+    assert_eq!(marked(&ids[1], "explicit_reject").await, "rejected");
+    let left = given("Ivan owns the changelog.").await;
+    assert_eq!(left, [true, false, true, false]);
+    // The id of a rejected memory erases it as well.
+    for id in &ids {
+        erase(&handler, &project, id).await;
+    }
+    assert_eq!(given("Mira owns the glossary.").await, [false; 4]);
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let db = rusqlite::Connection::open(kernel.db_path_for_test()).unwrap();
+    let sql = "SELECT COUNT(*) FROM decisions WHERE instr(decision_payload, 'UPLOAD_VAR')";
+    assert_eq!(db.query_row(sql, [], |row| row.get(0)), Ok(0));
+}
+
+/// Behind an erase the next pass of an open session that typed the rule, and of one whose agent was shown it and said it,
+/// still carries the words. The rule stated again is stored.
+#[tokio::test]
+async fn a_session_left_open_behind_an_erase_sends_the_rule_that_it_holds() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let [key, pasted] = rule_with_a_pasted_key();
+    let typed = [("m1", "user", pasted.as_str())];
+    capture(&handler, FIRST, "s1", &typed, |text, _| vec![fact(text)]).await;
+    let sent = async |channel: u16, session: &str, role: &str, turns: u64| {
+        let mut messages = vec![wire_with_role("00000001", 1, role, &pasted)];
+        messages.extend((2..=turns).map(|turn| ck(&format!("0000000{turn}"), turn, "Go on.")));
+        let mut request = request_with_usage(messages, 1_000, 200_000);
+        request["session_id"] = json!(session);
+        let mut answer = call_transform_request_on_channel(&handler, channel, request).await;
+        // How often the key stands in the session's messages, and in what the daemon puts ahead of them.
+        let served = answer["messages"].as_array_mut().unwrap();
+        let ahead = served.extract_if(.., |message| message["meta"]["synthetic"] == true);
+        let ahead = json!(ahead.collect::<Vec<_>>());
+        [json!(served), ahead].map(|part| part.to_string().matches(&key).count())
+    };
+    assert_eq!(sent(FIRST, "s1", "user", 2).await, [1, 0]);
+    assert_eq!(sent(THIRD, "s3", "assistant", 2).await, [1, 1]);
+    let id = memory_id(&handler, &project, &stated(&pasted));
+    erase(&handler, &project, &id).await;
+    let listed = explicit_search(&handler, (SECOND, "s2"), &project).await;
+    assert!(listed.is_empty(), "the erased rule is listed");
+    // The first session was ended and is opened again; the other one stayed open.
+    handler.unbind_route(test_route(FIRST));
+    bind(&handler, FIRST, &project, "s1", capture_config());
+    assert_eq!(sent(FIRST, "s1", "user", 3).await, [1, 0]);
+    assert_eq!(sent(THIRD, "s3", "assistant", 3).await, [1, 0]);
+    capture(&handler, SECOND, "s2", &typed, |text, _| vec![fact(text)]).await;
+    let listed = explicit_search(&handler, (SECOND, "s2"), &project).await;
+    assert!(listed == [(stated(&pasted), "visible".to_owned())]);
+}
+
+/// A correction names the user's rule under `replaces` and the assistant's repeat of it under `also_replaces`, and
+/// retires the repeat with no link to itself: the list then shows the correction alone. The erase by the correction's
+/// id takes the rule's text and leaves the repeat's row with the text that was stored, until its own id erases it.
+#[tokio::test]
+async fn an_erase_by_a_corrections_id_leaves_the_repeat_that_the_correction_retired() {
+    const CORRECTED: &str = "The upload job always signs in with the deploy account.";
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let [key, pasted] = rule_with_a_pasted_key();
+    let repeat = format!("Noted: {pasted}");
+    let typed = [("m1", "user", &*pasted), ("m2", "assistant", &*repeat)];
+    capture(&handler, FIRST, "s1", &typed, |text, _| vec![fact(text)]).await;
+    let (rule, echo) = (stated(&pasted), format!("Assistant reported: {repeat}"));
+    let repeated = memory_id(&handler, &project, &echo);
+    let named = |text: &str, offered: &[Value]| {
+        let mut correction = replacing(text, &offered_id(offered, &rule, None));
+        correction.replaces.push(offered_id(offered, &echo, None));
+        vec![correction]
+    };
+    capture(&handler, SECOND, "s2", &[("m3", "user", CORRECTED)], named).await;
+    let listed = explicit_search(&handler, (SECOND, "s2"), &project).await;
+    assert_eq!(listed, [(stated(CORRECTED), "visible".to_owned())]);
+    let id = memory_id(&handler, &project, &listed[0].0);
+    erase(&handler, &project, &id).await;
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let db = rusqlite::Connection::open(kernel.db_path_for_test()).unwrap();
+    let sql = "SELECT group_concat(object_id) FROM decisions WHERE instr(decision_payload, ?1)";
+    let holding = |text: &str| db.query_row(sql, [text], |row| row.get::<_, Option<String>>(0));
+    let only = Ok(Some(repeated.clone()));
+    assert_eq!(holding(&key), only, "one row holds the key");
+    assert_eq!(holding(&repeat), only, "its text is whole");
+    erase(&handler, &project, &repeated).await;
+    assert_eq!(holding(&key), Ok(None));
 }

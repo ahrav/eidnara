@@ -18,7 +18,9 @@ import { join } from "node:path";
 import { armRoot } from "../src/ab-eval/arms";
 import { CommandArm } from "../src/ab-eval/command-arm";
 import {
+    type ArmReport,
     armOf,
+    armPlace,
     type Comparison,
     compare,
     type Means,
@@ -79,8 +81,15 @@ describe("a harness from outside the tree", () => {
         const [head, ...rows] = readJsonl(join(root, run, `records/outside-fresh-${means}.jsonl`));
         return { head: head as RecordHead, rows: rows as RecordRow[] };
     };
+    /** What the work file of the run `main` says of each arm, its directory under `arms/` among it. */
+    const worked = (): ArmReport[] =>
+        JSON.parse(readFileSync(join(root, "main/work.json"), "utf8"));
+    const armDir = (arm: string) => {
+        const named = worked().find((of) => `${of.harness}-${of.age}-${of.means}` === arm);
+        return join(root, "main/arms", named?.place ?? "unnamed");
+    };
     const inHome = (arm: string, name: string) =>
-        JSON.parse(readFileSync(join(root, "main/arms", arm, "home", name), "utf8"));
+        JSON.parse(readFileSync(join(armDir(arm), "home", name), "utf8"));
 
     beforeAll(async () => {
         root = realpathSync(mkdtempSync(join(tmpdir(), "outside-")));
@@ -116,6 +125,15 @@ describe("a harness from outside the tree", () => {
         expect(readdirSync(join(root, "main/records")).sort()).toEqual(
             [...names, "manifest.json"].sort(),
         );
+        // The work file names a directory of its own for each arm, and `arms/` holds no other. Each is the place
+        // of its own arm, with its harness's place in the run ahead.
+        const places = worked().map(({ place }) => place);
+        expect(places.sort()).toEqual(readdirSync(join(root, "main/arms")).sort());
+        for (const { harness, age, means, place } of worked()) {
+            const index = ["outside", "second"].indexOf(harness);
+            expect(place).toBe(armPlace(index, `${harness}-${age}-${means}`));
+            expect(place).toMatch(new RegExp(`^${index}-[0-9a-f]{8}$`));
+        }
         const manifest = JSON.parse(readFileSync(join(root, "main/records/manifest.json"), "utf8"));
         expect(manifest.harnesses).toEqual([
             { name: "outside", version: "0.0.1" },
@@ -136,7 +154,7 @@ describe("a harness from outside the tree", () => {
         expect(toolsOf(head)).toEqual({ none: ["bash"] });
         // Its own program ran, by its own file: the variable stands in that file alone.
         for (const age of ["fresh", "aged"])
-            expect(inHome(`1-${age}-none`, "env.json").INVENTED_RELEASE).toBe("0.0.2");
+            expect(inHome(`second-${age}-none`, "env.json").INVENTED_RELEASE).toBe("0.0.2");
         expect(toolsOf(record("main", "keyed").head)).toEqual({
             none: ["bash"],
             keyed: ["bash", ...LOG_TOOLS],
@@ -166,16 +184,16 @@ describe("a harness from outside the tree", () => {
     });
 
     it("is given the environment of its file with the model's two variables, and its tool server's own line", () => {
-        const { INVENTED_URL, INVENTED_KEY, ...env } = inHome("0-fresh-none", "env.json");
+        const { INVENTED_URL, INVENTED_KEY, ...env } = inHome("outside-fresh-none", "env.json");
         expect(env).toEqual({
             PATH: process.env.PATH,
-            HOME: join(root, "main/arms/0-fresh-none/home"),
-            INVENTED_PROJECT: join(root, "main/arms/0-fresh-none/work"),
+            HOME: join(armDir("outside-fresh-none"), "home"),
+            INVENTED_PROJECT: join(armDir("outside-fresh-none"), "work"),
         });
         expect(INVENTED_URL).toStartWith("http://127.0.0.1:");
         expect(INVENTED_KEY).toMatch(/./);
-        const arm = join(root, "main/arms/0-fresh-keyed");
-        const { name, data, launch } = inHome("0-fresh-keyed", "server.json");
+        const arm = armDir("outside-fresh-keyed");
+        const { name, data, launch } = inHome("outside-fresh-keyed", "server.json");
         expect({ name, data }).toEqual({ name: "keyed", data: join(arm, "host-data") });
         expect(launch.at(-1)).toBe(join(arm, "keyed"));
         expect(readFileSync(join(arm, "keyed", TURNS_FILE), "utf8")).toContain(SETTLED);

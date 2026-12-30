@@ -3,6 +3,8 @@
 
 use super::*;
 use crate::config::{CaptureModels, StatementReadingConfig};
+use crate::model_usage::{Call, ProjectKind};
+use host_runtime::model_execution::usage::TokenUsage;
 use memory_store::MemoryStoreError;
 use memory_store::memory_capture::RipeSource;
 use std::collections::HashMap;
@@ -949,7 +951,7 @@ impl HandlerCore {
             channel,
             request,
             "memory.capture.submit",
-            &["lease", "model", "output", "error", "unattended"],
+            &["lease", "model", "output", "error", "unattended", "usage"],
         ) {
             Ok(bound) => bound,
             Err(error) => return error,
@@ -1036,6 +1038,7 @@ impl HandlerCore {
             retained: false,
             decided: None,
         };
+        let counted = self.count_harness_call(&binding, error, request.get("usage"));
         if !capture_enabled(&binding) {
             return respond(json!({"state":"disabled"}));
         }
@@ -1064,7 +1067,13 @@ impl HandlerCore {
             if !word.is_yes() {
                 return word.refusal();
             }
-            work.settle(plan, output.as_deref(), error.as_deref(), &settlements)
+            work.settle(
+                plan,
+                output.as_deref(),
+                error.as_deref(),
+                &settlements,
+                counted,
+            )
         })
         .await
         {
@@ -1072,6 +1081,42 @@ impl HandlerCore {
             // Nothing was recorded, so the jobs stay eligible for a later drain.
             Err(_) => respond(json!({"state":"store_failed"})),
         }
+    }
+
+    /// Counts the call that a harness ran itself, once for the submit that took its lease's plan: with the tally that
+    /// the harness reports, or as a call without one. A cancelled call was given up. A plugin says
+    /// `provider_unavailable` also where it sent no request, so that counts by its tally alone. A contract host counts
+    /// its work on its own meter. Returns the call where the parser can still refuse its answer.
+    fn count_harness_call(
+        &self,
+        binding: &SessionBinding,
+        error: Option<&str>,
+        usage: Option<&Value>,
+    ) -> Option<Call> {
+        let tally = usage.and_then(TokenUsage::from_wire);
+        let is_call = match error {
+            Some("cancelled") => false,
+            Some("provider_unavailable") => tally.is_some(),
+            _ => true,
+        };
+        if !is_call || binding.is_observational() {
+            return None;
+        }
+        let project = binding.kernel_project.digest();
+        let pending = (self.model_usage).prepare_project(project, ProjectKind::Extraction)?;
+        let call = pending.observe(tally)?;
+        if error == Some("output_limit") {
+            call.refuse();
+            return None;
+        }
+        Some(call)
+    }
+}
+
+/// Counts the answer of `counted` as one that Eidnara could not use at all.
+fn refuse(counted: Option<Call>) {
+    if let Some(call) = counted {
+        call.refuse();
     }
 }
 
@@ -1704,6 +1749,7 @@ impl CaptureWork {
         output: Option<&str>,
         error: Option<&str>,
         settlements: &JobSettlements,
+        counted: Option<Call>,
     ) -> PreparedOutcome {
         let now = now_ms();
         match plan.kind {
@@ -1714,14 +1760,14 @@ impl CaptureWork {
             // leaves the reading to be issued again, and the reply is
             // `pending`.
             PlanKind::Reading => {
-                return respond(match self.record_reading(&plan, output, error) {
+                return respond(match self.record_reading(&plan, output, error, counted) {
                     Ok(true) => json!({"state":"processed"}),
                     Ok(false) => json!({"state":"pending"}),
                     Err(_) => json!({"state":"store_failed"}),
                 });
             }
             PlanKind::Changes => {
-                return respond(match self.record_changes(&plan, output, error) {
+                return respond(match self.record_changes(&plan, output, error, counted) {
                     Ok(true) => json!({"state":"processed"}),
                     Ok(false) => json!({"state":"pending"}),
                     Err(_) => json!({"state":"store_failed"}),
@@ -1760,7 +1806,8 @@ impl CaptureWork {
         }
         // An unrecorded store error would leave these jobs immediately eligible again.
         let jobs = plan.jobs.clone();
-        match self.accept_native_output(plan, output.unwrap_or_default(), now, settlements) {
+        match self.accept_native_output(plan, output.unwrap_or_default(), now, settlements, counted)
+        {
             Ok(answered) => {
                 self.end_doubtful_rests(&answered, now);
                 respond(json!({"state":"processed"}))
@@ -1871,13 +1918,17 @@ impl CaptureWork {
         plan: &NativePlan,
         output: Option<&str>,
         error: Option<&str>,
+        counted: Option<Call>,
     ) -> Result<bool, MemoryStoreError> {
         let Some(job) = plan.jobs.first() else {
             return Ok(true);
         };
         let statements = match (output, error) {
             (Some(output), _) => super::reading::parse_reading(output, &job.text)
-                .inspect_err(|reason| reportln!("daemon: statement reading rejected: {reason}"))
+                .inspect_err(|reason| {
+                    reportln!("daemon: statement reading rejected: {reason}");
+                    refuse(counted);
+                })
                 .unwrap_or_default(),
             (None, Some(code @ ("model_failed" | "output_limit"))) => {
                 reportln!("daemon: statement reading failed: {code}");
@@ -1909,13 +1960,17 @@ impl CaptureWork {
         plan: &NativePlan,
         output: Option<&str>,
         error: Option<&str>,
+        counted: Option<Call>,
     ) -> Result<bool, MemoryStoreError> {
         let Some(job) = plan.jobs.first() else {
             return Ok(true);
         };
         let changes = match (output, error) {
             (Some(output), _) => super::reading::parse_changes(output, &job.text, &plan.existing)
-                .inspect_err(|reason| reportln!("daemon: change reading rejected: {reason}"))
+                .inspect_err(|reason| {
+                    reportln!("daemon: change reading rejected: {reason}");
+                    refuse(counted);
+                })
                 .unwrap_or_default(),
             (None, Some(code @ ("model_failed" | "output_limit"))) => {
                 reportln!("daemon: change reading failed: {code}");
@@ -2321,6 +2376,7 @@ impl CaptureWork {
         output: &str,
         now: i64,
         settlements: &JobSettlements,
+        counted: Option<Call>,
     ) -> Result<Vec<i64>, &'static str> {
         // The queue is read as it stands at the answer: a message can have entered or left it since the claim.
         for rows in [&mut plan.existing, &mut plan.withheld] {
@@ -2348,15 +2404,19 @@ impl CaptureWork {
         ) {
             Ok(decisions) => decisions,
             Err(reason) => {
+                refuse(counted);
                 reportln!("daemon: native memory capture output rejected: {reason}");
                 self.failed(&plan.jobs, "extraction_failed", now)?;
                 return Ok(Vec::new());
             }
         };
-        let answered = (plan.jobs.iter().zip(&decisions))
+        let answered: Vec<i64> = (plan.jobs.iter().zip(&decisions))
             .filter(|(_, decision)| decision.is_ok())
             .map(|(job, _)| job.rowid)
             .collect();
+        if answered.is_empty() {
+            refuse(counted);
+        }
         // One read per submission, so every plan it freezes names one HEAD.
         let head = observe_head(self.binding.kernel_project.root());
         self.freeze_and_publish(&plan, &proses, decisions, &head, settlements, now)?;
@@ -2925,9 +2985,10 @@ impl CaptureWork {
             };
             // Freezes the plan of one set of the extractor's memories: with
             // the pasted blocks after them, and, when the store refuses that
-            // plan, without the blocks. A plan holds its text JSON-escaped,
-            // where the store's secret scan can read a pasted block as it did
-            // not read the source, and the blocks add to the plan's size.
+            // plan, without the blocks. The store's secret scan can find in a
+            // block what it did not find in the source, since a block that is
+            // cut stands beside text it was not beside there, and the blocks add
+            // to the plan's size.
             let freeze_with_blocks = |memories: Vec<CapturedMemory>| {
                 let mut memories = finish(memories);
                 // A repeat of a row that a later message's committed plan moved repeats a value that

@@ -19,6 +19,7 @@ import {
 } from "../rust-runner/hermetic-host";
 import { isSensitiveEnvKey } from "../secret-env-keys";
 import { writeUserFile } from "../user-file";
+import { claimPort } from "./port-claims";
 
 const REPO_ROOT = resolve(import.meta.dir, "../../../..");
 /** OpenCode loads the built bundle: loading `src/index.ts` can delay startup enough to exhaust readiness polling on slow CI. */
@@ -124,22 +125,13 @@ export interface SpawnOptions {
     bedrock?: { baseURL?: string; region: string; model: string; anthropicSentinelURL?: string };
 }
 
-/**
- * Ports this process has picked. A picked port stays unbound until its `opencode serve` binds it,
- * so a concurrent spawn in the same process could otherwise pick it again and reach the other
- * spawn's server.
- */
-const pickedPorts = new Set<number>();
-
 async function pickFreePort(): Promise<number> {
     for (;;) {
         const server = Bun.serve({ port: 0, fetch: () => new Response() });
         const port: number = server.port ?? 0;
         server.stop(true);
         if (!port) throw new Error("could not allocate a free port");
-        if (pickedPorts.has(port)) continue;
-        pickedPorts.add(port);
-        return port;
+        if (claimPort(port)) return port;
     }
 }
 
@@ -579,6 +571,11 @@ export function openCodeChildEnv(
     // about two minutes where npm's cache holds no earlier result, and OpenCode drops its report.
     childEnv.npm_config_audit = "false";
     if (options.fixtureKey) childEnv.ANTHROPIC_API_KEY = FIXTURE_KEY;
+    // npm reads a setting's name in any case and takes the spelling that comes last, so an inherited spelling of a
+    // setting that `extraEnv` gives is dropped: the child holds the caller's alone.
+    const given = Object.keys(options.extraEnv ?? {}).map((name) => name.toLowerCase());
+    for (const key of Object.keys(childEnv))
+        if (/^npm_config_/i.test(key) && given.includes(key.toLowerCase())) delete childEnv[key];
     return { ...childEnv, ...options.extraEnv };
 }
 
