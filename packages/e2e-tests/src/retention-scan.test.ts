@@ -17,7 +17,7 @@ import {
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { deflateRawSync } from "node:zlib";
 import { INFLATED_BOUND, lineOf, type Place, scan as scanAll } from "./retention-scan";
 
@@ -214,9 +214,10 @@ describe("the scan for a planted value", () => {
         });
 
         it("reads a file that is still being written once it rests", async () => {
-            const began = performance.now();
+            let began: number | undefined;
             let writes = 1;
             const change = () => {
+                began ??= performance.now();
                 if (performance.now() - began < 200)
                     writeFileSync(at("ahead"), needle.repeat(++writes));
             };
@@ -257,7 +258,7 @@ describe("the scan for a planted value", () => {
         });
     });
 
-    it("finds a value in a file's name, and an artifact's digest in two, and fails on a link", async () => {
+    it("finds a value in a file's name, and an artifact's digest in two, and fails on a link or a name that is no text", async () => {
         writeFileSync(join(root, `${VALUE}.txt`), "");
         const socket = Bun.listen({
             unix: join(root, `${VALUE}.sock`),
@@ -272,12 +273,24 @@ describe("the scan for a planted value", () => {
             writeFileSync(join(root, directory, TEXT_DIGEST.slice(2)), "");
         }
         expect((await scanned()).places).toEqual(PLACES[4]);
+        // The root as another spelling of it: a place in a name alone shows where the path is cut.
+        for (const spelled of [`${root}/`, relative(process.cwd(), root)]) {
+            const [found] = await scanAll(spelled, [[VALUE, [TEXT, OTHER]]]);
+            expect(found?.places.map(lineOf)).toEqual(PLACES[4]);
+        }
         symlinkSync("5e", join(root, "link"));
         await expect(scan(VALUE, [])).rejects.toThrow("/link is a link");
         // One that the caller made is not followed.
         const { places } = await scan(VALUE, [TEXT], { links: [join(root, "link")] });
         expect(places.map(lineOf)).toEqual(PLACES[4]);
         socket.stop(true);
+        rmSync(join(root, "link"));
+        const unreadable = Buffer.concat([
+            Buffer.from(`${root}/`),
+            Buffer.from(VALUE_DIGEST, "hex"),
+        ]);
+        writeFileSync(unreadable, "");
+        await expect(scan(VALUE, [])).rejects.toThrow("has a name that is no UTF-8");
     });
 
     it("reads the schema, a table of any name and a number, and fails on a table that it cannot read", async () => {
@@ -344,8 +357,41 @@ describe("the scan for a planted value", () => {
         });
         // The alphabet for addresses, by the value whose base64 is `Pj4+Pz8/`.
         plant("address", "Pj4-Pz8_");
-        const { further } = await scan(">>>???", []);
-        expect(further.map(lineOf)).toEqual(["address: bytes: base64 value"]);
+        const both = await scanAll(root, [
+            [VALUE, [TEXT, OTHER]],
+            [">>>???", []],
+        ]);
+        expect(both.map(({ further }) => further.length)).toEqual([10, 1]);
+        expect(both[1]?.further.map(lineOf)).toEqual(["address: bytes: base64 value"]);
+    });
+
+    it("takes base64 for the value only where it decodes to all of it", async () => {
+        // `printf 'xq made up vermilion lantern and on' | base64`: the value but for four bits of its first byte.
+        writeFileSync(join(root, "near"), "eHEgbWFkZSB1cCB2ZXJtaWxpb24gbGFudGVybiBhbmQgb24=");
+        expect(await scanned()).toEqual({ places: [], further: [] });
+        // A value of one byte: `printf '>' | base64`.
+        writeFileSync(join(root, "one"), "Pg==");
+        expect((await scan(">", [])).further.map(lineOf)).toEqual(["one: bytes: base64 value"]);
+    });
+
+    it("reads a text cell's bytes that are no text, and the cells beside a column without a name", async () => {
+        const store = openStore();
+        store.exec(
+            `PRAGMA page_size = 4096; CREATE TABLE raw(text TEXT);
+             CREATE TABLE wide(first BLOB, "" BLOB, last TEXT)`,
+        );
+        // The digest stands across the end of the first overflow page, so the file's bytes do not hold it whole.
+        const digest = Buffer.from(VALUE_DIGEST, "hex");
+        const long = Buffer.concat([Buffer.alloc(4_567, "a"), digest, Buffer.alloc(4_075, "a")]);
+        store.query("INSERT INTO raw VALUES (CAST(? AS TEXT))").run(long);
+        const deflated = Buffer.from(DEFLATED_TEXT, "hex");
+        store.query("INSERT INTO wide VALUES (?, ?, 'last')").run(deflated, deflated);
+        store.close();
+        expect((await scanned()).places).toEqual([
+            "store: cell raw.text: raw digest",
+            "store: inflated cell wide.: value",
+            "store: inflated cell wide.first: value",
+        ]);
     });
 
     it("finds a value that JSON escapes, once or within a JSON text again", async () => {

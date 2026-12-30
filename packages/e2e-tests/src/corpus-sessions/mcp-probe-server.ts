@@ -4,7 +4,7 @@
  * end, in a block of its own.
  */
 
-import { reversed } from "./reversed";
+import { reversed } from "./reversed.ts";
 
 /** One JSON-RPC result body the server answers with. */
 type McpResult = Record<string, unknown>;

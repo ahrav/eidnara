@@ -1,6 +1,6 @@
 import { OVERSIZE_BYTES } from "./workspace.ts";
 
-/** The Pi built-in tools the mix calls, plus the extension tool `pi-mix` registers. */
+/** The Pi built-in tools the mix calls, plus the tool of `pi-probe-extension.ts`. */
 export const PI_MIX_TOOLS = ["read", "bash", "edit", "write", "grep", "find", "ls", "corpus_probe"];
 
 /** The Pi harness surface the mix drives: the faux model's script and the session. */

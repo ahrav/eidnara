@@ -268,7 +268,7 @@
         {
             "path": "tests/payload-transient-retention.test.ts",
             "tier": "pi-rust",
-            "rationale": "the sessions of transient-retention, listed and unlisted, on the direct-host fixture with search admission installed and the embedding lane of the payload that EIDNARA_E2E_PAYLOAD_DIR names: the planted value stands in no search projection of a listed session, and the control's projections hold it; the suite skips when EIDNARA_E2E_PAYLOAD_DIR is unset and fails when the payload, a Rust prerequisite, OpenCode, or Pi is missing",
+            "rationale": "retention scan with search admission (#2083; R6 and KTD8 of #2021): the sessions of transient-retention, listed and unlisted, on the direct-host fixture with search admission installed and the embedding lane of the payload that EIDNARA_E2E_PAYLOAD_DIR names: the planted value stands in no search projection of a listed session, and the control's projections hold it; the suite skips when EIDNARA_E2E_PAYLOAD_DIR is unset and fails when the payload, a Rust prerequisite, OpenCode, or Pi is missing",
             "contract_refs": [
                 "R6",
                 "KTD8"
@@ -504,7 +504,7 @@
         {
             "path": "tests/transient-retention.test.ts",
             "tier": "pi-rust",
-            "rationale": "a tool's result and the model's first answer to it, in Pi's own process and in OpenCode with memory capture and source capture on: behind a turn, a fold, a stop and a start of the daemon the planted value stands in no file, file name or SQLite cell that the daemon or a plugin wrote where the tool is listed as transient or Eidnara cannot read the list, plain, inflated, encoded or as a digest, and in the tag rows, the capture queue, the captured sources and the summary where it is unlisted; the plugin's search answers its words in the control alone",
+            "rationale": "retention scan (#2083; R6 and KTD8 of #2021): a tool's result and the model's first answer to it, in Pi's own process and in OpenCode with memory capture and source capture on: behind a turn, a fold, a stop and a start of the daemon the planted value stands in no file, file name or SQLite cell that the daemon or a plugin wrote where the tool is listed as transient or Eidnara cannot read the list, plain, inflated, encoded or as a digest, and in the tag rows, the capture queue, the captured sources and the summary where it is unlisted; the plugin's search answers its words in the control alone",
             "contract_refs": [
                 "R6",
                 "KTD8"

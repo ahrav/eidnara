@@ -219,8 +219,9 @@ all that a session leaves: each file and file name, each cell of each SQLite sto
 plain, encoded or as a digest (`src/retention-scan.ts`). The scripted model repeats the value in its first answer. The
 session is looked at behind one turn, behind a fold, behind a stop of the daemon and behind its start, with memory
 capture and source capture on. Where the user's file lists the tool in `retention.transient_tools`, or holds a list that
-Eidnara cannot read, which makes every tool transient, the value has to stand in nothing that the daemon or the plugin
-wrote. Where the file lists no tool, the same scan has to find it in the tag rows, the capture queue, the captured
+Eidnara cannot read, which makes every tool transient, the value has to stand in no file and no store outside the
+harness's own transcript, nor in what the harness prints, nor in a record in that transcript that carries the plugin's
+mark. Where the file lists no tool, the same scan has to find it in the tag rows, the capture queue, the captured
 sources and the summary. What the user said first has to stand there in every session.
 The scan follows the rules of the daemon's own (`crates/daemon/tests/support/data_files.rs`), and its tests hold the cases
 of that one's tests. The further encodings and digests are looked for here alone. `payload-transient-retention` runs the
@@ -232,9 +233,10 @@ TMPDIR=<dir> bun scripts/run-retention-scan.ts [--harness pi|opencode] [--list l
 
 runs the same sessions outside the test runner, those with search admission too where a payload is built, prints each
 place by file, table and column, and exits 1 where a session does not show what it has to: the search for the planted
-words and the summary of a listed session count among that. It runs the plugins as they were last built, so build them
-first with `bun run --cwd ../opencode-plugin build` and `bun run ensure:pi-dist`. It refuses to run without `TMPDIR`,
-with one below `/tmp`, and with one too long for a data root.
+words and the summary of a listed session count among that. It runs the plugins and the native addon as they were last
+built, so build them first with `bun run --cwd ../shm-native build:native`, `bun run --cwd ../opencode-plugin build` and
+`bun run ensure:pi-dist`. It refuses to run without `TMPDIR`, and with one below `/tmp`, below a checkout or a harness's
+instruction file, where another user can exchange it, or too long for a data root.
 Three finds of the value are printed and fail nothing: in the harness's own transcript, which has to hold it, behind a
 later answer that repeats it, which is kept as any text is and has to be found, and behind a summary that OpenCode makes
 itself.

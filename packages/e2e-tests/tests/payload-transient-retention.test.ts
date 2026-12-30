@@ -5,7 +5,7 @@
 
 import { beforeAll, describe, expect, it } from "bun:test";
 import { join } from "node:path";
-import { faultsOf, HARNESSES, runSession } from "../scripts/retention-sessions";
+import { ADMITTED_LISTS, faultsOf, HARNESSES, runSession } from "../scripts/retention-sessions";
 import { detectPiPrereqs } from "../src/pi-runner/spawn";
 import { buildDirectHostFixture } from "../src/rust-runner/hermetic-host";
 import { missingPayloadFiles, PAYLOAD_DIR_ENV } from "../src/rust-runner/payload-host";
@@ -26,7 +26,7 @@ describe.skipIf(!PAYLOAD_DIR)(
         }, 600_000);
 
         for (const harness of HARNESSES)
-            for (const list of ["listed", "unlisted"] as const)
+            for (const list of ADMITTED_LISTS)
                 it(`is ${list === "unlisted" ? "found" : "in no place"} behind a session of ${harness} whose tool is ${list}`, async () => {
                     const searchManifest = join(PAYLOAD_DIR as string, "payload-manifest.json");
                     const report = await runSession({ harness, list, fixtureBin, searchManifest });

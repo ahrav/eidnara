@@ -1285,6 +1285,8 @@ export class HermeticHostStack {
     private readonly logPath: string;
     private readonly pidFilePath: string;
     private child: ChildProcess | null = null;
+    /** Settles once the last child's output has been read to its end, which comes behind its exit. */
+    private drained: Promise<boolean> = Promise.resolve(true);
     private control: FixtureControlClient | null = null;
     private statusClient: HostClient | null = null;
     private statusClientPromise: Promise<HostClient> | null = null;
@@ -1538,6 +1540,8 @@ export class HermeticHostStack {
         if (!(await waitForChildExit(child, 10_000))) {
             throw new Error("direct host fixture did not exit after SIGTERM");
         }
+        if (!(await Promise.race([this.drained, Bun.sleep(10_000)])))
+            throw new Error("direct host fixture's log did not end behind its exit");
         if (this.child === child) this.child = null;
         this.persistPidFile();
     }
@@ -1637,6 +1641,7 @@ export class HermeticHostStack {
             stdio: ["ignore", "pipe", "pipe"],
         });
         this.child = child;
+        this.drained = new Promise((resolve) => child.once("close", () => resolve(true)));
         this.persistPidFile();
         let readyBuffer = Buffer.alloc(0);
         let readyResolve: ((record: ReadyRecord) => void) | null = null;

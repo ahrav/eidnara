@@ -26,9 +26,10 @@ describe.skipIf(!active)("a planted value of a tool's result", () => {
         for (const list of LISTS)
             it(`is ${list === "unlisted" ? "found" : "in no place"} behind a session of ${harness} whose tool is ${list}`, async () => {
                 const report = await runSession({ harness, list, fixtureBin });
-                const { later, harnessSummary, answers } = report;
+                const repeat = report.later.found["later answer"]?.places.length;
+                const summed = report.harnessSummary?.found["result-only value"]?.places.length;
                 console.log(
-                    `[retention] ${harness}, ${list}: ${report.seconds} s, answers ${JSON.stringify(answers)}, places behind the later turn ${later.eidnara.length}, behind the harness's own summary ${harnessSummary?.eidnara.length ?? "none asked for"}`,
+                    `[retention] ${harness}, ${list}: ${report.seconds} s, answers ${JSON.stringify(report.answers)}, places of the later answer ${repeat}, behind the harness's own summary ${summed ?? "none asked for"}`,
                 );
                 expect(faultsOf(report)).toEqual([]);
             }, 600_000);

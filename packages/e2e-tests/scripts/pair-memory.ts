@@ -824,6 +824,19 @@ export function isolate(own: string): void {
     });
 }
 
+/** Throws where a repository, or a file that a harness goes by, stands in `dir` or above it: a run in it would meet them. */
+export function requireNoProjectAbove(dir: string): void {
+    const names = [".git", ".opencode", "opencode.json", "opencode.jsonc", "CONTEXT.md"];
+    const above = [dir];
+    while (above[0] !== "/") above.unshift(dirname(above[0] as string));
+    for (const directory of above)
+        for (const name of [...names, ...INSTRUCTION_FILES])
+            if (existsSync(join(directory, name)))
+                throw new Error(
+                    `TMPDIR lies below ${join(directory, name)}, which the cells would meet`,
+                );
+}
+
 /** Removes the noted directory of a run. It throws where a fixture's root in it was left, so that the caller keeps it. */
 export function removeRun(own: string): void {
     removeFixtureRoot(own);

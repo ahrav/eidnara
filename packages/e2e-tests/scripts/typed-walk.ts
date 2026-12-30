@@ -25,14 +25,7 @@
 
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import {
-    existsSync,
-    mkdirSync,
-    mkdtempSync,
-    readFileSync,
-    realpathSync,
-    symlinkSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { requireTrustedAncestors } from "../src/atomic-publish";
@@ -60,7 +53,7 @@ import {
     storedStatements,
     type Talk,
 } from "../src/standing-rules";
-import { INSTRUCTION_FILES, isolate } from "./pair-memory";
+import { isolate, requireNoProjectAbove } from "./pair-memory";
 
 const OLD_VALUE = "zq17";
 const NEW_VALUE = "kw83";
@@ -624,14 +617,7 @@ function refuseUnfit(own: string): void {
             `a data root below TMPDIR has ${bytes} bytes, and the fixture takes ${DATA_ROOT_BYTES}: name a shorter TMPDIR`,
         );
     requireTrustedAncestors(own);
-    // Four cells want no repository above them, and the harnesses would go by a person's own files there.
-    const names = [".git", ".opencode", "opencode.json", "opencode.jsonc", "CONTEXT.md"];
-    const above = [own];
-    while (above[0] !== "/") above.unshift(dirname(above[0] as string));
-    for (const dir of above)
-        for (const name of [...names, ...INSTRUCTION_FILES])
-            if (existsSync(join(dir, name)))
-                throw new Error(`TMPDIR lies below ${join(dir, name)}, which the cells would meet`);
+    requireNoProjectAbove(own);
 }
 
 async function main(): Promise<number> {

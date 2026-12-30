@@ -143,6 +143,11 @@ export class PiTestHarness {
         return this.rpc.onEvent(listener);
     }
 
+    /** What Pi has printed on stderr so far. */
+    stderr(): string {
+        return this.rpc.getStderr();
+    }
+
     async getState(): Promise<PiState> {
         const response = await this.rpc.sendCommand<PiState>("get_state");
         return requireSuccessfulResponse(response);
