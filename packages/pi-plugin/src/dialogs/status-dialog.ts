@@ -35,6 +35,7 @@ import { blockMemoryCount, countMemories } from "@eidnara/opencode/shared/memory
 import { ownProjectLines, shownRootEnd } from "@eidnara/opencode/shared/memory-project";
 import { modelUsageLines } from "@eidnara/opencode/shared/model-usage";
 import type { UnservedAddresses } from "@eidnara/opencode/shared/moved-address";
+import { type NamedPerson, personLine } from "@eidnara/opencode/shared/named-person";
 import { formatMemoryStatus, type TailHygieneStatus } from "@eidnara/opencode/shared/rpc-types";
 import { DISPLAY_UNSAFE, shellQuote } from "@eidnara/opencode/shared/shell-quote";
 import {
@@ -112,6 +113,8 @@ export interface StatusDialogDeps {
     /** See `DaemonSessionDeps`. */
     unservedAddresses?: (() => UnservedAddresses | undefined) | undefined;
     isNamedDaemon?: boolean | undefined;
+    /** The person whose name the session's route was opened with. */
+    person?: ((root: string) => NamedPerson | undefined) | undefined;
 }
 
 interface StatusDialogDetail extends ReturnType<typeof memoryCounts> {
@@ -122,6 +125,7 @@ interface StatusDialogDetail extends ReturnType<typeof memoryCounts> {
     history_segmentCount: number;
     /** The root that the read behind `memoryCount` goes by, and what is said of it; absent for a session without a project. */
     memoryProject?: { root: string; notes: string[] };
+    personLine: string;
     pendingOpsCount: number;
     /** Absent where the last read failed. The counts are then those of the read before it. */
     history_summarizerRunning?: boolean;
@@ -454,8 +458,7 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
     if (tokenCountsAvailable) {
         lines.push("* With reasoning and memory, not counted apart; hygiene excludes reasoning");
     }
-    lines.push("");
-
+    lines.push(...wrapTextWithAnsi(s.personLine, innerWidth));
     lines.push(
         ...wrapTextWithAnsi(
             `Counts: ${s.history_segmentCount} history_segments · memories ${formatMemoryStatus(s)}`,
@@ -691,6 +694,7 @@ export function buildPiStatusDetail(
         ...(deps.projectIdentity
             ? { memoryProject: { root, notes: ownProjectLines(root, blockMemories) } }
             : {}),
+        personLine: personLine(deps.person?.(root)),
         pendingOpsCount,
         history_summarizerRunning,
         ...(notice === undefined ? {} : { summarizerNotice: notice }),

@@ -3,11 +3,13 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
+import { configurePrincipal } from "@eidnara/opencode/hooks/context/module-transport";
 import { NOT_UP_STATUS } from "@eidnara/opencode/hooks/context/not-up";
 import type { RustModeModuleClient } from "@eidnara/opencode/hooks/context/transform-session-client";
 import { WaiterDetachedError } from "@eidnara/opencode/shared/host-lifecycle/policy";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
+import { ALICE, ALICE_LINE, evenBlanks } from "@eidnara/opencode/testing/named-person";
 import { plain } from "@eidnara/opencode/testing/plain";
 import { createFakePi, fakeContext, fakeKernelResolver } from "../__tests__/test-utils";
 import { registerCtxFlushCommand } from "./eidnara-flush";
@@ -205,7 +207,8 @@ describe("Pi /eidnara-status", () => {
                 return { height, opened: opened(), text: entries.at(-1)?.text };
             };
             const { height } = await openAt(200);
-            expect(height).toBeGreaterThan(10);
+            // The rows of a session under no name, counted by hand: its name takes none that was not there.
+            expect(height).toBe(30);
             // A narrow terminal wraps the lines, so the same dialog has more of them there.
             const narrow = await openAt(200, 40);
             expect(narrow.height).toBeGreaterThan(height);
@@ -417,6 +420,21 @@ describe("Pi /eidnara-status", () => {
             expect(without).toBe(withProject.slice(0, -section.length));
             const noticed = await textAt(tree.linked, "proj", { memoryNotice: "A notice." });
             expect(noticed).toEndWith(`${section}\n\n**Memory:** A notice.`);
+            // The name is of the root that the status is asked for, and not of the directory that Pi stands in.
+            const personOf = (root: string) => (_session: string, asked: string) => ({
+                ...ALICE,
+                name: asked === root ? "the root's" : "another directory's",
+            });
+            const below = harness();
+            const still = fakeModuleClient(() => ({ result: DAEMON_STATUS }));
+            const named = { ...still.client, personOf: personOf(tree.first) };
+            registerCtxStatusCommand(below.pi, statusDeps(named));
+            const drawn: string[] = [];
+            const { ui } = dialogUi(async (dialog) => {
+                drawn.push(...dialog.render(120));
+            });
+            await below.run("eidnara-status", "", { cwd: tree.below, hasUI: true, ui });
+            expect(drawn.join("\n")).toContain("Name: the root's (from ");
             for (const [cwd, checkout, root] of [
                 [tree.below, tree.below, tree.first],
                 [tree.plain, tree.base, tree.plain],
@@ -426,8 +444,10 @@ describe("Pi /eidnara-status", () => {
                     return { result: DAEMON_STATUS };
                 });
                 const { pi, run } = harness();
-                registerCtxStatusCommand(pi, statusDeps(moving.client));
+                const asked = { ...moving.client, personOf: personOf(root) };
+                registerCtxStatusCommand(pi, statusDeps(asked));
                 const [during] = await run("eidnara-status", "", { cwd });
+                expect(during?.text).toContain("\nName: the root's (from ");
                 expect(moving.calls.map((call) => call.projectRoot)).toEqual([root]);
                 expect(during?.text).toEndWith(`\n\n### Memory Project\n- ${root}\n- Memories: 0`);
             }
@@ -469,6 +489,105 @@ describe("Pi /eidnara-status", () => {
         expect(notified[2]).toBe("error: ## Eidnara Status\n\nEidnara is off: a file is refused.");
         expect(notified).toHaveLength(3);
         expect([entries.length, opened()]).toEqual([0, 0]);
+    });
+
+    // Rejects a status that names whom the user file names now, and a log that keeps the text as it is shown.
+    it("says the name that the session's route was opened with, in the entry, over RPC and in the dialog, and logs none", async () => {
+        configurePrincipal({ ...ALICE, name: "mallory" });
+        const log = spyOn(loggerModule, "sessionLog").mockImplementation(() => {});
+        try {
+            const logs: unknown[] = [];
+            for (const [person, line] of [
+                [ALICE, ALICE_LINE],
+                [undefined, "Name: none"],
+            ] as const) {
+                const { pi, run } = harness();
+                const module = fakeModuleClient(() => ({ result: DAEMON_STATUS }));
+                const personOf = (...session: [string, string]) => {
+                    expect(session).toEqual(["ses-1", CWD_ROOT]);
+                    return person;
+                };
+                registerCtxStatusCommand(pi, statusDeps({ ...module.client, personOf }));
+                const shown: string[] = [];
+                const narrow: string[] = [];
+                const { ui } = dialogUi(async (dialog) => {
+                    shown.push(dialog.render(120).join("\n"));
+                    await dialog.refresh();
+                    shown.push(dialog.render(120).join("\n"));
+                    narrow.push(...dialog.render(60));
+                });
+                await run("eidnara-status", "", { hasUI: true, ui });
+                // A dialog that is narrower than the line wraps it and cuts nothing of it.
+                const wrapped = evenBlanks(narrow.join("")).replace(/[│\s]/g, "");
+                expect(wrapped).toContain(line.replace(/\s/g, ""));
+                expect(JSON.stringify(log.mock.calls)).not.toMatch(/alice|Name: /);
+                const notify = (text: string) => shown.push(text);
+                log.mockClear();
+                await run("eidnara-status", "", {
+                    hasUI: true,
+                    mode: "rpc",
+                    ui: { ...ui, notify },
+                });
+                const [entry] = await run("eidnara-status");
+                shown.push(entry?.text ?? "");
+                expect(shown).toHaveLength(4);
+                for (const text of shown.slice(2))
+                    expect(evenBlanks(text)).toContain(
+                        `\n- Reasoning is excluded from both terms.\n\n${line}\n\n### Memory Project\n`,
+                    );
+                for (const text of shown) expect(evenBlanks(text)).toContain(line);
+
+                // One line for the answer over RPC and one for the entry, each the text without the name's line.
+                const lines = log.mock.calls.map(([, message]) => message);
+                const kept = shown.slice(2).map((text) => {
+                    const blanks = evenBlanks(text);
+                    expect(blanks.split(`\n\n${line}`)).toHaveLength(2);
+                    return `/eidnara-status: ${blanks.replace(`\n\n${line}`, "")}`;
+                });
+                expect(lines).toEqual(kept);
+                expect(JSON.stringify(log.mock.calls)).not.toMatch(/alice|Name: /);
+                logs.push(lines);
+            }
+            expect(logs[0]).toEqual(logs[1]);
+        } finally {
+            log.mockRestore();
+            configurePrincipal(undefined);
+        }
+    });
+
+    // Rejects a terminal session that keeps the log's text, which has no name, and a log that keeps the name or the file.
+    it("shows the name and the session's file, keeps the name in the session without the file, and logs neither", async () => {
+        const { pi, run } = harness();
+        const withTools = Object.assign(pi, {
+            getAllTools: () => [{ name: "eidnara_note" }],
+            getActiveTools: () => [],
+        });
+        const module = fakeModuleClient(() => ({ result: DAEMON_STATUS }));
+        registerCtxStatusCommand(
+            withTools,
+            statusDeps({ ...module.client, personOf: () => ALICE }),
+        );
+        const { sessionManager } = fakeContext("ses-1", CWD);
+        const log = spyOn(loggerModule, "sessionLog").mockImplementation(() => {});
+        try {
+            const entries = await run("eidnara-status", "", {
+                mode: "tui",
+                sessionManager: { ...sessionManager, getSessionFile: () => "/s/canary.jsonl" },
+            });
+            expect(entries).toHaveLength(1);
+            const off = "Tools of Eidnara's that are off in this session: eidnara_note.";
+            const shown = evenBlanks(entries.map(shownEntryText).join());
+            const kept = evenBlanks(JSON.stringify(entries));
+            const logged = evenBlanks(JSON.stringify(log.mock.calls));
+            for (const text of [shown, kept, logged]) expect(text).toContain(off);
+            expect(shown).toContain(ALICE_LINE);
+            expect(shown).toContain("`pi --session /s/canary.jsonl --tools");
+            expect(kept).toContain(ALICE_LINE);
+            expect(kept).not.toContain("canary");
+            expect(logged).not.toMatch(/alice|Name: |canary/);
+        } finally {
+            log.mockRestore();
+        }
     });
 
     it("counts the stored memories for who has not chosen a model, as the dialog does", async () => {

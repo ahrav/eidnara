@@ -194,7 +194,10 @@ show it whole in the section on rules of their `<project-memory>` block. The rep
 which counts what stands in the first request of a Pi session, sees none of the rest.
 `standing-rules-older-store` has an earlier release read the rule, copies its store behind the stopped daemon, and
 asks this build on the copy. What fails ahead of the tests, in `beforeAll`, was not read and says nothing of a rule.
-The shared part is `src/standing-rules.ts`.
+The shared part is `src/standing-rules.ts`. `named-session-pi` changes the name in the user file under an open
+session of Pi, and asks its status under whose name it goes on, also at a new session, at a reload and at a resumed session,
+and the daemon in the first session and behind the reload. It also asks what a session that names a person is given of the rules stated under no name, and
+what its mark on one of them takes from the others.
 
 `compare-scripted` lives one invented workflow in OpenCode on a fresh and an aged project, with each memory means,
 against a scripted model (`src/ab-eval/scripted-model.ts`) that answers from what a request shows it. The driver,
@@ -241,7 +244,8 @@ and the built Pi extension. With
 skipping it; the `fixture` part of the `native-addon` job sets it because it provides
 all three, so a skip there would mean a resolution or layout regression.
 
-The Bedrock-only files, those on standing rules and `compare-scripted` also need the pinned OpenCode (`opencode` on `PATH`
+The Bedrock-only files, those on standing rules, `gateway-opencode`, `named-session-pi` and `compare-scripted` also need
+the pinned OpenCode (`opencode` on `PATH`
 resolving to the `opencode.exe` the OpenCode release closure pins), `node`
 on `PATH` matching the Pi closure's interpreter pin, and `npm` with registry
 access: the first run installs `@earendil-works/pi-coding-agent` at the
