@@ -1964,3 +1964,65 @@ fn a_held_folding_m0_whose_inventory_a_soft_made_oversized_rebuilds_at_the_next_
         steady_pass(&s, &FOLDED_WINDOW, 150_000);
     }
 }
+
+/// What a deferring pass of a folding session serves of `FIRST` once the store no longer has it, as behind an
+/// erase, a correction or a retirement: `read` is the pass's own read.
+fn deferred_answers_without(profile: &'static str, read: Option<CanonicalMemoryRead>) -> Vec<bool> {
+    // A descent that recorded no anchor fails the anchor's check at every pass.
+    let mut s = Session::folded(profile);
+    s.rewrite_meta(|meta| meta.descent_completed = true);
+    s.ctx.project_memory = read;
+    let mut holds = Vec::new();
+    for pass in 1..=3 {
+        let answer = s.pass_over(&WINDOW, 1_000, false);
+        assert_eq!(
+            outcome(&answer).1,
+            Some("lineage_anchor_mismatch"),
+            "{profile} pass {pass}"
+        );
+        assert!(answer.reconcile_pending, "{profile} pass {pass}");
+        holds.push(served(&answer).contains(FIRST.2));
+        s.ctx.now_ms += 60_000;
+    }
+    holds
+}
+
+/// An outside seat's probe (h341): a pass that defers replays the stored m0, so a rule that the store no longer
+/// serves goes out with it. The read of each pass shows that the rule is gone; the answer holds it all the same.
+#[test]
+fn a_pass_that_defers_serves_no_rule_that_its_read_no_longer_shows() {
+    for profile in NATIVE {
+        let another = deferred_answers_without(profile, canonical_read(11, &[SECOND]));
+        assert_eq!(
+            another, [false; 3],
+            "{profile}: a read that shows another rule alone"
+        );
+        let none = deferred_answers_without(profile, canonical_read(11, &[]));
+        assert_eq!(none, [false; 3], "{profile}: a read that shows no rule");
+    }
+}
+
+/// The same behind a revert that the pass cannot take yet.
+#[test]
+fn a_pass_that_defers_on_a_revert_serves_no_rule_that_its_read_no_longer_shows() {
+    const REVERTED: [&str; 2] = ["system", "u9"];
+    for profile in NATIVE {
+        let mut s = Session::folded(profile);
+        s.ctx.project_memory = canonical_read(11, &[SECOND]);
+        let answer = s.switched_pass_over(&REVERTED);
+        assert!(answer.reconcile_pending, "{profile}");
+        assert!(
+            !served(&answer).contains(FIRST.2),
+            "{profile}: the answer of the pass that defers on a revert holds the rule"
+        );
+    }
+}
+
+/// The same under a read that is withheld, as while the kernel store opens behind a restart.
+#[test]
+fn a_pass_that_defers_under_a_withheld_read_serves_no_rule_of_the_stored_block() {
+    for profile in NATIVE {
+        let held = deferred_answers_without(profile, withheld());
+        assert_eq!(held, [false; 3], "{profile}: a withheld read");
+    }
+}
