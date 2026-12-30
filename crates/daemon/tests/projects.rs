@@ -380,7 +380,27 @@ async fn the_read_writes_to_no_store() {
                 .unwrap()
         })
     };
-    let before = versions();
+    // The pass writes its trace from a job of its own, behind its answer.
+    let traced = || {
+        let traced = "SELECT COUNT(*) FROM pass_trace WHERE last_completed_at_ms>0";
+        watched[0]
+            .query_row(traced, [], |row| row.get::<_, i64>(0))
+            .unwrap()
+            == 1
+    };
+    let mut before = versions();
+    let still = async {
+        loop {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            let now = versions();
+            if traced() && now == before {
+                break;
+            }
+            before = now;
+        }
+    };
+    let still = tokio::time::timeout(Duration::from_secs(30), still).await;
+    still.expect("the stores stand still behind the pass");
     assert!(listed(&daemon).await.is_some());
     assert_eq!(versions(), before);
     commit(&daemon, &root, "waits", "two", memories("two", 1)).await;
@@ -451,8 +471,16 @@ async fn there_is_no_list_where_a_store_cannot_be_read_in_time() {
 
 /// A read whose caller is gone, as behind the host's bound, keeps its turn and stays a job of the stores until it ends. So
 /// a client that asks again holds no second thread, and a stop waits for the store that the read holds.
+///
+/// The turn is the process's, and other tests of this file take it, so the test runs in a process of its own.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_read_whose_caller_is_gone_keeps_its_turn_until_it_ends() {
+    const CHILD: &str = "EIDNARA_TEST_PROJECTS_CALLER_GONE_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let test = stringify!(a_read_whose_caller_is_gone_keeps_its_turn_until_it_ends);
+        support::user_tier_child::run_with_user_tier(test, CHILD, "{}");
+        return;
+    }
     let daemon = KernelDaemon::start().await;
     let kernel = daemon.store();
     let (held, release) = (std::sync::Barrier::new(2), std::sync::Barrier::new(2));
@@ -493,9 +521,16 @@ fn is_pending<F: Future>(future: std::pin::Pin<&mut F>) -> bool {
 /// stores' jobs, and a job of this test takes it between the two, so the look starts behind the deadline.
 ///
 /// Rejects a look that goes on where nobody waits for it any more, and one without the turn, of which each request that
-/// asks again would start a further one.
+/// asks again would start a further one. The turn and the count of the stores' jobs are the process's, so the test runs in
+/// a process of its own.
 #[test]
 fn a_look_that_starts_late_ends_and_one_without_a_caller_keeps_the_turn() {
+    const CHILD: &str = "EIDNARA_TEST_PROJECTS_LATE_LOOK_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let test = stringify!(a_look_that_starts_late_ends_and_one_without_a_caller_keeps_the_turn);
+        support::user_tier_child::run_with_user_tier(test, CHILD, "{}");
+        return;
+    }
     let mut runtime = tokio::runtime::Builder::new_multi_thread();
     let runtime = runtime
         .enable_all()
