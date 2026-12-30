@@ -50,9 +50,9 @@ impl ToolLaunch {
 
 /// Binds `gateway` from `launch` and serves the two tools on `arrivals` and `output` until the input ends or the
 /// daemon is lost. `None` where the Bind is refused: no message is then answered and nothing is written to `output`.
-/// From this call on, also behind a refused Bind, a Bind of `gateway` binds `memory` alone, whatever sources it lists,
-/// since no call carries the candidates that another source takes: its answer lists no other capability, and a Find
-/// reports each other source `denied`.
+/// The launch's Bind keeps no source but `memory`, since no call carries the candidates that another source takes: its
+/// answer lists the capability of `memory` alone, and a Find reports each other source `denied`. `memory` is served where
+/// the launch lists it, with the operations that the launch allows.
 ///
 /// Calls are worked one at a time in their order, each as [`serve_arrivals`](crate::serve_arrivals) works a request
 /// line, its shedding included. A call's request line, with the mode's own members, is held to the contract's line
@@ -163,7 +163,7 @@ async fn bind<D: Daemon>(
     log: &mut impl Write,
 ) -> io::Result<Option<(String, String)>> {
     let received = gateway.received();
-    gateway.serves_memory_alone = true;
+    gateway.binds_memory_alone = true;
     let line = format!(r#"{{"bind":{bind}}}"#);
     let answered = answer(
         gateway,
@@ -172,7 +172,10 @@ async fn bind<D: Daemon>(
         Duration::ZERO,
         received,
     )
-    .await?;
+    .await;
+    // A text that is no Bind reaches no Bind to take this.
+    gateway.binds_memory_alone = false;
+    let answered = answered?;
     let took = (gateway.clock)().saturating_duration_since(received.at);
     let mut answer: Map<String, Value> = serde_json::from_slice(&answered.line)?;
     let member = |member| match answer.get(member) {
@@ -401,7 +404,7 @@ impl<'a> Call<'a> {
 fn result(answered: &Answered, tool: &Tool) -> io::Result<Value> {
     let answer: Value = serde_json::from_slice(&answered.line)?;
     let text = String::from_utf8_lossy(&answered.line);
-    // A Find's sentence follows its `memory` report alone; the log's word is the least of every source it searched.
+    // A Find's sentence follows its `memory` report alone, and so does the log's word while the mode serves no other source.
     let of_memory = answer["sources"].as_array().map(|reports| {
         let memory = reports.iter().find(|it| it["source"] == MEMORY_SOURCE);
         memory.map_or("denied", |it| it["outcome"].as_str().unwrap_or_default())

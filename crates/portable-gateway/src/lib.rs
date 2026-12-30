@@ -544,9 +544,9 @@ pub struct Gateway<D: Daemon = Wire> {
     binding: Option<Binding<D>>,
     /// An `end` has ended the gateway's binding, so it takes no other.
     is_over: bool,
-    /// Whether a Bind binds [`MEMORY_SOURCE`] alone, whatever sources it lists: [`serve_tools`] sets it ahead of its
-    /// launch's Bind.
-    serves_memory_alone: bool,
+    /// Whether the next Bind keeps no source but [`MEMORY_SOURCE`], whatever sources it lists, and lists that capability
+    /// alone: [`serve_tools`] sets it for its launch's Bind, and each Bind takes it, a refused one too.
+    binds_memory_alone: bool,
     /// The routes that an `end` ended, until [`Gateway::close_ended`] has closed each.
     ended: Vec<D::Route>,
     met: Met,
@@ -593,7 +593,7 @@ impl<D: Daemon> Gateway<D> {
             scan_bound: DEFAULT_SCAN_BOUND,
             binding: None,
             is_over: false,
-            serves_memory_alone: false,
+            binds_memory_alone: false,
             ended: Vec::new(),
             met: Met::default(),
             named_another_build: false,
@@ -658,6 +658,7 @@ impl<D: Daemon> Gateway<D> {
         cause: &mut Option<Cause>,
     ) -> BindAnswer {
         *cause = None;
+        let binds_memory_alone = std::mem::take(&mut self.binds_memory_alone);
         let refused = |refusal, versions| BindAnswer {
             request_id: Some(request.request_id.clone()),
             body: BindBody::Refused { refusal, versions },
@@ -705,7 +706,7 @@ impl<D: Daemon> Gateway<D> {
             principal: request.principal.clone(),
         };
         let (mut sources, mut capabilities) = (request.sources.clone(), capabilities(version));
-        if self.serves_memory_alone {
+        if binds_memory_alone {
             sources.retain(|source| source == MEMORY_SOURCE);
             capabilities.retain(|capability| capability.source == MEMORY_SOURCE);
         }
