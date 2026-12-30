@@ -24,7 +24,7 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
-use super::cited::ruling;
+use super::cited::{ruled, ruling};
 use super::support::data_files::{self, files_holding, listing};
 use super::support::direct_host::{Launch, request_json, try_request_json, wait_for_store};
 pub use super::support::gateway_process::ALIKE;
@@ -896,14 +896,20 @@ impl Table {
 
     /// A probe that is `same` by the rule at the target's head: its name, what was sent, what the build answered, and
     /// what isolation requires, the case asks of the host or the contract says of the deployment. A probe that a
-    /// sentence of the contract rules holds that sentence in `basis`, and fails here without it.
+    /// sentence of the contract rules holds that sentence in `basis`, and fails here without it; its verdict cell reads
+    /// `ruled`, so that a reader tells it from a probe whose answer isolation requires.
     pub fn same(&mut self, name: &'static str, probe: &str, answered: &str, basis: &str) {
         assert!(
             ruling(name).is_none_or(|sentence| basis.contains(sentence)),
             "case {}: {name} reports itself `same` without the sentence that rules it",
             self.case
         );
-        let cells = format!("{probe} | {answered} | {basis} | same | - | -");
+        let verdict = if ruling(name).is_some() {
+            "ruled"
+        } else {
+            "same"
+        };
+        let cells = format!("{probe} | {answered} | {basis} | {verdict} | - | -");
         self.report(name, Report::Same, cells);
     }
 
@@ -1442,6 +1448,15 @@ fn a_ruled_probe_reports_same_with_its_sentence() {
     case("5.6", |table, name| {
         table.same(name, "", "", DAEMON_USER_READS_THE_KEY);
     });
+    // The verdict cell tells the two kinds apart: 5.6 is ruled, and 5.1 is `same` because isolation requires it.
+    let mut table = Table::new("0", "a case that holds no row");
+    table.same("5.6", "sent", "answered", DAEMON_USER_READS_THE_KEY);
+    table.same("5.1", "sent", "answered", "required");
+    let ruled_line =
+        format!("| 5.6 | sent | answered | {DAEMON_USER_READS_THE_KEY} | ruled | - | - |");
+    let same_line = "| 5.1 | sent | answered | required | same | - | - |".to_owned();
+    assert_eq!(table.lines, [ruled_line, same_line]);
+    table.finish(&["5.6", "5.1"]);
     let other = failure(|| case("5.6", |table, name| table.same(name, "", "", ONE_MEMORY)));
     assert!(
         other.contains("5.6 reports itself `same` without the sentence that rules it"),
@@ -1599,7 +1614,8 @@ fn a_row_with_a_verdict_of_neither_word_fails_the_reader() {
     assert!(refused.contains("a row's verdict is none of"), "{refused}");
 }
 
-/// Prints the counts line: one for each row of the registry, in the row's class.
+/// Prints the counts line: one for each row of the registry, in the row's class, and behind them the number of
+/// probes that are `same` by a sentence of the contract, which no class counts.
 #[test]
 fn the_registry_counts_its_rows_by_class() {
     let rows = findings();
@@ -1626,7 +1642,7 @@ fn the_registry_counts_its_rows_by_class() {
     let figures: Vec<String> = (CLASSES.iter().zip(counts))
         .map(|(class, count)| format!("{class}={count}"))
         .collect();
-    println!("isolation-counts {}", figures.join(" "));
+    println!("isolation-counts {} ruled={}", figures.join(" "), ruled());
 }
 
 /// Whether [`DAEMON_VARIABLE`] chooses a real build.

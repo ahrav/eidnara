@@ -62,6 +62,11 @@ pub fn ruling(probe: &str) -> Option<&'static str> {
     rulings.find_map(|(ruled, sentence)| (*ruled == probe).then_some(*sentence))
 }
 
+/// How many probes a sentence of the contract rules: the figure `ruled` of the counts line.
+pub fn ruled() -> usize {
+    RULINGS.len()
+}
+
 /// The contract's document with each run of white space as one space, since it wraps its sentences.
 fn contract() -> String {
     let document = include_str!("../../../../docs/portable-contract.md");

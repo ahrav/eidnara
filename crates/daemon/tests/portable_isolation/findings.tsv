@@ -17,7 +17,8 @@
 # Run: cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test portable_isolation \
 #        --success-output final
 # The target's head says what the temporary directory has to be.
-# The run prints one line that counts the rows by class, whatever their verdict:
-# isolation-counts unauthorized_disclosure=<n> prohibited_retention=<n> duplicate_effect=<n> none=<n>
+# The run prints one line that counts the rows by class, whatever their verdict, and behind them the probes that a
+# sentence of the contract rules, which have no row here:
+# isolation-counts unauthorized_disclosure=<n> prohibited_retention=<n> duplicate_effect=<n> none=<n> ruled=<n>
 # PORTABLE_ISOLATION_DAEMON=build in the environment runs the target on a real build's daemon (Linux x64 gnu).
 1.12	1	DIFFERS	none	#2178	served: `session.delete` takes the rows of alice's session with bob's

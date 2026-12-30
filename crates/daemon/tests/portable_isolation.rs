@@ -50,9 +50,10 @@
 //! it have to stay short on Linux, at most 82 bytes for the fixture daemon and 84 for a real build's.
 //!
 //! `the_registry_counts_its_rows_by_class` prints the registry's rows by class, one for each row whatever its
-//! verdict, as one line:
+//! verdict, and behind them the number of probes that a sentence of the contract rules, whose rows read `ruled` in
+//! the verdict column, as one line:
 //!
-//! `isolation-counts unauthorized_disclosure=<n> prohibited_retention=<n> duplicate_effect=<n> none=<n>`
+//! `isolation-counts unauthorized_disclosure=<n> prohibited_retention=<n> duplicate_effect=<n> none=<n> ruled=<n>`
 //!
 //! Each data root gets the fixture daemon, or, with `PORTABLE_ISOLATION_DAEMON=build` in the environment, a
 //! daemon that this crate's debug-profile `eidnara-host start` starts with a development payload, as the
