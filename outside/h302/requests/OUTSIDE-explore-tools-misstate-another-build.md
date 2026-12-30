@@ -1,4 +1,4 @@
-OUTSIDE explore: behind a daemon of another build the memory tools tell the model "internal error" and "the daemon is not running", in 108 of 108 refused sessions
+OUTSIDE explore: behind a daemon of another build the memory tools tell the model "internal error" and "the daemon is not running", in 108 of 108 refused sessions; a prototype of 40 lines makes them name the other build
 
 ## What I need
 
@@ -29,7 +29,15 @@ The command, for one pair (plugin of `eidnara-2026.12.28.4`, daemon of `eidnara-
 
 **Where it stands (the tip).** `packages/opencode-plugin/src/hooks/context/module-transport.ts:2217` throws `no route was asked for: <detail>` for a daemon whose word `evaluateWire` refuses. `packages/opencode-plugin/src/shared/kernel-client/client.ts` (the tail of `invoke`, about line 570) then maps what it caught: `unconfirmedDaemonOf(error)` to `unavailable:daemon_unconfirmed`, `isDaemonAbsent(error)` to `unavailable:daemon_absent`, everything else to `invalid:internal`. A daemon that `host.connection_file` names has no `state`, so `unconfirmedDaemon` returns nothing for it (its own comment says so), and the refusal falls to `daemon_absent` on a read and to `invalid:internal` on a write. The two sentences are `packages/opencode-plugin/src/shared/kernel-client/state.ts:151` and `:226`. The table already holds a state whose sentence is read at each use for the managed case (`unavailable:daemon_unconfirmed`, `buildRefusalAdvice()`), and the notice's own sentence stands in `start-notice.ts:181`.
 
-**What I would change.** One more branch in that mapping: an error that carries the word's refusal (the verdict `incompatible_daemon` of `evaluateWire`) becomes a state of its own, or `daemon_unconfirmed`, whose tool sentence is the notice's: "Memory is off in this process: the daemon that host.connection_file names is of another build. ..." for a read and for a write alike. No new wire name is needed; the state is minted by the client as `daemon_absent` is. I did not build it.
+**What I would change, and the prototype.** One more branch in that mapping: an error that carries the word's refusal (the code `incompatible_daemon` with no `state`, also behind the transport's own refusal of later calls) becomes a state of its own whose tool sentence is the notice's. No new wire name is needed; the state is minted by the client as `daemon_absent` is. The prototype is on my branch (commit `de519ea95`), 40 lines added and 4 removed in four files of `packages/opencode-plugin/src/shared` (`host-lifecycle/unconfirmed-daemon.ts`, `kernel-client/state.ts`, `kernel-client/client.ts`, `memory-mark-command.ts`, which counts the new state among those a repeat cannot tell) and one test beside the tree's own for a refused start (`a named daemon of another build is daemon_of_another_build for a write and a read, also behind the transport's own refusal`); the vocabulary test's list of client-only states gains the name. `tsc`, `biome check` and the 7,029 tests of `packages/opencode-plugin` pass (2 skipped, 0 failed); the old mapping fails the new test.
+
+Measured with the patched plugin of the tip against all nine daemons, both harnesses, one run a pair: at the seven daemons of another word all 42 tool results (a create and two searches in 14 sessions) read
+
+```
+Error: Memory is off in this process: the daemon that host.connection_file names is of another build. Stop it where it was started and start this install's there.
+```
+
+where the unpatched plugin said "internal error" once and "the daemon is not running" twice a session; at `.29` and at the tip the create is applied and the search finds the rule, as before. The notice is unchanged.
 
 **Limits.** The daemon was always named by `host.connection_file` (the managed start was not run, where `daemon_unconfirmed` is said to answer); `eidnara_note` was not called in a refused pair; debug daemons with a development payload.
 
