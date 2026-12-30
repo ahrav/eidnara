@@ -1716,9 +1716,9 @@ fn transaction_produced_facade_text_is_redacted_and_bounded() {
         .execute(
             "INSERT INTO facade_mutation_ledger
                  (identity_scope, tool, action, command_id, response_json, created_at_ms)
-             VALUES ('legacy-scope', 'password=legacy-tool', 'password=legacy-action',
-                     'legacy-command', X'7B7D', 1)",
-            [],
+             VALUES (?1, 'password=legacy-tool',
+                     'password=legacy-action', 'legacy-command', X'7B7D', 1)",
+            ["legacy-scope\0project"],
         )
         .unwrap();
     drop(connection);

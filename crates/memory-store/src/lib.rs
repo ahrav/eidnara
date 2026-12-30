@@ -4356,6 +4356,23 @@ fn retire_active_scan_scope(
     retire_active_scan_domain_owners(tx, scope_kind, scope_key, RetiredOwners::Scope)
 }
 
+/// The scope of a session's commands in `facade_mutation_ledger`: two projects can use one session id, as behind a copied
+/// session file, and neither is answered with what the other's command did. A session id holds no NUL, so no two pairs
+/// make one scope, and none makes a bare id. An earlier build kept its rows under that, which names no project: they
+/// answer nobody, and go with the next command of a session of that id, or with its delete.
+fn facade_ledger_scope(caller_project: &str, session_id: &str) -> String {
+    format!("{session_id}\0{caller_project}")
+}
+
+/// Takes the rows of one scope of the ledger, and the scans that their commands alone own.
+fn drop_facade_answers(tx: &GuardedConn<'_>, scope: &str) -> rusqlite::Result<usize> {
+    retire_active_scan_scope(tx, "facade", scope)?;
+    tx.execute(
+        "DELETE FROM facade_mutation_ledger WHERE identity_scope = ?1",
+        params![scope],
+    )
+}
+
 fn evict_interesting_ring_receipts(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<()> {
     evict_history_receipts_beyond(
         tx,
@@ -9017,8 +9034,8 @@ impl MemoryStore {
     /// Execute a command-aware facade mutation in one fenced transaction. The operation callback
     /// must return the exact response bytes that the caller would receive; those bytes are stored
     /// before the transaction commits. A duplicate command returns the stored bytes without
-    /// invoking the callback. `identity_scope` is the session's id: [`Self::delete_session`] ends the
-    /// stored answers of exactly that scope, of which the newest 512 are kept until then.
+    /// invoking the callback. `identity_scope` is the session's id, and a command is a duplicate of one of
+    /// the same session and `caller_project` alone, among the newest 512 of these two.
     #[allow(clippy::too_many_arguments)]
     pub fn with_facade_command(
         &self,
@@ -9040,10 +9057,11 @@ impl MemoryStore {
         ] {
             ensure_durable_text_bound(value)?;
         }
+        let ledger_scope = facade_ledger_scope(caller_project, identity_scope);
         let mut write = PreparedWrite::new(DurableWriteFamily::FacadeMutationLedger);
         write.domain_owner(
             "facade",
-            identity_scope,
+            &ledger_scope,
             active_scan_owner_key(&[tool, action, command_id.unwrap_or("")]),
         );
         let domain = write.identity("domain", domain)?;
@@ -9055,7 +9073,7 @@ impl MemoryStore {
                        FROM facade_mutation_ledger
                       WHERE identity_scope = ?1 AND tool = ?2
                         AND action = ?3 AND command_id = ?4",
-                    params![identity_scope, tool, action, command_id],
+                    params![ledger_scope, tool, action, command_id],
                     |row| row.get::<_, Vec<u8>>(0),
                 )
                 .optional()
@@ -9078,7 +9096,6 @@ impl MemoryStore {
             .facade_mutation_lock
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let identity_scope = identity_scope.to_string();
         let redaction_failure = std::cell::Cell::new(None);
         let outcome = write.execute(&self.inner, |coordinated| {
                 // Both UDF scopes are single slots shared by every writer on the store.
@@ -9111,7 +9128,7 @@ impl MemoryStore {
                                FROM facade_mutation_ledger
                               WHERE identity_scope = ?1 AND tool = ?2
                                 AND action = ?3 AND command_id = ?4",
-                            params![identity_scope, tool, action, command_id],
+                            params![ledger_scope, tool, action, command_id],
                             |row| row.get::<_, Vec<u8>>(0),
                         )
                         .optional()?;
@@ -9127,7 +9144,7 @@ impl MemoryStore {
                          SELECT 1 FROM facade_mutation_ledger
                           WHERE identity_scope = ?1 AND tool = ?2 AND action = ?3
                      )",
-                    params![identity_scope, tool, action],
+                    params![ledger_scope, tool, action],
                     |row| row.get(0),
                 )?;
                 if !stored_triple {
@@ -9179,7 +9196,7 @@ impl MemoryStore {
                              (identity_scope, tool, action, command_id, response_json, created_at_ms)
                          VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                         params![
-                            identity_scope,
+                            ledger_scope,
                             tool,
                             action,
                             command_id,
@@ -9200,7 +9217,7 @@ impl MemoryStore {
                         )?;
 
                         statement
-                            .query_map(params![identity_scope], |row| {
+                            .query_map(params![ledger_scope], |row| {
                                 Ok((
                                     row.get::<_, String>(0)?,
                                     row.get::<_, String>(1)?,
@@ -9213,7 +9230,7 @@ impl MemoryStore {
                         retire_active_scan_domain_owner(
                             tx,
                             "facade",
-                            &identity_scope,
+                            &ledger_scope,
                             "facade_mutation",
                             &active_scan_owner_key(&[
                                 &expired_tool,
@@ -9232,8 +9249,9 @@ impl MemoryStore {
                                  ORDER BY created_at_ms DESC, tool DESC, action DESC, command_id DESC
                                  LIMIT -1 OFFSET 512
                             )",
-                        params![identity_scope],
+                        params![ledger_scope],
                     )?;
+                    drop_facade_answers(tx, identity_scope)?;
                 }
                 Ok(WriteDisposition::Applied(FacadeMutationOutcome::Applied(
                     response,
@@ -9644,6 +9662,7 @@ impl MemoryStore {
 
     pub fn facade_mutation_ledger_response(
         &self,
+        caller_project: &str,
         identity_scope: &str,
         tool: &str,
         action: &str,
@@ -9656,7 +9675,12 @@ impl MemoryStore {
                        FROM facade_mutation_ledger
                       WHERE identity_scope = ?1 AND tool = ?2
                         AND action = ?3 AND command_id = ?4",
-                    params![identity_scope, tool, action, command_id],
+                    params![
+                        facade_ledger_scope(caller_project, identity_scope),
+                        tool,
+                        action,
+                        command_id
+                    ],
                     |row| row.get::<_, Vec<u8>>(0),
                 )
                 .optional()
@@ -9708,11 +9732,9 @@ impl MemoryStore {
     }
 
     /// Delete the session's rows: those of each table with a column `session_id`, and those of
-    /// `facade_mutation_ledger` whose `identity_scope` is exactly this id. Of `notes` it takes the type `session` under
+    /// `facade_mutation_ledger` under this id and `project_path`. Of `notes` it takes the type `session` under
     /// `project_path`, with a condition or without; a note of the type `smart` stays, also one that names the session,
-    /// and so does a session note under another project. Project memories stay. The ledger names no project, so its rows
-    /// go for every project that used the id: their commands are run again when they are sent again, also where the note
-    /// of one outlives the delete. All rows go in one transaction.
+    /// and so does a session note under another project. Project memories stay. All rows go in one transaction.
     /// The rows' text stands in the write-ahead log until [`Self::truncate_write_ahead_log`], and
     /// a note's text also in rows of `changefeed` and, for a note that an
     /// authority seed carried, `authority_seed_rows`, which stay.
@@ -9795,11 +9817,10 @@ impl MemoryStore {
             }
             // A command that the facade can replay is the session's too, and is keyed by its id in `identity_scope`: a stored
             // answer that outlived the delete would tell a later session of the same id that a deleted note is saved.
-            retire_active_scan_scope(tx, "facade", session_id)?;
-            deleted = deleted.saturating_add(tx.execute(
-                "DELETE FROM facade_mutation_ledger WHERE identity_scope = ?1",
-                params![session_id],
-            )?);
+            let ledger_scope = facade_ledger_scope(project_path, session_id);
+            for scope in [ledger_scope.as_str(), session_id] {
+                deleted = deleted.saturating_add(drop_facade_answers(tx, scope)?);
+            }
             Ok((deleted, pending_sources))
         })?;
         self.memory_capture_since_open
@@ -23978,6 +23999,61 @@ mod tests {
             write("/project", "call-2", "a note").unwrap(),
             applied("(1, false)")
         );
+    }
+
+    /// A ledger scope is a session of one project. The same session id and command id in another project is another
+    /// command, and a delete in one project leaves the other's answers. A row that an earlier build kept under the bare
+    /// session id answers nobody, and goes with the next command of that id. It fails a scope of the session alone.
+    #[test]
+    fn a_command_is_answered_again_in_its_own_project_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let run = |project: &str, command_id: &str, answer: &str| {
+            let outcome = store.with_facade_command(
+                "route",
+                project,
+                "notes",
+                "ses",
+                "eidnara_note",
+                "write",
+                Some(command_id),
+                |_txn| Ok(answer.as_bytes().to_vec()),
+            );
+            match outcome.unwrap() {
+                FacadeMutationOutcome::Applied(bytes) => (true, String::from_utf8(bytes).unwrap()),
+                FacadeMutationOutcome::Duplicate(bytes) => {
+                    (false, String::from_utf8(bytes).unwrap())
+                }
+            }
+        };
+        let ran = |answer: &str| (true, answer.to_string());
+        let repeated = |answer: &str| (false, answer.to_string());
+        assert_eq!(run("/a", "call", "of a"), ran("of a"));
+        assert_eq!(run("/b", "call", "of b"), ran("of b"));
+        assert_eq!(run("/a", "call", "again"), repeated("of a"));
+        assert_eq!(run("/b", "call", "again"), repeated("of b"));
+        store.delete_session("ses", "/a").unwrap();
+        assert_eq!(run("/b", "call", "again"), repeated("of b"));
+
+        store
+            .execute_tag_sql_for_test(
+                "INSERT INTO facade_mutation_ledger
+                     (identity_scope, tool, action, command_id, response_json, created_at_ms)
+                 VALUES ('ses', 'eidnara_note', 'write', 'older', X'7B7D', 1)",
+            )
+            .unwrap();
+        assert_eq!(run("/b", "older", "of b"), ran("of b"));
+        let unscoped: i64 = store
+            .inner
+            .with_conn(|conn| {
+                conn.query_row(
+                    "SELECT COUNT(*) FROM facade_mutation_ledger WHERE identity_scope = 'ses'",
+                    [],
+                    |row| row.get(0),
+                )
+            })
+            .unwrap();
+        assert_eq!(unscoped, 0);
     }
 
     /// A command that a deleted session ran is no repeat: behind `delete_session` the same scope, tool, action and id is

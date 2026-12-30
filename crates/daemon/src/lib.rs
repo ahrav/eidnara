@@ -15065,6 +15065,7 @@ impl HandlerCore {
                 if condition.is_some() && !self.has_live_note_evaluator(project, now) {
                     return refuse_conditioned_note_without_evaluator(
                         &store,
+                        project,
                         session,
                         action,
                         command_id.as_deref(),
@@ -15280,6 +15281,7 @@ impl HandlerCore {
                 if condition.is_some() && !self.has_live_note_evaluator(project, now) {
                     return refuse_conditioned_note_without_evaluator(
                         &store,
+                        project,
                         session,
                         action,
                         command_id.as_deref(),
@@ -20238,14 +20240,16 @@ fn facade_command_outcome(
 
 fn refuse_conditioned_note_without_evaluator(
     store: &MemoryStore,
-    identity_scope: &str,
+    project: &str,
+    session: &str,
     action: &str,
     command_id: Option<&str>,
     refusal: &str,
 ) -> PreparedOutcome {
     if let Some(command_id) = command_id {
         match store.facade_mutation_ledger_response(
-            identity_scope,
+            project,
+            session,
             prompt_surface::EIDNARA_NOTE_TOOL,
             action,
             command_id,
@@ -43073,6 +43077,14 @@ mod tests {
         tool_body(call_facade_on_channel(handler, channel, "eidnara_note", arguments).await)
     }
 
+    /// The body of the answer to an update of note `note_id` to `content` on route `channel`, under the id `update`.
+    async fn update_note(handler: &Handler, channel: u16, note_id: i64, content: &str) -> Value {
+        let arguments = json!({
+            "action": "update", "note_id": note_id, "content": content, "command_id": "update",
+        });
+        tool_body(call_facade_on_channel(handler, channel, "eidnara_note", arguments).await)
+    }
+
     fn note_answer(text: &str) -> Value {
         json!({ "content": [{ "type": "text", "text": text }], "isError": false })
     }
@@ -43286,21 +43298,51 @@ mod tests {
         );
     }
 
+    /// Two live projects use one session id, as behind a copied session file, and send the same command ids. Each command
+    /// acts in its own project, and is answered again with its own answer. It fails a ledger that goes by the session
+    /// alone: there the second project's write is not run, and its update is shown the first one's words.
+    #[tokio::test(flavor = "current_thread")]
+    async fn two_projects_that_use_one_session_id_answer_each_their_own_commands() {
+        let (handler, _store, _dir) = three_note_routes();
+        for replayed in [false, true] {
+            for (channel, id, words) in [(7, 1, "the harbor opens"), (9, 2, "the ferry leaves")] {
+                let edited = format!("{words} late");
+                let mut saved = note_answer(&format!("Saved session note #{id}."));
+                let mut updated = note_answer(&format!("Updated note #{id}: {edited}"));
+                if replayed {
+                    saved["replayed"] = json!(true);
+                    updated["replayed"] = json!(true);
+                }
+                assert_eq!(write_note(&handler, channel, "write", words).await, saved);
+                assert_eq!(update_note(&handler, channel, id, &edited).await, updated);
+            }
+        }
+        // With no evaluator the ledger alone is asked, and the other project's command is no answer there either.
+        write_note(&handler, 7, "only here", "the gate opens").await;
+        let conditioned = json!({
+            "action": "write", "content": "the gate opens", "surface_condition": "a condition",
+            "command_id": "only here",
+        });
+        let refused = call_facade_on_channel(&handler, 9, "eidnara_note", conditioned).await;
+        let refused = tool_text(refused);
+        assert!(
+            refused.starts_with("Error: Conditional-note evaluation is unavailable"),
+            "{refused}"
+        );
+    }
+
     /// A session id is used and deleted in one project, and a second project opens it: the commands of that one are run,
     /// also under the ids that the deleted session gave its own. It fails a delete that leaves the command ledger, which
     /// tells the second project that its note is saved, and shows it the deleted session's words.
     #[tokio::test(flavor = "current_thread")]
     async fn a_command_id_of_a_deleted_session_answers_no_later_session_of_the_same_id() {
         let (handler, store, _dir) = three_note_routes();
-        let update = async |channel: u16, note_id: i64, content: &str| {
-            let arguments = json!({
-                "action": "update", "note_id": note_id, "content": content, "command_id": "update",
-            });
-            tool_body(call_facade_on_channel(&handler, channel, "eidnara_note", arguments).await)
-        };
         write_note(&handler, 7, "write", "the harbor opens at nine").await;
         let shown = note_answer("Updated note #1: the harbor opens at ten");
-        assert_eq!(update(7, 1, "the harbor opens at ten").await, shown);
+        assert_eq!(
+            update_note(&handler, 7, 1, "the harbor opens at ten").await,
+            shown
+        );
         let deleted = tool_body(
             handler
                 .core
@@ -43315,7 +43357,7 @@ mod tests {
 
         let written = write_note(&handler, 9, "write", "the ferry leaves at noon").await;
         assert_eq!(written, note_answer("Saved session note #2."));
-        let updated = update(9, 2, "the ferry leaves at one").await;
+        let updated = update_note(&handler, 9, 2, "the ferry leaves at one").await;
         assert_eq!(
             updated,
             note_answer("Updated note #2: the ferry leaves at one")
