@@ -1,0 +1,16 @@
+the checkout stands at 4b1fc29ab
+--- before the signal, processes of the group 237046:
+ 237046       1  237046 bash -c bun /data/tsw/tmp/h304.Ley7/mine/ab-with-scripted-model.ts --tier s --seed 21 --arms oc-on --out /data/tsw/t
+ 237048  237046  237046 bun /data/tsw/tmp/h304.Ley7/mine/ab-with-scripted-model.ts --tier s --seed 21 --arms oc-on --out /data/tsw/tmp/h304.
+ 237224  237048  237046 /data/tsw/tmp/h304.Ley7/eidnara/target/release/examples/direct_host_fixture --state-root /data/tsw/tmp/h304.Ley7/run
+ 237262  237048  237046 /home/tsw/.local/lib/node_modules/opencode-ai/bin/opencode.exe serve --port 45485 --hostname 127.0.0.1
+--- the command's last line: [oc-on] started
+SIGTERM to the command alone (237048) at 02:29:33
+Terminated
+--- 20 s later, processes of the group:
+ 237224       1  237046      26 /data/tsw/tmp/h304.Ley7/eidnara/target/release/examples/direct_host_fixture --state-root /data/tsw/tmp/h304.Ley7/runs/
+ 237262       1  237046      25 /home/tsw/.local/lib/node_modules/opencode-ai/bin/opencode.exe serve --port 45485 --hostname 127.0.0.1
+--- the command's last lines:
+[oc-on] started
+status 143
+--- after the seat's own kill of the group: 0 left

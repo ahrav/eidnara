@@ -1,0 +1,11 @@
+# step: q06-eval-ab-no-provider-at-default-tip
+# cwd: /data/tsw/tmp/h304.Ley7/eidnara/packages/e2e-tests
+# start: 2026-12-30T02:30:38Z
+# command: bun run eval:ab --tier xs --seed 21 --arms oc-off --out /data/tsw/tmp/h304.Ley7/runs/ab-3 --pace-ms 0 --sandbox off
+# ---- output ----
+$ bun scripts/eval-ab.ts --tier xs --seed "21" --arms oc-off --out "/data/tsw/tmp/h304.Ley7/runs/ab-3" --pace-ms "0" --sandbox off
+eval:ab: Amazon Bedrock in us-east-1 gave no answer for global.anthropic.claude-opus-5-6: Could not load credentials from any providers. No arm was started.
+error: script "eval:ab" exited with code 1
+# ---- end ----
+# status: 1
+# seconds: 0

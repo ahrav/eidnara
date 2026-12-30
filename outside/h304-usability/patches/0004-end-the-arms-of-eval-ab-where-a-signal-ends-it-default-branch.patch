@@ -1,0 +1,53 @@
+diff --git a/packages/e2e-tests/scripts/eval-ab.ts b/packages/e2e-tests/scripts/eval-ab.ts
+index c7fa36739..b4a34f160 100644
+--- a/packages/e2e-tests/scripts/eval-ab.ts
++++ b/packages/e2e-tests/scripts/eval-ab.ts
+@@ -28,7 +28,7 @@ import {
+     REQUEST_DEADLINE_MS,
+     type Upstream,
+ } from "../src/ab-eval/gateway";
+-import { procStats, stallFor, treeStats } from "../src/ab-eval/procs";
++import { endStartedOnSignal, procStats, stallFor, treeStats } from "../src/ab-eval/procs";
+ import { claimRunDir, isUsedRunDir, pointLatest, timestampedRunDir } from "../src/ab-eval/run-dir";
+ import {
+     assertRunRootMaskable,
+@@ -486,4 +486,7 @@ export async function runArms(
+ }
+ 
+ // A client that the deadline left behind would hold the process open.
+-if (import.meta.main) process.exit(await main(process.argv.slice(2)));
++if (import.meta.main) {
++    endStartedOnSignal("eval:ab");
++    process.exit(await main(process.argv.slice(2)));
++}
+diff --git a/packages/e2e-tests/src/ab-eval/procs.ts b/packages/e2e-tests/src/ab-eval/procs.ts
+index a19be8dfb..c751ab079 100644
+--- a/packages/e2e-tests/src/ab-eval/procs.ts
++++ b/packages/e2e-tests/src/ab-eval/procs.ts
+@@ -164,6 +164,26 @@ export async function stopOwnedTree(rootPid: number, graceMs: number): Promise<v
+     await waitStopped(targets, 2_000);
+ }
+ 
++/**
++ * Ends what `command` started where a signal ends it: an arm's daemon and its harness would else go on with no parent.
++ * A harness can take its time over SIGTERM, so what still runs behind `graceMs` is killed. It prints one line that says
++ * so, and ends with the status that a shell gives the signal.
++ */
++export function endStartedOnSignal(command: string, graceMs = 5_000): void {
++    const numbers = { SIGHUP: 1, SIGINT: 2, SIGTERM: 15 } as const;
++    for (const [name, number] of Object.entries(numbers))
++        process.once(name, async () => {
++            const started = ownedProcesses(process.pid).filter((pid) => pid !== process.pid);
++            for (const pid of started) signal(pid, "SIGTERM");
++            const left = (await waitStopped(started, graceMs)) ? [] : started.filter(running);
++            for (const pid of left) signal(pid, "SIGKILL");
++            console.error(
++                `${command}: stopped by ${name}; ${started.length} processes of the run were ended, ${left.length} of them by SIGKILL, and --out is of a stopped run`,
++            );
++            process.exit(128 + number);
++        });
++}
++
+ /**
+  * Stops `pid` and returns once it is in the stopped state; the process resumes after `ms`, or
+  * when the returned function is called, whichever comes first. Signal delivery is asynchronous,
