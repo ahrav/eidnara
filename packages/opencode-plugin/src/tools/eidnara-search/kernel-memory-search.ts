@@ -323,6 +323,8 @@ export function captureRecordOf(row: ReadRow): Record<string, unknown> | undefin
 
 function workInProgressOf(row: ReadRow, decision: ReadDecision): WorkInProgress | undefined {
     const { rationale } = decision.payload;
+    // A rejected approach is shown as a warning, which has no state of work.
+    if (decision.decision_kind === ANTI_MEMORY_CATEGORY) return undefined;
     if (!holdsCaptureRecord(row) || !rationale.includes("current_work")) return undefined;
     let parsed: unknown;
     try {

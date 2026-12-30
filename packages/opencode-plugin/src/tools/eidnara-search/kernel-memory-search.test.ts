@@ -48,7 +48,7 @@ function readRow(input: {
             superseded_by: null,
             sensitivity: "normal",
         },
-        visibility: "labeled",
+        visibility: input.labeled === false ? "visible" : "labeled",
         labeled: input.labeled ?? true,
         scope_id: null,
         token: { object_id: input.objectId, known_as_of: seq },
@@ -395,7 +395,7 @@ describe("searchKernelMemoryRows captured rules", () => {
             captured(5, "User stated: Ship in August.", line({ ended_by: later })),
         ];
 
-        test("finds the rules whose stored line names that session or message, newest first", () => {
+        test("finds the rules whose stored line names that session or message, newest first among labeled ones", () => {
             expect(search(rows, SESSION)).toEqual([
                 [3, 1, "exact"],
                 [2, 1, "exact"],
@@ -1066,7 +1066,7 @@ describe("parseObjectIdQuery id@commit tolerance", () => {
 });
 
 describe("searchKernelMemoryRows tie-breaking", () => {
-    test("rows with equal score, seq, and object id keep their input order", () => {
+    test("rows that tie on every key of the order keep their input order", () => {
         const rows = [
             readRow({
                 objectId: OBJECT_A,
@@ -1089,7 +1089,7 @@ describe("searchKernelMemoryRows tie-breaking", () => {
         ]);
     });
 
-    test("rows with equal score and seq sort ascending by object id", () => {
+    test("rows with equal score, standing and seq sort ascending by object id", () => {
         const rows = [
             readRow({
                 objectId: OBJECT_B,
@@ -2386,8 +2386,13 @@ describe("the scan's order among rows of one score", () => {
             labeled,
             sourceId: "memory_capture",
         });
-    const ranked = (rows: ReadRow[], query: string) =>
-        (searchKernelMemoryRows({ rows, query, limit: 10 }) ?? []).map((hit) => [
+    const ranked = (
+        rows: ReadRow[],
+        query: string,
+        limit = 10,
+        stale: ReadonlySet<string> = new Set(),
+    ) =>
+        (searchKernelMemoryRows({ rows, query, limit, stale }) ?? []).map((hit) => [
             Number(hit.objectId.slice(4)),
             hit.score,
         ]);
@@ -2459,33 +2464,107 @@ describe("the scan's order among rows of one score", () => {
             }
         });
 
-    test("at a limit of one an older labeled row is answered ahead of ended work, and behind a newer row that is no whole ended work", () => {
+    test("at a limit of one ended work gives way to an older labeled row, and a row that is no whole ended work does not", () => {
         const lifetime = "current_work";
         const ended_by = { memory: id(9), session: "ses_other" };
-        for (const [name, record, labeled, first] of [
-            ["ended work", { lifetime, ended_by }, true, 1],
-            ["no lifetime", { ended_by }, true, 2],
-            ["no ended_by", { lifetime }, true, 2],
-            ["no session", { lifetime, ended_by: { memory: id(9) } }, true, 2],
-            ["unlabeled", { lifetime, ended_by }, false, 2],
-        ] as const) {
+        const other = {
+            lifetime: "lasting",
+            quote: "Keep current_work out of slot four.",
+            ended_by,
+        };
+        for (const [name, record, first, labeled = true, seq = 2, sourceId = "memory_capture"] of [
+            ["ended work", { lifetime, ended_by }, 1],
+            ["no lifetime", { ended_by }, 2],
+            ["another lifetime", other, 2],
+            ["no ended_by", { lifetime }, 2],
+            ["no session", { lifetime, ended_by: { memory: id(9) } }, 2],
+            ["a session of another type", { lifetime, ended_by: { ...ended_by, session: 7 } }, 2],
+            ["no memory", { lifetime, ended_by: { session: "ses_other" } }, 2],
+            ["a memory of another type", { lifetime, ended_by: { ...ended_by, memory: 9 } }, 2],
+            ["a row that capture did not write", { lifetime, ended_by }, 2, true, 2, "agent"],
+            ["unlabeled", { lifetime, ended_by }, 2, false],
+            ["unlabeled and older", { lifetime, ended_by }, 2, false, 0],
+        ] as [string, Record<string, unknown>, number, boolean?, number?, string?][]) {
+            const second = captured(
+                2,
+                "User stated: Move the valve to slot four.",
+                record,
+                labeled,
+                seq,
+            );
+            second.object.source_id = sourceId;
             const rows = [
                 captured(1, "User stated: Move the valve to slot nine.", {}, true),
-                captured(2, "User stated: Move the valve to slot four.", record, labeled),
+                second,
             ];
-            const answered = (limit: number) =>
-                searchKernelMemoryRows({ rows, query: "valve slot", limit })?.map((hit) => [
-                    hit.objectId,
-                    hit.score,
-                ]);
-            expect({ name, hits: answered(1) }).toEqual({ name, hits: [[id(first), 1]] });
-            expect({ name, hits: answered(2) }).toEqual({
+            const hits = searchKernelMemoryRows({ rows, query: "valve slot", limit: 2 }) ?? [];
+            const ended = hits.filter(
+                (hit) => hit.source === "memory" && hit.work?.state === "ended",
+            );
+            expect({
                 name,
-                hits: [
-                    [id(first), 1],
-                    [id(3 - first), 1],
+                one: ranked(rows, "valve slot", 1),
+                two: ranked(rows, "valve slot", 2),
+                ended: ended.map((hit) => hit.objectId),
+            }).toEqual({
+                name,
+                one: [[first, 1]],
+                two: [
+                    [first, 1],
+                    [3 - first, 1],
                 ],
+                ended: first === 1 ? [id(2)] : [],
             });
+        }
+    });
+
+    test("a labeled warning keeps the place of a labeled row, also where its record says that work ended", () => {
+        const record = {
+            lifetime: "current_work",
+            ended_by: { memory: id(9), session: "ses_other" },
+        };
+        const warning = (index: number, seq: number) => {
+            const row = captured(index, "", record, true, seq);
+            if (row.decision) {
+                row.decision.decision_kind = ANTI_MEMORY_CATEGORY;
+                row.decision.payload.summary = renderAntiMemoryContent({
+                    trigger: "the valve",
+                    rejectedStrategy: "slot four",
+                    rejectionReason: "it leaks there",
+                });
+            }
+            return row;
+        };
+        const ended = captured(2, "User stated: Move the valve to slot four.", record, true);
+        const live = captured(3, "User stated: Move the valve to slot nine.", {}, true);
+        // The warning is older than the ended work and newer than the live row. It is shown with no state of work.
+        expect(ranked([ended, warning(1, 1)], "valve slot", 1)).toEqual([[1, 1]]);
+        expect(ranked([live, warning(4, 4)], "valve slot", 1)).toEqual([[4, 1]]);
+        expect(memoryResultFromRow(warning(4, 4), 1, "lexical")).not.toHaveProperty("work");
+    });
+
+    test("rows whose record names the whole query as its session or message stand in the same order", () => {
+        const rows = [
+            captured(1, "User stated: Move the valve to slot nine.", {}, false),
+            captured(2, "Assistant reported: The valve sits in slot two.", {}, true),
+            captured(
+                3,
+                "User stated: Move the valve to slot four.",
+                {
+                    lifetime: "current_work",
+                    ended_by: { memory: id(1), session: "ses_next" },
+                },
+                true,
+            ),
+        ];
+        for (const query of ["ses_other", "msg_other"]) {
+            const hits = searchKernelMemoryRows({ rows, query, limit: 10 }) ?? [];
+            // Newest first alone gives 3, 2, 1.
+            expect(hits.map((hit) => [hit.objectId, hit.score, hit.matchType])).toEqual([
+                [id(1), 1, "exact"],
+                [id(2), 1, "exact"],
+                [id(3), 1, "exact"],
+            ]);
         }
     });
 
@@ -2564,26 +2643,39 @@ describe("the scan's order among rows of one score", () => {
         ]);
     });
 
-    test("a labeled row that holds more of the query's words stands ahead of an unlabeled one", () => {
+    test("a better score stands ahead of an unlabeled row, also for ended work, and a row marked stale behind both", () => {
         const rows = [
             captured(
                 1,
                 "User stated: The pump runs in slot nine.",
                 { lifetime: "lasting", quote: "The pump runs in slot nine." },
                 false,
+                3,
             ),
             captured(
                 2,
                 "Assistant reported: The valve sits in slot two.",
                 { quote: "The valve sits in slot two." },
                 true,
-                0,
             ),
+            captured(
+                3,
+                "User stated: Move the valve to slot four.",
+                {
+                    lifetime: "current_work",
+                    ended_by: { memory: id(9), session: "ses_other" },
+                },
+                true,
+                1,
+            ),
+            captured(4, "Assistant reported: The valve sits in slot six.", {}, true),
         ];
-        // Standing or newest first ahead of the score gives 1, 2.
-        expect(ranked(rows, "valve slot")).toEqual([
+        // Standing or newest first ahead of the score puts 1 ahead of 2 and 3; standing ahead of the mark puts 4 ahead of 3.
+        expect(ranked(rows, "valve slot", 10, new Set([id(4)]))).toEqual([
             [2, 1],
+            [3, 1],
             [1, 0.5],
+            [4, 1],
         ]);
     });
 });
