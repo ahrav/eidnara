@@ -7559,12 +7559,17 @@ async fn a_held_capture_gate_leaves_the_plan_as_it_was_and_the_drain_still_issue
 }
 
 /// Queues one message of the user and freezes its plan by the store's own call. Returns its job.
-async fn waits_with_a_plan(handler: &Handler, store: &MemoryStore, project: &Path) -> String {
-    let binding = kernel_routes::ProjectBinding::new(project);
-    let mut jobs = enqueue(handler, FIRST, "s1", &[("m1", "user", THURSDAY)]).await;
-    let row = store.capture_row_for_test(binding.digest(), &jobs[0]);
+async fn waits_with_a_plan(
+    handler: &Handler,
+    store: &MemoryStore,
+    project: &Path,
+    (id, text): (&str, &str),
+) -> String {
+    let key = capture_key(project);
+    let mut jobs = enqueue(handler, FIRST, "s1", &[(id, "user", text)]).await;
+    let row = store.capture_row_for_test(&key, &jobs[0]);
     assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
-    let frozen = store.prepare_memory_capture(row, &statement_plan(THURSDAY));
+    let frozen = store.prepare_memory_capture(row, &statement_plan(text));
     assert!(frozen.unwrap().is_some());
     jobs.remove(0)
 }
@@ -7583,7 +7588,7 @@ async fn drop_waiting(handler: &Handler, preview: bool) -> Value {
 async fn a_drop_takes_a_message_whose_memory_is_written_and_not_yet_saved() {
     for drops in [true, false] {
         let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
-        let job = waits_with_a_plan(&handler, &store, &project).await;
+        let job = waits_with_a_plan(&handler, &store, &project, ("m1", THURSDAY)).await;
         let counted = drop_waiting(&handler, true).await["count"].take();
         let mut dropped = Value::Null;
         if drops {
@@ -7628,7 +7633,7 @@ async fn a_drop_takes_a_message_whose_memory_is_written_and_not_yet_saved() {
 #[tokio::test]
 async fn a_drop_that_meets_a_held_capture_gate_writes_nothing_and_a_later_one_takes_the_message() {
     let (handler, store, dir, project) = delivery_handler(capture_config()).await;
-    let job = waits_with_a_plan(&handler, &store, &project).await;
+    let job = waits_with_a_plan(&handler, &store, &project, ("m1", THURSDAY)).await;
     let whole = queue_row(&store, &job);
     let gate = hold_capture_gate(&handler);
     let refused = within(drop_waiting(&handler, false)).await;
@@ -7645,6 +7650,31 @@ async fn a_drop_that_meets_a_held_capture_gate_writes_nothing_and_a_later_one_ta
     assert_eq!(dropped["count"], 1, "{dropped}");
     let (.., text, plan) = queue_row(&store, &job);
     assert_eq!((text.as_str(), plan), ("", None));
+}
+
+/// One claim has read two plans when the second one's message is dropped, and it does not publish that plan from what it
+/// holds. The test calls the store's drop past the gate, which the first publication holds, so that it stands between the
+/// read and the second publication; it takes both rows, and the first memory was saved ahead of it. The product's drop
+/// waits for the gate and lands between the two. Rejects a publication of the plan that its claim had read.
+#[tokio::test]
+async fn a_plan_that_is_dropped_behind_the_claims_read_is_not_published() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    for (id, text) in [("m1", THURSDAY), ("m2", PNPM)] {
+        waits_with_a_plan(&handler, &store, &project, (id, text)).await;
+    }
+    let (mut stops, [go_on]) = stop_at(&handler, ["hold"]);
+    let next = json!({"method": "memory.capture.next", "session_id": "s1", "model": "custom-native/model"});
+    let claim = handler.handle_native_capture_next(test_route(FIRST), &next);
+    let drops = async {
+        assert_eq!(stops.recv().await, Some("hold"));
+        let key = capture_key(&project);
+        let dropped = store.drop_unprepared_captures(&key, "pi", false, None, now_ms());
+        assert_eq!(dropped.unwrap().count, 2);
+        drop(go_on);
+    };
+    within(async { tokio::join!(claim, drops) }).await;
+    let saved = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    assert_eq!(saved, [(stated(THURSDAY), "visible".to_owned())]);
 }
 
 /// One submission answers three sources while another writer holds the
