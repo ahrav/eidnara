@@ -1950,22 +1950,22 @@ export function createTransformSessionClient(
          * The latest request ahead of the host's slot `answer`, which is the one that was counted there: those
          * behind it brought none. `newest` is the slot of its newest message, and -1 where none is known.
          */
-        const requestOf = (answer: number): { newest: number; sent: SentRequest["window"] } => {
+        const requestOf = (answer: number): { newest: number } & Partial<SentRequest> => {
             const from = Math.max(0, host.length - REQUEST_LOOKBACK_SLOTS);
-            if (state.requests.length === 0 || answer <= from)
-                return { newest: -1, sent: undefined };
-            const requests = new Map<string, SentRequest["window"]>();
-            for (const { newestId, window } of state.requests)
-                if (host.holds?.(newestId) !== false) requests.set(newestId, window);
+            if (state.requests.length === 0 || answer <= from) return { newest: -1 };
+            const requests = new Map<string, SentRequest>();
+            for (const request of state.requests)
+                if (host.holds?.(request.newestId) !== false)
+                    requests.set(request.newestId, request);
             if (requests.size > 0) {
                 for (let index = answer - 1; index >= from; index -= 1) {
                     const id = host.idAt(index);
+                    const request = id === undefined ? undefined : requests.get(id);
                     // An untransformed receipt still takes precedence over an older windowed one.
-                    if (id !== undefined && requests.has(id))
-                        return { newest: index, sent: requests.get(id) };
+                    if (request) return { newest: index, ...request };
                 }
             }
-            return { newest: -1, sent: undefined };
+            return { newest: -1 };
         };
         /**
          * The tokens of a request by the provider's count of the one before it, where the two can be compared. Where
@@ -1980,10 +1980,15 @@ export function createTransformSessionClient(
             countsAll = false,
         ): number | undefined => {
             if (counted === undefined) return undefined;
-            const { newest: known, sent } = requestOf(answer);
+            const { newest: known, window: sent, hostHead: sentHead } = requestOf(answer);
+            // Behind a compaction the answer can be to a longer request from before it. The gate, which asks with
+            // `countsAll`, takes the count of one where the harness's own array went out behind this same compaction.
+            const isSinceCompaction =
+                countsAll && sentHead !== undefined && sentHead === host.idAt(0);
             // Of any other one the client knows nothing more. The harness sent its own array, or, where the session
             // had folds, what went out can have held already what the daemon puts in.
-            if (!sent && (hadFolds || source.isCompacted?.())) return undefined;
+            if (!sent && (hadFolds || (source.isCompacted?.() && !isSinceCompaction)))
+                return undefined;
             const newest = sent ? known : answer - 1;
             const window = captured.members;
             const since = unlessShort(() =>
@@ -2268,7 +2273,7 @@ export function createTransformSessionClient(
             const needed = longest * MOST_BYTES_A_TOKEN;
             const whole = sureBytesBetween(0, host.length, held, needed);
             if (whole === undefined || whole >= needed) return whole !== undefined;
-            const { newest, sent } = requestOf(answer);
+            const { newest, window: sent } = requestOf(answer);
             const putAhead = rerun?.ahead?.putAhead;
             if (!sent && putAhead !== undefined) {
                 // The request before this one was the harness's own array, or that with what the daemon puts ahead.
@@ -3264,6 +3269,13 @@ export function createTransformSessionClient(
                 source.requestTokensAt && !source.summarizes
                     ? host.idAt(host.length - 1)
                     : undefined;
+            let firstId: string | undefined;
+            try {
+                // Asked for only behind a compaction: it can be a walk over the whole session.
+                if (lastId !== undefined && source.isCompacted?.()) firstId = host.idAt(0);
+            } catch {
+                // A first row that cannot be read has no id, and it can be what the pass has failed by.
+            }
             const error =
                 caught instanceof CaptureBudgetExceeded
                     ? new PassDeclined(sessionId, "capture_bytes", caught.message)
@@ -3315,6 +3327,7 @@ export function createTransformSessionClient(
                 noteRequest(state.requests, {
                     newestId: lastId,
                     ...(servedAs ? { window: servedAs } : {}),
+                    ...(servedFrom === "raw" && firstId !== undefined ? { hostHead: firstId } : {}),
                 });
             deliveries.outcome = {
                 kind: "declined",

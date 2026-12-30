@@ -352,10 +352,12 @@ or satisfy `estimate_tokens(body) <= effective_history_budget`. Separately check
 the wrapped-history retry policy and OpenCode's gate, which reads a candidate by
 the provider's count of the latest answered request and the text added since, and
 by the 25%-headroom heuristic where there is no such count. The count is the
-newest one of the asked model. With a record of the counted request it takes off
-what that request had and the candidate lacks. Without one, all that the candidate
-adds counts, and in a session with summaries or behind a compaction there is no
-count. There is none either before a first answer, where the harness states none,
+newest one of the asked model. With a record of the output that stood in the
+counted request it takes off what that request had and the candidate lacks. Without
+one, all that the candidate adds counts, a session with summaries has no count, and
+behind a compaction of the harness there is one only where the harness's own array
+is known to have gone out for the counted request behind the same compaction. There
+is no count either before a first answer, where the harness states none,
 for the harness's own summary call, where the text since cannot be read within the
 pass's allowance, and where the total is not a positive finite number. What another
 plugin put beside the window counts whole. While a hold stands, a candidate is

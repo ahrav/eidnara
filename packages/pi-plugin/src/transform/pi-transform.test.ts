@@ -1604,6 +1604,36 @@ describe("a Pi request that would pass the limit of the model", () => {
         }
     });
 
+    // Rejects an adapter by whose rows the two requests do not begin with the same summary of Pi. By its bytes, which are
+    // more than 28,571 tokens with the headroom, the second one stays without the block as well.
+    it("has the block again behind a compaction by the count of the request that went out without it", async () => {
+        const manager = SessionManager.inMemory("/project");
+        const kept = manager.appendMessage(user("word ".repeat(16_000)));
+        manager.appendCompaction("pi summary", kept, 100);
+        manager.appendMessage(user("go on"));
+        const reply: Reply = (body) => ({
+            ...(foldReply({ mid: kept, sequence: 1 }, "r".repeat(1_750))(body) as Json),
+            boundary: null,
+        });
+        const transport = fakeTransport({
+            "transform.boundary": [() => ({ anchors: [] }), () => ({ anchors: [] })],
+            transform: [reply, reply],
+        });
+        const branch = new PiBranchIndex();
+        const transform = transformOver(transport.client, branch);
+        const run = () => {
+            const pass = passOver(manager, agentMessages(manager), branch);
+            return transform.run({ ...pass, contextLimit: 27_904, model });
+        };
+        expect((await run()).outcome).toMatchObject({ kind: "declined", overLimit: {} });
+        const usage = { ...assistant("").usage, input: 16_227 };
+        manager.appendMessage({ ...assistant("ok"), usage });
+        manager.appendMessage(user("go on"));
+        const { outcome, messages: sent } = await run();
+        expect(outcome).toMatchObject({ kind: "applied", grew: true });
+        expect(sent).toHaveLength(6);
+    });
+
     it("is not counted against one that went out past its pass, with an array that no pass had", async () => {
         const answered = (input: number) => ({
             ...assistant("an answer"),

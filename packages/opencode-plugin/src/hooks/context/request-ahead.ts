@@ -48,13 +48,18 @@ export const isInVain = (wait: SummaryWait): boolean => !BEGINS.has(wait);
 export interface SentRequest {
     /** The id of the harness's newest message then. */
     readonly newestId: string;
-    /** What stood in the place of the window; absent where the harness sent what no pass has published. */
+    /** What a pass published in the place of the window; absent where none did, or where the window has no last id. */
     readonly window?: {
         /** The id of the last message of the window that the daemon was sent. */
         readonly endId: string;
         /** The text of the output that was published, as {@link textBytesOf} counts it. */
         readonly bytes: number;
     };
+    /**
+     * The first id of the harness's own array, where a pass left that as it was behind a compaction of the harness. What
+     * a pass published has none, also where its window has no last id, and neither has a request without a pass.
+     */
+    readonly hostHead?: string;
 }
 
 /**
