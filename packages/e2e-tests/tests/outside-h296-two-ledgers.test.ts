@@ -280,7 +280,8 @@ async function openCodeRig(scratch: string): Promise<Rig> {
             const wrapper = join(env.baseDir, "pi-with-session-id.mjs");
             writeFileSync(
                 wrapper,
-                `process.argv.push("--session-id", ${JSON.stringify(sessionId)});\nawait import(${JSON.stringify(PI_CLI)});\n`,
+                // The control: with `H296_OTHER_ID=own` Pi names its session itself.
+                `${process.env.H296_OTHER_ID === "own" ? "" : `process.argv.push("--session-id", ${JSON.stringify(sessionId)});\n`}await import(${JSON.stringify(PI_CLI)});\n`,
             );
             const mock = new MockProvider();
             const { baseURL } = await mock.start();
