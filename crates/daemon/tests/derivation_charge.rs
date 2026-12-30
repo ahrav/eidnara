@@ -151,6 +151,16 @@ fn opencode_windows() -> Vec<(&'static str, Vec<Value>)> {
     ]
 }
 
+fn pi_script(calls: Vec<Value>) -> Value {
+    pi(
+        1,
+        json!({
+            "role": "toolResult", "toolCallId": "c", "toolName": "codemode", "isError": false, "timestamp": 1,
+            "content": [{ "type": "text", "text": "ok" }], "nestedCalls": { "calls": calls, "complete": true }
+        }),
+    )
+}
+
 fn pi_windows() -> Vec<(&'static str, Vec<Value>)> {
     let long = "y".repeat(256 * 1024);
     vec![
@@ -165,6 +175,9 @@ fn pi_windows() -> Vec<(&'static str, Vec<Value>)> {
             "content": [{ "type": "text", "text": long }], "isError": false, "timestamp": 3
         }))).collect()),
         ("small", (0..20_000).map(|i| pi(i, json!({ "role": "user", "content": "hi", "timestamp": 4 }))).collect()),
+        ("nested_calls", vec![pi_script((0..50_000).map(|i| json!({ "name": format!("t{i}") })).collect())]),
+        ("nameless_nested_calls", vec![pi_script(vec![json!(0); 50_000])]),
+        ("long_nested_call_name", vec![pi_script(vec![json!({ "name": long })])]),
         ("empty_blocks", vec![pi(1, json!({ "role": "user", "content": vec![json!({ "type": "text", "text": "" }); 50_000], "timestamp": 1 }))]),
         ("scalar_blocks", vec![pi(1, json!({ "role": "user", "content": vec![json!(0); 50_000], "timestamp": 1 }))]),
         ("bare_calls", vec![pi(1, json!({ "role": "assistant", "content": vec![json!({ "type": "toolCall" }); 50_000], "timestamp": 1 }))]),

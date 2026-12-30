@@ -343,10 +343,13 @@ mod tests {
         );
 
         let mut named = exact.clone();
-        named.content_mut()[0].nested_tools = vec!["ledger".to_owned()];
+        let mut names = Vec::with_capacity(4);
+        names.push(String::with_capacity(32));
+        let expected = names.capacity() * size_of::<String>() + names[0].capacity();
+        named.content_mut()[0].nested_tools = names;
         assert_eq!(
             wire_message_retained_bytes(&named) - wire_message_retained_bytes(&exact),
-            size_of::<String>() + 6
+            expected
         );
     }
 }

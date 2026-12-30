@@ -25371,14 +25371,20 @@ pub(crate) mod tests {
         let step =
             json!({ "mid": "a", "ordinal": 1, "ck": { "role": "assistant", "content": content } });
         let request = req("ses", "cfg", vec![serde_json::from_value(step).unwrap()]);
-        let tools = TransientTools::every();
-        let projection = window_projection(&request).project(&tools).unwrap();
-        let blocks: Vec<&FlatBlock> = projection.blocks.iter().collect();
-        let step = request.messages[0].ck.clone();
-        let served = ServedMessage::from_message_reusing(step, Some(&blocks));
-        let served = served_output_fingerprints(&[served], &tools).into_iter();
-        let withheld = served.map(|block| block.content_hash == TRANSIENT_DIGEST);
-        assert_eq!(withheld.collect::<Vec<_>>(), [false, false, true]);
+        let list = json!({ "retention": { "transient_tools": ["ledger"] } });
+        for (tools, nested) in [
+            (TransientTools::every(), None),
+            (TransientTools::read(Some(&list)).unwrap(), Some("ledger")),
+        ] {
+            let projection = window_projection(&request).project(&tools).unwrap();
+            let blocks: Vec<&FlatBlock> = projection.blocks.iter().collect();
+            let mut step = request.messages[0].ck.clone();
+            step.content_mut()[2].nested_tools = nested.map(str::to_owned).into_iter().collect();
+            let served = ServedMessage::from_message_reusing(step, Some(&blocks));
+            let served = served_output_fingerprints(&[served], &tools).into_iter();
+            let withheld = served.map(|block| block.content_hash == TRANSIENT_DIGEST);
+            assert_eq!(withheld.collect::<Vec<_>>(), [false, false, true]);
+        }
     }
 
     /// The fixed word of a transient result says nothing of its content. So a message whose tool was listed, or taken off

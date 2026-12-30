@@ -640,7 +640,7 @@ pub fn pi_units(
         .map(|units| units.expect("an allowance that admits every unit never stops"))
 }
 
-/// `pi_units_within` follows [`pi_units`]'s rules and calls `admit` with each unit's retained byte count as the unit is built. If `admit` returns `false`, the function drops that unit and returns `Ok(None)`. `leaves_out` is asked for a tool result with its tool's name, and behind that with each name of `crate::codec::pi::nested_tools`, and at its first `true` the result gives no unit, whatever its content holds.
+/// `pi_units_within` follows [`pi_units`]'s rules and calls `admit` with each unit's retained byte count as the unit is built. If `admit` returns `false`, the function drops that unit and returns `Ok(None)`. `leaves_out` is asked for a tool result with its tool's name, and behind that with each name of the calls in the row's `nestedCalls`, among them an empty one where that record is present and is not complete or cannot be read, which a caller that leaves any tool out answers with `true`. At its first `true` the result gives no unit, whatever its content holds.
 ///
 /// # Errors
 ///

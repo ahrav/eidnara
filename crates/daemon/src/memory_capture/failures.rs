@@ -26,9 +26,8 @@
 //! newest row on that lineage is the command's record: a later marked result
 //! supersedes it, and a later unmarked result rewrites it as resolved.
 //!
-//! A result of a tool that the route lists as transient
-//! ([`crate::transient`]), by the name that the result itself has or by that of
-//! a tool that its tool called, and one of
+//! A result that is transient on the route ([`crate::transient`]), by its own
+//! name or by the harness's record of the calls that its tool made, and one of
 //! a call that stands in the model's answer to such a result, is none
 //! that is read here: a marked one writes no row and is counted as left out,
 //! and an unmarked one resolves none while the tool is listed.

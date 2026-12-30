@@ -1139,17 +1139,17 @@ fn decode_assistant_message(
 }
 
 /// The names of the tools that the tool of `message`, a tool result, called while it ran, as a script of `codemode` does, by Pi's record of them. Where the record is not complete or cannot be read, one of the names is empty, which a list of transient tools with any entry matches.
-pub(crate) fn nested_tools(message: &Value) -> Vec<&str> {
-    let Some(record) = message.get("nestedCalls") else {
-        return Vec::new();
-    };
-    let calls = record.get("calls").and_then(Value::as_array);
-    let is_whole = calls.is_some() && record.get("complete").and_then(Value::as_bool) == Some(true);
-    let names = calls
-        .into_iter()
-        .flatten()
-        .map(|call| call.get("name").and_then(Value::as_str).unwrap_or_default());
-    names.chain((!is_whole).then_some("")).collect()
+pub(crate) fn nested_tools(message: &Value) -> impl Iterator<Item = &str> {
+    message.get("nestedCalls").into_iter().flat_map(|record| {
+        let calls = record.get("calls").and_then(Value::as_array);
+        let is_whole =
+            calls.is_some() && record.get("complete").and_then(Value::as_bool) == Some(true);
+        let names = calls
+            .into_iter()
+            .flatten()
+            .map(|call| call.get("name").and_then(Value::as_str).unwrap_or_default());
+        names.chain((!is_whole).then_some(""))
+    })
 }
 
 fn decode_tool_result_message(
@@ -1183,10 +1183,7 @@ fn decode_tool_result_message(
         },
         extras,
     );
-    block.nested_tools = nested_tools(message)
-        .into_iter()
-        .map(str::to_owned)
-        .collect();
+    block.nested_tools = nested_tools(message).map(str::to_owned).collect();
     push_block(content, block_metas, block, 0, &Value::Null, "tool_result");
     if let Some(last) = block_metas.last_mut() {
         last.native_id = Some(native_id);

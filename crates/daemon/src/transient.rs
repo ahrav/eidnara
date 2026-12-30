@@ -1,8 +1,9 @@
 //! The user's list of transient tools, and what stands in a row in the place of such a tool's result.
 //!
 //! `retention.transient_tools` names the tools of a harness whose results the daemon does not keep. A route holds the
-//! list of its bind, and a tool-result block whose own tool name the list matches, or that of a tool that a script of
-//! Pi's called to make the result, is a transient result: it goes to the
+//! list of its bind, and a tool-result block is a transient result where the list matches its own tool name, or that of a
+//! tool that its tool called, as a script of Pi's does. While the list holds any tool, a result whose record of those
+//! calls is not complete or cannot be read is one too. A transient result goes to the
 //! model in the request that carries it, and its text and its digest go into no row, summary, source unit or failure
 //! record. Its tag row, where it mints one, keeps its kind, its place and its count of tokens; its identity keeps the
 //! fixed word in the place of a digest; and the summarizer is shown its call, its status and its size.
@@ -85,7 +86,7 @@ impl TransientTools {
         Ok(Self::of(names(tier)?))
     }
 
-    /// Whether the results of the tool that a harness reports as `tool_name` are transient. Where the user lists any tool, one that its record does not name is as well, and so is a tool of that very name.
+    /// Whether the results of the tool that a harness reports as `tool_name` are transient. Where the user lists any tool, one that its record does not name is as well, and so is a tool of that very name. An empty name stands also for a record of nested calls that is not whole ([`codec::pi::nested_tools`]).
     pub(crate) fn matches(&self, tool_name: &str) -> bool {
         let is_unnamed = tool_name.is_empty() || tool_name == UNNAMED_TOOL;
         (is_unnamed && !self.names.is_empty())
@@ -128,18 +129,16 @@ impl TransientTools {
     }
 
     /// `record`, a native row of OpenCode or Pi, without what it holds of the results of these tools, or `None` where it
-    /// holds none. What stays of a call is its ids, its name, its input, its state and its times, and of a call that a script
-    /// of Pi's made all but its input.
+    /// holds none. What stays of a call is its ids, its name, its input, its state and its times, and of Pi's record of the
+    /// calls that a script made, that there is one.
     pub(crate) fn without_results(&self, record: &Value) -> Option<Value> {
-        const OF_A_RESULT: [&str; 7] = [
+        const OF_A_RESULT: [&str; 6] = [
             "output",
             "error",
             "attachments",
             "title",
             "content",
             "details",
-            // Of a call that a script of Pi's made, which can hold what an earlier one returned.
-            "arguments",
         ];
         fn without(tools: &TransientTools, value: &Value, is_within: bool) -> Value {
             let fields = match value {
@@ -173,18 +172,28 @@ impl TransientTools {
         (parts
             .chain(record.get("message"))
             .any(|part| self.holds_a_result(part)))
-        .then(|| without(self, record, false))
+        .then(|| {
+            let mut record = without(self, record, false);
+            // The arguments and the errors of a script's calls can hold what a tool returned, and the size of the record
+            // tells of it. A null reads as a record that cannot be read, so the result is still told for a transient one.
+            if let Some(nested) = record.pointer_mut("/message/nestedCalls") {
+                *nested = Value::Null;
+            }
+            record
+        })
     }
 
     /// Whether `part` is a tool part of OpenCode, or a message of Pi with a result, of one of these tools or of one that called one.
     fn holds_a_result(&self, part: &Value) -> bool {
         let says = |key: &str, word: &str| part.get(key).and_then(Value::as_str) == Some(word);
-        let nested = match says("role", "toolResult") {
-            true => codec::pi::nested_tools(part),
-            false if says("type", "tool") => Vec::new(),
-            false => return false,
-        };
-        self.match_result(&codec::opencode::tool_name(part), nested)
+        let tool_name = || codec::opencode::tool_name(part);
+        match says("type", "tool") {
+            true => self.matches(&tool_name()),
+            false => {
+                says("role", "toolResult")
+                    && self.match_result(&tool_name(), codec::pi::nested_tools(part))
+            }
+        }
     }
 
     pub(crate) fn heap_bytes(&self) -> usize {

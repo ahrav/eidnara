@@ -205,6 +205,7 @@ fn pi_script_turn() -> Turn {
     turn.beside = vec![
         "copper kettle hums beside the north stair",
         "hollow comet paints the winter ladder",
+        LEDGER,
     ];
     turn
 }
@@ -757,7 +758,7 @@ async fn a_listed_tools_result_is_stored_in_no_row() {
 }
 
 /// A script of Pi's that called a listed tool: behind the turn, a drop, the fold and one more pass nothing holds what it
-/// printed, what Pi's record says of the call that failed, or the model's answer, and the summarizer is shown the size
+/// printed, the name of the listed tool, what Pi's record says of the call that failed, or the model's answer, and the summarizer is shown the size
 /// alone. The list names the tool's server and not `codemode`. With a list that names none of the tools that the
 /// scripts called, each result is kept byte for byte. The model gets the same request either way. A rule by the
 /// result's own name leaves what the scripts printed and the answer, and one that takes every script keeps none. The
@@ -802,8 +803,12 @@ async fn a_listed_tool_behind_a_script_is_stored_in_no_row() {
     }
     assert_eq!(kept.counts["transient_source_capture"], 0);
 
-    for text in &turn.results {
-        assert!(withheld.served.contains(text), "{}", withheld.served);
+    for (tag, text) in withheld.tags.iter().zip(&turn.results) {
+        // The whole content of the row, with the tag that the daemon puts ahead of each result.
+        let shown = format!("§{}§ {text}", tag.tag_number);
+        let content = json!([{ "type": "text", "text": shown }]);
+        let content = format!("\"content\":{content}");
+        assert!(withheld.served.contains(&content), "{}", withheld.served);
     }
     assert_eq!(withheld.served, kept.served);
 }
@@ -899,6 +904,11 @@ async fn a_script_goes_by_its_record_wherever_a_tool_is_listed() {
                 );
             }
             assert_eq!(counts["adapter_refused"], 0, "{case}: {counts}");
+            let project = project.as_path();
+            let facts =
+                memory_auto_delivery_tests::served_memory_rows(&handler, (7, SESSION), project)
+                    .await;
+            assert_eq!(facts.len(), usize::from(!is_withheld), "{case}: {facts:?}");
         }
     }
 }
@@ -1685,6 +1695,10 @@ async fn source_capture_publishes_no_unit_of_a_listed_tool() {
         .as_array_mut()
         .unwrap())
     .push(json!({ "type": "image", "data": "bWFkZSB1cA==", "mimeType": "image/png" }));
+    // Pi's record is read in a message of Pi's alone.
+    let mut as_pis = opencode_turn();
+    as_pis.rows[1]["parts"][1]["role"] = json!("toolResult");
+    as_pis.rows[1]["parts"][1]["nestedCalls"] = Value::Null;
     // What only a unit needs is not asked of a result that is left out.
     let mut no_unit = opencode_turn();
     no_unit.rows[1]["parts"][1]["state"]["output"] = json!({ "said": "amber" });
@@ -1695,6 +1709,7 @@ async fn source_capture_publishes_no_unit_of_a_listed_tool() {
         ("pi", pi_turn(), vaults(), 5, (1, 0)),
         ("pi, unlisted", pi_turn(), listed(&["other"]), 0, (1, 4)),
         ("pi, an image", with_image, vaults(), 5, (1, 0)),
+        ("opencode, as Pi", as_pis, listed(&["other"]), 0, (2, 3)),
         ("opencode", opencode_turn(), vaults(), 3, (2, 0)),
         ("opencode, no text", no_unit, vaults(), 3, (2, 0)),
         (

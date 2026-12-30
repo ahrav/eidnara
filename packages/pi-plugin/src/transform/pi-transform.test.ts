@@ -1,5 +1,8 @@
 import { describe, expect, it, spyOn } from "bun:test";
 import { createHash } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/compat";
 import {
     createCodemodeExtension,
@@ -1055,9 +1058,10 @@ describe("Pi's record of the tools that a script called", () => {
     // Rejects a plugin that drops the member on its way: the daemon would then judge the result by the name `codemode`.
     it("stands in the request to the daemon, with whether it is complete", async () => {
         const ledger = "mcp__made__ledger";
-        let sent: PiRow[] = [];
+        const root = mkdtempSync(join(tmpdir(), "eidnara-pi-script-"));
+        const passes: { outcome: unknown; newest: PiRow | undefined }[] = [];
         const harness = await createTestAgentSession({
-            cwd: "/project",
+            cwd: root,
             extensionFactories: [
                 createCodemodeExtension({ mode: "on" }),
                 (pi) => {
@@ -1068,8 +1072,13 @@ describe("Pi's record of the tools that a script called", () => {
                         });
                         const messages = event.messages as unknown as Json[];
                         const pass = passOver(harness.sessionManager, messages);
-                        await transformOver(transport.client, pass.branch).run(pass);
-                        sent = transport.calls.at(-1)?.body.native_messages as PiRow[];
+                        const { outcome } = await transformOver(transport.client, pass.branch).run(
+                            pass,
+                        );
+                        const sent = transport.calls.at(-1)?.body.native_messages as
+                            | PiRow[]
+                            | undefined;
+                        passes.push({ outcome: outcome?.kind, newest: sent?.at(-1) });
                     });
                     pi.registerTool({
                         name: ledger,
@@ -1087,7 +1096,7 @@ describe("Pi's record of the tools that a script called", () => {
                     });
                 },
             ],
-            tools: ["codemode", ledger],
+            tools: ["codemode"],
         });
         try {
             const script = (id: string, code: string) =>
@@ -1101,12 +1110,14 @@ describe("Pi's record of the tools that a script called", () => {
                 fauxAssistantMessage("done"),
             ]);
             await harness.session.prompt("Read the ledger.");
-            const records = sent
-                .filter((row) => row.message.role === "toolResult")
-                .map(({ message }) => [message.toolName, message.nestedCalls]);
+            expect(passes.map(({ outcome }) => outcome)).toEqual(Array(4).fill("applied"));
+            // Each result in the first request that carries it. The first request holds the prompt alone.
+            const records = passes
+                .slice(1)
+                .map(({ newest }) => [newest?.message.toolName, newest?.message.nestedCalls]);
             const call = (more: Json) => expect.objectContaining({ name: ledger, ...more });
             const calls = [
-                call({ status: "ok" }),
+                call({ status: "ok", arguments: { page: "one" } }),
                 call({ status: "error", error: "copper kettle hums" }),
             ];
             expect(records).toEqual([
@@ -1116,6 +1127,7 @@ describe("Pi's record of the tools that a script called", () => {
             ]);
         } finally {
             await harness.dispose();
+            rmSync(root, { recursive: true, force: true });
         }
     });
 });
@@ -1142,7 +1154,8 @@ describe("a tool's details that are no plain JSON", () => {
         ["code", hooked],
     ])("keep no message from the daemon, and stay in Pi's: %s", async (_, details) => {
         calls = 0;
-        const { details: none, ...told } = { ...toolResult("c1"), details };
+        const nestedCalls = { calls: [{ id: "c1/1", name: "read" }], complete: true };
+        const { details: none, ...told } = { ...toolResult("c1"), nestedCalls, details };
         const messages: Json[] = [user("one"), toolCall("c1"), { ...told, details }, user("two")];
         const transport = fakeTransport({
             "transform.boundary": [() => ({ anchors: [] })],

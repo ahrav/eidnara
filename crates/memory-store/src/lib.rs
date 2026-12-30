@@ -238,7 +238,7 @@ pub struct WireBlock {
     /// The one part of a [`WireBlock::not_typed`] block's text that can be read as the user's: the length in bytes of the typed line its text begins with, zero where the native row names none. It holds for the text the codec decoded, so [`WireBlock::kind_mut`] sets it to zero. Like the mark, it is never serialized and takes no part in equality.
     #[serde(skip)]
     pub typed_line_bytes: usize,
-    /// The names of the tools that the tool of a result called while it ran, by the harness's own record of those calls. The codec that decodes the row sets them, with an empty name among them where the record is not whole. Like the mark, they are never serialized and take no part in equality.
+    /// The names of the tools that the tool of a result called while it ran, by the harness's own record of those calls. The codec that decodes the row sets them, with an empty name among them where the record is not whole. A block that is built anew or decoded from JSON has none, so whoever rebuilds a result's block copies them. Like the mark, they are never serialized and take no part in equality.
     #[serde(skip)]
     pub nested_tools: Vec<String>,
 }

@@ -467,8 +467,10 @@ mod tests {
             let mut json = serde_json::to_value(&content[1]).unwrap();
             json["not_typed"] = json!(true);
             json["typed_line_bytes"] = json!(1);
+            json["nested_tools"] = json!(["ledger"]);
             let block = serde_json::from_value::<WireBlock>(json).unwrap();
             assert_eq!((block.not_typed, block.typed_line_bytes), (false, 0));
+            assert!(block.nested_tools.is_empty());
         }
     }
 
