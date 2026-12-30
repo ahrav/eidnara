@@ -1298,3 +1298,28 @@ async fn a_start_behind_a_session_delete_clears_the_text_from_the_search_files()
         assert!(found, "the standing text in {standing:?}");
     }
 }
+
+/// Beside a current family the file of a deleted session's capture stands behind the delete and a pass, under the
+/// family's source hold, and the daemon stops there. The next start, with no commit since, builds the family anew, and
+/// one pass behind that build takes the file. It rejects a start whose rebuild leaves the earlier lease's hold
+/// standing.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_pass_behind_the_rebuild_of_a_start_takes_a_deleted_sessions_file() {
+    let ended = prose("deleted", 12);
+    let scene = Scene::with(&ended, async |daemon, at| {
+        capture(&daemon.store(), daemon.project(), "msg-ended", &ended, at)
+    });
+    let (scene, _) = scene.await;
+    delete_session(&scene.daemon).await;
+    materialize(&scene.daemon.store());
+    maintain(&scene.daemon);
+    assert!(published(&scene.daemon, &ended));
+    let replaced = families(scene.daemon.data_home());
+    let home = scene.daemon.shutdown_keeping_data().await;
+
+    let daemon = restarted(home, replaced).await;
+    maintain(&daemon);
+    assert!(!object(&daemon, &ended).exists());
+    let kept = daemon.store().read_artifact(&scene.kept);
+    assert_eq!(kept.unwrap(), prose(KEPT, 12).as_bytes());
+}
