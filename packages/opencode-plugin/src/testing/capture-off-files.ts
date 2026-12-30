@@ -17,8 +17,10 @@ interface CaptureOffFiles {
     said: (file: string) => string;
 }
 
-const OWN_NO = () =>
+/** What a status says where nobody's file is to blame, or the user's own is. The tests pin the words by it, so it is no import. */
+export const CAPTURE_IS_OFF =
     "Automatic capture is off: it takes nothing from what you say in this session now.";
+const OWN_NO = () => CAPTURE_IS_OFF;
 const LATER =
     "What you say here can still be read into memory later, once that line is taken out of the file; a no in your own file keeps it out.";
 

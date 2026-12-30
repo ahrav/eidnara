@@ -868,9 +868,9 @@ daemon's for a model that the file names as the status looks, which has capture 
 no wish of the user, for one whose capture an address's word withholds (Section
 13.7), for one that the daemon knows as deleted, unless the member says
 `"off"` of it, and where the store does not keep the user's word. A consumer that does
-not hand in what is said, as in a subagent's session, says nothing of `"on"` and
-`"unanswered"`. While the user's file says no, nothing is queued; what waits can still
-expire (`memory.capture`, Section 7.9).
+not hand in what is said says nothing of `"on"` or `"unanswered"`; in a session of the user's own it
+may say instead that it takes nothing now. While the user's file says no, nothing is queued; what waits
+can still expire (`memory.capture`, Section 7.9).
 
 It reports the models of a session's
 last failed summarizer run as `history_summarizer.model_failures`: an array of
@@ -2372,7 +2372,7 @@ tier may only turn `memory.enabled`, `memory.auto_promote` or `memory.auto_captu
 daemon and each plugin ignore a project `true` with a warning. The same goes for `terse_text_compression.enabled`, which
 is off by default, so a project `true` counts only over a user-tier `true`, and a project may only raise
 `terse_text_compression.min_chars`. A route takes the three as they stood when it was bound, and capture asks the user's
-own file once more for them and for `enabled`, the switch of the plugins, which a running one no longer reads: ahead of
+own file once more for them and for `enabled`, the switch of the plugins, which stops no running one: ahead of
 a request's messages that it queues, of the text, the failed commands and the named files of a transform, of a batch
 that `next` makes ready, of that batch's answer, behind the record of its dispatch, of the judging that a drained `next`
 starts and of each request and each reply of it, and of an answer that `submit` keeps. That file alone is asked, and no
