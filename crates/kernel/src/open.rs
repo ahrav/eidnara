@@ -890,6 +890,9 @@ impl KernelStore {
     /// Returns [`KernelError::Deadline`] when `deadline` passed ahead of the checkpoint and [`KernelError::Io`] when
     /// it could not run.
     pub fn checkpoint_truncate(&self, deadline: Instant) -> Result<bool, KernelError> {
+        #[cfg(feature = "test-support")]
+        self.storage_step(crate::ArtifactStorageStep::LogTruncate)
+            .map_err(|_| KernelError::Io)?;
         let writer = self.lock_writer_within(&AcquireLimit::until(deadline))?;
         let held_back: bool = writer
             .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))

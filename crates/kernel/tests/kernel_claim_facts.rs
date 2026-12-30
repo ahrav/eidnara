@@ -708,6 +708,46 @@ fn corrected_claims_report_succession_and_serving_standing_at_the_snapshot() {
     }
 }
 
+/// The overwrite of an ended publication's address changes, for the snapshot ahead of it, the payload id and the digest
+/// of that occurrence, and no other fact of the claim.
+#[test]
+fn a_forgotten_address_changes_two_fields_of_an_earlier_snapshot() {
+    let fixture = Fixture::open();
+    fixture.admit_decision(1, 1);
+    let published = fixture.publish_summary(1, 1);
+    let snapshot = fixture.tip();
+    let mut expected = fixture.facts("decision-object-1", snapshot);
+    let connection = rusqlite::Connection::open(fixture.root.path().join("kernel.sqlite")).unwrap();
+    let stored = |column: &str| -> String {
+        let sql = format!("SELECT {column} FROM evidence_meta WHERE evidence_id=?1");
+        let of = connection.query_row(&sql, [&published.evidence_id], |row| row.get(0));
+        of.unwrap()
+    };
+    let (evidence, object) = (stored("object_id"), stored("artifact_reference"));
+    let ended = fixture
+        .store
+        .commit(claim_fixture::intent("end"), |envelope| {
+            envelope.retire_observation(&published.descriptor_object_id)?;
+            envelope.retire_evidence(&evidence)?;
+            Ok(String::new())
+        });
+    ended.unwrap();
+    std::fs::remove_file(fixture.root.path().join("artifacts").join(object)).unwrap();
+    let forgot = fixture
+        .store
+        .commit(claim_fixture::intent("forget"), |envelope| {
+            assert!(fixture.store.forget_artifact_address(envelope, &evidence)?);
+            Ok(String::new())
+        });
+    forgot.unwrap();
+
+    let address = stored("artifact_digest");
+    assert_ne!(address, published.digest);
+    expected.occurrences[0].payload_id.clone_from(&address);
+    expected.occurrences[0].artifact_digest = address;
+    assert_eq!(fixture.facts("decision-object-1", snapshot), expected);
+}
+
 #[test]
 fn facts_survive_reopen() {
     let fixture = Fixture::open();

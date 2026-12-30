@@ -6,6 +6,8 @@
 //! A prune, of an enqueue or of the daemon's pass, that can expire sources also deletes each
 //! completed row whose enqueue, and each abandoned one whose abandonment, lay more than
 //! [`CAPTURE_REPLAY_RETENTION_MS`] back at the prune before it too.
+//! A released text leaves its row and not yet the store's files: [`MemoryStore::truncate_cleared_captures`] takes it out
+//! of the write-ahead log and of the older version of its page.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::Write;
@@ -101,6 +103,12 @@ const MAX_CAPTURE_EXPIRY_BATCH: i64 = 256;
 /// [`MemoryStore::take_given_up_captures`] answers with a number at most this often, in the
 /// caller's clock.
 pub const GIVEN_UP_NOTICE_INTERVAL_MS: i64 = 24 * 60 * 60 * 1000;
+/// How long the count of the sources given up is kept behind the last of them, and behind the last call that a user sees
+/// and that was answered with it.
+pub const GIVEN_UP_KEPT_MS: i64 = 7 * 24 * 60 * 60 * 1000;
+/// How many calls are answered with a source given up: of those that a user sees, where the second is for a terminal that
+/// closed at the first, and of the unattended ones.
+const GIVEN_UP_ANSWERS: [u8; 2] = [2, 1];
 
 /// `pending` excludes abandoned jobs; they still count as failed, but for those the user dropped or a delete of the
 /// project abandoned.
@@ -317,33 +325,48 @@ struct PrunedCaptures {
     deleted: usize,
 }
 
-/// The sources given up since the user was last told of any. It lives with the open store: a
-/// process that ends with sources untold tells of them never.
+/// The sources given up, and which calls were answered with them. The next open store reads the count and its times from
+/// the rows, and answers no call with it, since an earlier one may have.
 #[derive(Default)]
 pub(crate) struct GivenUpCaptures {
-    /// Those that no user was told of.
-    untold: GivenUpTally,
-    /// Those among them that no unattended call was answered with either.
-    unlogged: GivenUpTally,
+    all: Option<ToldGivenUp>,
+    /// How many more calls are answered with it: of those that a user sees, and of the unattended ones.
+    answers_left: [u8; 2],
+    /// When a call of each kind was last answered so.
+    told_at_ms: [Option<i64>; 2],
     /// The sessions that asked for work since the store was opened and get, of what waited then, their own sources alone:
     /// at most [`MAX_ASKERS`], without the later ones.
     askers: BTreeSet<Asker>,
 }
 
-#[derive(Default)]
-struct GivenUpTally {
-    given_up: ToldGivenUp,
-    /// When a call was last answered from it.
-    told_at_ms: Option<i64>,
+/// Whether `at_ms` is less than `span_ms` from `now_ms`, by a clock that moved either way.
+fn is_within(at_ms: i64, now_ms: i64, span_ms: i64) -> bool {
+    now_ms.saturating_sub(at_ms).saturating_abs() < span_ms
 }
 
 impl GivenUpCaptures {
+    /// The count at `now_ms`, for [`GIVEN_UP_KEPT_MS`]. It stays while no call that a user sees was answered with its last
+    /// source.
+    fn kept(&self, now_ms: i64) -> Option<ToldGivenUp> {
+        self.all.filter(|all| {
+            let last = self.told_at_ms[0].map_or(all.last_at_ms, |told| told.max(all.last_at_ms));
+            self.answers_left[0] == GIVEN_UP_ANSWERS[0] || is_within(last, now_ms, GIVEN_UP_KEPT_MS)
+        })
+    }
+
     fn count(&mut self, more: ToldGivenUp) {
-        for tally in [&mut self.untold, &mut self.unlogged] {
-            tally.given_up.sources += more.sources;
-            tally.given_up.unopened += more.unopened;
-            tally.given_up.elsewhere += more.elsewhere;
+        if more.sources == 0 {
+            return;
         }
+        let kept = self.kept(more.last_at_ms);
+        self.all = Some(kept.map_or(more, |kept| ToldGivenUp {
+            sources: kept.sources + more.sources,
+            unopened: kept.unopened + more.unopened,
+            elsewhere: kept.elsewhere + more.elsewhere,
+            first_at_ms: kept.first_at_ms.min(more.first_at_ms),
+            last_at_ms: kept.last_at_ms.max(more.last_at_ms),
+        }));
+        self.answers_left = GIVEN_UP_ANSWERS;
     }
 }
 
@@ -368,10 +391,13 @@ pub const PLAN_COUNTS_RETAINED_BYTES_BOUND: usize = {
     2 * buckets * (size_of::<(i64, u32)>() + 1) + 16
 };
 
-/// How many sources were given up, for one notice to the user.
+/// How many sources were given up, for one notice to the user or his status. A count that an open store took over from the
+/// rows names none apart that waited for its session or elsewhere.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ToldGivenUp {
     pub sources: usize,
+    pub first_at_ms: i64,
+    pub last_at_ms: i64,
     /// How many of them expired while they waited for their own session, which was not seen to ask for them.
     pub unopened: usize,
     /// How many others expired in another queue than the one at work, be it of another project, principal or harness, or by
@@ -561,7 +587,7 @@ pub const GIVEN_UP_ERRORS: [&str; 8] = [
 fn given_up_sql() -> String {
     let codes = GIVEN_UP_ERRORS.join("','");
     format!(
-        "SELECT COUNT(*) FROM memory_capture_jobs INDEXED BY idx_memory_capture_project WHERE commit_seq IS NULL AND abandoned_at_ms IS NOT NULL AND last_error IN ('{codes}')"
+        "SELECT COUNT(*),COALESCE(MIN(abandoned_at_ms),0),COALESCE(MAX(abandoned_at_ms),0) FROM memory_capture_jobs INDEXED BY idx_memory_capture_project WHERE commit_seq IS NULL AND abandoned_at_ms>?1 AND last_error IN ('{codes}')"
     )
 }
 
@@ -757,7 +783,22 @@ pub(crate) fn retire_capture_scans_for_session(
 }
 
 impl MemoryStore {
-    pub(crate) fn resume_memory_capture_after_open(&self) -> Result<(), MemoryStoreError> {
+    pub(crate) fn resume_memory_capture_after_open(
+        &self,
+        now_ms: i64,
+    ) -> Result<(), MemoryStoreError> {
+        let kept_since = now_ms.saturating_sub(GIVEN_UP_KEPT_MS);
+        let earlier = self.inner.with_conn(|conn| {
+            conn.query_row(&given_up_sql(), [kept_since], |row| {
+                Ok(ToldGivenUp {
+                    sources: row.get::<_, i64>(0)? as usize,
+                    first_at_ms: row.get(1)?,
+                    last_at_ms: row.get(2)?,
+                    ..ToldGivenUp::default()
+                })
+            })
+        })?;
+        self.given_up_captures().all = (earlier.sources > 0).then_some(earlier);
         PreparedWrite::new(DurableWriteFamily::MemoryCapture).execute(&self.inner, |tx| {
             tx.tx().execute("UPDATE memory_capture_jobs SET paused_until_ms=0 WHERE commit_seq IS NULL AND prepared_json IS NULL AND abandoned_at_ms IS NULL AND paused_until_ms>0", [])?;
             let highest = tx.tx().query_row(HIGHEST_ROWID_SQL, [], |row| row.get(0))?;
@@ -770,7 +811,7 @@ impl MemoryStore {
     /// Takes each source that waits now for one of a daemon before this one, as a restart does.
     #[cfg(any(test, feature = "test-support"))]
     pub fn restart_memory_capture_for_test(&self) {
-        self.resume_memory_capture_after_open()
+        self.resume_memory_capture_after_open(crate::current_time_ms())
             .expect("the capture queue resumes");
         self.plan_counts().clear();
     }
@@ -855,16 +896,24 @@ impl MemoryStore {
     }
 
     /// Releases the plan count of the source of `row` and counts it as given up, behind the commit that abandoned it.
-    fn settle_given_up_capture(&self, row: CaptureRow<'_>, mut counts: MutexGuard<'_, PlanCounts>) {
+    fn settle_given_up_capture(
+        &self,
+        row: CaptureRow<'_>,
+        mut counts: MutexGuard<'_, PlanCounts>,
+        now_ms: i64,
+    ) {
         counts.remove(&row.rowid);
         drop(counts);
-        self.memory_capture_given_up
-            .lock()
-            .expect("given up captures mutex")
-            .count(ToldGivenUp {
-                sources: 1,
-                ..ToldGivenUp::default()
-            });
+        self.given_up_captures().count(ToldGivenUp {
+            sources: 1,
+            first_at_ms: now_ms,
+            last_at_ms: now_ms,
+            ..ToldGivenUp::default()
+        });
+    }
+
+    fn given_up_captures(&self) -> MutexGuard<'_, GivenUpCaptures> {
+        (self.memory_capture_given_up.lock()).expect("given up captures mutex")
     }
 
     /// Counts what expired as given up. A source that waited when the store was opened is one that waited for its own
@@ -872,12 +921,9 @@ impl MemoryStore {
     /// says nothing of whether the user opened it: a plugin's session that shows no key of its own is not seen here. A source of
     /// another queue counts as that alone. The opening is the bound for [`OBSERVATIONAL_CAPTURE_HARNESS`] too, as the wire
     /// states the number, though its sessions get no later source of another one either.
-    fn count_expired_captures(&self, expired: &[ExpiredSource]) {
+    fn count_expired_captures(&self, expired: &[ExpiredSource], now_ms: i64) {
         let at_open = self.memory_capture_rowid_at_open.load(Ordering::Relaxed);
-        let mut given_up = self
-            .memory_capture_given_up
-            .lock()
-            .expect("given up captures mutex");
+        let mut given_up = self.given_up_captures();
         let is_unopened = |source: &&ExpiredSource| {
             let (harness, _) = &source.asker;
             let mut askers = given_up.askers.iter();
@@ -891,6 +937,8 @@ impl MemoryStore {
             sources: expired.len(),
             unopened,
             elsewhere: expired.iter().filter(|source| source.is_elsewhere).count(),
+            first_at_ms: now_ms,
+            last_at_ms: now_ms,
         });
     }
 
@@ -939,6 +987,9 @@ impl MemoryStore {
         if let (true, Some(step_ms)) = (prune.expires(), prune.step_ms) {
             let at_work = self.capture_queues_at_work(own, now_ms);
             expired = expire_unprepared_captures(tx, &at_work, now_ms)?;
+            if !expired.is_empty() {
+                self.mark_text_cleared();
+            }
             // By the reading at the prune before, the earlier of the two: a clock that
             // runs ahead at this one alone puts no identity past its age.
             deleted = prune_terminal_captures(tx, now_ms - step_ms)?;
@@ -951,8 +1002,12 @@ impl MemoryStore {
     }
 
     /// Counts what a prune expired and writes its line: behind the commit, so neither names a drop that was rolled back.
-    fn tell_of_pruned_captures(&self, PrunedCaptures { prune, expired, .. }: &PrunedCaptures) {
-        self.count_expired_captures(expired);
+    fn tell_of_pruned_captures(
+        &self,
+        PrunedCaptures { prune, expired, .. }: &PrunedCaptures,
+        now_ms: i64,
+    ) {
+        self.count_expired_captures(expired, now_ms);
         prune.log(&mut std::io::stderr(), expired.len());
     }
 
@@ -967,40 +1022,37 @@ impl MemoryStore {
             Ok(WriteDisposition::Applied(pruned))
         })?;
         Ok(pruned.map_or(0, |pruned| {
-            self.tell_of_pruned_captures(&pruned);
+            self.tell_of_pruned_captures(&pruned, now_ms);
             pruned.expired.len() + pruned.deleted
         }))
     }
 
-    /// How many sources, of every project, were given up since the last call that answered with a
-    /// number: each one that a failed or refused dispatch abandoned or that expired. A fragment
-    /// counts as one. `None` where there is none, and while the last number is younger than
-    /// [`GIVEN_UP_NOTICE_INTERVAL_MS`] by a clock that moved either way; what was given up since
-    /// is kept for a later call. A call that `is_unattended` has no user to tell, only a log. It is
-    /// answered with what no such call was answered with, under an interval of its own, and a call
-    /// with a user is still told of the same. What a user was told needs no log behind it.
+    /// How many sources, of every project, were given up, and when: each one that a failed or refused dispatch abandoned or
+    /// that expired. A fragment counts as one. `None` where there is none, and once [`GIVEN_UP_KEPT_MS`] are over. This
+    /// takes nothing.
+    pub fn kept_given_up_captures(&self, now_ms: i64) -> Option<ToldGivenUp> {
+        self.given_up_captures().kept(now_ms)
+    }
+
+    /// [`Self::kept_given_up_captures`] for an answer that tells of it unasked: twice for a call that a user sees, and once
+    /// for one that `is_unattended`, which has a log and no user. Each of the two has an interval of its own, and gets
+    /// `None` while its last number is younger than [`GIVEN_UP_NOTICE_INTERVAL_MS`]. A source that is given up later begins
+    /// both anew. What a user was told needs no log behind it.
     pub fn take_given_up_captures(&self, now_ms: i64, is_unattended: bool) -> Option<ToldGivenUp> {
-        let mut given_up = self
-            .memory_capture_given_up
-            .lock()
-            .expect("given up captures mutex");
-        let tally = if is_unattended {
-            &mut given_up.unlogged
-        } else {
-            &mut given_up.untold
-        };
-        let is_early = tally.told_at_ms.is_some_and(|told| {
-            now_ms.saturating_sub(told).saturating_abs() < GIVEN_UP_NOTICE_INTERVAL_MS
-        });
-        if tally.given_up.sources == 0 || is_early {
+        let mut given_up = self.given_up_captures();
+        let kept = given_up.kept(now_ms)?;
+        let kind = usize::from(is_unattended);
+        let is_early = given_up.told_at_ms[kind]
+            .is_some_and(|told| is_within(told, now_ms, GIVEN_UP_NOTICE_INTERVAL_MS));
+        if given_up.answers_left[kind] == 0 || is_early {
             return None;
         }
-        tally.told_at_ms = Some(now_ms);
-        let told = std::mem::take(&mut tally.given_up);
+        given_up.told_at_ms[kind] = Some(now_ms);
+        given_up.answers_left[kind] -= 1;
         if !is_unattended {
-            given_up.unlogged.given_up = ToldGivenUp::default();
+            given_up.answers_left[1] = 0;
         }
-        Some(told)
+        Some(kept)
     }
 
     /// Enqueues redacted source text before acknowledging it. Replaying a
@@ -1081,7 +1133,7 @@ impl MemoryStore {
             Ok(WriteDisposition::Applied(Some(CaptureEnqueue::Accepted { job_id: job.clone(), replayed: false })))
         })?;
         if let Some(pruned) = &pruned {
-            self.tell_of_pruned_captures(pruned);
+            self.tell_of_pruned_captures(pruned, now_ms);
         }
         if enqueued == Some(CaptureEnqueue::Full) {
             let refused = &self.memory_capture_since_open.refused;
@@ -1129,10 +1181,7 @@ impl MemoryStore {
             .or_insert((now_ms, now_ms))
             .1 = now_ms;
         if let Some(session) = session {
-            let mut given_up = self
-                .memory_capture_given_up
-                .lock()
-                .expect("given up captures mutex");
+            let mut given_up = self.given_up_captures();
             if given_up.askers.len() < MAX_ASKERS {
                 (given_up.askers).insert((harness.to_owned(), session.to_owned()));
             }
@@ -1471,6 +1520,7 @@ impl MemoryStore {
             retire_prepared_output_scans(tx, row.project, row.job_id)?;
             let outcome = if abandoned_at_ms.is_some() {
                 retire_capture_scans(tx, row.project, row.job_id)?;
+                self.mark_text_cleared();
                 CaptureRefusal::Abandoned
             } else {
                 CaptureRefusal::Retried
@@ -1478,7 +1528,7 @@ impl MemoryStore {
             Ok(WriteDisposition::Applied((outcome, counts)))
         })?;
         if outcome == CaptureRefusal::Abandoned {
-            self.settle_given_up_capture(row, counts);
+            self.settle_given_up_capture(row, counts, now_ms);
         }
         Ok(outcome)
     }
@@ -1500,6 +1550,7 @@ impl MemoryStore {
             let changed = tx.execute("UPDATE memory_capture_jobs SET commit_seq=?3,text='',prepared_json=NULL,last_error=NULL WHERE project=?1 AND job_id=?2 AND rowid=?4 AND commit_seq IS NULL AND prepared_json IS NOT NULL",params![row.project,row.job_id,commit_seq,row.rowid])?;
             if changed == 1 {
                 retire_capture_scans(tx, row.project, row.job_id)?;
+                self.mark_text_cleared();
             }
             Ok(WriteDisposition::Applied(
                 (changed == 1).then(|| self.plan_counts()),
@@ -1541,6 +1592,7 @@ impl MemoryStore {
                 is_given_up = abandoned == 1;
                 if is_given_up {
                     retire_capture_scans(tx, row.project, row.job_id)?;
+                    self.mark_text_cleared();
                 }
                 // Every third failure pauses the job for a bounded window
                 // rather than until the next open, so a long-lived writer recovers.
@@ -1552,7 +1604,7 @@ impl MemoryStore {
         })?;
         let is_given_up = counts.is_some();
         if let Some(counts) = counts {
-            self.settle_given_up_capture(row, counts);
+            self.settle_given_up_capture(row, counts, now_ms);
         }
         Ok(is_given_up)
     }
@@ -1654,6 +1706,7 @@ impl MemoryStore {
             }
             let outcome = if abandoned_at_ms.is_some() {
                 retire_capture_scans(tx, row.project, row.job_id)?;
+                self.mark_text_cleared();
                 CaptureRefusal::Abandoned
             } else {
                 CaptureRefusal::Retried
@@ -1662,7 +1715,7 @@ impl MemoryStore {
         })?;
         match outcome {
             CaptureRefusal::Retried => *counts.entry(row.rowid).or_insert(attempts) += 1,
-            CaptureRefusal::Abandoned => self.settle_given_up_capture(row, counts),
+            CaptureRefusal::Abandoned => self.settle_given_up_capture(row, counts, now_ms),
             CaptureRefusal::Stale => {}
         }
         Ok(outcome)
@@ -1797,11 +1850,37 @@ impl MemoryStore {
                 } else {
                     tx.execute_cached("UPDATE memory_capture_jobs SET abandoned_at_ms=?3,text='',last_error=?4 WHERE project=?1 AND job_id=?2", params![owner, job, now_ms, CAPTURE_DROPPED])?;
                     retire_capture_scans(tx, &owner, &job)?;
+                    self.mark_text_cleared();
                     dropped.count += 1;
                 }
             }
             Ok(WriteDisposition::Applied(dropped))
         })
+    }
+
+    /// Called inside the write that clears a captured text, so no truncation between that write and the mark misses it.
+    /// Each write that clears one calls this.
+    fn mark_text_cleared(&self) {
+        self.memory_capture_text_cleared
+            .store(true, Ordering::Relaxed);
+    }
+
+    /// Runs [`Self::truncate_write_ahead_log`] where the mark of a cleared text stands, waits at most `within` for the
+    /// connection and another connection's locks together, and answers whether the mark stood. The queue's row no longer
+    /// holds such a text. Until this goes through, the log or an older version of the row's page in the database file can.
+    /// It reaches those two alone: two kinds of copy that outlast it stand at `secure_delete` in the comment of
+    /// `ConnectionProfile::apply`, and a session's stored history keeps the same words.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::truncate_write_ahead_log`], and [`StoreError::Deadline`] where the connection stayed taken. The mark
+    /// then stands for the next call.
+    pub fn truncate_cleared_captures(&self, within: Duration) -> Result<bool, MemoryStoreError> {
+        let is_cleared = self.memory_capture_text_cleared.load(Ordering::Relaxed);
+        if is_cleared {
+            self.truncate_log(Some(Instant::now() + within))?;
+        }
+        Ok(is_cleared)
     }
 
     /// Abandons every pending source of `project`, of each harness and principal, as an operator's delete of its memory does. Unlike
@@ -1843,6 +1922,7 @@ impl MemoryStore {
                     return Err(rusqlite::Error::StatementChangedRows(changed));
                 }
                 retire_capture_scans(tx, project, job)?;
+                self.mark_text_cleared();
             }
             Ok(WriteDisposition::Applied(!jobs.is_empty()))
         })
@@ -1909,9 +1989,9 @@ impl MemoryStore {
                 };
                 *count += 1;
             }
-            overview.given_up = conn
-                .prepare_cached(&given_up_sql())?
-                .query_row([], |row| row.get::<_, i64>(0))? as u64;
+            overview.given_up =
+                conn.prepare_cached(&given_up_sql())?
+                    .query_row([i64::MIN], |row| row.get::<_, i64>(0))? as u64;
             // Behind the rows: a write that took a source out of them has committed ahead of this read.
             overview.stored_since_open = since_open.stored.load(Ordering::Relaxed);
             overview.ended_since_open = since_open.ended.load(Ordering::Relaxed);
@@ -1935,6 +2015,12 @@ mod tests {
             role: "user",
             text,
         }
+    }
+
+    fn truncates(store: &MemoryStore) -> bool {
+        store
+            .truncate_cleared_captures(Duration::from_secs(1))
+            .unwrap()
     }
 
     fn accepted(result: CaptureEnqueue) -> String {
@@ -2019,6 +2105,7 @@ mod tests {
             [row.rowid]
         );
         assert!(store.complete_memory_capture(row, 7).unwrap());
+        assert!(truncates(&store));
         assert!(
             store
                 .queued_memory_capture_rowids("/project", "pi")
@@ -4726,7 +4813,7 @@ mod tests {
             "the health report's states must read only pending rows"
         );
         assert_eq!(
-            plan(&given_up_sql(), &[]),
+            plan(&given_up_sql(), &[""]),
             ["SCAN memory_capture_jobs USING COVERING INDEX idx_memory_capture_project"],
             "the health report's count of what was given up must read no row"
         );
@@ -5115,14 +5202,14 @@ mod tests {
                 assert_eq!(read.unwrap()[0].message_id, "waits");
                 offer(elsewhere, "an hour on", back + HOUR_MS);
                 assert!(!waits(), "it had its hour");
-                assert_eq!(gone(back + DAY_MS), (1, 0, 0));
+                assert_eq!(gone(back + DAY_MS), (3, 0, 0));
             } else {
                 works_until(30 * DAY_MS);
                 assert!(waits(), "its 30 days are not over");
                 offer(here, "a day later", 31 * DAY_MS - HOUR_MS);
                 offer(here, "and an hour", 31 * DAY_MS);
                 assert!(!waits());
-                assert_eq!(gone(31 * DAY_MS), (1, 0, 1));
+                assert_eq!(gone(31 * DAY_MS), (3, 0, 1));
             }
         }
     }
@@ -5393,6 +5480,8 @@ mod tests {
             .with_conn_for_test(|conn| conn.query_row(ended, [], |row| row.get(0)))
             .unwrap();
         assert_eq!(ended, 3);
+        // The delete truncates the log itself. Where a reader holds that off, the daemon's pass does it.
+        assert!(truncates(&store));
         for is_unattended in [false, true] {
             assert_eq!(store.take_given_up_captures(10, is_unattended), None);
         }
@@ -5652,7 +5741,7 @@ mod tests {
     }
 
     /// Each road on which a message is given up counts it, behind its commit. The number is given
-    /// out once, and at most once a day; what is given up in between waits for the next call.
+    /// out twice, and at most once a day; what is given up in between waits for the next call.
     #[test]
     fn what_is_given_up_is_counted_on_each_road_and_told_once_a_day_at_most() {
         let dir = tempfile::tempdir().unwrap();
@@ -5717,17 +5806,18 @@ mod tests {
         assert_eq!(told(now), Some(4));
 
         let day = GIVEN_UP_NOTICE_INTERVAL_MS;
-        assert_eq!(told(now + day), None);
+        assert_eq!(told(now + day), Some(4), "the terminal can have closed");
+        assert_eq!(told(now + 2 * day), None);
         fail("fails within the day", MAX_CAPTURE_ATTEMPTS);
         fail("fails within the day too", MAX_CAPTURE_ATTEMPTS);
-        assert_eq!(told(now + day - 1), None);
-        assert_eq!(told(now + day), Some(2));
+        assert_eq!(told(now + 2 * day - 1), None);
+        assert_eq!(told(now + 2 * day), Some(6));
         fail("fails behind a clock that went back", MAX_CAPTURE_ATTEMPTS);
-        assert_eq!(told(now), Some(1));
+        assert_eq!(told(now), Some(7));
     }
 
-    /// A run of a script has a log and no user. What it was answered with is not told in the next log again, and a user is
-    /// still told of it, whatever the order of the two.
+    /// A run of a script has a log and no user. What it was answered with alone is not told in the next log again, and a user
+    /// is still told of it, whatever the order of the two.
     #[test]
     fn what_a_log_was_told_waits_on_for_a_user() {
         let dir = tempfile::tempdir().unwrap();
@@ -5756,13 +5846,75 @@ mod tests {
         assert_eq!(told(1 + 2 * day, log), None, "no log has it twice");
         fails("second");
         assert_eq!(told(day, log), None, "one a day for the logs");
-        assert_eq!(told(1 + day, log), Some(1));
+        assert_eq!(told(1 + day, log), Some(2));
         assert_eq!(told(1 + day, user), Some(2));
         fails("third");
         fails("fourth");
-        assert_eq!(told(1 + 2 * day, user), Some(2));
+        assert_eq!(told(1 + 2 * day, user), Some(4));
         assert_eq!(told(1 + 3 * day, log), None, "a user has read of them");
-        assert_eq!(told(1 + 3 * day, user), None);
+        assert_eq!(told(1 + 3 * day, user), Some(4));
+        assert_eq!(told(1 + 4 * day, user), None);
+    }
+
+    /// A status reads what was given up for a week behind the last loss and the last word on it to a user, also from the
+    /// store that the next daemon opens, and for as long as no user was told.
+    #[test]
+    fn what_was_given_up_is_kept_for_a_week_once_a_user_was_told_of_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = MemoryStore::open_for_test(dir.path(), "capture");
+        let fails = |store: &MemoryStore, message_id: &str, now_ms: i64| {
+            let source = CaptureSource {
+                message_id,
+                ..source("An unread project fact.")
+            };
+            let id = accepted(store.enqueue_memory_capture(source, now_ms).unwrap());
+            let row = store.capture_row_for_test("/project", &id);
+            for _ in 0..MAX_CAPTURE_ATTEMPTS {
+                store
+                    .fail_memory_capture(row, "model_failed", 0, true, now_ms)
+                    .unwrap();
+            }
+        };
+        let times = |kept: Option<ToldGivenUp>| {
+            kept.map(|kept| (kept.sources, kept.first_at_ms, kept.last_at_ms))
+        };
+        let kept = |store: &MemoryStore, now_ms| times(store.kept_given_up_captures(now_ms));
+        // A store opens at the host's time, so each loss lies in the past.
+        let third = crate::current_time_ms() - HOUR_MS;
+        let second = third - DAY_MS;
+        let back = second - WEEK_MS;
+        let first = back - 20 * DAY_MS;
+        assert_eq!(kept(&store, first), None);
+        fails(&store, "first", first);
+        let one = Some((1, first, first));
+        assert_eq!(kept(&store, first), one);
+        assert!(store.take_given_up_captures(first + 1, true).is_some());
+        assert_eq!(kept(&store, back), one, "a log is no user");
+        assert_eq!(times(store.take_given_up_captures(back, false)), one);
+        assert_eq!(kept(&store, second - 1), one);
+        assert_eq!(kept(&store, second), None);
+
+        fails(&store, "second", second);
+        fails(&store, "third", third);
+        let both = Some((2, second, third));
+        assert_eq!(kept(&store, third), both, "the first is over");
+
+        drop(store);
+        store = MemoryStore::open_for_test(dir.path(), "capture");
+        let end = third + WEEK_MS;
+        assert_eq!(kept(&store, end - 1), both, "it is over here too");
+        for is_unattended in [false, true] {
+            let told = store.take_given_up_captures(end - 1, is_unattended);
+            assert_eq!(told, None, "an earlier daemon may have told it");
+        }
+        assert_eq!(kept(&store, end), None);
+        let set_back = second - DAY_MS;
+        fails(&store, "fourth", set_back);
+        assert_eq!(
+            times(store.take_given_up_captures(set_back, false)),
+            Some((3, set_back, third)),
+            "the clock was set back: the smallest and the greatest time"
+        );
     }
 
     /// Where a session gets no source of another one that waited at the opening of the store, such a source can expire
@@ -5807,22 +5959,24 @@ mod tests {
             offer("prunes", expires - HOUR_MS);
             asks(&store, "/project", expires - HOUR_MS);
             offer("prunes too", expires);
-            // One answer takes both numbers, so none is left for another harness that asks beside it.
+            // One answer takes both numbers, so none is left that day for another harness that asks beside it.
             let told = ToldGivenUp {
                 sources: 3,
+                first_at_ms: expires,
+                last_at_ms: expires,
                 unopened,
                 elsewhere: 0,
             };
-            assert_eq!(
-                store.take_given_up_captures(expires, false),
-                Some(told),
-                "{askers:?}"
-            );
             let day = GIVEN_UP_NOTICE_INTERVAL_MS;
-            for later in [expires, expires + day] {
+            for (at_ms, told) in [
+                (expires, Some(told)),
+                (expires, None),
+                (expires + day, Some(told)),
+                (expires + 2 * day, None),
+            ] {
                 assert_eq!(
-                    store.take_given_up_captures(later, false),
-                    None,
+                    store.take_given_up_captures(at_ms, false),
+                    told,
                     "{askers:?}"
                 );
             }
@@ -6438,6 +6592,7 @@ mod tests {
             let overview = store.memory_capture_overview(now_ms, &HashSet::new());
             assert_eq!(overview.unwrap().given_up, left, "{hours} hours on");
         }
+        assert!(!truncates(&store), "the text went with the failures");
     }
 
     /// Each write that gives a source up, with each code the daemon hands it, adds one. A count that names the codes and
@@ -6468,7 +6623,8 @@ mod tests {
             let id = queue(code);
             let row = store.capture_row_for_test("/project", &id);
             for _ in 0..MAX_CAPTURE_ATTEMPTS {
-                store.fail_memory_capture(row, code, 0, true, NOW).unwrap();
+                let is_given_up = store.fail_memory_capture(row, code, 0, true, NOW).unwrap();
+                assert_eq!(truncates(&store), is_given_up, "{code}");
             }
             count += 1;
             assert_eq!(given_up(), count, "{code}");
@@ -6485,6 +6641,7 @@ mod tests {
             }
             assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
             store.prepare_memory_capture(row, "[]").unwrap();
+            assert!(!truncates(&store), "{code}");
             let freeze = ("[]", MAX_CAPTURE_ATTEMPTS);
             let refusal = if code == "reconciliation_conflict" {
                 store.retry_memory_capture_reconciliation(row, freeze, 0, NOW)
@@ -6494,6 +6651,7 @@ mod tests {
             assert_eq!(refusal.unwrap(), CaptureRefusal::Abandoned, "{code}");
             count += 1;
             assert_eq!(given_up(), count, "{code}");
+            assert!(truncates(&store), "{code}");
         }
         queue("expiring");
         // A queue that nobody asked, a moment past its 30 days.
