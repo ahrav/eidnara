@@ -1165,7 +1165,13 @@ fn action(word: &str) -> &'static str {
 
 /// The last block of an answer that carries `label` alone.
 fn label_block(label: &str) -> String {
-    format!("{label}: {}", action(label))
+    // The row knows the stale mark alone. The mode's line names the end of work beside it, in words written by hand here.
+    let of_row = "The store holds the record as stale:";
+    let both = "The store holds the record as stale, or the product recorded the work in progress as ended:";
+    if label == "outdated" {
+        assert!(action(label).starts_with(of_row), "{}", action(label));
+    }
+    format!("{label}: {}", action(label).replace(of_row, both))
 }
 
 /// The sentence of `content` beside the label `outdated`, where the row would call a stale record current: written by

@@ -277,8 +277,8 @@ fn planned(prompt: &Value) -> Value {
 /// and read `outdated` under both versions, by the key that the live plan had, and the statement that ended it is
 /// `inferred`. It rejects a gateway that answers the lookup's caution as it stands, which labels all four `inferred`,
 /// and one that labels every row of a capture without approval `outdated`. Tool mode's Read of an ended plan names
-/// no key and no session of what ended it, which the stored row holds, nor its text, and carries the label's line and a
-/// sentence that does not call the content current.
+/// no key and no session of what ended it, which the stored row holds, nor its text, and carries the label's line, which names
+/// the end as a cause, and a sentence that does not call the content current.
 #[tokio::test]
 async fn an_ended_plan_is_found_and_read_outdated() {
     let daemon = Daemon::start().await;
@@ -348,7 +348,9 @@ async fn an_ended_plan_is_found_and_read_outdated() {
     let asked = "Use the content as the label's line below says; it is the record at the revision asked for.";
     assert_eq!(read["content"][1]["text"], asked);
     let of_label = read["content"][2]["text"].as_str().expect("a label's line");
-    assert!(of_label.starts_with("outdated: "), "{of_label}");
+    let causes = "outdated: The store holds the record as stale, or the product recorded the work in progress as ended: \
+                  what it says may have held once and may hold no longer.";
+    assert!(of_label.starts_with(causes), "{of_label}");
     let is_stored = |ending: &String| record.contains(ending);
     assert!(
         is_stored(&endings[0]) && endings[2..].iter().any(is_stored),

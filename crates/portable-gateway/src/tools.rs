@@ -446,8 +446,9 @@ const OUTDATED_CONTENT: &str =
     "Use the content as the label's line below says; it is the record at the revision asked for.";
 
 /// What a label asks of the caller, the third column of its row of "The caller's action for each word" in
-/// `docs/portable-contract.md`, behind the row's place among the labels. A label without a row reads as `disputed`, as
-/// the table has it.
+/// `docs/portable-contract.md`, behind the row's place among the labels. `outdated` names its second cause too, which
+/// that document's section on the default branch's build adds. A label without a row reads as `disputed`, as the table
+/// has it.
 fn label_step(label: &str) -> (u8, &'static str) {
     match label {
         "inferred" => (
@@ -457,8 +458,9 @@ fn label_step(label: &str) -> (u8, &'static str) {
         ),
         "outdated" => (
             1,
-            "The store holds the record as stale: what it says may have held once and may hold no longer. Use it as \
-             history, and look for the current fact before relying on it.",
+            "The store holds the record as stale, or the product recorded the work in progress as ended: what it says \
+             may have held once and may hold no longer. Use it as history, and look for the current fact before relying \
+             on it.",
         ),
         _ => (
             2,
