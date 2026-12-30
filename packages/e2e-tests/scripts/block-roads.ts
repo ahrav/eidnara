@@ -26,12 +26,14 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { shellQuote } from "../src/ab-eval/sandbox";
 import {
     DEFAULT_MOCK_RESPONSE,
     type Disposable,
     disposeAll,
     waitFor,
 } from "../src/harness-primitives";
+import { markerWait } from "../src/memory-epoch-binding";
 import { createdId } from "../src/memory-tool-results";
 import { MockProvider, type MockResponse, type MockUsage } from "../src/mock-provider/server";
 import { MOCK_MODEL_ID } from "../src/opencode-runner/spawn";
@@ -79,6 +81,7 @@ const ROADS = [
     "childrestart",
     "summarize",
     "awaysummarize",
+    "task",
     "forkfirst",
     "awaylong",
     "revert",
@@ -553,6 +556,106 @@ async function drive(road: Road, world: World, run: Run, note: (what: string) =>
     throw new Error(`the road ${road} is not one of ${world.harness}`);
 }
 
+/**
+ * A's agent starts a subagent with OpenCode's own task tool. The subagent's first request chooses its block; while its
+ * first tool call runs, `act` takes the rule back; then the subagent goes on for two requests and the parent ends its
+ * turn. Returns the count of requests at the act and the act's time.
+ */
+async function driveTask(
+    world: World,
+    run: Run,
+    note: (what: string) => void,
+    act: () => Promise<void>,
+) {
+    const { a, b, oc } = world;
+    if (!oc) throw new Error("the road task is one of OpenCode");
+    const begun = join(tmpdir(), "task-begun");
+    const done = join(tmpdir(), "task-done");
+    const wait = `: > ${shellQuote(begun)}; ${markerWait(done, 120_000)}`;
+    const child: Session = {
+        label: "A",
+        id: "",
+        mock: oc.mock,
+        logPath: oc.logPath,
+        bash: a.bash,
+        send: async () => null,
+        turns: 0,
+        sent: [],
+        replies: [
+            {
+                content: [
+                    { type: "tool_use", id: "toolu_child_1", name: "bash", input: a.bash(wait) },
+                ],
+                stop_reason: "tool_use",
+                usage: USAGE,
+            },
+            {
+                content: [
+                    {
+                        type: "tool_use",
+                        id: "toolu_child_2",
+                        name: "bash",
+                        input: a.bash("printf noted"),
+                    },
+                ],
+                stop_reason: "tool_use",
+                usage: USAGE,
+            },
+            { text: "The subagent counted the crates.", usage: USAGE },
+        ],
+    };
+    // Every agent's request of a session that is neither A nor B is the subagent's.
+    oc.mock.addMatcher((body) => {
+        const request = oc.mock.requests().find((captured) => captured.body === body);
+        const session = request && requestSessionId(request);
+        const isAgent = Array.isArray(body.tools) && body.tools.length > 0;
+        if (!session || !isAgent || session === a.id || session === b.id) return null;
+        child.id = session;
+        const phase = run.act;
+        run.act = "task: the subagent";
+        const reply = record(run, child, body);
+        run.act = phase;
+        return reply;
+    });
+    a.turns += 1;
+    const last = "The parent has the subagent's count.";
+    const task = {
+        description: "count the crates",
+        prompt: "Count the crates on the north quay of the harbour ledger and report the number.",
+        subagent_type: "general",
+    };
+    a.replies = [
+        {
+            content: [{ type: "tool_use", id: "toolu_parent_task", name: "task", input: task }],
+            stop_reason: "tool_use",
+            usage: USAGE,
+        },
+        { text: last, usage: USAGE },
+    ];
+    run.act = "task: the parent";
+    const turn = a.send("Have a subagent count the crates on the north quay.", 300_000);
+    const runs = () => existsSync(begun) || undefined;
+    await Promise.race([
+        waitFor("the subagent's first tool call", runs, 120_000, () => run.fault ?? ""),
+        turn,
+    ]);
+    const first = run.requests.filter((request) => request.act === "task: the subagent").at(-1);
+    if (!first?.places[TARGET]?.includes("project-memory")) {
+        throw new Error("the subagent's block does not hold the rule before the act");
+    }
+    note(`the subagent ${child.id} has sent its first request, and its tool call runs`);
+    const actSeq = run.requests.length;
+    await act();
+    const actDoneAt = Date.now();
+    run.act = "task: the parent";
+    writeFileSync(done, "");
+    const said = await turn;
+    if (run.fault) throw new Error(run.fault);
+    if (said !== last) throw new Error(`the parent's turn ended with ${JSON.stringify(said)}`);
+    note("the subagent and the parent's turn have ended");
+    return { actSeq, actDoneAt };
+}
+
 /** Where a word stands in one request of A, and how long behind the act the request went out. */
 interface Sighting {
     seq: number;
@@ -618,6 +721,7 @@ async function measure(
     try {
         world = await openWorld(harness, mode, run);
         const { a, b, stack } = world;
+        const opened = world;
         run.act = "SEED";
         const anchorNote = {
             action: "create",
@@ -675,13 +779,25 @@ async function measure(
         const before = run.requests.filter((request) => request.session === "A").at(-1);
         const held = before?.places[TARGET]?.includes("project-memory") ?? false;
         if (!held) throw new Error(`A's block does not hold the rule before the act`);
-        const actSeq = run.requests.length;
-        await takeBack(act, world, run, anchor, bin);
-        const actDoneAt = Date.now();
-        note(`the act ${act} is done`);
-        // The act's own requests, such as B's archive, are not A's.
-        const behindAct = run.requests.length;
-        await drive(road, world, run, note);
+        let actSeq = run.requests.length;
+        let actDoneAt = 0;
+        let behindAct = actSeq;
+        if (road === "task") {
+            // The act is done inside the road, while the subagent's first tool call runs.
+            const took = await driveTask(opened, run, note, async () => {
+                await takeBack(act, opened, run, anchor, bin);
+                note(`the act ${act} is done`);
+            });
+            ({ actSeq, actDoneAt } = took);
+            behindAct = actSeq;
+        } else {
+            await takeBack(act, world, run, anchor, bin);
+            actDoneAt = Date.now();
+            note(`the act ${act} is done`);
+            // The act's own requests, such as B's archive, are not A's.
+            behindAct = run.requests.length;
+            await drive(road, world, run, note);
+        }
         // The plugin logs a pass behind the provider's answer.
         await Bun.sleep(500);
         const seen = sightings(run, actDoneAt, Math.max(actSeq, behindAct));
