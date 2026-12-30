@@ -997,6 +997,8 @@ describe("a session that was opened without Eidnara", () => {
         const ALL = NINE.toSorted();
         const BACK =
             "[eidnara][pi] gave back tools: eidnara_memory (left out at an opening with memory off)";
+        const NOTICE =
+            "This session was opened once with memory off in your own settings file and was not offered eidnara_memory. It is on again.";
         const LEFT_OUT =
             "[eidnara][pi] memory is off in your own file eidnara.jsonc: eidnara_memory is not offered";
         const marks = () =>
@@ -1134,15 +1136,30 @@ describe("a session that was opened without Eidnara", () => {
             expect(logged).toEqual([]);
         });
 
-        // Rejects a return at the session's start alone.
-        it("has it still behind a step in the tree to where memory was off", async () => {
+        // Rejects a return at the session's start alone, a notice that the terminal's redraw takes away, and none over RPC.
+        it.each([
+            ["in the terminal", [eidnara], []],
+            ["over RPC", [overRpc, eidnara], [NOTICE]],
+        ])("has it still behind a step in the tree to where memory was off: %s", async (_, factories, notices) => {
             await open([eidnara]);
             const on = sessionAt().getLeafId() ?? "";
             await open([eidnara], OFF);
             const off = sessionAt().getLeafId() ?? "";
             const behindFirst = (_: Pi, session: Session) => session.navigateTree(off);
-            const listed = await open([eidnara], { from: on, behindFirst });
+            const told: string[] = [];
+            const notify = (text: string) => void (text.includes("on again") && told.push(text));
+            const listed = await open(factories, { from: on, behindFirst, notify });
             expect(listed).toContain("eidnara_memory");
+            expect(logged).toEqual([BACK]);
+            expect(told).toEqual(notices);
+        });
+
+        // Rejects an entry that is written with compaction on alone.
+        it("has it again where compaction was off at the opening with memory off", async () => {
+            await open([eidnara]);
+            await open([eidnara], { config: { ...OFF.config, ...NO_FOLD } });
+            // The other tool stays off, as by a switch of its own.
+            expect(await open([eidnara])).toEqual(without("eidnara_reduce").sort());
             expect(logged).toEqual([BACK]);
         });
 
@@ -1300,12 +1317,10 @@ describe("a session that was opened without Eidnara", () => {
             }
             await open([], { file: "b.jsonl" });
             await open([eidnara], { file: "a.jsonl", notify });
-            const own =
-                "This session was opened once with memory off in your own settings file and was not offered eidnara_memory. It is on again.";
-            expect(told).toEqual([own]);
+            expect(told).toEqual([NOTICE]);
             expect(await open([eidnara], { file: "b.jsonl", notify })).toEqual(ALL);
             expect(told).toEqual([
-                own,
+                NOTICE,
                 "Eidnara's tools were off in this session and are on again: eidnara_search, eidnara_note, eidnara_reduce. To keep one off, open the session with `--tools -<name>` each time.",
             ]);
             expect(logged).toEqual([

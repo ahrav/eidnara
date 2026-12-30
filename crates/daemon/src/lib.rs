@@ -37214,7 +37214,7 @@ mod tests {
             .collect()
     }
 
-    // Rejects one asset for both variants, a twin that lacks the sentences on the user's own messages, a changed byte with memory on, and a guidance that goes by the switch on capture.
+    // Rejects one asset for both variants, a twin that lacks the sentences on the user's own messages, a changed byte with memory on, a guidance that goes by the switch on capture, and one that goes by the route opened last.
     #[tokio::test(flavor = "current_thread")]
     async fn guidance_of_a_route_whose_memory_is_off_names_no_memory_tool() {
         let producer = Arc::new(ProducerState::default());
@@ -37322,6 +37322,17 @@ mod tests {
         let given = ask("project", "{}", "full", true, "opencode-aisdk").await;
         let twin = guidance_less_memory(prompt_surface::GUIDANCE_FULL_PRIMARY);
         assert_eq!(given["bytes"], dated(&twin));
+        // The first route is still open, with memory on, and each that was opened last has it off.
+        let request = json!({
+            "kind": "guidance.get",
+            "session_id": "full",
+            "serializer_profile": "pi",
+            "tool_present": true,
+            "preset": "full",
+        });
+        let given = call_dispatch_request_on_channel(&handler, 101, request).await;
+        let standing = prompt_surface::GUIDANCE_FULL_PRIMARY;
+        assert_eq!(given["bytes"], dated(standing));
     }
 
     #[tokio::test(flavor = "current_thread")]
