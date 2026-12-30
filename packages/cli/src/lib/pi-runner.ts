@@ -518,12 +518,18 @@ async function npmCi(
     return { status, said };
 }
 
-/** What is free below `root` once the parts of killed fetches are gone, which a fetch removes first. */
-function freeBytes(root: string): number | undefined {
+/**
+ * What is free below `root` once the parts of killed fetches are gone, which a fetch removes first. `diskOf` says what is
+ * free on the disk of a path.
+ */
+export function freeBytes(
+    root: string,
+    diskOf: (path: string) => { bavail: number; bsize: number } = statfsSync,
+): number | undefined {
     let place = root;
     while (!existsSync(place) && dirname(place) !== place) place = dirname(place);
     try {
-        const { bavail, bsize } = statfsSync(place);
+        const { bavail, bsize } = diskOf(place);
         const files = abandoned(root).parts.flatMap((part) =>
             readdirSync(part, { recursive: true, encoding: "utf8" }).map((at) => join(part, at)),
         );

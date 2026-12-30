@@ -44,7 +44,7 @@ import {
     type EidnaraConfig,
     EidnaraConfigSchema,
     keepPrincipal,
-    lostPrincipalToken,
+    lostPrincipal,
     parseEidnaraConfig,
     refuseUnusablePrincipal,
     shownFilePath,
@@ -108,6 +108,8 @@ interface LoadedConfigFile extends ConfigKeySource {
     substitutionFailures: SubstituteFailure[];
     loadOutcome: LoadOutcome;
     authorityRejections: string[];
+    /** Whether the file is no JSONC as it is written, where `config` was read behind the replacement of its tokens. */
+    unread?: boolean;
     /** The warning on the user's file where its list of transient tools cannot be read. */
     unreadTransientTools?: string;
     /** The file whose read failed, where `path` is that of the `eidnara.json` beside it. */
@@ -141,7 +143,8 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
             throw new Error(`config root must be a JSON object, got ${redactConfigValue(parsed)}`);
         }
         const config = parsed;
-        if (scope === "user" && lostPrincipalToken(substituted.failures)) config.principal = null;
+        if (scope === "user" && lostPrincipal(config.principal, substituted.failures, refusals))
+            config.principal = null;
         const unsafeKeyWarnings = rejectedKeyPaths.map(
             (keyPath) =>
                 `Ignored unsafe config key ${describeRejectedKeyPath(keyPath)} (security: prototype-pollution keys are not allowed).`,
@@ -150,6 +153,7 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
             path,
             writtenText: rawText,
             tokensSubstituted: scope === "user",
+            unread: screen.unread,
             scope,
             config,
             warnings: [...substituted.warnings, ...unsafeKeyWarnings, ...screen.warnings].map(
@@ -317,7 +321,7 @@ function parsePiConfig(
 } {
     const preMigrationWarnings: string[] = dropRemovedConfigKeys(rawConfig);
     const parsed = assertKnownConfigKeys(rawConfig, source);
-    if (source) refuseUnusablePrincipal(parsed, source.path);
+    if (source) refuseUnusablePrincipal(parsed, source);
     if (parsed.success) {
         return { config: parsed.data, warnings: preMigrationWarnings };
     }
@@ -510,15 +514,31 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         if (loaded) loadedFiles.push(loaded);
     }
 
-    // Without an absolute home from the environment there is no user tier to read.
+    // Without an absolute home from the environment there is no user tier to read. A link can go away or come while the path
+    // is made, which then names the folded place, so a fault on either side of that counts.
+    const before = homeFault();
     const userBasePath = eidnaraUserConfigBasePath();
-    const userPath = userBasePath === undefined ? undefined : findTierFile(userBasePath);
+    const fault = before ?? homeFault();
+    const userPath = fault || !userBasePath ? undefined : findTierFile(userBasePath);
     if (userPath) {
         const loaded = loadConfigFile(userPath, "user");
         if (loaded) loadedFiles.push(loaded);
     }
-    const fault = userPath === undefined ? homeFault("load") : undefined;
-    if (fault) warnings.push(`[user config] ${fault}; using defaults for this file.`);
+    // As a file that could not be read. The refusal says the fault, and the tier's own warnings hold none, so that one line
+    // says the fault. The line on tool results stands beside it, as for every file of the user that is not read.
+    if (fault)
+        loadedFiles.push({
+            path: fault.file,
+            writtenText: "",
+            tokensSubstituted: true,
+            scope: "user",
+            config: {},
+            warnings: [],
+            substitutionFailures: [],
+            authorityRejections: [fault.sentence],
+            loadOutcome: "project-file-io-error",
+            unreadTransientTools: takeUnreadTransientTools("user", fault.file, undefined, {}),
+        });
 
     let rawConfig: Record<string, unknown> = {};
     const mergeFiles = [...loadedFiles].sort((a, b) => {
@@ -622,7 +642,8 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         registrationPromptSurface: trustedBaseConfig.prompt_surface,
         isHomeDeclined: userRaw?.allow_home_project === false,
         warnings,
-        loadedFromPaths: loadedFiles.map((loaded) => loaded.path),
+        // No user's file was looked for under a fault.
+        loadedFromPaths: loadedFiles.map(({ path }) => path).filter((path) => path !== fault?.file),
         loadOutcome: combinedOutcome({
             sources,
             recoveredTopLevelKeys,
