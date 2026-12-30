@@ -18,7 +18,7 @@ use super::route::write;
 use super::scene::*;
 use super::support::data_files::listing;
 use super::support::direct_host::FixtureProcess;
-use super::support::gateway_process::{ended, show_command, workspace_command};
+use super::support::gateway_process::{ended, private_dir, show_command, workspace_command};
 use super::support::kernel_daemon::{
     KernelDaemon, SESSION, StartOptions, commit_request, retire_decision, state_kind,
 };
@@ -550,7 +550,8 @@ fn an_unknown_word_behind_workspace_names_the_three_acts() {
 /// bound that stands one byte below a Bind's.
 #[test]
 fn a_wrong_argument_of_show_is_a_usage_error() {
-    let root = tempfile::tempdir().expect("a data root");
+    // The command refuses a data root that others can write before it looks for a daemon.
+    let root = private_dir();
     let root = std::fs::canonicalize(root.path()).expect("the root resolves");
     let root = root.as_path();
     let wide = "w".repeat(257);
