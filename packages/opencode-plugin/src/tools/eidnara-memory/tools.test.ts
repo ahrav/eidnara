@@ -2485,9 +2485,11 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
     describe("as the plugin registers the tool with the settings it loaded", () => {
         const configHome = process.env.XDG_CONFIG_HOME;
         let root = "";
+        const flag = process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
         beforeEach(() => {
             root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-capture-off-")));
             process.env.XDG_CONFIG_HOME = join(root, "config");
+            delete process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
             // The temporary directory can lie below a checkout, whose project this one would be.
             mkdirSync(join(root, "project", ".git"), { recursive: true });
         });
@@ -2495,6 +2497,8 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
             spyOn(HostModuleTransport.prototype, "canDemandStart").mockRestore();
             spyOn(HostModuleTransport.prototype, "call").mockRestore();
             process.env.XDG_CONFIG_HOME = configHome;
+            if (flag === undefined) delete process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
+            else process.env.OPENCODE_DISABLE_PROJECT_CONFIG = flag;
             rmSync(root, { recursive: true, force: true });
         });
 
@@ -2571,6 +2575,20 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
             expect(await refused(archive)).toBe(ARCHIVED_RULE("mem_a"));
             writeCapture("user");
             expect(await registered().refused(archive)).toBe(ARCHIVED_RULE("mem_a"));
+        });
+
+        // Rejects a typed sentence as a way under the flag with which the hook offers no message for capture, and that flag named where a file says no.
+        test("OpenCode's flag that turns project settings off has the one way too", async () => {
+            const { refused } = registered();
+            // OpenCode takes `1` and `true` alone for a flag that is set.
+            process.env.OPENCODE_DISABLE_PROJECT_CONFIG = "0";
+            expect(await refused(revise)).toBe(ONE_RULE("mem_a"));
+            process.env.OPENCODE_DISABLE_PROJECT_CONFIG = "1";
+            const flagged = "OPENCODE_DISABLE_PROJECT_CONFIG is set";
+            expect(await refused(revise)).toBe(ONE_RULE_CAPTURE_OFF("mem_a", flagged));
+            expect(await refused(archive)).toBe(ARCHIVED_RULE("mem_a"));
+            const written = `memory.auto_capture = false in your own file ${shownFilePath(writeCapture("user"))}`;
+            expect(await registered().refused(revise)).toBe(ONE_RULE_CAPTURE_OFF("mem_a", written));
         });
 
         // Rejects a rule that one person alone reads, or a stricter one, handed to a `create`, which stores for the whole project at normal sensitivity.

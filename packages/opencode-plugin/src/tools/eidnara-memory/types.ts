@@ -76,6 +76,6 @@ export interface EidnaraMemoryToolDeps {
     /** Pins the same route root used by every daemon call for one session. */
     resolveSessionDirectory?: SessionDirectoryResolver;
     allowedActions?: EidnaraMemoryAction[];
-    /** Why capture is off by what the plugin loaded, or `undefined` while it is on. */
+    /** Why capture is off by what the plugin knows, or `undefined` while it is on. */
     captureOff?: () => string | undefined;
 }

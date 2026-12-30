@@ -462,7 +462,7 @@ export interface ExecuteEidnaraMemoryArgs {
     signal?: AbortSignal;
     /** Whether the tool's allowlist admits `dispute`; `candidates` replies name who can file their confirm forms. */
     disputeAdmitted: boolean;
-    /** Why capture is off by what the plugin loaded, or `undefined` while it is on; the refusal of a revise or a merge alone asks. */
+    /** Why capture is off by what the plugin knows, or `undefined` while it is on; the refusal of a revise or a merge alone asks. */
     captureOff?: () => string | undefined;
 }
 

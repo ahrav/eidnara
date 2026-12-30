@@ -4,6 +4,7 @@ import { isCompactionEnabled } from "../config/agent-disable";
 import { resolveProjectIdentityForSession } from "../features/context/project-identity";
 import { kernelClientResolver } from "../hooks/context/kernel-transport";
 import type { SessionDirectoryResolver } from "../hooks/context/session-directory";
+import { projectConfigDisabled } from "../shared/conflict-detector";
 import { captureOffCause } from "../shared/memory-capture";
 import type { PromptSurfaceConfig } from "../shared/prompt-surface";
 import type { PromptSurfaceRuntime } from "../shared/prompt-surface-runtime";
@@ -58,7 +59,10 @@ export function createToolRegistry(args: {
             resolveProjectPath,
             resolveSessionDirectory: args.resolveSessionDirectory,
             allowedActions: eidnaraMemoryActions(pluginConfig),
-            captureOff: () => captureOffCause(pluginConfig),
+            // The hook offers nothing for capture under that flag either (`captureDisabled` in `hook.ts`).
+            captureOff: () =>
+                captureOffCause(pluginConfig) ??
+                (projectConfigDisabled() ? "OPENCODE_DISABLE_PROJECT_CONFIG is set" : undefined),
         }),
     };
 
