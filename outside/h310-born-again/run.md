@@ -1,6 +1,6 @@
 # The run, in order
 
-Every command was run on 30 December 2026 between 02:50 and 03:55 UTC on an x86_64 host (96 cores) against a release
+Every command was run on 30 December 2026 between 02:50 and 04:10 UTC on an x86_64 host (96 cores) against a release
 build of the default branch at `2879a144648bdb7da350e20e5b337a0eb3131741` (`tip`) and against a release build of this
 branch's prototype commit (`proto`). `T` is this directory, `R` the checkout, `S` a scratch directory of at most 60
 bytes.
@@ -52,11 +52,18 @@ $T/probes2.sh $S/ans/probes
 # the records as they stand under results/
 $T/collect.sh $T/results
 
+# a second run of the tip's lives and of the returns, and the scan by `strings -a` beside `grep -a`
+$T/all-again.sh; $T/table.sh $S/ans e0 r1 x1 d1 d2 s1 s2 ds1 ds2 | diff - $T/results/facts-tip.tsv
+$T/strings.sh $S/snap/base kesh
+
 # the checks of the prototype
 cargo test -p portable-gateway --lib --locked
 cargo nextest run --profile ci -p daemon --all-features --locked --test workspace_lifecycle
 cargo clippy -p portable-gateway --all-targets --all-features --locked -- -D warnings
 cargo fmt -p portable-gateway -- --check
+
+# the failing test of the store alone (it fails on the default branch; the request on the deleted session id says why)
+cargo test -p memory-store --locked --test session_id_used_again
 ```
 
 `results/tip/<life>/` and `results/proto/<life>/` hold, for each life: `ending.log` (the commands that ended the first

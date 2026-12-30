@@ -25,6 +25,7 @@ twin test of seat h265 before it; they keep their `H287_*` variables, which `env
 | `all.sh`, `all-proto.sh` | the nine lives on the tip's build, and on the prototype's with a second holder that states the generation |
 | `return.sh`, `all-return.sh`, `return-facts.sh` | the first holder returns: its own two Pi sessions opened again from copies of their session files behind each ending, and on a data root made anew; what the model was sent again and what a Find serves |
 | `probes2.sh` | a note's number against the neighbour's notes; the tables that hold a note's text behind `session.delete` |
+| `strings.sh`, `all-again.sh` | the scan by `strings -a` beside `grep -a`; the second run of the tip's lives and of the returns |
 | `collect.sh`, `table.sh` | the small records of a run as they stand under `results/`, and the facts that the tables are written from |
 | `gw.ts` | one bound gateway and a list of requests |
 | `run.md` | the commands of the run, in order |
@@ -44,7 +45,8 @@ generation that it is written for. The module's own comment states the rule and 
 
 ## What a pass leaves unestablished
 
-Each life ran once on one host; the neighbour's control (two copies of the base asked and dumped with no act between)
+The nine lives of the tip and the nine in which the first holder returns ran twice, and the two runs agree in every
+fact (`results/second-run.txt`); the prototype's nine ran once. All on one host. The neighbour's control (two copies of the base asked and dumped with no act between)
 was equal byte for byte, so a difference of one byte would have shown. The model is scripted: it answers capture's
 request in capture's own form and nothing else, so no fold, no summary and no review ran, and what those would hand a
 second holder is not measured. The OpenCode plugin was not run. The index of the ranked search could not be built on

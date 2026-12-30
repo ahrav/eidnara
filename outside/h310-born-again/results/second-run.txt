@@ -1,0 +1,14 @@
+The nine lives of the tip and the nine lives in which the first holder returns were run a second time (all.sh and
+all-return.sh, 03:56 to 04:10 UTC on 30 December 2026, the same build, the same base snapshot).
+
+  table.sh over the second run against results/facts-tip.tsv:           0 differing lines of 252
+  return-facts.sh over the second run against results/facts-return.tsv: 0 differing lines of 10 (9 lives and the heading)
+  the neighbour in the 17 lives of the second run that have one:        answers 94981d1436fcaec74e3babeef01b177d1c4937c7a5d25e5c098310d9bce73f06
+                                                                        422 rows, sha256 66f78bb0033ea1003b3bf14b4433bcf3e651d8771e10d4936db0c87b83c30d27
+
+The neighbour was asked and dumped in 54 lives in all (9 of a first run with another list of calls, 9 of the tip, 10 of
+the prototype, 9 of the return, 17 of the second run) and in two copies of the base with no act between; the two sums
+were these in every one.
+
+results/probes/strings-base.tsv: `strings -a` against `grep -a` over every file of the base snapshot, 39 files that
+hold a marker, 105 hits by each, no file in which the two differ.
