@@ -3580,21 +3580,33 @@ async fn a_report_is_kept_out_by_a_memory_of_its_very_words_that_was_taken_out_a
     let other = REPORTED_LINE.replace("nightly", "weekly");
     let fifth = said(35, "reads-5", AGENT, &other).await;
     assert_eq!(own_dispositions(&handler, &[&fifth]), ["active"]);
+    // It differs in case, it goes on behind the line, it ends inside the line, and it holds the line's words in another
+    // order: each is another text, which a check by likeness would keep out.
+    let unlike = [
+        REPORTED_LINE.to_uppercase(),
+        REPORTED_LINE.replace("folder.", "folder and packs them."),
+        REPORTED_LINE.replace(" to the archive folder", ""),
+        REPORTED_LINE.replace("writes its files to", "its files writes to"),
+    ];
+    for (channel, text) in (50..).zip(&unlike) {
+        let report = said(channel, &format!("reads-{channel}"), AGENT, text).await;
+        assert_eq!(own_dispositions(&handler, &[&report]), ["active"], "{text}");
+    }
 
     // The user states the line, and it is reported once more.
     said(36, "states", TYPED, REPORTED_LINE).await;
     let last = said(37, "reads-6", AGENT, REPORTED_LINE).await;
     let kernel = handler.kernel.kernel_store().unwrap();
     assert_eq!(kernel.object_states(&[last]).unwrap().1, [None]);
-    assert_eq!(
-        found(43, "looks-3").await,
-        [
-            served(AGENT),
-            row_of(AGENT, &other, "labeled"),
-            served(RELAYED),
-            row_of(TYPED, REPORTED_LINE, "visible"),
-        ]
-    );
+    let mut expected = vec![
+        served(AGENT),
+        row_of(AGENT, &other, "labeled"),
+        served(RELAYED),
+        row_of(TYPED, REPORTED_LINE, "visible"),
+    ];
+    expected.extend(unlike.iter().map(|text| row_of(AGENT, text, "labeled")));
+    expected.sort();
+    assert_eq!(found(43, "looks-3").await, expected);
 }
 
 /// The way back from a rejection holds for an agent's report too. The user rejects a rule, and it is said again, by the

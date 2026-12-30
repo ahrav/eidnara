@@ -18101,9 +18101,51 @@ mod tests {
             LOGGED_NOTES.with(|logged| logged.take()),
             [repeat_note(&repeat, &taken)]
         );
+        // The repeat is a row as any report's: its text, its kind and the members of
+        // its record are those of the rows beside it.
+        let ids = [taken.clone(), cut.clone(), repeat.clone()];
         let tip = kernel.tip().unwrap();
+        let rows = kernel.decisions_for_objects_as_of(&ids, tip).unwrap();
+        let shape = |id: &String| {
+            let row = rows.iter().find(|row| row.object_id == *id).unwrap();
+            let record: Value = serde_json::from_str(&row.payload.rationale).unwrap();
+            let members: Vec<String> = record.as_object().unwrap().keys().cloned().collect();
+            (
+                row.payload.summary.clone(),
+                row.decision_kind.clone(),
+                members,
+            )
+        };
+        assert_eq!(shape(&repeat), shape(&taken));
+        assert_eq!(shape(&repeat), shape(&cut));
         let (_, replay) = publish_report(&kernel, &project, "job-again", STATEMENT_SCAN);
         assert_eq!((replay.replayed, kernel.tip().unwrap()), (true, tip));
+    }
+
+    /// A report is looked up by its text without its label, edge whitespace and
+    /// closing marks, as a statement of the user's is. The line with another closing
+    /// mark, with none, or with a space ahead of it repeats the one that was taken
+    /// out.
+    #[test]
+    fn a_report_with_another_closing_mark_repeats_the_one_that_was_taken_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let (taken, _) = publish_report(&kernel, &project, "job-first", STATEMENT_SCAN);
+        reject_report(&kernel, &project, &taken);
+        let bare = REPORTED.trim_end_matches('.');
+        assert_ne!(bare, REPORTED);
+        let lines = [bare.to_owned(), format!("{bare}!"), format!(" {bare} .")];
+        for (index, line) in lines.iter().enumerate() {
+            let key = format!("job-{index}");
+            let (repeat, _) = publish_line(&kernel, &project, (&key, line), STATEMENT_SCAN);
+            assert_eq!(
+                dispositions(&kernel, &[&repeat]),
+                [Some(kernel::Disposition::Rejected)],
+                "{line:?}"
+            );
+        }
+        assert!(searched_rows(&kernel, &project).is_empty());
     }
 
     /// A report that is rejected between another report's lookup and its commit is
@@ -18199,17 +18241,26 @@ mod tests {
     /// records leave of one bound: with one match left it finds the rejected
     /// report, and with none it is cut short. What cuts it short takes no approval
     /// from the user's own statement in the same message, whose records are within
-    /// the bound.
+    /// the bound. A lookup whose matches fill the bound and do not pass it is not
+    /// cut short: beside a report that stands, the last match is read, and the
+    /// report is stored as beside any standing twin.
     #[test]
     fn the_records_and_the_memories_that_a_report_is_looked_up_in_share_one_bound() {
         let rule = "Logs rotate every night.";
         // The published bound is 1,024.
-        for (records, kept_out) in [(1_023, true), (1_024, false)] {
+        for (records, is_taken_out, kept_out) in [
+            (1_023, true, true),
+            (1_024, true, false),
+            (1_023, false, false),
+        ] {
+            let case = format!("{records} records, taken out: {is_taken_out}");
             let dir = tempfile::tempdir().unwrap();
             let project = ProjectBinding::new(dir.path());
             let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
             let (taken, _) = publish_report(&kernel, &project, "job-first", STATEMENT_SCAN);
-            reject_report(&kernel, &project, &taken);
+            if is_taken_out {
+                reject_report(&kernel, &project, &taken);
+            }
             // Each names a memory the store does not hold.
             fill_statement_records(&kernel, &project, records, |_| rule.to_string());
             LOGGED_NOTES.with(|logged| logged.borrow_mut().clear());
@@ -18224,19 +18275,20 @@ mod tests {
             assert_eq!(
                 delivered_rows(&kernel, &project),
                 [format!("{USER_STATED}: {rule}")],
-                "{records} records"
+                "{case}"
             );
-            assert_eq!(
-                dispositions(&kernel, &[&relayed])[0] == Some(kernel::Disposition::Rejected),
-                kept_out,
-                "{records} records"
-            );
-            let note = if kept_out {
-                repeat_note(&relayed, &taken)
+            let stored = if kept_out {
+                kernel::Disposition::Rejected
             } else {
-                cut_note(&relayed)
+                kernel::Disposition::Active
             };
-            assert_eq!(LOGGED_NOTES.with(|logged| logged.take()), [note]);
+            assert_eq!(dispositions(&kernel, &[&relayed]), [Some(stored)], "{case}");
+            let notes = match (is_taken_out, kept_out) {
+                (true, true) => vec![repeat_note(&relayed, &taken)],
+                (true, false) => vec![cut_note(&relayed)],
+                (false, _) => vec![],
+            };
+            assert_eq!(LOGGED_NOTES.with(|logged| logged.take()), notes, "{case}");
         }
     }
 
@@ -18359,15 +18411,18 @@ mod tests {
     /// A report that names a standing copy of its words writes no row, and contests
     /// the rule through the copy where its lookup lets it: beside nothing else,
     /// where an approved memory answers ahead of a rejected one, and where it met no
-    /// more than an unreadable row. A lookup that is cut or fails holds it back.
+    /// more than an unreadable row. A lookup that is cut or fails holds it back. It
+    /// holds back a report alone: the user's own statement that names an approved
+    /// copy contests through it where its lookup is cut, as it did before.
     #[test]
     fn a_report_that_names_a_copy_contests_through_it_as_its_lookup_ends() {
-        for (beside, statement_scan, contests) in [
-            (Beside::Nothing, STATEMENT_SCAN, true),
-            (Beside::Nothing, Duration::ZERO, false),
-            (Beside::ApprovedAndRejected, STATEMENT_SCAN, true),
-            (Beside::Failing, STATEMENT_SCAN, false),
-            (Beside::Unreadable, STATEMENT_SCAN, true),
+        for (beside, statement_scan, is_report, contests) in [
+            (Beside::Nothing, STATEMENT_SCAN, true, true),
+            (Beside::Nothing, Duration::ZERO, true, false),
+            (Beside::ApprovedAndRejected, STATEMENT_SCAN, true, true),
+            (Beside::Failing, STATEMENT_SCAN, true, false),
+            (Beside::Unreadable, STATEMENT_SCAN, true, true),
+            (Beside::Nothing, Duration::ZERO, false, true),
         ] {
             let dir = tempfile::tempdir().unwrap();
             let project = ProjectBinding::new(dir.path());
@@ -18377,12 +18432,16 @@ mod tests {
             source.session_id = "job-rule".into();
             publish_plan(&kernel, &project, &source, &plan);
             let rule_id = published_id(&source, 0);
-            let (copy, _) = publish_report(&kernel, &project, "job-first", STATEMENT_SCAN);
             let state = || {
                 let (mut source, plan) = stated_job("job-own", &[REPORTED.to_string()]);
                 source.session_id = "job-own".into();
                 publish_plan(&kernel, &project, &source, &plan);
                 published_id(&source, 0)
+            };
+            let copy = if is_report {
+                publish_report(&kernel, &project, "job-first", STATEMENT_SCAN).0
+            } else {
+                state()
             };
             let report = || publish_report(&kernel, &project, "job-other", STATEMENT_SCAN).0;
             match beside {
@@ -18415,14 +18474,17 @@ mod tests {
                 lead: None,
             };
             let (mut source, mut plan) = stated_job("job-again", &[REPORTED.to_string()]);
-            (source.role, source.session_id) = ("assistant".into(), "job-again".into());
+            source.session_id = "job-again".into();
             let said = &mut plan.memories[0];
-            said.content = format!("{ASSISTANT_REPORTED}: {REPORTED}");
+            if is_report {
+                source.role = "assistant".into();
+                said.content = format!("{ASSISTANT_REPORTED}: {REPORTED}");
+            }
             said.duplicate_of = Some(copy.clone());
             said.contests = vec![rule_id.clone()];
             plan.existing = vec![
                 listed(&rule_id, format!("{USER_STATED}: {rule}"), true),
-                listed(&copy, said.content.clone(), false),
+                listed(&copy, said.content.clone(), !is_report),
             ];
             let frozen = serde_json::to_string(&plan).unwrap();
             let time = PublicationTime {
@@ -18435,7 +18497,7 @@ mod tests {
                 &kernel, &project, &source, plan, &frozen, settled, false, time, reasons,
             )
             .unwrap();
-            let case = format!("{beside:?}, {statement_scan:?}");
+            let case = format!("{beside:?}, {statement_scan:?}, a report: {is_report}");
             let rule = object_state(&kernel, &rule_id).unwrap().object;
             assert_eq!(rule.superseded_by.is_some(), contests, "{case}");
             let repeat = published_id(&source, 0);
@@ -18668,6 +18730,17 @@ mod tests {
                 delivered_rows(&kernel, &project),
                 [format!("{USER_STATED}: {REPORTED}")]
             );
+            // Nor does a statement of the user's read it in a message that relays the
+            // words beside it, where the memories are scanned: it is no unchecked one.
+            let rule = "Logs rotate every night.";
+            let (mut both, mut plan) =
+                stated_job("job-both", &[rule.to_string(), REPORTED.to_string()]);
+            both.session_id = "another-session".into();
+            plan.memories[1].content = format!("{RELAYED_TEXT}: {REPORTED}");
+            plan.memories[1].speaker = Some(Speaker::Other);
+            publish_plan(&kernel, &project, &both, &plan);
+            assert!(LOGGED_NOTES.with(|logged| logged.take()).is_empty());
+            assert!(delivered_rows(&kernel, &project).contains(&format!("{USER_STATED}: {rule}")));
         }
     }
 
