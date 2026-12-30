@@ -17,7 +17,8 @@ branch at `e39478d2bd6974257ac84d897780a223775d3544`.
   - `task-by-hand`: the state files of `resumed_task` against the pinned build of release 1.
   - `prototype`, `by-script`: the tip with this branch's first commit.
 - `plants/`: the three planted breaks, each a patch against the tip.
-- `h369-dump-instrumentation.patch`: the recording lines that the runs with a `dump.jsonl` had in
+- `h369-dump-instrumentation.patch`: the recording lines, as a patch against this branch's first commit, that the runs with a `dump.jsonl` had in
   the walk; they change no act and no reading of a cell unless `H369_LIST` or `H369_EXTRA_TURN`
-  is set.
+  is set, and `H369_LATE_LIST` adds the list and `show` behind a late reading (`runs/late-list`); `H369_OC_LOG` names the
+  file of the OpenCode plugin's log (`runs/oc-log`).
 - `scripts/`: the shell around each run. `logs/`: the build times and the local checks.
