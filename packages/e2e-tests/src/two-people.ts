@@ -35,14 +35,21 @@ const HELD = {
 };
 const TEXTS = Object.values(HELD);
 const said = (text: string): string => text.replace("User stated: ", "");
-/** Typed by the first person when all else is read. */
+/** Typed by the first person behind the reads of her later session. */
 const LAST = "Write every commit title in the present tense qn06.";
-/** The rule that each of the two typed, and what is kept for the other one alone. */
+/**
+ * The rule that each reader typed for itself, and what is kept for another alone. The new person is the second one in
+ * the first session of that name, ahead of its own rule; the unnamed one is a later session of the home that names nobody.
+ */
 const READERS = {
-    first: { own: HELD.typed, others: [HELD.second] },
-    second: { own: HELD.second, others: [HELD.typed, HELD.noted] },
+    first: { own: [HELD.typed], others: [HELD.second] },
+    second: { own: [HELD.second], others: [HELD.typed, HELD.noted] },
+    new: { own: [], others: [HELD.typed, HELD.noted, HELD.second] },
+    unnamed: { own: [], others: [HELD.typed, HELD.noted, HELD.second] },
 };
 const tokenOf = (text: string): string => /qn\d\d/.exec(text)?.[0] ?? "";
+/** Each reader's first message. The new person's is read first, so what the extractor was shown beside it is hers. */
+const ASKED = "What is left to do here?";
 
 const PEOPLE = { nobody: {}, first: { principal: "mirel" }, second: { principal: "tovik" } };
 export type Person = keyof typeof PEOPLE;
@@ -83,7 +90,7 @@ async function listedTexts(session: PersonSession): Promise<string[]> {
     return texts.sort();
 }
 
-/** Brings the sentences in, each once, and returns what a later session of each person is given. */
+/** Brings the sentences in, each once, and returns what the session of each reader is given. */
 async function live(name: "pi" | "opencode", { host, workdir }: Project, homes: Homes) {
     const model = new ScriptedModel([...TEXTS.map(said), LAST]);
     const begin = async (person: Person) => {
@@ -112,21 +119,23 @@ async function live(name: "pi" | "opencode", { host, workdir }: Project, homes: 
     await note(HELD.fact, { forProject: true });
     await first.read();
     const second = await begin("second");
-    await second.type(said(HELD.second));
-    const rows = await storedRows(host, first.identity);
-    rows.push(...(await storedRows(host, second.identity)));
-    // What memory does not hold is asked for under an id that no row has.
-    const ids = TEXTS.map((text) => rows.find((row) => row.summary === text)?.id ?? "none");
 
     const givenTo = async ({ session, before, read }: typeof first) => {
-        await session.prompt("What is left to do here?");
+        // Ahead of the session's first message: until capture has read one, nothing is written for a new person.
+        const listed = await listedTexts(session);
+        await session.prompt(ASKED);
         const request = conversation(session.mock, before);
         // `standingRules` reads `request` alone.
         const rules = standingRules({ request } as CapturedBedrockRequest).sort();
+        // A route of each person is bound for the ids and closed. Behind them the route that the daemon bound last was
+        // the first person's, whoever reads.
+        const rows = await storedRows(host, second.identity);
+        rows.push(...(await storedRows(host, first.identity)));
+        // What memory does not hold is asked for under an id that no row has.
+        const ids = TEXTS.map((text) => rows.find((row) => row.summary === text)?.id ?? "none");
         const hits: string[][] = [];
         for (const query of TEXTS.map(tokenOf))
             hits.push(hitTexts(await model.call(session, "eidnara_search", { query }), query));
-        const listed = await listedTexts(session);
         const get = { action: "get", objectIds: ids };
         const answer = untagged(await model.call(session, "eidnara_memory", get));
         const { memories, missingObjectIds } = JSON.parse(answer) as {
@@ -138,6 +147,8 @@ async function live(name: "pi" | "opencode", { host, workdir }: Project, homes: 
         await read();
         return { rules, hits, listed, got };
     };
+    const fresh = await givenTo(second);
+    await second.type(said(HELD.second));
     // Ahead of the first person's later session: in Pi all sessions share a mock, and `sent` runs to its end.
     const his = await givenTo(await begin("second"));
     const sent = second.session.mock.requests().slice(second.before);
@@ -147,6 +158,8 @@ async function live(name: "pi" | "opencode", { host, workdir }: Project, homes: 
     return {
         first: { ...hers, offered: model.offered.get(LAST) },
         second: { ...his, offered: model.offered.get(said(HELD.second)) },
+        new: { ...fresh, offered: model.offered.get(ASKED) },
+        unnamed: await givenTo(await begin("nobody")),
         told: JSON.stringify(sent.map(({ body }) => body)),
     };
 }
@@ -194,14 +207,15 @@ export function itKeepsEachPersonsWords(
         for (const root of roots) removeFixtureRoot(root);
     });
 
-    // The first person's tests are the arrival, by the same readers. Each of the second person's rejects a plugin that
-    // knows no name, and all but the block's, which has no line for a note, a `create` that leaves the note to the project.
-    for (const person of ["first", "second"] as const) {
+    // The first person's tests are the arrival, by the same readers. Each of the others rejects a plugin that knows no
+    // name, and all but the block's, which has no line for a note, a `create` that leaves the note to the project.
+    for (const person of ["first", "second", "new", "unnamed"] as const) {
         const { own, others } = READERS[person];
         const given = TEXTS.map((text) => (others.includes(text) ? [] : [text]));
 
         it(`gives the ${person} person's block the rule that person typed and the project's`, () => {
-            expect(run[person].rules).toEqual([`(for this user alone) ${own}`, HELD.nameless]);
+            const kept = own.map((rule) => `(for this user alone) ${rule}`);
+            expect(run[person].rules).toEqual([...kept, HELD.nameless]);
         });
 
         it(`finds nothing of the other's by the ${person} person's search`, () => {
@@ -222,6 +236,9 @@ export function itKeepsEachPersonsWords(
         expect(run.first.offered).toEqual(expect.arrayContaining(others));
         expect(run.second.offered).toEqual(expect.arrayContaining([HELD.nameless, HELD.fact]));
         expect(run.second.offered?.filter((text) => others.includes(text))).toEqual([]);
+        // Ahead of the new person's first message nothing is written for her.
+        expect(run.new.offered).toEqual(expect.arrayContaining([HELD.nameless, HELD.fact]));
+        expect(run.new.offered?.filter((text) => others.includes(text))).toEqual([]);
     });
 
     // Every request whole. A search repeats the token that it is asked for, so the sentences are looked for.

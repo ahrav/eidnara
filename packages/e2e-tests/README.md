@@ -216,8 +216,10 @@ each in the user file and a third names nobody; all work on one project and one 
 The first person types a preference, and her agent notes a second one and a fact of the project; the second person types
 a rule too. A later session of each has to be given that person's own and the project's, which are the first sentence and
 the fact, by its search, in its list and by a `get` of each id; what was typed of them, in its block; and nothing of the
-other's. No request of the second person's sessions, capture's included, may hold a preference of the first. The shared
-part is `src/two-people.ts`.
+other's. The second person's first session, ahead of its own rule, and a later session of the home that names nobody are
+read the same way and have to be given the project's alone. Each list is read ahead of the session's first message, and
+each search and `get` behind a route that the run opened last in the first person's name. No request of the second
+person's sessions, capture's included, may hold a preference of the first. The shared part is `src/two-people.ts`.
 
 `compare-scripted` lives one invented workflow in OpenCode on a fresh and an aged project, with each memory means,
 against a scripted model (`src/ab-eval/scripted-model.ts`) that answers from what a request shows it. The driver,
