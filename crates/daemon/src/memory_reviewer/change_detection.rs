@@ -4017,11 +4017,13 @@ mod tests {
             assert_eq!(reviewed(1_000_000.0, numbered_block, "pi").len(), RULES);
         }
 
-        let numbered = reviewed(400.0, true, "pi");
-        let by_id = reviewed(400.0, true, "claude-code");
-        assert_eq!(ids(&reviewed(400.0, true, "opencode")), ids(&numbered));
-        assert_eq!(ids(&reviewed(400.0, false, "pi")), ids(&by_id));
-        assert_eq!(ids(&reviewed(400.0, false, "opencode")), ids(&by_id));
+        let frame = crate::memory_render::delivered_memory_frame();
+        let tight = crate::token_cache::cached_estimate_tokens(frame) as f64 + 353.0;
+        let numbered = reviewed(tight, true, "pi");
+        let by_id = reviewed(tight, true, "claude-code");
+        assert_eq!(ids(&reviewed(tight, true, "opencode")), ids(&numbered));
+        assert_eq!(ids(&reviewed(tight, false, "pi")), ids(&by_id));
+        assert_eq!(ids(&reviewed(tight, false, "opencode")), ids(&by_id));
         assert!(
             by_id.len() < numbered.len() && numbered.len() < RULES,
             "{} by id, {} numbered, of {RULES}",

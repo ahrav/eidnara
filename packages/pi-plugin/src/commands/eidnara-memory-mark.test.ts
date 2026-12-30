@@ -194,7 +194,7 @@ describe("Pi /eidnara-memory-mark", () => {
             {
                 title: "Drop 2 messages",
                 message:
-                    'Drop 2 messages of this project in Pi ("/projects/pi") that wait to be read for memory? A long one counts as several. One that a model gives back before you answer is dropped as well. Capture makes no memory of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again, and so can the session itself where you delete it and bring it back.',
+                    'Drop 2 messages of this project in Pi ("/projects/pi") that wait to be read for memory? A long one counts as several. One that a model gives back before you answer is dropped as well. Capture makes no memory of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again, and so can the session itself where you delete it and bring it back. The drop keeps a model from reading them for memory, but for one that is at a model already. Where Eidnara manages a session\'s context window, their words also stay in that session\'s stored history in Eidnara\'s store until you delete the session and run /eidnara-forget, or the store is removed, as the README says under "Deleting what is stored of one Pi session".',
             },
         ]);
         expect(h.drops).toEqual([sent(true)]);
@@ -885,14 +885,18 @@ describe("Pi /eidnara-memory-mark", () => {
     ])("the mark preview asks and writes nothing after routes go in reply %i", async (endsAt) => {
         const h = harness();
         const [rule, observed] = [`mem_${"a".repeat(32)}`, `mem_${"b".repeat(32)}`];
-        for (const [object_id, contest] of [
-            [observed, {}],
-            [rule, { contested_by: { memory: observed, stated_seq: 1 } }],
+        for (const [object_id, summary, contest] of [
+            [observed, "Assistant reported: The limit is 500.", {}],
+            [
+                rule,
+                "User stated: The limit is 300.",
+                { contested_by: { memory: observed, stated_seq: 1 } },
+            ],
         ] as const)
             h.kernel.seedDecision({
                 object_id,
                 decision_kind: "PROJECT_RULES",
-                summary: "User stated: The limit is 300.",
+                summary,
                 labeled: false,
                 rationale: JSON.stringify({
                     source: "memory_capture",
@@ -914,6 +918,10 @@ describe("Pi /eidnara-memory-mark", () => {
             expect(h.transport.calls[3]?.body).toMatchObject({ ids: [observed] });
         }
         expect(h.confirmations).toHaveLength(endsAt === 0 ? 1 : 0);
+        for (const { message } of h.confirmations)
+            expect(message).toContain(
+                `\n  contested by ${observed}: "Assistant reported: The limit is 500."\n`,
+            );
         expect(h.entries).toHaveLength(endsAt === 0 ? 1 : 0);
     });
 
@@ -1030,7 +1038,7 @@ describe("Pi /eidnara-memory-mark", () => {
         const h = harness({ memoryNotice: "Memory extraction waits for a summarizer model." });
         const empty = await h.run("list");
         expect(empty.text).toContain(
-            `${PROJECT} has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nThe daemon may read memory as off for this project. Its operator may have archived it. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nMemory extraction waits for a summarizer model.\nTo store a rule`,
+            `${PROJECT} has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list. Rules in your harness's rule file, such as AGENTS.md, are not memories and are not listed here.\nThe daemon may read memory as off for this project. Its operator may have archived it. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nMemory extraction waits for a summarizer model.\nTo store a rule`,
         );
     });
 

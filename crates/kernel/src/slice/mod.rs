@@ -36,7 +36,7 @@ pub struct DecisionPayload {
 pub struct DecisionAttribution {
     /// The principal in whose name this revision was written.
     pub author: Option<String>,
-    /// The one principal the decision applies to; absent where it applies to its whole project.
+    /// The one principal the decision applies to; absent where the store names none.
     pub applies_to: Option<String>,
 }
 

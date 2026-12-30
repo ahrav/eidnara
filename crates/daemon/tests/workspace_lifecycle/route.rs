@@ -15,7 +15,7 @@ use kernel::{
 };
 use serde_json::{Value, json};
 
-use super::claims::{NOW, materialize};
+use super::claims::{NOW, materialize, traces};
 use super::scene::*;
 use super::support::kernel_daemon::{
     KernelDaemon, commit_request, object_ids, retire_decision, state_kind, state_reason,
@@ -237,6 +237,9 @@ async fn an_erase_takes_each_copy_of_a_revision_that_the_daemon_wrote() {
     ];
     let texts = needles(daemon.data_home(), &copies);
     materialize(&daemon.store());
+    for text in [&first, &second] {
+        assert!(traces(daemon.data_home(), &[text]).1 > 0);
+    }
 
     for statement in ["stm-1", "stm-2"] {
         let refused = daemon.commit("name-it", vec![erase(statement)]).await;
@@ -253,6 +256,7 @@ async fn an_erase_takes_each_copy_of_a_revision_that_the_daemon_wrote() {
     let refused = daemon.commit("erase", vec![erase("stm-2")]).await;
     assert_eq!(state_reason(&refused), Some("invalid_input"));
     assert_gone(daemon.data_home(), &texts);
+    assert_eq!(traces(daemon.data_home(), &[&first, &second]), (0, 0));
     let live = "SELECT COUNT(*) FROM decisions WHERE invalidated_commit_seq IS NULL";
     let live = kernel(daemon.data_home()).query_row(live, [], |row| row.get::<_, i64>(0));
     assert_eq!(live, Ok(0));

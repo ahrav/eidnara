@@ -37,13 +37,12 @@ const mutations: Record<string, MutationCase[]> = {
             source: pluginTransform,
             oldText: `        sessionLog.warn(
             sessionId,
-            servedLastApplied
-                ? "rust transform failed; serving the last applied output with the messages appended since:"
-                : "rust transform failed; serving the input unchanged:",
+            \`rust transform failed; serving \${servedLastApplied ? lastApplied : "the input unchanged"}:\`,
             error,
         );`,
             // The voids keep the mutated build free of unused-binding errors.
-            replacement: "        void servedLastApplied;\n        void error;",
+            replacement:
+                "        void servedLastApplied;\n        void lastApplied;\n        void error;",
             expectedFailingTest: "continues through the outage with a loud module failure",
         },
     ],
@@ -64,9 +63,9 @@ const mutations: Record<string, MutationCase[]> = {
         {
             name: "FM_OC_5_RUNG_SWAP",
             source: pluginTransform,
-            oldText: `                const servedLastApplied = serveLastApplied();
+            oldText: `                const servedLastApplied = serveLastApplied(isWithoutMemory);
                 if (servedLastApplied) servedFrom = "last_applied";`,
-            replacement: `                const servedLastApplied = serveLastApplied();
+            replacement: `                const servedLastApplied = serveLastApplied(isWithoutMemory);
                 servedFrom = "transform";`,
             expectedFailingTest: "continues through a transport timeout and recovers after SIGCONT",
         },

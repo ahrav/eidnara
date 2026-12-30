@@ -581,7 +581,7 @@ fn offer(expect: Value) -> Value {
         "form": {"offer": {"parts": [{"id": "a-kite", "by": "user", "text": "delta"}]}}, "expect": expect}})
 }
 
-/// A client in front of a provider carries no `reach`, so its provider is one that keeps the interface's own.
+/// The adapter in front of a provider carries no `reach`, so its provider is one that keeps the interface's own.
 #[test]
 fn each_request_of_version_2_fails_its_case_on_a_provider_that_carries_none() {
     for (call, words) in [

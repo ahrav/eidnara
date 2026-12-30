@@ -1688,7 +1688,7 @@ async fn a_row_under_a_scope_that_no_answer_names_is_no_page() {
 }
 
 /// A row whose payload holds a name as `null` makes the page none: read as absent, a `null` for `applies_to` would say
-/// that the record applies to the whole workspace.
+/// that the store names no principal the record applies to.
 #[tokio::test]
 async fn a_row_with_a_name_that_is_null_is_no_page() {
     let unavailable = json!({"source": "memory", "outcome": "unavailable"});
