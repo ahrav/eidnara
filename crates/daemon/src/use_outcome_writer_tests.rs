@@ -1120,6 +1120,11 @@ async fn an_emergency_pass_records_the_set_that_its_answer_has_and_no_other() {
     let mut messages = big_messages();
     messages[0] = ck("m1", 1, &format!("{RULE} {}", "word ".repeat(800)));
     state_own_rule(&kernel, &project, RULE);
+    // No clock ends a step that this test needs. The serve's write has a minute, and the wait for the summary is on the
+    // runtime's clock, which stands while a task of the pass can go on.
+    let minute = std::time::Duration::from_secs(60);
+    handler.use_outcome_writes.set_write_budget(minute);
+    tokio::time::pause();
     let emergency = call_transform_with_usage(&handler, messages, 48_000, 50_000).await;
     assert_eq!(
         emergency["history_summarizer"]["fired"], true,
