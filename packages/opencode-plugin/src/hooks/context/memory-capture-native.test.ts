@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, jest, mock, spyOn } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import {
     chmodSync,
     existsSync,
@@ -207,7 +207,6 @@ let lastClient: unknown;
 afterEach(async () => {
     if (lastClient) await disposeNativeCaptureProjects(lastClient as never);
     lastClient = undefined;
-    await __nativeCaptureTest.state.sweep;
     __nativeCaptureTest.state.sweep = undefined;
 });
 
@@ -726,6 +725,7 @@ describe("OpenCode native memory capture executor", () => {
                 ),
             ).rejects.toThrow("Native memory capture: provider_unavailable");
             expect(h.directories).toEqual([]);
+            expect(h.lists).toEqual([]);
             expect(warn.mock.calls.flat().join("\n")).toContain(said);
         } finally {
             warn.mockRestore();
@@ -1317,7 +1317,7 @@ describe("the sessions that an earlier process left in OpenCode's store", () => 
     });
 
     afterEach(() => {
-        warn.mockRestore();
+        mock.restore();
         __childSessionSpawnTest.reset();
         __nativeCaptureTest.setPrivateRootParent(undefined);
         rmSync(root, { recursive: true, force: true });
@@ -1336,11 +1336,11 @@ describe("the sessions that an earlier process left in OpenCode's store", () => 
         writeFileSync(join(directory, "kept"), "");
         return directory;
     };
-    const extract = (h: Harness, system = work.system) => {
+    const extract = (h: Harness, system = work.system, signal = new AbortController().signal) => {
         lastClient = h.client;
         return openCodeMemoryCaptureExecutor(h.client as never, PLUGIN)(
             { ...work, system },
-            new AbortController().signal,
+            signal,
         );
     };
     const sweep = () => __nativeCaptureTest.state.sweep;
@@ -1374,11 +1374,40 @@ describe("the sessions that an earlier process left in OpenCode's store", () => 
 
     it.each<[string, () => Partial<Stored>]>([
         ["is nine minutes old", () => ({ time: minutesOld(9) })],
+        ["is ten minutes old and no more", () => ({ time: minutesOld(10) })],
         ["has another title", () => ({ title: `${TITLE} of mine` })],
         ["stands in a project", () => ({ directory: found("project") })],
         [
+            "stands in a directory whose name only holds the private one's",
+            () => ({ directory: found("my-eidnara-capture-notes") }),
+        ],
+        [
+            "stands in a directory that is open to its group",
+            () => {
+                const directory = found("eidnara-capture-open");
+                chmodSync(directory, 0o750);
+                return { directory };
+            },
+        ],
+        [
+            "stands in a directory that is open to others",
+            () => {
+                const directory = found("eidnara-capture-open");
+                chmodSync(directory, 0o705);
+                return { directory };
+            },
+        ],
+        [
             "stands in a directory of that name elsewhere",
             () => ({ directory: found("project/eidnara-capture-mine") }),
+        ],
+        [
+            "has a file in the place of its directory",
+            () => {
+                const directory = join(root, "eidnara-capture-file");
+                writeFileSync(directory, "", { mode: 0o600 });
+                return { directory };
+            },
         ],
         [
             "has a link in the place of its directory",
@@ -1389,13 +1418,37 @@ describe("the sessions that an earlier process left in OpenCode's store", () => 
         ],
     ])("keeps one that %s", async (_which, over) => {
         const kept = leftover("ses_kept", { directory: found("eidnara-capture-kept"), ...over() });
-        const stored = [kept, leftover("ses_old")];
+        const stored = [kept, leftover("ses_old", { time: { created: NOW - 600_001 } })];
         const h = harness({ stored });
         await extract(h);
         await sweep();
         expect(stored).toEqual([kept]);
         expect(h.disposed).not.toContain(kept.directory);
+        expect(existsSync(join(kept.directory, ".git"))).toBe(false);
         expect(warn).not.toHaveBeenCalled();
+    });
+
+    it("takes the old session alone where a directory holds others", async () => {
+        found("eidnara-capture-left");
+        const young = leftover("ses_young", { time: minutesOld(9) });
+        const other = leftover("ses_other", { title: `${TITLE} of mine` });
+        const stored = [young, leftover("ses_old"), other];
+        const h = harness({ stored });
+        await extract(h);
+        await sweep();
+        expect(stored).toEqual([young, other]);
+        expect(h.disposed).toEqual([young.directory]);
+        expect(warn).not.toHaveBeenCalled();
+    });
+
+    it("reads the age by the wall clock", async () => {
+        __nativeCaptureTest.setPrivateRootParent(() => join(root, "link"));
+        const at = (minutes: number) => ({ created: Date.now() - minutes * 60_000 });
+        const young = leftover("ses_young", { time: at(9) });
+        const stored = [young, leftover("ses_old", { time: at(11) })];
+        await extract(harness({ stored }));
+        await sweep();
+        expect(stored).toEqual([young]);
     });
 
     // Such a session can be of a copy of this plugin from an earlier release, which keeps no mark of a sweep.
@@ -1476,6 +1529,36 @@ describe("the sessions that an earlier process left in OpenCode's store", () => 
             __nativeCaptureTest.state.projects.delete(directory);
     });
 
+    it("deletes nothing in a directory that it cannot make a root of", async () => {
+        const there = found("eidnara-capture-found");
+        const made = join(root, "eidnara-capture-left");
+        const stored = [leftover("ses_found", { directory: there }), leftover("ses_gone")];
+        const savedPath = process.env.PATH;
+        const h = harness({
+            stored,
+            // The extraction's own project stands by now. Without `git` this file would apply to the two directories.
+            list: async () => {
+                process.env.PATH = join(root, "nothing");
+                writeFileSync(join(root, "opencode.json"), "{}");
+                return { data: [...stored] };
+            },
+        });
+        try {
+            await extract(h);
+            await sweep();
+        } finally {
+            process.env.PATH = savedPath;
+        }
+        expect(stored).toHaveLength(2);
+        expect(h.calls).toEqual(["prompt native-child-1", "delete native-child-1"]);
+        expect(h.disposed).toEqual([]);
+        expect([there, made].map((directory) => existsSync(directory))).toEqual([true, false]);
+        const { projects } = __nativeCaptureTest.state;
+        expect([there, made].map((directory) => projects.has(directory))).toEqual([false, false]);
+        const unmade = expect.stringMatching(/^delete: git is unavailable /);
+        expect(warn.mock.calls).toEqual([[INCOMPLETE, [unmade, unmade]]]);
+    });
+
     const isLeft = (id: string) => id === "ses_old";
     it.each<[string, Parameters<typeof harness>[0], string]>([
         [
@@ -1524,17 +1607,19 @@ describe("the sessions that an earlier process left in OpenCode's store", () => 
         ],
     ])("gives up a %s that does not come back", async (_which, over, entry) => {
         found("eidnara-capture-left");
-        jest.useFakeTimers();
+        // The limit of ten seconds ends at once; what answers here does so ahead of any timer.
+        const timer = globalThis.setTimeout;
+        const timers = spyOn(globalThis, "setTimeout").mockImplementation(((
+            run: () => void,
+            ms?: number,
+        ) => timer(run, ms === 10_000 ? 0 : ms)) as never);
         try {
             const h = harness({ stored: [leftover("ses_old")], ...over });
-            const answer = extract(h);
-            for (let turn = 0; turn < 50; turn += 1) await Promise.resolve();
-            jest.advanceTimersByTime(10_000);
-            for (let turn = 0; turn < 50; turn += 1) await Promise.resolve();
-            expect(await answer).toEqual({ model: "custom/m", text: '{"ok":true}' });
+            expect(await extract(h)).toEqual({ model: "custom/m", text: '{"ok":true}' });
+            await sweep();
             expect(warn.mock.calls).toEqual([[INCOMPLETE, [entry]]]);
         } finally {
-            jest.useRealTimers();
+            timers.mockRestore();
             __nativeCaptureTest.state.sweep = undefined;
             lastClient = harness({}).client;
         }
@@ -1570,9 +1655,62 @@ describe("the sessions that an earlier process left in OpenCode's store", () => 
             list: () => gate.promise.then(() => ({ data: [...stored] })),
             onPrompt: () => expect(h.lists).toHaveLength(1),
         });
-        expect(await extract(h)).toEqual({ model: "custom/m", text: '{"ok":true}' });
+        for (let run = 0; run < 2; run += 1)
+            expect(await extract(h)).toEqual({ model: "custom/m", text: '{"ok":true}' });
+        expect(h.lists).toHaveLength(1);
         expect(stored).toHaveLength(1);
         gate.resolve();
+        await sweep();
+        expect(stored).toEqual([]);
+    });
+
+    // OpenCode starts the instance of the private project for its first question, which can take longer than a list has.
+    it("asks for the list once OpenCode has answered in the private project", async () => {
+        const started = Promise.withResolvers<void>();
+        const stored = [leftover("ses_old")];
+        const h = harness({
+            stored,
+            merged: () => started.promise.then(() => ({ data: { share: "disabled" } })),
+        });
+        const answer = extract(h);
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        expect(h.lists).toEqual([]);
+        started.resolve();
+        await answer;
+        await sweep();
+        expect(stored).toEqual([]);
+    });
+
+    // An instance that ends has the signal of its extractions end, and the process can go with it.
+    it("begins no sweep for an extraction that is cancelled while OpenCode starts", async () => {
+        const caller = new AbortController();
+        const h = harness({
+            stored: [leftover("ses_old")],
+            merged: async () => {
+                caller.abort();
+                return { data: { share: "disabled" } };
+            },
+        });
+        await expect(extract(h, work.system, caller.signal)).rejects.toMatchObject({
+            code: "cancelled",
+        });
+        expect([h.lists, sweep()]).toEqual([[], undefined]);
+    });
+
+    it("leaves the sweep to the next extraction where OpenCode does not answer in the private project", async () => {
+        const stored = [leftover("ses_old")];
+        let isUp = false;
+        const h = harness({
+            stored,
+            merged: async () => {
+                if (!isUp) throw new Error("not up");
+                return { data: { share: "disabled" } };
+            },
+        });
+        await expect(extract(h)).rejects.toMatchObject({ code: "provider_unavailable" });
+        expect(h.lists).toEqual([]);
+        isUp = true;
+        await extract(h);
         await sweep();
         expect(stored).toEqual([]);
     });

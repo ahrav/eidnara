@@ -419,7 +419,7 @@ async function sweepLeftovers(
         leftovers = normalizeSDKResponse(answer, leftovers).filter(
             ({ title, directory, time }) =>
                 title === AGENT &&
-                now() - time.created > LEFTOVER_MS &&
+                (clock?.() ?? Date.now()) - time.created > LEFTOVER_MS &&
                 basename(directory).startsWith(DIRECTORY_PREFIX) &&
                 dirname(directory) === dirname(listedIn) &&
                 // A copy of this plugin from an earlier release can have left one in a project that is still in use.
@@ -431,8 +431,10 @@ async function sweepLeftovers(
     for (const directory of new Set(leftovers.map((session) => session.directory))) {
         const deleteAll = async () => {
             const found = lstatSync(directory, { throwIfNoEntry: false });
-            // Another user can take the name of a directory that is gone, and OpenCode would run the plugins named there.
-            if (found && !(found.isDirectory() && found.uid === process.getuid?.())) return;
+            // Another user can take the name of a directory that is gone, or reach one that is open to them, and OpenCode
+            // would run the plugins named there.
+            const isOwn = found?.isDirectory() && found.uid === process.getuid?.();
+            if (found && (!isOwn || (found.mode & 0o077) !== 0)) return;
             if (!found) mkdirSync(directory, { mode: 0o700 });
             state.projects.add(directory);
             let isDisposed = true;
@@ -568,15 +570,15 @@ async function unlistedReader(
 
 /** Where private project roots are allocated; tests point it elsewhere. */
 let privateRootParent: () => string = tmpdir;
-let now: () => number = Date.now;
+let clock: (() => number) | undefined;
 
 export const __nativeCaptureTest = {
     isolateRoot,
     /** A test that clears `sweep` has the next extraction begin another. */
     state,
-    setPrivateRootParent(parent: (() => string) | undefined, clock = Date.now): void {
+    setPrivateRootParent(parent: (() => string) | undefined, now?: () => number): void {
         privateRootParent = parent ?? tmpdir;
-        now = clock;
+        clock = now;
     },
 };
 
@@ -667,9 +669,10 @@ export function openCodeMemoryCaptureExecutor(
             }
             if (signal.aborted) throw new NativeCaptureError("cancelled");
             project.started = true;
-            state.sweep ??= sweepLeftovers(client, directory, work, pluginUrl);
             await refuseSharing(client, directory, work.maxDurationMs);
             if (signal.aborted) throw new NativeCaptureError("cancelled");
+            // Behind that answer the instance is up, and its start takes nothing of the time that the sweep's list has.
+            state.sweep ??= sweepLeftovers(client, directory, work, pluginUrl);
             // Session creation precedes any model call; its failure says nothing about the model.
             const created = normalizeSDKResponse(
                 await createChildSession({
