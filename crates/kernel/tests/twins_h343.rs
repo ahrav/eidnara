@@ -412,3 +412,76 @@ fn a_reviews_hold_in_one_project_keeps_the_other_holders_end_waiting() {
         (Ok(true), Ok(true))
     );
 }
+
+/// What a memory review may read: a run of holder A's project holds A's live row, and holder B ends meanwhile. The
+/// run's guard passes as before, with the row's digest and length. The store's delete, named by holder B's evidence,
+/// takes the run's evidence with B's own.
+#[test]
+fn a_reviews_hold_reads_its_row_through_the_other_holders_end_and_loses_it_to_the_stores_delete() {
+    let mut fixture = Fixture::open();
+    fixture.publish("promoted_memory", "holder-a", 1, WORDS);
+    fixture.publish("promoted_memory", "holder-b", 1, WORDS);
+    let a = fixture.live_entry("promoted_memory", "holder-a").clone();
+    let b = fixture.live_entry("promoted_memory", "holder-b").clone();
+    let incarnation: String = fixture
+        .inspect()
+        .query_row(
+            "SELECT database_incarnation_id FROM kernel_format_marker",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let binding = kernel::MemoryReviewerHoldBinding {
+        project_digest: "0a".repeat(32),
+        kernel_incarnation: incarnation,
+        memstore_incarnation: "m".repeat(32),
+        subject: "job-of-holder-a".to_string(),
+        generation: 1,
+    };
+    let an_hour = wall_ms() + 60 * 60 * 1_000;
+    let held = std::slice::from_ref(&a.evidence_id);
+    let hold = fixture
+        .store
+        .acquire_execution_hold(&binding, held, an_hour)
+        .unwrap();
+    let guard = |fixture: &Fixture| {
+        let kind = kernel::MemoryReviewerHoldKind::Execution;
+        let facts =
+            fixture
+                .store
+                .validate_held_evidence(&hold.hold_id, kind, &binding, held, wall_ms());
+        facts
+            .map(|facts| facts.len())
+            .map_err(|error| format!("{error:?}"))
+    };
+    assert_eq!(
+        (guard(&fixture), read(&fixture, &a).as_deref()),
+        (Ok(1), Ok(WORDS))
+    );
+    pass_consumer(&fixture);
+    end_holder(&mut fixture, &b);
+    assert_eq!(
+        (guard(&fixture), read(&fixture, &a).as_deref()),
+        (Ok(1), Ok(WORDS)),
+        "behind b's own end"
+    );
+    assert!(
+        !ask_collector(&fixture, &a.digest),
+        "the file stands under a's live row"
+    );
+    let third = third_holder(&fixture, "holder-c").unwrap();
+    let request = deletion(ArtifactDeletionKind::Delete, "delete-c", &third.evidence_id);
+    let result = fixture.store.delete_artifact(request).unwrap();
+    assert!(
+        result.affected_object_ids.contains(&evidence_object(&a)),
+        "the run's row is ended with holder c's"
+    );
+    assert_eq!(
+        guard(&fixture),
+        Err("Refused(UnavailableEvidence)".to_string())
+    );
+    assert_eq!(
+        read(&fixture, &a),
+        Err(ArtifactErrorKind::ReferenceUnavailable)
+    );
+}
