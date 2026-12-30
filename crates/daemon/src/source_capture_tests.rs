@@ -132,7 +132,7 @@ fn kernel_store(handler: &Handler) -> Arc<KernelStore> {
 }
 
 /// Opens the Kernel at `root` once the previous owner's lease is released: a dropped handler's background work can still hold it for a moment, as `reopen_store_after_restart` waits out for the memory store.
-async fn reopen_kernel_after_restart(root: &Path) -> KernelStore {
+pub(super) async fn reopen_kernel_after_restart(root: &Path) -> KernelStore {
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         match KernelStore::open(root) {

@@ -8889,7 +8889,7 @@ fn command_window(session: &str, runs: &[Run]) -> TransformRequest {
 /// The configuration under which a failed command is recorded: memory
 /// capture on, and the user's consent to source capture, which retains tool
 /// results.
-fn failure_config() -> DaemonConfig {
+pub(super) fn failure_config() -> DaemonConfig {
     DaemonConfig {
         source_capture_enabled: true,
         ..capture_config()
@@ -9598,7 +9598,7 @@ async fn a_result_without_the_harness_s_mark_writes_no_record_whatever_its_outpu
 
 /// A Pi request of session `s1` whose window holds one failed command, its rows as the Pi plugin
 /// sends them, each with its session entry's `type` and `parentId`.
-fn failed_command_request() -> Value {
+pub(super) fn failed_command_request() -> Value {
     let rows = vec![
         json!({ "id": "1a2b3c4d", "type": "message", "parentId": null, "message": {
             "role": "user", "content": [{ "type": "text", "text": "Run the suite." }],
