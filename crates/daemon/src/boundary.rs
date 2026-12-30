@@ -861,9 +861,12 @@ fn check_history_segment_trigger_with_index(
     let force_materialization_percentage =
         escalation_bands(ctx.boundary.execute_threshold_percentage).force_materialize_percentage;
     if ctx.boundary.usage_percentage >= force_materialization_percentage {
-        if ctx
-            .projected_post_drop_percentage
-            .is_some_and(|pct| pct <= relative_post_drop_target)
+        // Without a stored summary, pressure alone carries no queued drop out, so a fold that waits
+        // for the room they promise can wait until the provider refuses.
+        if ctx.boundary.last_history_segment_end_ordinal.is_some()
+            && ctx
+                .projected_post_drop_percentage
+                .is_some_and(|pct| pct <= relative_post_drop_target)
         {
             return no_fire_with_progress(progress);
         }
@@ -2439,6 +2442,54 @@ mod tests {
         assert_eq!(decide(52.0, "12"), None);
         assert_eq!(decide(63.0, "2"), Some(TriggerReason::ProjectedHeadroom));
         assert_eq!(decide(62.0, "2"), None);
+    }
+
+    /// A session with no summary fires at the forced level whatever its queued drops promise, since under pressure
+    /// alone no pass carries them out. One whose context names a stored end, also ordinal 0, waits for the drops, and
+    /// so does each session below the forced level. Drops that make too little room put off none of them.
+    #[test]
+    fn queued_drops_put_off_a_forced_fold_only_behind_a_first_summary() {
+        // An eligible head past the meaningful floor and under the tail-size bar, so that tier stays silent.
+        let tail = (0..=100)
+            .map(|ord| {
+                let role = if ord % 2 == 0 {
+                    Role::User
+                } else {
+                    Role::Assistant
+                };
+                text_msg(ord, role, &"room that a drop would make ".repeat(40))
+            })
+            .collect::<Vec<_>>();
+        // The target is 48.75 percent, three quarters of the execute threshold.
+        const ENOUGH: f64 = 40.0;
+        const TOO_LITTLE: f64 = 60.0;
+        let forced = Some(TriggerReason::ForceBand);
+        let headroom = Some(TriggerReason::ProjectedHeadroom);
+        for (usage, last_end, projected, expected) in [
+            (85.0, None, ENOUGH, forced),
+            (95.0, None, ENOUGH, forced),
+            (85.0, Some(0), ENOUGH, None),
+            (85.0, Some(0), TOO_LITTLE, forced),
+            (85.0, Some(10), ENOUGH, None),
+            (85.0, Some(10), TOO_LITTLE, forced),
+            (84.9, None, ENOUGH, None),
+            (84.9, None, TOO_LITTLE, headroom),
+            (84.9, Some(10), ENOUGH, None),
+            (84.9, Some(10), TOO_LITTLE, headroom),
+        ] {
+            let mut trigger = TriggerContext::default();
+            trigger.boundary.context_limit = 200_000.0;
+            trigger.boundary.execute_threshold_percentage = 65.0;
+            trigger.boundary.usage_percentage = usage;
+            trigger.boundary.usage_input_tokens = usage * 2_000.0;
+            trigger.boundary.last_history_segment_end_ordinal = last_end;
+            trigger.projected_post_drop_percentage = Some(projected);
+            assert_eq!(
+                check_history_segment_trigger(&tail, &trigger).reason,
+                expected,
+                "usage {usage}, last end {last_end:?}, projected {projected}"
+            );
+        }
     }
 
     #[test]

@@ -36623,17 +36623,30 @@ mod tests {
 
     /// Drops that the agent queues while the pass is under way reach the fold's preparation and not
     /// the transform. Of its own text, more than half of the window, they promise room enough to put
-    /// the fold off. Of the user's text they will be refused, so the fold fires as with no drop.
+    /// the fold off, at this level only where a summary is stored, be it one that no pass has folded yet.
+    /// Of the user's text they will be refused, so the fold fires as with no drop.
     #[tokio::test(flavor = "current_thread")]
     async fn late_drops_of_user_text_do_not_put_a_fold_off() {
-        for (role, queued, fires) in [
-            ("user", false, true),
-            ("user", true, true),
-            ("assistant", false, true),
-            ("assistant", true, false),
+        const FOLDED: &str = "folded by the pass";
+        const STORED: &str = "stored behind the pass";
+        const NONE: &str = "none";
+        for (summary, role, queued, fires) in [
+            (FOLDED, "user", false, true),
+            (FOLDED, "user", true, true),
+            (FOLDED, "assistant", false, true),
+            (FOLDED, "assistant", true, false),
+            (STORED, "assistant", false, true),
+            (STORED, "assistant", true, false),
+            (NONE, "assistant", true, true),
         ] {
             let (handler, store, _dir, _project) =
                 handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+            let segment = stored_comp(1, 1, 2, "m2", "seed");
+            if summary == FOLDED {
+                store
+                    .append_history_segments("ses", std::slice::from_ref(&segment))
+                    .unwrap();
+            }
             let mut messages = big_messages();
             let words = "word ".repeat(800);
             let mut targets = Vec::new();
@@ -36643,29 +36656,31 @@ mod tests {
                     wire_with_role(&mid, ordinal, role, &format!("message {ordinal} {words}"));
                 targets.push(format!("{mid}#0"));
             }
-            if queued {
-                let store = Arc::clone(&store);
-                *handler
-                    .between_transform_and_prepare
-                    .lock()
-                    .expect("interleave hook mutex") = Some(Box::new(move || {
+            *handler
+                .between_transform_and_prepare
+                .lock()
+                .expect("interleave hook mutex") = Some(Box::new(move || {
+                if summary == STORED {
+                    store.append_history_segments("ses", &[segment]).unwrap();
+                }
+                if queued {
                     store
                         .append_pending_agent_drops("ses", &targets, 1)
                         .unwrap();
-                }));
-            }
+                }
+            }));
             // 90 percent of the window, and about 40 with those messages gone.
             let response = call_transform(&handler, messages).await;
             assert_eq!(
                 response["history_summarizer"]["fired"], fires,
-                "{role}, queued {queued}: {response}"
+                "summary {summary}, {role}, queued {queued}: {response}"
             );
         }
     }
 
     /// A drop that the selection leaves in the queue frees nothing, so it puts no fold off, whether the agent queued it
     /// ahead of the pass or while it ran: one of a protected block, and one in a step of reasoning and a tool call alone,
-    /// which waits until a fold covers it. The same drops do where nothing keeps them.
+    /// which waits until a fold covers it. The same drops do where nothing keeps them and the session has a summary.
     #[tokio::test(flavor = "current_thread")]
     async fn drops_that_wait_in_the_queue_do_not_put_a_fold_off() {
         const TEXTS: bool = false;
@@ -36673,18 +36688,22 @@ mod tests {
         const NONE: Option<&str> = None;
         const AHEAD: Option<&str> = Some("ahead of the pass");
         const LATE: Option<&str> = Some("while it ran");
-        for (thoughts, protected_tags, queued, fires) in [
-            (TEXTS, 10, NONE, true),
-            (TEXTS, 10, LATE, false),
-            (TEXTS, 80, NONE, true),
-            (TEXTS, 80, LATE, true),
-            (TEXTS, 80, AHEAD, true),
-            (THOUGHTS, 10, NONE, true),
-            (THOUGHTS, 10, LATE, true),
-            (THOUGHTS, 10, AHEAD, true),
+        const SUMMARIZED: bool = true;
+        const NEW: bool = false;
+        for (summarized, thoughts, protected_tags, queued, fires) in [
+            (SUMMARIZED, TEXTS, 10, NONE, true),
+            (SUMMARIZED, TEXTS, 10, LATE, false),
+            (SUMMARIZED, TEXTS, 80, NONE, true),
+            (SUMMARIZED, TEXTS, 80, LATE, true),
+            (SUMMARIZED, TEXTS, 80, AHEAD, true),
+            (SUMMARIZED, THOUGHTS, 10, NONE, true),
+            (SUMMARIZED, THOUGHTS, 10, LATE, true),
+            (SUMMARIZED, THOUGHTS, 10, AHEAD, true),
+            (NEW, TEXTS, 10, LATE, true),
         ] {
-            let case =
-                format!("thoughts {thoughts}, {protected_tags} protected, queued {queued:?}");
+            let case = format!(
+                "summarized {summarized}, thoughts {thoughts}, {protected_tags} protected, queued {queued:?}"
+            );
             let (handler, store, _dir, _project) =
                 handler_with_store(Arc::new(ProducerState::default()), default_test_config());
             let mut tags = Vec::new();
@@ -36721,14 +36740,20 @@ mod tests {
                     .collect()
             };
             store.seed_tags_for_test("ses", &tags, 1).unwrap();
+            if summarized {
+                let end_mid = if thoughts { "result-1" } else { "m2" };
+                store
+                    .append_history_segments("ses", &[stored_comp(1, 1, 2, end_mid, "seed")])
+                    .unwrap();
+            }
             let mut pass = request(messages);
             pass["serializer_profile"] = json!("claude-code-anthropic");
             pass["tool_present"] = json!(true);
             pass["protected_tags"] = json!(protected_tags);
 
-            // More than half of the window: with it gone, 90 percent are about 40.
+            // More than half of the window, behind what the summary covers: with it gone, 90 percent are about 40.
             let count = tags.len() * 23 / 40;
-            let targets: Vec<String> = tags[..count]
+            let targets: Vec<String> = tags[2..2 + count]
                 .iter()
                 .map(|tag| tag.block_id.clone())
                 .collect();
