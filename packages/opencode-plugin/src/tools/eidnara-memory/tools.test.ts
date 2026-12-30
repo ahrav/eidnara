@@ -2851,9 +2851,6 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
             const directory = join(root, "project");
             const own = shownFilePath(writeCapture("project"));
             const { kernel, tool } = refusing();
-            // OpenCode's own compaction would be a conflict, and Eidnara would be off.
-            const quiet = { compaction: { auto: false, prune: false } };
-            writeFileSync(join(directory, "opencode.json"), JSON.stringify(quiet));
             spyOn(EidnaraRpcServer.prototype, "start").mockResolvedValue();
             spyOn(HostModuleTransport.prototype, "canDemandStart").mockReturnValue(true);
             spyOn(HostModuleTransport.prototype, "call").mockImplementation(async (args) =>
