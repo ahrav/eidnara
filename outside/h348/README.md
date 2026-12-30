@@ -34,7 +34,8 @@ over `rig/steps.sh` and `rig/cfg.sh`. The scripts hold the scratch directory's p
   `p-x<way>.row`, `o-x<way>.row`: the prototype.
 - `run/q-*.record`, `r-*.record`: the situations (w17 two directories, mid a session that is open, home, w40 a link,
   w41 a project's file, w08d two blocks).
-- `run/*-tui*.txt`: the real terminals inside tmux, one screen every two seconds.
+- `run/*-tui*.txt`: the real terminals inside tmux, one screen every two seconds; `run/q-fold.record`: three folds of
+  Pi sessions and the call lines that the summarizer was sent.
 - `run/sessions.tar.xz`: every session's output, scan and status; `doctors.tar.xz`, `dlogs.tar.xz`: the doctor's
   output and the daemon log's lines of each row.
 - `run/proto-*`: the prototype's test runs (`proto-rust-tip.log` is the failing run on `3f3e86067`).

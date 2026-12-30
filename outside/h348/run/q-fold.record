@@ -1,0 +1,32 @@
+## Folds of three Pi sessions (q), /eidnara-wrapup behind 27 messages of the person; the summarizer's requests as the scripted model received them
+## f1: one directory, a whole file that lists bash. f2: one directory, the list cannot be read. f3: two directories, the daemon's file whole with [bash], the session under c2 whose list cannot be read.
+### qf1
+  zqqf1b  under the data root: NONE
+  zqqf1r  under the data root: eidnara/context/store.db eidnara/context/store.db-wal 
+Eidnara Wrapup\n\ncompacted 36 messages into 7 history_segments; takes effect on your next message (1 round)
+  zqqf1b in the model's requests, by caller:      27 "caller":"conversation" 
+  zqqf1r in the model's requests, by caller:      26 "caller":"conversation"       1 "caller":"history_summarizer" 
+### qf2
+[0.4s] PI-UI notify(warning): "Eidnara config warning: /data/tsw/tmp/h348.aQ8yDF/q/c/eidnara/eidnara.jsonc: /retention/transient_tools is not an array, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again"
+  zqqf2b  under the data root: NONE
+  zqqf2r  under the data root: NONE
+Eidnara Wrapup\n\ncompacted 36 messages into 7 history_segments; takes effect on your next message (1 round)
+  zqqf2b in the model's requests, by caller:      27 "caller":"conversation" 
+  zqqf2r in the model's requests, by caller:      25 "caller":"conversation" 
+### qf3
+[0.4s] PI-UI notify(warning): "Eidnara config warning: /data/tsw/tmp/h348.aQ8yDF/q/c2/eidnara/eidnara.jsonc: /retention/transient_tools is not an array, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again"
+  zqqf3b  under the data root: NONE
+  zqqf3r  under the data root: eidnara/context/store.db eidnara/context/store.db-wal 
+Eidnara Wrapup\n\ncompacted 36 messages into 7 history_segments; takes effect on your next message (1 round)
+  zqqf3b in the model's requests, by caller:      27 "caller":"conversation" 
+  zqqf3r in the model's requests, by caller:      26 "caller":"conversation"       1 "caller":"history_summarizer" 
+### the call lines of the three summarizer requests, in order
+2026-12-30T17:23:29.991Z
+    [4-6] A: «s4»TC: bash / «s5»TC: bash(printf %s b1fqqz | rev); completed; bytes=6 / «s6»The tool ran. I have noted its result.
+    [8-10] A: «s8»TC: read(pf/r1fqqz.txt) / «s9»TC: read(pf/r1fqqz.txt); completed; bytes=17; output="note: zqqf1r end" / «s10»The tool ran. I have noted its result.
+2026-12-30T17:24:55.397Z
+    [4-6] A: «s4»TC: bash / «s5»TC: bash(printf %s b2fqqz | rev); completed; bytes=6 / «s6»The tool ran. I have noted its result.
+    [8-10] A: «s8»TC: read(pf/r2fqqz.txt) / «s9»TC: read(pf/r2fqqz.txt); completed; bytes=17 / «s10»The tool ran. I have noted its result.
+2026-12-30T17:26:17.373Z
+    [4-6] A: «s4»TC: bash / «s5»TC: bash(printf %s b3fqqz | rev); completed; bytes=6 / «s6»The tool ran. I have noted its result.
+    [8-10] A: «s8»TC: read(pf/r3fqqz.txt) / «s9»TC: read(pf/r3fqqz.txt); completed; bytes=17; output="note: zqqf3r end" / «s10»The tool ran. I have noted its result.

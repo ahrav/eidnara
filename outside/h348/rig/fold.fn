@@ -1,0 +1,13 @@
+fold () 
+{ 
+    U=q;
+    T=$1;
+    shift;
+    sed -e "s|M1|zqq${T}b|; s|M2|zqq${T}r|" $S/rig/steps/fold.q.json > $S/rig/steps/tmp-q-$T.json;
+    H348_EXTRA="$*" $S/rig/steps.sh q $T $S/rig/steps/tmp-q-$T.json zqq${T}b zqq${T}r | grep -a 'under the data root\|notify(warning)\|tool calls' | cut -c1-260;
+    grep -a 'Wrapup\|wrapup' $S/run/q$T.out | sed 's/\\n/ ¶ /g' | cut -c1-260 | head -3;
+    for M in zqq${T}b zqq${T}r;
+    do
+        echo "  $M in the model's requests, by caller: $(grep -aF -- "$M" $S/rig/peer.jsonl | grep -o '"caller":"[a-z_]*"' | sort | uniq -c | tr '\n' ' ')";
+    done
+}
