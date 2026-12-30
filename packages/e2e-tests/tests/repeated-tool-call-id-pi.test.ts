@@ -139,4 +139,25 @@ describe.skipIf(!(rust.ok && pi.ok))("Pi under a provider whose tool-call ids re
             expect(second.resultsSentToProvider).toBe(2);
         });
     }, 600_000);
+
+    it("saves the second turn's session note though its call carries the first turn's id", async () => {
+        await withPi(async (h) => {
+            const first = await toolCall(h, "eidnara_note", "0", {
+                action: "write",
+                content: "Note one: the release is cut on Fridays.",
+            });
+            const second = await toolCall(h, "eidnara_note", "0", {
+                action: "write",
+                content: "Note two: the staging database is read-only.",
+            });
+            const read = await toolCall(h, "eidnara_note", "read-1", { action: "read" });
+            console.log(`first: ${JSON.stringify(first)}`);
+            console.log(`second: ${JSON.stringify(second)}`);
+            console.log(`read: ${JSON.stringify(read)}`);
+            expect(first.text).toBe("Saved session note #1.");
+            expect(read.text).toContain("Note one: the release is cut on Fridays.");
+            expect(read.text).toContain("Note two: the staging database is read-only.");
+            expect(second.text).toBe("Saved session note #2.");
+        });
+    }, 600_000);
 });
