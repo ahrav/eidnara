@@ -1395,10 +1395,8 @@ fn compared(
     }
     plain.send(asked.to_string().as_bytes());
     let line = plain.answer_line();
-    let answer: Value = serde_json::from_str(&line).expect("an answer");
-    let is_error = answer["refusal"] == "malformed_request";
     let mut expected = answered(&line, behind);
-    if is_error {
+    if expected["structuredContent"]["refusal"] == "malformed_request" {
         expected["isError"] = json!(true);
     }
     assert_eq!(result(server, &called(id, &asked)), expected, "{asked}");
@@ -1816,9 +1814,8 @@ async fn a_launch_that_allows_host_records_lets_no_call_send_one() {
             let answer =
                 json!({"request_id": format!("call-{id}"), "results": results, "sources": reports});
             let first = result["content"][0]["text"].as_str().expect("a text");
-            let parsed: Value = serde_json::from_str(first).expect("the first block is JSON");
-            assert_eq!(parsed, answer, "{version}: {bind}");
             assert_eq!(result, answered(first, behind), "{version}: {bind}");
+            assert_eq!(result["structuredContent"], answer, "{version}: {bind}");
         }
         let record =
             json!({"source": "host_records", "key": "k", "revision": 1, "fields": ["lantern"]});
