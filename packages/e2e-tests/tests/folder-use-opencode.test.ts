@@ -18,9 +18,11 @@ import {
 import { waitFor } from "../src/harness-primitives";
 import { createdId } from "../src/memory-tool-results";
 import { MOCK_MODEL_ID } from "../src/opencode-runner/spawn";
+import { awaitStore } from "../src/pi-runner/rust-fixture";
 import { RustTestHarness } from "../src/rust-harness";
 import { captureJobs } from "../src/rust-runner/capture-jobs";
 import { buildDirectHostFixture, HermeticHostStack } from "../src/rust-runner/hermetic-host";
+import { runScriptedToolCall } from "../src/scripted-tool-call";
 
 const prereqs = RustTestHarness.detectPrereqs();
 const TYPED = "Name every temporary file with the prefix zq17.";
@@ -46,6 +48,7 @@ describe.skipIf(!prereqs.ok)("an OpenCode session in a folder of a checkout", ()
                 daemonConfig: { memory },
             }),
         );
+        await awaitStore(h.host, h.env.workdir);
     }, 600_000);
 
     afterAll(async () => {
@@ -193,6 +196,24 @@ describe.skipIf(!prereqs.ok)("an OpenCode session in a folder of a checkout", ()
         },
         300_000,
     );
+
+    it("goes on by the folder in a session that keeps a note alone there, and reads it", async () => {
+        const root = join(realpathSync(h.env.workdir), "..", "noted");
+        const folder = join(root, "docs");
+        mkdirSync(folder, { recursive: true });
+        const off = { eidnaraConfig: { memory: { auto_capture: false } } };
+        await h.restart(off);
+        const sessionId = await h.createSession(folder);
+        const note = async (input: Record<string, unknown>) => {
+            const call = { tool: "eidnara_note", input, prompt: "Go on." };
+            return (await runScriptedToolCall(h, sessionId, call)).resultText;
+        };
+        await note({ action: "write", content: "Ask about the crane first." });
+        mkdirSync(join(root, ".git"));
+        await h.restart(off);
+        expect(await note({ action: "read" })).toContain("Ask about the crane first.");
+        expect(rootsOf(sessionId)).toEqual([folder]);
+    }, 300_000);
 
     it("captures what is typed in a resumed session: under the folder that is in use, and under the checkout where nothing was captured before", async () => {
         const root = join(realpathSync(h.env.workdir), "..", "resumed");
