@@ -731,7 +731,31 @@ describe("eval:compare", () => {
         expect(await command([], { start })).toBe(0);
         const steps = started.map(({ argv }) => argv[1]).join(" ");
         expect(steps).toBe("+1.98 +1.98 compare-score compare-report");
+        // What the record says cannot be known, so its case is not run on the fixture daemon either.
+        expect(started[1]?.argv.at(-1)).not.toContain("case3");
     });
+
+    /** Runs the command in a process of its own, with `more` in its environment and no credentials of the host's. */
+    const inProcess = (more: Record<string, string>) => {
+        const own = Object.entries(process.env).filter(([name]) => !name.startsWith("AWS_"));
+        const none = {
+            AWS_SHARED_CREDENTIALS_FILE: "/dev/null",
+            AWS_EC2_METADATA_DISABLED: "true",
+        };
+        const env = { ...Object.fromEntries(own), ...none, ...more };
+        const words = [join(import.meta.dir, "eval-compare.ts"), ...given.argv, "--out", out];
+        const run = spawnSync(process.execPath, words, { env, encoding: "utf8", timeout: 60_000 });
+        return [run.status, run.stderr];
+    };
+
+    it("builds the scorer that it runs, and ends where that build fails", () => {
+        writeFileSync(join(root, "bin/cargo"), "#!/bin/sh\necho $@ >&2\nexit 1\n", { mode: 0o755 });
+        const PATH = `${join(root, "bin")}:${process.env.PATH}`;
+        const [status, said] = inProcess({ PATH, EIDNARA_E2E_EVAL_RUNNER_BIN: "" });
+        expect(status).toBe(1);
+        expect(said).toMatch(/^eval:compare: eval_runner example build failed build .*eval_runner/);
+        expectUntouched();
+    }, 90_000);
 
     it("ends at the deadline of its request, also where the credentials never come", () => {
         // The program that the profile names for them writes down who it is and does not end.
@@ -739,18 +763,10 @@ describe("eval:compare", () => {
         writeFileSync(program, `#!/bin/sh\necho $$ > ${pid}\nexec sleep 300\n`, { mode: 0o755 });
         writeFileSync(config, `[default]\nregion = us-west-2\ncredential_process = ${program}\n`);
         writeFileSync(given.files.inputs, JSON.stringify(inventedInputs(500)));
-        const own = Object.entries(process.env).filter(([name]) => !name.startsWith("AWS_"));
-        const env = {
-            ...Object.fromEntries(own),
-            ...{ AWS_CONFIG_FILE: config, AWS_SHARED_CREDENTIALS_FILE: "/dev/null" },
-            ...{ AWS_EC2_METADATA_DISABLED: "true", EIDNARA_E2E_EVAL_RUNNER_BIN: given.program },
-        };
-        const script = join(import.meta.dir, "eval-compare.ts");
-        const words = [script, ...given.argv, "--out", out];
-        const run = spawnSync(process.execPath, words, { env, encoding: "utf8", timeout: 60_000 });
+        const asked = { AWS_CONFIG_FILE: config, EIDNARA_E2E_EVAL_RUNNER_BIN: given.program };
+        const ended = inProcess(asked);
         process.kill(Number(readFileSync(pid, "utf8")), "SIGKILL");
-        expect(run.stderr).toBe("eval:compare: the call timed out after 500 ms\n");
-        expect(run.status).toBe(1);
+        expect(ended).toEqual([1, "eval:compare: the call timed out after 500 ms\n"]);
         expectUntouched();
     }, 90_000);
 

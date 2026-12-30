@@ -25,6 +25,7 @@ import {
     nodeRoot,
     opencodeBinary,
     opencodeKeepRoot,
+    programDirs,
     sandboxAvailable,
     sandboxKeep,
     sandboxPath,
@@ -33,8 +34,9 @@ import {
 } from "./sandbox";
 
 describe("sandbox masking plan", () => {
-    it("masks a run root outside /tmp and the home directory", () => {
-        expect(maskedPaths("/dev/shm/ab-run")).toContain("/dev/shm/ab-run");
+    it("masks a run root outside /tmp and the home directory, and both of them", () => {
+        const masked = ["/tmp", realpathSync(homedir()), "/dev/shm/ab-run"];
+        expect(maskedPaths("/dev/shm/ab-run").sort()).toEqual(masked.sort());
     });
 
     it("folds a run root under /tmp into the /tmp mask", () => {
@@ -208,10 +210,26 @@ describe("the paths that an arm keeps", () => {
         const home = join(root, "home");
         symlinkSync("/tmp", home);
         expect(() => sharedKeep([spec], [home])).toThrow("contains a masked path");
+        // The launcher takes plain words alone, and it binds what the link names.
+        mkdirSync(join(root, "two words"));
+        symlinkSync(join(root, "two words"), join(root, "plain"));
+        expect(() => checkRunRoot(join(root, "runs/one"), [join(root, "plain")])).toThrow("words");
         // One that leads nowhere is refused by its name.
         symlinkSync(join(root, "gone"), join(root, "broken"));
         expect(() => sharedKeep([spec], [join(root, "broken")])).toThrow(join(root, "broken"));
     });
+});
+
+it("programDirs names the directory of a program and the one of the file that it links to", () => {
+    const root = realpathSync(mkdtempSync("/tmp/ab-program-"));
+    try {
+        mkdirSync(join(root, "bin"));
+        writeFileSync(join(root, "invented"), "");
+        symlinkSync("../invented", join(root, "bin/invented"));
+        expect(programDirs(join(root, "bin/invented"))).toEqual([join(root, "bin"), root]);
+    } finally {
+        rmSync(root, { recursive: true, force: true });
+    }
 });
 
 describe("a kept path and a link", () => {
@@ -265,6 +283,18 @@ describe("a kept path and a link", () => {
         const [staged = ""] = logged("binds").split("/1 ");
         expect(staged).toStartWith("/dev/shm/abst.");
         expect(existsSync(staged)).toBe(false);
+    });
+
+    it("are made read-only by the paths of the mount table, and nothing else is", async () => {
+        lay("/tmp/ab-linked-");
+        // Every host has a mount there.
+        symlinkSync("/proc", join(base, "mounted"));
+        await withoutNamespaces(base, async () => {
+            expect(started("exit 0", ["mounted"]).status).toBe(0);
+        });
+        const made = readFileSync(join(base, "stand-ins/read-only"), "utf8").trim().split("\n");
+        expect(made).toContain("/proc");
+        expect(made.filter((path) => !`${path}/`.startsWith("/proc/"))).toEqual([]);
     });
 
     it.skipIf(!sandboxAvailable()).each(CASES)("take no write of the arm: %s", (_, kept, real) => {

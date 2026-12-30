@@ -280,6 +280,7 @@ HOME=/root PATH=/nonexistent SUDO_USER=invented SUDO_COMMAND=invented exec "$@"`
     mount: `case "$2 $3" in
 *" /dev/shm/abst."*) echo "$3 $2" >> "$(dirname "$0")/binds";;
 /dev/shm/abst.*) echo "$3" >> "$(dirname "$0")/targets";;
+"remount,bind,ro "*) echo "$3" >> "$(dirname "$0")/read-only";;
 esac`,
     umount: "exit 0",
     setpriv: `while [ "$1" != "--" ]; do shift; done
