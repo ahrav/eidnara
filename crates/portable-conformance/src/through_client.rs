@@ -1074,6 +1074,14 @@ impl<P: Provider + Send + 'static, C: CaseClient> Provider for ThroughClient<P, 
         held(&self.inner).build_identity()
     }
 
+    fn build_program(&self) -> Option<String> {
+        held(&self.inner).build_program()
+    }
+
+    fn answered_in_place(&self) -> u64 {
+        held(&self.inner).answered_in_place()
+    }
+
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
         self.retire_open();
         self.raw.clear();

@@ -23,10 +23,10 @@ use serde::Serialize;
 use serde_json::Map;
 
 use crate::case::{
-    BindCall, BindExpect, CaptureCall, CaptureCallForm, CaptureExpect, Case, CaseError, EndCall,
-    EndExpect, FindCall, FindExpect, Grant, KeyRef, MEMORY_SOURCE, Needed, ReachCall, ReachExpect,
-    ReadCall, ReadWord, Step, WorkspaceStatement, WriteCall, WriteCallForm, WriteExpect, WriteStep,
-    holds_alike, load_cases, may_name, of_contract, one_report, source_name,
+    BindCall, BindExpect, CaptureCall, CaptureCallForm, CaptureExpect, Case, CaseError, CaseSet,
+    EndCall, EndExpect, FindCall, FindExpect, Grant, KeyRef, MEMORY_SOURCE, Needed, ReachCall,
+    ReachExpect, ReadCall, ReadWord, Step, WorkspaceStatement, WriteCall, WriteCallForm,
+    WriteExpect, WriteStep, holds_alike, load_set, may_name, of_contract, one_report, source_name,
 };
 use crate::provider::{
     Caution, MAX_ROOT_BYTES, Memory, PROGRAM_FAILED, Provider, ProviderError, Sent, Statement,
@@ -65,8 +65,17 @@ pub struct Report {
     pub bound_versions: BTreeSet<u32>,
     /// The build identity the provider supplied.
     pub build: String,
+    /// The SHA-256 of the build's own `eidnara-host`, the same on every road to the build, or `None` where the provider
+    /// does not know it ([`Provider::build_program`]). Behind a launcher it is the file that the provider's caller named.
+    pub program: Option<String>,
     /// The revision of the host the run served, as the caller passed it in.
     pub host_revision: String,
+    /// The case files of a [`run_dir`]; `None` for a [`run`], whose cases come from no directory.
+    pub case_set: Option<CaseSet>,
+    /// How many calls of the run the provider answered itself, for a gateway that had ended with its daemon
+    /// ([`Provider::answered_in_place`]). A client between the suite and the build changes which calls reach the provider,
+    /// so two runs on different roads can differ here.
+    pub answered_in_place: u64,
     pub cases: Vec<CaseReport>,
     /// Every case that was not served, with the first capability it lacks: the one it names, then, by its first step that
     /// needs one of these, an operation on `memory` that a Bind expects under `unsupported`, Find on `CAUTIONED_SOURCE`
@@ -109,15 +118,17 @@ pub struct NotServed {
     pub capability: Needed,
 }
 
-/// Reads and checks every case file of `dir` as [`load_cases`] does, then runs them all; a refused file or directory
-/// stops the suite before any call.
+/// Reads and checks every case file of `dir` as [`load_cases`](crate::load_cases) does, then runs them all; a refused
+/// file or directory stops the suite before any call.
 pub fn run_dir(
     provider: &mut dyn Provider,
     dir: &Path,
     host_revision: &str,
 ) -> Result<Report, CaseError> {
-    let cases = load_cases(dir)?;
-    Ok(run(provider, &cases, host_revision))
+    let (cases, case_set) = load_set(dir)?;
+    let mut report = run(provider, &cases, host_revision);
+    report.case_set = Some(case_set);
+    Ok(report)
 }
 
 /// Runs cases in their order, each on a store of its own. A case that `Case::check` refuses fails before any call
@@ -146,6 +157,7 @@ fn report(
     host_revision: &str,
     needs: fn(&Case) -> Result<Vec<Needed>, String>,
 ) -> Report {
+    let answered_before = provider.answered_in_place();
     let mut run = Run {
         provider,
         sent: 0,
@@ -190,7 +202,10 @@ fn report(
         contract_version: CONTRACT_VERSION,
         bound_versions: run.bound,
         build: run.provider.build_identity(),
+        program: run.provider.build_program(),
         host_revision: host_revision.to_owned(),
+        case_set: None,
+        answered_in_place: (run.provider.answered_in_place()).saturating_sub(answered_before),
         cases,
         not_served,
         listed_but_not_served,

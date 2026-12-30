@@ -219,8 +219,9 @@ impl Drop for Running {
 ///   a program that its case left open by the same check and return its failure; the drop ends it unchecked.
 /// - In a gateway's place, under a launcher of [`BuildProvider`](crate::BuildProvider), whose calls
 ///   [`Launch`](crate::Launch) lists, the report's build identity is the digest of the launcher that
-///   [`BuildProvider::new`](crate::BuildProvider::new) took, and the program ends as a gateway ends: with 0 at the end
-///   of its input and 1 behind a lost daemon. There the program is the provider's gateway, so its failures open
+///   [`BuildProvider::new`](crate::BuildProvider::new) took, and its `program` that of the file named with
+///   [`BuildProvider::name_program`](crate::BuildProvider::name_program). The client's program ends as a gateway ends:
+///   with 0 at the end of its input and 1 behind a lost daemon. There it is the provider's gateway, so its failures open
 ///   "the provider failed: ".
 pub struct ThroughProgram<P> {
     /// Rust drops fields in declaration order, so every program and far end goes before `inner`.
@@ -540,6 +541,14 @@ fn ended(running: &mut Running) -> Result<(), String> {
 impl<P: Provider + Send + 'static> Provider for ThroughProgram<P> {
     fn build_identity(&self) -> String {
         held(&self.inner).build_identity()
+    }
+
+    fn build_program(&self) -> Option<String> {
+        held(&self.inner).build_program()
+    }
+
+    fn answered_in_place(&self) -> u64 {
+        held(&self.inner).answered_in_place()
     }
 
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {

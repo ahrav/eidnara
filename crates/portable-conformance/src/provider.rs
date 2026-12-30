@@ -64,6 +64,19 @@ pub trait Provider {
     /// The identity of the build behind this provider, which the report names.
     fn build_identity(&self) -> String;
 
+    /// The SHA-256 of the build's own `eidnara-host` in lower-case hex, the same whichever way the build was started,
+    /// which the report names as its `program`. The default is `None`, for a provider that does not know it. A provider that
+    /// wraps another hands on this and [`answered_in_place`](Self::answered_in_place), as it does the build's identity.
+    fn build_program(&self) -> Option<String> {
+        None
+    }
+
+    /// How many calls this provider has answered itself so far, for a gateway that had ended with its daemon. The count
+    /// never falls, and the report holds what a run added to it. The default is that of a provider that answers none.
+    fn answered_in_place(&self) -> u64 {
+        0
+    }
+
     /// Drops what the previous case left and opens a fresh, empty store for one case. `scan_bound` is the most
     /// rows of a binding's memory, or under version 2 of each source's, one Find counts ([`Case::scan_bound`](crate::Case::scan_bound)), or `None` for the
     /// provider's own setting.

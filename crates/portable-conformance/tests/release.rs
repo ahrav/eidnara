@@ -1,6 +1,10 @@
 //! CF2: the manifest of the contract's release, `release/contract-release.json`, against the checkout it stands in,
 //! its pinned build against the suite, and what the contract says of that build's connections and of a data root it
-//! refuses against that build. Nothing is rebuilt.
+//! refuses against that build. The pinned build runs as it stands; one test builds the example `client_filter`.
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[path = "../../daemon/tests/support/cargo_build.rs"]
+mod cargo_build;
 
 use std::path::{Component, Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -12,6 +16,10 @@ use sha2::{Digest, Sha256};
 
 const MANIFEST: &str = "release/contract-release.json";
 const HOST_REVISION: &str = "release-check";
+
+/// The SHA-256 that `sha256sum` prints for `build/payload/bin/eidnara-host` in the unpacked build file.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+const PINNED_PROGRAM: &str = "18d4e5c6d6b0c4ae67a976e70f1a1646f3621bbbd827d082f2acb13fa7c382e0";
 
 fn repository() -> PathBuf {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -373,6 +381,68 @@ fn the_pinned_build_passes_the_suite_but_the_cases_the_manifest_lists() {
     );
     assert_eq!(json!(report.not_served), manifest["not_served"]);
     assert_eq!(report.build, manifest["build"]["sha256"]);
+    assert_eq!(report.program.as_deref(), Some(PINNED_PROGRAM));
+}
+
+/// The pinned build has the `program` of the run at the interface, which the test above holds, on two further roads:
+/// behind `ThroughProgram`, and behind a launcher of the test's own that starts its unpacked program, once that is named.
+/// `build` stays what each road gave it, the build file's digest and the launcher's. A provider made from a build file
+/// takes no name. Rejects a wrapping provider that keeps the default, and a launcher's digest as the program's.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn the_pinned_build_has_one_program_behind_a_client_s_program_and_behind_a_launcher() {
+    use portable_conformance::{BuildProvider, Launch, ThroughProgram, run};
+
+    let root = repository();
+    let text = std::fs::read_to_string(fixtures_dir().join("round-trip.json"));
+    let case = serde_json::from_str(&text.expect("a case file")).expect("a case");
+    let cases = [case];
+    let (data, pipes) = (Scratch::new("data"), Scratch::new("pipes"));
+    let pinned = BuildProvider::from_release(&root, &data.0).expect("the pinned build");
+    let filter = cargo_build::example_of(&["-p", "portable-conformance"], "client_filter");
+    let mut form = ThroughProgram::new(pinned, vec![filter.into()], Vec::new(), pipes.0.clone());
+    let behind = run(&mut form, &cases, HOST_REVISION);
+    let mut pinned = form.into_inner().expect("the program ends");
+    pinned.stop().expect("the daemon stops");
+    assert!(behind.passed, "{:?}", behind.cases);
+    assert_eq!(behind.program.as_deref(), Some(PINNED_PROGRAM));
+    assert_eq!(behind.build, manifest(&root)["build"]["sha256"]);
+
+    // The build that `pinned` unpacked stands until its drop.
+    let payload = data.0.join("portable-conformance/build/build");
+    let program = payload.join("payload/bin/eidnara-host");
+    assert!(pinned.name_program(&program).is_err(), "a second name");
+    let scratch = Scratch::new("launcher");
+    let (launcher, own) = (scratch.0.join("launcher"), Scratch::new("own"));
+    let script = format!("#!/bin/sh\nexec '{}' \"$@\"\n", program.display());
+    // Another process makes the program, so that no child of a test beside this one holds it open for writing.
+    std::fs::write(scratch.0.join("text"), &script).expect("the launcher's text");
+    let made = std::process::Command::new("install")
+        .args(["-T", "-m", "700"])
+        .args([&scratch.0.join("text"), &launcher])
+        .status();
+    assert!(made.expect("`install` runs").success());
+    let manifest = std::fs::read(payload.join("payload-manifest.json")).expect("the manifest");
+    let manifest = manifest.strip_suffix(b"\n").unwrap_or(&manifest);
+    let launch = Launch {
+        launcher,
+        start_args: vec![
+            "--payload-dir".into(),
+            payload.into_os_string(),
+            "--payload-manifest-digest".into(),
+            format!("{:x}", Sha256::digest(manifest)).into(),
+        ],
+        env: Vec::new(),
+    };
+    let mut provider = BuildProvider::new(launch, &own.0).expect("the provider");
+    provider
+        .name_program(&program)
+        .expect("the program is named");
+    let report = run(&mut provider, &cases, HOST_REVISION);
+    provider.stop().expect("the daemon stops");
+    assert!(report.passed, "{:?}", report.cases);
+    assert_eq!(report.program.as_deref(), Some(PINNED_PROGRAM));
+    assert_eq!(report.build, format!("{:x}", Sha256::digest(&script)));
 }
 
 /// CF2 on what the contract says of the pinned build: the build binds as many gateways as the document counts

@@ -6,7 +6,8 @@
 //! bound at once. The suite
 //! runs the cases against any [`Provider`]: a scripted peer, a real build or a test stub. Each case passes,
 //! fails or is not served, and the [`Report`] names the contract version, the build identity the provider
-//! supplied and the host revision its caller passed in. [`ScriptedProvider`] serves every case of
+//! supplied and the host revision its caller passed in, and what ran: the build's program, the set of the case files and
+//! how many calls the provider answered in an ended gateway's place. [`ScriptedProvider`] serves every case of
 //! [`fixtures_dir`], the cases of the release, from statements it holds in memory, and [`BuildProvider`] runs them
 //! against a build of the product started as child processes.
 //!
@@ -111,10 +112,10 @@ use std::time::Duration;
 pub use build_provider::{BuildProvider, Launch};
 pub use case::{
     AgainCall, BindCall, BindExpect, CAUTIONED_SOURCE, CaptureCall, CaptureCallForm, CaptureExpect,
-    Case, CaseError, CautionStatement, CloseCall, CorrectStatement, EndCall, EndExpect, FindCall,
-    FindExpect, HideStatement, KeyRef, LabelWord, Needed, PutStatement, Quotation, ReachCall,
-    ReachEntry, ReachExpect, ReadCall, ReadExpect, ReadWord, RetireStatement, Speaker, Step,
-    WorkspaceStatement, WriteCall, WriteCallForm, WriteExpect, WriteStep, load_cases,
+    Case, CaseError, CaseSet, CautionStatement, CloseCall, CorrectStatement, EndCall, EndExpect,
+    FindCall, FindExpect, HideStatement, KeyRef, LabelWord, Needed, PutStatement, Quotation,
+    ReachCall, ReachEntry, ReachExpect, ReadCall, ReadExpect, ReadWord, RetireStatement, Speaker,
+    Step, WorkspaceStatement, WriteCall, WriteCallForm, WriteExpect, WriteStep, load_cases,
 };
 pub use provider::{
     Caution, MAX_ROOT_BYTES, Memory, Opened, Provider, ProviderError, Sent, SentCapture, Statement,

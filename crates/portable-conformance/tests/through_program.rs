@@ -19,7 +19,8 @@ use std::time::{Duration, Instant};
 
 use portable_conformance::{
     Case, CaseResult, Opened, Provider, ProviderError, ScriptedProvider, Sent, Statement, Step,
-    StoreState, Stored, ThroughProgram, Variation, comparison, fixtures_dir, load_cases, run,
+    StoreState, Stored, ThroughClient, ThroughProgram, Variation, comparison, fixtures_dir,
+    load_cases, run,
 };
 use portable_contract::{
     BindAnswer, BindRequest, Client, FindAnswer, FindBody, FindRequest, MAX_LINE_BYTES,
@@ -505,6 +506,14 @@ impl Provider for Failing {
         self.0.build_identity()
     }
 
+    fn build_program(&self) -> Option<String> {
+        Some("the program's digest".to_owned())
+    }
+
+    fn answered_in_place(&self) -> u64 {
+        7
+    }
+
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
         self.0.open(scan_bound)
     }
@@ -938,6 +947,24 @@ fn a_bind_waits_the_wrapped_provider_s_bind_wait_for_the_program_s_answer() {
     let failing = failing(wait);
     let form = ThroughProgram::new(failing, Vec::new(), Vec::new(), PathBuf::new());
     assert_eq!(form.bind_wait(), wait, "the form's own Bind wait");
+}
+
+/// Each wrapping provider hands on what the wrapped one says of its program and of the calls it answered itself, and a
+/// run reports the calls that it added alone, here none to the seven that the provider had answered. Rejects a wrapping
+/// provider that keeps either default, and a report that takes the provider's whole count.
+#[test]
+fn both_wrapping_providers_hand_on_the_program_and_the_count_and_a_run_reports_its_own() {
+    let wrapped = || failing(Duration::ZERO);
+    let form = ThroughProgram::new(wrapped(), Vec::new(), Vec::new(), PathBuf::new());
+    let client = ThroughClient::new(wrapped(), Client::new);
+    let providers: [Box<dyn Provider>; 2] = [Box::new(form), Box::new(client)];
+    for mut provider in providers {
+        let program = Some("the program's digest".to_owned());
+        assert_eq!(provider.build_program(), program);
+        assert_eq!(provider.answered_in_place(), 7);
+        let report = run(provider.as_mut(), &[], HOST_REVISION);
+        assert_eq!((report.program, report.answered_in_place), (program, 0));
+    }
 }
 
 /// The form reads a program's answer line up to the contract's bound: behind a program that writes `MAX_LINE_BYTES`

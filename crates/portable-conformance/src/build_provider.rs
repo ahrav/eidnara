@@ -114,6 +114,7 @@ pub struct Launch {
 /// Behind a gateway that ended with its daemon the provider answers in its place, but for a Bind, which starts a new
 /// gateway once the end of the old one is seen, and for a well-formed `end`, `write` or `capture`, whose call fails. A
 /// line that the contract's decoder refuses is `malformed_request`, with no `request_id` where the decoder yields none.
+/// The report's `answered_in_place` counts these answers.
 ///
 /// One provider serves one run. [`BuildProvider::stop`] ends the daemon it started, and so does its drop, also while
 /// a panic unwinds; the data root stays, for its caller to remove, best behind the drop. A provider whose data root is
@@ -135,6 +136,12 @@ pub struct BuildProvider {
     launch: Launch,
     data_root: PathBuf,
     identity: String,
+    /// The SHA-256 of the build's `eidnara-host`, where it is known.
+    program: Option<String>,
+    /// The file that [`BuildProvider::name_program`] took, which each start checks against `program`.
+    named: Option<PathBuf>,
+    /// The calls answered for a gateway that had ended with its daemon.
+    answered_in_place: u64,
     /// Whether `identity` is the launcher's own digest, which each start checks again.
     direct: bool,
     scratch: Scratch,
@@ -212,8 +219,9 @@ fn lay_marker(path: &Path) -> std::io::Result<()> {
 impl BuildProvider {
     /// A provider that starts `launch` under `data_root`; a bare launcher name resolves against the working
     /// directory, and the build identity is the SHA-256 of the launcher's bytes hashed here, which each start checks
-    /// again. Every constructor fails where the data root or a directory above it breaks the product's ownership and
-    /// mode rule, and where the data root holds a managed directory or a `portable-conformance` that another run left.
+    /// again. The report's `program` is that of the file named with [`BuildProvider::name_program`]. Every constructor
+    /// fails where the data root or a directory above it breaks the product's ownership and mode rule, and where the data
+    /// root holds a managed directory or a `portable-conformance` that another run left.
     pub fn new(mut launch: Launch, data_root: &Path) -> Result<Self, ProviderError> {
         let launcher = std::path::absolute(&launch.launcher);
         launch.launcher = launcher.map_err(|cause| failed("the launcher's path", cause))?;
@@ -222,7 +230,31 @@ impl BuildProvider {
         let identity = sha256(&launch.launcher)?;
         let mut provider = Self::with(launch, data_root, identity, scratch);
         provider.direct = true;
+        let mut opening = [0; 4];
+        let read = std::fs::File::open(&provider.launch.launcher)
+            .and_then(|mut launcher| launcher.read_exact(&mut opening));
+        if read.is_ok() && opening == *b"\x7fELF" {
+            provider.program = Some(provider.identity.clone());
+        }
         Ok(provider)
+    }
+
+    /// Names the `eidnara-host` that this provider's launcher starts, ahead of the first `open`, so that the report's
+    /// `program` is the SHA-256 of that file, which is hashed here and checked again at each start. With none named, a
+    /// script leaves the report's `program` empty, and so does any other launcher that does not begin with `\x7fELF`; one
+    /// that does is taken as the program itself, so name the program at a compiled launcher of your own too. The provider
+    /// does not check that the launcher starts the file named. A provider made from a build file knows its program and
+    /// refuses a name.
+    pub fn name_program(&mut self, program: &Path) -> Result<(), ProviderError> {
+        if !self.direct {
+            return Err(error("the build file holds the program, so none is named"));
+        }
+        let program =
+            std::path::absolute(program).map_err(|cause| failed("the program's path", cause))?;
+        regular(&program, "the program")?;
+        self.program = Some(sha256(&program)?);
+        self.named = Some(program);
+        Ok(())
     }
 
     /// A provider over the pinned build of the release whose manifest, `release/contract-release.json`, stands in the
@@ -268,7 +300,8 @@ impl BuildProvider {
     /// payload directory at `payload_dir` there and the payload manifest's digest, the SHA-256 of its
     /// `payload-manifest.json` without one trailing newline. Both paths are relative with normal components alone,
     /// and with their links resolved name a regular file, a directory and, in it, a manifest of at most 1 MiB inside
-    /// the archive. The build identity is the SHA-256 of the build file, read from the copy the provider unpacks.
+    /// the archive. The build identity is the SHA-256 of the build file, read from the copy the provider unpacks, and the
+    /// report's `program` is that of the launcher in the unpacked build.
     pub fn from_build_file(
         build_file: &Path,
         launcher: &Path,
@@ -350,7 +383,7 @@ impl BuildProvider {
                 .then_some(real)
                 .ok_or_else(|| error(format!("{named} has the wrong file type")))
         };
-        inside(launcher, std::fs::Metadata::is_file)?;
+        let program = sha256(&inside(launcher, std::fs::Metadata::is_file)?)?;
         inside(payload_dir, std::fs::Metadata::is_dir)?;
         let manifest = inside(
             &payload_dir.join("payload-manifest.json"),
@@ -375,7 +408,9 @@ impl BuildProvider {
             start_args,
             env,
         };
-        Ok(Self::with(launch, data_root, identity, scratch))
+        let mut provider = Self::with(launch, data_root, identity, scratch);
+        provider.program = Some(program);
+        Ok(provider)
     }
 
     /// The real path of `data_root` where the product takes it and no run has used it, and the lock that keeps a second
@@ -413,6 +448,9 @@ impl BuildProvider {
             launch,
             data_root,
             identity,
+            program: None,
+            named: None,
+            answered_in_place: 0,
             direct: false,
             scratch,
             running: false,
@@ -504,6 +542,12 @@ impl BuildProvider {
             regular(&self.launch.launcher, "the launcher")?;
             if sha256(&self.launch.launcher)? != self.identity {
                 return Err(error("the launcher changed after it was hashed"));
+            }
+        }
+        if let Some(named) = &self.named {
+            regular(named, "the program")?;
+            if Some(sha256(named)?) != self.program {
+                return Err(error("the program changed after it was named"));
             }
         }
         // A daemon the provider may still run from a stop that failed is its own; any other running one is not.
@@ -689,6 +733,7 @@ impl BuildProvider {
             if let Some(id) = id {
                 refused["request_id"] = id.into();
             }
+            self.answered_in_place += 1;
             return Ok(decode_answer(refused.to_string().as_bytes()));
         }
         answer
@@ -741,6 +786,14 @@ fn with_grace(deadline_ms: u32) -> Duration {
 impl Provider for BuildProvider {
     fn build_identity(&self) -> String {
         self.identity.clone()
+    }
+
+    fn build_program(&self) -> Option<String> {
+        self.program.clone()
+    }
+
+    fn answered_in_place(&self) -> u64 {
+        self.answered_in_place
     }
 
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
@@ -933,6 +986,7 @@ impl Provider for BuildProvider {
         } else {
             ReachBody::Answered { outcome }
         };
+        self.answered_in_place += 1;
         Ok(ReachAnswer { request_id, body })
     }
 
@@ -1023,6 +1077,7 @@ impl Provider for BuildProvider {
             SourceReport { source, coverage }
         };
         let sources = request.request.sources.iter().map(report).collect();
+        self.answered_in_place += 1;
         Ok(FindAnswer {
             request_id: Some(request.request.request_id.clone()),
             body: FindBody::Found {
@@ -1054,6 +1109,7 @@ impl Provider for BuildProvider {
         let reached = grant
             .is_some_and(|grant| grant.allows(source, Operation::Read) && grant.of_records(source));
         let outcome = reached.then_some(ReadOutcome::Unavailable);
+        self.answered_in_place += 1;
         Ok(ReadAnswer {
             request_id: Some(request.request.request_id.clone()),
             body: ReadBody::Answered(outcome.unwrap_or(ReadOutcome::Denied)),

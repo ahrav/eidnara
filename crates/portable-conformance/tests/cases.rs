@@ -359,13 +359,9 @@ fn a_directory_without_a_repository_is_refused_inside_a_checkout_also_behind_a_l
 }
 
 #[test]
-fn the_suite_links_the_contract_crate_serde_and_getrandom_alone() {
+fn the_suite_links_the_contract_crate_serde_getrandom_and_sha2_alone() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let lock = std::fs::read_to_string(root.join("Cargo.lock")).unwrap();
-    let (linked, tests) = include_str!("../Cargo.toml")
-        .split_once("[dev-dependencies]")
-        .unwrap();
-    assert!(!linked.contains("sha2") && tests.contains("sha2"));
     assert_eq!(
         locked_dependencies(&lock, "portable-conformance"),
         [
