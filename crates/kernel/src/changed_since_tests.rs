@@ -1,5 +1,5 @@
-//! What [`KernelStore::changed_between`] rests on: a commit that writes a row or a column that the serving statements
-//! read appends a change event, or it moves the classification generation.
+//! What [`KernelStore::changed_since`] rests on: a commit that writes a column that the reads of a served list take
+//! appends a change event, or it moves the classification generation.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
@@ -8,7 +8,7 @@ use rusqlite::Connection;
 use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
 use sha2::{Digest, Sha256};
 
-use super::CHANGED_BETWEEN_SQL;
+use super::CHANGED_SINCE_SQL;
 use crate::source_identity::Occurrence;
 use crate::*;
 
@@ -48,7 +48,7 @@ struct History {
 
 fn intent(key: &str, payload: &[u8]) -> CommitIntent {
     CommitIntent {
-        producer: "changed-between-test".to_string(),
+        producer: "changed-since-test".to_string(),
         operation_key: key.to_string(),
         request_digest: format!("{:x}", Sha256::digest(payload)),
         actor: "test".to_string(),
@@ -103,6 +103,8 @@ impl History {
                 ));
                 standing.insert((table.clone(), column), values);
             }
+            let rows = texts(&format!("SELECT quote(COUNT(*)) FROM \"{table}\""));
+            standing.insert((table, String::new()), rows);
         }
         standing
     }
@@ -123,7 +125,7 @@ impl History {
             before,
             after: self.standing(),
             events,
-            changed: self.store.changed_between(from.tip, to.tip).unwrap(),
+            changed: self.store.changed_since(from.tip).unwrap().1,
             generation_moved: from.classification_generation != to.classification_generation,
         });
         for surface in [Surface::AutoInject, Surface::ExplicitSearch] {
@@ -557,16 +559,24 @@ fn history() -> History {
         let request = artifact("gone", "gone", gone, Sensitivity::Normal);
         store.ingest_artifact(request).unwrap();
     });
-    history.step("delete_artifact", |store| {
-        let deletion = ArtifactDeletionRequest {
-            intent: intent("delete", b""),
-            identity: ArtifactDeletionIdentity::Digest(sha(gone)),
-            kind: ArtifactDeletionKind::Delete,
-            operator_id: None,
-            target_locator: None,
-            reason: None,
+    let deletion = |key: &str, body: &[u8], kind| {
+        let audit = (kind == ArtifactDeletionKind::Purge).then(|| text("made up"));
+        ArtifactDeletionRequest {
+            intent: intent(key, b""),
+            identity: ArtifactDeletionIdentity::Digest(sha(body)),
+            kind,
+            operator_id: audit.clone(),
+            target_locator: audit.clone(),
+            reason: audit,
             deleted_at: 1,
-        };
+        }
+    };
+    history.step("delete_artifact", |store| {
+        let deletion = deletion("delete", gone, ArtifactDeletionKind::Delete);
+        store.delete_artifact(deletion).unwrap();
+    });
+    history.step("purge_artifact", |store| {
+        let deletion = deletion("purge", b"a page of two rows", ArtifactDeletionKind::Purge);
         store.delete_artifact(deletion).unwrap();
     });
     history.step(TIGHTEN_NO_LIVE, |store| {
@@ -621,28 +631,40 @@ const STAGE: &str = "stage_candidate";
 const FORGET: &str = "forget_artifact_address";
 const TIGHTEN_NO_LIVE: &str = "a replayed ingest that tightens evidence none of which is live";
 
-/// The rule that a kept list of served rows is carried by, one commit a step. The columns are the ones that SQLite reports
-/// for the statements that serve a domain, so where they come to read another column, the writes of it in these steps are
-/// held to the rule too. It rejects a write path that pushes no change, and a range read that passes over one.
+/// The rule that a kept list of served rows is carried by, one commit a step, for the writes that these steps make. The
+/// columns are the ones that SQLite reports for the statements that serve a domain, the check of its approvals and the
+/// load of a scope's terms, so where they come to read another column, the writes of it in these steps are held to the
+/// rule too. A read that names no column of a table is compared by its number of rows. The test rejects a write path that
+/// pushes no change, and a range read that passes over one.
 ///
 /// Two writes append no event. One tightens the class of retired evidence, which the statements read, and moves the
 /// generation. The other overwrites a retired row's address, which they do not read. A staged candidate, a serve, its
-/// deletion and an empty commit write nothing that they read. Two writes stand outside the steps, since no commit makes
-/// them: a review hold moves `evidence_meta.retain_until`, and the end of an old staging run empties
-/// `admission_decisions.candidate_id`. A serving statement that comes to read either needs another carry.
+/// deletion and an empty commit write nothing that they read.
+///
+/// Three writes that no step makes append no event, so the test holds that no statement reads their columns: a review
+/// hold moves `evidence_meta.retain_until`, the end of an old staging run empties `admission_decisions.candidate_id`, and
+/// the overwrite of an address rewrites `observations.observation_payload` where a source descriptor cites the row. In a
+/// build for tests alone, `insert_admission_observation_for_test` writes an observation with no event of its own.
 #[test]
 fn a_commit_that_writes_what_the_serving_statements_read_appends_a_change_event() {
     let history = history();
     let mut read = history.read.lock().unwrap().clone();
     // The rows of a store, without the tip and the events that a kept list is asked by.
     let stored = &history.steps[0].before;
-    let asked_by = ["commit_log", "change_event"];
+    let asked_by = ["commit_log", "change_event", "writer_fence"];
     read.retain(|column| stored.contains_key(column) && !asked_by.contains(&column.0.as_str()));
 
-    // Written outside the steps, so a statement that reads one is held to nothing here.
+    // One column that the check of an approval alone reads, and one that the load of a scope's terms alone reads.
+    for (table, column) in [
+        ("evidence_meta", "invalidated_commit_seq"),
+        ("scope_term", "version_range"),
+    ] {
+        assert!(read.contains(&(text(table), text(column))), "{column}");
+    }
     for (table, column) in [
         ("evidence_meta", "retain_until"),
         ("admission_decisions", "candidate_id"),
+        ("observations", "observation_payload"),
     ] {
         assert!(!read.contains(&(text(table), text(column))), "{column}");
     }
@@ -684,32 +706,70 @@ fn a_commit_that_writes_what_the_serving_statements_read_appends_a_change_event(
     }
 }
 
-/// The range is open at its first commit and closed at its last, and the read of it is a seek.
+/// A change is told for the commits behind the first alone, and the look at them is a seek on the events' primary key.
 #[test]
-fn a_change_is_told_for_the_commits_behind_the_first_up_to_and_with_the_last() {
+fn a_change_is_told_for_the_commits_behind_the_one_that_is_asked_of() {
     let mut history = History::open();
     history.commit("empty", |_| Ok(()));
     history.commit("change", |envelope| {
         envelope.insert_domain(domain("memory", 1))
     });
     history.commit("empty again", |_| Ok(()));
-    let changed = |after, through| history.store.changed_between(after, through).unwrap();
-    let told = [(0, 1), (0, 2), (1, 2), (1, 3), (2, 3), (2, 2), (3, 2)];
+    let changed = |after| history.store.changed_since(after).unwrap();
     assert_eq!(
-        told.map(|(after, through)| changed(after, through)),
-        [false, true, true, true, false, false, false]
+        [0, 1, 2, 3].map(|after| changed(after).1),
+        [true, true, false, false]
     );
+    assert_eq!(changed(1).0, history.store.egress_snapshot().unwrap());
 
     let connection = history.connection();
-    let sql = format!("EXPLAIN QUERY PLAN {CHANGED_BETWEEN_SQL}");
+    let sql = format!("EXPLAIN QUERY PLAN {CHANGED_SINCE_SQL}");
     let mut plan = connection.prepare(&sql).unwrap();
-    let steps = plan.query_map([1, 2], |row| row.get::<_, String>("detail"));
+    let steps = plan.query_map([1], |row| row.get::<_, String>("detail"));
     let steps: Vec<String> = steps.unwrap().map(Result::unwrap).collect();
     assert!(
         steps
             .iter()
             .any(|step| step.starts_with("SEARCH change_event")
-                && step.contains("commit_seq>? AND commit_seq<?")),
+                && step.contains(" sqlite_autoindex_change_event_1 (commit_seq>?)")),
         "{steps:?}"
     );
+}
+
+/// The tip and the answer are of one snapshot: while another thread commits a change at a time, a tip behind `after` is
+/// answered with the change that moved it, and a tip at `after` without one. It rejects a tip and a range that are read
+/// one after the other, between which a commit can stand.
+#[test]
+fn the_tip_and_the_look_at_the_events_are_of_one_snapshot() {
+    let mut history = History::open();
+    history.commit("domain", |envelope| {
+        envelope.insert_domain(domain("memory", 1))
+    });
+    let store = &history.store;
+    let done = std::sync::atomic::AtomicBool::new(false);
+    let (mut moved, mut stood) = (0, 0);
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            for index in 0..400 {
+                let commit = store.commit(intent(&format!("change {index}"), b""), |envelope| {
+                    envelope.insert_domain(domain(&format!("domain-{index}"), 1))?;
+                    Ok(String::new())
+                });
+                commit.unwrap();
+            }
+            done.store(true, std::sync::atomic::Ordering::SeqCst);
+        });
+        let mut after = store.tip().unwrap();
+        while !done.load(std::sync::atomic::Ordering::SeqCst) {
+            let (now, changed) = store.changed_since(after).unwrap();
+            assert_eq!(changed, now.tip > after, "{after} to {}", now.tip);
+            if changed {
+                moved += 1
+            } else {
+                stood += 1
+            }
+            after = now.tip;
+        }
+    });
+    assert!(moved > 0 && stood > 0, "{moved} moved, {stood} stood");
 }

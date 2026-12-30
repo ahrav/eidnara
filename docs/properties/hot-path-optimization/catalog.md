@@ -104,9 +104,8 @@ This supplement does not edit that catalog or import its reachability labels.
 K1 and H1 use commit `913234433ae36a80a6e22c6aac14c7f9aab74386` as the
 semantic reference, not the candidate implementation. K1 freezes
 [read_visible][read-visible], [admission selection/folding][admission-reference],
-and canonical conversion
-(`crates/daemon/src/canonical_memory.rs#injectable_snapshot_with`), including
-their ordering and caps.
+and [canonical conversion][conversion-reference], including their ordering and
+caps.
 H1 freezes [history rendering][history-render], [wrapped retry][outer-retry],
 [tokenization][tokenizer-reference], and [cache behavior][cache-reference].
 The JSON bodies and SHA expectations in [render-golden.json][render-json],
@@ -181,9 +180,10 @@ read, before the session filter and the caps
 domain's rows and for the two reads that find the project's beginning for the
 unread documents. The
 recorded files and the block-order judgements are read at each pass. The tests
-compare the delivered memories behind a new row, a withdrawal, a retirement, a
-serve record, a restore, a restart and a classification change with the rows
-that each left
+compare the delivered memories, in their order, behind a new row, a withdrawal,
+a retirement, a revoked approval, a serve record, a restore, a restart and a
+classification change with the rows that each left and with a read that takes
+no kept list
 (`crates/daemon/src/block_order_tests.rs#a_pass_behind_no_change_takes_the_kept_list_and_a_change_ends_it`,
 `crates/daemon/src/block_order_tests.rs#a_serve_record_ends_no_kept_list_and_a_served_fact_ends_it_under_any_name`,
 `crates/daemon/src/block_order_tests.rs#a_kept_list_answers_for_no_other_history_of_the_store`,
@@ -196,8 +196,13 @@ A pass that captured its commit ahead of a change gets the rows of that commit
 `crates/daemon/src/kernel_routes/kept_lists.rs#a_change_that_commits_while_a_pass_asks_leaves_the_pass_its_own_commit`),
 with the class of their evidence as it stands
 (`crates/daemon/src/kernel_routes/kept_lists.rs#evidence_tightened_behind_the_captured_commit_ends_the_list`).
+A list answers for no other store and no other history at one commit number
+(`crates/daemon/src/kernel_routes/kept_lists.rs#a_list_answers_for_no_other_store_at_the_same_tip`,
+`crates/daemon/src/kernel_routes/kept_lists.rs#a_read_behind_a_restore_keeps_no_list_under_the_old_history`),
+and none answers in a process that lost the writer's fence
+(`crates/daemon/src/kernel_routes/kept_lists.rs#a_list_of_a_handle_that_lost_the_fence_answers_nobody`).
 The rule by which a list outlives a commit is held by
-`crates/kernel/src/changed_between_tests.rs#a_commit_that_writes_what_the_serving_statements_read_appends_a_change_event`.
+`crates/kernel/src/changed_since_tests.rs#a_commit_that_writes_what_the_serving_statements_read_appends_a_change_event`.
 Guarantee: Selection optimization preserves the canonical memory result for
 the same valid store state, requested snapshot, project, and budget, also
 where a pass takes a kept list. The
@@ -234,14 +239,20 @@ compare the ordered selected rows, rendered memory bytes, revision, truncation
 flag, known-as-of value, and available/withheld outcome with the
 [fixed baseline pipeline](#fixed-reference-identity) on a store that holds
 no record of the `named-files` or the `block-order` domain; every evaluated
-result must agree. The oracle must not reuse candidate selection helpers.
+result must agree. The oracle must not reuse candidate selection helpers. The
+fixed baseline has no principal and lists no unread document, so that
+comparison is of a route that names none and a project without such a document.
+A pass answered from a kept list must equal a pass that reads anew for the same
+reader at the same commit, with or without either.
 Fault/timing angle: A commit, sensitivity change, or scope change crosses the
 read boundary while query filtering or materialization changes.
 Required faults and enabling state: Construct admission and lineage histories,
 uncertain scopes, tie-ordered rows, excluded categories, and payload pressure;
 hold the baseline and candidate to the same governing snapshot. Answer a pass
-from a kept list, with a serve record, a commit, a classification change, a
-restore, or another reader between the list and the pass.
+from a kept list at an unmoved tip, behind a serve record, and behind an empty
+commit. Ask for the same list behind a change event, a classification change, a
+restore and the loss of the writer's fence, and for another reader: each must
+read anew.
 Confidence: high - [Evidence](evidence/canonical-memory-result-preserves-current-selection-pipeline.md).
 The read, selection, trimming, and pass-level pinning are source-verified.
 Existing check: [Canonical checks](existing-checks.md#canonical-read) cover
@@ -934,8 +945,9 @@ them without creating implementation tickets.
 [transaction-prep]: ../../../crates/memory-store/src/lib.rs#L3779-L3811
 [prepare-field]: ../../../crates/memory-store/src/lib.rs#L2339-L2377
 [tokenizer-dependency]: ../../../crates/daemon/Cargo.toml#L36
-[read-visible]: ../../../crates/daemon/src/kernel_routes/read.rs#L702
-[admission-reference]: ../../../crates/kernel/src/admission.rs#L4669-L5287
+[read-visible]: https://github.com/ahrav/eidnara/blob/9132344/crates/daemon/src/kernel_routes/read.rs#L159-L248
+[conversion-reference]: https://github.com/ahrav/eidnara/blob/9132344/crates/daemon/src/canonical_memory.rs#L184-L212
+[admission-reference]: https://github.com/ahrav/eidnara/blob/9132344/crates/kernel/src/admission.rs#L3087-L3279
 [outer-retry]: ../../../crates/daemon/src/m0_compose.rs#render_m0_with_decay_pressure_retry
 [tokenizer-reference]: ../../../crates/tokenizer/src/lib.rs#L123-L155
 [cache-reference]: ../../../crates/daemon/src/token_cache.rs#L165-L180

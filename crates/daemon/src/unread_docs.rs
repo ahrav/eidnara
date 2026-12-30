@@ -20,7 +20,7 @@ use sha2::{Digest as _, Sha256};
 
 use crate::canonical_memory::CanonicalMemory;
 use crate::kernel_routes::ProjectBinding;
-use crate::kernel_routes::kept_lists::KeptLists;
+use crate::kernel_routes::kept_lists::{self, KeptLists};
 use crate::memory_render::UNREAD_DOCS_SECTION;
 use crate::named_files::changes::{self, LastChange};
 
@@ -63,14 +63,15 @@ fn rows(chosen: &[(String, i64)]) -> Vec<CanonicalMemory> {
         .collect()
 }
 
-/// The rows the block lists for `project` at the commit that the pass captured. Empty when the tree has
+/// The rows the block lists for `project` at `at`, the commit that the pass captured from `store`; the pass calls
+/// [`kernel::KernelStore::require_incarnation`] behind its last read. Empty when the tree has
 /// no candidate, the project has no beginning, or no document was committed
 /// after that beginning. The git read is the history reader's one wait.
 pub(crate) fn lines(
     store: &kernel::KernelStore,
     project: &ProjectBinding,
     at: kernel::CommitReadTarget,
-    kept: &KeptLists,
+    kept: Option<&KeptLists>,
     wait: &changes::PassWait,
 ) -> Result<Vec<CanonicalMemory>, kernel::KernelError> {
     let paths = list_markdown(project.root());
@@ -108,7 +109,7 @@ fn began(
     store: &kernel::KernelStore,
     project: &ProjectBinding,
     at: kernel::CommitReadTarget,
-    kept: &KeptLists,
+    kept: Option<&KeptLists>,
 ) -> Result<Option<i64>, kernel::KernelError> {
     let Some((seq, _)) = oldest_row(store, project, at, kept)? else {
         return Ok(None);
@@ -120,11 +121,12 @@ fn oldest_row(
     store: &kernel::KernelStore,
     project: &ProjectBinding,
     at: kernel::CommitReadTarget,
-    kept: &KeptLists,
+    kept: Option<&KeptLists>,
 ) -> Result<Option<(i64, String)>, kernel::KernelError> {
     let mut oldest: Option<(i64, String)> = None;
     for domain in ["memory", crate::named_files::DOMAIN_ID] {
-        let rows = kept.decisions(store, project, kernel::Surface::ExplicitSearch, at, domain)?;
+        let surface = kernel::Surface::ExplicitSearch;
+        let rows = kept_lists::decisions(kept, store, project, surface, at, domain)?;
         for row in rows.iter() {
             let seq = row.object.created_commit_seq;
             if oldest.as_ref().is_none_or(|(held, _)| seq < *held) {
@@ -215,8 +217,7 @@ mod tests {
     ) -> Vec<CanonicalMemory> {
         let read_by = std::time::Instant::now() + std::time::Duration::from_secs(30);
         loop {
-            let (kept, wait) = (KeptLists::default(), changes::PassWait::default());
-            let listed = lines(store, project, at, &kept, &wait).unwrap();
+            let listed = lines(store, project, at, None, &changes::PassWait::default()).unwrap();
             let repeats = match listed.as_slice() {
                 [] => true,
                 [row] => partial.is_some_and(|path| row.content.starts_with(&format!("{path} "))),
@@ -262,16 +263,59 @@ mod tests {
         let project = ProjectBinding::new(dir.path());
         let at = store.capture_commit_read_target().unwrap();
         assert!(
-            lines(
-                &store,
-                &project,
-                at,
-                &KeptLists::default(),
-                &changes::PassWait::default()
-            )
-            .unwrap()
-            .is_empty()
+            lines(&store, &project, at, None, &changes::PassWait::default())
+                .unwrap()
+                .is_empty()
         );
+    }
+
+    /// The project's beginning behind two kept lists is that of a fresh read, where the older row is the `memory` domain's
+    /// and where it is the `named-files` domain's.
+    #[test]
+    fn the_beginning_behind_two_kept_lists_is_that_of_a_fresh_read() {
+        use crate::kernel_route_fixtures as fixtures;
+        for file_first in [true, false] {
+            let store_dir = tempfile::tempdir().unwrap();
+            let store = kernel::KernelStore::open(store_dir.path()).unwrap();
+            let project = ProjectBinding::new(std::path::Path::new("/work/app"));
+            let file = || {
+                let by = std::time::Instant::now() + std::time::Duration::from_secs(2);
+                crate::named_files::record(&store, &project, "session", "seen.txt", 1, by).unwrap();
+            };
+            let rule = || {
+                let commit = store.commit(fixtures::intent("rule"), |envelope| {
+                    let scope = project.scope_spec("memory");
+                    let id = &scope.scope_id;
+                    let spec =
+                        fixtures::memory_decision_spec("rule", id, "PROJECT_RULES", "A rule.");
+                    fixtures::ensure_domain(envelope, "memory")?;
+                    // The record of the file has inserted the scope of the project.
+                    if !file_first {
+                        envelope.insert_scope(scope)?;
+                    }
+                    envelope.insert_decision(spec)?;
+                    fixtures::verify_decision(envelope, "rule")?;
+                    Ok(String::new())
+                });
+                commit.unwrap();
+            };
+            if file_first {
+                file();
+                rule();
+            } else {
+                rule();
+                file();
+            }
+            let at = store.capture_commit_read_target().unwrap();
+            let kept = KeptLists::default();
+            let oldest = |kept| oldest_row(&store, &project, at, kept).unwrap();
+            let (seq, id) = oldest(None).unwrap();
+            assert_eq!(id == "rule", !file_first);
+            for replays in [0, 2] {
+                assert_eq!(oldest(Some(&kept)), Some((seq, id.clone())));
+                assert_eq!(kept.replays(), replays);
+            }
+        }
     }
 
     #[test]

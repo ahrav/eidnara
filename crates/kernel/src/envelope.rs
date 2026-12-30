@@ -353,8 +353,8 @@ struct ChangePayload<'a> {
 pub struct Envelope<'tx> {
     pub(super) tx: &'tx Transaction<'tx>,
     pub(super) commit_seq: i64,
-    /// The commit's change events. A write of a column that the serving statements read pushes one:
-    /// [`KernelStore::changed_between`] tells by them whether a list of served rows still stands.
+    /// The commit's change events. A write of a column that a served list is made of pushes one, or it moves the
+    /// classification generation: [`KernelStore::changed_since`] states the rule.
     pub(super) changes: Vec<PendingChange>,
     pub(super) admission_ordinal: usize,
     pub(super) admission_latest: HashMap<AdmissionKey, StoredAdmission>,
@@ -1255,9 +1255,9 @@ impl Envelope<'_> {
     }
 }
 
-/// Whether a commit in `(?1, ?2]` appended a change event: a seek on the events' primary key.
-pub(crate) const CHANGED_BETWEEN_SQL: &str =
-    "SELECT EXISTS(SELECT 1 FROM change_event WHERE commit_seq>?1 AND commit_seq<=?2)";
+/// Whether a commit behind `?1` appended a change event: a seek on the events' primary key.
+pub(crate) const CHANGED_SINCE_SQL: &str =
+    "SELECT EXISTS(SELECT 1 FROM change_event WHERE commit_seq>?1)";
 
 impl KernelStore {
     /// `operation` holds the writer mutex for an `IMMEDIATE` transaction. Re-entering the store deadlocks; blocking work extends the single-writer window; readers opened within `operation` cannot observe uncommitted writes.
@@ -1470,19 +1470,34 @@ impl KernelStore {
         Self::tip_on(&reader)
     }
 
-    /// Whether a commit behind `after`, up to and with `through`, appended a change event, where both are commits of the
-    /// store's present history. Each commit that writes a column that the serving statements read appends one. One write of
-    /// such a column appends none: a replayed ingest that tightens the class of evidence rows none of which is live, which
-    /// moves [`EgressSnapshot::classification_generation`](crate::EgressSnapshot::classification_generation). The record
-    /// of a serve appends none and writes no such column.
-    pub fn changed_between(&self, after: i64, through: i64) -> Result<bool, KernelError> {
-        if after >= through {
-            return Ok(false);
-        }
-        let reader = self.lock_reader()?;
-        reader
-            .query_row_cached(CHANGED_BETWEEN_SQL, [after, through], |row| row.get(0))
-            .map_err(map_sqlite)
+    /// The tip and the classification generation as an egress read of this handle finds them, and whether a list of served
+    /// rows that was read at the commit `after` has ended by then.
+    ///
+    /// A served list is what [`Self::visible_domain_decisions_as_of_in_scope`] answers, with the terms of its rows'
+    /// scopes ([`Self::scope_terms`]); the answer covers no other read. `after` is a commit of the store's present
+    /// history. A list ends where a commit behind `after` appended a change event: each commit that writes a column that
+    /// those two reads take appends one. One write of such a column appends none, a replayed ingest that tightens the
+    /// class of evidence rows none of which is live. It moves the generation of the handle that makes it, so a caller
+    /// compares the generation with the one that its list was read at. A handle that no longer owns the writer's fence
+    /// cannot see another's generation, and for it each list has ended.
+    ///
+    /// The record of a serve and an empty commit end no list. The tests of `changed_since_tests.rs` hold the rule for the
+    /// writes that they make.
+    pub fn changed_since(&self, after: i64) -> Result<(crate::EgressSnapshot, bool), KernelError> {
+        self.egress_read(|tx, _| {
+            if check_fence(tx, self.lease_epoch()).is_err() {
+                return Ok(true);
+            }
+            tx.query_row_cached(CHANGED_SINCE_SQL, [after], |row| row.get(0))
+                .map_err(map_sqlite)
+        })
+    }
+
+    /// The classification generation of this handle now, or `None` inside a classification change; read without a
+    /// connection.
+    pub fn classification_generation(&self) -> Option<u64> {
+        let now = (self.classification_generation).load(std::sync::atomic::Ordering::SeqCst);
+        crate::admission::stable_generation(now, now)
     }
 
     /// When commit `commit_seq` was recorded, in writer-clock milliseconds
@@ -3331,8 +3346,8 @@ impl KernelStore {
 }
 
 #[cfg(test)]
-#[path = "changed_between_tests.rs"]
-mod changed_between_tests;
+#[path = "changed_since_tests.rs"]
+mod changed_since_tests;
 
 #[cfg(test)]
 mod tests {

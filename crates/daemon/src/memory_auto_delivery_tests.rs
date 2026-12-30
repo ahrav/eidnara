@@ -10771,7 +10771,7 @@ async fn a_window_judged_before_a_restore_is_handed_off_again_after_it() {
 }
 
 /// A backup of the Kernel in a directory of its own, taken now.
-fn kernel_backup(kernel: &kernel::KernelStore) -> (tempfile::TempDir, PathBuf) {
+pub(crate) fn kernel_backup(kernel: &kernel::KernelStore) -> (tempfile::TempDir, PathBuf) {
     let backups = tempfile::tempdir().unwrap();
     std::fs::set_permissions(
         backups.path(),

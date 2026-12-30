@@ -12,7 +12,7 @@ use kernel::applicability::EvalBudget;
 use kernel::{Surface, SurfaceVisibility};
 use memory_store::ProjectMemoryComposition;
 
-use crate::kernel_routes::kept_lists::KeptLists;
+use crate::kernel_routes::kept_lists::{self, KeptLists};
 use crate::kernel_routes::read::{
     MAX_READ_OBJECT_IDS, MAX_READ_ROW_BYTES, MAX_READ_ROWS, MAX_WALK_BYTES, ReadResponse,
     RowSelection, read_visible_page,
@@ -548,7 +548,7 @@ pub(crate) fn read_project_memory_with(
             memory_budget_tokens,
             Some(&PassWait::default()),
             row_handle,
-            kernel.kept_lists(),
+            Some(kernel.kept_lists()),
         ),
     )
 }
@@ -578,7 +578,7 @@ pub(crate) fn read_project_facts(
             memory_budget_tokens,
             None,
             row_handle,
-            &KeptLists::default(),
+            None,
         ),
     )
 }
@@ -672,8 +672,9 @@ pub(crate) fn run_read_cut(point: &'static str) {
 }
 
 /// Reads the memory of a pass at the tip, with the files and the documents where `history_wait` is given: the asks of the
-/// history of both share it, and the second waits only for what the first left. A list of the project's rows that stands
-/// in `kept` is not read again; an empty one has each read anew.
+/// history of both share it, and the second waits only for what the first left. A transform pass gives `kept`, the
+/// coordinator's lists, for the three lists of the project's rows that it reads. The summarizer's read and the page of
+/// memories without room give none: they read anew, and leave the places there to the passes.
 fn read_at_tip(
     kernel: &KernelOpenCoordinator,
     project: &ProjectBinding,
@@ -681,7 +682,7 @@ fn read_at_tip(
     memory_budget_tokens: f64,
     history_wait: Option<&PassWait>,
     row_handle: RowHandle,
-    kept: &KeptLists,
+    kept: Option<&KeptLists>,
 ) -> CanonicalMemoryRead {
     let store = match kernel.kernel_store() {
         Ok(store) => store,
@@ -695,16 +696,10 @@ fn read_at_tip(
     };
     let tip = target.through_commit;
     let read = || -> Result<CanonicalMemorySnapshot, kernel::KernelError> {
-        let rows = kept.decisions(
-            &store,
-            project,
-            Surface::AutoInject,
-            target,
-            MEMORY_DOMAIN_ID,
-        )?;
-        let rows = std::sync::Arc::unwrap_or_clone(rows);
+        let surface = Surface::AutoInject;
+        let rows = kept_lists::decisions(kept, &store, project, surface, target, MEMORY_DOMAIN_ID)?;
         let caps = read_caps(Capped::Facts, project);
-        let mut response = deliver(&store, &[Some(session_id)], tip, rows, caps)?;
+        let mut response = deliver(&store, &[Some(session_id)], tip, &rows, caps)?;
         #[cfg(test)]
         run_read_cut("facts");
         // The two-span lines are written first, so each later step reads
@@ -965,7 +960,6 @@ pub(crate) fn without_room(
     let wait = PassWait::default();
     // The read has ids as handles, which keeps each memory: a numbered block passes over those whose ids go past its bytes.
     let every = RowHandle::ObjectId;
-    let anew = KeptLists::default();
     let read = read_at_tip(
         kernel,
         project,
@@ -973,7 +967,7 @@ pub(crate) fn without_room(
         f64::MAX,
         Some(&wait),
         every,
-        &anew,
+        None,
     );
     let CanonicalMemoryRead::Available(mut whole) = read else {
         return None;
@@ -1080,7 +1074,7 @@ pub(crate) fn read_other_sessions(
         tip,
         MEMORY_DOMAIN_ID,
     )?;
-    deliver(store, sessions, tip, candidates, caps)
+    deliver(store, sessions, tip, &candidates, caps)
 }
 
 /// What [`read_other_sessions`] delivers of `candidates`, the project's visible memory rows at `tip` in serving order.
@@ -1088,7 +1082,7 @@ fn deliver(
     store: &kernel::KernelStore,
     sessions: &[Option<&str>],
     tip: i64,
-    candidates: Vec<kernel::VisibleRow>,
+    candidates: &[kernel::VisibleRow],
     (max_rows, max_row_bytes): (usize, usize),
 ) -> Result<ReadResponse, kernel::KernelError> {
     #[derive(Default)]
@@ -1121,7 +1115,7 @@ fn deliver(
         truncated: false,
         decisions: std::collections::HashMap::new(),
     };
-    let mut pending = std::collections::VecDeque::from(candidates);
+    let mut pending = candidates;
     let mut pages = 0;
     while !pending.is_empty() && deliveries.iter().any(|delivery| !delivery.facts.full) {
         // The walk's work is bounded: past the page limit the rows not yet
@@ -1156,7 +1150,9 @@ fn deliver(
                 oversized = page.is_empty();
                 break;
             }
-            page.push((pending.pop_front().expect("a row per id"), size));
+            let (row, rest) = pending.split_first().expect("a row per id");
+            page.push((row, size));
+            pending = rest;
         }
         if oversized {
             response.truncated = true;
@@ -1205,7 +1201,7 @@ fn deliver(
                 response
                     .decisions
                     .insert(row.object.object_id.clone(), decision);
-                response.rows.push(row);
+                response.rows.push(row.clone());
             }
         }
     }

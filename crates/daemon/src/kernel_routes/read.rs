@@ -1244,6 +1244,11 @@ pub(crate) fn read_visible(
 /// The rows carry no payload, so
 /// a caller that judges each row before a cap applies walks them and loads
 /// the payloads of one bounded page at a time.
+///
+/// [`super::kept_lists`] keeps the answer and replays it. It rests on two reads of the Kernel,
+/// [`KernelStore::visible_domain_decisions_as_of_in_scope`] and [`KernelStore::scope_terms`], whose rule
+/// [`KernelStore::changed_since`] states and a Kernel test holds. No test sees another read added here: one of the
+/// store needs that rule to hold for it, and one of a clock, a file or a setting needs a place in the key.
 pub(crate) fn domain_decisions_in_serving_order(
     store: &KernelStore,
     project: &ProjectBinding,
