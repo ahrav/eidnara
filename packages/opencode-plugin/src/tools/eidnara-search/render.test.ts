@@ -340,6 +340,33 @@ describe("a stored text that is longer than its field", () => {
         expect(await namedRead(kernel, text)).toMatchObject({ objectId: ID, rationale: LONG });
     });
 
+    // Rejects an edge judged by other white space than `get` trims, a refusal of an id with a space inside, and an end measured in characters.
+    it("names the read for each id that get leaves as it is, inside the bound", () => {
+        const fieldFor = (objectId: string) =>
+            formatSearchResults("q", [{ ...memoryResult(5, LONG), objectId }]).split("\n")[3];
+        const marked = `${LONG.slice(0, 1024 - Buffer.byteLength(MARKER))}${MARKER}`;
+        expect(fieldFor("legacy\uFEFF")).toBe(marked);
+        for (const id of ["legacy\u0085", "legacy memory"]) {
+            const kept = LONG.slice(0, 1024 - Buffer.byteLength(endFor(id))).trimEnd();
+            expect(fieldFor(id)).toBe(`${kept}${endFor(id)}`);
+        }
+        const room = 1024 - Buffer.byteLength(endFor(""));
+        const over = `${"i".repeat((room + 1) % 2)}${"é".repeat(Math.floor((room + 1) / 2))}`;
+        expect(Buffer.byteLength(endFor(over))).toBe(1025);
+        expect(fieldFor(over)).toBe(marked);
+    });
+
+    // Rejects a mark on the stored text of a rejected approach, which stands in for its strategy.
+    it("marks no rejected approach whose stored text has no labels", () => {
+        const kernel = new FakeKernel();
+        const summary = LONG.slice(0, 1_500);
+        kernel.seedDecision({ object_id: ID, decision_kind: ANTI_MEMORY_CATEGORY, summary });
+        const text = searched(kernel, "staging");
+        expect(text).toContain(`Previously rejected: ${summary.slice(0, 1_024)}. Reason: `);
+        expect(text).not.toContain(MARKER);
+        expect(text).not.toContain("eidnara_memory get");
+    });
+
     // Rejects a mark that goes by the finding's text alone, which fits here.
     it("a finding's cut evidence names the read that returns all of it", async () => {
         const kernel = new FakeKernel();
