@@ -57,11 +57,8 @@ impl Rig {
         let factory = TestProducerFactory {
             state: Arc::default(),
         };
-        let handler = Handler::with_producer_factory_config_resolver(
-            Arc::new(factory),
-            capture_config(),
-            Arc::new(MissingSessionResolver),
-        );
+        let handler =
+            Handler::with_producer_factory_and_config(Arc::new(factory), capture_config());
         handler.install_store_for_test(Arc::clone(&self.store));
         handler.kernel.set_expected(true);
         let root = self._dir.path().join("kernel");
@@ -1603,6 +1600,15 @@ async fn a_status_tells_nothing_of_another_persons_queue() {
     let hers = json!({"count": 1, "oldest_at_ms": 5});
     assert_eq!(status["waiting_messages"], hers, "{status}");
     assert_eq!(status["waiting_under_no_name"], told, "{status}");
+    let on_opencode = SessionBinding {
+        principal: Some("alice".to_owned()),
+        ..binding_with_harness(rig.project.to_str().unwrap(), "opencode", "alice-opencode")
+    };
+    let hers: Route = (38, "alice-opencode", Some("alice"));
+    rig.handler.bind_route(test_route(hers.0), on_opencode);
+    let status = rig.session_status(hers).await;
+    let there = json!({"count": 1, "oldest_at_ms": 7});
+    assert_eq!(status["waiting_under_no_name"], there, "{status}");
     let status = rig.session_status(NOBODY_LATER).await;
     assert_eq!(status.get("waiting_under_no_name"), None, "{status}");
     assert_eq!(status["waiting_messages"], told, "{status}");
@@ -1658,12 +1664,13 @@ async fn a_named_status_counts_the_parts_that_wait_beside_older_sources_that_do_
     assert_eq!(status.get("waiting_under_no_name"), None, "{status}");
 
     let long = format!("{RULE} {PNPM}");
+    let digest = "a".repeat(64);
     for (part, range) in [(0, 0..RULE.len()), (1, RULE.len()..long.len())] {
         let source = CaptureSource {
             project: &project,
             harness: "pi",
             session_id: NOBODY.1,
-            message_id: &format!("long:{part}"),
+            message_id: &format!("{digest}:{}", range.start),
             role: "user",
             text: &long[range.clone()],
         };
@@ -1767,7 +1774,8 @@ async fn what_expires_in_another_names_queue_is_counted_as_elsewhere() {
 /// A call that the route's own switch answers `disabled` is no ask that lets a source expire by its seven days.
 #[tokio::test]
 async fn an_hour_of_disabled_calls_expires_nothing_by_its_seven_days() {
-    // Fails where the ask is kept ahead of that switch.
+    // Fails where the ask is kept ahead of that switch, or where a status that counts the queue of no name is kept as an
+    // ask of it.
     let rig = Rig::new().await;
     let now = now_ms();
     let queues = [ALICE, BOB, NOBODY];
@@ -1780,6 +1788,8 @@ async fn an_hour_of_disabled_calls_expires_nothing_by_its_seven_days() {
         rig.open_with(route, off);
         assert_eq!(rig.next(route).await["state"], "disabled", "{route:?}");
     }
+    let told = rig.session_status(ALICE).await["waiting_under_no_name"].clone();
+    assert_eq!(told["count"], 1, "{told}");
     let mut at_ms = now + HOUR_MS;
     rig.offered_at(ALICE, "reading", at_ms);
     for asks in [false, true] {
