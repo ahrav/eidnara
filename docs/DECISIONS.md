@@ -398,7 +398,9 @@ repository.
 - Choice: (a) The key is `statement_text`, the key the freeze-time copy link already uses: the stored text
   without its `User stated: `, `Relayed text: ` or `Assistant reported: ` label, edge whitespace, and closing marks
   (those of D31 (d)), with case and inner whitespace kept. The lead rule (`is_same_statement`) and the delivery-class rule
-  (`native::matches_delivery_class`) of that link apply to every match. (b) A checked statement is a memory
+  (`native::matches_delivery_class`) of that link apply to every match, but for one: an agent's report or a relayed
+  text asks a memory that is not approved with no lead, so a memory of its words that was taken out keeps it out under
+  any lead. (b) A checked statement is a memory
   that names no `replaces` or `also_replaces` and holds no pasted block; one that names a `duplicate_of` row is
   checked once the duplicate rule writes it beside that row. Before the writer is taken, one scan of the
   project's statement records, retired ones included, picks out by its stored text each record of a key, with
@@ -429,7 +431,7 @@ repository.
   admission the Kernel refuses to read. With no approved match found and none that was taken out,
   such a statement is written as it was before this check, and the commit logs one line naming it. A row's reason in
   prose, which a revision by the agent's memory tool leaves, is no such row for an agent's report or a relayed text
-  without a lead.
+  that asks with no lead.
 - Reason: a statement record holds the text and the memory id of every approved capture statement, and a user's
   rejection of the memory leaves the record visible, so one read finds both the copies two sessions race to write and
   the statements the user rejected. The rejected state is the state the user's rejection gave the same words, so the
