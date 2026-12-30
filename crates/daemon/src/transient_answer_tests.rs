@@ -1897,7 +1897,8 @@ async fn erase_the_project(handler: &Handler, project: &Path) -> Value {
 /// message out: what the first has shown still counts. It is
 /// dropped where the user's word, its time or its project keeps capture from it, and with a deletion of the session, a new
 /// bind of the route and a restart. Where the queue, the store or the user's file does not answer, it waits for the later
-/// pass. A queue that asks once, at the offer, stores a message behind the user's no.
+/// pass. A queue that asks once, at the offer, stores a message behind the user's no, and one that asks for the project's
+/// last restore at the offer alone stores a message from ahead of that restore.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn what_is_held_goes_by_what_capture_says_at_the_pass_that_shows_it() {
     let ahead_and_behind = [("u0", "ask"), ("m0", "step, say"), ("u1", "ask")];
@@ -1909,6 +1910,7 @@ async fn what_is_held_goes_by_what_capture_says_at_the_pass_that_shows_it() {
         ("a no and a yes", false, false),
         ("a pass with memory off", false, false),
         ("an erase of the project", false, false),
+        ("a restore of the project", false, false),
         ("a deletion", false, false),
         ("a deletion that has yet to reach the hold", false, false),
         ("a bind", false, false),
@@ -1981,6 +1983,9 @@ async fn what_is_held_goes_by_what_capture_says_at_the_pass_that_shows_it() {
                 erase_the_project(&handler, &project).await;
                 assert_eq!(held(&handler, 7), [""; 0]);
             }
+            "a restore of the project" => {
+                super::memory_off_tests::restore_anew(&handler, &project).await;
+            }
             "a bind" => bind(&handler, 7, &project, "opencode", &[VAULT]),
             "a restart" => {
                 drop((handler, store));
@@ -2021,6 +2026,34 @@ async fn what_is_held_goes_by_what_capture_says_at_the_pass_that_shows_it() {
         let queued = queued(&dir);
         let times = queued.iter().filter(|id| *id == "m0").count();
         assert_eq!(times, usize::from(later), "{behind}, later");
+    }
+}
+
+/// Two routes of one session and one list can serve two projects, and a pass on one shows what the other holds. A held
+/// fragment goes by the last restore of its own project. Where that project was archived and restored behind the message,
+/// a pass on the other project's route queues nothing; where the project of the pass was, and the fragment's own never,
+/// the fragment is queued, and no hold keeps it. Rejects a pass that takes the last restore of its own route for all that
+/// it shows: it reads what was said ahead of a restore, and it drops a person's words for a restore of another project.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn what_is_held_goes_by_the_last_restore_of_its_own_project() {
+    for (restored, is_queued) in [
+        ("the fragment's project", false),
+        ("the pass's project", true),
+    ] {
+        let (handler, store, dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+        let other = dir.path().join("other");
+        std::fs::create_dir(&other).unwrap();
+        bind(&handler, 8, &other, "opencode", &[VAULT]);
+        let mut said = assistant("m0", "say");
+        said["created_at_ms"] = json!(now_ms());
+        assert_eq!(offer_on(&handler, 8, json!([said])).await, 0);
+        let acted_on = if is_queued { &project } else { &other };
+        super::memory_off_tests::restore_anew(&handler, acted_on).await;
+        assert_eq!(held(&handler, 8), ["m0"], "{restored}");
+        pass(&handler, shown_as("opencode", &[("m0", "step, say")])).await;
+        let waits = store.memory_capture_status(&capture_key(&other)).unwrap();
+        assert_eq!(waits.pending, i64::from(is_queued), "{restored}");
+        assert_eq!(held(&handler, 8), [""; 0], "{restored}");
     }
 }
 

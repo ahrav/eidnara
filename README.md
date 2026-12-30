@@ -80,7 +80,10 @@ sessions, and a long session keeps working inside its context window where the h
   A stale rule leaves the block and stays listed, and stating it again can store it as a new rule. The list and the
   status dialog name it stale. Where memory is off the list does neither this nor the lookup of an earlier id.
   Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that
-  rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. To
+  rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. The session says
+  behind the turn which rule it replaced, and says so too where your correction was kept for search alone and replaced nothing,
+  unless the rule that it names was stated after it and Eidnara still holds the record of that rule's message; then it is
+  kept for search and its session is not told. To
   have a value out of the block, mark the rule that holds it stale and state the new rule without the value. The text of
   a replaced rule stays in the store. Where memory reads a statement of yours late and takes it as the correction of a
   rule that you stated after it, it replaces nothing while Eidnara still holds the record of the later rule's message:
@@ -1061,7 +1064,10 @@ XDG_DATA_HOME="$contract/data" "$contract/build/reference_client" ws-1 harbor "$
 
 Where your user configuration turns memory off, by the member `enabled` of its object `memory` set to `false`, written
 `{ "memory": { "enabled": false } }`, the statement still writes the memory, but the client's Find answers no result:
-the client says `reference_client: the Find named no result` and exits 1. For
+the client says `reference_client: the Find named no result` and exits 1. The reference client binds a workspace of its
+own and maps no project, so it finds nothing that Pi or OpenCode keep. The example `resumed_task` takes a directory and
+reaches it. Where your configuration names a `principal`, the rules kept under it are read only with that name and with
+version 2 among the Bind's `versions`. For
 `reference_client: the Find named no result`, first read the `outcome` that the client printed: at `unavailable` or
 `partial` run it again; at `complete`, check for `false` in the `enabled` member of `memory` in the daemon's user file
 or, for a mapped Bind, the project's file; a build from this checkout's source also takes `enabled` at the top level of
@@ -1357,13 +1363,18 @@ session's file does not say whether Eidnara was on at an opening: where you swit
 was on in one step, and none of Pi's own with them, they come back at the next opening as well.
 
 To take one workspace's memory out of use and keep it, archive it: `eidnara-host workspace archive --workspace <id>
---operator <id>`. Its people are then served as with memory off, but a mark of theirs is refused as well, and
-`eidnara-host workspace restore` with the same
-arguments brings back what stood. `memory.enabled` in the daemon's user file is no archive of one workspace: it turns
-memory off for every workspace of the data root. An id under which nothing is stored is archived as well, so read the
-workspace first with `eidnara-host workspace show`. For the memory of a project that a harness works in, or that a host
-mapped, add `--directory` with the project's root to `show`, `archive` and `restore`: the directory alone then says whose
-memory is meant. While it is archived a seeding statement, also one sent again, is refused with `admission_policy`.
+--operator <id>`. Its people are then served as with memory off, but a mark of theirs is refused as well and what they
+type is not read into memory later, and
+`eidnara-host workspace restore` with the same arguments brings back what stood. A message that was typed under an archive
+and is offered again behind the restore, after a restart of the daemon and before its store of archives is open, can still
+be read. `memory.enabled` in the daemon's user file is no archive of one workspace: it turns memory off for every
+workspace of the data root. An id under which nothing is stored is archived as well, so read the workspace first with
+`eidnara-host workspace show`. For the memory of a project that a harness works in, or that a host mapped, add
+`--directory` with the project's root to `show`, `archive` and `restore`: the directory alone then says whose memory is
+meant. While it is archived a seeding statement, also one sent again, is refused with `admission_policy`.
+
+A project's own file is no archive either: what is typed while it says no can still be read into memory once it says
+yes again.
 
 Disabling or removing Eidnara restores no native setting it changed, so the host's own compaction can stay off until
 you set the value you want in the file that supplied it. Eidnara's setup, `eidnara doctor --force`, or the OpenCode
@@ -1521,16 +1532,22 @@ the store holds the same words. With `"state":"pending"` it exits 1:
 
 - The memory's text is replaced in the store, and with the cause `write_ahead_log` the store's log may still hold
   it. Run the same command again.
-- The memory's text is replaced in the store, and with the cause `search_projection` a search file that may have
-  been built before the erase still stands. Run `eidnara-host search rebuild`, run `eidnara-host search status`
-  until its `record` has the state `current`, and run the same command again. Where the rebuild answers
-  `not_current` or `unavailable`, see [Disable and recovery](docs/search-projection.md#disable-and-recovery).
-- The memory's text is replaced in the store, and with the cause `claim_artifacts` a copy made for search, or a source
-  message that the memory cited, may still
-  stand. Run the same command again after a few seconds; where it keeps answering so, `eidnara-host search status`
-  shows whether search is blocked or was disabled. Where its `record` has the state `disabled` and `deregistered`
-  is `false`, run `eidnara-host search abandon --operator <id> --reason <text>`, which stores both values, so put
-  no text of the memory in them; where it answers `abandoned`, run the same erase command again.
+- The memory's text is replaced in the store, and with the cause `search_projection` a search file that may have been
+  built before the erase still stands. Run `eidnara-host search rebuild`, run `eidnara-host search status` until its
+  `record` has the state `current`, and run the same command again. Where the status keeps saying `did not advance`,
+  it says why; where that names a search file that is gone or damaged, this release may have no command that ends the
+  `pending`. The memory's text is replaced in the store all the same. The search files in use are one set for every
+  project on this data root, so the rebuild makes them again for all of these. Where the rebuild answers `not_current`
+  or `unavailable`, see [Disable and recovery](docs/search-projection.md#disable-and-recovery).
+- The memory's text is replaced in the store, and with the cause `claim_artifacts` the daemon had yet to finish its
+  work behind the erase when its wait ended, or a copy made for search, or a source message that the memory cited, may
+  still stand. Run the same command again after a few seconds; where it keeps answering so for a minute,
+  `eidnara-host search status` shows whether search is blocked or was disabled. Where its `record` has the state
+  `disabled` and `deregistered` is `false`, run `eidnara-host search abandon --operator <id> --reason <text>`, which
+  stores both values, so put no text of the memory in them; where it answers `abandoned`, run the same erase command again.
+  Where memory review is turned on, a review can hold such a copy, also a review of another project whose memory had
+  the same words. The erase then stays `pending` until that review lets go, at the latest seven days behind its
+  proposal; run the same command again then.
 
 Any other cause means that the text is replaced, and the same command is run again.
 
@@ -1588,9 +1605,9 @@ says what a delete leaves; that line is no error. Where it prints nothing on sta
 as for one memory. It exits 0 for `"state":"done"` alone. With `"state":"pending"` it exits 1, and the memories that
 it took have their text replaced: with the cause `records` memories or waiting messages can be left, so run the same
 command again; every other cause is one of an erase, and that section says what to do. The same command with the same
-`--operator` goes on to take what is left. It also deletes what was stored since the last run, so do not leave it in a
-script that runs again by itself. What that section says of a memory that an earlier release erased holds for a delete
-too.
+`--operator` goes on to take what is left. It also deletes what was stored since the last run, so run it again by hand
+until it prints `done`, and do not leave it in a script that runs on a timer. What that section says of a memory that
+an earlier release erased holds for a delete too.
 
 To put a deleted workspace's memory back from your own records, send each memory's text in a seeding `put` under a new `name`, with the `author` and the `own` that it had, and with its `directory`, and `existing_project` as `true`, where the memory stood in a project, as [the seeding statement](#the-contract-releases-pinned-build) states them.
 
@@ -1847,8 +1864,8 @@ session is still summarized by that model, and what you type is still stored wit
 you turn on by themselves go on while capture is off, for they have their own switches.
 `source_capture.enabled` stores the text of your messages for later lookups, and `memory_reviewer.enabled` stores it
 too. Neither stores a message of a session that names its person. With `memory_reviewer.review` at `memory`, or `memory_reviewer.apply` at `propose`, the review of single memories
-can send that text to its models, also what you said while capture was off. The review of whole sessions, which is the
-default, does not.
+can send that text to its models, also what you said while capture was off or the workspace was
+archived. The review of whole sessions, which is the default, does not.
 
 The review of single memories rests while memory is off. A `false` for `memory.enabled` or `enabled` in your own file
 stops it for every project, and one in a project's file, or in the file at the root of its checkout, for the memories of

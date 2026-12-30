@@ -42,7 +42,7 @@ use crate::canonical_memory::{CanonicalMemory, delivered_rows, session_row_handl
 use crate::config::ReviewReads;
 use crate::harness_sources::MAX_SOURCE_UNIT_BYTES;
 use crate::kernel_routes::{ProjectBinding, archive};
-use crate::memory_capture::switch::CaptureWord;
+use crate::memory_capture::switch::{CaptureWord, LastRestore};
 use crate::memory_capture::{self, Change, ReviewedSentence, ReviewedTexts, UserConsent};
 use crate::memory_render::{CURRENT_WORK_SECTION, RowHandle};
 
@@ -1731,6 +1731,7 @@ pub struct PassSettings<'a> {
     pub moment: Moment,
     /// The user's consent to capture, asked ahead of each request and of what the pass writes.
     pub(crate) consent: &'a UserConsent<CaptureWord>,
+    pub(crate) last_restore: &'a LastRestore,
     /// The user's switch of the review, asked ahead of `consent` each time. A `consent` that is still the one that the
     /// messages were chosen by shows that the file has not changed since, so this word is of the same file.
     pub(crate) review_reads: &'a UserConsent<ReviewReads>,
@@ -1860,7 +1861,11 @@ pub async fn pass(
             return Ok(None);
         }
         match settings.consent.word() {
-            CaptureWord::Yes { read_from, .. } => Ok(Some(read_from)),
+            // A restore's commit stands ahead of its time at the routes, and until they hold that nobody knows it here.
+            CaptureWord::Yes { read_from, .. } => {
+                let floor = settings.last_restore.floor(read_from);
+                floor.map(Some).ok_or("the project is archived")
+            }
             CaptureWord::No { .. } => Ok(None),
             CaptureWord::Unanswered => Err("the user's configuration did not answer"),
             CaptureWord::Failed => Err("the store does not say since when"),
