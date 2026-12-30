@@ -38,6 +38,10 @@ struct Run {
     /// What the model and the person do next with what the last result said, where the run has them go on.
     #[serde(default)]
     echo: Option<Echo>,
+    /// The window's size in tokens as the harness states it, for each pass ahead of the fold in turn; 1,000 where the
+    /// list ends.
+    #[serde(default)]
+    usage: Vec<u64>,
 }
 
 /// The step behind the answer: the answer calls an unlisted tool, the tool answers, the model says more, the person types.
@@ -508,15 +512,29 @@ fn write_leaves(path: &Path, leaves: &BTreeMap<String, String>) {
     std::fs::write(path, text).unwrap();
 }
 
+/// What a run left: every leaf below its data home, each prompt that the summarizer was sent, and what each pass and
+/// each other call answered.
+struct Played {
+    tree: BTreeMap<String, String>,
+    prompts: String,
+    answers: Vec<Value>,
+}
+
 /// Plays the run: the turn request by request, the answer offered for memory ahead of the pass that shows it and behind
-/// it, a drop of the first result, a fold with a fact, and one more pass. Writes the data home's leaves, what the
-/// summarizer was sent, and what each pass served.
-async fn play(run: &Run) {
-    let _ = std::fs::remove_dir_all(&run.root);
+/// it, a drop of the first result, a fold with a fact, and one more pass.
+async fn play(run: &Run) -> Played {
+    // A run before this one in the same process can still hold a file for a moment.
+    for _ in 0..500 {
+        match std::fs::remove_dir_all(&run.root) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            _ => break,
+        }
+    }
     let (data, project) = (run.root.join("data"), run.root.join("project"));
     std::fs::create_dir_all(&data).unwrap();
     std::fs::create_dir_all(&project).unwrap();
-    std::fs::create_dir_all(&run.out).unwrap();
     let producer = Arc::new(ProducerState::default());
     let store = Arc::new(MemoryStore::open(&dev_descriptor_at(data.to_str().unwrap())).unwrap());
     let factory = Arc::new(TestProducerFactory {
@@ -558,8 +576,10 @@ async fn play(run: &Run) {
         rows[..held].iter().cloned().chain(later).collect()
     };
     let mut served = Vec::new();
+    let mut stated = run.usage.iter().copied();
+    let mut tokens = || stated.next().unwrap_or(1_000);
     for held in requests {
-        let request = run.request(&window(held, 0), 0, 1_000, "cfg0");
+        let request = run.request(&window(held, 0), 0, tokens(), "cfg0");
         served.push(source_capture_tests::pass(&handler, request).await);
         settled(&handler).await;
     }
@@ -577,7 +597,7 @@ async fn play(run: &Run) {
         handler.handle_memory_capture(test_route(7), &offer).await,
     ));
     settled(&handler).await;
-    let request = run.request(&window(rows.len(), 1), 0, 1_000, "cfg0");
+    let request = run.request(&window(rows.len(), 1), 0, tokens(), "cfg0");
     served.push(source_capture_tests::pass(&handler, request).await);
     settled(&handler).await;
     offered.push(tool_body(
@@ -596,7 +616,7 @@ async fn play(run: &Run) {
             )
             .await;
         offered.push(tool_body(dropped));
-        let mut request = run.request(&window(rows.len(), 3), 0, 1_000, "cfg1");
+        let mut request = run.request(&window(rows.len(), 3), 0, tokens(), "cfg1");
         request["protected_tags"] = json!(0);
         served.push(source_capture_tests::pass(&handler, request).await);
         settled(&handler).await;
@@ -622,7 +642,6 @@ async fn play(run: &Run) {
     tree.insert("#fired".to_owned(), is_fired.to_string());
     let counts = handler.source_capture.report(false, now_ms());
     leaves("#source_capture", &counts, &mut tree);
-    write_leaves(&run.out.join(format!("{}.tsv", run.label)), &tree);
     let attempts = producer.attempts.lock().unwrap();
     let prompts: Vec<String> = (attempts.iter())
         .map(|attempt| {
@@ -632,29 +651,31 @@ async fn play(run: &Run) {
             )
         })
         .collect();
-    std::fs::write(
-        run.out.join(format!("{}.prompts.txt", run.label)),
-        prompts.concat(),
-    )
-    .unwrap();
-    let lines: Vec<String> = (served.iter().chain(&offered))
-        .map(|answer| answer.to_string() + "\n")
-        .collect();
-    std::fs::write(
-        run.out.join(format!("{}.served.jsonl", run.label)),
-        lines.concat(),
-    )
-    .unwrap();
+    served.extend(offered);
+    Played {
+        tree,
+        prompts: prompts.concat(),
+        answers: served,
+    }
 }
 
-/// Plays the run that `H362_RUN` names.
+/// Plays the run that `H362_RUN` names, and writes what it left beside the run's label: the leaves, the prompts and
+/// the answers.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn play_the_run_file() {
     let Ok(path) = std::env::var("H362_RUN") else {
         return;
     };
     let run: Run = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
-    play(&run).await;
+    let played = play(&run).await;
+    std::fs::create_dir_all(&run.out).unwrap();
+    let beside = |kind: &str| run.out.join(format!("{}.{kind}", run.label));
+    write_leaves(&beside("tsv"), &played.tree);
+    std::fs::write(beside("prompts.txt"), played.prompts).unwrap();
+    let lines: Vec<String> = (played.answers.iter())
+        .map(|answer| answer.to_string() + "\n")
+        .collect();
+    std::fs::write(beside("served.jsonl"), lines.concat()).unwrap();
 }
 
 /// Counts each line of the file that `H362_COUNT` names as the daemon counts a text: its bytes and its tokens. A line
@@ -783,4 +804,266 @@ fn count_the_repeated_runs() {
         }
     }
     std::fs::write(format!("{path}.repeats"), out).unwrap();
+}
+
+/// The leaves of a run as a multiset: each leaf under its key without the row's number, so that two runs whose rows
+/// came in another order compare equal. The length and the digest of a store's own files are left out, since they
+/// follow the moment of the last checkpoint, and so are the times that the source capture's report states.
+fn leaf_set(played: &Played) -> BTreeMap<(String, String), usize> {
+    let mut set = BTreeMap::new();
+    let of_a_store = |file: &str| {
+        [".db", ".sqlite", "-wal", "-shm"]
+            .iter()
+            .any(|end| file.ends_with(end))
+    };
+    for (key, value) in &played.tree {
+        let is_checkpointed = (key.rsplit_once('#'))
+            .is_some_and(|(file, what)| of_a_store(file) && matches!(what, "bytes" | "sha256"));
+        if is_checkpointed || (key.starts_with("#source_capture/") && key.contains("_ms")) {
+            continue;
+        }
+        let row = key.find('[').and_then(|open| {
+            let close = open + key[open..].find(']')?;
+            let is_number =
+                close > open + 1 && key[open + 1..close].bytes().all(|b| b.is_ascii_digit());
+            (is_number && key[..open].contains(':')).then_some((open, close))
+        });
+        let key = match row {
+            Some((open, close)) => format!("{}[]{}", &key[..open], &key[close + 1..]),
+            None => key.clone(),
+        };
+        *set.entry((key, value.clone())).or_insert(0) += 1;
+    }
+    set.insert(("#prompts".to_owned(), played.prompts.clone()), 1);
+    let last = played
+        .answers
+        .iter()
+        .rfind(|answer| answer.get("action").is_some());
+    set.insert(
+        (
+            "#served behind the fold".to_owned(),
+            last.map(Value::to_string).unwrap_or_default(),
+        ),
+        1,
+    );
+    set
+}
+
+/// The keys under which two leaf sets differ.
+fn differing(
+    one: &BTreeMap<(String, String), usize>,
+    other: &BTreeMap<(String, String), usize>,
+) -> BTreeSet<String> {
+    let lacks = |set: &BTreeMap<(String, String), usize>,
+                 leaf: &(String, String),
+                 count: &usize| set.get(leaf) != Some(count);
+    let of_one = one.iter().filter(|(leaf, count)| lacks(other, leaf, count));
+    let of_other = other.iter().filter(|(leaf, count)| lacks(one, leaf, count));
+    of_one
+        .chain(of_other)
+        .map(|((key, _), _)| key.clone())
+        .collect()
+}
+
+/// What one session says in the places that a pair of sessions changes.
+#[derive(Clone, Copy)]
+struct Said {
+    results: [&'static str; 3],
+    beside: &'static str,
+    answer: &'static str,
+    reasoning: &'static str,
+    /// The step behind the answer: the command of the answer's call, what the tool prints, the second answer, the
+    /// command of its call, and what the person types.
+    step: Option<[&'static str; 5]>,
+}
+
+const ONE: Said = Said {
+    results: [
+        "amber lantern folds seven quiet maps",
+        "copper kettle hums beside the north stair",
+        "granite whistle borrows a slow umbrella",
+    ],
+    beside: "hollow comet paints the winter ladder",
+    answer: "The vault holds nine coins, the ledger agrees.",
+    reasoning: "I weigh the two counts against each other.",
+    step: None,
+};
+
+/// [`ONE`] with other bytes in each place, at the length and the count of tokens of each.
+const OTHER: Said = Said {
+    results: [
+        "quiet lantern folds seven amber maps",
+        "copper kettle hums beside the south stair",
+        "whistle granite borrows a slow umbrella",
+    ],
+    beside: "hollow comet paints the summer ladder",
+    answer: "The vault holds five coins, the ledger agrees.",
+    reasoning: "I weigh the six counts against each other.",
+    step: None,
+};
+
+impl Said {
+    fn run(&self, root: &Path, harness: &str, tools: &[&str]) -> Run {
+        Run {
+            label: String::new(),
+            root: root.to_path_buf(),
+            out: PathBuf::new(),
+            harness: harness.to_owned(),
+            tools: tools.iter().map(|tool| (*tool).to_owned()).collect(),
+            results: self.results.map(str::to_owned),
+            beside: self.beside.to_owned(),
+            failed: true,
+            answer: self.answer.to_owned(),
+            reasoning: self.reasoning.to_owned(),
+            exchanges: 40,
+            echo: self.step.map(|[args, result, answer, second, typed]| Echo {
+                args: args.to_owned(),
+                result: result.to_owned(),
+                answer: answer.to_owned(),
+                typed: typed.to_owned(),
+                second_args: Some(second.to_owned()),
+            }),
+            usage: Vec::new(),
+        }
+    }
+}
+
+/// The keys under which the data homes, the summarizer's prompts and the window served behind the fold of the sessions
+/// `one` and `other` differ. Each session is played twice, in turn, under one path, and a key counts where both runs
+/// of one session agree and the two sessions differ, so that a clock or a random id counts for nothing.
+async fn keys_that_differ(
+    harness: &str,
+    tools: &[&str],
+    one: Said,
+    other: Said,
+) -> BTreeSet<String> {
+    let dir = tempfile::tempdir().unwrap();
+    let mut sets = Vec::new();
+    for said in [one, other, one, other] {
+        let run = said.run(&dir.path().join("root"), harness, tools);
+        sets.push(leaf_set(&play(&run).await));
+    }
+    let noise: BTreeSet<String> = (differing(&sets[0], &sets[2]).into_iter())
+        .chain(differing(&sets[1], &sets[3]))
+        .collect();
+    (differing(&sets[0], &sets[1]).into_iter())
+        .filter(|key| !noise.contains(key))
+        .collect()
+}
+
+const TOKENS_OF_A_TAG: &str = "data/eidnara/context/store.db:tags[].token_count";
+const TEXT_OF_A_TAG: &str = "data/eidnara/context/store.db:tags[].source_bytes";
+
+/// Two sessions that differ in nothing but the bytes of a listed tool's results, of what a harness keeps beside one, of
+/// the answer and of its reasoning, each at its length and its count of tokens, leave equal data homes, send the
+/// summarizer equal prompts and serve equal windows behind the fold. The same sessions with the tool unlisted differ
+/// under the text's own row and under a digest of a record that holds its digest, which shows that the comparison
+/// sees. A row, a file or a prompt that kept any function of a result (another hash, a digest of a record that holds
+/// one, a count of its lines) would differ here, with no needle named for it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn two_sessions_that_differ_in_a_transient_results_bytes_leave_equal_data_homes() {
+    let places = [
+        (ONE.beside, OTHER.beside),
+        (ONE.answer, OTHER.answer),
+        (ONE.reasoning, OTHER.reasoning),
+    ];
+    for (text, twin) in ONE.results.into_iter().zip(OTHER.results).chain(places) {
+        assert_eq!(text.len(), twin.len(), "{text}");
+        assert_eq!(
+            tokenizer::estimate_tokens(text),
+            tokenizer::estimate_tokens(twin),
+            "{text}"
+        );
+    }
+    for harness in ["pi", "opencode"] {
+        let listed = keys_that_differ(harness, &[VAULT], ONE, OTHER).await;
+        assert_eq!(listed, BTreeSet::new(), "{harness}");
+        let unlisted = keys_that_differ(harness, &[], ONE, OTHER).await;
+        let derived = "kernel/kernel.sqlite:operation_receipts[].request_digest";
+        for key in [TEXT_OF_A_TAG, derived, "#prompts"] {
+            assert!(unlisted.contains(key), "{harness}: {key}: {unlisted:#?}");
+        }
+    }
+}
+
+/// Texts of other sizes that round to one size leave equal data homes and prompts: `true` and `false`, a result of 7
+/// and of 8 tokens at one length, an answer of 10 and of 15 tokens. A result of 98 and one of 105 tokens round to 104
+/// and to 112, and the row and the prompt say so. A row that kept the exact count, or a prompt that showed the exact
+/// bytes, as the tip does, would tell the first three apart.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn sizes_that_round_to_one_size_leave_equal_data_homes() {
+    let long = |times: usize| -> &'static str { vec![ONE.results[0]; times].join(" ").leak() };
+    let small = Said {
+        results: [
+            "olive lantern folds eight quiet maps",
+            ONE.results[1],
+            "true",
+        ],
+        answer: "The vault holds nine coins, the ledger agrees. So it is done.",
+        ..ONE
+    };
+    let other = Said {
+        results: [ONE.results[0], ONE.results[1], "false"],
+        ..ONE
+    };
+    let (shorter, longer) = (long(14), long(15));
+    assert_eq!([shorter, longer].map(tokenizer::estimate_tokens), [98, 105]);
+    let of_98 = Said {
+        results: [shorter, ONE.results[1], ONE.results[2]],
+        ..ONE
+    };
+    let of_105 = Said {
+        results: [longer, ONE.results[1], ONE.results[2]],
+        ..ONE
+    };
+    for harness in ["pi", "opencode"] {
+        let within = keys_that_differ(harness, &[VAULT], small, other).await;
+        assert_eq!(within, BTreeSet::new(), "{harness}");
+        let across = keys_that_differ(harness, &[VAULT], of_98, of_105).await;
+        for key in [TOKENS_OF_A_TAG, "#prompts"] {
+            assert!(across.contains(key), "{harness}: {key}: {across:#?}");
+        }
+    }
+}
+
+/// What the step behind the answer repeats of a transient result leaves equal data homes too: what the tool that the
+/// answer called prints, what the model says next and the command that it then runs. What the person types is the
+/// person's, and stands in its row. A mark that ends with the first answer, as the tip's does, keeps each of the three.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn what_the_next_step_repeats_of_a_transient_result_is_withheld() {
+    const FIRST: &str = ONE.results[2];
+    const SECOND: &str = OTHER.results[2];
+    let typed = "Go on.";
+    let step = |text: &'static str, typed: &'static str| -> Option<[&'static str; 5]> {
+        let said = |ahead: &str| -> &'static str { format!("{ahead}{text}").leak() };
+        Some([
+            said("echo "),
+            text,
+            said("It said: "),
+            said("printf %s "),
+            typed,
+        ])
+    };
+    let one = Said {
+        step: step(FIRST, typed),
+        ..ONE
+    };
+    let other = Said {
+        results: [ONE.results[0], ONE.results[1], SECOND],
+        step: step(SECOND, typed),
+        ..ONE
+    };
+    let typed_too = Said {
+        step: step(
+            SECOND,
+            "Keep in mind: whistle granite borrows a slow umbrella",
+        ),
+        ..other
+    };
+    for harness in ["pi", "opencode"] {
+        let repeated = keys_that_differ(harness, &[VAULT], one, other).await;
+        assert_eq!(repeated, BTreeSet::new(), "{harness}");
+        let typed = keys_that_differ(harness, &[VAULT], other, typed_too).await;
+        assert!(typed.contains(TEXT_OF_A_TAG), "{harness}: {typed:#?}");
+    }
 }
