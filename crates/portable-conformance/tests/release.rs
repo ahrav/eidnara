@@ -1,6 +1,6 @@
-//! CF2: the manifest of the contract's release, `release/contract-release.json`, against the checkout it stands in,
-//! its pinned build against the suite, and what the contract says of that build's connections and of a data root it
-//! refuses against that build. Nothing is rebuilt.
+//! CF2: the manifest of the contract's release, `release/contract-release.json`, against the checkout it stands in and
+//! the pinned build it names, that build against the suite, and what the contract says of that build's connections and
+//! of a data root it refuses against that build. Nothing is rebuilt.
 
 use std::path::{Component, Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -162,6 +162,20 @@ fn faults(root: &Path) -> Vec<String> {
         }
     }
     faults
+}
+
+/// What the manifest's `build` gets wrong of the pinned build that was started, a line for each fault with the right
+/// value: `served_versions` is the build's own answer and `program` the SHA-256 of its unpacked `eidnara-host`.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn faults_against_the_build(build: &Value, served_versions: &[u32], program: &str) -> Vec<String> {
+    let right = [
+        ("contract_versions", json!(served_versions)),
+        ("program_sha256", json!(program)),
+    ];
+    (right.into_iter())
+        .filter(|(member, right)| build[*member] != *right)
+        .map(|(member, right)| format!("build.{member} is not {right}"))
+        .collect()
 }
 
 #[test]
@@ -377,7 +391,8 @@ fn the_pinned_build_passes_the_suite_but_the_cases_the_manifest_lists() {
 
 /// CF2 on what the contract says of the pinned build: the build binds as many gateways as the document counts
 /// connections and no more, and refuses the data root whose parent its group may write. The provider is made ahead of
-/// that mode, which it refuses itself where the group is not the user's private one.
+/// that mode, which it refuses itself where the group is not the user's private one. The manifest names the versions
+/// that the build answers to a Bind of a version it does not serve, and the digest of the program that answered.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn the_pinned_build_binds_and_refuses_as_the_contract_says() {
@@ -440,10 +455,10 @@ fn the_pinned_build_binds_and_refuses_as_the_contract_says() {
     assert!(refused.ends_with(insecure), "{refused}");
     provider.open(None).expect("the daemon starts");
 
-    let mut bind = |count: usize| {
+    let mut bind = |count: usize, version: u32| {
         let request = BindRequest {
             request_id: format!("b{count}"),
-            versions: vec![CONTRACT_VERSION],
+            versions: vec![version],
             workspace: format!("unmapped-{count}"),
             principal: "p".into(),
             host_session: "s".into(),
@@ -460,7 +475,7 @@ fn the_pinned_build_binds_and_refuses_as_the_contract_says() {
         answer.body
     };
     for count in 1..=bound {
-        let body = bind(count);
+        let body = bind(count, CONTRACT_VERSION);
         assert!(
             matches!(body, BindBody::Bound { .. }),
             "gateway {count} of the {bound} that the contract states: {body:?}"
@@ -471,17 +486,52 @@ fn the_pinned_build_binds_and_refuses_as_the_contract_says() {
         versions: None,
     };
     assert_eq!(
-        bind(bound + 1),
+        bind(bound + 1, CONTRACT_VERSION),
         busy,
         "a gateway past the {bound} that the contract states"
     );
-    for count in 1..=bound + 1 {
+    // On a gateway of its own, since a bound one answers `already_bound`. The build refuses the version ahead of its
+    // connection to the daemon, whose places are all taken here.
+    let unserved = bind(bound + 2, 99);
+    let BindBody::Refused {
+        refusal: Refusal::UnsupportedVersion,
+        versions: Some(served_versions),
+    } = unserved
+    else {
+        panic!("no list of the served versions: {unserved:?}");
+    };
+    let launcher = plain(&manifest["build"]["launcher"]).expect("the launcher's path");
+    let program = data.join("portable-conformance/build").join(launcher);
+    let program = sha256(&program).expect("the unpacked program's digest");
+    for count in 1..=bound + 2 {
         let closed = provider.close(&format!("g{count}"));
         closed.expect("the gateway closes");
     }
     // The pinned build can hold a closed connection's place a moment longer, and refuses a stop meanwhile.
     let stopped = provider.stop().or_else(|_| provider.stop());
     stopped.expect("the daemon stops");
+
+    let build_faults = |build: &Value| faults_against_the_build(build, &served_versions, &program);
+    assert_eq!(build_faults(&manifest["build"]), Vec::<String>::new());
+    for (member, value) in [
+        ("contract_versions", json!([1, 2])),
+        ("contract_versions", json!([2])),
+        ("contract_versions", json!([])),
+        ("program_sha256", json!("0".repeat(64))),
+    ] {
+        let mut planted = manifest["build"].clone();
+        let right = std::mem::replace(&mut planted[member], value);
+        let fault = format!("build.{member} is not {right}");
+        assert_eq!(build_faults(&planted), [fault], "{planted}");
+    }
+    // The answer and the program of another build, against a manifest that lacks both members.
+    assert_eq!(
+        faults_against_the_build(&json!({}), &[1, 2], "another"),
+        [
+            "build.contract_versions is not [1,2]",
+            r#"build.program_sha256 is not "another""#
+        ]
+    );
 
     // What follows holds the text alone and runs nothing.
     assert!(served.contains("Two cases wait longer, up to 30 seconds:"));
