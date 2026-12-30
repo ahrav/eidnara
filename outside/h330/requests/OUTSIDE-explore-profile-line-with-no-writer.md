@@ -49,4 +49,16 @@ The second cell (`pf0020`) reads the same. The door's row in each arm stands in 
 
 **What I would change.** One of two, and the first is the smaller: (1) take the member `user_profile` out of `state_sync` and the section out of the composition (`crates/daemon/src/m0_compose.rs:631`, `m1_compose.rs:309`, `transform.rs:3810`), since nothing writes it; or (2) if a profile is wanted, give it a writer that the gate knows: a route's memory switch in front of the write, a row that says who wrote it and for whom, and a delete that reaches it. The sibling finding `OUTSIDE-explore-doors-nobody-sends.md` has the measured cost of closing `state_sync` whole.
 
+**The prototype, and the same cells before and behind it.** On the branch, 11 lines in `handle_state_sync_value` (`crates/daemon/src/lib.rs`) refuse a `state_sync` that carries `user_profile` with `invalid_params`, and discard a paged seed that carries it as one that does not decode. Eight cells on the build of `e35d9790b` and the same eight on the prototype (`outside/h330/tables/profile-prototype.md`):
+
+| | `e35d9790b` | the prototype |
+| --- | --- | --- |
+| `state_sync` with a profile line answers | `"ok":true`, 8 of 8 | `invalid_params` ("state_sync takes no user_profile"), 8 of 8 |
+| the line on disk at rest | `user_memories.content` in 8 of 8, and `cache_state.core_state` in the 6 cells with a session | nowhere, 8 of 8 |
+| the line in the model's requests | Pi: in all 4 cells; OpenCode: 2 of 3 requests in both cells | Pi: none of 30 and 31 requests; OpenCode: 0 of 3 |
+| a new session behind `workspace delete-memory` (Pi, 2 cells) | its request holds the line | its request holds no profile line |
+| acts of the scripted day that failed | none | none |
+
+`cargo clippy --locked -p daemon --lib -- -D warnings` passes behind the prototype. The repository's own lane for the daemon's library tests, once behind the prototype (`cargo nextest run --profile ci -p daemon --lib --locked --no-fail-fast`): 4,637 tests run, 4,631 passed, 6 failed, 19 skipped. The six hand a `state_sync` with a profile line to a route as their sample request (four tests of the session's lineage, one of a refused seed, one of a store that opens late; `outside/h330/proto/daemon-lib-tests-turned-by-the-profile-prototype.txt`). I did not run that lane on the unchanged build; plain `cargo test`, in one process, fails 13 other tests on `e35d9790b` and the same 13 behind the prototype. It is a measurement, not a change to land: those six tests are not adapted, the reader of the section stays, and a store that an earlier release filled keeps its rows.
+
 **Limits.** Debug build, the direct-host fixture, Pi 1.10.0 and OpenCode 1.19.6 with the scripted provider, two cells an arm; the gateway serves no session-start message and was not run for this. I did not run a store that an earlier release wrote, where the table may hold rows of that release's own writer.

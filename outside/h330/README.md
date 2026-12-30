@@ -66,10 +66,16 @@ The tag (`wf0001`) is six characters of `[a-z0-9]` and goes into every word of t
 - `tables/`: `wire.md` (18 cells at rest), `race.md` (39 cells with kills and 20 with holds), `plan.md` (25 cells), `pi.md` (20 cells),
   `gateway.md` (6 cells), `opencode.md` (4 cells) and `probe-notes.md` (the probe's own output): the final run: 132 cells, 1,878 searches, 64,554 files and 4.17 GB read, and 4,362 write calls of
   the daemon that carried a word.
-- `records/reports.tar.gz`: each cell's report and its log.
+- `records/reports.tar.gz`: each cell's report and its log; `records/profile-prototype-reports.tar.gz`: those of the
+  sixteen cells of the comparison.
 - `proto/`: `close-the-unsent-doors.patch` (13 lines out of the daemon's dispatch), the `dead_code` warnings that
-  `cargo check -p daemon --lib` gives behind it, and the functions among them with their lines. A measurement, not a
-  change to land: the daemon's tests are not adapted.
+  `cargo check -p daemon --lib` gives behind it, and the functions among them with their lines; and for the prototype
+  that refuses the member `user_profile` of `state_sync` (a commit of its own on this branch, 11 lines in
+  `crates/daemon/src/lib.rs`) the six tests of the daemon's library lane (nextest, profile `ci`) that fail behind it, and the
+  13 that plain `cargo test` fails in one process on `e35d9790b` and behind the prototype alike. `tables/profile-prototype.md` has the same eight cells before and behind that prototype. Both are
+  measurements, not changes to land: the daemon's tests are not adapted.
+- `crates/memory-store/src/row_admits.rs` (outside this directory, a commit of its own): the prototype of the judge's
+  column. It changes no behavior.
 - `requests/`: the requests to the lead as filed.
 
 ## Limits

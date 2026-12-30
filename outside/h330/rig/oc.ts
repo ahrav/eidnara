@@ -34,7 +34,8 @@ const h = await RustTestHarness.createWithHost(
 try {
     const elsewhere = join(base, "elsewhere");
     mkdirSync(elsewhere, { recursive: true });
-    const seeded = await h.host.contextRequest({ project_root: elsewhere, harness: "another-harness", session: `s-profile-${tag}` }, { method: "state_sync", shadow_generation: 0, expected_shadow_seq: 0, acked_watermarks: {}, user_profile: [line], note_evaluation_available: false }, 15_000);
+    const seeded = await h.host.contextRequest({ project_root: elsewhere, harness: "another-harness", session: `s-profile-${tag}` }, { method: "state_sync", shadow_generation: 0, expected_shadow_seq: 0, acked_watermarks: {}, user_profile: [line], note_evaluation_available: false }, 15_000)
+        .catch((error) => `THROWN ${(error as { code?: string }).code}: ${String((error as Error).message ?? error)}`);
     note(`state_sync with a profile line, on a route of another directory: ${JSON.stringify(seeded).slice(0, 100)}`);
     const sessionId = await h.createSession();
     await h.sendPrompt(sessionId, typed, { timeoutMs: 90_000 });
