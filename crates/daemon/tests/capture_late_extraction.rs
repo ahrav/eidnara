@@ -2356,32 +2356,6 @@ async fn a_statement_read_late_replaces_no_rule_that_a_later_message_states_agai
     }
 }
 
-/// The rule was typed with a combining mark, and the message that states it again holds the same characters without
-/// the closing mark. The answer for it holds no memory, so the daemon looks for the stored words in the message as they
-/// are stored. A daemon that looks for them in Unicode's Normalization Form C finds none and records no repeat.
-#[tokio::test]
-async fn a_rule_typed_with_a_combining_mark_is_found_in_the_message_that_states_it_again() {
-    if ran_in_a_child(
-        "a_rule_typed_with_a_combining_mark_is_found_in_the_message_that_states_it_again",
-    ) {
-        return;
-    }
-    let daemon = start().await;
-    let opencode = (bind_opencode(&daemon).await, SECOND);
-    let typed = "Use port 5000 for the cafe\u{301} server";
-    let rule = format!("{typed}.");
-    offer_on(&daemon, PI_SESSION, ("typed-1", "user", &rule)).await;
-    extract_on(&daemon, PI_SESSION, no_links).await;
-    // It waits ahead of the repeat, so the repeat is recorded.
-    offer_on(&daemon, opencode, ("typed-0", "user", OTHER)).await;
-    offer_on(&daemon, PI_SESSION, ("typed-2", "user", typed)).await;
-    extract_on(&daemon, PI_SESSION, none).await;
-    let (_, record) = record_of(&daemon, typed).await;
-    let repeat = json!({"session": SESSION, "message": "typed-2"});
-    assert_eq!(record["stated_again"], repeat, "{record}");
-    daemon.shutdown().await;
-}
-
 /// A repeat that is read late, behind a later statement of the same rule, is not the rule's newest statement. The rule
 /// stands, stored from a message in OpenCode. The user then types an unrelated sentence in OpenCode, which waits there, the
 /// rule again in Pi, where the call reaches no provider, another port in OpenCode, and the rule once more in Pi, which

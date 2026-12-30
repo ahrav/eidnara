@@ -8759,13 +8759,16 @@ mod tests {
             settlement,
             false,
             PublicationTime {
-                deadline: Instant::now() + COMMIT_WAIT,
-                statement_scan: STATEMENT_SCAN,
+                deadline: Instant::now() + UNHURRIED,
+                statement_scan: UNHURRIED,
             },
             reasons,
         )
         .map(|(receipt, _)| receipt)
     }
+
+    /// A limit that no lookup of a test comes near on a loaded host.
+    const UNHURRIED: Duration = Duration::from_secs(60);
 
     fn render_capture_prompt(messages: &[CaptureMessage]) -> Result<String, &'static str> {
         render_capture_prompt_with_existing(messages, &[])
@@ -17615,7 +17618,8 @@ mod tests {
             let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
             let never = "Chaque \u{e9}t\u{e9} vide la file.";
             let sentences = [twin.as_str(), never].into_iter();
-            let texts = ReviewedTexts::read(&kernel, &project, sentences).unwrap();
+            let texts =
+                ReviewedTexts::read_within(&kernel, &project, sentences, UNHURRIED).unwrap();
             let (first, plan) = stated_job("job-first", std::slice::from_ref(&stored));
             assert_eq!(publish_plan(&kernel, &project, &first, &plan).result, "1");
             let (mut second, plan) = stated_job("job-second", std::slice::from_ref(&twin));
@@ -18204,8 +18208,8 @@ mod tests {
             source.session_id = key.into();
             let frozen = serde_json::to_string(&plan).unwrap();
             let time = PublicationTime {
-                deadline: Instant::now() + COMMIT_WAIT,
-                statement_scan: STATEMENT_SCAN,
+                deadline: Instant::now() + UNHURRIED,
+                statement_scan: UNHURRIED,
             };
             let settled = SettlementOutcome::Settled;
             let reasons = &mut Vec::new();
@@ -18495,7 +18499,7 @@ mod tests {
         plan.memories[0].content = format!("{ASSISTANT_REPORTED}: {line}");
         let frozen = serde_json::to_string(&plan).unwrap();
         let time = PublicationTime {
-            deadline: Instant::now() + COMMIT_WAIT,
+            deadline: Instant::now() + COMMIT_WAIT.max(statement_scan),
             statement_scan,
         };
         let (receipt, repeated) = publish_captured_memories(
@@ -18611,9 +18615,9 @@ mod tests {
         ];
         for (first, again) in [(forms[0], forms[1]), (forms[1], forms[0])] {
             let (_dir, project, kernel) = open_store();
-            let taken = publish_line(&kernel, &project, ("job-first", first), STATEMENT_SCAN).0;
+            let taken = publish_line(&kernel, &project, ("job-first", first), UNHURRIED).0;
             reject_report(&kernel, &project, &taken);
-            let repeat = publish_line(&kernel, &project, ("job-again", again), STATEMENT_SCAN).0;
+            let repeat = publish_line(&kernel, &project, ("job-again", again), UNHURRIED).0;
             let rejected = [Some(kernel::Disposition::Rejected)];
             assert_eq!(dispositions(&kernel, &[&repeat]), rejected, "{again:?}");
             assert!(searched_rows(&kernel, &project).is_empty(), "{again:?}");

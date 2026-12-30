@@ -19496,6 +19496,32 @@ fn review_contests(handler: &Handler, project: &Path, text: &str, later: &str) {
     assert_ne!(kernel.commit(intent, contest).unwrap().result, "");
 }
 
+/// The rule was typed with a combining mark, and the message that states it again holds the same characters without
+/// the closing mark. A message of OpenCode waits ahead of it, so the repeat is recorded. The answer for it holds no
+/// memory, so the daemon looks for the stored words in the message as they are stored. A daemon that looks for them in
+/// Unicode's Normalization Form C finds none and records no repeat.
+#[tokio::test]
+async fn a_rule_typed_with_a_combining_mark_is_found_in_the_message_that_states_it_again() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let typed = "Use port 5000 for the cafe\u{301} server";
+    let rule = format!("{typed}.");
+    capture(
+        &handler,
+        FIRST,
+        "s1",
+        &[("m1", "user", &rule)],
+        |text, _| vec![fact(text)],
+    )
+    .await;
+    enqueue_ago(&store, &project, ("opencode", "s4", "m2"), PNPM, 0);
+    capture(&handler, FIRST, "s1", &[("m3", "user", typed)], |_, _| {
+        Vec::new()
+    })
+    .await;
+    let (_, _, record) = stored_row(&handler, &project, &stated(&rule));
+    assert_eq!(record["stated_again"]["message"], "m3", "{record}");
+}
+
 /// A contested statement follows the fact that contests it only while it stands as the repeat's request read it.
 /// The release day is contested by the later statement, a correction of another rule waits, and the later statement
 /// is sent again, word for word; its answer holds no memory. While the model answers, the user rejects the release
