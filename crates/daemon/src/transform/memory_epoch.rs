@@ -444,6 +444,38 @@ fn memory_off_rebuilds_m0_once_and_the_first_served_read_behind_it_brings_memory
     }
 }
 
+/// A named session whose m0 an earlier build composed, with a person's own line and no mark. The first read that shows the
+/// line marked rebuilds m0 once, and the pass behind it changes nothing. The two reads are written here by hand: that the
+/// daemon's read lays the mark is held where the read is.
+#[test]
+fn an_m0_from_before_the_principals_mark_rebuilds_once_and_the_marked_one_stands() {
+    let marked = "(for this user alone) First rule.";
+    for (profile, folds) in NATIVE
+        .into_iter()
+        .flat_map(|profile| [(profile, false), (profile, true)])
+    {
+        let case = format!("{profile}, folds {folds}");
+        let mut ctx = pctx("git:proj", "/nonexistent-docs", 1);
+        ctx.fold_authority.eidnara_folds = folds;
+        ctx.memory_reader = Some("principal:ana".to_owned());
+        ctx.project_memory = canonical_read(5, &[FIRST]);
+        let mut s = Session::with_context(profile, ctx);
+        assert!(!served(&s.first).contains(marked), "{case}");
+
+        s.ctx.project_memory = canonical_read(5, &[(FIRST.0, FIRST.1, marked)]);
+        let rebuilt = s.pass(1_000);
+        assert_eq!(outcome(&rebuilt), HARD_EPOCH, "{case}");
+        assert!(served(&rebuilt).contains(marked), "{case}");
+        let steady = s.pass(1_000);
+        assert_eq!(
+            (outcome(&steady), steady.committed),
+            (STEADY, false),
+            "{case}"
+        );
+        assert_eq!(served(&steady), served(&rebuilt), "{case}");
+    }
+}
+
 #[test]
 fn a_withheld_read_rebuilds_an_m0_of_kernel_memory_once_and_keeps_a_pending_epoch() {
     for profile in NATIVE {

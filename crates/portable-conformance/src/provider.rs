@@ -65,8 +65,9 @@ pub trait Provider {
     /// rows of a binding's memory, or under version 2 of each source's, one Find counts ([`Case::scan_bound`](crate::Case::scan_bound)), or `None` for the
     /// provider's own setting.
     /// The contract leaves scan order to the provider. The release's bounded-scan cases require the latest write first,
-    /// a correction counting as a write (`a_bounded_scan_reads_the_rows_latest_write_first`), and version 2's bounded
-    /// case that each source of a Find is held to the bound alone. It leaves the order of
+    /// as version 2's bounded cases do, and a correction to count as a write
+    /// (`a_bounded_scan_reads_the_rows_latest_write_first`); `coverage-of-each-source` requires that each source of a Find
+    /// is held to the bound alone. It leaves the order of
     /// matching records to the provider too, and the release's `host-records-*.json` cases require that of two such
     /// records the one that holds more distinct terms of the query stands first.
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError>;

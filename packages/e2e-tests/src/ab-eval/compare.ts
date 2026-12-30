@@ -12,8 +12,9 @@ import { canonicalJson } from "../canonical-json";
 import { waitFor } from "../harness-primitives";
 import { isSearchCaughtUp } from "../rust-runner/payload-host";
 import { memoryBlock, storedStatements } from "../standing-rules";
-import { type Arm, type ArmContext, type ArmSpec, armRoot, makeArm } from "./arms";
+import { type Arm, type ArmContext, type ArmSpec, armRoot, hasAnswer, makeArm } from "./arms";
 import { CommandArm, toolDirs } from "./command-arm";
+import { within } from "./deadline";
 import {
     type CallRecord,
     converseRequest,
@@ -490,7 +491,7 @@ async function taskRow(
         throw new Error(`turn ${at.id} offered ${offered} and the inputs state ${stated}`);
     }
     const { stored, ...stages } = await memoryStages(arm, at.id, before);
-    const isAnswered = error === undefined && answer !== "";
+    const isAnswered = hasAnswer({ answer, error });
     arm.logTurn({ ...at, user: task.prompt, answer: isAnswered ? answer : "" });
     const request = main.mainRequest(at.id);
     const modelCalls = calls.filter((call) => call.turn === at.id).map(modelCall);
@@ -791,19 +792,28 @@ export async function checkModel(
     deadlineMs: number,
     upstream: Upstream,
 ): Promise<void> {
+    const call = new AbortController();
+    // The deadline ends the wait by itself: the client does not hear the signal while it asks for credentials.
+    const { done } = await within(askModel(identifier, call.signal, upstream), deadlineMs);
+    call.abort();
+    if (!done) throw new Error(`the call timed out after ${deadlineMs} ms`);
+}
+
+async function askModel(modelId: string, abortSignal: AbortSignal, upstream: Upstream) {
     const messages = [{ role: "user" as const, content: [{ text: "Answer with one word." }] }];
-    const command = new ConverseStreamCommand({ modelId: identifier, messages });
-    const abortSignal = AbortSignal.timeout(deadlineMs);
+    const command = new ConverseStreamCommand({ modelId, messages });
     const { stream } = (await upstream(command, { abortSignal })) as {
         stream: AsyncIterable<Record<string, unknown>>;
     };
     const seen = new Set<string>();
-    for await (const event of stream) for (const type of Object.keys(event)) seen.add(type);
-    // The client ends the stream at the deadline and throws nothing.
-    abortSignal.throwIfAborted();
+    for await (const event of stream) {
+        for (const type of Object.keys(event)) seen.add(type);
+        // The answer is whole here, however late the stream closes.
+        if (seen.has("messageStop") && seen.has("metadata")) break;
+    }
     const failed = [...seen].some((type) => type.endsWith("Exception"));
     if (failed || !seen.has("messageStop") || !seen.has("metadata")) {
-        throw new Error(`the model ${identifier} does not answer`);
+        throw new Error(`the model ${modelId} does not answer`);
     }
 }
 

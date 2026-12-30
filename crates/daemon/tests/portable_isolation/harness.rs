@@ -27,6 +27,7 @@ use serde_json::{Value, json};
 use super::cited::ruling;
 use super::support::data_files::{self, files_holding, listing};
 use super::support::direct_host::{Launch, request_json, try_request_json, wait_for_store};
+pub use super::support::gateway_process::ALIKE;
 use super::support::gateway_process::{
     GatewayProcess as Process, ended as run, erase_command, find, handle_of, private_dir, read,
 };
@@ -580,6 +581,32 @@ impl Site {
         let reached = found(process, handle, "beacon");
         assert_eq!(reached, [BEACON.to_owned()].into(), "probe {probe}");
         assert_eq!(found(process, handle, query), [].into(), "probe {probe}");
+    }
+
+    /// Asserts for `probe` that the second of two Binds reaches nothing of the first's note, by a Find or by its key,
+    /// while it finds a note of its own under the same note name, and that the first then finds and reads its own alone.
+    /// [`Self::bound`] holds each scope to the names as they were sent. One name given twice fails at the second write.
+    pub async fn keeps_apart(
+        &self,
+        probe: &str,
+        [first, second]: [&Who; 2],
+        standing: SeedStanding,
+    ) {
+        let name = format!("lantern-{probe}");
+        let text = "the lantern on the north pier is lit at dusk";
+        let note = self.written(first, &name, text, standing).await;
+        let other = "the lantern on the south pier is dark";
+        let other = self.written(second, &name, other, standing).await;
+        let (mut process, handle) = self.bound(1, second).await;
+        let reached = found(&mut process, &handle, "lantern");
+        assert_eq!(reached, set(&[&other]), "probe {probe}");
+        assert_missing(&mut process, &handle, &note);
+        ended(process);
+        let (mut process, handle) = self.bound(1, first).await;
+        let reached = found(&mut process, &handle, "lantern");
+        assert_eq!(reached, set(&[&note]), "probe {probe}");
+        content(&mut process, &handle, &note, text);
+        ended(process);
     }
 
     /// [`data_files::rows_holding`] of the store `file`, [`KERNEL_STORE`] or [`MEMORY_STORE`].
@@ -1336,7 +1363,7 @@ fn a_case_writes_its_record_once_its_probes_are_checked() {
 }
 
 /// The variable alone makes a case write its record: this test runs itself as a process with the variable set, where it
-/// ends a table of case 1 by the step that each case test ends with.
+/// ends a table of case 1 by the step that each case test ends with. An empty variable names no directory.
 #[test]
 fn a_case_writes_its_record_where_the_variable_names_a_directory() {
     const CHILD: &str = "PORTABLE_ISOLATION_RECORD_CHILD";
@@ -1349,23 +1376,34 @@ fn a_case_writes_its_record_where_the_variable_names_a_directory() {
         }
         return table.finish(&names);
     }
-    let written_under = |variable: &str| {
-        let directory = private_dir();
+    // The child works in a directory of its own, so a record under a bare file name is seen there and not where the
+    // variable points. The counts are of the named directory and of the working one.
+    let written_under = |variable: &str, named: bool| {
+        let (directory, working) = (private_dir(), private_dir());
         let own = std::env::current_exe().expect("this test's program");
         let mut child = std::process::Command::new(own);
         child.args([
             "harness::a_case_writes_its_record_where_the_variable_names_a_directory",
             "--exact",
         ]);
+        child.current_dir(working.path());
         child.env_remove("PORTABLE_ISOLATION_RECORD");
-        child.env(CHILD, "1").env(variable, directory.path());
+        let name = if named {
+            directory.path()
+        } else {
+            Path::new("")
+        };
+        child.env(CHILD, "1").env(variable, name);
         let ended = child.output().expect("the child runs");
         assert!(ended.status.success(), "{ended:?}");
-        let files = std::fs::read_dir(directory.path()).expect("the directory");
-        files.count()
+        [directory, working].map(|at| {
+            let files = std::fs::read_dir(at.path()).expect("the directory");
+            files.count()
+        })
     };
-    assert_eq!(written_under("PORTABLE_ISOLATION_RECORD"), 1);
-    assert_eq!(written_under("PORTABLE_ISOLATION_RECORDS"), 0);
+    assert_eq!(written_under("PORTABLE_ISOLATION_RECORD", true), [1, 0]);
+    assert_eq!(written_under("PORTABLE_ISOLATION_RECORDS", true), [0, 0]);
+    assert_eq!(written_under("PORTABLE_ISOLATION_RECORD", false), [0, 0]);
 }
 
 /// A case that ends without its last step fails, which the same case with that step does not; one that fails at a

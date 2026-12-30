@@ -1,9 +1,13 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, setDefaultTimeout } from "bun:test";
+import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { EidnaraConfigSchema } from "@eidnara/opencode/config/schema/eidnara";
 import { readHarness } from "../src/ab-eval/harness-file";
 import { capabilityCells, HARNESS_DIR } from "./support-matrix";
+
+// The spawn below took 3.7 s under host load (0.07 s idle), near bun's 5 s; its own limit is 60 s.
+setDefaultTimeout(90_000);
 
 /** The first word of each harness's row in the README's table, by the name of its file. */
 const ROWS: Record<string, string> = {
@@ -24,10 +28,26 @@ describe("the README's table of supported harnesses", () => {
 
     it("has one row for each tracked harness file, and no other one", () => {
         expect(readdirSync(HARNESS_DIR).sort()).toEqual(Object.keys(ROWS));
-        const named = rows.map(([harness]) =>
-            Object.values(ROWS).find((name) => harness?.startsWith(`${name} `)),
+        // A row of no file stands in the list by its own first cell.
+        const named = rows.map(
+            ([harness]) =>
+                Object.values(ROWS).find((name) => harness?.startsWith(`${name} `)) ?? harness,
         );
         expect(named.sort()).toEqual(Object.values(ROWS).sort());
+    });
+
+    it("is what the generator prints as a command, a line a file", () => {
+        const script = join(import.meta.dir, "support-matrix.ts");
+        const { status, stdout } = spawnSync(process.execPath, [script], {
+            encoding: "utf8",
+            timeout: 60_000,
+        });
+        expect(status).toBe(0);
+        const printed = Object.entries(ROWS).map(([file, name]) => {
+            const row = rows.find(([harness]) => harness?.startsWith(`${name} `)) ?? [];
+            return `${file}: | ${row.slice(2).join(" | ")} |`;
+        });
+        expect(stdout.trimEnd().split("\n")).toEqual(printed);
     });
 
     it.each(
@@ -47,15 +67,21 @@ describe("the README's table of supported harnesses", () => {
     });
 
     it("names no switch as on that the configuration schema has off", () => {
-        const { memory, compaction } = EidnaraConfigSchema.parse({});
-        const schema: Record<string, boolean | undefined> = {
-            "memory.auto_capture": memory?.auto_capture,
-            "compaction.enabled": compaction?.enabled,
-        };
+        // A file that leaves the whole section out, and one that names the section and leaves the member out: the
+        // schema states a default for each, and the table's word holds for both.
+        const files = [{}, { memory: {}, compaction: {} }];
+        const schemas = files.map((file): Record<string, boolean | undefined> => {
+            const { memory, compaction } = EidnaraConfigSchema.parse(file);
+            return {
+                "memory.auto_capture": memory?.auto_capture,
+                "compaction.enabled": compaction?.enabled,
+            };
+        });
         const named = rows.join().matchAll(/; (on|off) by default \(`([\w.]+)`\)/g);
         const defaults = [...named].map(([, word, member = ""]) => [member, word === "on"]);
         expect(defaults).toHaveLength(4);
-        for (const [member, isOn] of defaults) expect(schema[String(member)]).toBe(isOn as boolean);
+        for (const [member, isOn] of defaults)
+            for (const schema of schemas) expect(schema[String(member)]).toBe(isOn as boolean);
     });
 });
 

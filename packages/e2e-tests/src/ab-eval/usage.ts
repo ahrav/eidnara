@@ -1,7 +1,7 @@
 /** What the commands of the standing comparison say of themselves: their usage, the plan of a run, and how a run ended. */
 import { join, resolve } from "node:path";
 import { cargoBuildExampleArgs, DIRECT_HOST_FIXTURE } from "../rust-runner/daemon-examples";
-import { ARM_NAMES } from "./arms";
+import { ARM_NAMES, armSpec } from "./arms";
 import { AGES, type Comparison, KINDS, meansOf } from "./compare";
 import { MEANS } from "./harness-file";
 import { PROJECT_SIZES, TIERS, type World } from "./world";
@@ -46,16 +46,27 @@ export const FLAGS = {
 
 export const FIXTURE_BUILD = `cargo ${cargoBuildExampleArgs(DIRECT_HOST_FIXTURE).join(" ")} --release`;
 
-const NEEDS = [
-    "It needs:",
-    "- `opencode` 1.19.6 and the pinned `node` on PATH",
-    "- `npm` on PATH for a Pi arm or an arm with Eidnara, and `git`",
-    `- the release \`${DIRECT_HOST_FIXTURE.example}\` (\`${FIXTURE_BUILD}\`), or \`--fixture-bin <path>\``,
-    "- the shared-memory addon (`bun run --cwd packages/shm-native build:native`)",
-    "- AWS credentials that Bedrock answers for in `AWS_REGION`, else `us-west-2`",
-    "- for isolation between arms, passwordless `sudo` that can create mount and PID namespaces",
-    "- an `--out` that is missing or empty",
-];
+/** What a run of `arms` needs, a line each: both harnesses, the fixture and the addon where an arm has Eidnara. */
+function needs(arms: readonly string[]): string[] {
+    const specs = arms.map(armSpec);
+    const eidnara = specs.some(({ memory }) => memory === "eidnara");
+    const runs = (harness: string) => eidnara || specs.some((spec) => spec.harness === harness);
+    const programs = [runs("opencode") && "`opencode` 1.19.6", runs("pi") && "the pinned `node`"];
+    return [
+        "It needs:",
+        `- ${programs.filter(Boolean).join(" and ")} on PATH`,
+        "- `npm` on PATH for a Pi arm or an arm with Eidnara, and `git`",
+        ...(eidnara
+            ? [
+                  `- the release \`${DIRECT_HOST_FIXTURE.example}\` (\`${FIXTURE_BUILD}\`), or \`--fixture-bin <path>\``,
+                  "- the shared-memory addon (`bun run --cwd packages/shm-native build:native` at the repository's root)",
+              ]
+            : []),
+        "- AWS credentials that Bedrock answers for in `AWS_REGION`, else `us-west-2`",
+        "- for isolation between arms, passwordless `sudo` that can create mount and PID namespaces",
+        "- an `--out` that is missing or empty",
+    ];
+}
 
 const flagLine = ([name, { values, fallback, unset }]: [string, Flag]) =>
     `  --${name} <${typeof values === "string" ? values : values.join("|")}>, default: ${fallback || unset}`;
@@ -63,7 +74,7 @@ const flagLine = ([name, { values, fallback, unset }]: [string, Flag]) =>
 export const AB_USAGE = [
     "eval:ab runs one seeded project world through Pi and OpenCode with and without Eidnara and records every turn and model call.",
     "",
-    ...NEEDS,
+    ...needs(ARM_NAMES),
     "",
     "Flags:",
     ...Object.entries(FLAGS).map(flagLine),
@@ -130,7 +141,7 @@ export function answersHelp(argv: readonly string[], usage: string): boolean {
     return isAsked;
 }
 
-/** How large a run of `arms` on `world` is, by the world's own counts, and what it needs. */
+/** How large a run of `arms` on `world` is, by the world's own counts, and what those arms need. */
 export function planText({ tier, seed, sessions }: World, arms: readonly string[]): string {
     const turns = sessions.flatMap((session) => session.turns);
     const probes = turns.filter(({ kind }) => kind === "probe");
@@ -138,7 +149,7 @@ export function planText({ tier, seed, sessions }: World, arms: readonly string[
         `tier ${tier}, seed ${seed}: ${sessions.length} sessions`,
         `${turns.length} turns an arm, ${probes.length} of them probes`,
         `arms: ${arms.join(", ")}`,
-        ...NEEDS,
+        ...needs(arms),
     ].join("\n");
 }
 

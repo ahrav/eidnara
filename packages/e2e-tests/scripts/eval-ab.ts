@@ -8,6 +8,7 @@ import {
     type ArmSpec,
     armRoot,
     armSpec,
+    hasAnswer,
     MODEL,
     MODEL_REF,
     makeArm,
@@ -22,7 +23,7 @@ import {
     type Upstream,
 } from "../src/ab-eval/gateway";
 import { procStats, stallFor, treeStats } from "../src/ab-eval/procs";
-import { claimRunDir, pointLatest, timestampedRunDir } from "../src/ab-eval/run-dir";
+import { claimRunDir, isUsedRunDir, pointLatest, timestampedRunDir } from "../src/ab-eval/run-dir";
 import {
     checkRunRoot,
     launchesNode,
@@ -44,6 +45,7 @@ import {
     gradeOutcome,
     initRepo,
     PROJECT_SIZES,
+    TIERS,
     type World,
     writeRepo,
 } from "../src/ab-eval/world";
@@ -121,7 +123,8 @@ export function parseArgs(argv: string[]): Asked {
     if (plan >= 0) consumed.add(plan);
     const options: Asked = {
         plan: plan >= 0,
-        tier: get("tier"),
+        // The table as it stands now: a test adds a tier of its own.
+        tier: choice("tier", Object.keys(TIERS)),
         seed,
         arms,
         out: out ? resolve(out) : timestampedRunDir(join(tmpdir(), "ab-eval/runs")),
@@ -157,7 +160,7 @@ async function storesMemory(arm: Arm): Promise<boolean> {
     try {
         return (await storedStatements(host, identity)).size > 0;
     } catch (error) {
-        if (error instanceof CutPageError) return true;
+        if (error instanceof CutPageError && error.held > 0) return true;
         throw error;
     }
 }
@@ -255,7 +258,7 @@ export async function runArm(
             appendFileSync(turnsFile, `${JSON.stringify(row)}\n`);
             if (turn.kind === "probe") {
                 probes++;
-                if (result.error !== undefined || result.answer === "") unanswered++;
+                if (!hasAnswer(result)) unanswered++;
                 log(
                     `probe ${key} ${fact?.kind} -> ${row.grade} (${Math.round(result.ms)}ms) ${result.answer.slice(0, 80).replace(/\n/g, " ")}`,
                 );
@@ -320,41 +323,37 @@ export function buildBundles(): void {
 /** Runs the command for `argv` and returns its exit status. A run that cannot start here throws. */
 export async function main(argv: string[], given: Given = {}): Promise<number> {
     if (answersHelp(argv, AB_USAGE)) return 0;
-    const { plan, ...asked } = parseArgs(argv);
-    const specs = asked.arms.map(armSpec);
+    const { plan, ...opts } = parseArgs(argv);
+    const specs = opts.arms.map(armSpec);
     const eidnaraArms = specs.some((spec) => spec.memory === "eidnara");
-    const componentCount = PROJECT_SIZES[asked.projectSize];
-    if (componentCount === undefined)
-        throw new Error(`unknown --project-size ${asked.projectSize}`);
-    const world = buildWorld(asked.seed, asked.tier, componentCount);
+    const world = buildWorld(opts.seed, opts.tier, PROJECT_SIZES[opts.projectSize]);
     const turnKeys = new Set(
         world.sessions.flatMap((s) => s.turns.map((t) => `${s.index}:${t.index}`)),
     );
-    const missing = [...asked.stallAt].filter((key) => !turnKeys.has(key));
+    const missing = [...opts.stallAt].filter((key) => !turnKeys.has(key));
     if (missing.length > 0) {
         throw new Error(`--stall-at names turns the world does not have: ${missing.join(", ")}`);
     }
-    if (asked.stallAt.size > 0 && !eidnaraArms) {
+    if (opts.stallAt.size > 0 && !eidnaraArms) {
         throw new Error("--stall-at stops an arm's daemon; no selected arm runs one");
     }
     // The check of the sandbox runs `sudo`, and a plan starts nothing.
     if (plan) {
-        console.log(planText(world, asked.arms));
+        console.log(planText(world, opts.arms));
         return 0;
     }
-    const sandbox = asked.sandbox !== "off" && sandboxAvailable();
-    if (asked.sandbox === "on" && !sandbox) {
+    const sandbox = opts.sandbox !== "off" && sandboxAvailable();
+    if (opts.sandbox === "on" && !sandbox) {
         throw new Error(
             "--sandbox on needs passwordless sudo that can create mount and PID namespaces",
         );
     }
-    const opts: Options = { ...asked, sandbox };
     checkHost(specs, opts.fixtureBin);
-    if (opts.sandbox) {
+    if (sandbox) {
         checkRunRoot(opts.out, sharedKeep(specs));
         if (specs.some(launchesNode)) ensurePiInstall();
-    } else console.warn("arms run unsandboxed: agents can read other arms and the answer key");
-    return runArms(opts, world, given);
+    }
+    return runArms({ ...opts, sandbox }, world, given);
 }
 
 /** Throws where this host lacks what an arm of `specs` needs. */
@@ -397,17 +396,19 @@ export function checkHost(specs: readonly ArmSpec[], fixtureBin: string): void {
 /**
  * Asks the provider for one answer, builds the bundles, then lives `world` once in each arm, all at once. Returns the
  * exit status: 1 where the provider gave no answer, and no arm has started then, or where an arm failed or was not
- * whole.
+ * whole. An `--out` that an earlier run used is refused ahead of the request.
  */
 export async function runArms(
     opts: Options,
     world: World,
     { upstream, makeArm: make = makeArm, build = buildBundles }: Given = {},
 ): Promise<number> {
+    if (isUsedRunDir(opts.out))
+        throw new Error(`${opts.out} already holds an earlier run; pass a fresh --out`);
     try {
         await checkModel(MODEL, REQUEST_DEADLINE_MS, upstream ?? providerUpstream());
     } catch (error) {
-        const cause = String((error as Error).message || error)
+        const cause = String((error as Error | undefined)?.message || error)
             .replace(/\s+/g, " ")
             .replace(/\.$/, "");
         console.error(
@@ -415,6 +416,8 @@ export async function runArms(
         );
         return 1;
     }
+    if (!opts.sandbox)
+        console.warn("arms run unsandboxed: agents can read other arms and the answer key");
     build();
     claimRunDir(opts.out);
     if (opts.linkLatest) pointLatest(dirname(opts.out), opts.out);
@@ -426,6 +429,8 @@ export async function runArms(
         join(opts.out, "options.json"),
         JSON.stringify({ ...opts, stallAt: [...opts.stallAt], model: MODEL_REF }, null, 2),
     );
+    // Read ahead of the arms, so that nothing they do to the file keeps their ends from the last lines.
+    const summary = readFileSync(join(opts.out, "options.json"), "utf8");
     const results = await Promise.allSettled(
         opts.arms.map(async (name) => {
             const spec = armSpec(name);
@@ -454,16 +459,17 @@ export async function runArms(
             }
         }),
     );
-    const summary = readFileSync(join(opts.out, "options.json"), "utf8");
+    // An arm's reason can quote what its harness wrote, so it stands here and not in the last lines.
+    for (const [i, r] of results.entries())
+        if (r.status === "rejected") console.error(`${opts.arms[i]} failed: ${String(r.reason)}`);
     console.log(`out: ${opts.out}\n${summary}`);
     for (const [i, r] of results.entries()) {
-        console.log(
-            `${opts.arms[i]}: ${r.status}${r.status === "rejected" ? ` ${String(r.reason).slice(0, 500)}` : ""}`,
-        );
+        console.log(`${opts.arms[i]}: ${r.status}`);
     }
     const lacks = endLines(results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : [])));
     for (const line of lacks) console.log(line);
     return lacks.length > 0 || results.some((r) => r.status === "rejected") ? 1 : 0;
 }
 
-if (import.meta.main) process.exitCode = await main(process.argv.slice(2));
+// A client that the deadline left behind would hold the process open.
+if (import.meta.main) process.exit(await main(process.argv.slice(2)));

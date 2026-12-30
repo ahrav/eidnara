@@ -464,6 +464,9 @@ describe("Pi prompt outcome", () => {
                 { role: "assistant", content: [], stopReason: "error", errorMessage: "boom" },
             ]),
         ).toEqual({ answer: "", error: "boom" });
+        // An error that Pi gives no words for is one all the same, whatever text came first.
+        const cut = text("41877", { stopReason: "error", errorMessage: "" });
+        expect(piOutcome([cut])).toEqual({ answer: "41877", error: "error" });
     });
 });
 

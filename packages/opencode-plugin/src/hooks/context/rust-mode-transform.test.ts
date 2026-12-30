@@ -21,7 +21,7 @@ import {
     resolveTrustedContextLimit,
 } from "./event-resolvers";
 import { chargeInvocation } from "./invocation-budget";
-import { HostModuleTransport } from "./module-transport";
+import { answersLater, CONNECTION_BACKOFF_CODE, HostModuleTransport } from "./module-transport";
 import { MODULE_PAGE_MAX_BYTES } from "./module-wire";
 import {
     __rustModeTransformTest,
@@ -1699,6 +1699,72 @@ describe("Rust mode transform request", () => {
             }
         });
     }
+
+    // Rejects an adapter whose rows no longer reach the gate. The bytes keep the block out in each case, and a count over
+    // the limit is told by the decline's line: 27,500, and 1,769 bytes since, which are 506 tokens. Those are the texts of
+    // 1,750, 2 and 5 bytes with the word `text` of each part's type.
+    it.each([
+        ["under the limit", 14_720, GATED_MODEL, undefined],
+        ["over the limit with the new text", 27_500, GATED_MODEL, "charged tokens, 28006 counted,"],
+        ["of another model", 14_720, { ...GATED_MODEL, modelID: "other" }, "charged tokens over"],
+    ])("reads OpenCode's own row of the latest answer for the gate: a count %s", async (name, tokens, by, declined) => {
+        const admission = declined ? "declined" : "fits";
+        const sessionId = `rust-invocation-count-${admission}-${name.length}-${Date.now()}`;
+        installAvailabilityDb(sessionId, {});
+        installRawRows(sessionId, rawRows(3));
+        const row = (id: string, info: object, text: string): MessageLike => ({
+            info: { id, sessionID: sessionId, ...info } as MessageLike["info"],
+            parts: [{ type: "text", text }],
+        });
+        const user = { role: "user", model: GATED_MODEL };
+        const messages = [
+            row("m-1", user, "word ".repeat(16_000)),
+            row(
+                "m-2",
+                {
+                    role: "assistant",
+                    ...by,
+                    finish: "stop",
+                    time: { created: 2, completed: 3 },
+                    tokens: {
+                        input: 720,
+                        output: 5,
+                        cache: { read: tokens - 1_720, write: 1_000 },
+                    },
+                },
+                "ok",
+            ),
+            row("m-3", user, "go on"),
+        ];
+        const block = {
+            info: { role: "user" },
+            parts: [{ type: "text", text: "r".repeat(1_750) }],
+        };
+        const { client } = recordingClient((request) =>
+            recipeResponse(request, [block, ...messages]),
+        );
+        const limitSpy = trustContextLimit(27_904);
+        const debugSpy = spyOn(logger.sessionLog, "debug");
+        const warnSpy = spyOn(logger.sessionLog, "warn");
+        try {
+            const output = { messages: [...messages] as unknown[] };
+            await createRustModeTransform(makeDeps(), { moduleClient: client }).run(
+                sessionId,
+                output,
+            );
+            const passLine = sessionLogs(debugSpy, sessionId).find((line) =>
+                line.startsWith("rust pass:"),
+            );
+            expect(passLine).toContain(` admission=${admission} `);
+            const declines = sessionLogs(warnSpy, sessionId);
+            expect(declines).toEqual(declined ? [expect.stringContaining(declined)] : []);
+            expect(output.messages).toHaveLength(declined ? 3 : 4);
+        } finally {
+            warnSpy.mockRestore();
+            debugSpy.mockRestore();
+            limitSpy.mockRestore();
+        }
+    });
 
     it("publishes a candidate over the context limit when it is no larger than the incoming surface", async () => {
         const sessionId = `rust-invocation-shrinks-${Date.now()}`;
@@ -5042,6 +5108,185 @@ describe("fail-open after an applied pass", () => {
             }
         });
     }
+
+    it("a_refusal_that_stays_serves_the_last_form_without_the_memory_block", async () => {
+        const [SUMMARY, RULE, LATER] = [
+            "Tags ship.",
+            "Deploy from main.",
+            "The tag shipped.",
+        ] as const;
+        const HISTORY = `<session-history>\n## 1-2 · A title\n${SUMMARY}\n</session-history>`;
+        const MEMORY = `<project-memory>\nmem_1: ${RULE}\n</project-memory>`;
+        const MASKED = `<project-memory>\nmem_1: ${RULE}\nmem_2: [masked]`;
+        const QUOTED = "It quotes:\n</session-history>\n\n<project-memory>\n";
+        const END = "\n</project-memory>";
+        const SINCE = `## 3-3 · Another title\n${LATER}`;
+        // The daemon escapes no document, so one can hold a placeholder.
+        const DOCS = "<project-docs>\nThe key was <REDACTED:secret>.\n</project-docs>";
+        // The daemon gives the messages that it puts ahead no id.
+        const ahead = (text: string | readonly string[]) => ({
+            info: { role: "user", sessionID: "ses" },
+            parts: [text].flat().map((part) => ({ type: "text", text: part, synthetic: true })),
+        });
+        const whole = `${HISTORY}\n\n${MEMORY}`;
+        for (const [m0, code, later, served] of [
+            [whole, "native_payload_invalid", "failed", [HISTORY, SINCE]],
+            // The daemon runs, and its memory store does not open.
+            [whole, "storage_unavailable", "failed", [HISTORY, SINCE]],
+            // What stands ahead of the history stays.
+            [
+                `${DOCS}\n\n${whole}`,
+                "native_payload_invalid",
+                "failed",
+                [`${DOCS}\n\n${HISTORY}`, SINCE],
+            ],
+            [whole, "starting", "starting", [whole, SINCE]],
+            [whole, "startup_timeout", "absent", [whole, SINCE]],
+            [whole, "connections_full", "full", [whole, SINCE]],
+            [HISTORY, "native_payload_invalid", "failed", [HISTORY, SINCE]],
+            ["<REDACTED:secret>", "native_payload_invalid", "failed", ["<REDACTED:secret>", SINCE]],
+            // A subagent's message holds the memory alone, and OpenCode's own messages do without it.
+            [MEMORY, "native_payload_invalid", "failed", undefined],
+            // The daemon gives each such message one part.
+            [[HISTORY, `\n\n${MEMORY}`], "native_payload_invalid", "failed", undefined],
+            // A mask has taken a tag along: the closing one, the opening one, and that behind a quotation of it.
+            [`${HISTORY}\n\n${MASKED}`, "native_payload_invalid", "failed", undefined],
+            [
+                "<session-history>\n[masked]\n</project-memory>",
+                "incompatible_daemon",
+                "failed",
+                undefined,
+            ],
+            [
+                "It quotes:\n\n<project-memory>\n\n<session-history>\n[masked]\n</project-memory>",
+                "incompatible_daemon",
+                "failed",
+                undefined,
+            ],
+            [
+                `${QUOTED}\n<session-history>\n[masked]${END}`,
+                "incompatible_daemon",
+                "failed",
+                undefined,
+            ],
+            [`${QUOTED}mem_9: A${END}\n[masked]${END}`, "incompatible_daemon", "failed", undefined],
+        ] as const) {
+            const sessionId = `rust-fail-open-refusal-${code}-${m0.length}-${Date.now()}`;
+            const rows = rawRows(6);
+            const refusal = Object.assign(new Error(code), { code });
+            expect(answersLater(refusal)).toBe(later);
+            const paused = Object.assign(new Error("paused"), {
+                code: CONNECTION_BACKOFF_CODE,
+                behind: refusal,
+            });
+            let fault: Error | undefined;
+            const { client, discoveries } = recordingClient(
+                (request, index) => {
+                    if (fault) throw fault;
+                    if (index === 0) return recipeResponse(request, [ahead(m0), ahead(SINCE)]);
+                    const kept = { op: "keep", source: "previous", start: 0, count: 2 };
+                    return {
+                        ...recipeResponse(request, []),
+                        previous_output_revision: request.previous_output_revision,
+                        operations: [kept],
+                    };
+                },
+                undefined,
+                () => {
+                    if (fault) throw fault;
+                    return { anchors: [] };
+                },
+            );
+            const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+            const send = async (count: number) => {
+                const own = rowMessages(sessionId, rows.slice(0, count));
+                const output = { messages: [...own] as unknown[] };
+                await transform.run(sessionId, output);
+                return { own, sent: output.messages };
+            };
+            const warn = spyOn(logger.sessionLog, "warn");
+            const others = (["debug", "info", "error"] as const).map((level) =>
+                spyOn(logger.sessionLog, level),
+            );
+            // A call without a level is the module's own member, which has the four levels as its own.
+            const levelled = logger.sessionLog;
+            const bare = Object.assign(spyOn(logger, "sessionLog"), levelled);
+            const logs = [warn, ...others, bare];
+            try {
+                await send(3);
+                // Behind a request that does not fit, the next one looks for a boundary and fails there.
+                const tooLarge = new HostCallError("not_sent", "large", "frame_body_too_large");
+                for (const [count, looks, error] of [
+                    [5, 1, refusal],
+                    [6, 2, paused],
+                ] as const) {
+                    fault = error;
+                    for (const log of logs) log.mockClear();
+                    const { own, sent } = await send(count);
+                    const expected = served ? [...served.map(ahead), ...own.slice(3)] : own;
+                    expect([code, sent]).toEqual([code, expected]);
+                    expect(discoveries).toHaveLength(looks);
+                    const lines = sessionLogs(warn, sessionId);
+                    expect(
+                        lines.some((line) => line.includes("without the project's memory")),
+                    ).toBe(later === "failed" && served !== undefined);
+                    // The lines of the pass name the form and quote none of it. The logger writes an error's words and
+                    // every other value as JSON.
+                    const written = logs
+                        .flatMap((log) => log.mock.calls)
+                        .map((call) =>
+                            JSON.stringify(call, (_, value) => {
+                                if (!(value instanceof Error)) return value;
+                                const { message, cause, errors } = value as AggregateError;
+                                return { ...value, message, cause, errors };
+                            }),
+                        );
+                    expect(written.some((line) => line.includes("rust pass: "))).toBe(true);
+                    expect(
+                        written.filter((line) =>
+                            [SUMMARY, RULE, LATER, "<session-history>", "<project-"].some((text) =>
+                                line.includes(text),
+                            ),
+                        ),
+                    ).toEqual([]);
+                    fault = tooLarge;
+                    const { own: rest, sent: uncut } = await send(count);
+                    expect(uncut).toEqual([ahead(m0), ahead(SINCE), ...rest.slice(3)]);
+                }
+                fault = undefined;
+                expect((await send(6)).sent).toEqual([ahead(m0), ahead(SINCE)]);
+            } finally {
+                for (const log of logs) log.mockRestore();
+            }
+        }
+    });
+
+    it("reads nothing of a history message that has changed since behind a refusal that stays", async () => {
+        const sessionId = `rust-fail-open-changed-${Date.now()}`;
+        const rows = rawRows(5);
+        const first = { messages: rowMessages(sessionId, rows.slice(0, 3)) as unknown[] };
+        const read = mock(() => ({ role: "user" }));
+        const { client } = recordingClient((request, index) => {
+            if (index > 0) {
+                // Another plugin changes the message while the call is under way.
+                Object.defineProperty(first.messages[0], "info", { get: read, enumerable: true });
+                throw Object.assign(new Error("refused"), { code: "incompatible_daemon" });
+            }
+            return recipeResponse(request, [
+                {
+                    info: { role: "user" },
+                    parts: [{ type: "text", text: "<session-history></session-history>" }],
+                },
+            ]);
+        });
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        await transform.run(sessionId, first);
+        const own = rowMessages(sessionId, rows);
+        const output = { messages: [...own] as unknown[] };
+        await transform.run(sessionId, output);
+        expect(output.messages).toEqual(own);
+        expect(read).not.toHaveBeenCalled();
+    });
 
     it("serves the input unchanged after an in-place edit of an acknowledged message", async () => {
         const sessionId = `rust-fail-open-edit-${Date.now()}`;

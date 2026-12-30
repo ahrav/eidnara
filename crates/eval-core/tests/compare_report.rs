@@ -4,10 +4,10 @@
 //! beside it.
 
 use eval_core::{
-    CellDisagreement, ComparisonFault, ComparisonKind, IsolationClass, IsolationDaemon,
-    IsolationRecord, LivedRun, LivedSearchRoute, MemoryMeans, ProbeReport, ProjectAge,
-    ReportRefused, ReportedRun, StageText, StoredMemories, ThresholdVerdict, WorkTurnsBasis,
-    parse_comparison_labels, parse_comparison_manifest, parse_comparison_record,
+    CellDisagreement, CensorReason, ComparisonFault, ComparisonKind, IsolationClass,
+    IsolationDaemon, IsolationRecord, LivedRun, LivedSearchRoute, MemoryMeans, ProbeReport,
+    ProjectAge, ReportRefused, ReportedRun, StageText, StoredMemories, ThresholdVerdict,
+    WorkTurnsBasis, parse_comparison_labels, parse_comparison_manifest, parse_comparison_record,
     parse_comparison_scores, parse_comparison_thresholds, parse_fault_registry,
     parse_isolation_record, report_comparison, score_comparison,
 };
@@ -215,8 +215,8 @@ fn the_report_says_what_the_run_was_and_what_ran() {
 }
 
 /// Rejects a head that is silent on what its arm lived, an empty store read as memory that did not
-/// help, a price, an estimate printed as a measurement, and a route named as started where the
-/// daemon refused it.
+/// help, a store of one memory read as an empty one, a late answer read as none, a price, an
+/// estimate printed as a measurement, and a route named as started where the daemon refused it.
 #[test]
 fn the_report_says_what_each_arm_lived() {
     const FRESH: &str = "### invented-harness, fresh, eidnara";
@@ -253,6 +253,14 @@ fn the_report_says_what_each_arm_lived() {
     );
     let none_stored = "- stored no memory: the figures of this arm are of an empty store";
     assert_eq!(empty[3], none_stored);
+    // One memory is a store that is not empty.
+    let one = text_of(|run| run_at(run, 5).stored_memories = Some(StoredMemories::Count(1)));
+    let one = under(&one, "### invented-second, fresh, eidnara");
+    assert_eq!(
+        one[2],
+        "- stored memories: fresh project count 1, aged project not stated"
+    );
+    assert!(!one.contains(&none_stored), "{one:?}");
     // With its memory off the product stored none either, and its arm gets no such line. Nor has
     // the harness alone a search route.
     let off = under(&text, "### invented-third, aged, eidnara_off");
@@ -269,21 +277,23 @@ fn the_report_says_what_each_arm_lived() {
         lived.search_admission = Some(json!({
             "state": "later", "numerator": 1, "denominator": 2, "of": {},
         }));
-        lived.stored_memories = Some(StoredMemories::Unseen("a \\| b\nc".to_string()));
-        // An answer that never came is no answer, whether a deadline cut the task or not.
+        lived.stored_memories = Some(StoredMemories::Unseen("a \\| <b>\nc".to_string()));
+        // An answer that never came is no answer, whether a deadline cut the task or not. One that
+        // came behind the deadline is an answer, and not a correct one.
         run.records[2].rows[0].answer = None;
+        run.records[2].rows[1].censored = Some(CensorReason::HardDeadlineMs);
         run.records[0].head.run = None;
         rescore(run);
     });
-    // The harness's four answers of the fresh project were all correct, and one of them is gone.
-    assert!(planted.contains("| correctness | 2/4 | 3/4 |"), "{planted}");
+    // The harness's four answers of the fresh project were all correct: one is gone, one was late.
+    assert!(planted.contains("| correctness | 2/4 | 2/4 |"), "{planted}");
     let fresh = under(&planted, FRESH);
     let other_form =
         "the daemon reported denominator 2, numerator 1, of (none), state later; the fused route";
     assert!(fresh[1].contains(other_form), "{fresh:?}");
     assert_eq!(
         fresh[3],
-        "- stored memories: fresh project unseen a \\\\\\| b c, aged project not stated"
+        "- stored memories: fresh project unseen a \\\\\\| \\<b> c, aged project not stated"
     );
     let answers = [
         "- tasks: 3 answered, 1 not answered",
@@ -334,10 +344,19 @@ fn the_report_says_what_each_arm_lived() {
     let whole = "the daemon reported state admitted, until 7; the fused route";
     assert!(under(&further, FRESH)[1].contains(whole), "{further}");
     assert_eq!(under(&further, FRESH)[2], README);
+    // So is a refusal with one, and its arm is not set apart.
+    let further = text_of(|run| {
+        let admission = json!({"state": "refused", "reason": "no_manifest", "until": 7});
+        let lived = run_at(run, 2);
+        (lived.search_admission, lived.fused_searches) = (Some(admission), None);
+    });
+    let whole = "the daemon reported reason no_manifest, state refused, until 7; the fused route";
+    assert!(under(&further, FRESH)[1].contains(whole), "{further}");
+    assert!(!under(&further, FRESH).contains(&README), "{further}");
     let silent = [
         "- sandbox: not stated",
         "- search route: not stated; the daemon reported not stated; the fused route answered not stated",
-        "- stored memories: fresh project unseen a \\\\\\| b c, aged project not stated",
+        "- stored memories: fresh project unseen a \\\\\\| \\<b> c, aged project not stated",
         "- tasks: 3 answered, 1 not answered",
         "- 1 of 4 tasks got no answer; each is counted as not correct in the scores below.",
         "- scripted work turns: not stated",
@@ -459,11 +478,17 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
     };
     let of = |means| ReportRefused::Means("invented-harness".to_string(), ProjectAge::Fresh, means);
     // Each score of cost is the record's own: the median, a tool call, a token of the harness, one
-    // of the product, and the store. No more tasks are correct than have an answer in time, over
-    // all that the record holds.
-    let other_runs: [fn(&mut ReportedRun); 7] = [
+    // of the product, whether or not the scores hold those of the product, and the store. No more
+    // tasks are correct than have an answer in time, over all that the record holds: an answer
+    // that is gone, a task more, and an answer that came behind the deadline.
+    let other_runs: [fn(&mut ReportedRun); 9] = [
         |run| run.records[2].rows[0].answer = None,
         |run| run.scores.scores[0].quality.correctness.denominator += 1,
+        |run| {
+            run.records[2].rows[1].censored = Some(CensorReason::HardDeadlineMs);
+            rescore(run);
+            run.scores.scores[0].quality.correctness.numerator += 1;
+        },
         |run| run.records[2].rows[1].elapsed_ms += 1,
         |run| run.scores.scores[0].calls.tool_calls += 1,
         |run| run.scores.scores[0].tokens.tokens_in += 1,
@@ -474,6 +499,7 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
                 .unwrap()
                 .tokens_in += 1
         },
+        |run| run.scores.scores[0].upkeep_tokens = None,
         |run| run.scores.scores[0].index_upkeep = eval_core::Upkeep::Log { bytes: 1 },
     ];
     for other_run in other_runs {
@@ -540,6 +566,13 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
     assert_eq!(refused(nothing_asked), ReportRefused::Manifest { member });
     let twice = |run: &mut ReportedRun| run.records.push(run.records[0].clone());
     assert_eq!(refused(twice), ReportRefused::Scores { member: "scores" });
+    // Scores of an arm that nobody asked for, beside records that each have their place.
+    let unasked = |run: &mut ReportedRun| {
+        let mut scores = run.scores.scores[0].clone();
+        scores.scored.means = MemoryMeans::Keyed;
+        run.scores.scores.push(scores);
+    };
+    assert_eq!(refused(unasked), ReportRefused::Scores { member: "scores" });
     let elsewhere = |run: &mut ReportedRun| run.scores.workflow = "another".to_string();
     assert_eq!(
         refused(elsewhere),
@@ -587,7 +620,8 @@ fn the_misses_of_every_arm_are_printed_by_their_stage() {
     assert_eq!(lost("### invented-harness, aged"), expected);
 }
 
-/// Rejects a report that joins the cells or the records of two workflows.
+/// Rejects a report that joins the cells or the records of two workflows, and one that names
+/// another workflow of the manifest than the one of its scores.
 #[test]
 fn a_report_is_of_the_one_workflow_of_its_scores() {
     let of_one = report_comparison(&run()).unwrap();
@@ -598,10 +632,13 @@ fn a_report_is_of_the_one_workflow_of_its_scores() {
     let mut cell = run.manifest.asked[0].clone();
     cell.workflow = "invented-later".to_string();
     run.manifest.asked.insert(0, cell);
-    // The same arm as the scored one, with other figures.
+    // The same arm as the scored one, with other figures: its first task is its slowest now, and its
+    // store holds another count.
     let mut record = run.records[2].clone();
     record.head.workflow = "invented-later".to_string();
-    record.rows[0].elapsed_ms += 1;
+    record.rows[0].elapsed_ms += 1_000;
+    let lived = record.head.run.get_or_insert_default();
+    lived.stored_memories = Some(StoredMemories::Count(7));
     run.records.insert(0, record);
     let of_two = report_comparison(&run).unwrap();
     assert_eq!(of_two.gate, of_one.gate);
@@ -617,6 +654,15 @@ fn a_report_is_of_the_one_workflow_of_its_scores() {
     let of_other = report_comparison(&run).unwrap();
     let ran = "- invented-harness, invented-later, fresh: run (eidnara)";
     assert_eq!(under(&of_other.text, "## What ran"), [ran]);
+    let named = "- workflow of this report: invented-later";
+    assert_eq!(under(&of_other.text, "## What the run was")[0], named);
+    // Its figures are those of the other record: 90 ms and 1,000 more, and the other store.
+    let lived = under(&of_other.text, "### invented-harness, fresh, eidnara");
+    let stored = "- stored memories: fresh project count 7, aged project not stated";
+    assert_eq!(lived[3], stored);
+    let slowest = "p 95, value 1090)";
+    assert!(of_other.text.contains(slowest), "{}", of_other.text);
+    assert!(!of_one.text.contains(slowest));
     let pair = json!({"harness": "invented-harness", "workflow": "invented-later"});
     assert_eq!(of_other.gate.unwrap()["combinations"], json!([pair]));
 }
