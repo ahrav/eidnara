@@ -7,7 +7,7 @@
  */
 import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { mkdirSync, realpathSync } from "node:fs";
+import { mkdirSync, realpathSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { KernelClient, TokenCache } from "@eidnara/opencode/shared/kernel-client";
 import { sharedFolderNotice } from "@eidnara/opencode/shared/memory-project";
@@ -200,7 +200,7 @@ describe.skipIf(!prereqs.ok)("an OpenCode session in a folder of a checkout", ()
     it("goes on by the folder in a session that keeps a note alone there, and reads it", async () => {
         const root = join(realpathSync(h.env.workdir), "..", "noted");
         const folder = join(root, "docs");
-        mkdirSync(folder, { recursive: true });
+        mkdirSync(join(folder, ".git"), { recursive: true });
         const off = { eidnaraConfig: { memory: { auto_capture: false } } };
         await h.restart(off);
         const sessionId = await h.createSession(folder);
@@ -209,6 +209,7 @@ describe.skipIf(!prereqs.ok)("an OpenCode session in a folder of a checkout", ()
             return (await runScriptedToolCall(h, sessionId, call)).resultText;
         };
         await note({ action: "write", content: "Ask about the crane first." });
+        rmSync(join(folder, ".git"), { recursive: true });
         mkdirSync(join(root, ".git"));
         await h.restart(off);
         expect(await note({ action: "read" })).toContain("Ask about the crane first.");
