@@ -7,6 +7,7 @@
 //! capture publishes one. Every planted text is of made-up words.
 
 use std::path::Path;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use daemon::claim_sources::ClaimMaterializer;
@@ -27,8 +28,8 @@ use rusqlite::{Connection, OpenFlags};
 use serde_json::{Value, json};
 
 use super::claims::{
-    NOW, OBJECTS, cite, claims_intent, erased_record, erased_under, evidence_of, live, materialize,
-    materialize_within, object, published, spend_claims_key,
+    NOW, OBJECTS, behind, cite, claims_intent, erased_record, erased_under, evidence_of, live,
+    materialize, materialize_within, object, published, spend_claims_key,
 };
 use super::delete::{bind_as, delete};
 use super::projection::{FAMILIES, REPLACEMENT, SEEDS, rebuild, start_as};
@@ -837,7 +838,21 @@ async fn a_projects_delete_ends_each_capture_that_only_its_records_cite() {
     let mut request = commit_request(daemon.project(), "delete", "delete", vec![delete()]);
     request["deadline_ms"] = json!(30_000);
     request["session_id"] = json!("ses-operator");
+    // The request's commit and one batch. The consumer passes them while the call waits for it, as the daemon's runner
+    // does, so that the retirement behind the wait has the rest of the deadline.
+    let taken = daemon.tip() + 2;
+    let consumer = behind(
+        {
+            let store = Arc::clone(&store);
+            move || store.tip().unwrap() >= taken
+        },
+        {
+            let store = Arc::clone(&store);
+            move || materialize_within(&store, CLAIM_SLICE_BOUNDS.commits)
+        },
+    );
     erased(&daemon.call_on(operator, request.clone()).await);
+    consumer.join().unwrap();
     for (capture, _) in &ended {
         assert_refused(&daemon, capture);
     }
