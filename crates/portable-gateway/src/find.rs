@@ -933,16 +933,24 @@ pub(crate) async fn search<D: Daemon>(
 }
 
 /// The one ranked list of a Find, which [`search`] cuts: more distinct terms first, and of records that hold equally many
-/// a memory ahead of a candidate, then the newer memory, then the one whose source stands earlier in the request, then
-/// the lower object id, which on a version 2 binding [`keys`] replaces by the key.
+/// a memory ahead of a candidate, then the memory whose source stands earlier in the request, then the newer memory,
+/// then the lower object id, which on a version 2 binding [`keys`] replaces by the key. So the order in which a host
+/// lists its sources is its order of precedence among records that match equally: a later write under a source that
+/// stands behind takes no place from a record of one that stands ahead. (Prototype of the outside seat h366; on the
+/// default branch the newer memory stood ahead of the source's place, which then decided between no two workspaces of
+/// one store, since a store counts its commits across all of them.)
 /// The candidates keep the order they are given in. `memories` are laid in the order of their
 /// sources, each source's in rank order, and the sort is stable.
 fn ranking(memories: Vec<(usize, Memory)>, candidates: Vec<Ranked>) -> Vec<Ranked> {
     let ranked = |(position, memory)| Ranked::Memory(position, memory);
     let mut list: Vec<Ranked> = memories.into_iter().map(ranked).chain(candidates).collect();
     list.sort_by_key(|record| match record {
-        Ranked::Memory(_, memory) => (Reverse(memory.matched), Reverse(Some(memory.recency))),
-        Ranked::Candidate(matched, _) => (Reverse(*matched), Reverse(None)),
+        Ranked::Memory(position, memory) => (
+            Reverse(memory.matched),
+            *position,
+            Reverse(Some(memory.recency)),
+        ),
+        Ranked::Candidate(matched, _) => (Reverse(*matched), usize::MAX, Reverse(None)),
     });
     list
 }
