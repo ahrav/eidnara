@@ -2176,6 +2176,7 @@ async fn an_archive_of_one_root_holds_its_own_jobs_and_no_job_of_another_root() 
         assert_eq!(!waits(&of_worktree), takes_worktree, "{archived}");
         assert_eq!(rig.claims("terminal_kind IS NULL"), 0, "the slot is free");
     }
+    end_a_childs_log();
 }
 
 /// A stop that comes while the open routes are read ahead of a job ends the pass there: nothing is claimed.
@@ -2270,17 +2271,42 @@ async fn the_log_says_once_a_pass_that_the_recorded_review_waits() {
     let _ = std::io::Read::read(&mut std::io::stdin(), &mut [0]);
 }
 
-/// What the test `test` of this file writes into the log, run alone in a process of its own that has `mark` in its
-/// environment.
-fn log_of_a_child(test: &str, mark: Option<(&str, &str)>) -> String {
-    let child = std::process::Command::new(std::env::current_exe().unwrap())
+/// Stands in the environment of a child of [`log_of_a_child`].
+const LOG_CHILD: &str = "EIDNARA_TEST_LOG_CHILD";
+/// The line that ends such a child's log.
+const LOG_END: &str = "the end of a child's log";
+
+/// What the test `test` of this file writes into the log, run alone in a process of its own, up to the line that
+/// [`end_a_childs_log`] writes in it. A line reaches the log through a queue, and a process that ends drops what the
+/// queue still holds, so the child stays until this has read its last line.
+fn log_of_a_child(test: &str) -> String {
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
         .args(["--exact", test, "--nocapture"])
-        .envs(mark)
-        .output()
+        .env(LOG_CHILD, "1")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
         .unwrap();
-    let logged = String::from_utf8_lossy(&child.stderr).into_owned();
-    assert!(child.status.success(), "{logged}");
+    let mut log = std::io::BufReader::new(child.stderr.take().unwrap());
+    let mut logged = String::new();
+    while !logged.contains(LOG_END) {
+        if std::io::BufRead::read_line(&mut log, &mut logged).unwrap() == 0 {
+            break;
+        }
+    }
+    // `wait` closes the child's standard input, which it waits for.
+    assert!(child.wait().unwrap().success(), "{logged}");
+    assert!(logged.contains(LOG_END), "the log has no end: {logged}");
     logged
+}
+
+/// In a child of [`log_of_a_child`]: ends the log, and waits until the parent has read it. Elsewhere it does nothing.
+fn end_a_childs_log() {
+    if std::env::var_os(LOG_CHILD).is_some() {
+        host_runtime::stderr_line(LOG_END.to_string());
+        let _ = std::io::Read::read(&mut std::io::stdin(), &mut [0]);
+    }
 }
 
 /// The log names the archive for each job that its own root's archive holds: one that it ends between two requests and
@@ -2291,7 +2317,7 @@ fn log_of_a_child(test: &str, mark: Option<(&str, &str)>) -> String {
 #[test]
 fn the_log_names_the_archive_that_holds_a_job_and_no_open_route() {
     let child = stringify!(an_archive_of_one_root_holds_its_own_jobs_and_no_job_of_another_root);
-    let logged = log_of_a_child(child, None);
+    let logged = log_of_a_child(child);
     let is_held = |line: &&str| {
         line.contains("daemon: memory_reviewer job git:proj/")
             && line.ends_with(" waits: its root is archived")
@@ -2307,10 +2333,9 @@ fn the_log_names_the_archive_that_holds_a_job_and_no_open_route() {
 /// worker that takes a question which failed for an archive, or for a say of the open routes.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_log_has_the_stores_failure_where_the_archive_is_not_read() {
-    const CHILD: &str = "EIDNARA_TEST_ARCHIVE_NOT_READ_CHILD";
-    if std::env::var_os(CHILD).is_none() {
+    if std::env::var_os(LOG_CHILD).is_none() {
         let this = stringify!(the_log_has_the_stores_failure_where_the_archive_is_not_read);
-        let logged = log_of_a_child(this, Some((CHILD, "1")));
+        let logged = log_of_a_child(this);
         let of_a_job = |line: &&str| line.contains("daemon: memory_reviewer job git:proj/");
         let lines: Vec<&str> = logged.lines().filter(of_a_job).collect();
         let failure = format!(" waits: archive not read: {}", kernel::KernelError::Io);
@@ -2337,4 +2362,5 @@ async fn the_log_has_the_stores_failure_where_the_archive_is_not_read() {
     assert_eq!(worker.pass(&CancellationToken::new()).await, 0);
     assert_eq!(server.await.unwrap().len(), 1, "no second request");
     assert_eq!(rig.claims("terminal_kind IS NULL"), 0, "the slot is free");
+    end_a_childs_log();
 }
