@@ -686,7 +686,22 @@ async function openWorld(cell: Cell, fixtureBin: string): Promise<World> {
                     else process.kill(pid, signal);
                 },
                 gone: (sinceMs) => goneWithin(sinceMs, () => (alive(pid) ? undefined : "gone")),
-                forget: async () => "not tried in a terminal",
+                async forget() {
+                    if (harness === "Pi") return "not tried in Pi's terminal";
+                    // OpenCode's list of sessions, in which ctrl+d, pressed twice, deletes the one that is marked.
+                    await typed("/sessions");
+                    await sleep(2_000);
+                    look("with the list of sessions");
+                    keys("C-d");
+                    await sleep(1_000);
+                    look("behind the first ctrl+d");
+                    keys("C-d");
+                    await sleep(2_500);
+                    look("behind the second ctrl+d");
+                    keys("Escape");
+                    await sleep(700);
+                    return seen.slice(-3).join("\n=====\n");
+                },
                 dispose: async () => "the terminal's own quit does it",
                 log: () => {
                     try {
