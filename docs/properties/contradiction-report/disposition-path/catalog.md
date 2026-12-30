@@ -947,7 +947,9 @@ sends them, after the Kernel's redaction, and derives the admission and
 reporter classes from the caller's `source_kind` bounded by
 `derive_classes`; none of the four is compared with the route binding's
 harness, and the binding contributes the project scope, the receipt
-namespace, and the session check only.
+namespace, the session check, the harness and session id that a dispute's
+report stores, and, by its harness, whether a route whose memory is off
+takes the commit.
 Check: `always` - for every non-replayed commit at `commit_seq = c` with
 intent `I` on binding `B`: the `commit_log` row at `c` has `actor =
 redact(I.actor)`, `cause = redact(I.cause)`, `producer = I.producer`

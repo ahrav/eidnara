@@ -736,7 +736,7 @@ describe("shared transport eviction", () => {
                 lifetime,
             });
         const late = resolve(AbortSignal.abort());
-        late.connectionIdentity();
+        expect(late.connectionIdentity()).toBe("ended");
         const { state } = await late.read({ surface: "explicit_search" });
         expect(state).toEqual({ kind: "unavailable", reason: "daemon_absent" });
         expect(sharedConnectionFilesForTest()).toEqual(files.slice(0, -1).map(keyOf));
