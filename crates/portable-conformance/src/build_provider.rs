@@ -472,6 +472,13 @@ impl BuildProvider {
         self.stopped().map(drop)
     }
 
+    /// The object id of the record that the latest put or correction of the open case left under `key`, for a caller that
+    /// files an event of the product on it; `None` where none stands, as behind a retirement.
+    #[must_use]
+    pub fn latest_object_id(&self, key: &str) -> Option<&str> {
+        Some(&self.store.memories.get(key)?.head.object_id)
+    }
+
     /// Does what [`BuildProvider::stop`] does, and returns the record that the host command's `stop` printed, or null where
     /// no stop was owed.
     fn stopped(&mut self) -> Result<Value, ProviderError> {
