@@ -2,12 +2,11 @@
 //! refusal, sent again, behind an erase, and beside the product's own capture and memory tool.
 
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use portable_contract::{BindRequest, Operation, Request, WriteRequest, decode_request};
 use portable_gateway::{
-    CallFailed, Commit, Daemon as Seam, Gateway, RecordErase, Route, Rows, SeedMemory,
-    SeedStanding, SeedStatement, Unreachable, Wire, seed_as,
+    Daemon as Seam, Gateway, RecordErase, SeedMemory, SeedStanding, SeedStatement, seed_as,
 };
 use rusqlite::config::DbConfig;
 use rustix::process::Signal;
@@ -22,7 +21,7 @@ use super::process::started;
 use super::support::gateway_process::{self, WAIT};
 use super::write_receipts::named_route;
 use super::{ALPHA_ROOT, Daemon, bind_request, decoded, handle_of, insert_decision, mapped};
-use super::{request_json, start};
+use super::{Unhurried, request_json, start};
 
 pub(super) const WORKSPACE: &str = "ws-alpha";
 
@@ -39,45 +38,6 @@ pub(super) fn writing(workspace: &str, principal: &str, host_session: &str) -> B
     request
 }
 
-/// The fixture daemon's seam where no deadline is under test: each call has [`WAIT`] and not the time that the operation
-/// has left, so no answer rests on how fast the daemon is.
-pub(super) struct Unhurried(Wire);
-
-impl Unhurried {
-    pub(super) fn on(daemon: &Daemon) -> Self {
-        Self(Wire::at(daemon.fixture.connection_file().as_ref()))
-    }
-
-    fn gateway(daemon: &Daemon) -> Gateway<Self> {
-        Gateway::with_daemon(daemon.config(), Self::on(daemon))
-    }
-}
-
-impl Seam for Unhurried {
-    type Route = Route;
-
-    async fn open(
-        &self,
-        root: &Path,
-        session: &str,
-        principal: Option<&str>,
-    ) -> Result<Route, Unreachable> {
-        self.0.open(root, session, principal).await
-    }
-
-    async fn read(&self, on: &Route, rows: Rows<'_>, _: Duration) -> Result<Vec<u8>, CallFailed> {
-        self.0.read(on, rows, WAIT).await
-    }
-
-    async fn chain(&self, on: &Route, ids: &[&str], _: Duration) -> Result<Vec<u8>, CallFailed> {
-        self.0.chain(on, ids, WAIT).await
-    }
-
-    async fn commit(&self, on: &Route, it: Commit<'_>, _: Duration) -> Result<Vec<u8>, CallFailed> {
-        self.0.commit(on, it, WAIT).await
-    }
-}
-
 /// A gateway bound to write, whose clock stands still, so that no work of the fixture spends a budget.
 pub(super) struct Writer<D: Seam = Unhurried> {
     pub(super) gateway: Gateway<D>,
@@ -87,7 +47,7 @@ pub(super) struct Writer<D: Seam = Unhurried> {
 impl Writer {
     pub(super) async fn bound(daemon: &Daemon, principal: &str, host_session: &str) -> Self {
         let request = writing(WORKSPACE, principal, host_session);
-        Self::of(Unhurried::gateway(daemon), &request).await
+        Self::of(daemon.unhurried(), &request).await
     }
 }
 
@@ -513,11 +473,11 @@ async fn a_binding_made_while_memory_is_off_writes_nothing_until_it_ends() {
         } else {
             user_tier(&daemon, &directory)
         };
-        let made_on = Writer::of(daemon.gateway(), &request).await;
+        let made_on = Writer::of(daemon.unhurried(), &request).await;
         switch_memory(&daemon, &directory, &tier, OFF).await;
-        let made_off = Writer::of(daemon.gateway(), &request).await;
+        let made_off = Writer::of(daemon.unhurried(), &request).await;
         // Its first write comes once the file turns memory on again.
-        let silent = Writer::of(daemon.gateway(), &request).await;
+        let silent = Writer::of(daemon.unhurried(), &request).await;
         assert_eq!(commits(&daemon), 0, "the store holds a commit");
         assert_eq!(
             made_off.write("put", put("a velvet harbor")).await,
@@ -538,7 +498,7 @@ async fn a_binding_made_while_memory_is_off_writes_nothing_until_it_ends() {
                 assert_eq!(off.write("put", form.clone()).await, said("denied"));
             }
         }
-        let again = Writer::of(daemon.gateway(), &request).await;
+        let again = Writer::of(daemon.unhurried(), &request).await;
         let answer = again.write("put", put("a velvet harbor")).await;
         assert_eq!(answer, named("written", &first));
         assert_eq!(commits(&daemon), tip, "a write sent again");
@@ -556,7 +516,7 @@ async fn a_binding_that_lists_no_read_is_told_changed_and_missing() {
     let daemon = Daemon::start().await;
     let mut request = writing(WORKSPACE, "p-1", "s-1");
     request.operations = vec!["write".to_owned()];
-    let writer = Writer::of(Unhurried::gateway(&daemon), &request).await;
+    let writer = Writer::of(daemon.unhurried(), &request).await;
     let first = pair_of(&writer.write("put", put("a velvet harbor")).await);
     let second = pair_of(
         &writer
@@ -825,9 +785,9 @@ async fn a_put_with_the_statement_and_one_without_it_are_two_writes() {
     let daemon = Daemon::start().await;
     let mut request = writing(WORKSPACE, "p-1", "s-1");
     request.directory = mapped("b-1", WORKSPACE, &checkout(&daemon, "checkout")).directory;
-    let unmapped = Writer::of(Unhurried::gateway(&daemon), &request).await;
+    let unmapped = Writer::of(daemon.unhurried(), &request).await;
     request.existing_project = true;
-    let of_project = Writer::of(Unhurried::gateway(&daemon), &request).await;
+    let of_project = Writer::of(daemon.unhurried(), &request).await;
     let mut keys = vec![];
     for writer in [&unmapped, &of_project] {
         let (key, _) = pair_of(&writer.write("put", put("a velvet harbor")).await);

@@ -1,8 +1,7 @@
 //! A `write` at each of its calls to the daemon: another write that lands between two of them, a call that fails, and an
-//! answer that the daemon could give in the place of its own.
-//! `a_write_that_another_overtakes_at_any_call_takes_no_second_effect` and
-//! `a_write_whose_call_fails_is_unavailable_and_settled_by_its_resend` go through the calls of a whole write, from the first
-//! on, and the others act at fixed places among them.
+//! answer that the daemon could give in the place of its own. The tests of an answer given in the daemon's place, of a
+//! record hidden ahead of the commit and of a `write_id` spent ahead of the Read act at fixed places among a write's calls,
+//! so a call that a later build adds moves them.
 
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -19,12 +18,12 @@ use tokio::sync::Notify;
 
 use super::label::disposition;
 use super::write_effects::{
-    Pair, Unhurried, WORKSPACE, Writer, correct, named, next, pair_of, protect, put, refused,
-    retire, said, write_request, writing,
+    Pair, WORKSPACE, Writer, correct, named, next, pair_of, protect, put, refused, retire, said,
+    write_request, writing,
 };
 use super::{
-    ALPHA_ROOT, ALPHA_SESSION, Daemon, ScriptedHost, decoded, handle_of, insert_decision,
-    request_json, start,
+    ALPHA_ROOT, ALPHA_SESSION, Daemon, ScriptedHost, Unhurried, decoded, handle_of,
+    insert_decision, request_json, start,
 };
 
 /// What happens at one call of a write, by its place among them.
@@ -125,7 +124,7 @@ impl Seam for Script {
 async fn scripted(daemon: &Daemon, at: usize, act: Act) -> (Writer<Script>, Arc<Turns>) {
     let turns = Arc::new(Turns::default());
     let script = Script {
-        wire: Unhurried::on(daemon),
+        wire: Unhurried(Wire::at(daemon.fixture.connection_file().as_ref())),
         at,
         act,
         turns: Arc::clone(&turns),

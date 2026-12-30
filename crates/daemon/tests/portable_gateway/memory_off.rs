@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use portable_contract::{BindRequest, FindRequest, ReadRequest};
-use portable_gateway::Gateway;
+use portable_gateway::{Daemon as Seam, Gateway};
 use serde_json::json;
 
 use super::{ALPHA_ROOT, Daemon, bind_request, decoded, handle_of, mapped, start};
@@ -53,7 +53,7 @@ pub(super) async fn memory_tool(daemon: &Daemon, root: &Path) -> String {
 
 /// The bytes a gateway bound as `handle` answers to a Find for a word of the kept memories and to a Read of `key`,
 /// both received at [`start`], where the gateway's clock stands.
-pub(super) async fn answers(gateway: &Gateway, handle: &str, key: &str) -> [String; 2] {
+pub(super) async fn answers<D: Seam>(gateway: &Gateway<D>, handle: &str, key: &str) -> [String; 2] {
     let find = FindRequest {
         request_id: "f".to_owned(),
         handle: handle.to_owned(),
@@ -79,7 +79,7 @@ pub(super) async fn answers(gateway: &Gateway, handle: &str, key: &str) -> [Stri
 
 /// What a gateway newly bound with `request` answers; its binding ends behind the answers.
 pub(super) async fn served(daemon: &Daemon, request: &BindRequest, key: &str) -> [String; 2] {
-    let mut gateway = daemon.gateway().with_clock(start);
+    let mut gateway = daemon.unhurried().with_clock(start);
     let handle = handle_of(&gateway.bind(request).await);
     let answers = answers(&gateway, &handle, key).await;
     end(daemon, gateway).await;
@@ -87,9 +87,9 @@ pub(super) async fn served(daemon: &Daemon, request: &BindRequest, key: &str) ->
 }
 
 /// Ends the binding of `gateway` and waits until the daemon has released its connection.
-pub(super) async fn end(daemon: &Daemon, gateway: Gateway) {
+pub(super) async fn end<D: Seam>(daemon: &Daemon, gateway: Gateway<D>) {
     let ended = daemon.ended_connections().await;
-    gateway.close().await;
+    drop(gateway);
     daemon.await_ended_connections(ended + 1).await;
 }
 
@@ -309,16 +309,16 @@ async fn a_binding_keeps_the_switch_it_was_made_under_until_it_ends() {
     daemon.plugin_put(&checkout, KEPT).await;
     let request = mapped("b-1", "ws-switch", &checkout);
 
-    let mut made_on = daemon.gateway().with_clock(start);
+    let mut made_on = daemon.unhurried().with_clock(start);
     let on = handle_of(&made_on.bind(&request).await);
     switch_memory(&daemon, &checkout, &tier, OFF).await;
-    let mut made_off = daemon.gateway().with_clock(start);
+    let mut made_off = daemon.unhurried().with_clock(start);
     let off = handle_of(&made_off.bind(&request).await);
     assert_served(&answers(&made_on, &on, KEPT).await, KEPT);
     end(&daemon, made_on).await;
 
     switch_memory(&daemon, &checkout, &tier, ON).await;
-    let mut made_on = daemon.gateway().with_clock(start);
+    let mut made_on = daemon.unhurried().with_clock(start);
     let on = handle_of(&made_on.bind(&request).await);
     assert_none(&answers(&made_off, &off, KEPT).await);
     assert_served(&answers(&made_on, &on, KEPT).await, KEPT);

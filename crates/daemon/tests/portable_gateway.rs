@@ -104,12 +104,14 @@ use portable_contract::{
     Request,
 };
 use portable_gateway::{
-    ANOTHER_BUILD, Arrival, BUSY_WINDOW, Denied, Gateway, GatewayConfig, HARNESS, RESERVED_PATH,
-    Received, Rows, SeedError, SeedMemory, SeedStatement, Served, ToolLaunch, Written,
-    internal_session, seed, serve, serve_tools, unmapped_root,
+    ANOTHER_BUILD, Arrival, BUSY_WINDOW, CallFailed, Commit, Daemon as Seam, Denied, Gateway,
+    GatewayConfig, HARNESS, RESERVED_PATH, Received, Route, Rows, SeedError, SeedMemory,
+    SeedStatement, Served, ToolLaunch, Unreachable, Wire, Written, internal_session, seed, serve,
+    serve_tools, unmapped_root,
 };
 use serde_json::{Value, json};
 use support::direct_host::{FixtureProcess, Launch, request_json, wait_for_store, workspace_root};
+use support::gateway_process::WAIT;
 
 /// `unmapped_root("ws-alpha")`: `printf 'eidnara.portable.workspace.v1\0ws-alpha' | sha256sum`.
 const ALPHA_ROOT: &str =
@@ -146,6 +148,45 @@ fn after_last(rows: &[Value]) -> Value {
 fn start() -> std::time::Instant {
     static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
     *START.get_or_init(std::time::Instant::now)
+}
+
+/// The fixture daemon's seam where no deadline is under test: each call has [`WAIT`] and not the time that the operation
+/// has left, so no answer rests on how fast the daemon is.
+struct Unhurried(Wire);
+
+impl Seam for Unhurried {
+    type Route = Route;
+
+    async fn open(
+        &self,
+        root: &Path,
+        session: &str,
+        principal: Option<&str>,
+    ) -> Result<Route, Unreachable> {
+        self.0.open(root, session, principal).await
+    }
+
+    async fn open_beside(
+        &self,
+        first: &Route,
+        root: &Path,
+        session: &str,
+        principal: Option<&str>,
+    ) -> Result<Route, Unreachable> {
+        self.0.open_beside(first, root, session, principal).await
+    }
+
+    async fn read(&self, on: &Route, rows: Rows<'_>, _: Duration) -> Result<Vec<u8>, CallFailed> {
+        self.0.read(on, rows, WAIT).await
+    }
+
+    async fn chain(&self, on: &Route, ids: &[&str], _: Duration) -> Result<Vec<u8>, CallFailed> {
+        self.0.chain(on, ids, WAIT).await
+    }
+
+    async fn commit(&self, on: &Route, it: Commit<'_>, _: Duration) -> Result<Vec<u8>, CallFailed> {
+        self.0.commit(on, it, WAIT).await
+    }
 }
 
 /// A fixture daemon whose stores are open, a client of the test's own, and a scratch directory.
@@ -199,6 +240,12 @@ impl Daemon {
 
     fn gateway(&self) -> Gateway {
         Gateway::new(self.config())
+    }
+
+    /// [`Daemon::gateway`] over [`Unhurried`].
+    fn unhurried(&self) -> Gateway<Unhurried> {
+        let seam = Unhurried(Wire::at(self.fixture.connection_file().as_ref()));
+        Gateway::with_daemon(self.config(), seam)
     }
 
     /// A route opened at `root` with `harness`, as a plugin opens one with `opencode`.

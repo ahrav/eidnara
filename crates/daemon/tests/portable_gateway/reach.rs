@@ -1513,14 +1513,18 @@ async fn an_alias_keeps_the_memory_switch_that_its_reach_read() {
         if let Some(at_bind) = at_bind {
             switch_memory(&daemon, &project, tier, at_bind).await;
         }
-        let mut gateway = daemon.gateway().with_clock(start);
+        let mut gateway = daemon.unhurried().with_clock(start);
         let handle = handle_of(&gateway.bind(&bind_of("ws-own", &["team"])).await);
         switch_memory(&daemon, &project, tier, config).await;
         // The read that tells this switch from an empty store answers with the state it asks for where memory is on.
         let wire = Wire::at(&daemon.fixture.connection_file());
         let route = wire.open(&project, "look", None).await.unwrap();
         let (ids, as_of) = (&[][..], Some(1));
-        let look = wire.read(&route, Rows::Objects { ids, as_of }, Duration::from_secs(5));
+        let look = wire.read(
+            &route,
+            Rows::Objects { ids, as_of },
+            Duration::from_secs(60),
+        );
         let look = decoded(&look.await.unwrap());
         assert_eq!(
             look["known_as_of"],
