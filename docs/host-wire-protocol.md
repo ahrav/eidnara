@@ -1234,22 +1234,25 @@ entry's stored text. The OpenCode plugin offers for a user message whose record 
 the user typed behind the command's name, in place of the command's body, and no text of the message's own where no word
 stands behind the name; a message whose record names a command that it does not know offers nothing. A `subtask` part
 itself offers no message text. The OpenCode plugin knows a command that its server's list has named to this instance or
-that this instance has run. Where either plugin would offer words behind a name, including for a subtask command below,
-it offers the whole line instead if one of the following holds (a word here is a maximal run of characters other than
-JavaScript white space): the name ends in `=` or `:`, or in one of them, white space and one word; the last word of the
-name holds a `-` at its start or directly behind a `/` or a `:`; the words hold a word beginning with `-`; they open with
-`=` or `:`; or they hold a `=`, `:`, `>`, `|` or `,` and, at most eight characters of white space, quotation marks,
-backticks, `=`, `:`, `>` and `|` behind it, eight characters in a row other than white space. This keeps a possible label
-with its value for the daemon's scan for credentials. Where `opencode acp` serves an editor, OpenCode joins the text
-parts of a message that
-begins with a slash into the command's line and writes each run of white space as one space, so an attached file or
-selection stands in the arguments. The plugin's line ends there ahead of the first `[` that opens an absolute path, or a
-URI with no white space and a lower-case scheme of at least two characters, and that is closed within 4,200 characters
-by a `]` with a space or nothing behind it; what the user typed behind an attachment goes with it. Where the editor cut
-shortens the prompt that `/eidnara-aug` sends, the OpenCode plugin records the shortened command line and reads it by
-the same command rule; otherwise it reads the sent prompt as ordinary message text. It offers nothing for a message that
-`opencode run` posted from its
-own server, and otherwise the text of the message's parts that are neither synthetic nor ignored. Of those it leaves out
+that this instance has run. Here white space is JavaScript `\s`, including line terminators, counts are in UTF-16 code
+units, and a word is a maximal run of units other than white space. Where either plugin would offer words behind a name,
+including for a subtask command below, it offers the whole line instead if any of the following holds: (1) the name ends
+in `=` or `:`, or ends in a suffix consisting of either mark followed immediately by one or more units of white space
+and then one word; (2) the name ends in a word that contains a `-` with no ASCII letter, digit or `_` directly ahead of
+it; (3) a word behind the name starts with `-`; (4) the first unit other than white space behind the name is `=` or `:`;
+(5) the words behind the name contain this consecutive sequence: one of `=`, `:`, `>`, `|` or `,`, then zero to eight
+units each of which is white space, a straight ASCII single or double quote, a backtick, `=`, `:`, `>` or `|`, then at
+least eight units in a row other than white space; or (6) the words behind the name contain at least 24 units in a row
+each of which is an ASCII letter, a digit, `_` or `-`. This leaves the name available to the daemon's scan for
+credentials in case it supplies a label for a value in the words. Where `opencode acp` serves an editor, OpenCode joins
+the text parts of a message that begins with a slash into the command's line and writes each run of white space as one
+space, so an attached file or selection stands in the arguments. The plugin's line ends there ahead of the first `[`
+that opens an absolute path, or a URI with no white space and a lower-case scheme of at least two characters, and that
+is closed within 4,200 characters by a `]` with a space or nothing behind it; what the user typed behind an attachment
+goes with it. Where the editor cut shortens the prompt that `/eidnara-aug` sends, the OpenCode plugin records the
+shortened command line and reads it by the same command rule; otherwise it reads the sent prompt as ordinary message
+text. It offers nothing for a message that `opencode run` posted from its own server, and otherwise the text of the
+message's parts that are neither synthetic nor ignored. Of those it leaves out
 a part that a plugin marked as its own, with a `metadata.marker` that has a `kind`, a part that holds the comment
 `<!-- OMO_INTERNAL_INITIATOR -->`, under which a plugin sends a prompt of its own, and the blocks that plugins put into
 a part: a known notice whose marker opens a line, up to the next line that is empty or holds spaces and tabs alone (for
