@@ -46,14 +46,14 @@ adds `OPENCODE_DB`, `OPENCODE_CONFIG_CONTENT`,
 `GOOGLE_GENERATIVE_AI_API_KEY`: the row's `GEMINI_API_KEY` value again, under the
 name that the Google client of OpenCode 1.19.6 reads. That name is measured for
 a release: no test asks a real OpenCode for it. Pi
-(`pi.rs:427-438`, `:566-581`) adds `EIDNARA_PI_SUBAGENT`,
-`EIDNARA_MODEL_EXECUTION_MAX_OUTPUT_TOKENS`, `HOME`, and, for a request that asks for its system text as written, `EIDNARA_MODEL_EXECUTION_PLAIN_SYSTEM` (`crates/host-runtime/src/model_execution/pi.rs:490-495`).
+(`crates/host-runtime/src/model_execution/pi.rs:443-454`, `:587-602`) adds `EIDNARA_PI_SUBAGENT`,
+`EIDNARA_MODEL_EXECUTION_MAX_OUTPUT_TOKENS`, `HOME`, and, for a request that asks for its system text as written, `EIDNARA_MODEL_EXECUTION_PLAIN_SYSTEM` (`crates/host-runtime/src/model_execution/pi.rs:596-601`).
 The `OPENCODE_CONFIG_CONTENT` value is bounded before spawn by
 `MAX_OPENCODE_CONFIG_BYTES`
 (`crates/host-runtime/src/model_execution/opencode.rs:219-231`).
 
-Spawn. `run` calls `.env_clear()` at `subprocess.rs:420` and then sets exactly
-the entries of `spec.env` at `:555-557`. The daemon's own environment is never
+Spawn. `run` calls `.env_clear()` at `subprocess.rs:431` and then sets exactly
+the entries of `spec.env` at `:566-568`. The daemon's own environment is never
 inherited.
 
 Existing checks, verified. Three are unit-level against `EnvSnapshot`:
@@ -64,8 +64,8 @@ Existing checks, verified. Three are unit-level against `EnvSnapshot`:
 - `env_snapshot_admission_charges_per_entry_overhead`
   (`crates/host-runtime/tests/model_execution_subprocess.rs#env_snapshot_admission_charges_per_entry_overhead`): 16,384
   one-byte variables are under the cap on string bytes alone
-  (`crates/host-runtime/tests/model_execution_subprocess.rs:4963-4973`)
-  yet rejected (`:4974-4978`); 100 ordinary variables admit (`:4980-4984`).
+  (`crates/host-runtime/tests/model_execution_subprocess.rs:5911-5921`)
+  yet rejected (`:5922-5926`); 100 ordinary variables admit (`:5928-5932`).
 - `provider_rows_exclude_ambient_credentials_and_enforce_caps`
   (`crates/host-runtime/tests/model_execution_subprocess.rs#provider_rows_exclude_ambient_credentials_and_enforce_caps`): from a snapshot holding two credentials plus `AWS`, proxy,
   `PATH`, and `LD_PRELOAD` entries, the OpenCode anthropic row is exactly one
@@ -94,7 +94,8 @@ other credential did.
   has none.
 - `profile_rows_reach_each_child_alone_and_rotate_through_one_owner` (`crates/host-runtime/tests/model_execution_subprocess.rs#profile_rows_reach_each_child_alone_and_rotate_through_one_owner`)
   asserts that a Bedrock child of each harness has the leased row, no other
-  `AWS_` name, and no `ANTHROPIC_API_KEY`.
+  `AWS_` name but the `AWS_MAX_ATTEMPTS` of Pi's adapter in Pi's child, and no
+  `ANTHROPIC_API_KEY`.
 
 `crates/host-runtime/tests/model_execution_protocol.rs#credential_snapshot_must_match_before_backend_spawn`
 covers the send-time check in
@@ -117,7 +118,7 @@ Two distinct leaks, both closed by `env_clear` plus single-row selection:
 
 ## Timing windows and dependencies
 
-None. The environment is fixed before `spawn` at `subprocess.rs:1425`, and
+None. The environment is fixed before `spawn` at `subprocess.rs:1446`, and
 `env_clear` makes the daemon's later environment changes irrelevant.
 
 The record's `Check` line puts "the 16 KiB per-value credential cap" on the
@@ -148,9 +149,9 @@ row" at the spawn boundary rather than at the `provider_row` unit boundary.
 
 ### Q: Does the child receive the snapshot, or only the provider row?
 
-- Sources examined: `subprocess.rs:221-254`, `:420`, `:555-557`;
+- Sources examined: `subprocess.rs:221-254`, `:431`, `:566-568`;
   `crates/host-runtime/src/model_execution/opencode.rs:257-268`, `:314-353`;
-  `pi.rs:427-438`, `:566-581`; the record's
+  `crates/host-runtime/src/model_execution/pi.rs:443-454`, `:587-602`; the record's
   `Guarantee` line.
 - Findings: only the provider row plus adapter-owned variables. The record's
   phrase "the admitted snapshot with the launch identity stripped and exactly
