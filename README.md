@@ -161,9 +161,12 @@ sessions, and a long session keeps working inside its context window where the h
   rule of yours, state the new rule in a plain sentence, which normally replaces it while memory capture is on; while it
   is off, mark the old rule stale.
 - **Context management.** Earlier turns of a long session are folded into a summarized history, and the agent
-  drops spent tool output with `eidnara_reduce`. The output of a step in which the model wrote nothing but reasoning
-  and tool calls stays until a summary covers it, whoever asks for the drop, since a provider can refuse reasoning that
-  stands alone. With a model that reasons, that can be most of the output.
+  marks spent tool output with `eidnara_reduce`. A marked output leaves the request when Eidnara next rewrites it, as
+  behind a pause longer than the provider's cache of it lasts, or with a summary; one among the session's newest 20
+  tagged texts and outputs that the summary does not cover stays through that rewrite and leaves at a later one. The
+  output of a step in which the model wrote nothing but reasoning and tool calls stays until a summary covers it,
+  whoever asks for the drop, since a provider can refuse reasoning that stands alone. With a model that reasons, that
+  can be most of the output.
   Setting `compaction.enabled` to `false` stops Eidnara's folding and leaves the memory layer on; the harness's own
   compaction then runs as its settings stand, and [Turning Eidnara off](#turning-eidnara-off) lists the settings
   Eidnara changes. In OpenCode, setup turned that compaction off while Eidnara folded: run

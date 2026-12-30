@@ -1,6 +1,6 @@
 /**
- * Sessions past the execute threshold must materialize a fold:
- * the served wire shrinks and a materialized m0 leads the messages array.
+ * Sessions past the execute threshold must materialize a fold: the served wire shrinks and a materialized m0 leads
+ * the messages array. Tool output that is marked before a first summary leaves with it, or behind a pause.
  * A session that the provider refuses under a wrong limit folds once OpenCode starts with the right one,
  * and one whose request the model refused as too long is answered within two further prompts.
  */
@@ -202,9 +202,37 @@ describe.skipIf(!rustPrereqs.ok)(
     },
 );
 
+/** What one request shows of the files that the agent has read, each by its number. */
+interface Shown {
+    summarized: boolean;
+    /** The files whose output stands whole. */
+    whole: number[];
+    /** The files whose output has left while the call that read it stands. */
+    cut: number[];
+    /** The files whose output the agent had marked before this request. */
+    marked: number[];
+}
+
+/** The output of each file in the request, with the tag ahead of it. */
+function fileOutputs(messages: unknown): Map<number, string> {
+    const outputs = new Map<number, string>();
+    for (const { content } of messages as { content: unknown }[]) {
+        if (!Array.isArray(content)) continue;
+        for (const block of content as { tool_use_id?: string; content?: unknown }[]) {
+            const file = /^toolu_narrow_(\d+)$/.exec(block.tool_use_id ?? "")?.[1];
+            if (file !== undefined) outputs.set(Number(file), JSON.stringify(block.content));
+        }
+    }
+    return outputs;
+}
+
 /** A provider that refuses a request above `window` tokens and says no word of its size. */
 class NarrowProvider {
     readonly refused: boolean[] = [];
+    readonly shown: Shown[] = [];
+    /** Whether the agent marks each output with `eidnara_reduce` in the step that reads the next file. */
+    marks = false;
+    private readonly marked = new Set<number>();
     /** How many files the agent reads in its next step; 0 ends the turn. */
     reads: (tokens: number) => number = () => 0;
     private files = 0;
@@ -221,6 +249,14 @@ class NarrowProvider {
         const bytes = Buffer.byteLength(JSON.stringify({ system, tools, messages }));
         const tokens = Math.ceil(bytes / 4);
         this.refused.push(tokens > this.window);
+        const outputs = [...fileOutputs(messages)];
+        const isWhole = (output: string) => output.length > 10_000;
+        this.shown.push({
+            summarized: JSON.stringify(messages).includes("Fixture-authored"),
+            whole: outputs.filter(([, output]) => isWhole(output)).map(([file]) => file),
+            cut: outputs.filter(([, output]) => !isWhole(output)).map(([file]) => file),
+            marked: [...this.marked],
+        });
         if (tokens > this.window) {
             const message = "Your input exceeds the context window of this model.";
             return { error: { status: 400, type: "invalid_request_error", message } };
@@ -228,7 +264,8 @@ class NarrowProvider {
         const usage = { input_tokens: tokens, output_tokens: 10 };
         const reads = this.reads(tokens);
         if (reads === 0) return { text: "ok", usage };
-        const content = Array.from({ length: reads }, () => {
+        const spent = outputs.filter(([file]) => this.marks && !this.marked.has(file));
+        const content: unknown[] = Array.from({ length: reads }, () => {
             this.files += 1;
             const filePath = join(this.h.env.workdir, `worker-${this.files}.log`);
             const line = `worker ${this.files} took a job from the queue and went on with the next one`;
@@ -239,7 +276,39 @@ class NarrowProvider {
             const id = `toolu_narrow_${this.files}`;
             return { type: "tool_use", id, name: "read", input: { filePath } };
         });
+        if (spent.length > 0) {
+            const drop = spent.map(([, output]) => /§(\d+)§/.exec(output)?.[1]).join(",");
+            const id = `toolu_mark_${this.files}`;
+            content.push({ type: "tool_use", id, name: "eidnara_reduce", input: { drop } });
+            for (const [file] of spent) this.marked.add(file);
+        }
         return { content, stop_reason: "tool_use", usage };
+    }
+}
+
+async function withProvider(
+    window: number,
+    {
+        config,
+        ...limit
+    }: ({ modelContextLimit: number } | { omitModelLimit: true }) & {
+        config?: Record<string, unknown>;
+    },
+    body: (h: RustTestHarness, sessionId: string, provider: NarrowProvider) => Promise<void>,
+): Promise<void> {
+    const h = await RustTestHarness.create({
+        ...limit,
+        eidnaraConfig: {
+            execute_threshold_percentage: 65,
+            history_summarizer: { model: "fixture/deterministic" },
+            ...config,
+        },
+    });
+    try {
+        await h.host.scriptCases(Array.from({ length: 8 }, () => "filler:1"));
+        await body(h, await h.createSession(), new NarrowProvider(h, window));
+    } finally {
+        await h.dispose();
     }
 }
 
@@ -257,30 +326,6 @@ describe.skipIf(!rustPrereqs.ok)(
                 if (provider.refused.at(-1) === false) return prompt;
             }
             return Number.POSITIVE_INFINITY;
-        }
-
-        async function withProvider(
-            window: number,
-            limit: { modelContextLimit: number } | { omitModelLimit: true },
-            body: (
-                h: RustTestHarness,
-                sessionId: string,
-                provider: NarrowProvider,
-            ) => Promise<void>,
-        ): Promise<void> {
-            const h = await RustTestHarness.create({
-                ...limit,
-                eidnaraConfig: {
-                    execute_threshold_percentage: 65,
-                    history_summarizer: { model: "fixture/deterministic" },
-                },
-            });
-            try {
-                await h.host.scriptCases(Array.from({ length: 8 }, () => "filler:1"));
-                await body(h, await h.createSession(), new NarrowProvider(h, window));
-            } finally {
-                await h.dispose();
-            }
         }
 
         // A request above the named limit is counted ahead and waits for a summary, so the model has to
@@ -309,6 +354,124 @@ describe.skipIf(!rustPrereqs.ok)(
                 expect(provider.refused.at(-1)).toBe(true);
                 expect(await promptsUntilAnswered(h, sessionId, provider)).toBeLessThanOrEqual(2);
             });
+        }, 300_000);
+    },
+);
+
+describe.skipIf(!rustPrereqs.ok)(
+    "rust invariant: marked tool output before a first summary",
+    () => {
+        const modelContextLimit = 200_000;
+        // What the model's context holds beside the answer that OpenCode asks for.
+        const window = modelContextLimit - 8_192;
+
+        /** One turn in which the agent reads a file and marks the output of the turn before. */
+        async function readNext(
+            h: RustTestHarness,
+            sessionId: string,
+            provider: NarrowProvider,
+        ): Promise<void> {
+            const steps = [1];
+            provider.reads = () => steps.pop() ?? 0;
+            await h.sendPrompt(sessionId, "Read the next worker log.");
+        }
+
+        it("leaves with the summary that a session with no pause gets ahead of the provider's refusal", async () => {
+            await withProvider(
+                window,
+                { modelContextLimit, config: { protected_tags: 1 } },
+                async (h, sessionId, provider) => {
+                    provider.marks = true;
+                    const { refused, shown } = provider;
+                    const isOver = () =>
+                        refused.at(-1) === true || shown.at(-1)?.summarized === true;
+                    for (let turn = 1; turn <= 40 && !isOver(); turn += 1)
+                        await readNext(h, sessionId, provider);
+                    expect(refused).not.toContain(true);
+
+                    const first = shown.findIndex(({ summarized }) => summarized);
+                    expect(first).toBeGreaterThan(0);
+                    const ahead = shown.slice(0, first);
+                    expect(ahead.at(-1)?.marked.length).toBeGreaterThan(1);
+                    // A request without a summary takes no marked output out.
+                    for (const { marked, whole } of ahead)
+                        expect(marked.filter((file) => !whole.includes(file))).toEqual([]);
+                    const behind = shown[first] as Shown;
+                    expect(behind.whole.filter((file) => behind.marked.includes(file))).toEqual([]);
+                    // Behind what the summary covers, the forced level takes old outputs by itself and spares
+                    // the newest, so the newest marked one leaves by its mark.
+                    expect(behind.cut).toContain(behind.marked.at(-1) as number);
+                },
+            );
+        }, 300_000);
+
+        it("stays through that rewrite among the newest 20 tags, as the default keeps them, and leaves at a later one", async () => {
+            await withProvider(window, { modelContextLimit }, async (h, sessionId, provider) => {
+                provider.marks = true;
+                const { refused, shown } = provider;
+                const kept = () => {
+                    const first = shown.find(({ summarized }) => summarized);
+                    return first?.whole.filter((file) => first.marked.includes(file));
+                };
+                const isOver = () =>
+                    refused.at(-1) === true ||
+                    kept()?.some((file) => !shown.at(-1)?.whole.includes(file)) === true;
+                for (let turn = 1; turn <= 40 && !isOver(); turn += 1)
+                    await readNext(h, sessionId, provider);
+                expect(refused).not.toContain(true);
+                expect(kept()?.length).toBeGreaterThan(0);
+                // Their marks take them out together, the newest too; later summaries alone would cover a few at a time.
+                expect(kept()?.filter((file) => shown.at(-1)?.whole.includes(file))).toEqual([]);
+                expect(shown.at(-1)?.cut).toContain(kept()?.at(-1) as number);
+            });
+        }, 300_000);
+
+        it("leaves with a summary that covers it, also among the newest 20 tags", async () => {
+            // In a small window a summary covers output of a session that holds fewer than 20 tags in all.
+            const limit = 60_000;
+            await withProvider(
+                limit - 8_192,
+                { modelContextLimit: limit },
+                async (h, sessionId, provider) => {
+                    provider.marks = true;
+                    const { refused, shown } = provider;
+                    const isMarked = () => shown.at(-1)?.marked.includes(1) === true;
+                    for (let turn = 1; turn <= 8; turn += 1) {
+                        await readNext(h, sessionId, provider);
+                        if (isMarked() && !shown.at(-1)?.whole.includes(1)) break;
+                    }
+                    expect(refused).not.toContain(true);
+                    const { whole, cut, marked, summarized } = shown.at(-1) as Shown;
+                    expect(summarized).toBe(true);
+                    expect([...whole, ...cut]).not.toContain(1);
+                    // A marked output behind what the summary covers stays, as each of these few tags is kept.
+                    expect(whole.some((file) => marked.includes(file))).toBe(true);
+                    const tags = h.lastMainWireSerialized().matchAll(/§(\d+)§/g);
+                    const newest = Math.max(...[...tags].map(([, tag]) => Number(tag)));
+                    expect(newest).toBeGreaterThan(0);
+                    expect(newest).toBeLessThan(20);
+                },
+            );
+        }, 300_000);
+
+        it("leaves at the next request behind a pause longer than the provider's cache lasts", async () => {
+            await withProvider(
+                window,
+                { modelContextLimit, config: { protected_tags: 1, cache_ttl: "10s" } },
+                async (h, sessionId, provider) => {
+                    provider.marks = true;
+                    for (let turn = 1; turn <= 3; turn += 1) await readNext(h, sessionId, provider);
+                    const marked = [1, 2];
+                    expect(provider.shown.at(-1)).toMatchObject({ marked, whole: [1, 2, 3] });
+                    await Bun.sleep(10_500);
+                    await h.sendPrompt(sessionId, "Go on, in short.");
+                    expect(provider.shown.at(-1)).toMatchObject({
+                        marked,
+                        whole: [3],
+                        summarized: false,
+                    });
+                },
+            );
         }, 300_000);
     },
 );
