@@ -43,7 +43,7 @@
 //! lists for `memory` once it serves them; a case of these words holds what Bind's answer names under `unsupported`
 //! ([`BindExpect::Bound`]). Each case that binds version 2 or sends a `reach`, an `end`, a `write` or a `capture` fails behind
 //! [`ThroughClient`] and [`ThroughProgram`], which carry version 1 alone. A case that
-//! expects a result takes each word of its query as a term, which the contract leaves to the provider, and thirty of
+//! expects a result takes each word of its query as a term, which the contract leaves to the provider, and thirty-two of
 //! version 2's cases ask more beside. `four-workspaces`, `end-of-an-alias` and `host-records-change-between-finds` rank records
 //! by their count of terms, where the contract leaves scoring to the provider. The last of these and
 //! `host-records-key-and-revision` expect no result for a candidate that holds no term, which the contract says of a
@@ -55,7 +55,9 @@
 //! where a source of derived state may answer `stale`. `coverage-of-each-source` and
 //! `shared-case-2-in-a-repository-under-a-scan-bound` expect the latest write of a source that the scan bound cuts, where
 //! the contract leaves the order of a scan to the provider. `capture-of-an-alias-binding` expects the label `inferred`,
-//! which a build may leave out. A case that expects `work` expects it at the first ask behind an `offer`, where a
+//! which a build may leave out. `erased-behind-a-restart` and `deleted-beside-a-workspace` need an operator's erase of one
+//! memory and delete of one workspace's, which are no operations of the contract, so a provider without them fails both.
+//! A case that expects `work` expects it at the first ask behind an `offer`, where a
 //! provider may answer `idle`: `capture-by-tool-and-assistant`, `capture-answered`,
 //! `capture-by-user`, `capture-result-twice`, `capture-offer-twice` and `capture-work-of-another-binding`. The second to the
 //! fourth expect one statement, which opens with `User stated:`, of an output that quotes one part, where a `taken` says
@@ -112,10 +114,11 @@ use std::time::Duration;
 pub use build_provider::{BuildProvider, Launch};
 pub use case::{
     AgainCall, BindCall, BindExpect, CAUTIONED_SOURCE, CaptureCall, CaptureCallForm, CaptureExpect,
-    Case, CaseError, CaseSet, CautionStatement, CloseCall, CorrectStatement, EndCall, EndExpect,
-    FindCall, FindExpect, HideStatement, KeyRef, LabelWord, Needed, PutStatement, Quotation,
-    ReachCall, ReachEntry, ReachExpect, ReadCall, ReadExpect, ReadWord, RetireStatement, Speaker,
-    Step, WorkspaceStatement, WriteCall, WriteCallForm, WriteExpect, WriteStep, load_cases,
+    Case, CaseError, CaseSet, CautionStatement, CloseCall, CorrectStatement, DeleteStatement,
+    EndCall, EndExpect, EraseStatement, FindCall, FindExpect, HideStatement, KeyRef, LabelWord,
+    Needed, PutStatement, Quotation, ReachCall, ReachEntry, ReachExpect, ReadCall, ReadExpect,
+    ReadWord, RetireStatement, Speaker, Step, WorkspaceStatement, WriteCall, WriteCallForm,
+    WriteExpect, WriteStep, load_cases,
 };
 pub use provider::{
     Caution, MAX_ROOT_BYTES, Memory, Opened, Provider, ProviderError, Sent, SentCapture, Statement,
