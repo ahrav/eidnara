@@ -78,9 +78,13 @@ async fn case5_a_revoked_membership() {
     );
     ended(his);
     let (mut his, handle) = site.bound(1, &bob).await;
-    // So many that the close is expected to find most of them read and not yet taken up. More of them would bring the
-    // last nearer to the wait behind which the gateway answers a Find `unavailable`.
-    let ids: Vec<String> = (1..=200).map(|sent| format!("c-{sent}")).collect();
+    // Three and no more. The gateway takes the first up as it arrives, and the close, which follows the write at once,
+    // is expected to find the two behind it read and not yet taken up: the count is past the line in work and inside the
+    // 1,024 lines that a gateway reads ahead. The lines past those are held by the 1,100 Reads of the gateway tests'
+    // `each_line_ahead_of_the_close_is_answered_and_an_unfinished_one_as_a_line`, which reach no daemon. The last Find
+    // waits for two, so the gateway answers it `unavailable` only where two Finds together take longer than the
+    // deadline of one and the client's grace.
+    let ids: Vec<String> = (1..=3).map(|sent| format!("c-{sent}")).collect();
     let finds: Vec<String> = (ids.iter())
         .map(|id| find(id, &handle, "rotation").to_string())
         .collect();
