@@ -1305,7 +1305,8 @@ pub enum CaptureOutcome {
     Unavailable,
 }
 
-/// A piece of model work under a lease. The host runs it on a model of its own and hands the model's text back in a
+/// A piece of model work under a lease. The host runs it on a model of its own and hands the model's text, or why there is
+/// none, back in a
 /// `result`. `system` and `prompt` are for that model alone, and hold untrusted text.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LeasedWork {

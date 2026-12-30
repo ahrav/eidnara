@@ -281,7 +281,7 @@ pub struct RetireForm {
 }
 
 /// The trusted host's request that hands in an exchange for capture, asks for the model work that the capture needs or
-/// hands back what the host's model answered. No member of it names a workspace, a principal, a project, a harness, a
+/// hands back what came of that work. No member of it names a workspace, a principal, a project, a harness, a
 /// model or a credential: what it may do is the binding's.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "CaptureMembers")]
@@ -1090,9 +1090,11 @@ impl CaptureForm {
             Self::Offer(OfferForm { parts }) => parts,
             Self::Work(WorkForm {}) => return true,
             Self::Result(ResultForm { work_id, result }) => {
-                let is_past = |output: &String| output.len() > MAX_WORK_OUTPUT_BYTES;
-                return bytes_within(work_id, WORK_ID_BYTES)
-                    && !matches!(result, WorkResult::Output(output) if is_past(output));
+                let is_within = match result {
+                    WorkResult::Output(output) => output.len() <= MAX_WORK_OUTPUT_BYTES,
+                    WorkResult::Outcome(_) => true,
+                };
+                return bytes_within(work_id, WORK_ID_BYTES) && is_within;
             }
         };
         let mut ids = HashSet::new();

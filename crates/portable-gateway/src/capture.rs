@@ -143,7 +143,8 @@ impl StepAnswer {
     /// The outcome of `step`; `None` where it is `unavailable`, as for a full queue, a store that failed and a session that
     /// the queue still knows under another root. So is the `pending` of an output: the daemon still settles the lease, or it
     /// met a failure behind which part of the output may be stored. Behind an outcome `pending` says that the lease is over
-    /// and its sources wait, or that an earlier send still ends it, and `processed` that a reading of one is settled.
+    /// and its sources wait, or that an earlier send is still being settled, and `processed` that a reading of one is
+    /// settled.
     fn outcome(self, step: CaptureStep<'_>) -> Option<CaptureOutcome> {
         Some(match (step, self.state.as_str()) {
             (_, "disabled") => CaptureOutcome::Denied,

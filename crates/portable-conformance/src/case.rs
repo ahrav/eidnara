@@ -591,7 +591,8 @@ pub enum CaptureCallForm {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         piece: Option<String>,
     },
-    /// The output of a piece, which the provider's stand-in for the host's model writes ([`Provider::infer`]).
+    /// What came of a piece: an `outcome`, or the output which the provider's stand-in for the host's model writes
+    /// ([`Provider::infer`]).
     ///
     /// [`Provider::infer`]: crate::Provider::infer
     Result {
@@ -2455,10 +2456,8 @@ impl Case {
             }
             Step::Lapse(LapseStatement { piece }) => {
                 declared.restarts()?;
-                let mut standing = declared.pieces.iter().filter(|(_, of)| of.is_some());
-                if standing.next().is_none_or(|(name, _)| name != piece)
-                    || standing.next().is_some()
-                {
+                let standing = declared.pieces.iter().filter(|(_, of)| of.is_some());
+                if !standing.map(|(name, _)| name).eq([piece]) {
                     return Err(format!(
                         "a `lapse` names the one piece of the case whose lease stands, and {piece:?} is not it"
                     ));

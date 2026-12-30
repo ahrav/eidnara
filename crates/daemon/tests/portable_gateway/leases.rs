@@ -949,8 +949,9 @@ async fn a_part_is_given_up_at_the_ninth_output_that_cannot_be_used() {
 
 /// An outcome ends its lease and stores nothing: it is `taken`, the same one again is `expired`, the text of each part still
 /// waits and the store's tip stands. The parts are leased again once a wait has passed that the clock is stepped over:
-/// behind `cancelled` the same piece whole, in the same words, and behind `failed` and `refused` its first part alone. The
-/// output that comes back under that second lease is stored once, and then no result under the first one is taken.
+/// behind `cancelled` the same piece whole, in the same words, and behind `failed` and `refused` each part in a piece of its
+/// own, whose `system` is the first one's. The output that comes back under that second lease is stored once, and then no
+/// result under the first one is taken.
 #[tokio::test]
 async fn an_outcome_stores_nothing_and_its_parts_are_leased_again() {
     if ran_in_a_child("an_outcome_stores_nothing_and_its_parts_are_leased_again") {
@@ -970,6 +971,7 @@ async fn an_outcome_stores_nothing_and_its_parts_are_leased_again() {
         assert_eq!(host.offer(&parts).await, "accepted");
         let first = host.work().await;
         assert_eq!(sources(&first), [KITE, LAMP]);
+        let tip = daemon.tip();
         let result = outcome_of(&first.work_id, outcome);
         assert_eq!(host.word(result.clone()).await, "taken", "{outcome}");
         assert_eq!(host.word(result).await, "expired", "{outcome}");
@@ -980,6 +982,7 @@ async fn an_outcome_stores_nothing_and_its_parts_are_leased_again() {
         let waiting: Vec<String> = waiting.collect();
         assert_eq!(waiting[waiting.len() - 2..], [KITE, LAMP], "{outcome}");
         assert_eq!(host.found("delta gamma").await, [], "{outcome}");
+        assert_eq!(daemon.tip(), tip, "{outcome}");
         assert_eq!(host.offer(&parts).await, "accepted");
         assert_eq!(queued(daemon.data_home()).len(), waiting.len());
 
@@ -993,6 +996,13 @@ async fn an_outcome_stores_nothing_and_its_parts_are_leased_again() {
         assert_eq!(host.hands_back(&second, &[KITE]).await, "taken");
         assert_eq!(host.hands_back(&first, &[KITE]).await, "expired");
         assert_eq!(host.summaries("delta").await, [stated(KITE)], "{outcome}");
+        if outcome == "cancelled" {
+            assert_eq!(host.word(work()).await, "idle");
+        } else {
+            let third = host.work().await;
+            assert_eq!(sources(&third), [LAMP], "{outcome}");
+            assert_eq!(third.system, first.system);
+        }
         host.gateway.close().await;
     }
     in_process.stop().await;
@@ -1001,10 +1011,10 @@ async fn an_outcome_stores_nothing_and_its_parts_are_leased_again() {
 /// How long a piece of one part waits behind each outcome, in seconds of the stepped clock: twice as long behind each, from
 /// one second to 128; and behind each third end in place of that, behind `refused` six hours, and behind `failed` half an
 /// hour and twice as long each time up to six hours while no other piece of the host session was answered, and six hours at
-/// once where one was. Half of each wait of eight seconds or more ahead of its end the piece is still given to nobody.
+/// once where one was. Four seconds ahead of the end of each wait of eight or more the piece is still given to nobody.
 #[tokio::test]
-async fn a_piece_waits_behind_each_outcome_for_the_time_that_the_document_states() {
-    if ran_in_a_child("a_piece_waits_behind_each_outcome_for_the_time_that_the_document_states") {
+async fn a_piece_waits_behind_each_outcome_as_the_wire_document_states() {
+    if ran_in_a_child("a_piece_waits_behind_each_outcome_as_the_wire_document_states") {
         return;
     }
     let _clock = CLOCK.lock().await;
@@ -1041,12 +1051,12 @@ async fn a_piece_waits_behind_each_outcome_for_the_time_that_the_document_states
                 let other = host.work().await;
                 assert_eq!(host.hands_back(&other, &[LAMP]).await, "taken");
             }
-            let half = wait * 1_000 / 2;
-            clock.step(half);
+            let left = (*wait).min(4) * 1_000;
+            clock.step(wait * 1_000 - left);
             if *wait >= 8 {
                 assert_eq!(host.word(work()).await, "idle", "{principal}, {count}");
             }
-            clock.step(half);
+            clock.step(left);
             leased = host.work().await;
             assert_eq!(sources(&leased), [KITE], "{principal}, {count}");
         }

@@ -1130,12 +1130,10 @@ impl Run<'_> {
         if malformed {
             return Ok(());
         }
-        let is_denied = !state.allows(gateway, handle_of, MEMORY_SOURCE, Operation::Capture)
-            || state
-                .grants
-                .get(gateway)
-                .and_then(|of| of.unkept(&capture.form))
-                == Some(CaptureExpect::Denied);
+        let grant = state.grants.get(gateway);
+        let unkept = grant.and_then(|grant| grant.unkept(&capture.form));
+        let is_denied = unkept == Some(CaptureExpect::Denied)
+            || !state.allows(gateway, handle_of, MEMORY_SOURCE, Operation::Capture);
         if is_denied != (answered == CaptureExpect::Denied) {
             return Err(
                 "a `capture` answers denied exactly where its binding does not allow it, or the source of a part"

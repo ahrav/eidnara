@@ -1,5 +1,5 @@
 {
-  "name": "a piece whose model work the host says was refused is taken back with nothing stored, and the next work is idle",
+  "name": "a piece whose model work the host says was refused is taken back, the next work is idle, and nothing is stored",
   "capability": {"source": "memory", "operation": "capture"},
   "steps": [
     {"workspace": {"name": "a"}},
@@ -8,7 +8,7 @@
     {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-kite", "by": "user", "text": "delta is the word for a paper kite"}, {"id": "a-reply", "by": "assistant", "text": "delta it is"}]}}, "expect": "accepted"}},
     {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"work": {"piece": "kite"}}, "expect": "work"}},
     {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"result": {"piece": "kite", "outcome": "refused"}}, "expect": "taken"}},
-    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"equal_to": "before"}}},
-    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"work": {}}, "expect": "idle"}}
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"work": {}}, "expect": "idle"}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"equal_to": "before"}}}
   ]
 }

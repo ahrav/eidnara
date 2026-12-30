@@ -384,16 +384,15 @@ impl ScriptedProvider {
             return Ok(CaptureOutcome::Expired);
         };
         self.store.leases.remove(workspace);
-        let output = match &result.result {
-            WorkResult::Output(output) => output.as_str(),
-            WorkResult::Outcome(WorkOutcome::Refused) => "",
+        let answer: Vec<Quotation> = match &result.result {
+            WorkResult::Output(output) => serde_json::from_str(output).unwrap_or_default(),
+            WorkResult::Outcome(WorkOutcome::Refused) => Vec::new(),
             WorkResult::Outcome(WorkOutcome::Cancelled | WorkOutcome::Failed) => {
                 return Ok(CaptureOutcome::Taken);
             }
         };
         let start = self.store.worked.insert(of.clone(), end).unwrap_or(0);
         let piece = &self.store.parts[of][start..end];
-        let answer: Vec<Quotation> = serde_json::from_str(output).unwrap_or_default();
         let summaries = answer.iter().filter_map(|entry| summary(piece, entry));
         for summary in summaries.collect::<Vec<_>>() {
             let content = MemoryContent {

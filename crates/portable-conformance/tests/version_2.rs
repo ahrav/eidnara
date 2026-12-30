@@ -979,8 +979,8 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
             12,
         ),
         (Fault::Says(3, &CaptureOutcome::Expired), REFUSED, 5),
-        (Fault::StoresAtAnOutcome, REFUSED, 6),
-        (Fault::LeasesAgain, REFUSED, 7),
+        (Fault::StoresAtAnOutcome, REFUSED, 7),
+        (Fault::LeasesAgain, REFUSED, 6),
         (Fault::Says(3, &CaptureOutcome::Expired), CANCELLED, 5),
         (Fault::StoresAtAnOutcome, CANCELLED, 6),
         (Fault::DeniesAPartAgain, CANCELLED, 7),
@@ -2012,8 +2012,7 @@ fn a_work_is_asked_again_where_a_piece_is_expected_and_the_provider_says_for_how
     let refused: Case = serde_json::from_value(text_of(REFUSED)).expect("it decodes");
     let mut expects_idle = refused.clone();
     expects_idle.steps.truncate(4);
-    let idle = refused.steps.last().expect("the `idle`").clone();
-    expects_idle.steps.push(idle);
+    expects_idle.steps.push(refused.steps[6].clone());
     for (case, idles, wait, asked, passes) in [
         (&refused, 2, hour, 4, true),
         (&refused, 1, Duration::ZERO, 1, false),

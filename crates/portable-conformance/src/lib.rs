@@ -48,7 +48,8 @@
 //! version 2's cases ask more beside. `four-workspaces`, `end-of-an-alias` and `host-records-change-between-finds` rank records
 //! by their count of terms, where the contract leaves scoring to the provider. The last of these and
 //! `host-records-key-and-revision` expect no result for a candidate that holds no term, which the contract says of a
-//! record of `memory`. `class-of-each-source` and `shared-case-3-transient-input` expect a
+//! record of `memory`. `class-of-each-source`, `shared-case-3-transient-input` and, of `host_records`,
+//! `capture-of-a-transient-source` expect a
 //! retention class of each capability, which a build may leave out. `write-put`, `write-correct`, `write-retire`,
 //! `write-at-an-older-revision`, `shared-case-2-second-harness-write`, each `write-again-*` but
 //! `write-again-by-two-principals`, and each `write-acceptance-*` correct or retire records that a provider may protect. A
@@ -57,7 +58,8 @@
 //! `shared-case-2-in-a-repository-under-a-scan-bound` expect the latest write of a source that the scan bound cuts, where
 //! the contract leaves the order of a scan to the provider. `capture-of-an-alias-binding` expects the label `inferred`,
 //! which a build may leave out. `erased-behind-a-restart` and `deleted-beside-a-workspace` need an operator's erase of one
-//! memory and delete of one workspace's, which are no operations of the contract, so a provider without them fails both.
+//! memory and delete of one workspace's, and `capture-late-result` and `capture-second-lease` a `lapse`, which are no
+//! operations of the contract, so a provider without them fails the four.
 //! A case that expects `work` expects it at the first ask behind an `offer` or behind a `lapse`, or within
 //! [`Provider::work_wait`] of it, where a
 //! provider may answer `idle`: `capture-by-tool-and-assistant`, `capture-answered`,

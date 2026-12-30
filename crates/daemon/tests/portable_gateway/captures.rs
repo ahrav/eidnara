@@ -12,7 +12,7 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
-use super::reach::{Bound, Workspaces, bind_of};
+use super::reach::{Bound, HOST, Workspaces, bind_of};
 use super::scripted::{json_lines, read_request};
 use super::{ScriptedHost, handle_of};
 
@@ -49,11 +49,11 @@ pub(super) fn outcome_of(work_id: &str, outcome: &str) -> Value {
     json!({"result": {"work_id": work_id, "outcome": outcome}})
 }
 
-/// An `offer` of one part of the user's for each of `sources`, which names it, or none where the text is empty.
-fn offer_from(sources: &[&str]) -> Value {
+/// An `offer` of one part of this author for each of `sources`, which names it, or none where the text is empty.
+fn offer_from(by: &str, sources: &[&str]) -> Value {
     let part = |(n, source): (usize, &&str)| {
-        let mut part =
-            json!({"id": format!("a-marked-part-{n}"), "by": "user", "text": "a marked harbor"});
+        let id = format!("a-marked-part-{n}");
+        let mut part = json!({"id": id, "by": by, "text": "a marked harbor"});
         if !source.is_empty() {
             part["source"] = json!(source);
         }
@@ -492,43 +492,53 @@ async fn each_step_names_its_route_and_no_model_on_the_wire() {
 }
 
 /// The source of each part decides an `offer` from the binding and the name alone, with no call, also where its budget is
-/// spent: an alias, mapped or not, or a source that Bind did not list is `denied`, beside one of the host's records too and
-/// in either order, and else one of the host's records is refused. The log holds the word alone. A part that names `memory`
+/// spent and where the part is one of `tool`, of which nothing would be queued: an alias, mapped or not, or a source that
+/// Bind did not list is `denied`, beside one of the host's records too and in either order, and else one of the host's
+/// records is refused. On a binding of the host's records alone, which has no `capture`, it is `denied`. The log holds the
+/// word alone. A part that names `memory`
 /// is handed to the daemon as one that names no source, in the same bytes, which is the control of the calls.
 #[tokio::test]
 async fn the_source_of_a_part_is_decided_with_no_call() {
     let double = Workspaces::default();
     let words = ["capture", "infer"].map(str::to_owned);
     let mut bind = bind_of("ws-own", &["notes", "team"]);
-    bind.operations.extend(words.clone());
+    bind.operations.extend(words);
     let mut listing = Bound::new(&double, &bind).await;
     let reached = listing.reach(&[("notes", "w-notes")]).await;
     assert_eq!(reached, json!({"outcome": "reached"}));
     bind.sources = vec!["memory".to_owned()];
-    let mut plain = Bound::new(&double, &bind).await;
+    let plain = Bound::new(&double, &bind).await;
+    bind.sources = vec![HOST.to_owned()];
+    let hosted = Bound::new(&double, &bind).await;
+    let mut bounds = [listing, plain, hosted];
     let denied = json!({"request_id": "c-1", "outcome": "denied"});
     let refused = json!({"request_id": "c-1", "refusal": "unsupported_use"});
     let before = double.store().seam_calls;
-    for elapsed in [0, 5_000] {
+    for (elapsed, by) in [(0, "user"), (0, "tool"), (5_000, "assistant")] {
         double.store().elapsed = Duration::from_millis(elapsed);
-        for (is_listing, sources, answer) in [
-            (true, &["host_records"][..], &refused),
-            (true, &["", "memory", "host_records"], &refused),
-            (true, &["notes"], &denied),
-            (true, &["team"], &denied),
-            (true, &["south"], &denied),
-            (true, &["memory", "notes"], &denied),
-            (true, &["host_records", "notes"], &denied),
-            (true, &["team", "host_records"], &denied),
-            (false, &["host_records"], &denied),
+        for (place, sources, answer) in [
+            (0, &["host_records"][..], &refused),
+            (0, &["", "memory", "host_records"], &refused),
+            (0, &["notes"], &denied),
+            (0, &["team"], &denied),
+            (0, &["south"], &denied),
+            (0, &["memory", "notes"], &denied),
+            (0, &["host_records", "notes"], &denied),
+            (0, &["team", "host_records"], &denied),
+            (1, &["host_records"], &denied),
+            (2, &["host_records"], &denied),
         ] {
-            let bound = if is_listing { &mut listing } else { &mut plain };
-            let offer = capture_of(&bound.handle, offer_from(sources));
+            let bound = &mut bounds[place];
+            let offer = capture_of(&bound.handle, offer_from(by, sources));
             let input = format!("{}\n", json!({ "capture": offer }));
             let (mut output, mut log) = (Vec::new(), Vec::new());
             let served = serve(&mut bound.gateway, input.as_bytes(), &mut output, &mut log).await;
             assert_eq!(served.unwrap(), Served::Ended);
-            assert_eq!(json_lines(output), [answer.clone()], "{sources:?}");
+            assert_eq!(
+                json_lines(output),
+                std::slice::from_ref(answer),
+                "{sources:?}"
+            );
             let word = answer["outcome"].as_str().unwrap_or("unsupported_use");
             let log = timeless(&mut json_lines(log));
             assert_eq!(log, noted([word]), "{sources:?}");
@@ -541,7 +551,7 @@ async fn the_source_of_a_part_is_decided_with_no_call() {
     for source in ["", "memory"] {
         let accepted = Ok(json!({"state": "accepted"}));
         double.store().step_answers.push_back(accepted);
-        let answer = answered(&listing, offer_from(&[source])).await;
+        let answer = answered(&bounds[0], offer_from("user", &[source])).await;
         assert_eq!(answer["outcome"], "accepted");
         steps.push(double.store().steps.pop());
     }

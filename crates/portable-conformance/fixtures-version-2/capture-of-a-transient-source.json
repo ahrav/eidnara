@@ -7,7 +7,7 @@
     {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory", "host_records"], "operations": ["find", "read", "capture", "infer"], "expect": {"bound": {}}}},
     {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "name": "before", "expect": {"count": 1, "includes": ["own"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
     {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-kite", "by": "user", "text": "delta is the word for a paper kite", "source": "memory"}, {"id": "a-lamp", "by": "user", "text": "delta was on the host's own page", "source": "host_records"}]}}, "expect": {"refused": "unsupported_use"}}},
-    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-lamp", "by": "user", "text": "delta was on the host's own page", "source": "host_records"}]}}, "expect": {"refused": "unsupported_use"}}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-lamp", "by": "tool", "text": "delta was on the host's own page", "source": "host_records"}]}}, "expect": {"refused": "unsupported_use"}}},
     {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"work": {}}, "expect": "idle"}},
     {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"equal_to": "before"}}},
     {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-kite", "by": "user", "text": "delta is the word for a paper kite", "source": "memory"}]}}, "expect": "accepted"}},

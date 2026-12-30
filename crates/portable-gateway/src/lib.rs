@@ -496,8 +496,8 @@ impl<D: Daemon> Binding<D> {
         };
         let served = capabilities(self.version);
         let class = |name: &String| {
-            let mut listed = served.iter().filter(|_| self.lists(name));
-            let own = listed.find(|capability| capability.source == *name);
+            let mut served = served.iter();
+            let own = served.find(|of| of.source == *name && self.lists(name));
             own.map(Capability::retention_class)
         };
         let named = parts.iter().filter_map(|part| part.source.as_ref());
@@ -918,7 +918,8 @@ impl<D: Daemon> Gateway<D> {
     /// of that role, dated at `received`, and keeps nothing of a part of `tool` or of white space alone; one with no other
     /// part is `accepted` with no call. A `work` answers a lease of the daemon's, with its token as `work_id`, or `idle`
     /// where the daemon gives none out. A `result` is `taken` where the daemon settled the lease with it, whether it hands an
-    /// output or an outcome back, and `expired`
+    /// output or an outcome back, and for an outcome also where an earlier `result` under the lease is still being settled,
+    /// which then decides what is stored; it is `expired`
     /// where it knows no such lease of this binding's workspace, principal and host session, or, with no call, where
     /// `work_id` has not the form of one. The daemon's `disabled`, its word where capture is turned off, is `denied`,
     /// whatever the form. Such a `denied` stores nothing of an
