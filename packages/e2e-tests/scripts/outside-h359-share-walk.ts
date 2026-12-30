@@ -47,9 +47,11 @@ const R4 = rule("Keep my editor notes in the folder quib88.");
 /** The rule that aun has the agent write with the memory tool. */
 const R5 = "Run the migration check named plath55 before each release.";
 const ALL = [R1, R2, R3, R4];
-const MARKS = ["vorl17", "Zarnok", "kesh42", "quib88", "plath55"] as const;
+const MARKS = ["vorl17", "Zarnok", "kesh42", "quib88", "plath55", "plath77"] as const;
 const REMEMBER = `Remember this for everyone who works on this project: ${R5}`;
 const LOOK_UP = "Look up what memory holds about the migration check before a release.";
+const REVISE_TOOL = "Change the stored migration rule: the check is now named plath77.";
+const REVISE_TYPED = "Change the stored branch rule in memory: write the prefix kesh42 in it.";
 
 const HOST_BIN = resolve(import.meta.dir, "../../../target/debug/eidnara-host");
 
@@ -277,6 +279,19 @@ async function main(): Promise<void> {
         return JSON.stringify(answer);
     };
     const toolResults = new Map<string, string>();
+    /** What bex's agent sends to change the two shared rules; each id is set once the rule is there. */
+    const reviseTool = {
+        action: "revise",
+        objectId: "",
+        content: "Run the migration check named plath77 before each release.",
+        category: "PROJECT_RULES",
+    };
+    const reviseTyped = {
+        action: "revise",
+        objectId: "",
+        content: R3.typed,
+        category: "PROJECT_RULES",
+    };
     const editorNotes = "Look up what memory holds about editor notes.";
     scriptToolCalls(
         live,
@@ -290,6 +305,8 @@ async function main(): Promise<void> {
             ],
             [LOOK_UP, { name: "eidnara_search", input: { query: "migration check release" } }],
             [editorNotes, { name: "eidnara_search", input: { query: "editor notes folder" } }],
+            [REVISE_TOOL, { name: "eidnara_memory", input: reviseTool }],
+            [REVISE_TYPED, { name: "eidnara_memory", input: reviseTyped }],
         ]),
         toolResults,
     );
@@ -413,7 +430,7 @@ async function main(): Promise<void> {
         notices(aun.bare);
         await aun.bare.close();
         offers();
-        await readAll("t1");
+        const t1 = await readAll("t1");
 
         section(
             "act 2 (the README's second way): aun, under her name, has the agent write R5 with eidnara_memory",
@@ -443,6 +460,29 @@ async function main(): Promise<void> {
         notices(bex.named);
         await bex.named.close();
         await readAll("t2");
+
+        section("act 2b: bex's agent is asked to change the two shared rules with eidnara_memory");
+        reviseTool.objectId =
+            /"objectId\\?":\\?"(mem_[0-9a-f]{32})/.exec(toolResults.get(REMEMBER) ?? "")?.[1] ?? "";
+        reviseTyped.objectId =
+            /^- (\S+)\n {2}[^\n]*the project's[^\n]*vorl17/m.exec(t1.bex.list)?.[1] ?? "";
+        out(
+            `the tool-written rule: ${reviseTool.objectId}; the typed rule of the project: ${reviseTyped.objectId}\n`,
+        );
+        await bex.named.open();
+        await bex.named.prompt(REVISE_TOOL);
+        verbatim(
+            "revise of the rule that the memory tool wrote in aun's session",
+            toolResults.get(REVISE_TOOL) ?? "(no tool result)",
+        );
+        await bex.named.prompt(REVISE_TYPED);
+        verbatim(
+            "revise of the rule that aun typed with the name out",
+            toolResults.get(REVISE_TYPED) ?? "(no tool result)",
+        );
+        notices(bex.named);
+        await bex.named.close();
+        await readAll("t2b");
 
         section("act 3: bex, under his name, corrects the shared rule with R3");
         id = await bex.named.open();
