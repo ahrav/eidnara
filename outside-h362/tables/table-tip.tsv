@@ -1,0 +1,85 @@
+harness	base	other	keys	lines	prompt lines	log lines	served behind the fold	which keys
+pi	A1	A2	0	0	0	0	0 of 2	
+pi	A1	A3	0	0	0	0	0 of 2	
+pi	A1	A4	0	0	0	0	0 of 2	
+pi	A1	A5	0	0	0	0	0 of 2	
+pi	A1	B1	0	0	0	0	0 of 2	
+pi	A1	Dd	0	0	0	0	0 of 2	
+pi	A1	E1	0	0	0	0	0 of 2	
+pi	A1	Ct	1	2	0	0	0 of 2	tags[].token_count 
+pi	A1	Cb	1	2	2	0	0 of 2	made_copies[].payload~inflated~/aliases_json~/aliases/N/presented 
+pi	A1	Cs	2	4	2	1	0 of 2	#source_capture/transient_failed_command made_copies[].payload~inflated~/aliases_json~/aliases/N/presented 
+pi	A1	Dl	0	0	0	0	0 of 2	
+pi	A1	E2	2	4	2	0	0 of 2	made_copies[].payload~inflated~/aliases_json~/aliases/N/presented tags[].token_count 
+pi	A1	E3	0	0	0	0	0 of 2	
+pi	UA1	UA2	0	0	0	0	0 of 2	
+pi	UA1	UA3	0	0	0	0	0 of 2	
+pi	UA1	UB1	33	133	2	0	0 of 2	block_identities[].identities~/N/byte_fingerprint change_event[].idempotency_key commit_log[].request_digest commit_log[].transaction_id decisions[].decision_payload~/summary evidence_meta[].artifact_digest evidence_meta[].artifact_reference made_copies[].payload~inflated~/aliases_json~/aliases/N/block_hashes/N made_copies[].payload~inflated~/aliases_json~/aliases/N/presented objects/XX#directory objects/XX/DIGEST#bytes objects/XX/DIGEST@0 observations[].observation_payload~/detail~/artifact_digest observations[].observation_payload~/detail~/payload_id operation_receipts[].receipt_id operation_receipts[].request_digest tags[].source_bytes 
+pi	UA1	UE1	23	54	2	0	0 of 2	block_identities[].identities~/N/byte_fingerprint change_event[].idempotency_key commit_log[].request_digest commit_log[].transaction_id evidence_meta[].artifact_digest evidence_meta[].artifact_reference made_copies[].payload~inflated~/aliases_json~/aliases/N/block_hashes/N made_copies[].payload~inflated~/aliases_json~/aliases/N/presented memory_capture_jobs[].job_id memory_capture_jobs[].text objects/XX#directory objects/XX/DIGEST#bytes objects/XX/DIGEST@0 observations[].observation_payload~/detail~/artifact_digest observations[].observation_payload~/detail~/payload_id operation_receipts[].receipt_id operation_receipts[].request_digest tags[].source_bytes 
+pi	GA1	GA2	0	0	0	0	0 of 2	
+pi	GA1	GA3	0	0	0	0	0 of 2	
+pi	GA1	GA4	0	0	0	0	0 of 2	
+pi	GA1	GA5	0	0	0	0	0 of 2	
+pi	GA1	G0	0	0	0	0	0 of 2	
+pi	GA1	Gargs	0	0	0	0	0 of 2	
+pi	GA1	GB	35	122	4	0	0 of 2	block_identities[].identities~/N/byte_fingerprint change_event[].idempotency_key commit_log[].request_digest commit_log[].transaction_id evidence_meta[].artifact_digest evidence_meta[].artifact_reference made_copies[].payload~inflated~/aliases_json~/aliases/N/block_hashes/N made_copies[].payload~inflated~/aliases_json~/aliases/N/presented memory_capture_jobs[].job_id memory_capture_jobs[].text objects/XX#directory objects/XX/DIGEST#bytes objects/XX/DIGEST@0 observations[].observation_payload~/detail~/artifact_digest observations[].observation_payload~/detail~/payload_id operation_receipts[].receipt_id operation_receipts[].request_digest tags[].source_bytes 
+pi	GA1	Gres	18	39	2	0	0 of 2	block_identities[].identities~/N/byte_fingerprint change_event[].idempotency_key commit_log[].request_digest commit_log[].transaction_id evidence_meta[].artifact_digest evidence_meta[].artifact_reference made_copies[].payload~inflated~/aliases_json~/aliases/N/block_hashes/N made_copies[].payload~inflated~/aliases_json~/aliases/N/presented objects/XX#directory objects/XX/DIGEST#bytes objects/XX/DIGEST@0 observations[].observation_payload~/detail~/artifact_digest observations[].observation_payload~/detail~/payload_id operation_receipts[].receipt_id operation_receipts[].request_digest tags[].source_bytes 
+pi	GA1	Gans	21	50	2	0	0 of 2	block_identities[].identities~/N/byte_fingerprint change_event[].idempotency_key commit_log[].request_digest commit_log[].transaction_id evidence_meta[].artifact_digest evidence_meta[].artifact_reference made_copies[].payload~inflated~/aliases_json~/aliases/N/block_hashes/N made_copies[].payload~inflated~/aliases_json~/aliases/N/presented memory_capture_jobs[].job_id memory_capture_jobs[].text objects/XX#directory objects/XX/DIGEST#bytes objects/XX/DIGEST@0 observations[].observation_payload~/detail~/artifact_digest observations[].observation_payload~/detail~/payload_id operation_receipts[].receipt_id operation_receipts[].request_digest tags[].source_bytes 
+pi	GA1	Gtyp	18	34	2	0	0 of 2	block_identities[].identities~/N/byte_fingerprint evidence_meta[].artifact_digest evidence_meta[].artifact_reference made_copies[].payload~inflated~/aliases_json~/aliases/N/block_hashes/N made_copies[].payload~inflated~/aliases_json~/aliases/N/presented memory_capture_jobs[].job_id memory_capture_jobs[].text objects/XX#directory objects/XX/DIGEST#bytes objects/XX/DIGEST@0 observations[].observation_payload~/detail~/artifact_digest observations[].observation_payload~/detail~/payload_id operation_receipts[].receipt_id operation_receipts[].request_digest tags[].source_bytes 
+# pi: leaves 28598, keys 1546, masked keys 85; unlisted: leaves 31194, keys 1679, masked 86; further step: leaves 31286, keys 1711, masked 88
+opencode	A1	A2	0	0	0	0	0 of 2	
+opencode	A1	A3	0	0	0	0	0 of 2	
+opencode	A1	A4	0	0	0	0	0 of 2	
+opencode	A1	A5	0	0	0	0	0 of 2	
+opencode	A1	B1	0	0	0	0	0 of 2	
+opencode	A1	Dd	0	0	0	0	0 of 2	
+opencode	A1	E1	0	0	0	0	0 of 2	
+opencode	A1	Ct	1	2	0	0	0 of 2	tags[].token_count 
+opencode	A1	Cb	1	2	2	0	0 of 2	made_copies[].payload~inflated~/aliases_json~/aliases/N/presented 
+opencode	A1	Cs	1	2	2	0	0 of 2	made_copies[].payload~inflated~/aliases_json~/aliases/N/presented 
+opencode	A1	Dl	0	0	0	0	0 of 2	
+opencode	A1	E2	2	4	2	0	0 of 2	made_copies[].payload~inflated~/aliases_json~/aliases/N/presented tags[].token_count 
+opencode	A1	E3	0	0	0	0	0 of 2	
+opencode	UA1	UA2	0	0	0	0	0 of 2	
+opencode	UA1	UA3	0	0	0	0	0 of 2	
+opencode	UA1	UB1	39	103	2	0	0 of 2	block_identities[].identities~/N/byte_fingerprint candidates[].candidate_id candidates[].extraction_run_id candidates[].payload~/body/origins/N/block_hashes/N evidence_meta[].artifact_digest evidence_meta[].artifact_reference extraction_runs[].extraction_run_id made_copies[].payload~inflated~/aliases_json~/aliases/N/block_hashes/N made_copies[].payload~inflated~/aliases_json~/aliases/N/presented memory_reviewer_jobs[].input_json~/subject/candidate_id memory_reviewer_jobs[].input_json~/subject/payload_digest memory_reviewer_jobs[].target_json~/candidate_id memory_reviewer_jobs[].target_json~/payload_digest objects/XX#directory objects/XX/DIGEST#bytes objects/XX/DIGEST@0 observations[].observation_payload~/detail~/artifact_digest observations[].observation_payload~/detail~/payload_id operation_receipts[].receipt_id operation_receipts[].request_digest tags[].source_bytes 
+opencode	UA1	UE1	23	54	2	0	0 of 2	block_identities[].identities~/N/byte_fingerprint change_event[].idempotency_key commit_log[].request_digest commit_log[].transaction_id evidence_meta[].artifact_digest evidence_meta[].artifact_reference made_copies[].payload~inflated~/aliases_json~/aliases/N/block_hashes/N made_copies[].payload~inflated~/aliases_json~/aliases/N/presented memory_capture_jobs[].job_id memory_capture_jobs[].text objects/XX#directory objects/XX/DIGEST#bytes objects/XX/DIGEST@0 observations[].observation_payload~/detail~/artifact_digest observations[].observation_payload~/detail~/payload_id operation_receipts[].receipt_id operation_receipts[].request_digest tags[].source_bytes 
+opencode	GA1	GA2	0	0	0	0	0 of 2	
+opencode	GA1	GA3	0	0	0	0	0 of 2	
+opencode	GA1	GA4	0	0	0	0	0 of 2	
+opencode	GA1	GA5	0	0	0	0	0 of 2	
+opencode	GA1	G0	0	0	0	0	0 of 2	
+opencode	GA1	Gargs	0	0	0	0	0 of 2	
+opencode	GA1	GB	36	122	4	0	0 of 2	block_identities[].identities~/N/byte_fingerprint change_event[].idempotency_key commit_log[].request_digest commit_log[].transaction_id evidence_meta[].artifact_digest evidence_meta[].artifact_reference made_copies[].payload~inflated~/aliases_json~/aliases/N/block_hashes/N made_copies[].payload~inflated~/aliases_json~/aliases/N/presented memory_capture_jobs[].job_id memory_capture_jobs[].text objects/XX#directory objects/XX/DIGEST#bytes objects/XX/DIGEST@0 observations[].observation_payload~/detail~/artifact_digest observations[].observation_payload~/detail~/payload_id operation_receipts[].receipt_id operation_receipts[].request_digest tags[].source_bytes 
+opencode	GA1	Gres	18	39	2	0	0 of 2	block_identities[].identities~/N/byte_fingerprint change_event[].idempotency_key commit_log[].request_digest commit_log[].transaction_id evidence_meta[].artifact_digest evidence_meta[].artifact_reference made_copies[].payload~inflated~/aliases_json~/aliases/N/block_hashes/N made_copies[].payload~inflated~/aliases_json~/aliases/N/presented objects/XX#directory objects/XX/DIGEST#bytes objects/XX/DIGEST@0 observations[].observation_payload~/detail~/artifact_digest observations[].observation_payload~/detail~/payload_id operation_receipts[].receipt_id operation_receipts[].request_digest tags[].source_bytes 
+opencode	GA1	Gans	21	50	2	0	0 of 2	block_identities[].identities~/N/byte_fingerprint change_event[].idempotency_key commit_log[].request_digest commit_log[].transaction_id evidence_meta[].artifact_digest evidence_meta[].artifact_reference made_copies[].payload~inflated~/aliases_json~/aliases/N/block_hashes/N made_copies[].payload~inflated~/aliases_json~/aliases/N/presented memory_capture_jobs[].job_id memory_capture_jobs[].text objects/XX#directory objects/XX/DIGEST#bytes objects/XX/DIGEST@0 observations[].observation_payload~/detail~/artifact_digest observations[].observation_payload~/detail~/payload_id operation_receipts[].receipt_id operation_receipts[].request_digest tags[].source_bytes 
+opencode	GA1	Gtyp	18	34	2	0	0 of 2	block_identities[].identities~/N/byte_fingerprint evidence_meta[].artifact_digest evidence_meta[].artifact_reference made_copies[].payload~inflated~/aliases_json~/aliases/N/block_hashes/N made_copies[].payload~inflated~/aliases_json~/aliases/N/presented memory_capture_jobs[].job_id memory_capture_jobs[].text objects/XX#directory objects/XX/DIGEST#bytes objects/XX/DIGEST@0 observations[].observation_payload~/detail~/artifact_digest observations[].observation_payload~/detail~/payload_id operation_receipts[].receipt_id operation_receipts[].request_digest tags[].source_bytes 
+# opencode: leaves 26063, keys 1517, masked keys 82; unlisted: leaves 28377, keys 1629, masked 83; further step: leaves 28684, keys 1684, masked 86
+daemon-test	A1	A2	0	0	0	0	0 of 2	
+daemon-test	A1	A3	0	0	0	0	0 of 2	
+daemon-test	A1	A4	0	0	0	0	0 of 2	
+daemon-test	A1	A5	0	0	0	0	0 of 2	
+daemon-test	A1	B1	0	0	0	0	0 of 2	
+daemon-test	A1	Dd	0	0	0	0	0 of 2	
+daemon-test	A1	E1	0	0	0	0	0 of 2	
+daemon-test	A1	Ct	0	0	0	0	0 of 2	
+daemon-test	A1	Cb	1	2	2	0	0 of 2	made_copies[].payload~inflated~/aliases_json~/aliases/N/presented 
+daemon-test	A1	Cs	1	2	2	0	0 of 2	made_copies[].payload~inflated~/aliases_json~/aliases/N/presented 
+daemon-test	A1	Dl	0	0	0	0	0 of 2	
+daemon-test	A1	E2	1	2	2	0	0 of 2	made_copies[].payload~inflated~/aliases_json~/aliases/N/presented 
+daemon-test	A1	E3	0	0	0	0	0 of 2	
+daemon-test	UA1	UA2	0	0	0	0	0 of 2	
+daemon-test	UA1	UA3	0	0	0	0	0 of 2	
+daemon-test	UA1	UB1	7	18	2	0	0 of 2	block_identities[].identities~/N/byte_fingerprint made_copies[].payload~inflated~/aliases_json~/aliases/N/block_hashes/N made_copies[].payload~inflated~/aliases_json~/aliases/N/presented 
+daemon-test	UA1	UE1	5	10	2	0	0 of 2	block_identities[].identities~/N/byte_fingerprint made_copies[].payload~inflated~/aliases_json~/aliases/N/block_hashes/N made_copies[].payload~inflated~/aliases_json~/aliases/N/presented 
+daemon-test	GA1	GA2	0	0	0	0	0 of 2	
+daemon-test	GA1	GA3	0	0	0	0	0 of 2	
+daemon-test	GA1	GA4	0	0	0	0	0 of 2	
+daemon-test	GA1	GA5	0	0	0	0	0 of 2	
+daemon-test	GA1	G0	0	0	0	0	0 of 2	
+daemon-test	GA1	Gargs	0	0	0	0	0 of 2	
+daemon-test	GA1	GB	7	18	4	0	0 of 2	block_identities[].identities~/N/byte_fingerprint made_copies[].payload~inflated~/aliases_json~/aliases/N/block_hashes/N made_copies[].payload~inflated~/aliases_json~/aliases/N/presented 
+daemon-test	GA1	Gres	3	6	2	0	0 of 2	block_identities[].identities~/N/byte_fingerprint made_copies[].payload~inflated~/aliases_json~/aliases/N/block_hashes/N made_copies[].payload~inflated~/aliases_json~/aliases/N/presented 
+daemon-test	GA1	Gans	3	6	2	0	0 of 2	block_identities[].identities~/N/byte_fingerprint made_copies[].payload~inflated~/aliases_json~/aliases/N/block_hashes/N made_copies[].payload~inflated~/aliases_json~/aliases/N/presented 
+daemon-test	GA1	Gtyp	3	6	2	0	0 of 2	block_identities[].identities~/N/byte_fingerprint made_copies[].payload~inflated~/aliases_json~/aliases/N/block_hashes/N made_copies[].payload~inflated~/aliases_json~/aliases/N/presented 
+# daemon-test: leaves 2733, keys 945, masked keys 69; unlisted: leaves 2733, keys 945, masked 69; further step: leaves 2925, keys 1001, masked 71

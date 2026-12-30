@@ -1,0 +1,20 @@
+pi	KA1	KA2	0 keys	0 lines	0 prompt lines	
+pi	KA1	Kkey	0 keys	0 lines	0 prompt lines	
+pi	KA1	Kjson	0 keys	0 lines	0 prompt lines	
+pi	KA1	Kpath	0 keys	0 lines	0 prompt lines	
+pi	KA1	Kurl	0 keys	0 lines	0 prompt lines	
+pi	KA1	Kdate	2 keys	4 lines	2 prompt lines	made_copies[].payload~inflated~/aliases_json~/aliases/N/presented tags[].token_count 
+pi	KA1	Khex	2 keys	4 lines	2 prompt lines	made_copies[].payload~inflated~/aliases_json~/aliases/N/presented tags[].token_count 
+pi	KA1	Klines	0 keys	0 lines	0 prompt lines	
+pi	KA1	Kmail	0 keys	0 lines	0 prompt lines	
+pi	KA1	Kempty	0 keys	0 lines	0 prompt lines	
+opencode	KA1	KA2	0 keys	0 lines	0 prompt lines	
+opencode	KA1	Kkey	0 keys	0 lines	0 prompt lines	
+opencode	KA1	Kjson	0 keys	0 lines	0 prompt lines	
+opencode	KA1	Kpath	0 keys	0 lines	0 prompt lines	
+opencode	KA1	Kurl	0 keys	0 lines	0 prompt lines	
+opencode	KA1	Kdate	2 keys	4 lines	2 prompt lines	made_copies[].payload~inflated~/aliases_json~/aliases/N/presented tags[].token_count 
+opencode	KA1	Khex	2 keys	4 lines	2 prompt lines	made_copies[].payload~inflated~/aliases_json~/aliases/N/presented tags[].token_count 
+opencode	KA1	Klines	0 keys	0 lines	0 prompt lines	
+opencode	KA1	Kmail	0 keys	0 lines	0 prompt lines	
+opencode	KA1	Kempty	0 keys	0 lines	0 prompt lines	

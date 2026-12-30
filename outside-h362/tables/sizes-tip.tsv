@@ -1,0 +1,18 @@
+pi	A1	A2	0 keys	0 prompt lines	
+pi	A1	Ct	1 keys	0 prompt lines	tags[].token_count 
+pi	A1	Cb	1 keys	2 prompt lines	made_copies[].payload~inflated~/aliases_json~/aliases/N/presented 
+pi	A1	Cs	2 keys	2 prompt lines	#source_capture/transient_failed_command made_copies[].payload~inflated~/aliases_json~/aliases/N/presented 
+pi	A1	E2	2 keys	2 prompt lines	made_copies[].payload~inflated~/aliases_json~/aliases/N/presented tags[].token_count 
+pi	L98	L103	2 keys	2 prompt lines	made_copies[].payload~inflated~/aliases_json~/aliases/N/presented tags[].token_count 
+pi	L98	L105	2 keys	2 prompt lines	made_copies[].payload~inflated~/aliases_json~/aliases/N/presented tags[].token_count 
+pi	Yes	No	1 keys	2 prompt lines	made_copies[].payload~inflated~/aliases_json~/aliases/N/presented 
+pi	P1	P3	1 keys	0 prompt lines	tags[].token_count 
+opencode	A1	A2	0 keys	0 prompt lines	
+opencode	A1	Ct	1 keys	0 prompt lines	tags[].token_count 
+opencode	A1	Cb	1 keys	2 prompt lines	made_copies[].payload~inflated~/aliases_json~/aliases/N/presented 
+opencode	A1	Cs	1 keys	2 prompt lines	made_copies[].payload~inflated~/aliases_json~/aliases/N/presented 
+opencode	A1	E2	2 keys	2 prompt lines	made_copies[].payload~inflated~/aliases_json~/aliases/N/presented tags[].token_count 
+opencode	L98	L103	2 keys	2 prompt lines	made_copies[].payload~inflated~/aliases_json~/aliases/N/presented tags[].token_count 
+opencode	L98	L105	2 keys	2 prompt lines	made_copies[].payload~inflated~/aliases_json~/aliases/N/presented tags[].token_count 
+opencode	Yes	No	1 keys	2 prompt lines	made_copies[].payload~inflated~/aliases_json~/aliases/N/presented 
+opencode	P1	P3	1 keys	0 prompt lines	tags[].token_count 
