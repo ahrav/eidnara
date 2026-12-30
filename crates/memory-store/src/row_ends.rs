@@ -85,10 +85,12 @@ const SWEPT: RowEnd = Clock("delete_aged", "STAGING_RETENTION_MS");
 const STATE: FamilyRows = Kind("cache_state", "a session's", Words, &[DELETE, DESCENT]);
 const PASS_TRACE: FamilyRows = All("pass_trace", Words, &[DELETE]);
 const PASS_ENDS: &[RowEnd] = &[DELETE, RESET, DESCENT, Displaced("commit_transform")];
-/// The result of a tool that the user lists as transient has a fixed word here in the place of its digest.
+/// The result of a tool that the user lists as transient, and what the model answers to it, has a fixed word here in the
+/// place of its digest.
 const IDENTITIES: FamilyRows = All("block_identities", Digest("identities"), PASS_ENDS);
 const FRONTIERS: FamilyRows = All("overlay_frontiers", Neither, &[DELETE, DESCENT]);
-/// The row of a result of a tool that the user lists as transient holds none of its words.
+/// The row of a result of a tool that the user lists as transient, or of what the model answers to it, holds none of its
+/// words.
 const TAGS: FamilyRows = All("tags", Words, &[DELETE, DESCENT]);
 const MARKS: FamilyRows = All("temporal_marks", Words, &[DELETE, DESCENT]);
 const HINTS: FamilyRows = All("user_hints", Words, &[DELETE, DESCENT, SYNC]);
@@ -858,8 +860,9 @@ mod tests {
                 offer("at the hour", expired_at);
             } else if end == of_project {
                 let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+                let act = crate::memory_capture::OperatorAct::Delete;
                 store
-                    .abandon_captures_of_project("/project", 2, deadline, &|| false)
+                    .abandon_captures_of_project("/project", act, 2, deadline, &|| false)
                     .unwrap();
             } else if end == of_session {
                 store.abandon_captures_of_session("session", 2).unwrap();

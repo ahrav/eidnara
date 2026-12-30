@@ -54,6 +54,8 @@ export interface RegisterToolsOptions {
     promptSurface?: PromptSurfaceConfig;
     /** The actions of eidnara_memory; the default ones where it is left out. */
     memoryActions?: readonly EidnaraMemoryAction[];
+    /** Whether the user's file names a person, which eidnara_memory's description and schema show. */
+    namesPerson?: boolean;
     promptSurfaceRuntime?: PromptSurfaceRuntime;
 }
 
@@ -91,6 +93,7 @@ export function registerEidnaraTools(pi: ExtensionAPI, opts: RegisterToolsOption
                     opts.rustToolBackends.summaries,
                     opts.foldsIn ?? (() => true),
                 ),
+                hasGet: () => hostKeepsTool(pi, "eidnara_memory"),
             }),
         ),
     );
@@ -102,6 +105,7 @@ export function registerEidnaraTools(pi: ExtensionAPI, opts: RegisterToolsOption
                     kernelClient: opts.kernelClient,
                     resolveProjectPath,
                     allowedActions: opts.memoryActions,
+                    namesPerson: opts.namesPerson,
                 }),
             ),
         );

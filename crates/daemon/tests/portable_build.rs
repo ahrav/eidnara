@@ -28,6 +28,10 @@ mod data_root;
 mod gateway_process;
 #[path = "portable_build/host_records.rs"]
 mod host_records;
+#[path = "portable_build/resumed.rs"]
+mod resumed;
+#[path = "portable_gateway/resumed_task.rs"]
+mod resumed_task;
 #[path = "portable_gateway/sequences.rs"]
 mod sequences;
 #[path = "portable_build/shared_cases.rs"]

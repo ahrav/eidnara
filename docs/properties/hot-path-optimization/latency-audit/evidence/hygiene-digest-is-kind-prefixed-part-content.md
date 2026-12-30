@@ -132,7 +132,9 @@ anchors above identify each branch.
   none of the result may.
 - Missing evidence: None.
 - Conclusion: resolved with answer: a test of the formula leaves transient
-  results out and expects the fixed word for them.
+  results out and expects the fixed word for them. Since #2073 it leaves out the
+  blocks of a transient answer too: they have the fixed word, and a text counts
+  what its tag row counts, a call nothing.
 
 ### Q: Does the bounded memo preserve measurements and account for retention?
 
@@ -225,25 +227,25 @@ anchors above identify each branch.
 - Conclusion: unresolved, needs new retained evidence. No numerical speedup
   or closed payoff gap is claimed for the integrated workload.
 
-[flatten]: ../../../../../crates/daemon/src/wire.rs#L625-L634
-[token-count]: ../../../../../crates/daemon/src/lib.rs#L2589-L2623
+[flatten]: ../../../../../crates/daemon/src/wire.rs#L663-L672
+[token-count]: ../../../../../crates/daemon/src/lib.rs#L2657-L2691
 [hyg-output]: ../../../../../crates/daemon/src/tail_hygiene.rs#L574-L593
 [part-measure]: ../../../../../crates/daemon/src/tail_hygiene.rs#L601-L626
 [th-cwd]: ../../../../../crates/daemon/src/tail_hygiene.rs#L616
 [excluded-part]: ../../../../../crates/daemon/src/tail_hygiene.rs#L628-L630
-[hygiene]: ../../../../../crates/daemon/src/tail_hygiene.rs#L818-L999
-[hyg-excluded]: ../../../../../crates/daemon/src/tail_hygiene.rs#L866-L905
-[hyg-text]: ../../../../../crates/daemon/src/tail_hygiene.rs#L908-L917
-[hyg-text-empty]: ../../../../../crates/daemon/src/tail_hygiene.rs#L912-L913
-[hyg-input]: ../../../../../crates/daemon/src/tail_hygiene.rs#L918-L921
-[hyg-result]: ../../../../../crates/daemon/src/tail_hygiene.rs#L922-L934
-[hyg-result-empty]: ../../../../../crates/daemon/src/tail_hygiene.rs#L925-L926
-[hyg-media]: ../../../../../crates/daemon/src/tail_hygiene.rs#L935-L950
-[hyg-media-empty]: ../../../../../crates/daemon/src/tail_hygiene.rs#L937-L938
-[hyg-excluded-kind]: ../../../../../crates/daemon/src/tail_hygiene.rs#L951-L954
-[t-hyg-cold]: ../../../../../crates/daemon/src/tail_hygiene.rs#L1286
-[t-hyg-golden]: ../../../../../crates/daemon/src/tail_hygiene.rs#L2566
+[hygiene]: ../../../../../crates/daemon/src/tail_hygiene.rs#L818-L1006
+[hyg-excluded]: ../../../../../crates/daemon/src/tail_hygiene.rs#L866-L912
+[hyg-text]: ../../../../../crates/daemon/src/tail_hygiene.rs#L915-L924
+[hyg-text-empty]: ../../../../../crates/daemon/src/tail_hygiene.rs#L919-L920
+[hyg-input]: ../../../../../crates/daemon/src/tail_hygiene.rs#L925-L928
+[hyg-result]: ../../../../../crates/daemon/src/tail_hygiene.rs#L929-L941
+[hyg-result-empty]: ../../../../../crates/daemon/src/tail_hygiene.rs#L932-L933
+[hyg-media]: ../../../../../crates/daemon/src/tail_hygiene.rs#L942-L957
+[hyg-media-empty]: ../../../../../crates/daemon/src/tail_hygiene.rs#L944-L945
+[hyg-excluded-kind]: ../../../../../crates/daemon/src/tail_hygiene.rs#L958-L961
+[t-hyg-cold]: ../../../../../crates/daemon/src/tail_hygiene.rs#L1293
+[t-hyg-golden]: ../../../../../crates/daemon/src/tail_hygiene.rs#L2573
 [count-digest]: ../../../../../crates/daemon/src/token_cache.rs#L171-L185
 [memo]: ../../../../../crates/daemon/src/tail_hygiene.rs#L71-L419
-[caller]: ../../../../../crates/daemon/src/transform.rs#L6440-L6454
-[declaration]: ../../../../../crates/daemon/src/lib.rs#L2847-L2882
+[caller]: ../../../../../crates/daemon/src/transform.rs#L6763-L6780
+[declaration]: ../../../../../crates/daemon/src/lib.rs#L2917-L2955

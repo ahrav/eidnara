@@ -2139,7 +2139,7 @@ pub struct PendingRewriteState {
 
 /// The durable identity fingerprint for one block of a message. The transform records
 /// the ordered vector per `mid` and rejects later drift instead of silently applying
-/// frozen reductions to a different block list. The word `transient` stands for the fingerprint of the result of a tool that the user lists as transient, and says nothing of its content.
+/// frozen reductions to a different block list. The word `transient` stands for the fingerprint of the result of a tool that the user lists as transient, and of what the model answered to one, and says nothing of the content.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BlockIdentity {
     pub kind_tag: String,
@@ -2152,6 +2152,9 @@ pub struct BlockIdentity {
 pub struct BlockIdentityDelta {
     pub upserts: BTreeMap<String, Vec<BlockIdentity>>,
     pub deletes: BTreeSet<String>,
+    /// The messages of the pass whose rows hold the fixed word of a transient block. A row of theirs that a reset kept takes
+    /// the version of this pass, also where nothing else of it changes. These alone are no write.
+    pub shown: BTreeSet<String>,
 }
 
 impl BlockIdentityDelta {
@@ -2227,7 +2230,7 @@ pub struct NoteNudgeAnchorSeed {
 }
 
 /// One entry per served block. `content_hash` is the first 128 bits of the block's SHA-256 in
-/// lowercase hex, which is enough to detect a changed block and keeps the O(W) list small. A result of a tool that the user lists as transient has the word `transient` there and the length 0.
+/// lowercase hex, which is enough to detect a changed block and keeps the O(W) list small. A result of a tool that the user lists as transient, and what the model answered to one, has the word `transient` there and the length 0.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ServedBlockFingerprint {
     pub block_id: String,
@@ -2312,7 +2315,7 @@ pub enum TailHygienePartKind {
 /// passes record newly appended content and update which content is considered recent without
 /// tokenizing the historical prefix again. One entry is stored per live-tail part, so an absent
 /// tag is omitted; a reader without `skip_serializing_if` still reads a missing `Option` as
-/// `None`. `content_hash` is the first 128 bits of the part's SHA-256 in lowercase hex, or the word `transient` for a result of a tool that the user lists as transient.
+/// `None`. `content_hash` is the first 128 bits of the part's SHA-256 in lowercase hex, or the word `transient` for a result of a tool that the user lists as transient and for what the model answered to one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TailHygienePartMeasurement {
     pub key: String,
@@ -2615,6 +2618,14 @@ pub struct ModuleMeta {
     /// have to be shown there, and a row that names neither proves nothing. A host chooses these ids; they prove no content.
     #[serde(default)]
     pub newest_live_block_id: Option<String>,
+    /// Set where the window of the newest committed pass holds the result of a tool that the user lists as transient and no
+    /// assistant message that answers it: the beginning of the digest of the id of that window's last message, behind which
+    /// the answer comes. The step under way is that answer, so the daemon refuses its memory and note writes. With a `+`
+    /// behind it later messages followed the window, nobody knows whose the step is, and the writes are taken. A reset of the
+    /// folds puts the beginning of `first_message_digest`, or nothing, and an `@` ahead of it: the row names no message then,
+    /// so that it proves none to another root, and the next pass still tells a turn that was taken back. The id is only compared.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transient_behind: Option<String>,
     /// A digest of the id of the array's first message, as the last pass saw it that had the array from its beginning. A
     /// compaction of the host takes that message away, and an undo leaves it. The id is only compared, as those of a
     /// [`TodoPlace`], also for the join that `newest_live_block_id` tells of.
@@ -2971,7 +2982,7 @@ pub struct TransformOverlayBatch<'a> {
     pub identities: Option<&'a BlockIdentityDelta>,
     /// Releases every `block_identities` row of the session, with the receipts of the
     /// documents they came from. Native adoption sets it: a legacy compaction-off row
-    /// recorded identities no native pass reads.
+    /// recorded identities, of which a native pass reads those of transient answers alone. What `identities` writes comes behind it.
     pub clear_identities: bool,
     pub covered_systems: Option<&'a CoveredSystemMessageDelta>,
     pub created_at_ms: i64,
@@ -5624,12 +5635,20 @@ impl ScanOwnedRows {
         Ok(())
     }
 
+    /// The versions that the session's rows were stored at.
+    fn session_versions(
+        &self,
+        tx: &GuardedConn<'_>,
+        session_id: &str,
+    ) -> rusqlite::Result<Vec<i64>> {
+        tx.prepare_cached(self.owner_versions)?
+            .query_map(params![session_id], |row| row.get(0))?
+            .collect()
+    }
+
     /// Deletes one session's rows and retires the receipts of the documents they came from.
     fn delete_session_rows(&self, tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<()> {
-        let scan_versions = tx
-            .prepare_cached(self.owner_versions)?
-            .query_map(params![session_id], |row| row.get::<_, i64>(0))?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let scan_versions = self.session_versions(tx, session_id)?;
         tx.prepare_cached(self.delete_session)?
             .execute(params![session_id])?;
         self.retire_owners(tx, session_id, scan_versions)
@@ -5714,6 +5733,17 @@ fn apply_block_identity_delta(
     scan_version: i64,
     delta: &BlockIdentityDelta,
 ) -> rusqlite::Result<()> {
+    if !delta.shown.is_empty() {
+        let shown = serde_json::to_string(&delta.shown).map_err(stored_row_serde_error)?;
+        let stamp = "UPDATE block_identities SET scan_version = ?3
+              WHERE session_id = ?1 AND scan_version = ?4 AND mid IN (SELECT value FROM json_each(?2))";
+        (coordinated.tx().prepare_cached(stamp)?).execute(params![
+            session_id,
+            shown,
+            scan_version,
+            UNTIL_SHOWN
+        ])?;
+    }
     if delta.is_empty() {
         return Ok(());
     }
@@ -5788,6 +5818,29 @@ fn apply_block_identity_delta(
 fn delete_block_identities(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<()> {
     BLOCK_IDENTITY_ROWS.delete_session_rows(tx, session_id)
 }
+
+/// Deletes the rows of a session whose folds are reset, but for those that hold the fixed word: by them a later pass knows a
+/// transient answer whose result has left the window. Each other message is stored anew by the pass that next shows it, and
+/// [`MemoryStore::mark_undone_note`] orders two messages by the passes that stored them. So a row that stays has no place in that
+/// order until a pass shows its message ([`BlockIdentityDelta::shown`]), and it names no document's owner any more.
+fn reset_block_identities(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<()> {
+    let rows = &BLOCK_IDENTITY_ROWS;
+    let scan_versions = rows.session_versions(tx, session_id)?;
+    tx.execute(
+        "DELETE FROM block_identities WHERE session_id = ?1 AND NOT EXISTS(
+             SELECT 1 FROM json_each(identities)
+              WHERE json_extract(value, '$.byte_fingerprint') = 'transient')",
+        params![session_id],
+    )?;
+    tx.execute(
+        "UPDATE block_identities SET scan_version = ?2 WHERE session_id = ?1",
+        params![session_id, UNTIL_SHOWN],
+    )?;
+    rows.retire_owners(tx, session_id, scan_versions)
+}
+
+/// The `scan_version` of a row that a reset kept, until a pass shows its message.
+const UNTIL_SHOWN: i64 = -1;
 
 fn covered_system_ordinal(ordinal: u64) -> rusqlite::Result<i64> {
     i64::try_from(ordinal).map_err(|_| {
@@ -10159,7 +10212,8 @@ impl MemoryStore {
     }
 
     /// The session's `meta` where the store holds no block identity and no history segment of it; `None` where it holds
-    /// either, or no row. It looks at no other table, and the `meta` itself can hold text of the session. One statement
+    /// either, or no row. A row that holds the word of a transient answer is no content: a session that the harness folds has
+    /// no other. It looks at no other table, and the `meta` itself can hold text of the session. One statement
     /// reads the three, so no commit stands between them.
     pub fn load_meta_if_no_content(
         &self,
@@ -10168,7 +10222,9 @@ impl MemoryStore {
         let meta = self.inner.with_conn(|conn| {
             conn.prepare_cached(
                 "SELECT meta FROM cache_state WHERE session_id = ?1
-                    AND NOT EXISTS (SELECT 1 FROM block_identities WHERE session_id = ?1)
+                    AND NOT EXISTS (SELECT 1 FROM block_identities WHERE session_id = ?1
+                        AND NOT EXISTS (SELECT 1 FROM json_each(identities)
+                            WHERE json_extract(value, '$.byte_fingerprint') = 'transient'))
                     AND NOT EXISTS (SELECT 1 FROM history_segments WHERE session_id = ?1)",
             )?
             .query_row(params![session_id], |row| row.get::<_, String>(0))
@@ -15248,6 +15304,17 @@ impl MemoryStore {
                 )),
                 history_summarizer: prior_meta.history_summarizer.cleared_of_in_flight_firing(),
                 eidnara_folds: replacement_authority.or(prior_meta.eidnara_folds),
+                // Whose answer is withheld is no matter of the folds.
+                transient_behind: prior_meta.transient_behind.map(|behind| {
+                    let first = prior_meta.first_message_digest.as_deref();
+                    match behind.contains('@') {
+                        true => behind,
+                        false => format!(
+                            "{}@{behind}",
+                            first.and_then(|first| first.get(..8)).unwrap_or_default()
+                        ),
+                    }
+                }),
                 ..ModuleMeta::default()
             };
             reset_meta.history_summarizer.forget_unrendered_above(0);
@@ -15274,7 +15341,7 @@ impl MemoryStore {
             ] {
                 retire_active_scan_owner_kind(tx, "session", session_id, owner_kind)?;
             }
-            delete_block_identities(tx, session_id)?;
+            reset_block_identities(tx, session_id)?;
             delete_covered_system_messages(tx, session_id)?;
             tx.execute(
                 "DELETE FROM chunk_transcripts WHERE session_id = ?1",
@@ -17845,7 +17912,7 @@ impl MemoryStore {
 
     /// Marks a note as of a turn that the user took back, where the message `gone`, behind which it was written, stood
     /// behind `last_known`, the last message that the undo left. One that stood ahead of that is folded, or an edit
-    /// took it. The order is that of the passes that stored the two. A message that no pass has stored was the newest
+    /// took it. The order is that of the passes that stored the two. A message that no pass has stored, or shown behind a reset, was the newest
     /// of its own, and one that came with the history of a parent is the oldest. Without `last_known` the undo left
     /// nothing.
     ///
@@ -17867,14 +17934,16 @@ impl MemoryStore {
                         SELECT 1 FROM block_identities gone JOIN block_identities last
                           ON last.session_id = gone.session_id AND last.mid = ?6
                          WHERE gone.session_id = ?4 AND gone.mid = ?5
-                           AND coalesce(gone.scan_version, 0) < coalesce(last.scan_version, 0))",
+                           AND coalesce(gone.scan_version, 0) < coalesce(last.scan_version, 0)
+                           AND gone.scan_version IS NOT ?7)",
                 params![
                     UNDONE_NOTE_ANCHOR,
                     note_id,
                     project_path,
                     session_id,
                     gone,
-                    last_known
+                    last_known,
+                    UNTIL_SHOWN
                 ],
             )
         })

@@ -29,7 +29,7 @@ use super::support::gateway_process::{
 };
 
 const DONE: &str = "eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed\n";
-const PENDING: &str = "eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed\n";
+const PENDING: &str = "the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed\n";
 const NO_MEMORY: &str = "eidnara-host workspace: no memory of that workspace has that key where this command reaches; nothing was written; a memory kept for one principal is reached only with --principal <name>. For a memory of a project that a harness works in, add --directory with a directory of that project.\n";
 const NO_MEMORY_IN_DIRECTORY: &str = "eidnara-host workspace: no memory of that workspace or project has that key where this command reaches; nothing was written; a memory kept for one principal is reached only with --principal <name>\n";
 
@@ -51,9 +51,16 @@ pub fn printed(stdout: &str) -> Value {
     serde_json::from_str(line).expect("a JSON line")
 }
 
+/// The first clause of the line under a `pending` answer with the cause `claim_artifacts` or `write_ahead_log`.
+pub const SOON: &str = "run the same command again in a few seconds";
+
+/// The run that printed `erase`, `done` or with a cause of [`SOON`].
 fn applied(status: i32, erase: Value) -> (i32, Value, String) {
-    let line = if status == 0 { DONE } else { PENDING };
-    (status, erase, line.to_owned())
+    let line = match status {
+        0 => DONE.to_owned(),
+        _ => format!("eidnara-host workspace: {SOON}; {PENDING}"),
+    };
+    (status, erase, line)
 }
 
 /// The commits of the Kernel store by the command's producer: the key as the command sent it, without the daemon's own
@@ -1393,10 +1400,15 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
     }
 
     let later = json!({"state": "pending", "cause": "a_later_cause", "joined": ["one"], "more": 1});
-    *host.answer.lock().unwrap() = applied(later.clone());
-    let (status, stdout, stderr) = ended_under(&root, erase_command(&root, &args));
-    let erase = (status, printed(&stdout), stderr);
-    assert_eq!(erase, (1, later, PENDING.to_owned()));
+    for (erase, step) in [
+        (later, "run the same command again"),
+        (pending("claim_artifacts"), SOON),
+    ] {
+        *host.answer.lock().unwrap() = applied(erase.clone());
+        let (status, stdout, stderr) = ended_under(&root, erase_command(&root, &args));
+        let line = format!("eidnara-host workspace: {step}; {PENDING}");
+        assert_eq!((status, printed(&stdout), stderr), (1, erase, line));
+    }
 
     *host.answer.lock().unwrap() = applied(done());
     let (reader, writer) = std::io::pipe().unwrap();
@@ -1406,10 +1418,10 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
     let stderr = without_root(&root, &String::from_utf8(output.stderr).unwrap());
     assert_eq!((output.status.code(), stderr.as_str()), (Some(1), line));
 
-    // The last run ahead of the applied ones, and those two.
+    // The last run ahead of the applied ones, and those three.
     let mut requests = std::mem::take(&mut *host.requests.lock().unwrap());
-    assert_eq!(requests.len(), 3);
-    let mut request = requests.remove(2);
+    assert_eq!(requests.len(), 4);
+    let mut request = requests.remove(3);
     let bound = request.as_object_mut().unwrap();
     let session = "gw-a32cd8239a8391f98ad08ca0daf1f329f9fdea7a6acbfb6691b160d3318e2200";
     assert_eq!(bound.remove("session_id"), Some(json!(session)));
@@ -1433,6 +1445,7 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
                 "operator_id": "zebrine-op\u{e9}rator",
             }],
             "source_kind": "assistant",
+            "deadline_ms": 25_000,
         })
     );
     stop.cancel();
