@@ -38,7 +38,8 @@ use super::support::gateway_process::{
     GatewayProcess, bind, delete_command, ended, find, handle_of, read, workspace_command,
 };
 use super::support::kernel_daemon::{
-    KernelDaemon, SESSION, StartOptions, commit_request, retire_decision, state_kind, state_reason,
+    KernelDaemon, SESSION, StartOptions, commit_request, object_ids, retire_decision, state_kind,
+    state_reason,
 };
 use super::workspaces::{OF_THE_STORE, answers, missing, parsed, rows};
 
@@ -143,7 +144,8 @@ pub async fn bind_as(
 /// LC1 and I2: every record of the project goes, in each domain and under each principal's scope as well, live or not,
 /// one whose own text is the marker's among them, with what the claim materializer published of it; a record of
 /// another project keeps its row, its text and its
-/// artifact. The whole answer is compared, so it holds no count. A repeat behind `done` writes nothing.
+/// artifact. A read at the commit ahead of the delete answers none of them. The whole answer is compared, so it holds no
+/// count. A repeat behind `done` writes nothing.
 #[tokio::test]
 async fn a_delete_takes_every_record_of_the_project_and_none_of_another() {
     let daemon = KernelDaemon::start().await;
@@ -217,6 +219,14 @@ async fn a_delete_takes_every_record_of_the_project_and_none_of_another() {
     assert!(objects(&standing(root, &texts)) > 0);
 
     let tip = daemon.tip();
+    let shown = async || {
+        let read = daemon.read("explicit_search", Some(tip), None).await;
+        let shown = object_ids(&read).into_iter();
+        let shown = shown.filter(|id| ours.contains(&id.as_str()) || id == "marked");
+        shown.collect::<BTreeSet<_>>()
+    };
+    let before = shown().await;
+    assert!(["marked", "note-2"].iter().all(|id| before.contains(*id)));
     let first = write(&daemon, "delete", vec![delete()]).await;
     let whole = |erase, replayed| {
         json!({
@@ -229,6 +239,7 @@ async fn a_delete_takes_every_record_of_the_project_and_none_of_another() {
         assert_eq!(payload(root, id), marker(), "{id}");
     }
     assert_eq!(left(root), 1, "the other project's");
+    assert_eq!(shown().await, BTreeSet::new(), "ahead of the delete");
     materialize(&store);
     let again = write(&daemon, "delete", vec![delete()]).await;
     assert_eq!(again, whole(done(), true));

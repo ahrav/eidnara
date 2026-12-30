@@ -5,7 +5,7 @@ use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use super::cas::{ArtifactDestination, ArtifactEgressFacts};
 use super::envelope::{
     DomainSpec, Envelope, OBJECT_ROW_COLUMNS, ObjectRow, ObjectState, PendingChange, Preview,
-    SnapshotReader, load_object_states, object_row_from,
+    SnapshotReader, erased_sql, load_object_states, object_row_from,
 };
 use super::object_write;
 use super::redaction::{identity, record, redact};
@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 pub const POLICY_REVISION: i64 = 1;
 #[cfg(test)]
 const REVISION_1_SOURCE_DIGEST: &str =
-    "53af1b4f58125805d2b4ff5116ab938907f5618ef9f4f980788ace817d64f0a3";
+    "9f8be65de36ab5a9cbaab3b2c021c56257fcf59f7807504d9184ad4b1e4bb183";
 
 macro_rules! string_enum {
     ($name:ident { $($variant:ident => $value:literal),+ $(,)? }) => {
@@ -323,6 +323,8 @@ pub struct ChunkDecision {
     /// the caller's budget. `None` past the budget and for a payload over 64 KiB, which the page statement leaves in
     /// its row, so a caller reads that decision by id when it serves it.
     pub content: Option<DecisionContent>,
+    /// [`DecisionRow::erased`](crate::DecisionRow::erased), as the chunk's transaction finds the row.
+    pub erased: bool,
 }
 
 /// The part of a decision row a surface serves, with the payload as the row stores it.
@@ -3090,12 +3092,13 @@ const LAST_SERVED_COLUMN: usize = OBJECT_ROWID_COLUMN;
 /// The first of the decision columns the page statement selects after the served columns, and their aliases in
 /// column order.
 const PAGE_DECISION_COLUMN: usize = LAST_SERVED_COLUMN + 1;
-const PAGE_DECISION_ALIASES: [&str; 5] = [
+const PAGE_DECISION_ALIASES: [&str; 6] = [
     "dec_created_commit_seq",
     "dec_invalidated_commit_seq",
     "dec_payload_bytes",
     "dec_decision_payload",
     "dec_decision_kind",
+    "dec_erased",
 ];
 /// The largest decision payload the page statement returns with its row. SQLite copies a result column's whole
 /// value for every row it returns, so a larger payload is selected as NULL and its decision is read by id when a
@@ -3675,7 +3678,8 @@ impl KernelStore {
     /// no join of the served read. It does not compare that commit with the decision's own.
     /// It tests no visibility and no snapshot bound beyond the creating
     /// and the invalidating commit: a candidate is a row to read by id, and that read decides what a surface
-    /// serves, at the snapshot.
+    /// serves, at the snapshot. Under a scope it admits, it passes over a decision that is erased by now, at every
+    /// `requested`: that one is no candidate, is handed to no test and counts toward no bound.
     /// It tests the decisions of each commit it reaches whole, and ends before the first commit that would bring
     /// the decisions it tested past `bounds.decisions`, or that follows once their stored payloads pass
     /// `bounds.payload_bytes`; it names that commit as [`MatchingDecisions::cut`]. A first commit that alone holds
@@ -3686,7 +3690,8 @@ impl KernelStore {
     /// A decision is tested only under a scope that names `project` as a route's scope filter judges it: of the
     /// scopes the scope terms' statement keeps for the project's term `scope`, the walk loads each one's terms in
     /// its own transaction and judges them once, where it meets the scope's first decision in a commit it reaches.
-    /// So no payload of another project's scope is read, and a kept scope whose terms do not load fails the walk
+    /// So no payload of another project's scope leaves the statement, which compares a retired row's with an erase's
+    /// marker, and a kept scope whose terms do not load fails the walk
     /// that meets one of its decisions, whatever that decision's text holds. Where exactly one scope
     /// can match the term, or one alone of those that can names `project`, the walk reads that scope's decisions through the scope index, newest row first, and
     /// reads no row of another scope, so its cost follows the scope's own decisions. That form rests on the rows
@@ -3695,7 +3700,7 @@ impl KernelStore {
     /// row, where its rowid passes the walk's first row, is newer than the walk's newest commit; on a row out of
     /// order there it walks the commit index instead. A decision out of that order which neither check meets can be
     /// left out, with no cut. Otherwise the walk reads the commit index and passes over
-    /// each decision of another scope, and each scope id that is not UTF-8, before its payload is read.
+    /// each decision of another scope, and each scope id that is not UTF-8, before its payload is returned.
     ///
     /// `own_scope` names the caller's own scope, which the walk checks first, in its own read transaction, as
     /// [`Self::visible_chunk_as_of_in_scope`] checks it.
@@ -4147,12 +4152,15 @@ fn walk_one_scope<'a>(
     const NEWEST_ROW_SQL: &str = "SELECT rowid,created_commit_seq
          FROM decisions INDEXED BY idx_decisions_scope_fk
          WHERE scope_id=:scope ORDER BY rowid DESC LIMIT 1";
-    const ROWS_SQL: &str = "SELECT created_commit_seq,object_id,rowid,length(decision_payload),
-                CASE WHEN length(decision_payload)<=:inline THEN decision_payload END
+    let rows_sql = format!(
+        "SELECT created_commit_seq,object_id,rowid,length(decision_payload),
+                CASE WHEN length(decision_payload)<=:inline THEN decision_payload END,{}
          FROM decisions INDEXED BY idx_decisions_scope_fk
          WHERE scope_id=:scope AND rowid<=:last_row
            AND (invalidated_commit_seq IS NULL OR invalidated_commit_seq>:requested)
-         ORDER BY rowid DESC";
+         ORDER BY rowid DESC",
+        erased_sql("")
+    );
     let newest: Option<i64> = tx
         .query_row_cached(
             NEWEST_COMMIT_SQL,
@@ -4184,8 +4192,8 @@ fn walk_one_scope<'a>(
     }
     // A payload past the longest one the walk reads is never read, here as by its row.
     let inline = walk.bounds.largest_payload.min(WALK_INLINE_PAYLOAD_BYTES) as i64;
-    let mut statement = tx.prepare_cached(ROWS_SQL).map_err(map_sqlite)?;
-    // No payload is read before the scope is judged: the statement first runs with a bound no payload meets, up to
+    let mut statement = tx.prepare_cached(&rows_sql).map_err(map_sqlite)?;
+    // No payload is returned before the scope is judged: the statement first runs with a bound no payload meets, up to
     // the row at which the walk judges the scope, and runs again from that row on where the scope is admitted.
     let mut admitted = false;
     'run: loop {
@@ -4228,6 +4236,9 @@ fn walk_one_scope<'a>(
             if !walk.enters(created, tests)? {
                 return Ok(Some(walk));
             }
+            if row.get(5).map_err(map_sqlite)? {
+                continue;
+            }
             let payload = bytes_column(row, 4).map_err(map_sqlite)?;
             walk.list(row, payload).map_err(map_sqlite)?;
         }
@@ -4243,13 +4254,15 @@ fn walk_commits(
     judge: &mut ScopeJudge<'_, '_>,
     tests: &mut CommitTests<'_, '_>,
 ) -> Result<(), KernelError> {
-    const ROWS_SQL: &str =
-        "SELECT created_commit_seq,object_id,rowid,length(decision_payload),scope_id
+    let rows_sql = format!(
+        "SELECT created_commit_seq,object_id,rowid,length(decision_payload),scope_id,{}
          FROM decisions INDEXED BY idx_decisions_known_as_of
          WHERE created_commit_seq<=:from
            AND (invalidated_commit_seq IS NULL OR invalidated_commit_seq>:requested)
-         ORDER BY created_commit_seq DESC";
-    let mut statement = tx.prepare_cached(ROWS_SQL).map_err(map_sqlite)?;
+         ORDER BY created_commit_seq DESC",
+        erased_sql("")
+    );
+    let mut statement = tx.prepare_cached(&rows_sql).map_err(map_sqlite)?;
     let mut rows = statement
         .query(rusqlite::named_params! {":from": walk.from, ":requested": walk.requested})
         .map_err(map_sqlite)?;
@@ -4272,7 +4285,7 @@ fn walk_commits(
         ) {
             continue;
         }
-        if judge.admits(scope_id)? {
+        if judge.admits(scope_id)? && !row.get::<_, bool>(5).map_err(map_sqlite)? {
             walk.list(row, None).map_err(map_sqlite)?;
         }
     }
@@ -4656,6 +4669,7 @@ fn chunk_decision(
         ChunkDecision {
             payload_bytes,
             content,
+            erased: row.get(first + 5)?,
         },
         decision_bytes,
     )))
@@ -4842,7 +4856,9 @@ fn served_classes_sql(selection: ServedSelection<'_>) -> String {
                     length(dec.decision_payload) AS dec_payload_bytes,
                     CASE WHEN length(dec.decision_payload)<={PAGE_PAYLOAD_INLINE_BYTES}
                          THEN dec.decision_payload END AS dec_decision_payload,
-                    dec.decision_kind AS dec_decision_kind"
+                    dec.decision_kind AS dec_decision_kind,
+                    {} AS dec_erased",
+        erased_sql("dec.")
     );
     // The page statement orders by the registry's commit index read backwards, so the planner walks
     // `idx_objects_known_as_of` and a reader that stops early leaves the older commits unread. The order names
@@ -9525,6 +9541,57 @@ mod tests {
             )
             .unwrap();
         (store, receipt.commit_seq)
+    }
+
+    /// The page statement leaves a payload past the inline size in its row, also to tell whether the row is erased: the
+    /// readers here refuse a value of that length. It rejects a comparison that SQLite makes whatever the length says, as
+    /// for the operands of an `AND` in a result column.
+    #[test]
+    fn the_page_statement_reads_no_payload_past_the_inline_size() {
+        let directory = tempfile::tempdir().unwrap();
+        let (store, noted) = store_with_one_decision(directory.path());
+        let long = PAGE_PAYLOAD_INLINE_BYTES + 1;
+        let connection =
+            rusqlite::Connection::open(directory.path().join("kernel.sqlite")).unwrap();
+        let grown = "UPDATE decisions SET decision_payload=zeroblob(?1)";
+        assert_eq!(connection.execute(grown, [long as i64]).unwrap(), 1);
+        for reader in &store.readers {
+            let limit = rusqlite::limits::Limit::SQLITE_LIMIT_LENGTH;
+            let reader = reader.lock().unwrap();
+            reader
+                .set_limit(limit, PAGE_PAYLOAD_INLINE_BYTES as i32)
+                .unwrap();
+        }
+        // At the commit at which the row was live, ahead of its retirement and behind it.
+        for retired in [false, true] {
+            if retired {
+                let retire = crate::CommitIntent {
+                    producer: "served-fold-test".to_string(),
+                    operation_key: "retire".to_string(),
+                    request_digest: "b".repeat(64),
+                    actor: "test".to_string(),
+                    cause: "proof".to_string(),
+                };
+                let ended = store.commit(retire, |envelope| {
+                    envelope.retire_decision("one")?;
+                    Ok(String::new())
+                });
+                ended.unwrap();
+            }
+            let surface = Surface::ExplicitSearch;
+            let chunk = store
+                .visible_chunk_as_of_in_scope(surface, noted, None, 1, u64::MAX, None, None, None)
+                .unwrap();
+            let decisions: Vec<_> = (chunk.rows.into_iter())
+                .filter_map(|entry| entry.decision)
+                .collect();
+            let expected = ChunkDecision {
+                payload_bytes: long,
+                content: None,
+                erased: false,
+            };
+            assert_eq!(decisions, [expected], "retired: {retired}");
+        }
     }
 
     /// Two own rows at one commit are ordered by identifier, as `latest_own_decision_sql` orders them, whichever

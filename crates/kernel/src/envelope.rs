@@ -322,6 +322,27 @@ const LIVE_CITING_SCOPE_SEEKS: [&str; 3] = [
 
 pub const OPERATOR_REDACTION_PLACEHOLDER: &str = super::schema::operator_redaction_placeholder!();
 
+/// What an operator's rewrite stores in a decision's payload: the JSON of a [`DecisionPayload`](super::DecisionPayload)
+/// with the placeholder as summary and an empty rationale.
+const OPERATOR_MARKER: &str = concat!(
+    r#"{"summary":""#,
+    super::schema::operator_redaction_placeholder!(),
+    r#"","rationale":""}"#
+);
+
+/// Whether a row of `decisions` is erased, as an SQL expression in parentheses that is 0 or 1: the row is retired now,
+/// whatever commit it is read at, and its stored payload is the operator's marker to the byte. A live row whose own text
+/// is the marker is not. `row` is the row's name in the statement with its dot, or nothing. SQLite answers the payload's
+/// length from the row's header, so a text of another length is not read; the `CASE` holds that also where the expression
+/// is a result column, whose `AND` SQLite does not cut short.
+pub(crate) fn erased_sql(row: &str) -> String {
+    format!(
+        "(CASE WHEN {row}invalidated_commit_seq IS NOT NULL
+                AND length({row}decision_payload)=length('{OPERATOR_MARKER}')
+               THEN {row}decision_payload=CAST('{OPERATOR_MARKER}' AS BLOB) ELSE 0 END)"
+    )
+}
+
 /// The decisions one call of [`Envelope::remediate_project`] takes at most.
 const MAX_REMEDIATED_DECISIONS: i64 = 256;
 
@@ -606,7 +627,7 @@ impl Envelope<'_> {
                 if object.object_kind != "decision" {
                     return Err(KernelError::InvalidInput);
                 }
-                let marker = operator_marker()?;
+                let marker = OPERATOR_MARKER.as_bytes();
                 let stored: Vec<u8> = self
                     .tx
                     .query_row_cached(
@@ -785,13 +806,13 @@ impl Envelope<'_> {
             "SELECT {OBJECT_ROW_COLUMNS},d.invalidated_commit_seq IS o.invalidated_commit_seq
              FROM decisions d JOIN object_registry o ON o.object_id=d.object_id
              WHERE d.scope_id IN ({PROJECT_SCOPES_SQL})
-               AND (d.invalidated_commit_seq IS NOT NULL AND d.decision_payload=?2)=?3 LIMIT {limit}"
+               AND {}=?2 LIMIT {limit}",
+            erased_sql("d.")
         );
-        let marker = operator_marker()?;
         self.check_project_scopes(project)?;
         let mut statement = self.tx.prepare_cached(&sql).map_err(map_sqlite)?;
         let mut rows = statement
-            .query(params![project.digest(), marker, remediated])
+            .query(params![project.digest(), remediated])
             .map_err(map_sqlite)?;
         let mut decisions = Vec::new();
         while let Some(row) = rows.next().map_err(map_sqlite)? {
@@ -2606,15 +2627,6 @@ pub struct ProjectDecisionCount {
     pub live: i64,
     /// Those of `live` that are kept for one principal, whichever it is.
     pub kept_for_one_principal: i64,
-}
-
-/// What an operator's rewrite stores in a decision's payload, and what tells a rewritten row from another.
-fn operator_marker() -> Result<Vec<u8>, KernelError> {
-    serde_json::to_vec(&super::DecisionPayload {
-        summary: OPERATOR_REDACTION_PLACEHOLDER.to_string(),
-        rationale: String::new(),
-    })
-    .map_err(|_| KernelError::InvalidInput)
 }
 
 /// `prefix_upper_bound` returns an exclusive upper bound under SQLite's BINARY collation, so `object_id>=prefix AND object_id<bound` selects exactly the IDs starting with `prefix`.

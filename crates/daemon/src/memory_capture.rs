@@ -8711,6 +8711,7 @@ mod tests {
             attribution: Default::default(),
             created_commit_seq: 9,
             sensitivity: kernel::Sensitivity::Normal,
+            erased: false,
         };
         assert!(is_settled(&statement(json!({"stated_seq": 4}))));
         assert!(!is_settled(&statement(json!({}))));
@@ -24261,6 +24262,7 @@ mod tests {
             attribution: Default::default(),
             created_commit_seq: 9,
             sensitivity: kernel::Sensitivity::Normal,
+            erased: false,
         };
         assert_eq!(
             with_lead(&decision(
@@ -24305,6 +24307,7 @@ mod tests {
             attribution: Default::default(),
             created_commit_seq: 9,
             sensitivity: kernel::Sensitivity::Normal,
+            erased: false,
         };
         assert!(states_current_work(&decision));
         assert_eq!(stated_commit(&decision), 4);
@@ -24353,6 +24356,7 @@ mod tests {
                 attribution: Default::default(),
                 created_commit_seq: 9,
                 sensitivity: kernel::Sensitivity::Normal,
+                erased: false,
             };
             cited_block(&decision, evidence)
         };

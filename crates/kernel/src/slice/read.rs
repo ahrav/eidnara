@@ -24,6 +24,10 @@ pub struct DecisionRow {
     pub attribution: DecisionAttribution,
     pub created_commit_seq: i64,
     pub sensitivity: Sensitivity,
+    /// Whether an operator erased the row: it is retired now, whatever commit it was read at, and the marker stands in
+    /// the place of its text. A read that hands a decision's text to a user leaves such a row out. A retired row whose
+    /// writer stored the marker's own text reads the same, so this proves no operator's act.
+    pub erased: bool,
 }
 
 /// Events examined per linked row [`KernelStore::linked_decision_evidence_within_budget`] may return.
@@ -622,15 +626,16 @@ pub(super) fn load_decisions(
     requested: i64,
 ) -> Result<Vec<DecisionRow>, KernelError> {
     let mut statement = tx
-        .prepare(
+        .prepare(&format!(
             "SELECT decision_id,object_id,proposition_id,scope_id,anchor_id,evidence_id,
                     decision_kind,decision_payload,created_commit_seq,
-                    sensitivity_class
+                    sensitivity_class,{}
              FROM decisions
              WHERE created_commit_seq<=?1
                AND (invalidated_commit_seq IS NULL OR ?1<invalidated_commit_seq)
              ORDER BY decision_id",
-        )
+            crate::envelope::erased_sql("")
+        ))
         .map_err(crate::map_sqlite_to_io)?;
     let rows = statement
         .query_map([requested], decision_row_from)
@@ -649,15 +654,16 @@ fn load_decisions_for_objects(
 ) -> Result<Vec<DecisionRow>, KernelError> {
     let ids = serde_json::to_string(object_ids).map_err(|_| KernelError::Io)?;
     let mut statement = tx
-        .prepare_cached(
+        .prepare_cached(&format!(
             "SELECT decision_id,object_id,proposition_id,scope_id,anchor_id,evidence_id,
                     decision_kind,decision_payload,created_commit_seq,
-                    sensitivity_class
+                    sensitivity_class,{}
              FROM decisions
              WHERE created_commit_seq<=?1
                AND (invalidated_commit_seq IS NULL OR ?1<invalidated_commit_seq)
                AND object_id IN (SELECT value FROM json_each(?2))",
-        )
+            crate::envelope::erased_sql("")
+        ))
         .map_err(crate::map_sqlite_to_io)?;
     let rows = statement
         .query_map(rusqlite::params![requested, ids], decision_row_from)
@@ -839,6 +845,7 @@ fn decision_row_from(row: &rusqlite::Row<'_>) -> rusqlite::Result<DecisionRow> {
         },
         created_commit_seq: row.get(8)?,
         sensitivity: Sensitivity::from_stored(&sensitivity),
+        erased: row.get(10)?,
     })
 }
 

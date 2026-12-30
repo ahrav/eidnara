@@ -758,7 +758,7 @@ pub(crate) fn cut_read_for_test(point: &'static str, cut: impl FnOnce() + 'stati
 
 /// Runs the cut a test set at `point`, outside the slot's borrow.
 #[cfg(test)]
-fn run_read_cut(point: &'static str) {
+pub(crate) fn run_read_cut(point: &'static str) {
     let due = READ_CUT.with_borrow(|slot| slot.as_ref().is_some_and(|(at, _)| *at == point));
     if due && let Some((_, cut)) = READ_CUT.with_borrow_mut(Option::take) {
         cut();
@@ -1274,6 +1274,8 @@ fn read_other_sessions_noting(
             response.truncated = true;
             break;
         }
+        #[cfg(test)]
+        run_read_cut("texts");
         let mut decisions: std::collections::HashMap<String, kernel::DecisionRow> = store
             .decisions_for_objects_as_of(&ids[..page.len()], known_as_of)?
             .into_iter()
@@ -1283,6 +1285,10 @@ fn read_other_sessions_noting(
             let decision = decisions
                 .remove(&row.object.object_id)
                 .ok_or(kernel::KernelError::CorruptCanonicalRow)?;
+            // It spends no cap of a delivery and is told to no reader.
+            if decision.erased {
+                continue;
+            }
             let owner = crate::memory_capture::is_capture_memory(&row.object)
                 .then(|| capture_session(&decision.payload.rationale))
                 .flatten();
@@ -2310,6 +2316,7 @@ mod tests {
             attribution: Default::default(),
             created_commit_seq: 1,
             sensitivity: Sensitivity::Normal,
+            erased: false,
         }
     }
 

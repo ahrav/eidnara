@@ -2122,6 +2122,7 @@ fn a_replacement_record_of_another_shape_marks_nothing() {
         attribution: Default::default(),
         created_commit_seq: 9,
         sensitivity: kernel::Sensitivity::Normal,
+        erased: false,
     };
     let marked = decision(json!({"stated_seq": 4, "replaces_observation": {"recorded_seq": 2}}));
     assert_eq!(

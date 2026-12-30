@@ -470,7 +470,7 @@ async fn an_unknown_operation_is_refused_by_an_error_and_spends_no_key() {
     assert_eq!(answer["receipt"]["replayed"], false);
 }
 
-/// Behind an erase: a read at an earlier `as_of` answers the marker; the erase, repeated under its key, is replayed,
+/// Behind an erase: a read at an earlier `as_of` answers no row of the record; the erase, repeated under its key, is replayed,
 /// and the write that made the record, repeated under its own, is refused as a reused key, and neither writes anything;
 /// an erase under a new key makes a commit that changes no row; and the record takes no successor.
 #[tokio::test]
@@ -485,7 +485,7 @@ async fn a_repeated_erase_and_a_repeated_write_take_effect_once() {
 
     let first = write(&daemon, "erase", vec![erase("note")]).await;
     let after = daemon.read("explicit_search", stood, None).await;
-    assert_eq!(summary(&after), marker(), "{after}");
+    assert_eq!(after["rows"], json!([]), "{after}");
     let events = || events(daemon.data_home());
     let (tip, wrote) = (daemon.tip(), events());
     let erased_at = first["receipt"]["commit_seq"].as_i64().unwrap();

@@ -333,6 +333,27 @@ fn the_candidates_are_the_matching_scopes_decisions_that_hold_the_needle_in_serv
     }
 }
 
+/// A walk at a commit at which an erased decision was live passes it over in both forms: it is no candidate, its
+/// marker is handed to no test, and it counts toward no bound, so a walk bounded by one decision fewer still ends at the
+/// oldest. It rejects a form that has no such rule and a rule behind the walk's bounds.
+#[test]
+fn an_erased_decision_is_tested_by_no_walk_at_an_earlier_commit() {
+    for second in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let (store, written) = store(root.path(), second);
+        let tip = store.tip().unwrap();
+        let mut left = expected(&written, tip);
+        let tested = tested_at(&written, tip);
+        let (_, gone) = left.remove(left.len() / 2);
+        erase(&store, &gone);
+        let (found, handed) = walk(&store, tip, None, None, tested - 1).unwrap();
+        assert_eq!((found.by_scope, found.cut), (!second, None));
+        assert_eq!(ids(&found), left);
+        assert_eq!(handed.len(), tested - 1);
+        assert!(!handed.iter().any(|text| text.contains("operator")));
+    }
+}
+
 /// Walks that go on behind each cut list every candidate once, in order. Each walk tests whole commits, at most
 /// its bound of decisions unless its first commit alone holds more, and ends before the commit that would pass the
 /// bound, which it names; the last walk tests the oldest commit. Each commit holds four decisions of `alpha`'s
@@ -907,6 +928,25 @@ fn a_kept_scope_is_judged_by_its_terms_before_its_decisions_are_tested() {
         .unwrap()
         .0;
     assert_eq!(ids(&behind), expected(&written, older));
+    // A rule that drops an erased decision ahead of its scope's verdict would serve the damaged store.
+    erase(&store, "object-range-rows-scope-range");
+    assert!(matches!(
+        walk(&store, tip, None, None, usize::MAX),
+        Err(kernel::KernelError::CorruptCanonicalRow)
+    ));
+}
+
+/// Erases the decision `object_id`: its text goes ahead of its row's retirement.
+fn erase(store: &KernelStore, object_id: &str) {
+    let erased = store.commit(intent("erase"), |envelope| {
+        let target = kernel::RemediationTarget::DecisionPayload {
+            object_id: object_id.to_string(),
+        };
+        envelope.remediate_text(target, "operator", 1)?;
+        envelope.retire_decision(object_id)?;
+        Ok(String::new())
+    });
+    erased.unwrap();
 }
 
 /// A scope that one principal alone reads takes no other reader's walk off the project's own scope. Its principal reads
@@ -1097,6 +1137,12 @@ fn a_lone_kept_scope_of_another_project_has_no_decision_tested() {
     assert!(behind.by_scope && ids(&behind).is_empty() && handed.is_empty());
     assert!(matches!(
         walk(&store, tip, Some((tip, "")), None, usize::MAX),
+        Err(kernel::KernelError::CorruptCanonicalRow)
+    ));
+    // The scope's verdict stands ahead of what an erase took in this form too.
+    erase(&store, "object-range-rows-scope-range");
+    assert!(matches!(
+        walk(&store, tip, None, None, usize::MAX),
         Err(kernel::KernelError::CorruptCanonicalRow)
     ));
 }
