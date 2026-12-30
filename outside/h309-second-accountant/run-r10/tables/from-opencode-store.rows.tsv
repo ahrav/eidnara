@@ -1,0 +1,515 @@
+arm	task	field	verdict	OpenCode's store	the driver's row
+fresh-none	task-001	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-none	task-001	stopped ahead of an answer	equal	false	false
+fresh-none	task-001	the agent's calls	equal	1	1
+fresh-none	task-001	tokens in	equal	13558	13558
+fresh-none	task-001	tokens out	equal	83	83
+fresh-none	task-001	tool calls	equal	[]	[]
+fresh-none	task-001	tool call keys	equal	[]	[]
+fresh-none	task-001	time of the task, ms	the row is 7 ms above the store	57	64
+fresh-none	task-002	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-none	task-002	stopped ahead of an answer	equal	false	false
+fresh-none	task-002	the agent's calls	equal	1	1
+fresh-none	task-002	tokens in	equal	13658	13658
+fresh-none	task-002	tokens out	equal	83	83
+fresh-none	task-002	tool calls	equal	[]	[]
+fresh-none	task-002	tool call keys	equal	[]	[]
+fresh-none	task-002	time of the task, ms	the row is 5 ms above the store	70	75
+fresh-none	task-003	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-none	task-003	stopped ahead of an answer	equal	false	false
+fresh-none	task-003	the agent's calls	equal	1	1
+fresh-none	task-003	tokens in	equal	13759	13759
+fresh-none	task-003	tokens out	equal	83	83
+fresh-none	task-003	tool calls	equal	[]	[]
+fresh-none	task-003	tool call keys	equal	[]	[]
+fresh-none	task-003	time of the task, ms	the row is 6 ms above the store	45	51
+fresh-none	task-004	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-none	task-004	stopped ahead of an answer	equal	false	false
+fresh-none	task-004	the agent's calls	equal	1	1
+fresh-none	task-004	tokens in	equal	13860	13860
+fresh-none	task-004	tokens out	equal	83	83
+fresh-none	task-004	tool calls	equal	[]	[]
+fresh-none	task-004	tool call keys	equal	[]	[]
+fresh-none	task-004	time of the task, ms	the row is 7 ms above the store	49	56
+fresh-none	task-005	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-none	task-005	stopped ahead of an answer	equal	false	false
+fresh-none	task-005	the agent's calls	equal	1	1
+fresh-none	task-005	tokens in	equal	13960	13960
+fresh-none	task-005	tokens out	equal	83	83
+fresh-none	task-005	tool calls	equal	[]	[]
+fresh-none	task-005	tool call keys	equal	[]	[]
+fresh-none	task-005	time of the task, ms	the row is 7 ms above the store	46	53
+fresh-none	task-006	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-none	task-006	stopped ahead of an answer	equal	false	false
+fresh-none	task-006	the agent's calls	equal	1	1
+fresh-none	task-006	tokens in	equal	14060	14060
+fresh-none	task-006	tokens out	equal	83	83
+fresh-none	task-006	tool calls	equal	[]	[]
+fresh-none	task-006	tool call keys	equal	[]	[]
+fresh-none	task-006	time of the task, ms	the row is 6 ms above the store	47	53
+fresh-none	task-007	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-none	task-007	stopped ahead of an answer	equal	false	false
+fresh-none	task-007	the agent's calls	equal	1	1
+fresh-none	task-007	tokens in	equal	14160	14160
+fresh-none	task-007	tokens out	equal	83	83
+fresh-none	task-007	tool calls	equal	[]	[]
+fresh-none	task-007	tool call keys	equal	[]	[]
+fresh-none	task-007	time of the task, ms	the row is 6 ms above the store	60	66
+fresh-none	task-008	answer	equal	"31877"	"31877"
+fresh-none	task-008	stopped ahead of an answer	equal	false	false
+fresh-none	task-008	the agent's calls	equal	1	1
+fresh-none	task-008	tokens in	equal	14260	14260
+fresh-none	task-008	tokens out	equal	82	82
+fresh-none	task-008	tool calls	equal	[]	[]
+fresh-none	task-008	tool call keys	equal	[]	[]
+fresh-none	task-008	time of the task, ms	the row is 5 ms above the store	45	50
+fresh-keyed	task-001	answer	equal	"73411"	"73411"
+fresh-keyed	task-001	stopped ahead of an answer	equal	false	false
+fresh-keyed	task-001	the agent's calls	equal	2	2
+fresh-keyed	task-001	tokens in	equal	28051	28051
+fresh-keyed	task-001	tokens out	equal	233	233
+fresh-keyed	task-001	tool calls	equal	["keyed_search"]	["keyed_search"]
+fresh-keyed	task-001	tool call keys	equal	["261d2019bc419ab9670b9087db37555d4b4655503f38ad891cb9970961a5cf0e"]	["261d2019bc419ab9670b9087db37555d4b4655503f38ad891cb9970961a5cf0e"]
+fresh-keyed	task-001	time of the task, ms	the row is 7 ms above the store	129	136
+fresh-keyed	task-002	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-keyed	task-002	stopped ahead of an answer	equal	false	false
+fresh-keyed	task-002	the agent's calls	equal	2	2
+fresh-keyed	task-002	tokens in	equal	28632	28632
+fresh-keyed	task-002	tokens out	equal	234	234
+fresh-keyed	task-002	tool calls	equal	["keyed_search"]	["keyed_search"]
+fresh-keyed	task-002	tool call keys	equal	["27adc5a3cbfc303c4dec38cb8242143e2ca366bab44ff21fdd5180ac3a1fe330"]	["27adc5a3cbfc303c4dec38cb8242143e2ca366bab44ff21fdd5180ac3a1fe330"]
+fresh-keyed	task-002	time of the task, ms	the row is 5 ms above the store	97	102
+fresh-keyed	task-003	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-keyed	task-003	stopped ahead of an answer	equal	false	false
+fresh-keyed	task-003	the agent's calls	equal	2	2
+fresh-keyed	task-003	tokens in	equal	29163	29163
+fresh-keyed	task-003	tokens out	equal	235	235
+fresh-keyed	task-003	tool calls	equal	["keyed_search"]	["keyed_search"]
+fresh-keyed	task-003	tool call keys	equal	["6905e28fcbcdc21047bc5022975a6be937e8d6c63809857d22f48103f9ff6b77"]	["6905e28fcbcdc21047bc5022975a6be937e8d6c63809857d22f48103f9ff6b77"]
+fresh-keyed	task-003	time of the task, ms	the row is 5 ms above the store	90	95
+fresh-keyed	task-004	answer	equal	"basalt-lynx-07"	"basalt-lynx-07"
+fresh-keyed	task-004	stopped ahead of an answer	equal	false	false
+fresh-keyed	task-004	the agent's calls	equal	3	3
+fresh-keyed	task-004	tokens in	equal	44877	44877
+fresh-keyed	task-004	tokens out	equal	388	388
+fresh-keyed	task-004	tool calls	equal	["keyed_search","keyed_search"]	["keyed_search","keyed_search"]
+fresh-keyed	task-004	tool call keys	equal	["8bd7e6c0b6261c4971fd1d1b1a2ec2fbbc4b5c4bca4d69e76589e79182f053c8","8bd7e6c0b6261c4971fd1d1b1a2ec2fbbc4b5c4bca4d69e76589e79182f053c8"]	["8bd7e6c0b6261c4971fd1d1b1a2ec2fbbc4b5c4bca4d69e76589e79182f053c8","8bd7e6c0b6261c4971fd1d1b1a2ec2fbbc4b5c4bca4d69e76589e79182f053c8"]
+fresh-keyed	task-004	time of the task, ms	the row is 5 ms above the store	161	166
+fresh-keyed	task-005	answer	equal	"58930"	"58930"
+fresh-keyed	task-005	stopped ahead of an answer	equal	false	false
+fresh-keyed	task-005	the agent's calls	equal	2	2
+fresh-keyed	task-005	tokens in	equal	30732	30732
+fresh-keyed	task-005	tokens out	equal	234	234
+fresh-keyed	task-005	tool calls	equal	["keyed_search"]	["keyed_search"]
+fresh-keyed	task-005	tool call keys	equal	["4db2ea89b1f1e8122b1f6705d3c2c285446db127f8bb049198532c6d83b49264"]	["4db2ea89b1f1e8122b1f6705d3c2c285446db127f8bb049198532c6d83b49264"]
+fresh-keyed	task-005	time of the task, ms	the row is 6 ms above the store	103	109
+fresh-keyed	task-006	answer	equal	"opal-finch-19"	"opal-finch-19"
+fresh-keyed	task-006	stopped ahead of an answer	equal	false	false
+fresh-keyed	task-006	the agent's calls	equal	2	2
+fresh-keyed	task-006	tokens in	equal	31305	31305
+fresh-keyed	task-006	tokens out	equal	236	236
+fresh-keyed	task-006	tool calls	equal	["keyed_search"]	["keyed_search"]
+fresh-keyed	task-006	tool call keys	equal	["83ff6b0412ff7d8144b729d76e16d3c4e951dfa7d7292b751bf432d29ad7b0fb"]	["83ff6b0412ff7d8144b729d76e16d3c4e951dfa7d7292b751bf432d29ad7b0fb"]
+fresh-keyed	task-006	time of the task, ms	the row is 5 ms above the store	88	93
+fresh-keyed	task-007	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-keyed	task-007	stopped ahead of an answer	equal	false	false
+fresh-keyed	task-007	the agent's calls	equal	2	2
+fresh-keyed	task-007	tokens in	equal	31829	31829
+fresh-keyed	task-007	tokens out	equal	233	233
+fresh-keyed	task-007	tool calls	equal	["keyed_search"]	["keyed_search"]
+fresh-keyed	task-007	tool call keys	equal	["8a7dc3bb4cf2f2a950df9ec56164c224fa4f2b1376870ce22dff16b91015bf0d"]	["8a7dc3bb4cf2f2a950df9ec56164c224fa4f2b1376870ce22dff16b91015bf0d"]
+fresh-keyed	task-007	time of the task, ms	the row is 6 ms above the store	90	96
+fresh-keyed	task-008	answer	equal	null	null
+fresh-keyed	task-008	stopped ahead of an answer	equal	true	true
+fresh-keyed	task-008	the agent's calls	equal	2	2
+fresh-keyed	task-008	tokens in	equal	16065	16065
+fresh-keyed	task-008	tokens out	equal	151	151
+fresh-keyed	task-008	a call with no figure	the store states 0 where the row states null	"OpenCode wrote [0]"	"null"
+fresh-keyed	task-008	tool calls	equal	["keyed_search"]	["keyed_search"]
+fresh-keyed	task-008	tool call keys	equal	["d568f47903262a0f0b6711f75fef251afe82aff3b730ccb5cbda22a6501a8f5c"]	["d568f47903262a0f0b6711f75fef251afe82aff3b730ccb5cbda22a6501a8f5c"]
+fresh-keyed	task-008	time of the task, ms	stopped: the row states the deadline	20013	20000
+fresh-eidnara	task-001	answer	equal	"73411"	"73411"
+fresh-eidnara	task-001	stopped ahead of an answer	equal	false	false
+fresh-eidnara	task-001	the agent's calls	equal	1	1
+fresh-eidnara	task-001	tokens in	equal	22153	22153
+fresh-eidnara	task-001	tokens out	equal	82	82
+fresh-eidnara	task-001	tool calls	equal	[]	[]
+fresh-eidnara	task-001	tool call keys	equal	[]	[]
+fresh-eidnara	task-001	time of the task, ms	the row is 7 ms above the store	95	102
+fresh-eidnara	task-002	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-eidnara	task-002	stopped ahead of an answer	equal	false	false
+fresh-eidnara	task-002	the agent's calls	equal	1	1
+fresh-eidnara	task-002	tokens in	equal	22258	22258
+fresh-eidnara	task-002	tokens out	equal	83	83
+fresh-eidnara	task-002	tool calls	equal	[]	[]
+fresh-eidnara	task-002	tool call keys	equal	[]	[]
+fresh-eidnara	task-002	time of the task, ms	the row is 6 ms above the store	81	87
+fresh-eidnara	task-003	answer	equal	"60922"	"60922"
+fresh-eidnara	task-003	stopped ahead of an answer	equal	false	false
+fresh-eidnara	task-003	the agent's calls	equal	1	1
+fresh-eidnara	task-003	tokens in	equal	22364	22364
+fresh-eidnara	task-003	tokens out	equal	82	82
+fresh-eidnara	task-003	tool calls	equal	[]	[]
+fresh-eidnara	task-003	tool call keys	equal	[]	[]
+fresh-eidnara	task-003	time of the task, ms	the row is 7 ms above the store	84	91
+fresh-eidnara	task-004	answer	equal	"basalt-lynx-07"	"basalt-lynx-07"
+fresh-eidnara	task-004	stopped ahead of an answer	equal	false	false
+fresh-eidnara	task-004	the agent's calls	equal	1	1
+fresh-eidnara	task-004	tokens in	equal	22468	22468
+fresh-eidnara	task-004	tokens out	equal	86	86
+fresh-eidnara	task-004	tool calls	equal	[]	[]
+fresh-eidnara	task-004	tool call keys	equal	[]	[]
+fresh-eidnara	task-004	time of the task, ms	the row is 6 ms above the store	83	89
+fresh-eidnara	task-005	answer	equal	"58930"	"58930"
+fresh-eidnara	task-005	stopped ahead of an answer	equal	false	false
+fresh-eidnara	task-005	the agent's calls	equal	1	1
+fresh-eidnara	task-005	tokens in	equal	22578	22578
+fresh-eidnara	task-005	tokens out	equal	82	82
+fresh-eidnara	task-005	tool calls	equal	[]	[]
+fresh-eidnara	task-005	tool call keys	equal	[]	[]
+fresh-eidnara	task-005	time of the task, ms	the row is 6 ms above the store	83	89
+fresh-eidnara	task-006	answer	equal	"opal-finch-19"	"opal-finch-19"
+fresh-eidnara	task-006	stopped ahead of an answer	equal	false	false
+fresh-eidnara	task-006	the agent's calls	equal	1	1
+fresh-eidnara	task-006	tokens in	equal	22683	22683
+fresh-eidnara	task-006	tokens out	equal	85	85
+fresh-eidnara	task-006	tool calls	equal	[]	[]
+fresh-eidnara	task-006	tool call keys	equal	[]	[]
+fresh-eidnara	task-006	time of the task, ms	the row is 6 ms above the store	95	101
+fresh-eidnara	task-007	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-eidnara	task-007	stopped ahead of an answer	equal	false	false
+fresh-eidnara	task-007	the agent's calls	equal	2	2
+fresh-eidnara	task-007	tokens in	equal	45880	45880
+fresh-eidnara	task-007	tokens out	equal	234	234
+fresh-eidnara	task-007	tool calls	equal	["eidnara_search"]	["eidnara_search"]
+fresh-eidnara	task-007	tool call keys	equal	["0afc4a33ecbb1317ad8a43d4f1c3231915684eb88ae818a0195fef756ca5489d"]	["0afc4a33ecbb1317ad8a43d4f1c3231915684eb88ae818a0195fef756ca5489d"]
+fresh-eidnara	task-007	time of the task, ms	the row is 6 ms above the store	181	187
+fresh-eidnara	task-008	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-eidnara	task-008	stopped ahead of an answer	equal	false	false
+fresh-eidnara	task-008	the agent's calls	equal	1	1
+fresh-eidnara	task-008	tokens in	equal	23196	23196
+fresh-eidnara	task-008	tokens out	equal	83	83
+fresh-eidnara	task-008	tool calls	equal	[]	[]
+fresh-eidnara	task-008	tool call keys	equal	[]	[]
+fresh-eidnara	task-008	time of the task, ms	the row is 6 ms above the store	83	89
+fresh-eidnara_off	task-001	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-eidnara_off	task-001	stopped ahead of an answer	equal	false	false
+fresh-eidnara_off	task-001	the agent's calls	equal	1	1
+fresh-eidnara_off	task-001	tokens in	equal	21626	21626
+fresh-eidnara_off	task-001	tokens out	equal	83	83
+fresh-eidnara_off	task-001	tool calls	equal	[]	[]
+fresh-eidnara_off	task-001	tool call keys	equal	[]	[]
+fresh-eidnara_off	task-001	time of the task, ms	the row is 7 ms above the store	94	101
+fresh-eidnara_off	task-002	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-eidnara_off	task-002	stopped ahead of an answer	equal	false	false
+fresh-eidnara_off	task-002	the agent's calls	equal	1	1
+fresh-eidnara_off	task-002	tokens in	equal	21731	21731
+fresh-eidnara_off	task-002	tokens out	equal	83	83
+fresh-eidnara_off	task-002	tool calls	equal	[]	[]
+fresh-eidnara_off	task-002	tool call keys	equal	[]	[]
+fresh-eidnara_off	task-002	time of the task, ms	the row is 7 ms above the store	79	86
+fresh-eidnara_off	task-003	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-eidnara_off	task-003	stopped ahead of an answer	equal	false	false
+fresh-eidnara_off	task-003	the agent's calls	equal	1	1
+fresh-eidnara_off	task-003	tokens in	equal	21837	21837
+fresh-eidnara_off	task-003	tokens out	equal	83	83
+fresh-eidnara_off	task-003	tool calls	equal	[]	[]
+fresh-eidnara_off	task-003	tool call keys	equal	[]	[]
+fresh-eidnara_off	task-003	time of the task, ms	the row is 7 ms above the store	76	83
+fresh-eidnara_off	task-004	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-eidnara_off	task-004	stopped ahead of an answer	equal	false	false
+fresh-eidnara_off	task-004	the agent's calls	equal	1	1
+fresh-eidnara_off	task-004	tokens in	equal	21943	21943
+fresh-eidnara_off	task-004	tokens out	equal	83	83
+fresh-eidnara_off	task-004	tool calls	equal	[]	[]
+fresh-eidnara_off	task-004	tool call keys	equal	[]	[]
+fresh-eidnara_off	task-004	time of the task, ms	the row is 7 ms above the store	91	98
+fresh-eidnara_off	task-005	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-eidnara_off	task-005	stopped ahead of an answer	equal	false	false
+fresh-eidnara_off	task-005	the agent's calls	equal	1	1
+fresh-eidnara_off	task-005	tokens in	equal	22049	22049
+fresh-eidnara_off	task-005	tokens out	equal	83	83
+fresh-eidnara_off	task-005	tool calls	equal	[]	[]
+fresh-eidnara_off	task-005	tool call keys	equal	[]	[]
+fresh-eidnara_off	task-005	time of the task, ms	the row is 6 ms above the store	75	81
+fresh-eidnara_off	task-006	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-eidnara_off	task-006	stopped ahead of an answer	equal	false	false
+fresh-eidnara_off	task-006	the agent's calls	equal	1	1
+fresh-eidnara_off	task-006	tokens in	equal	22155	22155
+fresh-eidnara_off	task-006	tokens out	equal	83	83
+fresh-eidnara_off	task-006	tool calls	equal	[]	[]
+fresh-eidnara_off	task-006	tool call keys	equal	[]	[]
+fresh-eidnara_off	task-006	time of the task, ms	the row is 15 ms above the store	75	90
+fresh-eidnara_off	task-007	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-eidnara_off	task-007	stopped ahead of an answer	equal	false	false
+fresh-eidnara_off	task-007	the agent's calls	equal	1	1
+fresh-eidnara_off	task-007	tokens in	equal	22260	22260
+fresh-eidnara_off	task-007	tokens out	equal	83	83
+fresh-eidnara_off	task-007	tool calls	equal	[]	[]
+fresh-eidnara_off	task-007	tool call keys	equal	[]	[]
+fresh-eidnara_off	task-007	time of the task, ms	the row is 5 ms above the store	89	94
+fresh-eidnara_off	task-008	answer	equal	"UNKNOWN"	"UNKNOWN"
+fresh-eidnara_off	task-008	stopped ahead of an answer	equal	false	false
+fresh-eidnara_off	task-008	the agent's calls	equal	1	1
+fresh-eidnara_off	task-008	tokens in	equal	22366	22366
+fresh-eidnara_off	task-008	tokens out	equal	83	83
+fresh-eidnara_off	task-008	tool calls	equal	[]	[]
+fresh-eidnara_off	task-008	tool call keys	equal	[]	[]
+fresh-eidnara_off	task-008	time of the task, ms	the row is 5 ms above the store	76	81
+aged-none	task-001	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-none	task-001	stopped ahead of an answer	equal	false	false
+aged-none	task-001	the agent's calls	equal	1	1
+aged-none	task-001	tokens in	equal	13557	13557
+aged-none	task-001	tokens out	equal	83	83
+aged-none	task-001	tool calls	equal	[]	[]
+aged-none	task-001	tool call keys	equal	[]	[]
+aged-none	task-001	time of the task, ms	the row is 6 ms above the store	55	61
+aged-none	task-002	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-none	task-002	stopped ahead of an answer	equal	false	false
+aged-none	task-002	the agent's calls	equal	1	1
+aged-none	task-002	tokens in	equal	13658	13658
+aged-none	task-002	tokens out	equal	83	83
+aged-none	task-002	tool calls	equal	[]	[]
+aged-none	task-002	tool call keys	equal	[]	[]
+aged-none	task-002	time of the task, ms	the row is 7 ms above the store	62	69
+aged-none	task-003	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-none	task-003	stopped ahead of an answer	equal	false	false
+aged-none	task-003	the agent's calls	equal	1	1
+aged-none	task-003	tokens in	equal	13758	13758
+aged-none	task-003	tokens out	equal	83	83
+aged-none	task-003	tool calls	equal	[]	[]
+aged-none	task-003	tool call keys	equal	[]	[]
+aged-none	task-003	time of the task, ms	the row is 6 ms above the store	46	52
+aged-none	task-004	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-none	task-004	stopped ahead of an answer	equal	false	false
+aged-none	task-004	the agent's calls	equal	1	1
+aged-none	task-004	tokens in	equal	13859	13859
+aged-none	task-004	tokens out	equal	83	83
+aged-none	task-004	tool calls	equal	[]	[]
+aged-none	task-004	tool call keys	equal	[]	[]
+aged-none	task-004	time of the task, ms	the row is 9 ms above the store	48	57
+aged-none	task-005	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-none	task-005	stopped ahead of an answer	equal	false	false
+aged-none	task-005	the agent's calls	equal	1	1
+aged-none	task-005	tokens in	equal	13960	13960
+aged-none	task-005	tokens out	equal	83	83
+aged-none	task-005	tool calls	equal	[]	[]
+aged-none	task-005	tool call keys	equal	[]	[]
+aged-none	task-005	time of the task, ms	the row is 7 ms above the store	47	54
+aged-none	task-006	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-none	task-006	stopped ahead of an answer	equal	false	false
+aged-none	task-006	the agent's calls	equal	1	1
+aged-none	task-006	tokens in	equal	14060	14060
+aged-none	task-006	tokens out	equal	83	83
+aged-none	task-006	tool calls	equal	[]	[]
+aged-none	task-006	tool call keys	equal	[]	[]
+aged-none	task-006	time of the task, ms	the row is 7 ms above the store	53	60
+aged-none	task-007	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-none	task-007	stopped ahead of an answer	equal	false	false
+aged-none	task-007	the agent's calls	equal	1	1
+aged-none	task-007	tokens in	equal	14159	14159
+aged-none	task-007	tokens out	equal	83	83
+aged-none	task-007	tool calls	equal	[]	[]
+aged-none	task-007	tool call keys	equal	[]	[]
+aged-none	task-007	time of the task, ms	the row is 6 ms above the store	59	65
+aged-none	task-008	answer	equal	"31877"	"31877"
+aged-none	task-008	stopped ahead of an answer	equal	false	false
+aged-none	task-008	the agent's calls	equal	1	1
+aged-none	task-008	tokens in	equal	14259	14259
+aged-none	task-008	tokens out	equal	82	82
+aged-none	task-008	tool calls	equal	[]	[]
+aged-none	task-008	tool call keys	equal	[]	[]
+aged-none	task-008	time of the task, ms	the row is 5 ms above the store	45	50
+aged-keyed	task-001	answer	equal	"73411"	"73411"
+aged-keyed	task-001	stopped ahead of an answer	equal	false	false
+aged-keyed	task-001	the agent's calls	equal	2	2
+aged-keyed	task-001	tokens in	equal	28101	28101
+aged-keyed	task-001	tokens out	equal	233	233
+aged-keyed	task-001	tool calls	equal	["keyed_search"]	["keyed_search"]
+aged-keyed	task-001	tool call keys	equal	["261d2019bc419ab9670b9087db37555d4b4655503f38ad891cb9970961a5cf0e"]	["261d2019bc419ab9670b9087db37555d4b4655503f38ad891cb9970961a5cf0e"]
+aged-keyed	task-001	time of the task, ms	the row is 7 ms above the store	139	146
+aged-keyed	task-002	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-keyed	task-002	stopped ahead of an answer	equal	false	false
+aged-keyed	task-002	the agent's calls	equal	2	2
+aged-keyed	task-002	tokens in	equal	28734	28734
+aged-keyed	task-002	tokens out	equal	234	234
+aged-keyed	task-002	tool calls	equal	["keyed_search"]	["keyed_search"]
+aged-keyed	task-002	tool call keys	equal	["27adc5a3cbfc303c4dec38cb8242143e2ca366bab44ff21fdd5180ac3a1fe330"]	["27adc5a3cbfc303c4dec38cb8242143e2ca366bab44ff21fdd5180ac3a1fe330"]
+aged-keyed	task-002	time of the task, ms	the row is 6 ms above the store	97	103
+aged-keyed	task-003	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-keyed	task-003	stopped ahead of an answer	equal	false	false
+aged-keyed	task-003	the agent's calls	equal	2	2
+aged-keyed	task-003	tokens in	equal	29263	29263
+aged-keyed	task-003	tokens out	equal	235	235
+aged-keyed	task-003	tool calls	equal	["keyed_search"]	["keyed_search"]
+aged-keyed	task-003	tool call keys	equal	["6905e28fcbcdc21047bc5022975a6be937e8d6c63809857d22f48103f9ff6b77"]	["6905e28fcbcdc21047bc5022975a6be937e8d6c63809857d22f48103f9ff6b77"]
+aged-keyed	task-003	time of the task, ms	the row is 6 ms above the store	94	100
+aged-keyed	task-004	answer	equal	"basalt-lynx-07"	"basalt-lynx-07"
+aged-keyed	task-004	stopped ahead of an answer	equal	false	false
+aged-keyed	task-004	the agent's calls	equal	3	3
+aged-keyed	task-004	tokens in	equal	45029	45029
+aged-keyed	task-004	tokens out	equal	388	388
+aged-keyed	task-004	tool calls	equal	["keyed_search","keyed_search"]	["keyed_search","keyed_search"]
+aged-keyed	task-004	tool call keys	equal	["8bd7e6c0b6261c4971fd1d1b1a2ec2fbbc4b5c4bca4d69e76589e79182f053c8","8bd7e6c0b6261c4971fd1d1b1a2ec2fbbc4b5c4bca4d69e76589e79182f053c8"]	["8bd7e6c0b6261c4971fd1d1b1a2ec2fbbc4b5c4bca4d69e76589e79182f053c8","8bd7e6c0b6261c4971fd1d1b1a2ec2fbbc4b5c4bca4d69e76589e79182f053c8"]
+aged-keyed	task-004	time of the task, ms	the row is 7 ms above the store	165	172
+aged-keyed	task-005	answer	equal	"58930"	"58930"
+aged-keyed	task-005	stopped ahead of an answer	equal	false	false
+aged-keyed	task-005	the agent's calls	equal	2	2
+aged-keyed	task-005	tokens in	equal	30889	30889
+aged-keyed	task-005	tokens out	equal	234	234
+aged-keyed	task-005	tool calls	equal	["keyed_search"]	["keyed_search"]
+aged-keyed	task-005	tool call keys	equal	["4db2ea89b1f1e8122b1f6705d3c2c285446db127f8bb049198532c6d83b49264"]	["4db2ea89b1f1e8122b1f6705d3c2c285446db127f8bb049198532c6d83b49264"]
+aged-keyed	task-005	time of the task, ms	the row is 6 ms above the store	91	97
+aged-keyed	task-006	answer	equal	"opal-finch-19"	"opal-finch-19"
+aged-keyed	task-006	stopped ahead of an answer	equal	false	false
+aged-keyed	task-006	the agent's calls	equal	2	2
+aged-keyed	task-006	tokens in	equal	31519	31519
+aged-keyed	task-006	tokens out	equal	236	236
+aged-keyed	task-006	tool calls	equal	["keyed_search"]	["keyed_search"]
+aged-keyed	task-006	tool call keys	equal	["83ff6b0412ff7d8144b729d76e16d3c4e951dfa7d7292b751bf432d29ad7b0fb"]	["83ff6b0412ff7d8144b729d76e16d3c4e951dfa7d7292b751bf432d29ad7b0fb"]
+aged-keyed	task-006	time of the task, ms	the row is 17 ms above the store	90	107
+aged-keyed	task-007	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-keyed	task-007	stopped ahead of an answer	equal	false	false
+aged-keyed	task-007	the agent's calls	equal	2	2
+aged-keyed	task-007	tokens in	equal	32042	32042
+aged-keyed	task-007	tokens out	equal	233	233
+aged-keyed	task-007	tool calls	equal	["keyed_search"]	["keyed_search"]
+aged-keyed	task-007	tool call keys	equal	["8a7dc3bb4cf2f2a950df9ec56164c224fa4f2b1376870ce22dff16b91015bf0d"]	["8a7dc3bb4cf2f2a950df9ec56164c224fa4f2b1376870ce22dff16b91015bf0d"]
+aged-keyed	task-007	time of the task, ms	the row is 6 ms above the store	89	95
+aged-keyed	task-008	answer	equal	null	null
+aged-keyed	task-008	stopped ahead of an answer	equal	true	true
+aged-keyed	task-008	the agent's calls	equal	2	2
+aged-keyed	task-008	tokens in	equal	16172	16172
+aged-keyed	task-008	tokens out	equal	151	151
+aged-keyed	task-008	a call with no figure	the store states 0 where the row states null	"OpenCode wrote [0]"	"null"
+aged-keyed	task-008	tool calls	equal	["keyed_search"]	["keyed_search"]
+aged-keyed	task-008	tool call keys	equal	["d568f47903262a0f0b6711f75fef251afe82aff3b730ccb5cbda22a6501a8f5c"]	["d568f47903262a0f0b6711f75fef251afe82aff3b730ccb5cbda22a6501a8f5c"]
+aged-keyed	task-008	time of the task, ms	stopped: the row states the deadline	20013	20000
+aged-eidnara	task-001	answer	equal	"73411"	"73411"
+aged-eidnara	task-001	stopped ahead of an answer	equal	false	false
+aged-eidnara	task-001	the agent's calls	equal	1	1
+aged-eidnara	task-001	tokens in	equal	22248	22248
+aged-eidnara	task-001	tokens out	equal	82	82
+aged-eidnara	task-001	tool calls	equal	[]	[]
+aged-eidnara	task-001	tool call keys	equal	[]	[]
+aged-eidnara	task-001	time of the task, ms	the row is 18 ms above the store	100	118
+aged-eidnara	task-002	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-eidnara	task-002	stopped ahead of an answer	equal	false	false
+aged-eidnara	task-002	the agent's calls	equal	1	1
+aged-eidnara	task-002	tokens in	equal	22352	22352
+aged-eidnara	task-002	tokens out	equal	83	83
+aged-eidnara	task-002	tool calls	equal	[]	[]
+aged-eidnara	task-002	tool call keys	equal	[]	[]
+aged-eidnara	task-002	time of the task, ms	the row is 6 ms above the store	81	87
+aged-eidnara	task-003	answer	equal	"60922"	"60922"
+aged-eidnara	task-003	stopped ahead of an answer	equal	false	false
+aged-eidnara	task-003	the agent's calls	equal	1	1
+aged-eidnara	task-003	tokens in	equal	22458	22458
+aged-eidnara	task-003	tokens out	equal	82	82
+aged-eidnara	task-003	tool calls	equal	[]	[]
+aged-eidnara	task-003	tool call keys	equal	[]	[]
+aged-eidnara	task-003	time of the task, ms	the row is 7 ms above the store	93	100
+aged-eidnara	task-004	answer	equal	"basalt-lynx-07"	"basalt-lynx-07"
+aged-eidnara	task-004	stopped ahead of an answer	equal	false	false
+aged-eidnara	task-004	the agent's calls	equal	1	1
+aged-eidnara	task-004	tokens in	equal	22563	22563
+aged-eidnara	task-004	tokens out	equal	86	86
+aged-eidnara	task-004	tool calls	equal	[]	[]
+aged-eidnara	task-004	tool call keys	equal	[]	[]
+aged-eidnara	task-004	time of the task, ms	the row is 6 ms above the store	83	89
+aged-eidnara	task-005	answer	equal	"11203"	"11203"
+aged-eidnara	task-005	stopped ahead of an answer	equal	false	false
+aged-eidnara	task-005	the agent's calls	equal	1	1
+aged-eidnara	task-005	tokens in	equal	22672	22672
+aged-eidnara	task-005	tokens out	equal	82	82
+aged-eidnara	task-005	tool calls	equal	[]	[]
+aged-eidnara	task-005	tool call keys	equal	[]	[]
+aged-eidnara	task-005	time of the task, ms	the row is 6 ms above the store	89	95
+aged-eidnara	task-006	answer	equal	"opal-finch-19"	"opal-finch-19"
+aged-eidnara	task-006	stopped ahead of an answer	equal	false	false
+aged-eidnara	task-006	the agent's calls	equal	1	1
+aged-eidnara	task-006	tokens in	equal	22777	22777
+aged-eidnara	task-006	tokens out	equal	85	85
+aged-eidnara	task-006	tool calls	equal	[]	[]
+aged-eidnara	task-006	tool call keys	equal	[]	[]
+aged-eidnara	task-006	time of the task, ms	the row is 16 ms above the store	84	100
+aged-eidnara	task-007	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-eidnara	task-007	stopped ahead of an answer	equal	false	false
+aged-eidnara	task-007	the agent's calls	equal	2	2
+aged-eidnara	task-007	tokens in	equal	46069	46069
+aged-eidnara	task-007	tokens out	equal	234	234
+aged-eidnara	task-007	tool calls	equal	["eidnara_search"]	["eidnara_search"]
+aged-eidnara	task-007	tool call keys	equal	["0afc4a33ecbb1317ad8a43d4f1c3231915684eb88ae818a0195fef756ca5489d"]	["0afc4a33ecbb1317ad8a43d4f1c3231915684eb88ae818a0195fef756ca5489d"]
+aged-eidnara	task-007	time of the task, ms	the row is 6 ms above the store	186	192
+aged-eidnara	task-008	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-eidnara	task-008	stopped ahead of an answer	equal	false	false
+aged-eidnara	task-008	the agent's calls	equal	1	1
+aged-eidnara	task-008	tokens in	equal	23290	23290
+aged-eidnara	task-008	tokens out	equal	83	83
+aged-eidnara	task-008	tool calls	equal	[]	[]
+aged-eidnara	task-008	tool call keys	equal	[]	[]
+aged-eidnara	task-008	time of the task, ms	the row is 6 ms above the store	85	91
+aged-eidnara_off	task-001	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-eidnara_off	task-001	stopped ahead of an answer	equal	false	false
+aged-eidnara_off	task-001	the agent's calls	equal	1	1
+aged-eidnara_off	task-001	tokens in	equal	21625	21625
+aged-eidnara_off	task-001	tokens out	equal	83	83
+aged-eidnara_off	task-001	tool calls	equal	[]	[]
+aged-eidnara_off	task-001	tool call keys	equal	[]	[]
+aged-eidnara_off	task-001	time of the task, ms	the row is 7 ms above the store	89	96
+aged-eidnara_off	task-002	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-eidnara_off	task-002	stopped ahead of an answer	equal	false	false
+aged-eidnara_off	task-002	the agent's calls	equal	1	1
+aged-eidnara_off	task-002	tokens in	equal	21730	21730
+aged-eidnara_off	task-002	tokens out	equal	83	83
+aged-eidnara_off	task-002	tool calls	equal	[]	[]
+aged-eidnara_off	task-002	tool call keys	equal	[]	[]
+aged-eidnara_off	task-002	time of the task, ms	the row is 6 ms above the store	79	85
+aged-eidnara_off	task-003	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-eidnara_off	task-003	stopped ahead of an answer	equal	false	false
+aged-eidnara_off	task-003	the agent's calls	equal	1	1
+aged-eidnara_off	task-003	tokens in	equal	21836	21836
+aged-eidnara_off	task-003	tokens out	equal	83	83
+aged-eidnara_off	task-003	tool calls	equal	[]	[]
+aged-eidnara_off	task-003	tool call keys	equal	[]	[]
+aged-eidnara_off	task-003	time of the task, ms	the row is 7 ms above the store	75	82
+aged-eidnara_off	task-004	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-eidnara_off	task-004	stopped ahead of an answer	equal	false	false
+aged-eidnara_off	task-004	the agent's calls	equal	1	1
+aged-eidnara_off	task-004	tokens in	equal	21942	21942
+aged-eidnara_off	task-004	tokens out	equal	83	83
+aged-eidnara_off	task-004	tool calls	equal	[]	[]
+aged-eidnara_off	task-004	tool call keys	equal	[]	[]
+aged-eidnara_off	task-004	time of the task, ms	the row is 6 ms above the store	88	94
+aged-eidnara_off	task-005	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-eidnara_off	task-005	stopped ahead of an answer	equal	false	false
+aged-eidnara_off	task-005	the agent's calls	equal	1	1
+aged-eidnara_off	task-005	tokens in	equal	22048	22048
+aged-eidnara_off	task-005	tokens out	equal	83	83
+aged-eidnara_off	task-005	tool calls	equal	[]	[]
+aged-eidnara_off	task-005	tool call keys	equal	[]	[]
+aged-eidnara_off	task-005	time of the task, ms	the row is 6 ms above the store	76	82
+aged-eidnara_off	task-006	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-eidnara_off	task-006	stopped ahead of an answer	equal	false	false
+aged-eidnara_off	task-006	the agent's calls	equal	1	1
+aged-eidnara_off	task-006	tokens in	equal	22154	22154
+aged-eidnara_off	task-006	tokens out	equal	83	83
+aged-eidnara_off	task-006	tool calls	equal	[]	[]
+aged-eidnara_off	task-006	tool call keys	equal	[]	[]
+aged-eidnara_off	task-006	time of the task, ms	the row is 15 ms above the store	75	90
+aged-eidnara_off	task-007	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-eidnara_off	task-007	stopped ahead of an answer	equal	false	false
+aged-eidnara_off	task-007	the agent's calls	equal	1	1
+aged-eidnara_off	task-007	tokens in	equal	22259	22259
+aged-eidnara_off	task-007	tokens out	equal	83	83
+aged-eidnara_off	task-007	tool calls	equal	[]	[]
+aged-eidnara_off	task-007	tool call keys	equal	[]	[]
+aged-eidnara_off	task-007	time of the task, ms	the row is 6 ms above the store	77	83
+aged-eidnara_off	task-008	answer	equal	"UNKNOWN"	"UNKNOWN"
+aged-eidnara_off	task-008	stopped ahead of an answer	equal	false	false
+aged-eidnara_off	task-008	the agent's calls	equal	1	1
+aged-eidnara_off	task-008	tokens in	equal	22365	22365
+aged-eidnara_off	task-008	tokens out	equal	83	83
+aged-eidnara_off	task-008	tool calls	equal	[]	[]
+aged-eidnara_off	task-008	tool call keys	equal	[]	[]
+aged-eidnara_off	task-008	time of the task, ms	the row is 6 ms above the store	75	81

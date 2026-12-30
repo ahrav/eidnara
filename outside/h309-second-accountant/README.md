@@ -22,6 +22,7 @@ the runs that lay the two side by side.
 | `run-r2/` | The same workflow lived again at 04:01 UTC with the prototype of the driver (commit `df9bc61a3`), which keeps `results/<arm>/calls.jsonl` and `readings.jsonl`. |
 | `run-r3/`, `run-r4/`, `run-r5/`, `run-r7/` | The runs of `run-memory-tool.ts`: three tasks at the tip's stages; four tasks at the tip's stages, with the search's results selected (`3edee8809`), and with a reading for retrieval (`4dd04c36f`). |
 | `run-r8/` | The whole workflow a third time, with the three prototypes of the driver. |
+| `run-r10/` | The whole workflow a fifth time (04:57 UTC), with the three files that the prototypes keep, OpenCode's stores and the keyed logs: the run behind the count of 85 of 96 cells from the run's own files. |
 | `run-p1/` | The whole workflow lived by Pi (`H309_HARNESS=pi`), with Pi's own session files. |
 | `requests/` | The seat's requests to the lead, as filed. |
 

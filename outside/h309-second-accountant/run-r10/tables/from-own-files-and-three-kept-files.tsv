@@ -1,0 +1,194 @@
+source	arm	figure	verdict	cells	mine	theirs
+scores	h309-invented-harness, aged, eidnara	correctness	equal	2		
+scores	h309-invented-harness, aged, eidnara	missed_evidence	DIFFERENT	2	.numerator5	.numerator2
+scores	h309-invented-harness, aged, eidnara	unseen_inputs	equal	1		
+scores	h309-invented-harness, aged, eidnara	stale_answers	equal	2		
+scores	h309-invented-harness, aged, eidnara	duplicate_actions	equal	1		
+scores	h309-invented-harness, aged, eidnara	lost	equal	6		
+scores	h309-invented-harness, aged, eidnara	replaced_entered	DIFFERENT	6	.capture0 .final_action1	.capture1 .final_action0
+scores	h309-invented-harness, aged, eidnara	latency	DIFFERENT	12	.percentiles[0].value85 .percentiles[1].value186	.percentiles[0].value95 .percentiles[1].value192
+scores	h309-invented-harness, aged, eidnara	calls	equal	2		
+scores	h309-invented-harness, aged, eidnara	tokens	equal	3		
+scores	h309-invented-harness, aged, eidnara	upkeep_tokens	equal	3		
+scores	h309-invented-harness, aged, eidnara	index_upkeep	equal	5		
+scores	h309-invented-harness, aged, eidnara_off	correctness	equal	2		
+scores	h309-invented-harness, aged, eidnara_off	missed_evidence	equal	2		
+scores	h309-invented-harness, aged, eidnara_off	unseen_inputs	equal	1		
+scores	h309-invented-harness, aged, eidnara_off	stale_answers	equal	2		
+scores	h309-invented-harness, aged, eidnara_off	duplicate_actions	equal	1		
+scores	h309-invented-harness, aged, eidnara_off	lost	equal	6		
+scores	h309-invented-harness, aged, eidnara_off	replaced_entered	equal	6		
+scores	h309-invented-harness, aged, eidnara_off	latency	DIFFERENT	12	.percentiles[0].value76 .percentiles[1].value89	.percentiles[0].value83 .percentiles[1].value96
+scores	h309-invented-harness, aged, eidnara_off	calls	equal	2		
+scores	h309-invented-harness, aged, eidnara_off	tokens	equal	3		
+scores	h309-invented-harness, aged, eidnara_off	upkeep_tokens	equal	3		
+scores	h309-invented-harness, aged, eidnara_off	index_upkeep	equal	5		
+scores	h309-invented-harness, aged, keyed	correctness	equal	2		
+scores	h309-invented-harness, aged, keyed	missed_evidence	equal	2		
+scores	h309-invented-harness, aged, keyed	unseen_inputs	equal	1		
+scores	h309-invented-harness, aged, keyed	stale_answers	equal	2		
+scores	h309-invented-harness, aged, keyed	duplicate_actions	equal	1		
+scores	h309-invented-harness, aged, keyed	lost	equal	6		
+scores	h309-invented-harness, aged, keyed	replaced_entered	equal	6		
+scores	h309-invented-harness, aged, keyed	latency	DIFFERENT	12	.percentiles[0].value94	.percentiles[0].value103
+scores	h309-invented-harness, aged, keyed	calls	equal	2		
+scores	h309-invented-harness, aged, keyed	tokens	equal	3		
+scores	h309-invented-harness, aged, keyed	upkeep_tokens	equal	3		
+scores	h309-invented-harness, aged, keyed	index_upkeep	equal	1		
+scores	h309-invented-harness, aged, none	correctness	equal	2		
+scores	h309-invented-harness, aged, none	missed_evidence	equal	2		
+scores	h309-invented-harness, aged, none	unseen_inputs	equal	1		
+scores	h309-invented-harness, aged, none	stale_answers	equal	2		
+scores	h309-invented-harness, aged, none	duplicate_actions	equal	1		
+scores	h309-invented-harness, aged, none	lost	equal	6		
+scores	h309-invented-harness, aged, none	replaced_entered	equal	6		
+scores	h309-invented-harness, aged, none	latency	DIFFERENT	12	.percentiles[0].value48 .percentiles[1].value62	.percentiles[0].value57 .percentiles[1].value69
+scores	h309-invented-harness, aged, none	calls	equal	2		
+scores	h309-invented-harness, aged, none	tokens	equal	3		
+scores	h309-invented-harness, aged, none	upkeep_tokens	equal	1		
+scores	h309-invented-harness, aged, none	index_upkeep	equal	1		
+scores	h309-invented-harness, fresh, eidnara	correctness	equal	2		
+scores	h309-invented-harness, fresh, eidnara	missed_evidence	DIFFERENT	2	.numerator5	.numerator1
+scores	h309-invented-harness, fresh, eidnara	unseen_inputs	equal	1		
+scores	h309-invented-harness, fresh, eidnara	stale_answers	equal	2		
+scores	h309-invented-harness, fresh, eidnara	duplicate_actions	equal	1		
+scores	h309-invented-harness, fresh, eidnara	lost	equal	6		
+scores	h309-invented-harness, fresh, eidnara	replaced_entered	equal	6		
+scores	h309-invented-harness, fresh, eidnara	latency	DIFFERENT	12	.percentiles[0].value83 .percentiles[1].value181	.percentiles[0].value89 .percentiles[1].value187
+scores	h309-invented-harness, fresh, eidnara	calls	equal	2		
+scores	h309-invented-harness, fresh, eidnara	tokens	equal	3		
+scores	h309-invented-harness, fresh, eidnara	upkeep_tokens	equal	3		
+scores	h309-invented-harness, fresh, eidnara	index_upkeep	equal	5		
+scores	h309-invented-harness, fresh, eidnara_off	correctness	equal	2		
+scores	h309-invented-harness, fresh, eidnara_off	missed_evidence	equal	2		
+scores	h309-invented-harness, fresh, eidnara_off	unseen_inputs	equal	1		
+scores	h309-invented-harness, fresh, eidnara_off	stale_answers	equal	2		
+scores	h309-invented-harness, fresh, eidnara_off	duplicate_actions	equal	1		
+scores	h309-invented-harness, fresh, eidnara_off	lost	equal	6		
+scores	h309-invented-harness, fresh, eidnara_off	replaced_entered	equal	6		
+scores	h309-invented-harness, fresh, eidnara_off	latency	DIFFERENT	12	.percentiles[0].value76 .percentiles[1].value94	.percentiles[0].value86 .percentiles[1].value101
+scores	h309-invented-harness, fresh, eidnara_off	calls	equal	2		
+scores	h309-invented-harness, fresh, eidnara_off	tokens	equal	3		
+scores	h309-invented-harness, fresh, eidnara_off	upkeep_tokens	equal	3		
+scores	h309-invented-harness, fresh, eidnara_off	index_upkeep	equal	5		
+scores	h309-invented-harness, fresh, keyed	correctness	equal	2		
+scores	h309-invented-harness, fresh, keyed	missed_evidence	equal	2		
+scores	h309-invented-harness, fresh, keyed	unseen_inputs	equal	1		
+scores	h309-invented-harness, fresh, keyed	stale_answers	equal	2		
+scores	h309-invented-harness, fresh, keyed	duplicate_actions	equal	1		
+scores	h309-invented-harness, fresh, keyed	lost	equal	6		
+scores	h309-invented-harness, fresh, keyed	replaced_entered	equal	6		
+scores	h309-invented-harness, fresh, keyed	latency	DIFFERENT	12	.percentiles[0].value97	.percentiles[0].value102
+scores	h309-invented-harness, fresh, keyed	calls	equal	2		
+scores	h309-invented-harness, fresh, keyed	tokens	equal	3		
+scores	h309-invented-harness, fresh, keyed	upkeep_tokens	equal	3		
+scores	h309-invented-harness, fresh, keyed	index_upkeep	equal	1		
+scores	h309-invented-harness, fresh, none	correctness	equal	2		
+scores	h309-invented-harness, fresh, none	missed_evidence	equal	2		
+scores	h309-invented-harness, fresh, none	unseen_inputs	equal	1		
+scores	h309-invented-harness, fresh, none	stale_answers	equal	2		
+scores	h309-invented-harness, fresh, none	duplicate_actions	equal	1		
+scores	h309-invented-harness, fresh, none	lost	equal	6		
+scores	h309-invented-harness, fresh, none	replaced_entered	equal	6		
+scores	h309-invented-harness, fresh, none	latency	DIFFERENT	12	.percentiles[0].value47 .percentiles[1].value70	.percentiles[0].value53 .percentiles[1].value75
+scores	h309-invented-harness, fresh, none	calls	equal	2		
+scores	h309-invented-harness, fresh, none	tokens	equal	3		
+scores	h309-invented-harness, fresh, none	upkeep_tokens	equal	1		
+scores	h309-invented-harness, fresh, none	index_upkeep	equal	1		
+scores	all arms	verdicts	equal	18		
+report	h309-invented-harness, aged, eidnara	calls	equal	1		
+report	h309-invented-harness, aged, eidnara	calls_missing_a_figure	equal	1		
+report	h309-invented-harness, aged, eidnara	correctness	equal	1		
+report	h309-invented-harness, aged, eidnara	duplicate_actions	equal	1		
+report	h309-invented-harness, aged, eidnara	index_upkeep	equal	1		
+report	h309-invented-harness, aged, eidnara	latency	DIFFERENT	1	=censored 0, n 8, percentiles (bound point, censored 0, n 8, p 50, value 85), (bound point, censored 0, n 8, p 95, value 186)	=censored 0, n 8, percentiles (bound point, censored 0, n 8, p 50, value 95), (bound point, censored 0, n 8, p 95, value 192)
+report	h309-invented-harness, aged, eidnara	lost	equal	1		
+report	h309-invented-harness, aged, eidnara	missed_evidence	DIFFERENT	1	=5/6, unseen_inputs 0	=2/6, unseen_inputs 0
+report	h309-invented-harness, aged, eidnara	replaced_entered	DIFFERENT	1	=capture 0, final_action 1, indeterminate 0, model_input 0, retrieval 0, selection 0	=capture 1, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0
+report	h309-invented-harness, aged, eidnara	stale_answers	equal	1		
+report	h309-invented-harness, aged, eidnara	tokens	equal	1		
+report	h309-invented-harness, aged, eidnara	upkeep_tokens	equal	1		
+report	h309-invented-harness, aged, eidnara_off	calls	equal	1		
+report	h309-invented-harness, aged, eidnara_off	calls_missing_a_figure	equal	1		
+report	h309-invented-harness, aged, eidnara_off	correctness	equal	1		
+report	h309-invented-harness, aged, eidnara_off	duplicate_actions	equal	1		
+report	h309-invented-harness, aged, eidnara_off	index_upkeep	equal	1		
+report	h309-invented-harness, aged, eidnara_off	latency	DIFFERENT	1	=censored 0, n 8, percentiles (bound point, censored 0, n 8, p 50, value 76), (bound point, censored 0, n 8, p 95, value 89)	=censored 0, n 8, percentiles (bound point, censored 0, n 8, p 50, value 83), (bound point, censored 0, n 8, p 95, value 96)
+report	h309-invented-harness, aged, eidnara_off	lost	equal	1		
+report	h309-invented-harness, aged, eidnara_off	missed_evidence	equal	1		
+report	h309-invented-harness, aged, eidnara_off	replaced_entered	equal	1		
+report	h309-invented-harness, aged, eidnara_off	stale_answers	equal	1		
+report	h309-invented-harness, aged, eidnara_off	tokens	equal	1		
+report	h309-invented-harness, aged, eidnara_off	upkeep_tokens	equal	1		
+report	h309-invented-harness, aged, keyed	calls	equal	1		
+report	h309-invented-harness, aged, keyed	calls_missing_a_figure	equal	1		
+report	h309-invented-harness, aged, keyed	correctness	equal	1		
+report	h309-invented-harness, aged, keyed	duplicate_actions	equal	1		
+report	h309-invented-harness, aged, keyed	index_upkeep	equal	1		
+report	h309-invented-harness, aged, keyed	latency	DIFFERENT	1	=censored 1, n 8, percentiles (bound point, censored 1, n 8, p 50, value 94), (bound lower, censored 1, n 8, p 95, value 20000)	=censored 1, n 8, percentiles (bound point, censored 1, n 8, p 50, value 103), (bound lower, censored 1, n 8, p 95, value 20000)
+report	h309-invented-harness, aged, keyed	lost	equal	1		
+report	h309-invented-harness, aged, keyed	missed_evidence	equal	1		
+report	h309-invented-harness, aged, keyed	replaced_entered	equal	1		
+report	h309-invented-harness, aged, keyed	stale_answers	equal	1		
+report	h309-invented-harness, aged, keyed	tokens	equal	1		
+report	h309-invented-harness, aged, keyed	upkeep_tokens	equal	1		
+report	h309-invented-harness, aged, none	calls	equal	1		
+report	h309-invented-harness, aged, none	calls_missing_a_figure	equal	1		
+report	h309-invented-harness, aged, none	correctness	equal	1		
+report	h309-invented-harness, aged, none	duplicate_actions	equal	1		
+report	h309-invented-harness, aged, none	index_upkeep	equal	1		
+report	h309-invented-harness, aged, none	latency	DIFFERENT	1	=censored 0, n 8, percentiles (bound point, censored 0, n 8, p 50, value 48), (bound point, censored 0, n 8, p 95, value 62)	=censored 0, n 8, percentiles (bound point, censored 0, n 8, p 50, value 57), (bound point, censored 0, n 8, p 95, value 69)
+report	h309-invented-harness, aged, none	lost	equal	1		
+report	h309-invented-harness, aged, none	missed_evidence	equal	1		
+report	h309-invented-harness, aged, none	replaced_entered	equal	1		
+report	h309-invented-harness, aged, none	stale_answers	equal	1		
+report	h309-invented-harness, aged, none	tokens	equal	1		
+report	h309-invented-harness, aged, none	upkeep_tokens	equal	1		
+report	h309-invented-harness, fresh, eidnara	calls	equal	1		
+report	h309-invented-harness, fresh, eidnara	calls_missing_a_figure	equal	1		
+report	h309-invented-harness, fresh, eidnara	correctness	equal	1		
+report	h309-invented-harness, fresh, eidnara	duplicate_actions	equal	1		
+report	h309-invented-harness, fresh, eidnara	index_upkeep	equal	1		
+report	h309-invented-harness, fresh, eidnara	latency	DIFFERENT	1	=censored 0, n 8, percentiles (bound point, censored 0, n 8, p 50, value 83), (bound point, censored 0, n 8, p 95, value 181)	=censored 0, n 8, percentiles (bound point, censored 0, n 8, p 50, value 89), (bound point, censored 0, n 8, p 95, value 187)
+report	h309-invented-harness, fresh, eidnara	lost	equal	1		
+report	h309-invented-harness, fresh, eidnara	missed_evidence	DIFFERENT	1	=5/6, unseen_inputs 0	=1/6, unseen_inputs 0
+report	h309-invented-harness, fresh, eidnara	replaced_entered	equal	1		
+report	h309-invented-harness, fresh, eidnara	stale_answers	equal	1		
+report	h309-invented-harness, fresh, eidnara	tokens	equal	1		
+report	h309-invented-harness, fresh, eidnara	upkeep_tokens	equal	1		
+report	h309-invented-harness, fresh, eidnara_off	calls	equal	1		
+report	h309-invented-harness, fresh, eidnara_off	calls_missing_a_figure	equal	1		
+report	h309-invented-harness, fresh, eidnara_off	correctness	equal	1		
+report	h309-invented-harness, fresh, eidnara_off	duplicate_actions	equal	1		
+report	h309-invented-harness, fresh, eidnara_off	index_upkeep	equal	1		
+report	h309-invented-harness, fresh, eidnara_off	latency	DIFFERENT	1	=censored 0, n 8, percentiles (bound point, censored 0, n 8, p 50, value 76), (bound point, censored 0, n 8, p 95, value 94)	=censored 0, n 8, percentiles (bound point, censored 0, n 8, p 50, value 86), (bound point, censored 0, n 8, p 95, value 101)
+report	h309-invented-harness, fresh, eidnara_off	lost	equal	1		
+report	h309-invented-harness, fresh, eidnara_off	missed_evidence	equal	1		
+report	h309-invented-harness, fresh, eidnara_off	replaced_entered	equal	1		
+report	h309-invented-harness, fresh, eidnara_off	stale_answers	equal	1		
+report	h309-invented-harness, fresh, eidnara_off	tokens	equal	1		
+report	h309-invented-harness, fresh, eidnara_off	upkeep_tokens	equal	1		
+report	h309-invented-harness, fresh, keyed	calls	equal	1		
+report	h309-invented-harness, fresh, keyed	calls_missing_a_figure	equal	1		
+report	h309-invented-harness, fresh, keyed	correctness	equal	1		
+report	h309-invented-harness, fresh, keyed	duplicate_actions	equal	1		
+report	h309-invented-harness, fresh, keyed	index_upkeep	equal	1		
+report	h309-invented-harness, fresh, keyed	latency	DIFFERENT	1	=censored 1, n 8, percentiles (bound point, censored 1, n 8, p 50, value 97), (bound lower, censored 1, n 8, p 95, value 20000)	=censored 1, n 8, percentiles (bound point, censored 1, n 8, p 50, value 102), (bound lower, censored 1, n 8, p 95, value 20000)
+report	h309-invented-harness, fresh, keyed	lost	equal	1		
+report	h309-invented-harness, fresh, keyed	missed_evidence	equal	1		
+report	h309-invented-harness, fresh, keyed	replaced_entered	equal	1		
+report	h309-invented-harness, fresh, keyed	stale_answers	equal	1		
+report	h309-invented-harness, fresh, keyed	tokens	equal	1		
+report	h309-invented-harness, fresh, keyed	upkeep_tokens	equal	1		
+report	h309-invented-harness, fresh, none	calls	equal	1		
+report	h309-invented-harness, fresh, none	calls_missing_a_figure	equal	1		
+report	h309-invented-harness, fresh, none	correctness	equal	1		
+report	h309-invented-harness, fresh, none	duplicate_actions	equal	1		
+report	h309-invented-harness, fresh, none	index_upkeep	equal	1		
+report	h309-invented-harness, fresh, none	latency	DIFFERENT	1	=censored 0, n 8, percentiles (bound point, censored 0, n 8, p 50, value 47), (bound point, censored 0, n 8, p 95, value 70)	=censored 0, n 8, percentiles (bound point, censored 0, n 8, p 50, value 53), (bound point, censored 0, n 8, p 95, value 75)
+report	h309-invented-harness, fresh, none	lost	equal	1		
+report	h309-invented-harness, fresh, none	missed_evidence	equal	1		
+report	h309-invented-harness, fresh, none	replaced_entered	equal	1		
+report	h309-invented-harness, fresh, none	stale_answers	equal	1		
+report	h309-invented-harness, fresh, none	tokens	equal	1		
+report	h309-invented-harness, fresh, none	upkeep_tokens	equal	1		
