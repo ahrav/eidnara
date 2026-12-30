@@ -1,0 +1,4 @@
+== the link at eidnara/context, person o, 10:49:44
+/data/tsw/tmp/h321.B1pic7/o/.local/share/eidnara/context -> /data/tsw/tmp/h321.B1pic7/d2/o/context
+== the cure, 10:50:59: the link away, the directory back
+exit 0

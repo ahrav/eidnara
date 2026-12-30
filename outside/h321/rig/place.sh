@@ -18,6 +18,8 @@ case "$place" in
   eidnara) mv_link "$HOME/.local/share/eidnara" "$D/eidnara" ;;
   context) mv_link "$HOME/.local/share/eidnara/context" "$D/context" ;;
   kernel) mv_link "$HOME/.local/share/eidnara/context/kernel" "$D/kernel" ;;
+  leases) mv_link "$HOME/.local/share/eidnara/context/kernel/leases" "$D/leases" ;;
+  openedpi) mv_link "$HOME/.local/share/eidnara/context/opened-pi" "$D/opened-pi" ;;
   artifacts) mv_link "$HOME/.local/share/eidnara/context/kernel/artifacts" "$D/artifacts" ;;
   run) mkdir -p -m 700 "$HOME/.local/share/eidnara/run"; mv_link "$HOME/.local/share/eidnara/run" "$D/run" ;;
   coordination) mv_link "$HOME/.local/share/.eidnara-coordination" "$D/coordination" ;;

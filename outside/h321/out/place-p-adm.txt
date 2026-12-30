@@ -1,0 +1,15 @@
+== the admission installed, person p, 10:43:17
+installed
+exit 0
+campaign-evidence.json
+runtime-manifest.json
+Daemon start: running (started)
+== search status with the admission, 10:44:11
+{"admission":{"state":"admitted"},"kind":"status","progress":{"blocked":null,"checkpoint":98,"lag_commits":0,"rebuilds":{"completed":1,"recorded":1,"renewed":0},"tip":98},"record":{"attempt_id":"rebuild-search-projection-1","cause":"CatchUpHoldLost","consumer_id":"search-projection-1","episodes":{"a
+Daemon stop: stopped (stopped)
+== search-admission moved and a link left
+/data/tsw/tmp/h321.B1pic7/p/.local/share/search-admission -> /data/tsw/tmp/h321.B1pic7/d2/p/search-admission
+Daemon start: running (started)
+== search status behind the link, 10:45:27
+{"admission":{"reason":"records_unreadable","state":"refused"},"kind":"status","progress":{"blocked":"admission closed: runtime-manifest.json could not be read: managed directory component","checkpoint":null,"lag_commits":null,"rebuilds":{"completed":0,"recorded":0,"renewed":0},"tip":112},"record":{
+Daemon stop: stopped (stopped)

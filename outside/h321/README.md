@@ -1,7 +1,7 @@
 # Outside seat h321 (use, ergonomics), campaign eid-1: the data on another disk
 
-The rig and the records behind the seat's requests (`requests/`). No tree that lands holds any of this. One commit of the
-branch is a prototype in the product's code ("Prototype: a link in the place of a staging directory is told as a link");
+The rig and the records behind the seat's requests (`requests/`). No tree that lands holds any of this. Two commits of the
+branch are a prototype in the product's code (their subjects open with "Prototype:");
 every other file of the branch is under this directory.
 
 Builds: the default branch's tip `5a867a6f5` and the release `eidnara-2026.12.29` (`64398ec5b`), each built and installed by
@@ -31,3 +31,8 @@ put back, an update by the README's steps, stop, with the neighbour project's li
   failing test (`*-msgs.tsv.gz`, made by `classify.awk`).
 
 The paths in the records are those of the seat's scratch directory, `/data/tsw/tmp/h321.B1pic7`. One run a cell.
+
+Added behind the first push: `rig/proto.sh` (the prototype's three TypeScript tarballs installed, a link below the data home,
+a short look in Pi), `rig/adm.sh` (a search admission, made by the repository's example and installed by the product's command,
+then behind a link), `rig/tty.ts` and `rig/oc-tui-steps.json` (OpenCode's terminal with the link at `eidnara`;
+`out/tui-o-eidnara.txt`), and the places `leases` and `openedpi` of `rig/place.sh`.

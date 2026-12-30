@@ -1,0 +1,39 @@
+total 8
+drwx------. 2 tsw tsw   65 Dec 30 10:35 .
+drwx------. 5 tsw tsw   74 Dec 30 10:35 ..
+-rw-------. 1 tsw tsw 2783 Dec 30 10:35 campaign-evidence.json
+-rw-------. 1 tsw tsw 2524 Dec 30 10:35 runtime-manifest.json
+######## the admission installed, no link
+$ eidnara daemon start
+Daemon start: running (started)
+$ eidnara-host search status
+{"admission":{"state":"admitted"},"kind":"status","progress":{"blocked":null,"checkpoint":85,"lag_commits":0,"rebuilds":{"completed":1,"recorded":1,"renewed":0},"tip":85},"record":{"attempt_id":"registration-111868d6a617c1e33db8b49418d8068d","cause":"Registration","consumer_id":"search-projection","episodes":{"allowance":3,"consumed":2,"deadline":1798641353147},"generation_id":"gen-1","recovery_target":85,"state":"current","transition":"Rebuilding"}}
+[exit 0]
+$ eidnara daemon status | grep -i -E 'search|embedd|admission'
+Daemon status: running (healthy)
+Readiness local_embeddings: idle (healthy)
+Check readiness.local_embeddings: pass (healthy)
+Versions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=6e206c974ebb36fe5f6e2d72e1546ab408ced0fb5813c0954e2c1d89326137b6 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+$ the daemon's log, lines of the admission
+2026-12-30T09:17:11Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-30T10:35:31Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-30T10:35:48Z daemon: search lifecycle admission closed: the local embeddings lane is not ready: starting
+Daemon stop: stopped (stopped)
+######## search-admission moved to the other disk, a link left
+/data/tsw/tmp/h321.B1pic7/x/.local/share/search-admission -> /data/tsw/tmp/h321.B1pic7/d2/x/search-admission
+$ eidnara daemon start
+Daemon start: running (started)
+$ eidnara-host search status
+{"admission":{"reason":"records_unreadable","state":"refused"},"kind":"status","progress":{"blocked":"admission closed: runtime-manifest.json could not be read: managed directory component","checkpoint":null,"lag_commits":null,"rebuilds":{"completed":0,"recorded":0,"renewed":0},"tip":87},"record":{"attempt_id":"registration-111868d6a617c1e33db8b49418d8068d","cause":"Registration","consumer_id":"search-projection","episodes":{"allowance":3,"consumed":2,"deadline":1798641353147},"generation_id":"gen-1","recovery_target":85,"state":"current","transition":"Rebuilding"}}
+[exit 0]
+$ eidnara daemon status | grep -i -E 'search|embedd|admission'
+Daemon status: running (healthy)
+Readiness local_embeddings: idle (healthy)
+Check readiness.local_embeddings: pass (healthy)
+Versions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=6e206c974ebb36fe5f6e2d72e1546ab408ced0fb5813c0954e2c1d89326137b6 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+$ the daemon's log, lines of the admission
+2026-12-30T10:35:31Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-30T10:35:48Z daemon: search lifecycle admission closed: the local embeddings lane is not ready: starting
+2026-12-30T10:35:57Z daemon: search admission record refused: runtime-manifest.json could not be read: managed directory component
+2026-12-30T10:35:57Z daemon: search lifecycle admission closed: runtime-manifest.json could not be read: managed directory component
+Daemon stop: stopped (stopped)

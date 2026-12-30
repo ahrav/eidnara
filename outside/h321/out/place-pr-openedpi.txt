@@ -1,0 +1,32 @@
+== place openedpi, person pr, 10:40:29
+moved /data/tsw/tmp/h321.B1pic7/pr/.local/share/eidnara/context/opened-pi to /data/tsw/tmp/h321.B1pic7/d2/pr/opened-pi and left the link: /data/tsw/tmp/h321.B1pic7/pr/.local/share/eidnara/context/opened-pi -> /data/tsw/tmp/h321.B1pic7/d2/pr/opened-pi
+== behind the acts, 10:42:39: what stands at each place (type, name, link's target)
+DIR  /data/tsw/tmp/h321.B1pic7/pr (27998 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/pr/.local (1572 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/pr/.local/share (1572 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/pr/.local/share/eidnara (1569 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/pr/.local/share/.eidnara-coordination (3 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/pr/.local/share/eidnara/context (36 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/pr/.local/share/eidnara/context/kernel (34 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/pr/.local/share/eidnara/context/kernel/artifacts (30 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/pr/.local/share/eidnara/run (0 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/t/pr (587 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/pr/work/shop (27 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/pr/eidnara-install (8828 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/pr/context-copy (34 files, links not followed)
+== the other disk /data/tsw/tmp/h321.B1pic7/d2/pr
+d /data/tsw/tmp/h321.B1pic7/d2/pr
+d /data/tsw/tmp/h321.B1pic7/d2/pr/opened-pi
+f /data/tsw/tmp/h321.B1pic7/d2/pr/opened-pi/001482325bdfd412e82a227d5e21c3c8d1ef506f6d083a3027fb99cb8e169899-63dc43d48fc0df7e38dad72a61a1f49199171d22c44a1006bf8dd1358bf29781.json
+f /data/tsw/tmp/h321.B1pic7/d2/pr/opened-pi/19eb6bc2ff436a52b4303475b2a72a33cc2d0f3e7327efdb55973092f59ab9eb-bd89f535ed197f8f9007b4b9aa0ba16660f3aecd4e1087829885710edbcf4604.json
+f /data/tsw/tmp/h321.B1pic7/d2/pr/opened-pi/5a2a2b49c91cfc620b64596478289abf0bfcdb587601a6eb913e3518a082a223-d115160238cc6f8c145422d373d07b616b3e116751fb2da8afe253c176ff72cb.json
+f /data/tsw/tmp/h321.B1pic7/d2/pr/opened-pi/72aa50bd552ec66543ab4cc2fb4fdb3165f0c8bad0c7683619a813953e6d7832-7f8f8a88e0e14518c4e08197cf8b5716698fa3faa87b65434ca7427b02d36890.json
+f /data/tsw/tmp/h321.B1pic7/d2/pr/opened-pi/96ff3d0e90412d5d60e4cdc65f7bc0d967a8ee1e74668f74e4a87402c7fceb5e-b36413939325db7cdd9a71c41d5d696dc991f842e544e87bf9a4c7854f94bcd6.json
+f /data/tsw/tmp/h321.B1pic7/d2/pr/opened-pi/9ba86855c6c1cad9f7e9a4fc371147bcc11f63df5b614d700dc04becf96b30d3-93416d8724a446948b1d5e8123211f4ab09e1726e2db5f27dd1b0e6ac6456497.json
+f /data/tsw/tmp/h321.B1pic7/d2/pr/opened-pi/ac4e2d7e20e7b6e0d5629556bd33435bd1fc93ee8439c66f667ce679815e3f1e-7bdf5fa7709b5d2acc2b80f2ac6a74a1526c19289329f19fc9c169b920751838.json
+f /data/tsw/tmp/h321.B1pic7/d2/pr/opened-pi/b5f0c25bd27177ea81bf75c3d59b0ec157c1f17ad49ed8b736a899de8419e6dc-dcd163324cc6b2b37d3376e85b9e8eb9fd6622cd59aa99ad205da3e71fa1746a.json
+f /data/tsw/tmp/h321.B1pic7/d2/pr/opened-pi/b9bccf89805466b174edeffc7bc66cc4ebd801bae151c6f8b80b6fe4307dda79-5d6590a05295986e2896cb3c24457e6140dd79ba3a343ea58f227b827648615d.json
+f /data/tsw/tmp/h321.B1pic7/d2/pr/opened-pi/bd2713372c6d2beafde04beea47a43949ff08bac39965ff61bb5891b09d276f6-4834d291b6c993d980a5257cb85c898d24a85d23f794c8cce7cbe7674f220c79.json
+== store files by place (bytes): store.db and kernel.sqlite as each spelling reaches them
+-rw-------. 1 tsw tsw 1961984 Dec 30 10:42 /data/tsw/tmp/h321.B1pic7/pr/.local/share/eidnara/context/store.db
+-rw-------. 1 tsw tsw 1654784 Dec 30 10:42 /data/tsw/tmp/h321.B1pic7/pr/.local/share/eidnara/context/kernel/kernel.sqlite
