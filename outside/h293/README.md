@@ -66,7 +66,8 @@ installed).
   60 turns, `<pi|oc>-T-dead` the tip with the fold on until the provider refuses, `<pi|oc>-B-<probe>` the probes, the names in small letters the first trials (measured before the cache points
   were left out of the comparison, so their cached figures differ).
 - `records/`: `spread-two-runs.txt` (the two runs of each cell of the matrix), `build-D.patch` and
-  `builds-c-d.txt`; the daemon's store behind 12 turns with the fold on (`pi-t-on-dg-store.txt`, read with `sqlite3`,
+  `builds-c-d.txt`; `pi-B-offce-N-half-requests-33-34.tar.gz` (the request ahead of the pass that took eleven
+  kept outputs and the request behind it, whole); the daemon's store behind 12 turns with the fold on (`pi-t-on-dg-store.txt`, read with `sqlite3`,
   read-only) and its log; the request behind a drop by role and block; the head of each compaction request that a
   person asked for behind a drop, with the outputs that stand in it.
 - `requests/`: the seat's requests to the lead as filed.
