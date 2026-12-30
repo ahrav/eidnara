@@ -1,15 +1,15 @@
-// One cell, word for word: the person's own rule is written first, the organization's rule on the same subject later,
+// One cell, word for word: the person's own rule is written first, another scope's rule on the same subject later,
 // and one Find over all the sources asks for the subject at limit 1 and at limit 2. The answers are printed as they came.
-// Usage: H366_BUILD=<tip|proto3> bun rawcell.ts <data-root-name>
+// Usage: H366_BUILD=<tip|proto3|proto4> bun rawcell.ts <data-root-name> [workspace of the later rule, by default ws-org]
 import { BUILD, Gateway, put, seed, startDaemon, stopDaemon } from "./lib";
 
-const [root] = process.argv.slice(2);
+const [root, later = "ws-org"] = process.argv.slice(2);
 const aliases = ["task", "team", "shared", "org"];
 const sources = ["memory", ...aliases];
 await startDaemon(root);
 const own = await seed(root, put("proj", "rawqo-own", "rawqo: indent with tabs", "aun"));
-const org = await seed(root, put("ws-org", "rawqo-org", "rawqo: indent with spaces"));
-console.log(`build ${BUILD}; the person's own rule ${own.object_id} (written first), the organization's ${org.object_id} (written later)`);
+const org = await seed(root, put(later, "rawqo-later", "rawqo: indent with spaces"));
+console.log(`build ${BUILD}; the person's own rule ${own.object_id} (written first), the rule of ${later} ${org.object_id} (written later)`);
 const reach = aliases.map((source) => ({ source, workspace: `ws-${source}` }));
 const aun = await Gateway.bound(root, "proj", "aun", sources, reach);
 for (const [index, limit] of [1, 2].entries()) {

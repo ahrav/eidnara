@@ -3713,6 +3713,10 @@ impl KernelStore {
     /// `own_scope` names the caller's own scope, which the walk checks first, in its own read transaction, as
     /// [`Self::visible_chunk_as_of_in_scope`] checks it.
     ///
+    /// `only` names the one scope whose decisions the walk tests, where it names one: of the scopes that can match the
+    /// term it keeps that one alone, so the walk reads it through the scope index, and it tests no decision where the
+    /// scope is not among them. (Prototype of the outside seat h366.)
+    ///
     /// The walk takes the scopes that can match the term from `lists`, and lists them itself where that slot
     /// answers no lists.
     ///
@@ -3737,6 +3741,7 @@ impl KernelStore {
         scope: ScopeTermFilter<'_>,
         project: &crate::ProjectScope,
         own_scope: Option<&str>,
+        only: Option<&str>,
         lists: &ScopeListSlot,
         bounds: WalkBounds,
         keeps: &mut dyn FnMut(&str, &[u8]) -> bool,
@@ -3766,6 +3771,15 @@ impl KernelStore {
                     None => (matching_scopes(tx, scope).map_err(map_sqlite)?)
                         .and_then(|scopes| decoded(&scopes)),
                 };
+            // A list that did not decode names every scope: the one scope then stands for itself, and the judge still
+            // holds it to the project.
+            let matching_scope_ids = match only {
+                Some(only) => Some(match matching_scope_ids {
+                    Some(ids) => ids.into_iter().filter(|id| id == only).collect(),
+                    None => BTreeSet::from([only.to_owned()]),
+                }),
+                None => matching_scope_ids,
+            };
             let mut judge = ScopeJudge {
                 tx,
                 project,

@@ -1,0 +1,13 @@
+build proto4; each cell: the order at limit 2, then what limit 1 serves
+| the rule's scope | host_records listed first | host_records listed last | reports |
+| --- | --- | --- | --- |
+| personal | host > personal; host | personal > host; personal | complete |
+| project | host > project; host | project > host; project | complete |
+| task | host > task; host | task > host; task | complete |
+| team | host > team; host | team > host; team | complete |
+| shared | host > shared; host | shared > host; shared | complete |
+| org | host > org; host | org > host; org | complete |
+
+with host_records listed first, the host's record stands first in 6 of 6 and is served at limit 1 in 6 of 6
+gateway exit 0
+exit=0

@@ -100,6 +100,11 @@ pub(crate) struct ReadRequest {
     /// page whose walk kept no more decisions answers their number in the place of the count, which it does not take.
     #[serde(default)]
     room: Option<u64>,
+    /// Prototype of the outside seat h366. `own` keeps a page read with `matching` to the rows that the route's principal
+    /// alone reads, and `shared` to the rows of the whole workspace; without the member the page holds both, as before.
+    /// On a route that names no principal `own` holds no row.
+    #[serde(default)]
+    of_scope: Option<String>,
     /// Whether the answer names in `block_left_out` the memories that the block of a new session of the project has no
     /// room for, fitted for this answer and kept nowhere, where the configuration gives one a block. It stands with the first plain page of `explicit_search` at the
     /// tip.
@@ -120,7 +125,10 @@ impl ReadRequest {
         const _: () = assert!(MAX_MATCHING_BYTES == 4_096 && MAX_READ_ROWS == 8_192);
         let Some(query) = &self.matching else {
             let beside = [self.max_rows, self.top, self.room];
-            if self.decisions_of.is_some() || beside.iter().any(Option::is_some) {
+            if self.decisions_of.is_some()
+                || self.of_scope.is_some()
+                || beside.iter().any(Option::is_some)
+            {
                 return Err("decisions_of, max_rows, top and room stand with matching");
             }
             return Ok(None);
@@ -153,9 +161,16 @@ impl ReadRequest {
         if room > MAX_SAFE_INTEGER {
             return Err("room is from 0 to 2^53 - 1");
         }
+        let of_scope = match self.of_scope.as_deref() {
+            None => None,
+            Some("own") => Some(ScopePart::Own),
+            Some("shared") => Some(ScopePart::Shared),
+            Some(_) => return Err("of_scope is own or shared"),
+        };
         let matching = Matching {
             top,
             room,
+            of_scope,
             ..Matching::new(query, domain_id, max_rows)
         };
         if matching.terms.is_empty() {
@@ -745,6 +760,15 @@ pub(crate) struct Matching {
     top: Option<usize>,
     /// Zero where the asker names none.
     room: u64,
+    /// The part of the route's rows the page keeps to, where the asker names one.
+    of_scope: Option<ScopePart>,
+}
+
+/// The rows of a route by who reads them: its principal alone, or the whole workspace.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ScopePart {
+    Own,
+    Shared,
 }
 
 impl Matching {
@@ -758,6 +782,7 @@ impl Matching {
             max_rows,
             top: None,
             room: 0,
+            of_scope: None,
         }
     }
 
@@ -1124,12 +1149,20 @@ fn matching_page(
     // that ranks. A payload that does not decode is kept with no number, so the read by id fails the page that serves it among its
     // rows, as a plain page's read fails.
     let mut matched: HashMap<String, usize> = HashMap::new();
+    // The one scope the walk keeps to, where the page is asked for one part of the route's rows. A route that names no
+    // principal has no rows of its own: the empty id names no scope.
+    let only = matching.of_scope.map(|part| match part {
+        ScopePart::Shared => project.scope_id(),
+        ScopePart::Own if project.principal().is_some() => project.reader_id(),
+        ScopePart::Own => String::new(),
+    });
     let walk = store.matching_decisions_within_budget(
         requested,
         before.as_ref().map(ReadCursor::position),
         project.scope_term(),
         project.scope(),
         Some(&project.scope_id()),
+        only.as_deref(),
         lists,
         kernel::WalkBounds {
             decisions: MAX_READ_ROWS,

@@ -256,6 +256,15 @@ pub struct Matching<'a> {
     pub matching: &'a str,
     pub max_rows: usize,
     pub best: Option<Best>,
+    /// Prototype of the outside seat h366: the part of the route's rows the page keeps to, where the scan names one.
+    pub of_scope: Option<ScopePart>,
+}
+
+/// The rows of a route by who reads them: its principal alone, or the whole workspace.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScopePart {
+    Own,
+    Shared,
 }
 
 /// The ask for a ranked page: the best `top` rows of its walk, of those a scan counts, beside their count. With a `room`
@@ -424,6 +433,11 @@ impl Daemon for Wire {
             if let Some(best) = asked.best {
                 body["top"] = json!(best.top);
                 body["room"] = json!(best.room);
+            }
+            match asked.of_scope {
+                Some(ScopePart::Own) => body["of_scope"] = json!("own"),
+                Some(ScopePart::Shared) => body["of_scope"] = json!("shared"),
+                None => {}
             }
         }
         match rows {

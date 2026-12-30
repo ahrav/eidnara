@@ -226,8 +226,8 @@ pub use memory_file::{Revision, RevisionState};
 #[cfg(feature = "test-support")]
 pub use route::HARNESS;
 pub use route::{
-    BUSY_WINDOW, Best, CallFailed, Cause, Daemon, Matching, NextPage, Route, Rows, Unreachable,
-    Wire,
+    BUSY_WINDOW, Best, CallFailed, Cause, Daemon, Matching, NextPage, Route, Rows, ScopePart,
+    Unreachable, Wire,
 };
 pub use seed::{
     FOREIGN_PUBLICATION, NO_MARKER, SEEDING_MARKER, SeedError, SeedLine, SeedMemory, SeedStanding,

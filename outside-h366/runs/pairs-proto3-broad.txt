@@ -1,0 +1,38 @@
+build proto3, sources listed org,shared,team,task,memory
+| # | written earlier | written later | narrower | limit 2: order | limit 1: served | limit 1: cut | every source |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | personal | project | personal | project > personal | project | personal | complete |
+| 2 | personal | task | personal | task > personal | task | personal | complete |
+| 3 | personal | team | personal | team > personal | team | personal | complete |
+| 4 | personal | shared | personal | shared > personal | shared | personal | complete |
+| 5 | personal | org | personal | org > personal | org | personal | complete |
+| 6 | project | personal | personal | personal > project | personal | project | complete |
+| 7 | project | task | project | task > project | task | project | complete |
+| 8 | project | team | project | team > project | team | project | complete |
+| 9 | project | shared | project | shared > project | shared | project | complete |
+| 10 | project | org | project | org > project | org | project | complete |
+| 11 | task | personal | personal | task > personal | task | personal | complete |
+| 12 | task | project | project | task > project | task | project | complete |
+| 13 | task | team | task | team > task | team | task | complete |
+| 14 | task | shared | task | shared > task | shared | task | complete |
+| 15 | task | org | task | org > task | org | task | complete |
+| 16 | team | personal | personal | team > personal | team | personal | complete |
+| 17 | team | project | project | team > project | team | project | complete |
+| 18 | team | task | task | team > task | team | task | complete |
+| 19 | team | shared | team | shared > team | shared | team | complete |
+| 20 | team | org | team | org > team | org | team | complete |
+| 21 | shared | personal | personal | shared > personal | shared | personal | complete |
+| 22 | shared | project | project | shared > project | shared | project | complete |
+| 23 | shared | task | task | shared > task | shared | task | complete |
+| 24 | shared | team | team | shared > team | shared | team | complete |
+| 25 | shared | org | shared | org > shared | org | shared | complete |
+| 26 | org | personal | personal | org > personal | org | personal | complete |
+| 27 | org | project | project | org > project | org | project | complete |
+| 28 | org | task | task | org > task | org | task | complete |
+| 29 | org | team | team | org > team | org | team | complete |
+| 30 | org | shared | shared | org > shared | org | shared | complete |
+
+cells 30; the later-written rule first: 16; the narrower scope's rule first: 1; the narrower scope's rule served at limit 1: 1; cells whose every source reported complete: 30
+raw answer of cell 1 at limit 2: {"request_id":"f61","results":[{"source":"memory","key":"mem_005bca73239520fa97312b7be01d5763","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_008b4711df78268ac62040da92f5d95e","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"aun","applies_to":"aun"}}],"sources":[{"source":"org","outcome":"complete","freshness":"current"},{"source":"shared","outcome":"complete","freshness":"current"},{"source":"team","outcome":"complete","freshness":"current"},{"source":"task","outcome":"complete","freshness":"current"},{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit 0
+exit=0

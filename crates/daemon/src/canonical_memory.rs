@@ -944,6 +944,7 @@ pub(crate) fn with_own_statements(
             project.scope_term(),
             project.scope(),
             Some(&project.scope_id()),
+            None,
             &lists,
             bounds,
             &mut |id, payload| {

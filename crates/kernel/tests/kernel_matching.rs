@@ -259,6 +259,7 @@ fn walk_within(
         ALPHA,
         &ProjectScope::new(ALPHA_DIGEST).unwrap(),
         own_scope,
+        None,
         &ScopeListSlot::default(),
         bounds,
         &mut keeps,
@@ -844,6 +845,7 @@ fn a_walk_whose_budget_is_cancelled_reads_no_further_payload() {
             ALPHA,
             &ProjectScope::new(ALPHA_DIGEST).unwrap(),
             None,
+            None,
             &ScopeListSlot::default(),
             UNBOUNDED,
             &mut keeps,
@@ -986,7 +988,7 @@ fn walk_of(store: &KernelStore, reader: &ProjectScope) -> (bool, Vec<String>) {
     let tip = store.tip().unwrap();
     let found = store
         .matching_decisions_within_budget(
-            tip, None, ALPHA, reader, None, &lists, UNBOUNDED, keeps, &budget,
+            tip, None, ALPHA, reader, None, None, &lists, UNBOUNDED, keeps, &budget,
         )
         .unwrap();
     let candidates = ids(&found).into_iter().map(|(_, id)| id).collect();
@@ -1282,6 +1284,7 @@ fn a_walk_of_one_scopes_rows_whose_budget_is_cancelled_tests_no_further_decision
         ALPHA,
         &ProjectScope::new(ALPHA_DIGEST).unwrap(),
         None,
+        None,
         &ScopeListSlot::default(),
         UNBOUNDED,
         &mut |_, _| {
@@ -1534,4 +1537,40 @@ fn a_commit_of_more_short_payloads_than_a_walk_holds_is_tested_whole() {
         .map(|index| (tip, format!("many-{index:05}")))
         .collect();
     assert_eq!(ids(&found)[..kept.len()], kept[..]);
+}
+
+/// Prototype of the outside seat h366. A reader who reads the shared scope and a scope of her own is walked by the
+/// commits, which hand the rows of both. With `only`, her walk tests the decisions of the one scope alone and reads it
+/// through the scope index, and it tests none where the scope is another project's, another principal's or no scope's.
+/// A walk that took `only` for a scope to add, or that left the judge the whole list, would hand the shared row beside
+/// her own.
+#[test]
+fn a_walk_kept_to_one_scope_tests_that_scopes_decisions_alone_and_reads_them_by_its_index() {
+    let root = tempfile::tempdir().unwrap();
+    let store = store_of_scopes(root.path(), 1);
+    insert_principals(&store, &["alice".to_string(), "bob".to_string()]);
+    let own = ["scope-alice".to_string(), "scope-bob".to_string()];
+    commit_under(&store, "own", &own);
+    let everyone = ProjectScope::new(ALPHA_DIGEST).unwrap();
+    let alice = everyone.with_entity("principal:alice");
+    let walk = |only: Option<&str>| {
+        let (lists, budget) = (ScopeListSlot::default(), EvalBudget::unbounded());
+        let keeps = &mut |_: &str, _: &[u8]| true;
+        let tip = store.tip().unwrap();
+        let found = store
+            .matching_decisions_within_budget(
+                tip, None, ALPHA, &alice, None, only, &lists, UNBOUNDED, keeps, &budget,
+            )
+            .unwrap();
+        let candidates: Vec<String> = ids(&found).into_iter().map(|(_, id)| id).collect();
+        (found.by_scope, candidates)
+    };
+    let (shared, hers) = ("object-rows-scope-a-0", "object-own-scope-alice");
+    let ids = |ids: &[&str]| ids.iter().map(|id| (*id).to_string()).collect::<Vec<_>>();
+    assert_eq!(walk(None), (false, ids(&[hers, shared])));
+    assert_eq!(walk(Some("scope-alice")), (true, ids(&[hers])));
+    assert_eq!(walk(Some("scope-a-0")), (true, ids(&[shared])));
+    for other in ["scope-bob", "scope-b", "", "scope-unwritten"] {
+        assert_eq!(walk(Some(other)).1, ids(&[]), "{other:?}");
+    }
 }

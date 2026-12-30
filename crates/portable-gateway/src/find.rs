@@ -27,7 +27,15 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::value::RawValue;
 
-use crate::route::{Best, CallFailed, Daemon, Matching, NextPage, Rows};
+use crate::route::{Best, CallFailed, Daemon, Matching, NextPage, Rows, ScopePart};
+
+/// Prototype of the outside seat h366: whether a Find reads each source of a version 2 binding in two parts, its
+/// principal's own rows ahead of the workspace's ([`memories`]). It is read once from the environment of the gateway's
+/// process, so the doubles of the tests, which do not know the ask, are served as before.
+fn own_first() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("EIDNARA_OUTSIDE_H366_OWN_FIRST").is_some())
+}
 use crate::{AVAILABLE, MEMORY_DOMAIN};
 
 /// The scan bound a gateway has unless it is given another: a scan counts at most this many rows of the binding's
@@ -484,6 +492,11 @@ impl Memory {
     /// Whether an answer can carry what the row says of its author and its applicability.
     fn is_carried(&self) -> bool {
         self.attribution.as_ref().is_none_or(names_fit)
+    }
+
+    /// Whether the row is one that the binding's principal alone reads.
+    fn is_own(&self) -> bool {
+        (self.attribution.as_ref()).is_some_and(|said| matches!(said.scope, Scope::Principal))
     }
 
     /// The memory of a row of `source` that [`Row::ranks`], where it has not expired at `unix_ms` and its answered text
@@ -957,9 +970,13 @@ fn ranking(
         Ranked::Memory(position, memory) => (
             Reverse(memory.matched),
             2 * *position + 1,
+            // With [`own_first`] the rows that the principal alone reads stand ahead of the workspace's.
+            own_first() && !memory.is_own(),
             Reverse(Some(memory.recency)),
         ),
-        Ranked::Candidate(matched, _) => (Reverse(*matched), 2 * candidates_at, Reverse(None)),
+        Ranked::Candidate(matched, _) => {
+            (Reverse(*matched), 2 * candidates_at, false, Reverse(None))
+        }
     });
     list
 }
@@ -1012,32 +1029,71 @@ async fn memories<D: Daemon>(
         // most and stands behind each such row of a source that stands ahead, so where those sources hold `limit` rows
         // that each hold every term, no row of this one is in the cut, whatever its memory holds. It is then not read:
         // it answers as a source whose scan found no row, and nothing tells of a route or a store that was lost since.
-        let held = memories.iter().filter(|(_, memory): &&(usize, Memory)| {
-            memory.matched == terms && !memory.is_undecided
-        });
-        if held.count() >= limit {
-            reports.push(Report::Decided(coverage(None, budget.left().is_zero())));
-            continue;
-        }
-        let was_open = snapshot.is_none();
-        let scanned = scan(daemon, source, budget, query, scan_bound, &mut snapshot).await;
-        reports.push(match scanned {
-            Ok(Scan::Decided(coverage)) => Report::Decided(coverage),
-            Ok(Scan::AtZero) => {
-                at_zero.extend((was_open && !had_commit).then_some(position));
-                Report::Decided(coverage(None, budget.left().is_zero()))
+        //
+        // With [`own_first`] a source of a version 2 binding is read in two parts, the rows that its principal alone
+        // reads and then those of the whole workspace, each to its own end and each through its own scope's index; the
+        // first stand ahead of the second in the ranking, and the same rule passes over a part behind a full cut. A
+        // part that fails takes the source's rows with it, as a scan of the whole source does.
+        let two = [Some(ScopePart::Own), Some(ScopePart::Shared)];
+        let parts = if own_first() && source.shared_scope.is_some() {
+            &two[..]
+        } else {
+            &[None][..]
+        };
+        let mut decided = None;
+        let mut gap_met = None;
+        let mut has_rows = false;
+        // Whether the budget had ended when the source's last part was passed over or read.
+        let mut late = false;
+        for part in parts {
+            let held = memories.iter().filter(|(_, memory): &&(usize, Memory)| {
+                memory.matched == terms && !memory.is_undecided
+            });
+            if held.count() >= limit {
+                late = budget.left().is_zero();
+                continue;
             }
-            Ok(Scan::Read { kept, gap }) => {
-                let is_late = budget.left().is_zero();
-                if kept.is_empty() || is_late {
-                    Report::Decided(coverage(gap, is_late))
-                } else {
-                    memories.extend(kept.into_iter().map(|memory| (position, memory)));
-                    Report::Open(gap)
+            let was_open = snapshot.is_none();
+            let scanned = scan(
+                daemon,
+                source,
+                budget,
+                query,
+                scan_bound,
+                &mut snapshot,
+                *part,
+            )
+            .await;
+            match scanned {
+                Ok(Scan::Decided(coverage)) => decided = Some(coverage),
+                Ok(Scan::AtZero) => {
+                    at_zero.extend((was_open && !had_commit).then_some(position));
+                    decided = Some(coverage(None, budget.left().is_zero()));
                 }
+                Ok(Scan::Read { kept, gap }) => {
+                    gap_met = gap_met.or(gap);
+                    late = budget.left().is_zero();
+                    if late {
+                        decided = Some(coverage(gap_met, true));
+                    } else if !kept.is_empty() {
+                        has_rows = true;
+                        memories.extend(kept.into_iter().map(|memory| (position, memory)));
+                    }
+                }
+                Err(Lost::Source) => decided = Some(Coverage::Unavailable),
+                Err(Lost::Daemon) => return Err(Lost::Daemon),
             }
-            Err(Lost::Source) => Report::Decided(Coverage::Unavailable),
-            Err(Lost::Daemon) => return Err(Lost::Daemon),
+            if decided.is_some() {
+                break;
+            }
+        }
+        reports.push(match decided {
+            Some(coverage) => {
+                memories.retain(|(of, _)| *of != position);
+                Report::Decided(coverage)
+            }
+            None if has_rows => Report::Open(gap_met),
+            None => Report::Decided(coverage(gap_met, late)),
         });
     }
     let read_at = snapshot.unwrap_or(0);
@@ -1107,6 +1163,7 @@ async fn scan<D: Daemon>(
     query: &Query<'_>,
     scan_bound: u64,
     snapshot: &mut Option<u64>,
+    of_scope: Option<ScopePart>,
 ) -> Result<Scan, Lost> {
     let (matching, terms) = query.terms();
     let limit = query.limit();
@@ -1141,6 +1198,7 @@ async fn scan<D: Daemon>(
             matching,
             max_rows,
             best: (!whole).then_some(Best { top, room }),
+            of_scope,
         });
         let rows = (cursor.as_ref()).map_or(Rows::Tip(asked), |next| Rows::Next(next, asked));
         let behind = (cursor.as_ref()).map_or(read_to, |next| next.created_commit_seq);
@@ -1480,6 +1538,10 @@ async fn keys<D: Daemon>(
         // Equal memories stand on neighboring places, so the places in their order fit the rows in the keys' order.
         let ranks: Vec<usize> = keyed.iter().map(|keyed| keyed.rank).collect();
         keyed = best(usize::MAX, keyed, |keyed| (&keyed.memory, &keyed.first_id));
+        if own_first() {
+            // The order of [`ranking`], in which the principal's own rows stand ahead of the workspace's.
+            keyed.sort_by_key(|keyed| (Reverse(keyed.memory.matched), !keyed.memory.is_own()));
+        }
         for (keyed, rank) in keyed.iter_mut().zip(ranks) {
             keyed.rank = rank;
         }
