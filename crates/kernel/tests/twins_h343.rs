@@ -355,3 +355,60 @@ fn a_pin_on_one_holders_ended_row_keeps_the_other_holders_end_waiting() {
         (Ok(true), Ok(true))
     );
 }
+
+/// The same wait with a memory review's hold as the pin: a run of holder A's project holds A's row for its work, and
+/// both holders end meanwhile. The review keeps its bytes, as it must, and holder B's end waits for a run of another
+/// project: the collector leaves the file, and B's address cannot be overwritten until the run lets go.
+#[test]
+fn a_reviews_hold_in_one_project_keeps_the_other_holders_end_waiting() {
+    let mut fixture = Fixture::open();
+    fixture.publish("promoted_memory", "holder-a", 1, WORDS);
+    fixture.publish("promoted_memory", "holder-b", 1, WORDS);
+    let a = fixture.live_entry("promoted_memory", "holder-a").clone();
+    let b = fixture.live_entry("promoted_memory", "holder-b").clone();
+    let incarnation: String = fixture
+        .inspect()
+        .query_row(
+            "SELECT database_incarnation_id FROM kernel_format_marker",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let binding = kernel::MemoryReviewerHoldBinding {
+        project_digest: "0a".repeat(32),
+        kernel_incarnation: incarnation,
+        memstore_incarnation: "m".repeat(32),
+        subject: "job-of-holder-a".to_string(),
+        generation: 1,
+    };
+    let an_hour = wall_ms() + 60 * 60 * 1_000;
+    let held = std::slice::from_ref(&a.evidence_id);
+    let hold = fixture
+        .store
+        .acquire_execution_hold(&binding, held, an_hour)
+        .unwrap();
+    pass_consumer(&fixture);
+    end_holder(&mut fixture, &a);
+    end_holder(&mut fixture, &b);
+    assert!(
+        !ask_collector(&fixture, &b.digest),
+        "the file stands for the review's run"
+    );
+    assert_eq!(
+        forget(&fixture, &b),
+        Err(KernelError::Conflict),
+        "b's end waits for a run of a's project"
+    );
+    fixture
+        .store
+        .release_execution_hold(&hold.hold_id, &binding)
+        .unwrap();
+    assert!(
+        ask_collector(&fixture, &b.digest),
+        "the file goes once the run lets go"
+    );
+    assert_eq!(
+        (forget(&fixture, &b), forget(&fixture, &a)),
+        (Ok(true), Ok(true))
+    );
+}
