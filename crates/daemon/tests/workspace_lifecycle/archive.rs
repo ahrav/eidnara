@@ -793,6 +793,9 @@ async fn a_refused_archive_and_a_refused_restore_say_what_they_would_have_done()
     std::os::unix::fs::symlink(&below, above.join("plain/link")).unwrap();
     let refused = |act: &str, directory: Option<&Path>, line: String| {
         let mut args = vec!["--workspace", "zebrine", "--operator", OPERATOR];
+        if act == "export" {
+            args.extend(["--to", "/nowhere/zebrine"]);
+        }
         args.extend(
             directory
                 .iter()
@@ -802,7 +805,7 @@ async fn a_refused_archive_and_a_refused_restore_say_what_they_would_have_done()
         let ended = ended(workspace_command(&root, act, &args));
         assert_eq!(ended, (1, String::new(), line));
     };
-    for act in ["archive", "restore"] {
+    for act in ["archive", "restore", "export"] {
         refused(act, None, "refused with daemon_unreachable".to_owned());
     }
     let daemon = start(&root);
@@ -818,6 +821,11 @@ async fn a_refused_archive_and_a_refused_restore_say_what_they_would_have_done()
             "restore",
             format!("bring back all memory of {above}"),
             "bring back",
+        ),
+        (
+            "export",
+            format!("write all memory of {above} to a file"),
+            "write to a file",
         ),
     ] {
         let line = format!(

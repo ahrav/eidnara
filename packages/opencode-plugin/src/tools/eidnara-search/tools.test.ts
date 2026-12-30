@@ -654,6 +654,20 @@ describe("createEidnaraSearchTools", () => {
             );
         }
     });
+
+    it("names the read of a cut text to each agent but the context researcher, which has no memory tool", async () => {
+        const harness = kernelHarness();
+        seed(harness.kernel, OBJECT_A, "staging import ".repeat(200));
+        const tools = createEidnaraSearchTools(harness.deps);
+        for (const [agent, end] of [
+            ["build", `… [truncated] (eidnara_memory get ${OBJECT_A} reads more of it)`],
+            ["context-researcher", "import stag… [truncated]"],
+        ] as const) {
+            const context = { ...(toolContext() as object), agent } as never;
+            const text = await tools.eidnara_search.execute({ query: "staging import" }, context);
+            expect(text).toEndWith(end);
+        }
+    });
 });
 
 describe("executeEidnaraSearch", () => {
@@ -970,6 +984,8 @@ describe("eidnara_search shows a stored pasted block whole", () => {
         const summary = pastedSummary(MAX_RENDER_FIELD_BYTES + 1);
         const result = await search(seedPasteAndFollower(summary), OBJECT_A);
         expect(result.text).not.toContain(indented(summary));
-        expect(result.text).toEndWith(indented(summary.slice(0, MAX_RENDER_FIELD_BYTES)));
+        const end = `… [truncated] (eidnara_memory get ${OBJECT_A} reads more of it)`;
+        const kept = summary.slice(0, MAX_RENDER_FIELD_BYTES - Buffer.byteLength(end, "utf8"));
+        expect(result.text).toEndWith(`\n${indented(kept)}${end}`);
     });
 });
