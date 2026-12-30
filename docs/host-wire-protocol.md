@@ -2785,22 +2785,23 @@ and one that has no line waits. The block of such a session can also hold the el
 the budget, with at most 8 lines for lasting facts of the session's own that had a line in its block and have since been
 replaced, marked stale, disputed or taken out; a pass tells of them in the order of their ids kept beside m0, not in the
 order the store changed them. When capture writes the same statement again under a new id and the block serves that row
-as the same statement, the rewrite gives no change line. A line gives the fact's id and what became of it: for a
-replaced fact it also names the replacement's id and can quote its text unless the block serves it as the session's own
-statement or the store holds it with the caution `inferred`, `outdated` or `disputed`; for a stale or a disputed fact it
-can quote that fact's own text. A fresh quote is made only where the store serves the text for quotation to the
-session's reader; a fact found to have been taken out gives only `taken out: <id>`, a fact absent to that reader gives
-no line, and a lookup that fails or leaves the chain unresolved keeps any line that stood for that id but adds none for
-it. The line reads `<id>: replaced by <id>` with `; the new rule: <excerpt>` when quoted, `<id>: marked stale` or `<id>:
-disputed` with `: <excerpt>` when quoted, or `taken out: <id>`; it uses the id and excerpt forms of a contest and is
-escaped as block text. Where a session review found a replacement, the line names the later sentence recorded by the
-review, not the copy the review left; if that sentence was itself superseded with a live successor it is still named by
-its recorded id, without text, but if the lookup finds it retired, erased, outside the reader's scope or made moot by a
-later review, the line reads `taken out: <old id>`. The ids kept for changes stay beside m0 behind the other ids kept
-for the session's own statements, and a pass with ids to check for changes asks what became of the first 8 together by
-one lookup of their chains. The element's `note` says that these are rules stated in this session that changed since,
-and that a summary above may still state them. Its lines enter the block's revision in their order, and the served set
-that a use-outcome record names leaves them out.
+as the same statement, the rewrite gives no change line, and a stale or disputed fact gives none while the block holds
+its very words as another fact. A line gives the fact's id and what became of it: for a replaced fact it also names the
+replacement's id and can quote its text unless the block serves it as the session's own statement, it is work in
+progress or for search alone, or the store holds it with the caution `inferred`, `outdated` or `disputed`; for a stale
+or a disputed fact it can quote that fact's own text. A fresh quote is made only where the store serves the text for
+quotation to the session's reader; a fact found to have been taken out gives only `taken out: <id>`, a fact absent to
+that reader gives no line, and a lookup that fails or leaves the chain unresolved keeps any line that stood for that id
+but adds none for it. The line reads `<id>: replaced by <id>` with `; the new rule: <excerpt>` when quoted, `<id>:
+marked stale` or `<id>: disputed` with `: <excerpt>` when quoted, or `taken out: <id>`; it uses the id and excerpt forms
+of a contest and is escaped as block text. Where a session review found a replacement, the line names the later sentence
+recorded by the review, not the copy the review left; if that sentence was itself superseded with a live successor it is
+still named by its recorded id, without text, but if the lookup finds it retired, erased, outside the reader's scope or
+made moot by a later review, the line reads `taken out: <old id>`. The ids kept for changes stay beside m0 behind the
+other ids kept for the session's own statements, and each read of the session's own statements with ids to check for
+changes asks what became of the first 8 together by one lookup of their chains. The element's `note` says that these are
+rules stated in this session that changed since, and that a summary above may still state them. Its lines enter the
+block's revision in their order, and the served set that a use-outcome record names leaves them out.
 Where no summary of Eidnara's stands, as behind a compaction by the harness itself,
 none joins until the next one does. A fact also comes back from a message that the user undid. A fact stays out where
 no whole message stands for it: that of an answer to a question, of a line comment, of the line of a command that runs in
