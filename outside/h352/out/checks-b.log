@@ -1,0 +1,21 @@
+== cargo test -p portable-gateway --locked
+test serve::tests::an_input_that_fails_behind_an_answered_line_ends_serve_with_its_error ... ok
+test serve::tests::an_ingress_whose_read_fails_hands_the_error_on_once_and_ends ... ok
+test serve::tests::an_output_that_fails_ends_serve_with_its_error_and_no_answer_logged ... ok
+test serve::tests::an_output_whose_flush_fails_ends_serve_with_its_error_and_no_answer_logged ... ok
+test serve::tests::an_ingress_whose_reader_panics_ends_with_an_error ... ok
+test serve::tests::an_input_that_fails_behind_a_line_ends_serve_arrivals_with_its_error ... ok
+test result: ok. 46 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.37s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+== cargo clippy -p portable-gateway -p daemon --all-targets --locked -- -D warnings
+    Checking retrieval v0.1.0 (/data/tsw/checkout/crates/retrieval)
+    Checking portable-gateway v0.1.0 (/data/tsw/checkout/crates/portable-gateway)
+    Checking daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 57s
+== cargo test -p daemon --locked --lib kernel_routes::read
+test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 4729 filtered out; finished in 12.01s
+== cargo test -p daemon --locked --test portable_gateway tools
+test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 331 filtered out; finished in 66.35s
+== done 18:51:37

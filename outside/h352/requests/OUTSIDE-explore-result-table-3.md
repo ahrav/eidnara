@@ -1,0 +1,35 @@
+OUTSIDE explore: result table of seat h352, part 3 of 3: open work, the second prototype, and what part 2 must take back
+
+## What I need
+
+Nothing. This is an outside seat's result table for the lead.
+
+## What I have
+
+The rows go on from part 2 (`OUTSIDE-explore-result-table-2`), which was filed before the runs below; the names of cells and records are as in part 1. The second prototype is the commit behind `ee9dbb005` on `eid-outside/eid-1/outside-h352-system`.
+
+| # | what I did | what I saw, word for word where it is short | the count or the bytes | record |
+|---|---|---|---|---|
+| 28 | A sentence of open work typed in Pi (the scripted extractor classes it `"lifetime":"current_work"`), then Find and Read through the tool mode at the tip | Read: `"category":"PROJECT_RULES"`, `"summary":"User stated: I am halfway through h352wip, …"`, no label, no member that names open work | 0 words that tell it from a rule | out `plain-wip.txt`; finding `OUTSIDE-explore-work-in-progress` |
+| 29 | The same in a second project of two rules; a new Pi session; the first prototype's handshake | Pi: `<CURRENT_WORK note="… It sets no standing rule and may be finished already: check the repository before resuming it.">`; the handshake: the open work as its first line under "Each line below is a standing rule" | 1 of 3 lines misnamed | out `pi-block-proj2.txt`, `plain-proj2.txt` |
+| 30 | The first project's store: Pi's block and the first prototype's handshake for the open work | Pi: `further work the user left open` under `<ALSO_IN_MEMORY>`; the handshake: line 3, the first of a rule | left out for room in Pi, first in the handshake | out `pi-block-wip.txt`, `plain-wip.txt` |
+| 31 | OpenCode 1.19.6: a run, an erase of the first rule it was shown, `opencode run --continue` | the continued run's request holds the erased key 0 times and 23 rule lines | OpenCode takes the server's present text; Claude Code replays its own record (row 26) | cells `oc-cont-a`, `oc-cont-b` |
+| 32 | The second prototype: daemon swapped on the same data root; handshake at bound 100,000 against Pi's block taken just before | `"opening":{"chars":12408,"selected":82,"shown":82}` | 82 ids in both, 0 in one alone, equal text under each id; the order differs | out `instructions-b-100000.txt`, `pi-block-final.txt` |
+| 33 | `rig/parity.ts` with `FROM=block` | `"lines":82,"read_content":82,"equal_text":82,"with_label":0`; at 4,096 `"lines":23,…,"equal_text":23`; the second project 3 of 3 | every line reads back | the runs' lines in the finding |
+| 34 | The second project under the second prototype | the two rules, then `Each line from here on is work the user left open in earlier sessions, …`, then the open work | open work behind every rule, under its own line | out `plain-b-proj2.txt` |
+| 35 | `"auto_inject": { "enabled": false }` in the user's file, both prototypes | the gateway's own selection: `"selected":64,"shown":23`; the daemon's block: `"selected":null,"shown":0`, the guidance alone; Find still 1 result | the first prototype serves 23 rules to a person who turned the block off | the runs' lines in the finding |
+| 36 | `rig/handshake-time.ts`, both selections, the same build twice | at 3 rules 2.24 and 2.08 ms against 7.50 and 7.91; at about 1,003 rules 123.33 and 122.92 against 179.43 and 180.98; unset 0.11 to 0.13 | the daemon's block costs 5 ms more at 3 rules and 57 ms more at 1,003 | out `time-3-b.jsonl`, `time-1003-b.jsonl` |
+| 37 | The second prototype under the clients | Claude Code at bound 4,096: 23 rules in 3,964 characters, no cut; OpenCode at bound 100,000: 82 rules in 12,748 characters | request of 54,479 and 48,173 bytes | cells `ccb-block-4096-act`, `ocb-block-100000-act` |
+
+**What part 2 must take back or add.**
+
+1. The third point of `OUTSIDE-explore-opening-selection` said that a route over the block's lines keeps the handshake's time flat, and part 2's first further avenue rested on it. Row 36 says otherwise: the daemon's own composition, reused whole, is the dearer. The avenue that stays is a bound inside that composition for this caller.
+2. A fifth case in which O5.2 is not met, inside the first prototype: context selection is given where the user's own switch turned it off (row 35). The second prototype meets it.
+3. A sixth, at the tip: the retrieval of a harness with tool access alone hands on work that the user left open with nothing that tells it from a standing rule (row 28), where Pi's and OpenCode's block says of it that it "sets no standing rule and may be finished already".
+4. No sentence of the documents is contradicted by rows 28 to 37 either. The contract's section on Read promises no class of a statement; the README's section on the tool mode does not say that open work reaches such a harness as any record does.
+
+**Decisions I took behind part 2.** (6) I built the second prototype although my bet named one: the first one's third proposal was an argument and no measurement, and rows 29 and 35 turned it into two faults that only an owner in the daemon closes. (7) Its wire member `block_lines` stands in no document and no TypeScript peer, against the repository's rule for a change that lands; it is on a branch that opens no pull request, and the finding says so. (8) I stopped the daemon that the installed product had started and started the prototype's by hand on the same data root, as the README gives for a later build; no Pi or OpenCode session ran against it.
+
+**The whole in one paragraph, for a reader who saw none of it.** A harness with tool access alone is given nothing of Eidnara's unasked, though Claude Code, OpenCode and Pi each hand a tool server's `instructions` to their model (4,096 characters, all of 100,000, 249 of one line). A prototype of the tool mode that answers the binding's opening selection there puts 23 or 24 whole rules into Claude Code's first request and keeps ten of eleven things such a selection must not do; a second one that takes the lines from the daemon's own block keeps the eleventh, shows the same 82 lines as Pi's block and names open work as what it is, for 180 ms of handshake at 1,003 rules where the first takes 123 and the tip 0.12. What neither can keep: a line once sent stays in the session, and in Claude Code in every continued run, behind a correction or an erase.
+
+**The checks on the second prototype's tree** (commit `c040af67d`; the binary of rows 32 to 37 is that tree's build, SHA-256 `9f2b4510…`, by a rebuild that changed no byte): `cargo fmt --all -- --check` clean; `cargo clippy -p portable-gateway -p daemon --all-targets --locked -- -D warnings` clean; `cargo test -p portable-gateway --locked` 46, 2 and 1 passed, four of them the prototypes' own; of the daemon crate `--lib kernel_routes::read` 52 passed, `--lib canonical_memory` 63, `--lib pi_native_serving` 77, `--test transform_canonical_memory` 8, `--test portable_gateway tools` 29; 0 failed (`out/checks-b.log`, `out/checks-b2.log`). I did not run the whole workspace's suite or the TypeScript checks: the change touches no TypeScript, and the member `block_lines` has no peer there, which a change that lands would need.

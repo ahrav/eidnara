@@ -1,0 +1,5 @@
+{"at":"18:29:16","opened":"/data/tsw/tmp/h352.c4lbc3/proj","told":["[setStatus] eidnara: 0 (0%)"]}
+{"at":"18:29:17","typed":"I am halfway through h352wip, the renaming of the plover cache keys, and will go on with it tomorrow.","agent":"Noted."}
+{"at":"18:29:17","toldUnasked":["[setStatus] eidnara: 0 (0%) · on","[setStatus] eidnara: 7.8K (5%) · on"]}
+{"at":"18:29:20","waitedForCapture":true,"captureRequests":2}
+{"at":"18:29:24","quit":true,"stderrTail":""}

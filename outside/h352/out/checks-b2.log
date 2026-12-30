@@ -1,0 +1,7 @@
+== cargo test -p daemon --locked --lib canonical_memory
+test result: ok. 63 passed; 0 failed; 0 ignored; 0 measured; 4718 filtered out; finished in 3.00s
+== cargo test -p daemon --locked --lib pi_native_serving
+test result: ok. 77 passed; 0 failed; 0 ignored; 0 measured; 4704 filtered out; finished in 9.60s
+== cargo test -p daemon --locked --test transform_canonical_memory
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.41s
+== done 18:54:21

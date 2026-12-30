@@ -1,5 +1,5 @@
 // Seat h352: what the handshake of the tool mode costs in time, tip against prototype, on this host.
-// bun handshake-time.ts <rounds> <label> <arm>...   an arm is <name>=<eidnara-host>,<opening chars>
+// bun handshake-time.ts <rounds> <label> <arm>...   an arm is <name>=<eidnara-host>,<opening chars>[,block]
 // Each round starts one server an arm, the arms in turn. A `ping` is sent first and its answer awaited, so the launch's
 // Bind is done and the server reads its input; then `initialize` is sent and the time to its answer taken with
 // performance.now(). Prints one JSON line an arm: the count, the least, the 10th, 50th and 90th of 100 and the most, in
@@ -11,15 +11,16 @@ const S = "/data/tsw/tmp/h352.c4lbc3";
 const [roundsArg, label, ...armArgs] = process.argv.slice(2) as [string, string, ...string[]];
 const arms = armArgs.map((a) => {
     const [name, rest] = a.split("=") as [string, string];
-    const [bin, opening] = rest.split(",") as [string, string];
-    return { name, bin, opening, init: [] as number[], launch: [] as number[], chars: 0 };
+    const [bin, opening, from] = rest.split(",") as [string, string, string | undefined];
+    return { name, bin, opening, from, init: [] as number[], launch: [] as number[], chars: 0 };
 });
-const bind = `{"request_id":"launch","versions":[1],"workspace":"ws-1","principal":"me","host_session":"tools-1","sources":["memory"],"operations":["find","read"],"directory":"${S}/proj","existing_project":true}`;
+const bind = `{"request_id":"launch","versions":[1],"workspace":"ws-1","principal":"me","host_session":"tools-1","sources":["memory"],"operations":["find","read"],"directory":"${process.env.PROJ ?? `${S}/proj`}","existing_project":true}`;
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 async function once(arm: (typeof arms)[number]): Promise<void> {
     const env: Record<string, string> = { HOME: `${S}/h`, XDG_CONFIG_HOME: `${S}/h/.config`, XDG_DATA_HOME: `${S}/d`, TMPDIR: `${S}/t`, PATH: "/usr/bin:/bin" };
     if (Number(arm.opening) > 0) env.EIDNARA_TOOLS_OPENING_CHARS = arm.opening;
+    if (arm.from) env.EIDNARA_TOOLS_OPENING_FROM = arm.from;
     const t0 = performance.now();
     const child = spawn(arm.bin, ["gateway", "--tools", bind], { env, stdio: ["pipe", "pipe", "ignore"] });
     let out = "";

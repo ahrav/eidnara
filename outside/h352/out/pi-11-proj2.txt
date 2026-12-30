@@ -1,0 +1,7 @@
+{"at":"18:30:48","opened":"/data/tsw/tmp/h352.c4lbc3/proj2","told":["[setStatus] eidnara: 0 (0%)"]}
+{"at":"18:30:48","typed":"Rule h352m01 says that the marsh service logs in UTC alone. Rule h352m02 says that marsh releases are cut on Thursdays.","agent":"Noted."}
+{"at":"18:30:48","toldUnasked":["[setStatus] eidnara: 0 (0%) · on","[setStatus] eidnara: 4.7K (3%) · on"]}
+{"at":"18:30:48","typed":"I am halfway through h352wip2, the move of the marsh importer to the new queue, and will go on with it tomorrow.","agent":"Noted."}
+{"at":"18:30:48","toldUnasked":["[setStatus] eidnara: 4.8K (3%) · on"]}
+{"at":"18:30:51","waitedForCapture":true,"captureRequests":2}
+{"at":"18:30:56","quit":true,"stderrTail":""}

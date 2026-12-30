@@ -3,7 +3,7 @@
 #   bash oc-register.sh <eidnara-host> <opening chars or 0>
 S=/data/tsw/tmp/h352.c4lbc3
 bin=$1; opening=$2
-if [ "$opening" -gt 0 ]; then extra=', "EIDNARA_TOOLS_OPENING_CHARS": "'$opening'"'; else extra=''; fi
+if [ "$opening" -gt 0 ]; then extra=", \"EIDNARA_TOOLS_OPENING_CHARS\": \"$opening\"${FROM:+, \"EIDNARA_TOOLS_OPENING_FROM\": \"$FROM\"}"; else extra=''; fi
 cat > $S/ocproj/opencode.json <<JSON
 {
   "\$schema": "https://opencode.ai/config.json",

@@ -8,7 +8,7 @@ bind='{"request_id":"launch","versions":'"$versions"',"workspace":"ws-1","princi
 cd "$dir" || exit 9
 timeout 60 claude mcp remove eidnara --scope local > /dev/null 2>&1
 if [ "$opening" -gt 0 ]; then
-  timeout 60 claude mcp add eidnara --scope local --env XDG_DATA_HOME="$S/d" --env EIDNARA_TOOLS_OPENING_CHARS="$opening" -- "$bin" gateway --tools "$bind" 2>&1 | head -1 | cut -c1-120
+  timeout 60 claude mcp add eidnara --scope local --env XDG_DATA_HOME="$S/d" --env EIDNARA_TOOLS_OPENING_CHARS="$opening" ${FROM:+--env EIDNARA_TOOLS_OPENING_FROM=$FROM} -- "$bin" gateway --tools "$bind" 2>&1 | head -1 | cut -c1-120
 else
   timeout 60 claude mcp add eidnara --scope local --env XDG_DATA_HOME="$S/d" -- "$bin" gateway --tools "$bind" 2>&1 | head -1 | cut -c1-120
 fi

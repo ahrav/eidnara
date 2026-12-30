@@ -42,3 +42,13 @@ Host x86_64, default branch at `e5bbd3833`, Node.js 24.24.0, Bun 1.3.14, Claude 
 No benchmark of the repository and no change for a pull request. The paths in the rig are those of the seat's scratch
 directory. The rig starts a daemon under a data root of its own and uses no login, no provider and no key. The model
 is a script: the records show what each harness and the product send a model, and nothing of what a real model does.
+
+## The second prototype
+
+The commit behind the first lets the daemon's own block of a new session answer the selection: `kernel.read` takes a
+member `block_lines` (in no document: a change of the wire's shape made for a measurement), `canonical_memory::with_room`
+stands beside `without_room`, and the gateway asks for the lines where `EIDNARA_TOOLS_OPENING_FROM=block` is set. Its
+daemon ran on the same data root, started by hand with its own payload. `rig/plain.sh` and `rig/parity.ts` take
+`FROM=block`, `rig/cc-register.sh` and `rig/oc-register.sh` too, and an arm of `rig/handshake-time.ts` takes `,block`
+behind its bound. Records: `out/instructions-b-100000.txt`, `out/pi-block-final.txt`, `out/plain-b-*.txt`,
+`out/time-1003-b.jsonl`, `out/time-3-b.jsonl`, `out/checks-b.log`.

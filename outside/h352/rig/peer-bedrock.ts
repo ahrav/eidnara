@@ -99,7 +99,7 @@ function captureAnswer(lastUser: string): string {
                         category: "PROJECT_RULES",
                         content: /^no[:,]\s*from/i.test(quote) ? `We ship the tidepool service from the ${branch} branch, not from the harbor branch.` : quote,
                         quote,
-                        lifetime: "lasting",
+                        lifetime: /h352wip/i.test(quote) ? "current_work" : "lasting",
                         speaker: "user",
                     };
                     const old = about.filter((e) => e.can_replace === true && branchOf(existingText(e)) !== branch && !used.has(e.id));

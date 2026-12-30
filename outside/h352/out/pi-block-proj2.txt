@@ -1,0 +1,10 @@
+<project-memory>
+<PROJECT_RULES>
+mem_340a39ca725126a05162c9f02e50e5de: User stated: Rule h352m01 says that the marsh service logs in UTC alone.
+mem_f195037f5b494092028e98af843f57d4: User stated: Rule h352m02 says that marsh releases are cut on Thursdays.
+</PROJECT_RULES>
+<CURRENT_WORK note="Work the user left open in earlier sessions, newest first, which no later statement of the user ended. It sets no standing rule and may be finished already: check the repository before resuming it.">
+mem_fe81865ba179e06668a7fbe7ea1cbffb: User stated: I am halfway through h352wip2, the move of the marsh importer to the new queue, and will go on with it tomorrow.
+</CURRENT_WORK>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.
+</project-memory>
