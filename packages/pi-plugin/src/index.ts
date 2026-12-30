@@ -86,6 +86,10 @@ import {
     SESSION_UNRESOLVED_NOTICE,
     START_NOTICE_REMEDY,
 } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
+import {
+    captureKeepsOutputs,
+    keptCaptureOutputs,
+} from "@eidnara/opencode/shared/kept-capture-outputs";
 import { errorFields } from "@eidnara/opencode/shared/log-facts";
 import { log, logFact, sessionLog } from "@eidnara/opencode/shared/logger";
 import {
@@ -2207,6 +2211,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                         console.error(`[eidnara] ${givenUpNotice(...given)}`);
                 },
             },
+            captureKeepsOutputs() ? keptCaptureOutputs() : undefined,
         );
         return { latest, drain: gatherTurnDrains(drain, captureGatherMs()) };
     }

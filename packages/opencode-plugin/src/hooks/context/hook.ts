@@ -35,6 +35,7 @@ import {
     SESSION_STATE_UNSUPPORTED_NOTICE,
     SESSION_UNRESOLVED_NOTICE,
 } from "../../shared/host-lifecycle/start-notice";
+import { captureKeepsOutputs, keptCaptureOutputs } from "../../shared/kept-capture-outputs";
 import { errorFields } from "../../shared/log-facts";
 import { flushLogger, log, logFact, sessionLog } from "../../shared/logger";
 import {
@@ -51,6 +52,7 @@ import {
     givenUpToast,
     isMemoryOffUnread,
     type MemoryCaptureDrain,
+    type MemoryCaptureDrainHooks,
     type MemoryCaptureScope,
     markEditorAttachments,
     markOpenCodeUntypedParts,
@@ -567,7 +569,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     // returns before any extraction work. The drain of a completed turn sees the user's message and the
     // answer together. That of an opening can meet the session's first prompt by itself, ahead of its answer.
     let isUnreadLogged = false;
-    const everyTurnDrain = createMemoryCaptureDrain(captureClient, executeCapture, {
+    const captureDrainHooks: MemoryCaptureDrainHooks = {
         onSettled: (scope, result) => {
             // With capture off nobody has looked whether work is left.
             if (result !== "ready") return;
@@ -691,7 +693,13 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 failed.isUnreadTold = isShown;
                 return isShown;
             }),
-    });
+    };
+    const everyTurnDrain = createMemoryCaptureDrain(
+        captureClient,
+        executeCapture,
+        captureDrainHooks,
+        captureKeepsOutputs() ? keptCaptureOutputs() : undefined,
+    );
     const memoryCaptureDrain = gatherTurnDrains(everyTurnDrain, captureGatherMs());
     const liveModelKey = (sessionId: string): string | undefined => {
         const model = resolveLiveModel(sessionId);

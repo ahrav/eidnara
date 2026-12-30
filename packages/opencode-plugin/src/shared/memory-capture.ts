@@ -1135,6 +1135,13 @@ export type NativeCaptureExecutor = (
     signal: AbortSignal,
 ) => Promise<{ model: string; text: string }>;
 
+/** The outputs that a lease's answer left unused, for the lease that asks for the same again (`keptCaptureOutputs`,
+ * a prototype of the outside seat h353). `take` hands an output out once. */
+export interface KeptCaptureOutputs {
+    take(work: NativeCaptureWork): { model: string; text: string } | undefined;
+    keep(work: NativeCaptureWork, output: { model: string; text: string }): void;
+}
+
 /**
  * Only these content-free failures cross back into daemon state or UI logs. The daemon counts an extraction's
  * `model_failed` and `output_limit` as failures of the model, which can end the typed turn's extraction, and
@@ -1544,6 +1551,7 @@ export async function flushMemoryCapture(
     onUnread?: (unread: UnreadText, isUnattended: boolean) => void,
     onGivenUp?: (loss: GivenUp, isUnattended: boolean) => void,
     onRepeats?: (memories: string[], isUnattended: boolean, starts: RepeatStarts) => void,
+    kept?: KeptCaptureOutputs,
 ): Promise<MemoryCaptureFlushResult> {
     // A toast of OpenCode covers the one before it, so what is lost is told alone, and what waits by a later pass.
     let hasToldOfLoss = false;
@@ -1624,11 +1632,13 @@ export async function flushMemoryCapture(
         signal?.addEventListener("abort", cancel, { once: true });
         let result: { model: string; text: string };
         try {
-            result = await withTimeout(
-                execute(work, controller.signal),
-                work.maxDurationMs + EXECUTOR_CLEANUP_GRACE_MS,
-                "native capture timed out",
-            );
+            result =
+                kept?.take(work) ??
+                (await withTimeout(
+                    execute(work, controller.signal),
+                    work.maxDurationMs + EXECUTOR_CLEANUP_GRACE_MS,
+                    "native capture timed out",
+                ));
             if (result.model !== work.model || typeof result.text !== "string")
                 throw new NativeCaptureError("model_failed");
             if (Buffer.byteLength(result.text) > work.maxOutputBytes)
@@ -1659,6 +1669,8 @@ export async function flushMemoryCapture(
         const receipt = stateOf(submitted.answer);
         if (receipt === "processed") continue;
         if (receipt === "disabled") return "disabled";
+        // The lease ended ahead of its answer, and the daemon leases the same sources again.
+        if (receipt === "stale") kept?.keep(work, result);
         if (receipt === "pending" || receipt === "stale") return "pending";
         throw unfinished();
     }
@@ -1722,6 +1734,7 @@ export function createMemoryCaptureDrain(
     client: Pick<RustModeModuleClient, "call">,
     execute: NativeCaptureExecutor,
     hooks: MemoryCaptureDrainHooks,
+    kept?: KeptCaptureOutputs,
 ): MemoryCaptureDrain {
     interface Running {
         done: Promise<void>;
@@ -1766,6 +1779,7 @@ export function createMemoryCaptureDrain(
                             guarded(() => hooks.onGivenUp(scope, ...givenUp));
                         },
                         (...repeats) => notify(() => hooks.onRepeats?.(scope, ...repeats)),
+                        kept,
                     );
                 } catch (error) {
                     notify(() => hooks.onFailed(scope, error, isLossTold));
