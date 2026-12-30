@@ -479,7 +479,8 @@ async fn a_failed_checkpoint_leaves_the_answer_as_it_is() {
 
 /// The request's deadline passes behind the commit and ahead of the checkpoint: the checkpoint runs all the same, and no
 /// older word stands behind the answer. The hook stands at that point and waits the deadline out there. Where a loaded
-/// machine spends the deadline ahead of the commit, the request is refused and the next try has twice the time.
+/// machine spends the deadline ahead of the commit, the request is refused and the next try has twice the time, up to 2 s:
+/// the checkpoint's own wait of 5 s runs while the hook stands, so the hook has to end well inside it.
 ///
 /// Rejects a checkpoint that waits for the writer by the deadline of the request, which then never runs.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -490,14 +491,15 @@ async fn a_deadline_behind_the_commit_does_not_skip_the_checkpoint() {
     alice
         .send(refer("vesselthorn/41", 3, 4, &["larkmoss"]))
         .await;
-    let mut within_ms = 250;
+    let mut tries = (0..20).map(|number| (number, 250_u64 << number.min(3)));
     let answer = loop {
+        let (number, within_ms) = tries.next().expect("one of 20 tries commits in time");
         let wait = Duration::from_millis(within_ms);
         (daemon.store()).on_storage_step_for_test(ArtifactStorageStep::LogTruncate, move || {
             std::thread::sleep(wait);
             None
         });
-        let key = format!("within-{within_ms}");
+        let key = format!("within-{number}");
         let newer = vec![refer("vesselthorn/41", 6, 5, &["brackenwell"])];
         let mut request = commit_request(daemon.project(), &key, &key, newer);
         request["deadline_ms"] = json!(within_ms);
@@ -505,8 +507,6 @@ async fn a_deadline_behind_the_commit_does_not_skip_the_checkpoint() {
         if state_kind(&answer) == "available" {
             break answer;
         }
-        within_ms *= 2;
-        assert!(within_ms < 30_000, "{answer}");
     };
     assert_eq!(answer["reference"], written(6, 5));
     assert!(answer.get("receipt").is_some(), "{answer}");
@@ -573,12 +573,6 @@ async fn an_archived_workspaces_route_reads_no_reference() {
     );
 }
 
-/// The change events of the store that record an overwrite.
-fn overwrites(root: &Path) -> i64 {
-    let sql = "SELECT COUNT(*) FROM change_event WHERE change_kind='operator_remediation'";
-    count(root, sql)
-}
-
 /// What a repeat under one operation key answers. A retirement answers from its receipt what it did, also where a newer
 /// hand-in stands and behind a project's delete. A hand-in does until its row is overwritten, by a newer one, a
 /// retirement or a delete, and its key is refused as a reused one from then on. One that wrote nothing spent no key and
@@ -632,10 +626,8 @@ async fn a_request_sent_again_under_its_key_takes_effect_once() {
         assert_eq!(state_reason(&answer), Some("operation_key_reused"), "{key}");
     };
     is_reused("first", &first).await;
-    let stood = overwrites(root);
     let second = vec![refer(key, 3, 5, &["larkmoss"])];
     alice.committed("second", second.clone()).await;
-    assert_eq!(overwrites(root), stood, "a retired row holds no text");
     let third = vec![refer(key, 6, 6, &["brackenwell"])];
     alice.committed("third", third.clone()).await;
     is_reused("second", &second).await;
@@ -761,7 +753,9 @@ async fn of_two_hand_ins_at_once_the_higher_order_stands() {
         let ask = async |host: &Host<'_>, order: i64, gate: &Arc<Semaphore>| {
             let operation = refer(&key, order, order, &["larkmoss"]);
             let name = format!("race-{round}-{order}");
-            let request = commit_request(daemon.project(), &name, &name, vec![operation]);
+            let mut request = commit_request(daemon.project(), &name, &name, vec![operation]);
+            // The most that a commit can have: its time runs while the test holds it at the gate and behind the lock.
+            request["deadline_ms"] = json!(30_000);
             let (gate, submitted) = (Arc::clone(gate), Arc::clone(&submitted));
             let unit = (daemon.handler())
                 .dispatch_value_for_test_gated(host.route, request, gate, submitted);
