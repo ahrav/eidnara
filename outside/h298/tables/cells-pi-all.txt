@@ -1,0 +1,108 @@
+p00 U
+p01 L
+p02 L fold
+p03 L overflow
+p04 L compact
+p05 L resume
+p06 L fork
+p07 L tree
+p08 L edit
+p09 L off
+p0a L bad
+p0b L off on
+p0c L bad good
+p0d L fold fold
+p0e L fold overflow
+p0f L fold compact
+p0g L fold resume
+p0h L fold fork
+p0i L fold tree
+p0j L fold edit
+p0k L fold off
+p0l L fold bad
+p0m L overflow fold
+p0n L overflow overflow
+p0o L overflow compact
+p0p L overflow resume
+p0q L overflow fork
+p0r L overflow tree
+p0s L overflow edit
+p0t L overflow off
+p0u L overflow bad
+p0v L compact fold
+p0w L compact overflow
+p0x L compact compact
+p0y L compact resume
+p0z L compact fork
+p10 L compact tree
+p11 L compact edit
+p12 L compact off
+p13 L compact bad
+p14 L resume fold
+p15 L resume overflow
+p16 L resume compact
+p17 L resume resume
+p18 L resume fork
+p19 L resume tree
+p1a L resume edit
+p1b L resume off
+p1c L resume bad
+p1d L fork fold
+p1e L fork overflow
+p1f L fork compact
+p1g L fork resume
+p1h L fork fork
+p1i L fork tree
+p1j L fork edit
+p1k L fork off
+p1l L fork bad
+p1m L tree fold
+p1n L tree overflow
+p1o L tree compact
+p1p L tree resume
+p1q L tree fork
+p1r L tree tree
+p1s L tree edit
+p1t L tree off
+p1u L tree bad
+p1v L edit fold
+p1w L edit overflow
+p1x L edit compact
+p1y L edit resume
+p1z L edit fork
+p20 L edit tree
+p21 L edit edit
+p22 L edit off
+p23 L edit bad
+p24 L off fold
+p25 L off overflow
+p26 L off compact
+p27 L off resume
+p28 L off fork
+p29 L off tree
+p2a L off edit
+p2b L off off
+p2c L off bad
+p2d L bad fold
+p2e L bad overflow
+p2f L bad compact
+p2g L bad resume
+p2h L bad fork
+p2i L bad tree
+p2j L bad edit
+p2k L bad off
+p2l L bad bad
+p2m L off fold on
+p2n L bad fold good
+p2o L off overflow on
+p2p L bad overflow good
+p2q L off compact on
+p2r L bad compact good
+p2s L off resume on
+p2t L bad resume good
+p2u L off fork on
+p2v L bad fork good
+p2w L off tree on
+p2x L bad tree good
+p2y L off edit on
+p2z L bad edit good

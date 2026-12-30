@@ -2,7 +2,8 @@
 
 This directory stands on the seat's own branch, `eid-outside/eid-1/outside-h298-fields`, and is no part of any tree that
 lands. No gate and no lane runs what it holds, and it opens no pull request. Beside it the branch holds one test in
-`crates/daemon/src/transient_tests.rs` and a prototype of one rule in five files of `crates/daemon/src/`, named below.
+`crates/daemon/src/transient_tests.rs` and a prototype of one rule in five files of `crates/daemon/src/` (two test files
+of the crate follow a changed signature), named below.
 
 The bet (the lead's of 23:42 UTC on 29 December 2026, taken as dealt): "what a fold forgets". The result of a tool that a
 person listed in `retention.transient_tools` is followed through the changes that a long session makes to its window:
@@ -33,8 +34,9 @@ taint tracking: fifty marked values at the source, and every durable thing asked
   shown (the fixture writes each of its requests to a file that the scan leaves out).
 - `rig/batch.sh`: a batch of cells, each under a directory of its own that is removed behind it.
 - `rig/table.ts`: the table of window change by sink with every sink. `rig/compact.ts`: one line a cell.
-- `tables/`: the tables of the batches: `pi-tip`, `oc-tip` (the default branch at `a611e993f`), `pi-prototype`,
-  `oc-prototype` (the branch's head). `records/`: each cell's report, packed.
+- `tables/`: the tables of the batches, one line a cell and with every sink: `pi-tip`, `oc-tip` (the default branch at
+  `a611e993f`, fixture binary `016b6f02…f592`), `pi-prototype`, `oc-prototype` (the commit of the prototype, fixture
+  binary `b6b96dd8…cc45`), and the cells of each batch. `records/`: each cell's report, packed.
 - `requests/`: the seat's requests to the lead as filed.
 
 ## Running it

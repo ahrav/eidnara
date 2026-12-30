@@ -1,0 +1,88 @@
+o00 U
+o01 L
+o02 L fold
+o03 L compact
+o04 L resume
+o05 L fork
+o06 L tree
+o07 L edit
+o08 L off
+o09 L bad
+o0a L off on
+o0b L bad good
+o0c L fold fold
+o0d L fold compact
+o0e L fold resume
+o0f L fold fork
+o0g L fold tree
+o0h L fold edit
+o0i L fold off
+o0j L fold bad
+o0k L compact fold
+o0l L compact compact
+o0m L compact resume
+o0n L compact fork
+o0o L compact tree
+o0p L compact edit
+o0q L compact off
+o0r L compact bad
+o0s L resume fold
+o0t L resume compact
+o0u L resume resume
+o0v L resume fork
+o0w L resume tree
+o0x L resume edit
+o0y L resume off
+o0z L resume bad
+o10 L fork fold
+o11 L fork compact
+o12 L fork resume
+o13 L fork fork
+o14 L fork tree
+o15 L fork edit
+o16 L fork off
+o17 L fork bad
+o18 L tree fold
+o19 L tree compact
+o1a L tree resume
+o1b L tree fork
+o1c L tree tree
+o1d L tree edit
+o1e L tree off
+o1f L tree bad
+o1g L edit fold
+o1h L edit compact
+o1i L edit resume
+o1j L edit fork
+o1k L edit tree
+o1l L edit edit
+o1m L edit off
+o1n L edit bad
+o1o L off fold
+o1p L off compact
+o1q L off resume
+o1r L off fork
+o1s L off tree
+o1t L off edit
+o1u L off off
+o1v L off bad
+o1w L bad fold
+o1x L bad compact
+o1y L bad resume
+o1z L bad fork
+o20 L bad tree
+o21 L bad edit
+o22 L bad off
+o23 L bad bad
+o24 L off fold on
+o25 L bad fold good
+o26 L off compact on
+o27 L bad compact good
+o28 L off resume on
+o29 L bad resume good
+o2a L off fork on
+o2b L bad fork good
+o2c L off tree on
+o2d L bad tree good
+o2e L off edit on
+o2f L bad edit good
