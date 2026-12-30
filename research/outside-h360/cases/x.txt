@@ -1,0 +1,6 @@
+# x01 candidates in one order
+{"find":{"request_id":"x01","handle":"@H@","query":"harbor schedule","sources":["memory","host_records"],"limit":10,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"wiki/12","revision":7,"fields":["harbor schedule"]},{"source":"host_records","key":"tickets/T-88","revision":40,"fields":["harbor crane schedule slips"]},{"source":"host_records","key":"wiki/14","revision":2,"fields":["har","bor"]}]}}
+# x02 candidates and sources in the other order
+{"find":{"request_id":"x02","handle":"@H@","query":"harbor schedule","sources":["host_records","memory"],"limit":10,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"wiki/14","revision":2,"fields":["har","bor"]},{"source":"host_records","key":"tickets/T-88","revision":40,"fields":["harbor crane schedule slips"]},{"source":"host_records","key":"wiki/12","revision":7,"fields":["harbor schedule"]}]}}
+# x03 a word cut across two fields
+{"find":{"request_id":"x03","handle":"@H@","query":"harbor","sources":["host_records"],"limit":10,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"wiki/14","revision":2,"fields":["har","bor"]}]}}
