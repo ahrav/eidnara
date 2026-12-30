@@ -1526,7 +1526,7 @@ memory or a correction of it, sent again behind the erase, is refused with `oper
 a writer that lost the answer to its first send learns that the key is used and not that its write was applied. A seeding
 `put` that another build sent first can be taken in place of that refusal, and then it stores the erased words once more:
 send it no more once you have erased them. The memory tool's own second send of a write whose answer was lost says that
-the request may have been applied.
+the request may have been applied, and for a create, a revision or a merge names the memory to read.
 
 ### Deleting one project's memory
 
