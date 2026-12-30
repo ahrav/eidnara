@@ -1,0 +1,10 @@
+{
+  "H374_CAPTURE": "1",
+  "H374_OFFER_AT": "stop",
+  "H374_WORK": "detach",
+  "H374_HOST_SESSION": "claude-code",
+  "H374_SPOOL": "1",
+  "H374_DIR": "project",
+  "H374_PRINCIPAL": "me",
+  "XDG_DATA_HOME": "/data/tsw/tmp/h374.zWOxLu/d"
+}

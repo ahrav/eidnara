@@ -20,7 +20,9 @@ Claude Code 2.1.358 and Pi 1.12.0 from npm.
   settles it at the turn's end by the harness's session file. `H374_SELECT=1` prints the records that a Find for the
   typed text returns, and gives them again behind a fold of the harness's own.
 - `rig/gw.ts`: the line client that the hook and the probes share: it starts `eidnara-host gateway`, binds and sends
-  one request a line. `rig/settings-hooks.json`: the registration, `~/.claude/settings.json` in the rig's HOME.
+  one request a line. `rig/settings-hooks.json`: the registration, `~/.claude/settings.json` in the rig's HOME;
+  `rig/settings-hooks-config.json` and `rig/h374-hook.json`: the registration that names a file of the user's own,
+  and that file.
 - `rig/peer.ts`: the scripted model behind Anthropic's Messages API in plain HTTP on this host alone, after seat h352's.
   No provider, keys of no account. Leased work of a capture is answered by one fixed rule: each sentence of a source
   message that holds a word `h374…` is one memory, quoted whole, with `speaker: user` for a source of role `user`.

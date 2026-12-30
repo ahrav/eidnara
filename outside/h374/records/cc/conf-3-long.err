@@ -1,0 +1,18 @@
+SessionEnd hook [bun /data/tsw/tmp/h374.zWOxLu/rig/hook.ts --config /data/tsw/tmp/h374.zWOxLu/h/.config/h374-hook.json] failed: 343 |             for (const [n, text] of pieces(p.text).entries()) appendFileSync(spool, `${JSON.stringify({ id: `cc:${p.session}:${p.prompt_id}${n > 0 ? `:${n + 1}` : ""}`, by: "user", text })}\n`, { mode: 0o600 });
+344 |             tally.handed_to_the_spool++;
+345 |         }
+346 |     }
+347 |     if (kept.length > 0) writeFileSync(pendingFile, `${kept.map((p) => JSON.stringify(p)).join("\n")}\n`, { mode: 0o600 });
+348 |     else rmSync(pendingFile);
+               ^
+ENOENT: no such file or directory, rm '/data/tsw/tmp/h374.zWOxLu/hookstate/pending-d14c31c65c5588d1.jsonl'
+    path: "/data/tsw/tmp/h374.zWOxLu/hookstate/pending-d14c31c65c5588d1.jsonl",
+ syscall: "rm",
+   errno: -2,
+    code: "ENOENT"
+
+      at settle (/data/tsw/tmp/h374.zWOxLu/rig/hook.ts:348:10)
+      at /data/tsw/tmp/h374.zWOxLu/rig/hook.ts:412:51
+
+Bun v1.3.14 (Linux x64)
+

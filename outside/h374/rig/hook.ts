@@ -33,6 +33,20 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileS
 import { join } from "node:path";
 import { Gateway } from "./gw.ts";
 
+// `--config <file>` in the registration's own command line: every switch, the principal, the program's path and the
+// data root are read from that file of the user's and from no environment variable. A variable `H374_*` that the
+// process inherited, as from a repository's settings file, is dropped first.
+{
+    const at = process.argv.indexOf("--config");
+    if (at > 0 && process.argv[at + 1]) {
+        for (const name of Object.keys(process.env)) if (name.startsWith("H374_")) delete process.env[name];
+        const config = JSON.parse(readFileSync(process.argv[at + 1] as string, "utf8")) as Record<string, string>;
+        for (const [name, value] of Object.entries(config)) {
+            if (name.startsWith("H374_") || name === "XDG_DATA_HOME") process.env[name] = String(value);
+        }
+        process.env.H374_FROM_FILE = "1";
+    }
+}
 const S = process.env.H374_S ?? "/data/tsw/tmp/h374.zWOxLu";
 const HOST = process.env.H374_HOSTBIN ?? `${S}/i/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host`;
 const t0 = performance.now();
@@ -77,13 +91,17 @@ if (process.env.H374_INNER && !noGuard.has("inner")) {
 }
 const env = { ...process.env };
 const principal = process.env.H374_PRINCIPAL ?? "me";
-if (process.env.H374_PRINCIPAL) record.principal_from_the_environment = principal;
+if (process.env.H374_PRINCIPAL) record[process.env.H374_FROM_FILE ? "principal_from_the_file" : "principal_from_the_environment"] = principal;
 // H374_SHOW_ENV=1: two variables as the hook finds them, to see which of them a repository's settings file can set.
 if (process.env.H374_SHOW_ENV === "1") record.env_seen = { XDG_DATA_HOME: process.env.XDG_DATA_HOME ?? null, CLAUDE_PROJECT_DIR: process.env.CLAUDE_PROJECT_DIR ?? null };
 const workspace = process.env.H374_WORKSPACE ?? "ws-h374";
 // The host session of the capture's binding: the harness's own session id, or one fixed name for every session of the
 // project (H374_HOST_SESSION), under which a later session's `work` also takes what an earlier one left.
-const hostSession = process.env.H374_HOST_SESSION ?? session;
+// The gateway derives its session with the daemon from the workspace, the principal and the host session, and not
+// from the directory: the same three under two mapped projects are one session under two roots, and the second
+// project's `offer` answers `unavailable`. So the one name is one name a project: the mapped directory's digest stands
+// behind it.
+const hostSession = process.env.H374_HOST_SESSION ? `${process.env.H374_HOST_SESSION}:${createHash("sha256").update(dir).digest("hex").slice(0, 12)}` : session;
 
 // The leased work, run on the harness's own model: one headless run of Claude Code with no tool, no hook and no
 // session file, the leased `system` as its system prompt and the leased `prompt` on its standard input.
@@ -285,6 +303,29 @@ function origin(path: string = String(event.transcript_path), promptId: string =
 // is settled by the session file's word. What the file calls `typed` or `sdk` goes to the spool as a part of
 // `by: user` and is handed in with the next Bind; what it calls the harness's own is dropped; a prompt with no entry
 // yet stays noted. So nothing of Eidnara's stands between a submit and the model's request.
+// A prompt over the `offer`'s bound of 65,536 bytes is refused whole, so a long one is cut at line ends into pieces of
+// at most 60,000 bytes, each a part of its own (a line that is longer by itself is cut where it stands).
+function pieces(text: string): string[] {
+    if (Buffer.byteLength(text) <= 60000) return [text];
+    const out: string[] = [];
+    let current = "";
+    for (const line of text.split(/(?<=\n)/)) {
+        if (Buffer.byteLength(current) + Buffer.byteLength(line) > 60000 && current) {
+            out.push(current);
+            current = "";
+        }
+        let rest = line;
+        while (Buffer.byteLength(rest) > 60000) {
+            const head = Buffer.from(rest, "utf8").subarray(0, 60000).toString("utf8").replace(/\uFFFD+$/, "");
+            out.push(head);
+            rest = rest.slice(head.length);
+        }
+        current += rest;
+    }
+    if (current.trim()) out.push(current);
+    return out;
+}
+
 const pendingFile = join(S, "hookstate", `pending-${createHash("sha256").update(dir).digest("hex").slice(0, 16)}.jsonl`);
 function settle(): void {
     if (!existsSync(pendingFile)) return;
@@ -299,7 +340,7 @@ function settle(): void {
             tally.kept_without_an_entry++;
         } else if (from.promptSource === "system" || (from.kind !== null && from.kind !== "human")) tally.dropped_as_the_harness_own++;
         else {
-            appendFileSync(spool, `${JSON.stringify({ id: `cc:${p.session}:${p.prompt_id}`, by: "user", text: p.text })}\n`, { mode: 0o600 });
+            for (const [n, text] of pieces(p.text).entries()) appendFileSync(spool, `${JSON.stringify({ id: `cc:${p.session}:${p.prompt_id}${n > 0 ? `:${n + 1}` : ""}`, by: "user", text })}\n`, { mode: 0o600 });
             tally.handed_to_the_spool++;
         }
     }

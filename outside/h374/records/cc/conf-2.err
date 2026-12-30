@@ -1,0 +1,17 @@
+SessionEnd hook [bun /data/tsw/tmp/h374.zWOxLu/rig/hook.ts --config /data/tsw/tmp/h374.zWOxLu/h/.config/h374-hook.json] failed: 171 |                 const answer = await gw.offer(waiting.slice(at, at + n));
+172 |                 all &&= answer.outcome === "accepted";
+173 |                 at += n;
+174 |             }
+175 |             record.from_spool = { parts: waiting.length, accepted: all };
+176 |             if (all) rmSync(spool);
+                           ^
+ENOENT: no such file or directory, rm '/data/tsw/tmp/h374.zWOxLu/hookstate/spool-6fb476aff2ca35db.jsonl'
+    path: "/data/tsw/tmp/h374.zWOxLu/hookstate/spool-6fb476aff2ca35db.jsonl",
+ syscall: "rm",
+   errno: -2,
+    code: "ENOENT"
+
+      at capture (/data/tsw/tmp/h374.zWOxLu/rig/hook.ts:176:22)
+
+Bun v1.3.14 (Linux x64)
+
