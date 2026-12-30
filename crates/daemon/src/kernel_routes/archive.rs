@@ -174,7 +174,10 @@ pub(super) fn set(
     };
     let mut stood = false;
     let stopped = || budget.is_exhausted();
-    let stored = || Ok(load(store, digest)?.remove(digest).unwrap_or_default());
+    let stored = |until| {
+        let (_, commits) = store.preview(until, |preview| preview.commits_of(PRODUCER, digest))?;
+        Ok(read(commits).remove(digest).unwrap_or_default())
+    };
     let publish = |archive: Archive| {
         let member = archive.member();
         let mut bindings = bindings.lock().expect("bindings mutex");
@@ -187,12 +190,12 @@ pub(super) fn set(
     // read here stands until the commit. An open project is left as it is, and asks for neither the gate nor that store.
     let mut gate = None;
     if !archived {
-        let mut archive: Archive = stored()?;
+        let mut archive: Archive = stored(budget.deadline())?;
         #[cfg(test)]
         crate::memory_capture::step_for_test(&waiting.held, "read");
         if archive.is_archived() && may_restore {
             gate = Some(waiting.hold_gate(budget).ok_or(KernelError::Deadline)?);
-            archive = stored()?;
+            archive = stored(budget.deadline())?;
         }
         let (Some(act), Some(gate)) = (archive.standing(), &gate) else {
             return Ok(publish(archive));
@@ -215,7 +218,7 @@ pub(super) fn set(
         });
     // A commit whose acknowledgement could not be recorded answers an error and stands, so the routes are set by the log
     // ahead of that answer. The read has a time of its own; where it fails too, a repeat sets the routes.
-    let member = publish(stored()?);
+    let member = publish(stored(Instant::now() + super::erase::READ_WAIT)?);
     #[cfg(test)]
     crate::memory_capture::step_for_test(&waiting.held, "published");
     drop(gate);
@@ -273,10 +276,12 @@ pub(crate) mod tests {
     /// archive stands with no commit behind it: over a Memory Store that is not open, which no route reaches a Kernel store
     /// beside, over one whose write does not come in time, and while a publication holds the gate. A restore of an open
     /// project, or of a route that may not end an archive, asks for neither and makes no commit, and an archive that comes
-    /// behind its read stands. The one that ends
-    /// the archive holds the gate until the routes have its time. Rejects a restore that opens the project over messages it
-    /// left, one beside which a publication can write what it abandoned, one that lets a writer in between the abandonment and the time at the routes,
-    /// one that waits where there is nothing to do, and one that ends an archive whose messages it did not abandon.
+    /// behind its read stands. One that waits for a reader of the Kernel under the gate lets the gate go at its own
+    /// deadline. The one that ends the archive holds the gate until the routes have its time. Rejects a restore that opens
+    /// the project over messages it left, one beside which a publication can write what it abandoned, one that lets a
+    /// writer in between the abandonment and the time at the routes, one that waits where there is nothing to do, one that
+    /// keeps the gate for as long as a read behind a commit may wait, and one that ends an archive whose messages it did not
+    /// abandon.
     #[test]
     fn a_restore_that_cannot_abandon_what_waits_changes_no_state() {
         let dir = tempfile::tempdir().unwrap();
@@ -289,15 +294,26 @@ pub(crate) mod tests {
         // An archive that comes behind a restore's first read, where one is asked for.
         let comes_behind = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let held_behind = Arc::new(Mutex::new(Vec::new()));
+        // Another call takes every reader of the Kernel there, where one is asked for, and lets them go behind the second
+        // that the restore has.
+        let takes_readers = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let step: Arc<dyn Fn(&'static str) + Send + Sync> = {
             let (gate, seen) = (Arc::clone(&gate), Arc::clone(&held_behind));
             let (store, comes) = (Arc::clone(&store), Arc::clone(&comes_behind));
+            let takes = Arc::clone(&takes_readers);
             let digest = project.digest().to_owned();
             Arc::new(move |step| {
                 if step == "published" {
                     seen.lock().unwrap().push(gate.try_lock().is_err());
                 } else if comes.swap(false, std::sync::atomic::Ordering::SeqCst) {
                     log_archive(&store, &digest, ARCHIVED, 0);
+                } else if takes.swap(false, std::sync::atomic::Ordering::SeqCst) {
+                    let (store, held) = (Arc::clone(&store), Arc::new(std::sync::Barrier::new(2)));
+                    let holds = Arc::clone(&held);
+                    std::thread::spawn(move || {
+                        store.hold_readers_for_test(&holds, Duration::from_millis(1_500));
+                    });
+                    held.wait();
                 }
             })
         };
@@ -335,6 +351,9 @@ pub(crate) mod tests {
         let publishes = gate.lock().unwrap();
         assert!(restore(Some(&queue), 100).is_err());
         drop(publishes);
+        takes_readers.store(true, std::sync::atomic::Ordering::SeqCst);
+        assert_eq!(restore(Some(&queue), 1_000), Err(KernelError::Deadline));
+        assert!(gate.try_lock().is_ok());
         assert_eq!(store.tip().unwrap(), tip);
         assert_eq!(
             bindings.lock().unwrap().restored_at_ms(project.digest()),
