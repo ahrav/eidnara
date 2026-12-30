@@ -3768,7 +3768,8 @@ fn commit_beside(
 
 /// A rule that waits to be told of as left standing is told only where it stands as the answer is made, and by the row
 /// that holds it then. A session review that replaced or contested it, the user's marks and an erase write to the store
-/// without a word to capture. A notice that was dropped does not come back where the rule is approved again.
+/// without a word to capture. A notice that was dropped does not come back where the rule is approved again. A rule that
+/// was made sensitive still stands: the block leaves it out, and explicit search serves it as approved.
 #[tokio::test]
 async fn a_rule_that_went_while_its_notice_waited_is_not_told() {
     for behind in [
@@ -3779,6 +3780,7 @@ async fn a_rule_that_went_while_its_notice_waited_is_not_told() {
         "mark_stale",
         "mark_disputed",
         "explicit_reject",
+        "sensitive",
     ] {
         let (handler, _store, _dir, project) = two_sessions().await;
         bind(&handler, SECOND, &project, "s2", capture_config());
@@ -3796,6 +3798,16 @@ async fn a_rule_that_went_while_its_notice_waited_is_not_told() {
         let row = rows.unwrap().remove(0);
         match behind {
             "nothing" => {}
+            "sensitive" => {
+                let raw = rusqlite::Connection::open(kernel.db_path_for_test()).unwrap();
+                raw.execute_batch(&format!(
+                    "DROP TRIGGER object_registry_append_only_update;
+                     UPDATE object_registry SET sensitivity_class='sensitive' WHERE object_id='{first}';"
+                ))
+                .unwrap();
+                let block = project_memory_block(&serve(&handler, THIRD, "s3").await);
+                assert!(!block.is_some_and(|block| block.contains(&stated(THURSDAY))));
+            }
             "contested" => commit_beside(&handler, &project, "review", |envelope, binding| {
                 memory_capture::contest_reviewed_statement(envelope, binding, &row, &later, 0)
                     .map(|id| assert!(id.is_some()))
@@ -3823,7 +3835,7 @@ async fn a_rule_that_went_while_its_notice_waited_is_not_told() {
             }
         }
         let expected = match behind {
-            "nothing" => told(&first),
+            "nothing" | "sensitive" => told(&first),
             "contested" => {
                 let stands = memory_id(&handler, &project, &stated(THURSDAY));
                 assert_ne!(stands, first);
@@ -3846,6 +3858,114 @@ async fn a_rule_that_went_while_its_notice_waited_is_not_told() {
         }
         assert_eq!(corrected(&handler, 32, "says").await, UNTOLD, "{behind}");
     }
+}
+
+/// Has a session review contest the live statement of `text` with the memory `later`, and returns its new id.
+fn contest_by_review(
+    handler: &Handler,
+    project: &Path,
+    key: &str,
+    text: &str,
+    later: &str,
+) -> String {
+    let id = memory_id(handler, project, &stated(text));
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let rows = kernel.decisions_for_objects_as_of(&[id], kernel.tip().unwrap());
+    let row = rows.unwrap().remove(0);
+    commit_beside(handler, project, key, |envelope, binding| {
+        memory_capture::contest_reviewed_statement(envelope, binding, &row, later, 0)
+            .map(|id| assert!(id.is_some()))
+    });
+    memory_id(handler, project, &stated(text))
+}
+
+/// A waiting rule that reviews wrote again and again is followed over 16 of those rewrites. Behind one more it is not
+/// found, and its notice is dropped and does not come back.
+#[tokio::test]
+async fn a_rule_left_standing_is_followed_over_sixteen_rewrites() {
+    for rewrites in [16, 17] {
+        let (handler, _store, _dir, project) = two_sessions().await;
+        say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+        let nightly = "Logs rotate every night.";
+        say_whole(&handler, (FIRST, "s1"), "m2", nightly).await;
+        correct(&handler, "m3", LISTED, (TUESDAY, &[THURSDAY])).await;
+        // A review contests a statement again only with another memory than the last one.
+        let later = [TUESDAY, nightly].map(|text| memory_id(&handler, &project, &stated(text)));
+        let mut head = String::new();
+        for at in 0..rewrites {
+            let key = format!("review-{at}");
+            head = contest_by_review(&handler, &project, &key, THURSDAY, &later[at % 2]);
+        }
+        let told = match rewrites {
+            16 => [Value::Null, json!([head])],
+            _ => UNTOLD,
+        };
+        assert_eq!(corrected(&handler, 32, "says").await, told, "{rewrites}");
+        assert_eq!(corrected(&handler, 32, "says").await, UNTOLD, "{rewrites}");
+    }
+}
+
+/// A correction that replaced the row which a waiting rule was written to took the rule: the session that corrected it is
+/// told of that row, and the one whose notice waited is not told that its rule stands under the new statement.
+#[tokio::test]
+async fn a_rule_replaced_behind_a_review_is_not_told_as_left_standing() {
+    let monday = "The release cut is on Monday now, no longer on Thursday.";
+    let (handler, _store, _dir, project) = two_sessions().await;
+    say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+    correct(&handler, "m2", LISTED, (TUESDAY, &[THURSDAY])).await;
+    let later = memory_id(&handler, &project, &stated(TUESDAY));
+    let contested = contest_by_review(&handler, &project, "review", THURSDAY, &later);
+    let messages = [("m3", "user", monday)];
+    enqueue(&handler, 33, "works", &messages).await;
+    extract_correction(&handler, &messages, (monday, &[&stated(THURSDAY)])).await;
+    let told = [json!([contested]), Value::Null];
+    assert_eq!(corrected(&handler, 33, "works").await, told);
+    assert_eq!(corrected(&handler, 32, "says").await, UNTOLD);
+}
+
+/// The answer of the commit that replaced a waiting rule is lost, so nothing tells the daemon that the rule went. The
+/// replay of the receipt tells of no correction, and the notice that waited does not name the new statement.
+#[tokio::test]
+async fn a_rule_replaced_by_a_commit_whose_answer_was_lost_is_not_told() {
+    let monday = "The release cut is on Monday now, no longer on Thursday.";
+    let (handler, store, _dir, project) = two_sessions().await;
+    say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+    correct(&handler, "m2", LISTED, (TUESDAY, &[THURSDAY])).await;
+    let messages = [("m3", "user", monday)];
+    let job = enqueue(&handler, 32, "says", &messages).await.remove(0);
+    let (work, prompt) = issue(&handler, 33, "works").await;
+    let existing = prompt["existing_memories"].as_array().unwrap();
+    let output = json!({"version": 1, "decisions": [{
+        "message_id": prompt["messages"][0]["id"],
+        "memories": [{
+            "content": monday, "quote": monday, "category": "PROJECT_RULES", "lifetime": "lasting",
+            "speaker": "user", "replaces": ids_of(existing, &[THURSDAY])[0],
+        }],
+    }]});
+    let submission = json!({
+        "method": "memory.capture.submit", "session_id": "works", "lease": work["lease"],
+        "model": work["model"], "output": output.to_string(),
+    });
+    let is_lost = std::sync::atomic::AtomicBool::new(false);
+    let lose = move |step: &'static str| {
+        let is_first = step == "hold" && !is_lost.swap(true, std::sync::atomic::Ordering::Relaxed);
+        assert!(!is_first, "the answer of the commit is lost");
+    };
+    handler.native_capture.lock().unwrap().step_for_test = Some(Arc::new(lose));
+    let submitted = handler.handle_native_capture_submit(test_route(33), &submission);
+    submitted.await;
+    assert_eq!(live_statement_records(&handler, &project), [stated(monday)]);
+    assert!(
+        !job_outcome(&store, &job).0,
+        "the plan waits for its replay"
+    );
+
+    set_retry_at(&store, &[&job], 0);
+    assert_eq!(corrected(&handler, 32, "says").await, UNTOLD);
+    assert!(
+        job_outcome(&store, &job).0,
+        "the replay completed the source"
+    );
 }
 
 /// An answer that ends a drain at once, since another session's drain has the queue, looks at no rule. What was replaced
@@ -4089,28 +4209,38 @@ async fn a_rule_left_standing_is_told_by_the_row_that_a_later_commit_gave_it() {
         [Value::Null, json!([first])]
     );
 
-    // A contest that a restatement settles writes the rule once more.
-    let (handler, _store, _dir, project) = two_sessions().await;
-    say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
-    correct(&handler, "asks", question, (question, &[THURSDAY])).await;
-    let rule = stated(THURSDAY);
-    let contested = memory_id(&handler, &project, &rule);
-    correct(&handler, "listed", LISTED, (TUESDAY, &[&rule])).await;
-    let messages = [("again", "user", THURSDAY)];
-    enqueue(&handler, 33, "works", &messages).await;
-    drain(&handler, 33, "works", &messages, |text, existing| {
-        vec![Extracted {
-            duplicate_of: Some(offered_id(existing, &rule, None)),
-            ..classed(text, "lasting")
-        }]
-    })
-    .await;
-    let settled = memory_id(&handler, &project, &rule);
-    assert_ne!(settled, contested);
-    assert_eq!(
-        corrected(&handler, 32, "says").await,
-        [Value::Null, json!([settled])]
-    );
+    // A contest that a restatement settles writes the rule once more, also where the correction that named it is still to
+    // be committed.
+    for is_committed in [true, false] {
+        let (handler, store, _dir, project) = two_sessions().await;
+        say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+        correct(&handler, "asks", question, (question, &[THURSDAY])).await;
+        let rule = stated(THURSDAY);
+        let contested = memory_id(&handler, &project, &rule);
+        if !is_committed {
+            self::waits(&handler, Duration::ZERO, Duration::ZERO);
+        }
+        let listed = correct(&handler, "listed", LISTED, (TUESDAY, &[&rule])).await;
+        assert_eq!(job_outcome(&store, &listed).0, is_committed);
+        production_waits(&handler);
+        let messages = [("again", "user", THURSDAY)];
+        enqueue(&handler, 33, "works", &messages).await;
+        drain(&handler, 33, "works", &messages, |text, existing| {
+            vec![Extracted {
+                duplicate_of: Some(offered_id(existing, &rule, None)),
+                ..classed(text, "lasting")
+            }]
+        })
+        .await;
+        let settled = memory_id(&handler, &project, &rule);
+        assert_ne!(settled, contested);
+        set_retry_at(&store, &[&listed], 0);
+        assert_eq!(
+            corrected(&handler, 32, "says").await,
+            [Value::Null, json!([settled])],
+            "{is_committed}"
+        );
+    }
 }
 
 /// One correction can retire a report and leave the user's rule standing, where the Kernel refuses its approval. The

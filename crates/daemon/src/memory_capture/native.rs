@@ -1534,8 +1534,9 @@ impl CaptureWork {
     }
 
     /// Looks at the memories that `session` is to be told of as left standing. One that was written again, as by the contest
-    /// of a session review, goes by the row that holds it now, and one that the store serves as no approved rule any more,
-    /// since a review, a mark or an erase took it, is dropped. Where the store does not answer in time they wait on.
+    /// of a session review, goes by the row that holds the same statement now. One that the store serves as no approved
+    /// rule any more, since a correction, a review, a mark or an erase took it, is dropped. Where the store does not answer
+    /// in time they wait on.
     fn look_at_left(&self, key: &LeaseKey, session: &str) {
         let native = || self.native.lock().expect("native capture leases mutex");
         let is_left = |held: &&HeldId| {
@@ -1547,27 +1548,44 @@ impl CaptureWork {
         let kernel = self.kernel.kernel_store().ok().filter(|_| !left.is_empty());
         let Some(kernel) = kernel else { return };
         let deadline = Instant::now() + super::STATEMENT_SCAN;
-        let read = kernel.preview(deadline, |preview| {
+        let budget = kernel::applicability::EvalBudget::new(Some(deadline), Arc::default());
+        let read = kernel.preview_within_budget(&budget, |preview| {
             let mut rows = HashMap::new();
             for id in &left {
                 if let super::Successor::Live(row) =
                     super::live_successor(preview, &self.reader, id)?
                     && super::approved(preview, &row)?
+                    && let Some(named) = preview.object_state(id)?
+                    && let Some(row) = preview.decisions_for_objects(&[row])?.pop()
                 {
-                    rows.insert(id.clone(), row);
+                    rows.insert(id.clone(), (named.object.created_commit_seq, row));
                 }
             }
             Ok(rows)
         });
-        let Ok((_, rows)) = read else { return };
+        let Ok((_, mut rows)) = read else { return };
+        // A correction supersedes a row as a rewrite does, so the row that the walk ends at can hold another statement.
+        for id in &left {
+            let Some((created, row)) = rows.get(id).filter(|(_, row)| row.object_id != *id) else {
+                continue;
+            };
+            let ids = std::slice::from_ref(id);
+            let named = kernel.decisions_for_objects_as_of_within_budget(ids, *created, &budget);
+            let Ok(named) = named else { return };
+            let states =
+                |row: &kernel::DecisionRow| super::statement_text(&row.payload.summary).to_owned();
+            if named.first().map(states) != Some(states(row)) {
+                rows.remove(id);
+            }
+        }
         native().held.retain_mut(|held| {
             if !is_left(&&*held) || !left.contains(&held.memory) {
                 return true;
             }
             let row = rows.get(&held.memory);
             held.stands = row.is_some();
-            if let Some(row) = row.filter(|row| **row != held.memory) {
-                held.memory.clone_from(row);
+            if let Some((_, row)) = row.filter(|(_, row)| row.object_id != held.memory) {
+                held.memory.clone_from(&row.object_id);
                 held.is_logged = false;
             }
             held.stands
