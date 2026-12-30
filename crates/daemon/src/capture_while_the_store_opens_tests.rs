@@ -10,13 +10,18 @@ fn opening_handler() -> (Handler, Arc<MemoryStore>, tempfile::TempDir, PathBuf) 
     let made = handler_with_store(Arc::default(), default_test_config());
     let binding = capture_binding(&made.3, "pi");
     made.0.bind_route(test_route(7), binding);
+    made.0.kernel.set_expected(true);
     assert_eq!(made.0.kernel.state(), kernel_routes::KernelState::Starting);
     made
 }
 
 async fn offer(handler: &Handler) {
+    offer_as(handler, "u1").await;
+}
+
+async fn offer_as(handler: &Handler, id: &str) {
     let request = json!({"method": "memory.capture", "session_id": "ses",
-        "messages": [{"id": "u1", "role": "user", "text": RULE}]});
+        "messages": [{"id": id, "role": "user", "text": RULE}]});
     let taken = handler.handle_memory_capture(test_route(7), &request).await;
     assert_eq!(tool_body(taken)["state"], "accepted");
 }
@@ -39,6 +44,19 @@ fn preparations(handler: &Handler) -> Arc<AtomicUsize> {
     count
 }
 
+async fn open(handler: &Handler, dir: &tempfile::TempDir) {
+    let (root, policy) = (dir.path().join("kernel"), StoreOpenPolicy::default());
+    handler
+        .kernel
+        .open(root, policy, handler.cancel.clone())
+        .await;
+    assert_eq!(handler.kernel.state(), kernel_routes::KernelState::Ready);
+}
+
+fn counts(answer: &Value) -> [&Value; 4] {
+    ["state", "pending", "failed", "completed"].map(|name| &answer[name])
+}
+
 async fn is_still_waiting(claim: &mut (impl Future<Output = Value> + Unpin)) {
     let ahead = tokio::time::timeout(Duration::from_secs(1), claim).await;
     assert!(
@@ -49,7 +67,7 @@ async fn is_still_waiting(claim: &mut (impl Future<Output = Value> + Unpin)) {
 
 #[tokio::test(start_paused = true)]
 async fn a_message_that_met_the_opening_store_is_read_with_no_second_message() {
-    let (handler, _store, dir, _project) = opening_handler();
+    let (handler, store, dir, project) = opening_handler();
     offer(&handler).await;
     let mut claim = Box::pin(next(&handler));
     is_still_waiting(&mut claim).await;
@@ -57,12 +75,7 @@ async fn a_message_that_met_the_opening_store_is_read_with_no_second_message() {
     let mut other = Box::pin(next(&handler));
     is_still_waiting(&mut other).await;
 
-    let root = dir.path().join("kernel");
-    let policy = StoreOpenPolicy::default();
-    handler
-        .kernel
-        .open(root, policy, handler.cancel.clone())
-        .await;
+    open(&handler, &dir).await;
     // The open itself wakes both, and not the end of their bound. Who comes behind the open waits for no wake.
     let opened = tokio::time::Instant::now();
     let ended = handler.kernel.open_ended();
@@ -78,6 +91,17 @@ async fn a_message_that_met_the_opening_store_is_read_with_no_second_message() {
     assert_eq!(rest["state"], "pending", "{rest}");
     let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
     assert_eq!(prompt["messages"][0]["text"], RULE, "{prompt}");
+
+    let decision = json!({"message_id": prompt["messages"][0]["id"], "memories": []});
+    let output = json!({"version": 1, "decisions": [decision]}).to_string();
+    let submission = json!({"method": "memory.capture.submit", "session_id": "ses",
+        "lease": work["lease"], "model": work["model"], "output": output});
+    let taken = handler
+        .handle_native_capture_submit(test_route(7), &submission)
+        .await;
+    assert_eq!(tool_body(taken)["state"], "processed");
+    let queued = store.memory_capture_status(&capture_key(&project)).unwrap();
+    assert_eq!((queued.pending, queued.completed), (0, 1));
 }
 
 #[tokio::test(start_paused = true)]
@@ -91,10 +115,14 @@ async fn a_store_that_fails_to_open_leaves_the_message_queued_and_reads_the_queu
     let kind = kernel_routes::UnavailableKind::Store;
     handler.kernel.mark_unavailable(kind);
     let failed = tokio::time::Instant::now();
-    assert_eq!(claim.await["state"], "pending");
+    let answer = claim.await;
+    assert_eq!(
+        counts(&answer),
+        [&json!("pending"), &json!(1), &json!(0), &json!(0)]
+    );
     assert_eq!(prepared.load(Ordering::SeqCst), 1);
     // Behind the failure a claim waits for nothing, and reads the queue once as well.
-    assert_eq!(next(&handler).await["state"], "pending");
+    assert_eq!(counts(&next(&handler).await), counts(&answer));
     assert_eq!(prepared.load(Ordering::SeqCst), 2);
     assert_eq!(failed.elapsed(), Duration::ZERO);
 
@@ -103,15 +131,93 @@ async fn a_store_that_fails_to_open_leaves_the_message_queued_and_reads_the_queu
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_read_that_fails_on_an_open_store_is_not_taken_for_an_opening_one() {
+    let (handler, _store, dir, _project) = opening_handler();
+    open(&handler, &dir).await;
+    let log = rusqlite::Connection::open(dir.path().join("kernel").join("kernel.sqlite")).unwrap();
+    log.execute_batch("ALTER TABLE commit_log RENAME TO away")
+        .unwrap();
+    offer(&handler).await;
+    let prepared = preparations(&handler);
+    let answer = next(&handler).await;
+    assert_eq!(
+        counts(&answer),
+        [&json!("pending"), &json!(1), &json!(0), &json!(0)]
+    );
+    assert_eq!(prepared.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_claim_waits_no_longer_than_its_bound_and_not_at_all_with_nothing_queued() {
-    let (handler, _store, _dir, _project) = opening_handler();
+    let (handler, _store, dir, _project) = opening_handler();
     let asked = tokio::time::Instant::now();
     assert_eq!(next(&handler).await["state"], "ready");
     assert_eq!(asked.elapsed(), Duration::ZERO);
 
     offer(&handler).await;
+    let prepared = preparations(&handler);
+    let asked = tokio::time::Instant::now();
+    let answer = next(&handler).await;
+    assert_eq!(
+        counts(&answer),
+        [&json!("pending"), &json!(1), &json!(0), &json!(0)]
+    );
+    // An OpenCode that closes waits for a claim under way, and its terminal ends it five seconds into a quit.
+    assert_eq!(asked.elapsed(), Duration::from_secs(3));
+    assert_eq!(prepared.load(Ordering::SeqCst), 1);
+
+    open(&handler, &dir).await;
+    assert_eq!(next(&handler).await["state"], "work");
+}
+
+#[tokio::test(start_paused = true)]
+async fn no_more_claims_wait_than_the_daemon_declares_to_the_host() {
+    let (handler, _store, dir, _project) = opening_handler();
+    offer(&handler).await;
+    let mut waiting: Vec<_> = (0..16)
+        .map(|_| Box::pin(handler.kernel.open_ended()))
+        .collect();
+    for wait in &mut waiting {
+        assert!(tokio::time::timeout(Duration::ZERO, wait).await.is_err());
+    }
     let asked = tokio::time::Instant::now();
     assert_eq!(next(&handler).await["state"], "pending");
-    // An OpenCode that closes waits for a claim under way, and its terminal ends it five seconds into a quit.
-    assert_eq!(asked.elapsed().as_secs(), 3);
+    assert_eq!(asked.elapsed(), Duration::ZERO);
+
+    // Each gives its place back with its end.
+    drop(waiting);
+    let mut claim = Box::pin(next(&handler));
+    is_still_waiting(&mut claim).await;
+    open(&handler, &dir).await;
+    assert_eq!(claim.await["state"], "work");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_frozen_plan_that_met_the_opening_store_is_committed_by_the_same_claim() {
+    for with_a_message in [false, true] {
+        let (handler, store, dir, project) = opening_handler();
+        let key = capture_key(&project);
+        offer(&handler).await;
+        let jobs = store.pending_memory_captures(&key, "pi", now_ms()).unwrap();
+        let plan =
+            json!({"version": 3, "model": "custom-native/model", "existing": [], "memories": []});
+        let frozen = store.prepare_memory_capture(jobs[0].row(), &plan.to_string());
+        assert!(frozen.unwrap().is_some());
+        if with_a_message {
+            offer_as(&handler, "u2").await;
+        }
+
+        let mut claim = Box::pin(next(&handler));
+        is_still_waiting(&mut claim).await;
+        open(&handler, &dir).await;
+        let answer = claim.await;
+        let queued = store.memory_capture_status(&key).unwrap();
+        let (state, left) = if with_a_message {
+            ("work", 1)
+        } else {
+            ("ready", 0)
+        };
+        assert_eq!(answer["state"], state, "{answer}");
+        assert_eq!((queued.pending, queued.completed), (left, 1));
+    }
 }

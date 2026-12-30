@@ -15313,7 +15313,7 @@ impl CompositeComponent for Handler {
     fn resources(&self) -> ResourceDeclaration {
         ResourceDeclaration {
             retained_resident_bytes: DECLARED_RETAINED_RESIDENT_BYTES,
-            general_task_hold_bound: TRANSFORM_ADMISSION_PERMITS,
+            general_task_hold_bound: TRANSFORM_ADMISSION_PERMITS + kernel_routes::OPEN_WAITS,
             ..ResourceDeclaration::default()
         }
     }
