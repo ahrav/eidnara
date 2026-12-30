@@ -18844,6 +18844,49 @@ async fn a_statement_that_a_rule_contests_follows_the_rule_to_its_recorded_repea
     }
 }
 
+/// A statement through which a commit records a contest keeps its row. Stored: the release day and the later
+/// statement that the release moved to Tuesday, which contests the day. The assistant then says the release day
+/// again: its memory names the day as its copy and the later statement as contested. The commit records that contest
+/// through the day's row, so the later statement names the day's row, which stays live, and the block shows the
+/// later statement with its contest. A commit that then makes the day follow the later statement to its new row
+/// leaves that statement naming a row that is gone, and the block shows it as plain.
+#[tokio::test]
+async fn a_statement_through_which_a_contest_is_recorded_keeps_its_row() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let stored = [("m0", "user", THURSDAY)];
+    capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+    let later = [("m5", "user", TUESDAY)];
+    capture(&handler, FIRST, "s1", &later, |_, existing| {
+        vec![Extracted {
+            contests: ids_of(existing, &[&stated(THURSDAY)]),
+            ..fact(TUESDAY)
+        }]
+    })
+    .await;
+    let said_again = [("m6", "assistant", THURSDAY)];
+    capture(&handler, FIRST, "s1", &said_again, |_, existing| {
+        let id = |s: &str| ids_of(existing, &[&stated(s)]);
+        vec![Extracted {
+            duplicate_of: id(THURSDAY).into_iter().next(),
+            contests: id(TUESDAY),
+            ..fact(THURSDAY)
+        }]
+    })
+    .await;
+    let rows = memory_rows(&handler, &project);
+    let row = |summary: &str| rows.iter().find(|row| row.1 == summary).unwrap();
+    let (day, moved) = (row(&stated(THURSDAY)), row(&stated(TUESDAY)));
+    assert_eq!(
+        moved.3["contested_by"]["memory"], day.0,
+        "the later statement names the day's live row: {rows:?}"
+    );
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert!(
+        line_of(&block, &stated(TUESDAY)).contains("; contested "),
+        "the later statement is shown with its contest: {block}"
+    );
+}
+
 /// The daemon adds no repeat of a row that a later message's committed plan moved. Stored: the release day. One batch
 /// of three messages: a question about the release day; the release day again, word for word, which the extractor
 /// names as a repeat; and a correction of the release day. The question gave way to the correction, and the repeat

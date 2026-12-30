@@ -8487,12 +8487,18 @@ fn write_captured_memories(
     // contests it a statement which this commit wrote anew, follows that
     // statement to its new row, and so does one that names the follower. One
     // that the commit rewrote itself, by a contest among its ways, names what
-    // that write gave it.
+    // that write gave it, and one through which the commit records a contest
+    // keeps its row, which that contest names. A pending contest with no
+    // target records nothing.
+    let observed = |row: &String| {
+        let records = |c: &PendingContest<'_>| c.observation == *row && !c.targets.is_empty();
+        pending.iter().any(records)
+    };
     while let Some((statement, contest)) = output.existing.iter().find_map(|listed| {
         let statement = earlier.get(&listed.id)?;
         let contest = capture_rationale(statement).contested_by?;
         let memory = renamed.get(&contest.memory)?.clone();
-        let follows = listed.can_replace && memory != contest.memory;
+        let follows = listed.can_replace && memory != contest.memory && !observed(&listed.id);
         (follows && !renamed.contains_key(&listed.id) && !passed_over.contains(&listed.id))
             .then_some((statement, Contest { memory, ..contest }))
     }) {
