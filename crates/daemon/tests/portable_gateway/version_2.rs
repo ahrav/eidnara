@@ -33,7 +33,7 @@ pub fn passes_but_for_the_operations_it_does_not_list(
 ) {
     let dir = fixtures_version_2_dir();
     let cases = load_cases(&dir).expect("the cases load");
-    assert_eq!(cases.len(), 64);
+    assert_eq!(cases.len(), 65);
     let unserved = UNSERVED.map(|(file, operation)| {
         let text = std::fs::read_to_string(dir.join(format!("{file}.json"))).expect("a case file");
         let case: serde_json::Value = serde_json::from_str(&text).expect("a case");
@@ -61,8 +61,8 @@ pub fn passes_but_for_the_operations_it_does_not_list(
 }
 
 /// A provider makes each stated directory that resolves, mapped or not, with a `.git` entry but where the statement says it
-/// has none, and it refuses such a one where a directory above it holds an entry. No case that this build serves states such
-/// a directory.
+/// has none, and it refuses such a one where a directory above it holds an entry. One case that this build serves states
+/// such a directory, `write-acceptance-without-a-repository`, and none holds the refusal.
 pub fn makes_a_repository_entry_but_where_none_is_stated(provider: &mut dyn Provider) {
     let root = provider.open(None).expect("a store opens").root;
     let real = Path::new(&root).canonicalize().expect("the root resolves");

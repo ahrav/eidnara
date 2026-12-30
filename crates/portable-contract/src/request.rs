@@ -990,10 +990,12 @@ impl CaptureForm {
     }
 }
 
-/// Whether the three texts lie within a `write`'s bounds. A rationale may be empty.
+/// Whether the three texts lie within a `write`'s bounds. A rationale may be empty, and a category is more than white
+/// space.
 fn content_ok(content: &MemoryContent) -> bool {
     let texts = [&content.category, &content.summary, &content.rationale];
     bytes_within(&content.category, WRITE_CATEGORY_BYTES)
+        && !content.category.trim().is_empty()
         && !content.summary.is_empty()
         && texts.into_iter().map(String::len).sum::<usize>() <= MAX_WRITE_CONTENT_BYTES
 }
