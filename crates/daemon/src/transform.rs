@@ -613,6 +613,8 @@ pub struct ProducerContext<'a> {
     pub execute_threshold_percentage: f64,
     pub fold_authority: FoldAuthorityIntent,
     pub sibling_fence: &'a dyn fold_authority::SiblingFence,
+    /// What the pass's descent carries as [`LineageDescentRequest::first_marks`].
+    pub first_marks: Option<u64>,
     /// The canonical digest of the project the pass composes for. An m0 inventory frozen for
     /// another project takes the HARD.
     pub memory_project: &'a str,
@@ -2276,6 +2278,7 @@ impl TransformError {
             Self::SessionStateUnsupported => "session_state_unsupported",
             Self::InvalidWindow(_) => "invalid_params",
             Self::BoundaryUnknown => "boundary_unknown",
+            Self::Store(MemoryStoreError::DescentOvertaken) => "store_unavailable",
             _ => "transform_failed",
         }
     }
@@ -4535,6 +4538,7 @@ fn apply_once(
             anchor: anchor.as_ref(),
             now_ms: ctx.now_ms,
             knows_shape: &|outline| outlined_shape(outline) != PersistedShape::Unknown,
+            first_marks: ctx.first_marks,
         })?;
         if outcome.disposition == LineageDescentDisposition::PendingBuildSkew {
             reportln! {
@@ -16381,6 +16385,7 @@ pub(crate) mod tests {
             execute_threshold_percentage: 65.0,
             fold_authority: FoldAuthorityIntent::default(),
             sibling_fence: &fold_authority::NoSiblings,
+            first_marks: None,
             memory_project: PROJECT_DIGEST,
             memory_reader: None,
             smart_drops: false,
@@ -37154,6 +37159,7 @@ pub(crate) mod tests {
                 anchor: anchor.as_ref(),
                 now_ms: 6,
                 knows_shape: &|_| true,
+                first_marks: None,
             })
             .unwrap();
         let stored = |session: &str| {
