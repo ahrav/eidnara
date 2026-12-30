@@ -1,0 +1,58 @@
+diff --git a/crates/daemon/src/lib.rs b/crates/daemon/src/lib.rs
+index 63dedace0..79bbc1977 100644
+--- a/crates/daemon/src/lib.rs
++++ b/crates/daemon/src/lib.rs
+@@ -11164,7 +11164,36 @@ impl HandlerCore {
+             action,
+         } = carry;
+         let wait_deadline = tokio::time::Instant::now() + history_summarizer::EMERGENCY_WAIT_BUDGET;
++        // A live run is waited for by one pass: a run that outlasted one pass's wait is not about to end, and each later
++        // pass that waited for it again held the user's request for the whole budget and got nothing for it.
++        static WAITED_OUT: std::sync::Mutex<Option<std::collections::HashSet<String>>> =
++            std::sync::Mutex::new(None);
++        let waiting_session = env.parsed.session_id.to_string();
++        let waited_out = |change: Option<bool>| -> bool {
++            let mut sessions = WAITED_OUT
++                .lock()
++                .unwrap_or_else(std::sync::PoisonError::into_inner);
++            let sessions = sessions.get_or_insert_with(Default::default);
++            match change {
++                Some(true) => sessions.insert(waiting_session.clone()),
++                Some(false) => sessions.remove(&waiting_session),
++                None => sessions.contains(&waiting_session),
++            }
++        };|change: Option<bool>| -> bool {
++            let mut sessions = WAITED_OUT
++                .lock()
++                .unwrap_or_else(std::sync::PoisonError::into_inner);
++            let sessions = sessions.get_or_insert_with(Default::default);
++            match change {
++                Some(true) => sessions.insert(env.parsed.session_id.to_string()),
++                Some(false) => sessions.remove(env.parsed.session_id.as_str()),
++                None => sessions.contains(env.parsed.session_id.as_str()),
++            }
++        };
+         let action = match action {
++            PreparedHistorySummarizerAction::Busy { diagnostics, .. } if waited_out(None) => {
++                PreparedHistorySummarizerAction::Complete(diagnostics)
++            }
+             PreparedHistorySummarizerAction::Busy {
+                 diagnostics,
+                 completion,
+@@ -11180,6 +11209,7 @@ impl HandlerCore {
+                     .await;
+                 pass.trigger_timings.emergency_wait_ms +=
+                     waited_at.elapsed().as_secs_f64() * 1_000.0;
++                waited_out(Some(!completed));
+                 if completed {
+                     let rerun = match self.run_rerun_unit(entry, &env, pass).await {
+                         Ok(rerun) => rerun,
+@@ -11199,6 +11229,8 @@ impl HandlerCore {
+                 (diagnostics, HistorySummarizerFollowup::Unchanged)
+             }
+             PreparedHistorySummarizerAction::FireReady(prepared) => {
++                // A new run: the next pass may wait for it once.
++                waited_out(Some(false));
+                 let mut diagnostics = prepared.diagnostics.clone();
+                 let producer_started = Arc::clone(&prepared.task.producer_started);
+                 let fired_at = Instant::now();
