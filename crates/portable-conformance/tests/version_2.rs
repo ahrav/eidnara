@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use portable_conformance::{
     Case, CaseResult, Memory, NO_BINDING, Needed, Opened, Provider, ProviderError,
     ScriptedProvider, Sent, SentCapture, Statement, Step, StoreState, Stored, UNWRITTEN_KEY,
-    WriteExpect, fixtures_dir, fixtures_version_2_dir, load_cases, run,
+    WriteExpect, WriteStep, fixtures_dir, fixtures_version_2_dir, load_cases, run,
 };
 use portable_contract::{
     Attribution, BindAnswer, BindBody, BindRequest, Candidate, CaptureAnswer, CaptureBody,
@@ -17,8 +17,8 @@ use portable_contract::{
     FindBody, FindRequest, FindResult, Freshness, HOST_RECORDS_SOURCE, Label, MAX_REVISION,
     MemoryContent, Operation, PutForm, ReachAnswer, ReachBody, ReachOutcome, ReachRequest,
     ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Retention, RetireForm,
-    Scope, Unsupported, UnsupportedReason, WriteAnswer, WriteBody, WriteForm, WriteOutcome,
-    WriteRequest,
+    Scope, Unsupported, UnsupportedReason, WRITE_ID_BYTES, WriteAnswer, WriteBody, WriteForm,
+    WriteOutcome, WriteRequest,
 };
 use serde_json::{Map, Value, json};
 
@@ -29,7 +29,7 @@ use serde_json::{Map, Value, json};
 fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
     let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
     let own = cases.len();
-    assert_eq!(own, 54);
+    assert_eq!(own, 65);
     cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
     let both = run(&mut serving_a_write(), &cases, "both");
     for case in &both.cases {
@@ -331,6 +331,40 @@ enum Fault {
     /// A `put` is stored in the plain workspace that the case declares last, beside the project of its binding, and answers
     /// that record's pair.
     PutsBesideTheProject,
+    /// The store tells a `write` sent again by this too: each line is a first one, or each under another handle, from another
+    /// host session or workspace name, behind a restart or a retirement, or with other members under its `write_id`.
+    TellsAResendBy(&'static str),
+    /// The `write` of this number is taken for the first one under its `write_id`, whatever its own members.
+    TakesTheFirstFor(usize),
+    /// A `write_id` that was sent before is answered as on the gateway that sent it last, whatever this gateway's binding.
+    AnswersAsTheLastSender,
+    /// A `write` sent again is answered as the first time and stores its content under a second key.
+    StoresAgainAtAResend,
+    /// A `correct` or a `put` sent again is answered with the head's pair, or a `correct` is applied to the head behind its
+    /// first answer.
+    AnswersAResendAtTheHead,
+    AppliesAResendToTheHead,
+    /// A `write_id` is told by its principal alone, in whichever workspace it was sent, or by the principal and the directory
+    /// that its Bind states with no mapping.
+    TellsNoWorkspaceOfAWrite,
+    TellsAWriteByItsDirectory,
+    /// A `write_id` that another principal of the workspace, or the same principal in another workspace, sent with other members
+    /// is refused as spent.
+    SpendsTheIdOfAnother(&'static str),
+    /// A `put` of a text that its gateway has put under another `write_id` is answered with that record and writes nothing.
+    TakesAnEqualTextForAResend,
+    /// A `put` sent again is answered as the first time, and its text then stands at the head's pair until a `correct`.
+    PutsItsTextBackAtAResend,
+    /// A `write` that took no effect spends its `write_id`.
+    SpendsAWriteIdInVain,
+    /// The record that a `put` started does not outlive a restart, or that of a `put` from this host session.
+    ForgetsAPutAtARestart(Option<&'static str>),
+    /// A Bind that maps a directory without a repository entry is refused as one whose directory does not resolve, or reaches
+    /// the memory of its own workspace id.
+    MapsNoDirectoryWithoutARepository,
+    BindsABareDirectoryByItsWorkspace,
+    /// A Bind's directory maps it with no statement.
+    BindsADirectoryForAStatement,
     /// A put is stored at the last revision that the contract has.
     PutsAtTheLastRevision,
     /// A Read behind a `correct` of its key answers this member of the record otherwise than the `correct` left it.
@@ -879,7 +913,116 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
     let applies = [(3, 21), (4, 21), (7, 24), (8, 24)];
     let applies = applies.map(|(n, step)| (Fault::AppliesADeniedWrite(n), step));
     let missing = (tells.chain(applies)).map(|(f, step)| (f, "write-of-a-key-out-of-reach", step));
-    let writes = writes.chain(effects).chain(missing);
+    // A `write` sent again: on its gateway, behind a restart and under another host session, for each form.
+    let resends = [
+        ("write-again-put", [3, 7, 10]),
+        ("write-again-correct", [4, 8, 10]),
+        ("write-again-retire", [5, 9, 11]),
+    ];
+    let resends = resends
+        .into_iter()
+        .flat_map(|(file, [first, restarted, other])| {
+            [
+                (Fault::TellsAResendBy("line"), file, first),
+                (Fault::TellsAResendBy("process"), file, restarted),
+                (Fault::TellsAResendBy("handle"), file, restarted),
+                (Fault::TellsAResendBy("host session"), file, other),
+            ]
+        });
+    let members = "write-again-with-other-members";
+    let later = "write-again-behind-a-later-correct";
+    let two = "write-again-by-two-principals";
+    let shared = "shared-case-2-second-harness-write";
+    let resends = resends.chain([
+        (Fault::TakesTheFirstFor(3), "write-again-put", 7),
+        (Fault::TakesTheFirstFor(5), "write-again-put", 10),
+        (Fault::AnswersAsTheLastSender, "write-again-put", 13),
+        (Fault::StoresAgainAtAResend, "write-again-put", 14),
+        (Fault::TellsAResendBy("retirement"), "write-again-put", 17),
+        (Fault::StoresNothing("retire"), "write-again-put", 18),
+        (Fault::StoresAgainAtAResend, "write-again-correct", 11),
+        (Fault::StoresNothing("retire"), "write-again-retire", 12),
+        // Of the retired record's key, another form under the spent `write_id` is refused ahead of `missing`.
+        (Fault::TellsAResendBy("members"), "write-again-retire", 15),
+        (Fault::TakesTheFirstFor(6), "write-again-retire", 16),
+        (Fault::TakesTheFirstFor(7), "write-again-retire", 17),
+        (Fault::AppliesADeniedWrite(6), "write-again-retire", 18),
+        (Fault::TellsAResendBy("members"), members, 4),
+        (Fault::TakesTheFirstFor(2), members, 4),
+        (Fault::TakesTheFirstFor(3), members, 5),
+        (Fault::TakesTheFirstFor(4), members, 6),
+        (Fault::TakesTheFirstFor(5), members, 7),
+        (Fault::AppliesADeniedWrite(2), members, 8),
+        (Fault::AppliesADeniedWrite(5), members, 8),
+        (Fault::TakesTheFirstFor(7), members, 11),
+        (Fault::TakesTheFirstFor(8), members, 12),
+        (Fault::TakesTheFirstFor(9), members, 13),
+        (Fault::TakesTheFirstFor(10), members, 14),
+        (Fault::TakesTheFirstFor(11), members, 15),
+        (Fault::TakesTheFirstFor(12), members, 16),
+        (Fault::ServesTheTextOfADeniedCorrect, members, 17),
+        (Fault::AppliesADeniedWrite(7), members, 18),
+        (Fault::AnswersAResendAtTheHead, members, 19),
+        (Fault::PutsItsTextBackAtAResend, members, 20),
+        (Fault::SpendsAWriteIdInVain, members, 22),
+        (Fault::StoresAgainAtAResend, members, 23),
+        (Fault::TellsAResendBy("line"), later, 6),
+        (Fault::AnswersAResendAtTheHead, later, 6),
+        (Fault::AppliesAResendToTheHead, later, 7),
+        (Fault::StoresAgainAtAResend, later, 8),
+        (Fault::AnswersAsTheLastSender, two, 6),
+        (Fault::TellsNoWorkspaceOfAWrite, two, 7),
+        (Fault::TellsAWriteByItsDirectory, two, 7),
+        (Fault::TellsAResendBy("line"), two, 8),
+        (Fault::SpendsTheIdOfAnother("workspace"), two, 12),
+        (Fault::SpendsTheIdOfAnother("principal"), two, 14),
+        (Fault::TakesAnEqualTextForAResend, two, 19),
+        (Fault::StoresAgainAtAResend, two, 20),
+        (Fault::TellsAResendBy("line"), shared, 7),
+        (Fault::StoresNothing("correct"), shared, 8),
+    ]);
+    // The acceptance case's four files hold the same steps. The one without a repository states a second workspace of its
+    // project ahead of them, and behind them sends the `put` again under it.
+    let acceptance = [
+        ("write-acceptance-in-a-repository", 0),
+        ("write-acceptance-reversed", 0),
+        ("write-acceptance-without-a-repository", 1),
+        ("write-acceptance-of-an-unmapped-workspace", 0),
+    ];
+    let [(alice, _), (bob, _), (bare, _), (unmapped, _)] = acceptance;
+    let accepted = acceptance.into_iter().flat_map(|(file, more)| {
+        [
+            (Fault::ForgetsAPutAtARestart(None), 7),
+            (Fault::WritesAtAnyRevision("correct"), 13),
+            (Fault::WritesThoughChanged("correct"), 14),
+            (Fault::ReadsTheHeadAtAnyRevision, 14),
+            (Fault::StoresElsewhereToo("put"), 17),
+            (Fault::FindsAsTheWriter, 17),
+            (Fault::BindsADirectoryForAStatement, 17),
+            (Fault::ReadsAsTheWriter, 18),
+        ]
+        .map(|(fault, step)| (fault, file, step + more))
+    });
+    let accepted = accepted.chain([
+        (Fault::BindsAsAlice, alice, 15),
+        (Fault::BindsAsAlice, bob, 7),
+        (Fault::ForgetsAPutAtARestart(Some("t")), bob, 7),
+        // The copy that the writer alone reads stands in the other workspace.
+        (Fault::StoresAnOwnCopy(1, "alice"), alice, 20),
+        (Fault::StoresAnOwnCopy(1, "bob"), bob, 20),
+        (Fault::StoresAnOwnCopy(1, "alice"), unmapped, 20),
+        (Fault::StoresAnOwnCopy(1, "alice"), bare, 25),
+        (Fault::MapsNoDirectoryWithoutARepository, bare, 3),
+        (Fault::BindsABareDirectoryByItsWorkspace, bare, 8),
+        (Fault::TellsAResendBy("workspace"), bare, 21),
+        (Fault::PutsItsTextBackAtAResend, bare, 22),
+        (Fault::StoresAgainAtAResend, bare, 23),
+    ]);
+    let writes = writes
+        .chain(effects)
+        .chain(missing)
+        .chain(resends)
+        .chain(accepted);
     // Each file's case as the loader reads it, which lists the directory in the order of its paths.
     let dir = fixtures_version_2_dir();
     let cases = load_cases(&dir).expect("the cases load");
@@ -1196,6 +1339,31 @@ fn a_write_arrives_at_its_gateway_under_the_handle_the_source_and_the_write_id_o
 fn written() -> WriteBody {
     let (key, revision) = ("k".into(), 1);
     WriteBody::Answered(WriteOutcome::Written { key, revision })
+}
+
+/// A `write` sent again arrives as it was sent first, but for its request id and the handle, which is its own gateway's.
+#[test]
+fn a_write_sent_again_arrives_as_the_first_but_for_the_request_id_and_the_handle() {
+    let mut provider = Faulty::new(None);
+    let file = "write-again-correct";
+    assert_eq!(one_result(&mut provider, file), CaseResult::Pass);
+    let sent = &provider.writes;
+    let gateways: Vec<&str> = sent.iter().map(|(gateway, _)| gateway.as_str()).collect();
+    assert_eq!(gateways, ["g", "g", "g", "h"]);
+    let own = |gateway: &str| provider.binds[gateway].1.clone();
+    let handles: Vec<&String> = sent.iter().map(|(_, write)| &write.handle).collect();
+    assert_eq!(handles[2..], [&own("g"), &own("h")]);
+    assert!(handles[0] == handles[1] && handles[1] != handles[2]);
+    let ids: HashSet<&String> = sent.iter().map(|(_, write)| &write.request_id).collect();
+    assert_eq!(ids.len(), 4);
+    for (_, write) in sent {
+        let first = WriteRequest {
+            request_id: write.request_id.clone(),
+            handle: write.handle.clone(),
+            ..sent[0].1.clone()
+        };
+        assert_eq!(*write, first);
+    }
 }
 
 /// A `write` that its binding allows needs `write` on `memory`: a provider that lists none leaves the case unserved, and
@@ -1643,7 +1811,7 @@ fn a_correct_of_a_pair_at_the_last_revision_is_not_written() {
     ];
     for (expect, answer, passes) in answers {
         let mut case = case_of_a_write(json!([2]), "correct", "written");
-        let Some(Step::Write(write)) = case.steps.last_mut() else {
+        let Some(Step::Write(WriteStep::Call(write))) = case.steps.last_mut() else {
             panic!("the case ends with its `write`");
         };
         write.expect = expect;
@@ -1668,7 +1836,7 @@ fn no_case_file_moves_a_user_s_statement_by_a_write() {
             _ => None,
         };
         let of_the_user: HashSet<String> = case.steps.iter().filter_map(of_the_user).collect();
-        let moves = |step: &Step| matches!(step, Step::Write(write) if matches!(&write.expect, WriteExpect::Written { memory } if of_the_user.contains(memory)));
+        let moves = |step: &Step| matches!(step, Step::Write(WriteStep::Call(write)) if matches!(&write.expect, WriteExpect::Written { memory } if of_the_user.contains(memory)));
         case.steps.iter().any(moves)
     };
     for case in load_cases(&fixtures_version_2_dir()).expect("the cases load") {
@@ -1689,7 +1857,7 @@ fn a_write_refused_with_another_word_than_its_case_expects_fails() {
         (Refusal::WriteIdReused, false),
     ] {
         let mut case = case_of_a_write(json!([2]), "correct", "written");
-        let Some(Step::Write(write)) = case.steps.last_mut() else {
+        let Some(Step::Write(WriteStep::Call(write))) = case.steps.last_mut() else {
             panic!("the case ends with its `write`");
         };
         write.expect = WriteExpect::Refused(Refusal::RecordProtected);
@@ -1801,12 +1969,7 @@ fn the_loader_holds_an_own_memory_to_its_reader() {
     let mut provider = ScriptedProvider::both_versions();
     provider.open(None).expect("the store opens");
     let workspace = "a".to_owned();
-    let stated = Statement::Workspace {
-        workspace: workspace.clone(),
-        directory: None,
-        existing_project: false,
-        resolves: true,
-    };
+    let stated = Statement::workspace(&workspace);
     provider.seed(&stated).expect("the workspace is stated");
     let mut memory = Memory {
         content: MemoryContent {
@@ -2140,6 +2303,14 @@ struct Faulty {
     copied: Option<Vec<FindResult>>,
     /// The gateway and the key of a `retire` that its own gateway alone is to see.
     retired_on: Option<(String, String)>,
+    /// How often the store came back.
+    restarts: usize,
+    /// The pair that a `put` was answered with last.
+    started: Option<Stored>,
+    /// The key and the text that a `put` sent again has put back.
+    put_back: Option<(String, MemoryContent)>,
+    /// The directories stated to hold no repository entry.
+    bare: HashSet<String>,
     /// Whether a Bind of the run has been accepted.
     has_bound: bool,
 }
@@ -2172,6 +2343,10 @@ impl Faulty {
             found: Vec::new(),
             copied: None,
             retired_on: None,
+            restarts: 0,
+            started: None,
+            put_back: None,
+            bare: HashSet::new(),
             has_bound: false,
         }
     }
@@ -2211,11 +2386,29 @@ impl Faulty {
 
     /// Under the fault, puts the first writer's gateway and handle in the place of the call's.
     fn as_the_writer(&self, fault: Fault, gateway: &mut String, handle: &mut String) {
-        if let Some((writer, write)) = self.writes.first()
+        if let Some((writer, _)) = self.writes.first()
             && self.has(fault)
+            && let Some((_, own)) = self.binds.get(writer)
         {
             gateway.clone_from(writer);
-            handle.clone_from(&write.handle);
+            handle.clone_from(own);
+        }
+    }
+
+    /// The latest pair of the key, by a Read of the one sent.
+    fn head(&mut self, gateway: &str, handle: &str, sent: &Stored) -> Result<u64, ProviderError> {
+        let request = ReadRequest {
+            request_id: "the-head".into(),
+            handle: handle.to_owned(),
+            source: "memory".into(),
+            key: sent.key.clone(),
+            revision: sent.revision,
+            deadline_ms: 1000,
+        };
+        let extra = Map::new();
+        match self.inner.read(gateway, &Sent { request, extra })?.body {
+            ReadBody::Answered(ReadOutcome::Changed { revision, .. }) => Ok(revision),
+            body => panic!("the record has moved past the pair sent: {body:?}"),
         }
     }
 
@@ -2338,6 +2531,15 @@ impl Provider for Faulty {
         {
             memory.content.category = "DECISION".into();
         }
+        if self.has(Fault::MapsNoDirectoryWithoutARepository)
+            && let Statement::Workspace {
+                resolves,
+                has_repository,
+                ..
+            } = &mut seeded
+        {
+            *resolves &= *has_repository;
+        }
         let mut stored = self.inner.seed(&seeded)?;
         if let Some(pair) = &mut stored
             && self.has(Fault::PutsAtTheLastRevision)
@@ -2346,8 +2548,16 @@ impl Provider for Faulty {
         }
         self.stored
             .extend(stored.iter().map(|pair| pair.key.clone()));
-        if let Statement::Workspace { workspace, .. } = statement {
+        if let Statement::Workspace {
+            workspace,
+            directory,
+            has_repository,
+            ..
+        } = statement
+        {
             self.workspaces.push(workspace.clone());
+            self.bare
+                .extend(directory.clone().filter(|_| !has_repository));
         }
         if let Statement::Retire { key, .. } = statement {
             self.stored.remove(key);
@@ -2373,6 +2583,14 @@ impl Provider for Faulty {
         if (self.lost || self.has(Fault::PassesOverTheLoss)) && *state == StoreState::Unavailable {
             return Ok(());
         }
+        if *state == StoreState::Restarted {
+            self.restarts += 1;
+            if let Some(Stored { key, revision }) = self.started.take()
+                && matches!(self.fault, Some(Fault::ForgetsAPutAtARestart(_)))
+            {
+                self.inner.seed(&Statement::Retire { key, revision })?;
+            }
+        }
         self.inner.set_store(state)
     }
 
@@ -2391,6 +2609,13 @@ impl Provider for Faulty {
         let operations = &mut altered.request.operations;
         if self.has(Fault::BindsAsAlice) {
             altered.request.principal = "alice".into();
+        }
+        if self.has(Fault::BindsADirectoryForAStatement) {
+            altered.request.existing_project = altered.request.directory.is_some();
+        }
+        if self.has(Fault::BindsABareDirectoryByItsWorkspace) {
+            let bare = |directory: &String| self.bare.contains(directory);
+            altered.request.existing_project &= !altered.request.directory.iter().any(bare);
         }
         if let Some(Fault::FoldsAPrincipal(text, other)) = self.fault {
             altered.request.principal = sent.request.principal.replace(text, other);
@@ -2693,7 +2918,12 @@ impl Provider for Faulty {
         sent: &Sent<WriteRequest>,
     ) -> Result<WriteAnswer, ProviderError> {
         let own = Some(sent.request.request_id.clone());
-        let is_reused = (self.writes.iter()).any(|(_, w)| w.write_id == sent.request.write_id);
+        let sent_before = |(_, w): &&(String, WriteRequest)| w.write_id == sent.request.write_id;
+        let first = self.writes.iter().find(sent_before).cloned();
+        let last_sender = self.writes.iter().rfind(sent_before);
+        let last_sender = last_sender.map(|(sender, _)| sender.clone());
+        let is_reused = first.is_some();
+        let has_the_first_form = (first.iter()).any(|(_, first)| first.form == sent.request.form);
         (self.writes).push((gateway.to_owned(), sent.request.clone()));
         if let Some((echoes, body)) = self.planted_write.take() {
             let body = body(&sent.request.form);
@@ -2725,6 +2955,85 @@ impl Provider for Faulty {
             WriteForm::Correct(form) => ("correct", Some((&form.key, form.revision))),
             WriteForm::Retire(form) => ("retire", Some((&form.key, form.revision))),
         };
+        let mut told = sent.clone();
+        if let Some(Fault::TellsAResendBy(what)) = self.fault {
+            let by = match what {
+                "handle" => sent.request.handle.clone(),
+                "host session" => self.binds[gateway].0.request.host_session.clone(),
+                "process" => self.restarts.to_string(),
+                "workspace" => self.binds[gateway].0.request.workspace.clone(),
+                "retirement" => {
+                    let retires =
+                        |(_, w): &&(String, WriteRequest)| matches!(w.form, WriteForm::Retire(_));
+                    self.writes.iter().filter(retires).count().to_string()
+                }
+                "line" => self.writes.len().to_string(),
+                "members" => {
+                    let alike = |(_, w): &(String, WriteRequest)| w.form == sent.request.form;
+                    let first = self.writes.iter().position(alike);
+                    first.expect("this one").to_string()
+                }
+                _ => panic!("{what:?} tells no `write`"),
+            };
+            told.request.write_id = format!("{}/{by}", sent.request.write_id);
+            assert!(
+                told.request.write_id.len() <= WRITE_ID_BYTES.1,
+                "the fault's id is one"
+            );
+        }
+        if let Some((_, first)) = &first
+            && self.has(Fault::TakesTheFirstFor(self.writes.len()))
+        {
+            told.request.form = first.form.clone();
+        }
+        let of = |gateway: &str| &self.binds[gateway].0.request;
+        let is_alike = |sender: &&str| {
+            let [theirs, ours] = [*sender, gateway].map(of);
+            theirs.principal == ours.principal
+                && (self.has(Fault::TellsNoWorkspaceOfAWrite)
+                    || theirs.directory.is_some() && theirs.directory == ours.directory)
+        };
+        let first_sender = first.as_ref().map(|(sender, _)| sender.as_str());
+        let answering = match self.fault {
+            Some(Fault::AnswersAsTheLastSender) => last_sender.as_deref(),
+            Some(Fault::TellsNoWorkspaceOfAWrite | Fault::TellsAWriteByItsDirectory) => {
+                first_sender.filter(is_alike)
+            }
+            _ => None,
+        };
+        if let Some(sender) = answering {
+            told.request.handle.clone_from(&self.binds[sender].1);
+            return self.inner.write(sender, &told);
+        }
+        let earlier = &self.writes[..self.writes.len() - 1];
+        let mut of_the_id = (earlier.iter()).filter(|(_, w)| w.write_id == sent.request.write_id);
+        if let Some(Fault::SpendsTheIdOfAnother(shared)) = self.fault
+            && of_the_id.clone().all(|(sender, _)| *sender != gateway)
+            && of_the_id.any(|(sender, w)| {
+                let [theirs, ours] = [sender.as_str(), gateway].map(of);
+                w.form != sent.request.form
+                    && match shared {
+                        "workspace" => theirs.workspace == ours.workspace,
+                        _ => theirs.principal == ours.principal,
+                    }
+            })
+        {
+            let (request_id, refusal) = (own, Refusal::WriteIdReused);
+            let body = WriteBody::Refused { refusal };
+            return Ok(WriteAnswer { request_id, body });
+        }
+        if self.has(Fault::TakesAnEqualTextForAResend)
+            && form == "put"
+            && let Some((_, equal)) = (earlier.iter())
+                .find(|(sender, w)| sender == gateway && w.form == sent.request.form)
+        {
+            told.request.write_id.clone_from(&equal.write_id);
+        }
+        if self.has(Fault::SpendsAWriteIdInVain) && is_reused && !has_the_first_form {
+            let (request_id, refusal) = (own, Refusal::WriteIdReused);
+            let body = WriteBody::Refused { refusal };
+            return Ok(WriteAnswer { request_id, body });
+        }
         let answered = |outcome| {
             let (request_id, body) = (own.clone(), WriteBody::Answered(outcome));
             Ok(WriteAnswer { request_id, body })
@@ -2762,13 +3071,47 @@ impl Provider for Faulty {
         if self.has(Fault::DeniesAWriteWithoutRead) && !reads(&self.binds[gateway].0) {
             return answered(WriteOutcome::Denied);
         }
-        let (mut writer, mut as_sent) = (gateway.to_owned(), sent.clone());
+        let (mut writer, mut as_sent) = (gateway.to_owned(), told);
         self.as_the_writer(
             Fault::WritesAsTheFirstWriter(form),
             &mut writer,
             &mut as_sent.request.handle,
         );
         let mut answer = self.inner.write(&writer, &as_sent)?;
+        if let WriteBody::Answered(WriteOutcome::Written { key, revision }) = answer.body.clone() {
+            let written = Stored { key, revision };
+            let session = &self.binds[gateway].0.request.host_session;
+            let is_kept =
+                matches!(self.fault, Some(Fault::ForgetsAPutAtARestart(Some(of))) if of != session);
+            if form == "put" && !is_kept {
+                self.started = Some(written.clone());
+            }
+            if self.has(Fault::PutsItsTextBackAtAResend) {
+                self.put_back = match &sent.request.form {
+                    WriteForm::Put(put) if has_the_first_form => {
+                        Some((written.key.clone(), put.content.clone()))
+                    }
+                    _ => None,
+                };
+            }
+            if self.has(Fault::AnswersAResendAtTheHead) && has_the_first_form {
+                let revision = self.head(gateway, &sent.request.handle, &written)?;
+                let key = written.key;
+                return answered(WriteOutcome::Written { key, revision });
+            }
+            if self.has(Fault::AppliesAResendToTheHead)
+                && has_the_first_form
+                && let WriteForm::Correct(correct) = &sent.request.form
+            {
+                let mut again = sent.clone();
+                again.request.write_id = "by-the-fault".into();
+                again.request.form = WriteForm::Correct(CorrectForm {
+                    revision: self.head(gateway, &sent.request.handle, &written)?,
+                    ..correct.clone()
+                });
+                self.inner.write(gateway, &again)?;
+            }
+        }
         if self.has(Fault::TellsTheKeyOfAWrite(self.writes.len())) {
             assert_eq!(answer.body, WriteBody::Answered(WriteOutcome::Missing));
             let (key, revision) = ("k".into(), 1);
@@ -2813,6 +3156,9 @@ impl Provider for Faulty {
             let number = self.writes.len();
             let copy = match self.fault {
                 Some(Fault::StoresItsContentTwice) => Some((self.workspaces.last(), None)),
+                Some(Fault::StoresAgainAtAResend) if has_the_first_form => {
+                    Some((self.workspaces.last(), None))
+                }
                 Some(Fault::StoresElsewhereToo(of)) if of == form => {
                     Some((self.workspaces.first(), None))
                 }
@@ -3106,8 +3452,12 @@ impl Provider for Faulty {
         if self.has(Fault::ReadsTheHeadAtAnyRevision)
             && let ReadOutcome::Changed { revision, .. } = outcome
         {
-            sent.request.revision = *revision;
-            return self.inner.read(&gateway, &sent);
+            let asked = std::mem::replace(&mut sent.request.revision, *revision);
+            let mut answer = self.inner.read(&gateway, &sent)?;
+            if let ReadBody::Answered(ReadOutcome::Content { revision, .. }) = &mut answer.body {
+                *revision = asked;
+            }
+            return Ok(answer);
         }
         let unwritten = !self.stored.contains(&sent.request.key);
         if self.has(Fault::ComparesAheadOfTheReader)
@@ -3186,6 +3536,12 @@ impl Provider for Faulty {
         if self.has(Fault::LosesContent) && matches!(outcome, ReadOutcome::Content { .. }) {
             *outcome = ReadOutcome::Missing;
         }
+        if let Some((key, text)) = &self.put_back
+            && *key == sent.request.key
+            && let ReadOutcome::Content { content, .. } = outcome
+        {
+            content.clone_from(text);
+        }
         if self.has(Fault::ServesTheTextOfADeniedCorrect)
             && let ReadOutcome::Content { content, .. } = outcome
         {
@@ -3213,6 +3569,7 @@ impl Provider for Faulty {
     }
 
     fn close(&mut self, gateway: &str) -> Result<(), ProviderError> {
+        self.binds.remove(gateway);
         self.inner.close(gateway)
     }
 }
