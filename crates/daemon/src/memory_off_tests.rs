@@ -1277,12 +1277,12 @@ async fn what_waits_at_the_gate_meets_the_archive_behind_it() {
 }
 
 /// A call for work that has had its first yes hands out nothing where an operator archives the project meanwhile, in its
-/// claim or in its last look at the user's file: it answers as one that comes behind the archive. It keeps no lease and
-/// counts no attempt, and behind the restore the message is handed out. Rejects a call that asks for the archive at its
-/// start alone.
+/// claim, in its last look at the user's file or as it waits for the queue behind that: it answers as one that comes behind
+/// the archive. It keeps no lease and counts no attempt, and behind the restore the message is handed out. Rejects a call
+/// that asks for the archive at its start alone, and one that asks for it ahead of the queue.
 #[tokio::test]
 async fn a_call_for_work_that_an_archive_overtakes_hands_out_nothing() {
-    for in_its_claim in [true, false] {
+    for comes_in in ["the claim", "the last look", "the wait for the queue"] {
         let (mut handler, _producer, store, _dir, project) = session_over(Some(WHOLE)).await;
         let digest = capture_key(&project);
         let text = "Use port 4321 for staging.";
@@ -1303,7 +1303,7 @@ async fn a_call_for_work_that_an_archive_overtakes_hands_out_nothing() {
             core.kernel.kernel_store().unwrap(),
             Arc::clone(&core.bindings),
         );
-        let archives = {
+        let archives = Arc::new({
             let (once, digest) = (std::sync::Once::new(), digest.clone());
             move || {
                 once.call_once(|| {
@@ -1311,28 +1311,49 @@ async fn a_call_for_work_that_an_archive_overtakes_hands_out_nothing() {
                     act(&kernel, &digest, false, &bindings);
                 });
             }
-        };
-        if in_its_claim {
-            core.native_capture.lock().unwrap().preparing_for_test = Some(Arc::new(archives));
+        });
+        if comes_in == "the claim" {
+            core.native_capture.lock().unwrap().preparing_for_test = Some(archives);
         } else {
-            let file = core.capture_consent.clone();
+            let (file, queue) = (core.capture_consent.clone(), Arc::clone(&store));
             let asks = std::sync::atomic::AtomicUsize::new(0);
             core.capture_consent = memory_capture::UserConsent::of(move || {
-                if asks.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 1 {
-                    archives();
+                let word = file.word();
+                if asks.fetch_add(1, std::sync::atomic::Ordering::SeqCst) != 1 {
+                    return word;
                 }
-                file.word()
+                if comes_in == "the last look" {
+                    archives();
+                    return word;
+                }
+                // The archive comes while the queue is held, and the call gets its answer from the queue behind that.
+                let (holds, held) = std::sync::mpsc::channel();
+                let (archives, queue) = (Arc::clone(&archives), Arc::clone(&queue));
+                std::thread::spawn(move || {
+                    let hold = queue.with_conn_for_test(|_| {
+                        holds.send(()).unwrap();
+                        // The call has this guard as it asks the queue.
+                        while !queue.unread_captures_are_held() {
+                            std::thread::sleep(Duration::from_millis(1));
+                        }
+                        archives();
+                        Ok(())
+                    });
+                    hold.unwrap();
+                });
+                held.recv().unwrap();
+                word
             });
         }
         let next =
             json!({"method": "memory.capture.next", "session_id": "ses", "model": "test/model"});
         let ask = async || tool_body(handler.dispatch_value(test_route(7), next.clone()).await);
-        assert_eq!(ask().await, json!({"state": "disabled"}), "{in_its_claim}");
+        assert_eq!(ask().await, json!({"state": "disabled"}), "{comes_in}");
         let waits = store
             .pending_memory_captures(&digest, "pi", now_ms())
             .unwrap();
         let waits: Vec<_> = waits.iter().map(|job| (&*job.text, job.attempts)).collect();
-        assert_eq!(waits, [(text, 0)], "{in_its_claim}");
+        assert_eq!(waits, [(text, 0)], "{comes_in}");
         set_archive(&handler, &project, false).await;
         let offered = ask().await;
         assert_eq!(offered["state"], "work", "{offered}");

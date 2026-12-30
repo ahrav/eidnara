@@ -796,8 +796,8 @@ impl HandlerCore {
             }
             // The claim and the record of the dispatch can each wait for another writer, so the user's file is asked behind
             // them. That can last as well, and meanwhile a drop, a deletion, a restore or its age can take a source out of the queue.
-            // So the queue is asked behind the file, and the routes too, since an archive takes no source out. A wait at either
-            // ends the word of the file. Nobody may wait for the batch any more by then.
+            // So the queue is asked behind the file, and the routes behind that, since an archive takes no source out. A wait
+            // at either ends the word of the file. Nobody may wait for the batch any more by then.
             let word = consent.word();
             let asked = Instant::now();
             let is_permitted =
@@ -808,10 +808,10 @@ impl HandlerCore {
                 // the work is issued. So one of them has come ahead of both, or it comes behind both and cannot call it
                 // back. The capture commit gate would do that too, but a publication or a deletion can hold it long.
                 let _issuing = work.store.hold_unread_captures();
+                let awaits =
+                    is_permitted && work.awaits_extraction(&plan.jobs).unwrap_or(false);
                 is_open = !last_restore.is_archived();
-                let is_due = is_permitted
-                    && work.awaits_extraction(&plan.jobs).unwrap_or(false)
-                    && asked.elapsed() <= work.word_holds;
+                let is_due = awaits && asked.elapsed() <= work.word_holds;
                 let mut state = state.lock().expect("native capture leases mutex");
                 let lease = (state.leases.get_mut(&guard.key)).filter(|lease| {
                     lease.token == guard.token && lease.expires > Instant::now()
