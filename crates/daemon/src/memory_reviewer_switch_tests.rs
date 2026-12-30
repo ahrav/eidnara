@@ -8100,7 +8100,8 @@ async fn a_statement_replaced_in_the_pass_still_retires_the_statement_it_replace
     );
 }
 
-/// Session review supplies the second row because capturing the same rule twice yields one searchable row.
+/// Session review supplies the second row because capturing the same rule twice yields one searchable row. The export of the
+/// project's memories holds both rows, since the sentence that the review recorded is the user's as well.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_change_named_on_two_rows_of_one_text_changes_both() {
     let rig = Rig::open_with(detection_config()).await;
@@ -8132,6 +8133,15 @@ async fn a_change_named_on_two_rows_of_one_text_changes_both() {
             )
         })
         .unwrap();
+    let export = kernel_route_fixtures::route_request("kernel.project.export", "s3", &rig.project);
+    let export = memory_auto_delivery_tests::body(
+        rig.handler
+            .dispatch_value_for_test(test_route(THIRD), export)
+            .await,
+    );
+    let rows = export["rows"].as_array().unwrap().iter();
+    let held = rows.filter(|row| row["summary"].as_str().unwrap().contains(THURSDAY));
+    assert_eq!(held.count(), 2, "{export}");
     rig.answers(&[NO_CHANGES]);
     rig.drain().await;
     let block = rig.block().await;

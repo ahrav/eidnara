@@ -155,7 +155,7 @@ fn carried(
     budget: &EvalBudget,
 ) -> Result<Result<(Vec<Revision>, LeftOut), &'static str>, KernelError> {
     let mut revisions = envelope.project_revisions(project.scope(), MEMORY_DOMAIN_ID)?;
-    // The verifier's attestation of a memory is a copy of its text and no record.
+    // The verifier's attestation of a memory is a copy of its summary and no record.
     revisions.retain(|row| Identity::of_attestation(&row.object.object_id).is_none());
     let mut left_out = LeftOut::default();
     // By the place in `revisions`: the class, and the place of the revision before it.

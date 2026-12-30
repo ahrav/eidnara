@@ -763,7 +763,7 @@ impl Envelope<'_> {
         static SQL: LazyLock<String> = LazyLock::new(|| {
             format!(
                 "SELECT {OBJECT_ROW_COLUMNS},d.invalidated_commit_seq IS o.invalidated_commit_seq,
-                        d.decision_id,d.scope_id,d.decision_payload=?3
+                        d.decision_id,d.scope_id,d.invalidated_commit_seq IS NOT NULL AND d.decision_payload=?3
                  FROM decisions d CROSS JOIN object_registry o ON o.object_id=d.object_id
                  WHERE d.scope_id IN ({PROJECT_SCOPES_SQL}) AND o.domain_id=?2
                  ORDER BY o.created_commit_seq,o.object_id"

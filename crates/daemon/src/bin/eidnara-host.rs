@@ -556,12 +556,6 @@ const ERASE_NAMES: [&str; 5] = [
     "--principal",
 ];
 
-/// Whether `value` stands in the place of a value of `workspace`, and is no name of any of its acts and no call for help.
-fn is_workspace_value(value: &str) -> bool {
-    let is_name = ERASE_NAMES.contains(&value) || value == "--to";
-    !(value.is_empty() || is_name || asks_help(value))
-}
-
 /// Parses the arguments of `workspace`. A value is never repeated: the key and the ids are the operator's own words.
 fn parse_workspace(args: &[&str]) -> Result<Command, String> {
     let rest = match args {
@@ -582,7 +576,7 @@ fn parse_workspace(args: &[&str]) -> Result<Command, String> {
         let at = names.iter().position(|name| name == arg);
         let at = at.ok_or_else(|| refusal("unknown workspace argument", arg))?;
         let value = (rest.next())
-            .filter(|value| is_workspace_value(value))
+            .filter(|value| !value.is_empty() && !asks_help(value) && !names.contains(value))
             .ok_or_else(|| format!("{} requires a value", names[at]))?;
         if values[at].replace((*value).to_owned()).is_some() {
             return Err(format!("duplicate {}", names[at]));
@@ -616,8 +610,8 @@ fn parse_workspace(args: &[&str]) -> Result<Command, String> {
     Ok(Command::EraseRecord(erase))
 }
 
-/// The value of each of `names` in `args`, the arguments of an act of `workspace` behind its word. A name of any act
-/// in a value's place is a value left out.
+/// The value of each of `names` in `args`, the arguments of an act of `workspace` behind its word. One of `names` or of
+/// the erase's in a value's place is a value left out.
 fn workspace_values<const N: usize>(
     args: &[&str],
     names: [&str; N],
@@ -628,7 +622,10 @@ fn workspace_values<const N: usize>(
         let at = names.iter().position(|name| name == arg);
         let at = at.ok_or_else(|| refusal("unknown workspace argument", arg))?;
         let value = (rest.next())
-            .filter(|value| is_workspace_value(value))
+            .filter(|value| {
+                let is_name = ERASE_NAMES.contains(value) || names.contains(value);
+                !(value.is_empty() || is_name || asks_help(value))
+            })
             .ok_or_else(|| format!("{} requires a value", names[at]))?;
         if values[at].replace((*value).to_owned()).is_some() {
             return Err(format!("duplicate {}", names[at]));
@@ -1181,8 +1178,10 @@ fn show_workspace(show: &portable_gateway::WorkspaceShow) -> i32 {
 }
 
 /// Writes an archived workspace's memories to the file that `export` names and prints their count as one JSON line, with
-/// one line on standard error; the status is 0 where both are done. Every other end that it reaches leaves no file and has
-/// one line on standard error alone and the status 1; a run that is killed can leave its temporary file.
+/// one line on standard error; the status is 0 where both are done. Every other end that it reaches takes its file back,
+/// has one line on standard error and the status 1, and prints no line, though a part of one can stand where the print
+/// failed. Where the file cannot be taken back the line says so. A run that is killed can leave its temporary file, the
+/// whole file at its place, or both.
 fn export_workspace(export: &portable_gateway::WorkspaceExport) -> i32 {
     let unwritten = |reason: String| format!("{reason}; nothing was written");
     let done = (|| {

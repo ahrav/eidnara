@@ -19,14 +19,18 @@ pub struct Revision {
     /// The `object_id` of the revision that this one corrected; absent on a record's first line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replaces: Option<String>,
+    /// From 0. Decoding holds no member to its words: the daemon's stores do, and a reader of a file has to.
     pub revision: i64,
     /// The record's source id, equal on every line of one record.
     pub lineage: String,
+    /// `assistant`, `model`, `memory_classifier` or `user`.
     pub source_kind: String,
     /// The revision's kind, which a correction can change.
     pub category: String,
-    /// The class that a read serves this revision at. It can be lower than on the line of the revision before it.
+    /// `normal` or `sensitive`: the class that a read serves this revision at. It can be lower than on the line of the
+    /// revision before it.
     pub sensitivity: String,
+    /// This text and the next, as the category, with what the daemon's scan finds masked: no copy of the stored bytes.
     pub summary: String,
     pub rationale: String,
     pub state: RevisionState,

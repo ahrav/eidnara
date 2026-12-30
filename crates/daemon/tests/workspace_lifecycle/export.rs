@@ -14,8 +14,8 @@ use daemon::kernel_route_fixtures::{
 use daemon::memory_reviewer::settlement::accept_selected_proposal;
 use host_runtime::{RouteTarget, TargetKind};
 use kernel::{
-    ArtifactIngestRequest, DecisionSpec, ProposalAction, ProposalTarget, Sensitivity,
-    SettlementEffect,
+    AdmissionEvent, AdmissionRequest, ArtifactIngestRequest, DecisionSpec, EventKind,
+    ProposalAction, ProposalTarget, Sensitivity, SettlementEffect, SourceClass, TaintClass,
 };
 use portable_gateway::unmapped_root;
 use rusqlite::Connection;
@@ -87,6 +87,65 @@ fn names(directory: &Path) -> Vec<String> {
     names
 }
 
+/// A line that cannot be printed ends an export whose file another one replaced by then, or whose directory gives nothing
+/// back: the file that stands there stays, and the operator is told to look for this one.
+///
+/// Rejects a file that is taken away by its name alone, and a line that says that nothing was written where a whole copy of
+/// the memories remains.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_export_that_cannot_take_its_file_back_says_so() {
+    let state = tempfile::tempdir().expect("a state root");
+    let root = root_of(&state);
+    let daemon = start(&root);
+    let project = unmapped_root(SUBJECT);
+    put(&daemon, &project, "note", vec![insert("note", "note")]).await;
+    archive(&root);
+    let config = portable_gateway::GatewayConfig::new(root.join("eidnara/run/connection.json"));
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let mode = |bits: u32| {
+        let mode = std::fs::Permissions::from_mode(bits);
+        std::fs::set_permissions(scratch.path(), mode).unwrap();
+    };
+    let remains = "export refused with line_not_printed; a file of this export may remain at the place that --to names or beside it: delete it";
+    let export = |name: &str| portable_gateway::WorkspaceExport {
+        workspace: SUBJECT.to_owned(),
+        directory: None,
+        to: scratch.path().join(name),
+    };
+    let unprinted = || Err(std::io::Error::other("no reader"));
+    let replaced = export("replaced");
+    let said = replaced.send(&config, |_| {
+        std::fs::remove_file(&replaced.to).unwrap();
+        std::fs::write(&replaced.to, "theirs").unwrap();
+        unprinted()
+    });
+    assert_eq!(said.await, Err(remains.to_owned()));
+    assert_eq!(std::fs::read(&replaced.to).unwrap(), b"theirs");
+    let held = export("held");
+    let said = held.send(&config, |_| {
+        mode(0o500);
+        unprinted()
+    });
+    let said = said.await;
+    mode(0o700);
+    assert_eq!(said, Err(remains.to_owned()));
+    let file = std::fs::read_to_string(&held.to).unwrap();
+    assert_eq!(revisions(&file).len(), 1);
+    daemon.shutdown();
+}
+
+/// The member `archive` for the newest archive under `root`, as the Kernel's log has it.
+fn archived(root: &Path) -> Value {
+    let sql =
+        "SELECT actor,recorded_at FROM commit_log WHERE producer='eidnara-daemon/kernel-archive'
+               ORDER BY commit_seq DESC LIMIT 1";
+    let (operator, at): (String, i64) = kernel(root)
+        .query_row(sql, [], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap();
+    assert_eq!(operator, OPERATOR);
+    json!({"state": "archived", "operator_id": operator, "at_ms": at})
+}
+
 fn root_of(state: &tempfile::TempDir) -> PathBuf {
     std::fs::canonicalize(state.path()).expect("the root resolves")
 }
@@ -151,6 +210,13 @@ async fn an_export_holds_every_record_with_its_keys_and_revisions() {
     )
     .await;
     put_for(&daemon, &elsewhere, "alice", &["zebrine1".to_owned()]).await;
+    let gone = vec![
+        insert("zebrine2", "zebrine"),
+        mark("zebrine2", "explicit_reject"),
+    ];
+    for (key, operation) in ["gone", "reject"].into_iter().zip(gone) {
+        put(&daemon, &elsewhere, key, vec![operation]).await;
+    }
     for (key, operation) in [
         (
             "correct",
@@ -193,9 +259,12 @@ async fn an_export_holds_every_record_with_its_keys_and_revisions() {
     daemon.shutdown();
 }
 
-/// A workspace that was never archived and one whose archive has ended are refused alike, and no file is made.
+/// A workspace that was never archived and one whose archive has ended are refused alike, and no file is made. The route
+/// answers an archived one with who archived it and when. An archived id under which nothing is stored gives a file of two
+/// lines.
 ///
-/// Rejects a command that exports what a write can still change, and one that takes an archive which has ended for one.
+/// Rejects a command that exports what a write can still change, one that takes an archive which has ended for one, and one
+/// that fails where no scope stands.
 #[tokio::test]
 async fn an_export_of_an_open_workspace_is_refused() {
     let state = tempfile::tempdir().expect("a state root");
@@ -220,17 +289,34 @@ async fn an_export_of_an_open_workspace_is_refused() {
     let mut bare = workspace_command(&root, "export", &args);
     bare.current_dir(scratch.path());
     assert_eq!(ended(bare).0, 0);
+    let ask = route_request(METHOD, "operator", &project);
+    let answer = send_as(&daemon, &project, None, ask).await;
+    assert_eq!(answer["archive"], archived(&root));
+    assert_eq!(answer["rows"][0]["object_id"], "note");
+    let nothing = ["--workspace", "never-written"];
+    set(&root, "archive", &nothing);
+    let empty = scratch.path().join("empty");
+    let (status, stdout, _) = export_of(&root, &nothing, &empty);
+    let told = r#"{"records":0,"revisions":0,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}"#;
+    assert_eq!((status, stdout), (0, format!("{told}\n")));
+    let head = "{\"form\":\"eidnara-workspace-memory\",\"version\":1}\n";
+    let digest = sha256_hex(head.as_bytes());
+    let whole = format!("{head}{{\"lines\":0,\"sha256\":\"{digest}\"}}\n");
+    assert_eq!(std::fs::read_to_string(&empty).unwrap(), whole);
+    std::fs::remove_file(&empty).unwrap();
     set(&root, "restore", &["--workspace", SUBJECT]);
     assert_eq!(export_in(&root, &to), open);
     assert_eq!(names(scratch.path()), ["archived"]);
     daemon.shutdown();
 }
 
-/// Each row of both stores stands byte for byte behind two exports and one that is refused, and the two files are equal.
-/// The restore behind them changes the Kernel's rows that the same comparison reads.
+/// Each row of both stores stands byte for byte behind three exports and one that is refused, the data root holds no
+/// further file, and the files are equal. The last one is made under a mask that takes every right away, and its owner
+/// alone can read it as well. The restore behind them changes the Kernel's rows that the same comparison reads.
 ///
 /// Rejects a read that commits, a command that stores that it ran, one that writes over the first file, a file that
-/// differs from run to run, and a line that counts a person's revisions in the place of their records.
+/// differs from run to run or that its owner cannot read, and a line that counts a person's revisions in the place of
+/// their records.
 #[tokio::test]
 async fn an_export_changes_no_byte_of_the_store() {
     let state = tempfile::tempdir().expect("a state root");
@@ -248,6 +334,7 @@ async fn an_export_changes_no_byte_of_the_store() {
     assert_eq!(state_kind(&answer), "available", "{answer}");
     archive(&root);
     let before = stored(&root);
+    let files = names(&root.join("eidnara"));
     let (status, stdout, stderr) = export_in(&root, &to);
     let told: Value = serde_json::from_str(&stdout).expect(&stderr);
     let counts = ["records", "revisions", "kept_for_one_person"].map(|count| &told[count]);
@@ -258,6 +345,23 @@ async fn an_export_changes_no_byte_of_the_store() {
     let beside = scratch.path().join("beside");
     assert_eq!(export_in(&root, &beside).0, 0);
     assert_eq!(std::fs::read(&beside).unwrap(), first);
+    let masked = scratch.path().join("masked");
+    let args = ["--workspace", SUBJECT, "--operator", OPERATOR, "--to"];
+    let args = [&args[..], &[masked.to_str().unwrap()]].concat();
+    let command = workspace_command(&root, "export", &args);
+    let mut shell = std::process::Command::new("/bin/sh");
+    shell
+        .args(["-c", "umask 0777 && exec \"$0\" \"$@\""])
+        .arg(command.get_program())
+        .args(command.get_args())
+        .env_clear()
+        .env("XDG_DATA_HOME", &root);
+    let (status, _, stderr) = ended(shell);
+    assert_eq!(status, 0, "{stderr}");
+    let mode = std::fs::metadata(&masked).unwrap().permissions().mode();
+    assert_eq!(mode & 0o7777, 0o600);
+    assert_eq!(std::fs::read(&masked).unwrap(), first);
+    assert_eq!(names(&root.join("eidnara")), files);
     assert_eq!(stored(&root), before);
     set(&root, "restore", &["--workspace", SUBJECT]);
     assert_ne!(stored(&root)[0], before[0]);
@@ -280,12 +384,15 @@ async fn lay_rows(daemon: &FixtureProcess, rows: std::ops::Range<usize>) {
 }
 
 /// A file that stands, a link that leads nowhere, a directory that is not there, a line that nobody reads, a workspace of
-/// one revision past the bound of rows, one past the bound of bytes and a daemon that is gone: each is refused in its line
-/// and leaves the directory as it was. At the bound of rows, beside a memory that is left out, and close under that of
-/// bytes the export passes.
+/// one revision past the bound of rows, one past the bound of bytes, a store that this build cannot use and a daemon that
+/// is gone: each is refused in its line and leaves the directory as it was. At the bound of rows, beside a memory that is
+/// left out, and close under that of bytes the export passes. The revision past the bound corrects a memory, so the records
+/// stay at it, and the texts of the wide workspace pass the bound as JSON alone. The route's answer past a bound holds no
+/// row and no count.
 ///
 /// Rejects a write over a file or through a link, a temporary file that stays, a file whose command ends with status 1, a
-/// page that is cut at the bound and read as whole, and a bound that counts what is left out.
+/// page that is cut at the bound and read as whole, and a bound that counts what is left out, records in the place of
+/// revisions or a text's bytes in the place of its JSON.
 #[tokio::test]
 async fn an_export_that_fails_leaves_no_file() {
     let state = tempfile::tempdir().expect("a state root");
@@ -345,7 +452,12 @@ async fn an_export_that_fails_leaves_no_file() {
         (&json!(BOUND), &json!(1))
     );
     set(&root, "restore", &["--workspace", SUBJECT]);
-    lay_rows(&daemon, BOUND..BOUND + 1).await;
+    let corrected = supersede("row0", "row0-again", 2, "again");
+    put(&daemon, &project, "past", vec![corrected]).await;
+    let ask = |project: &Path| route_request(METHOD, "operator", project);
+    let past = |over: &str| json!({"state": {"kind": "available"}, "over": over, "archive": {"state": "open"}});
+    let answer = send_as(&daemon, &project, None, ask(&project)).await;
+    assert_eq!(answer, past("rows"));
     archive(&root);
     let stood = names(scratch.path());
     let more = "the workspace holds more than one export can carry (8192 revisions at most)";
@@ -353,22 +465,34 @@ async fn an_export_that_fails_leaves_no_file() {
 
     let wide = unmapped_root("wide");
     let named = ["--workspace", "wide"];
-    for at in 0..17 {
-        if at == 16 {
+    for at in 0..19 {
+        if at == 18 {
             set(&root, "archive", &named);
             assert_eq!(export_of(&root, &named, &place("light")).0, 0);
             set(&root, "restore", &named);
         }
-        let text = "wide ".repeat(100_000);
+        let text = "\" ".repeat(150_000);
         let spec = spec(&format!("wide{at}"), 1, &text, "");
         let insert = json!({"op": "insert_decision", "spec": spec});
         put(&daemon, &wide, &format!("wide{at}"), vec![insert]).await;
     }
+    let answer = send_as(&daemon, &wide, None, ask(&wide)).await;
+    assert_eq!(answer, past("bytes"));
     set(&root, "archive", &named);
     let stood = [stood, vec!["light".to_owned()]].concat();
     let heavy = "the workspace holds more than one export can carry (8 MiB of revisions at most)";
     let weighed = export_of(&root, &named, &place("heavy"));
     assert_eq!(weighed, refused(heavy));
+    let mut past = past("bytes");
+    past["archive"] = archived(&root);
+    assert_eq!(send_as(&daemon, &wide, None, ask(&wide)).await, past);
+    let torn = "UPDATE decisions SET decision_payload=x'7b' WHERE object_id='wide0'";
+    let raw = Connection::open(root.join(KERNEL_STORE)).unwrap();
+    assert_eq!(raw.execute(torn, []), Ok(1));
+    drop(raw);
+    let unread = export_of(&root, &named, &place("unread"));
+    let unusable = "export refused with store_unsupported";
+    assert_eq!(unread, refused(unusable));
     daemon.shutdown();
     let unreached = refused("export refused with daemon_unreachable");
     assert_eq!(export_in(&root, &place("unreached")), unreached);
@@ -425,30 +549,39 @@ async fn accept_revision(daemon: &KernelDaemon, memory: &str) -> String {
     }
 }
 
+/// A memory of the review's own writer that is folded into another.
+const FOLDED_REVIEW: &str = "memreview-decision-folded";
+
 /// An id in which the running scan finds a secret, put together here so that no scan of this file finds one.
 fn flagged() -> String {
     ["AKIA", "Q7RSTUVWXYZ23456"].concat()
 }
 
-/// Lays what a store of an earlier build can hold and no routed commit of this one writes: two copies of the memory `kept`,
-/// of which one has a flagged object id and one a flagged lineage, a flagged second id for `flaggedfirst`, an admission of
-/// an earlier policy for `olderpolicy`, one that keeps `auditonly` from the search, and none for `unadmitted`.
+/// Lays what a store of an earlier build can hold and no routed commit of this one writes: three copies of the memory
+/// `kept`, of which one has a flagged object id, one a flagged lineage and one a lineage longer than a scan reads; a copy
+/// of the folded `foldee` under an id of the review's own writer, folded into `survivor2`; a flagged second id for
+/// `flaggedfirst`, admissions of an earlier policy for `olderpolicy` and `staleolder`, one with a word that this build does
+/// not know for `unknownword`, one that keeps `auditonly` from the search, and none for `unadmitted`.
 fn lay_as_an_older_build(root: &Path) {
     let flagged = flagged();
+    let long = "unread ".repeat(80_000);
     let copies = [
-        [&flagged, "a-second-id", "eidnara_memory"],
-        ["copied", "a-third-id", &flagged],
+        ["kept", "copied-long", "a-fourth-id", &long],
+        ["foldee", FOLDED_REVIEW, "a-fifth-id", "eidnara_memory"],
+        ["kept", &flagged, "a-second-id", "eidnara_memory"],
+        ["kept", "copied", "a-third-id", &flagged],
     ];
     let raw = Connection::open(root.join(KERNEL_STORE)).unwrap();
-    for [object_id, decision_id, lineage] in copies {
+    for [from, object_id, decision_id, lineage] in copies {
         let copy = format!(
-            "CREATE TEMP TABLE o AS SELECT * FROM object_registry WHERE object_id='kept';
+            "CREATE TEMP TABLE o AS SELECT * FROM object_registry WHERE object_id='{from}';
              UPDATE o SET object_id='{object_id}', source_id='{lineage}';
+             UPDATE o SET superseded_by='survivor2' WHERE superseded_by='survivor';
              INSERT INTO object_registry SELECT * FROM o;
-             CREATE TEMP TABLE d AS SELECT * FROM decisions WHERE object_id='kept';
+             CREATE TEMP TABLE d AS SELECT * FROM decisions WHERE object_id='{from}';
              UPDATE d SET object_id='{object_id}', decision_id='{decision_id}';
              INSERT INTO decisions SELECT * FROM d;
-             CREATE TEMP TABLE a AS SELECT * FROM admission_decisions WHERE subject_object_id='kept';
+             CREATE TEMP TABLE a AS SELECT * FROM admission_decisions WHERE subject_object_id='{from}';
              UPDATE a SET subject_object_id='{object_id}', source_id='{lineage}',
                           admission_decision_id=admission_decision_id||'{decision_id}';
              INSERT INTO admission_decisions SELECT * FROM a;
@@ -456,9 +589,11 @@ fn lay_as_an_older_build(root: &Path) {
         );
         raw.execute_batch(&copy).unwrap();
     }
-    let policy =
-        "UPDATE admission_decisions SET policy_revision=0 WHERE subject_object_id='olderpolicy'";
-    assert_eq!(raw.execute(policy, []), Ok(1));
+    let policy = "UPDATE admission_decisions SET policy_revision=0 WHERE subject_object_id=?1";
+    assert_eq!(raw.execute(policy, ["olderpolicy"]), Ok(1));
+    assert_eq!(raw.execute(policy, ["staleolder"]), Ok(2));
+    let word = "UPDATE admission_decisions SET outcome='of-a-later-build' WHERE subject_object_id='unknownword'";
+    assert_eq!(raw.execute(word, []), Ok(1));
     let audited = "UPDATE admission_decisions SET visibility='audit_only' WHERE subject_object_id='auditonly'";
     assert_eq!(raw.execute(audited, []), Ok(1));
     let earlier = "UPDATE decisions SET decision_id=?1 WHERE object_id='flaggedfirst'";
@@ -482,7 +617,9 @@ fn mark(id: &str, event: &str) -> Value {
 /// carried under their own keys as first revisions. An erased record that was merged counts as erased. A row that a build
 /// of an earlier policy admitted counts as disputed, and one with an id that the running scan flags, or behind an earlier
 /// revision with such an id or without an admission, as hidden. Behind its retirement a record still takes the class of the
-/// evidence that it cites, and a mark of the commit that retired it counts.
+/// evidence that it cites, and a word of the commit that retired it counts. A mark on the last revision of a corrected
+/// record counts. An admission with a word that this build does not know reads as a dispute, and a live memory whose text is
+/// the one that an erase leaves is carried.
 ///
 /// Rejects a file that holds a text which no read serves or an id that is a secret, one that drops a record in silence, a
 /// retired record that is carried whatever hid it, an attestation that stands in the file as a memory of its own, a folded
@@ -500,17 +637,23 @@ async fn an_export_leaves_out_and_counts_what_it_cannot_carry() {
         "quarantined",
         "retiredone",
         "disputed",
-        "stale",
+        "staleroot",
         "erased",
         "one",
         "two",
+        "three",
         "foldee",
         "reviewable",
         "olderpolicy",
+        "staleolder",
+        "unknownword",
         "unadmitted",
         "auditonly",
         "flaggedfirst",
         "markedlast",
+        "rejectedlast",
+        "contradictedlast",
+        "quarantinedlast",
         "kept",
     ];
     write(
@@ -527,21 +670,33 @@ async fn an_export_leaves_out_and_counts_what_it_cannot_carry() {
         mark("retiredone", "explicit_reject"),
         mark("contradicted", "contradict"),
         mark("quarantined", "quarantine"),
-        mark("disputed", "mark_disputed"),
-        mark("stale", "mark_stale"),
+        mark("staleolder", "mark_stale"),
     ];
-    let merge = ["one", "two"].map(|from| supersede(from, "merged", 2, &merged));
-    // It is live when the older memory is folded into it.
-    let survivor = json!({"op": "insert_decision", "spec": spec("survivor", 2, "survivor", "")});
+    let merge = ["one", "two", "three"].map(|from| supersede(from, "merged", 2, &merged));
+    // Each is live when an older memory is folded into it, and no other goes into it.
+    let survivors = ["survivor", "survivor2"]
+        .map(|id| json!({"op": "insert_decision", "spec": spec(id, 2, id, "")}));
+    let literal = marker()["summary"].as_str().unwrap().to_owned();
+    let literal = json!({"op": "insert_decision", "spec": spec("literal", 1, &literal, "")});
     for (key, operations) in [
         ("secret", vec![secret]),
+        (
+            "stalehead",
+            vec![supersede(
+                "staleroot",
+                "stalehead",
+                2,
+                &prose("stalehead", 12),
+            )],
+        ),
         ("marks", marks.to_vec()),
         ("retire", vec![retire_decision("retiredone")]),
         ("merge", merge.to_vec()),
-        ("survivor", vec![survivor]),
+        ("survivor", survivors.to_vec()),
         ("fold", vec![supersede("foldee", "survivor", 2, "unused")]),
         ("erase", vec![erase("erased")]),
         ("erase-joined", vec![erase("two")]),
+        ("literal", vec![literal]),
         (
             "admitted",
             vec![supersede(
@@ -563,13 +718,43 @@ async fn an_export_leaves_out_and_counts_what_it_cannot_carry() {
         (
             "marked-and-retired",
             vec![
-                mark("markedlast", "mark_stale"),
+                mark("markedlast", "mark_disputed"),
                 retire_decision("markedlast"),
             ],
         ),
     ] {
         write(&daemon, key, operations).await;
     }
+    for (id, event) in [
+        ("rejectedlast", "explicit_reject"),
+        ("contradictedlast", "contradict"),
+        ("quarantinedlast", "quarantine"),
+    ] {
+        write(&daemon, id, vec![mark(id, event), retire_decision(id)]).await;
+    }
+    // The same words by an agent of a harness, and by the daemon itself.
+    let agent = bind_as(&daemon, 8, daemon.project(), "pi", SESSION, None).await;
+    let doubt = vec![mark("disputed", "mark_disputed")];
+    let doubt = commit_request(daemon.project(), "doubt", "doubt", doubt);
+    let answer = daemon.call_on(agent, doubt).await;
+    assert_eq!(state_kind(&answer), "available", "{answer}");
+    let faded = daemon.store().commit(intent("fade"), |envelope| {
+        envelope.record_admission(AdmissionRequest {
+            candidate_id: None,
+            subject_object_id: Some("stalehead".to_owned()),
+            source_class: Some(SourceClass::ModelInference),
+            taint_class: Some(TaintClass::AssistantInference),
+            event: AdmissionEvent {
+                kind: EventKind::MarkStale,
+                trigger_object_id: None,
+                approval_object_id: None,
+                evidence_id: None,
+                reason: "a review of the daemon".to_owned(),
+            },
+        })?;
+        Ok(String::new())
+    });
+    faded.unwrap();
     let reviewed = accept_revision(&daemon, "reviewable").await;
     let behind = supersede(&reviewed, "behindreview", 9, &prose("behindreview", 12));
     write(&daemon, "behind", vec![behind]).await;
@@ -590,6 +775,7 @@ async fn an_export_leaves_out_and_counts_what_it_cannot_carry() {
     write(&daemon, "end", vec![retire_decision("citedretired")]).await;
     let uncited = supersede("cites", "uncited", 2, &prose("uncited", 12));
     write(&daemon, "uncite", vec![uncited]).await;
+    write(&daemon, "mark-uncited", vec![mark("uncited", "mark_stale")]).await;
     daemon
         .store()
         .ingest_artifact(evidence("again", Sensitivity::Secret))
@@ -637,27 +823,25 @@ async fn an_export_leaves_out_and_counts_what_it_cannot_carry() {
     set(&root, "archive", &named);
     let (status, stdout, stderr) = export_of(&root, &named, &to);
     assert_eq!((status, stderr.as_str()), (0, WRITTEN), "{stdout}");
-    let told = r#"{"records":3,"revisions":3,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":12,"disputed":2,"stale":2,"erased":2,"joined":2,"daemon_written":3},"state":"written"}"#;
+    // No two counts are equal, so no two reasons can stand in each other's place.
+    let told = r#"{"records":5,"revisions":5,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":16,"disputed":5,"stale":1,"erased":2,"joined":4,"daemon_written":3},"state":"written"}"#;
     assert_eq!(stdout, format!("{told}\n"));
     let file = std::fs::read_to_string(&to).unwrap();
     let carried = revisions(&file);
     let shown: Vec<_> = carried
         .iter()
-        .map(|row| (&row["object_id"], &row["summary"]))
+        .map(|row| ["object_id", "revision", "summary", "rationale"].map(|name| row[name].clone()))
         .collect();
-    assert_eq!(
-        shown,
-        [
-            (&json!("kept"), &kept["summary"]),
-            (&json!("merged"), &json!(merged)),
-            (&json!("survivor"), &json!("survivor")),
-        ]
-    );
-    for row in &carried[1..] {
-        assert_eq!(
-            (&row["revision"], &row["state"]),
-            (&json!(2), &json!("live"))
-        );
+    let whole = [
+        json!(["kept", 1, kept["summary"], kept["rationale"]]),
+        json!(["merged", 2, merged, ""]),
+        json!(["survivor", 2, "survivor", ""]),
+        json!(["survivor2", 2, "survivor2", ""]),
+        json!(["literal", 1, marker()["summary"], ""]),
+    ];
+    assert_eq!(json!(shown), json!(whole));
+    for row in &carried {
+        assert_eq!(row["state"], "live");
         assert!(row.get("replaces").is_none(), "{file}");
     }
     let left_out = kinds.iter().filter(|kind| **kind != "kept");
@@ -674,10 +858,13 @@ async fn an_export_leaves_out_and_counts_what_it_cannot_carry() {
         "created0",
         "failure0",
         "verattest",
+        "stalehead0",
+        "memreview",
+        "unread",
         &flagged,
     ];
     for tag in left_out
-        .map(|kind| format!("{kind}0"))
+        .flat_map(|kind| [format!("{kind}0"), format!("{kind}why0")])
         .chain(laid.map(str::to_owned))
     {
         assert!(
@@ -766,15 +953,31 @@ async fn the_file_never_holds_what_it_must_not() {
     .await;
     daemon.shutdown();
     let secret = ["Zx9", "!kq7"].concat();
-    let holds = format!("deploy with GPG_PASSPHRASE={secret} set");
-    let older = json!({"summary": holds, "rationale": holds});
+    let holds = |by: &str, secret: &str| format!("{by} with GPG_PASSPHRASE={secret} set");
+    let unjudged = format!(
+        "deploy --password \"{secret} {}\" --verbose",
+        "two ".repeat(10 * 1024)
+    );
+    // A capture's record in its form: of its members the note and the long text alone hold what a scan masks.
+    let record = |note: &str, long: &str| {
+        json!({"citation_evidence": ["evidence-first"], "stated_seq": 7, "note": note, "long": long,
+               "quote": "never push to main", "source": "memory_capture"})
+        .to_string()
+    };
+    let older = json!({
+        "summary": holds("summed", &secret),
+        "rationale": record(&holds("noted", &secret), &unjudged),
+    });
     let raw = Connection::open(root.join(KERNEL_STORE)).unwrap();
     let sql = "UPDATE decisions SET decision_payload=CAST(?1 AS BLOB),decision_kind=?2 WHERE object_id='older'";
-    assert_eq!(raw.execute(sql, [&older.to_string(), &holds]), Ok(1));
+    let kind = holds("kind", &secret);
+    assert_eq!(raw.execute(sql, [&older.to_string(), &kind]), Ok(1));
     drop(raw);
     let daemon = start(&root);
     put(&daemon, &elsewhere, "open", vec![insert("open", "open")]).await;
     archive(&root);
+    let log = root.join("daemon.log");
+    let logged = std::fs::read(&log).unwrap().len();
     let (status, stdout, stderr) = export_in(&root, &to);
     assert_eq!((status, stderr.as_str()), (0, WRITTEN), "{stdout}");
     let file = std::fs::read_to_string(&to).unwrap();
@@ -794,13 +997,18 @@ async fn the_file_never_holds_what_it_must_not() {
         (&captured["author"], 74)
     );
     let masked = rows.iter().find(|row| row["object_id"] == "older").unwrap();
-    for text in ["category", "summary", "rationale"] {
-        assert_eq!(
-            masked[text], "deploy with GPG_PASSPHRASE=<REDACTED:password> set",
-            "{text}"
-        );
-    }
+    let holds = |by: &str| holds(by, "<REDACTED:password>");
+    assert_eq!(masked["category"], holds("kind"));
+    assert_eq!(masked["summary"], holds("summed"));
+    assert_eq!(
+        masked["rationale"],
+        record(&holds("noted"), "<REDACTED:secret>")
+    );
 
+    let logged = String::from_utf8_lossy(&std::fs::read(&log).unwrap()[logged..]).into_owned();
+    for never in ["4321zq", "note", "older", "rejected", "Zelda", SUBJECT] {
+        assert!(!logged.contains(never), "{never} in {logged}");
+    }
     let mut held_ids: Vec<_> = rows.iter().map(|row| &row["object_id"]).collect();
     held_ids.retain(|id| *id != &captured["object_id"]);
     assert_eq!(held_ids, [&json!("note"), &json!("older")]);
@@ -808,12 +1016,15 @@ async fn the_file_never_holds_what_it_must_not() {
     for never in ["8765zq", "zebrine", "rejected0"] {
         assert!(!file.contains(never), "{never} in {file}");
     }
-    let mut left = file.clone();
-    for row in &rows {
+    let mut left: Vec<Value> = (file.lines())
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    for line in &mut left {
         for text in ["summary", "rationale"] {
-            left = left.replace(&row[text].to_string(), "\"\"");
+            line.as_object_mut().unwrap().remove(text);
         }
     }
+    let left = json!(left).to_string();
     assert!(!left.contains("4321zq") && !left.contains("m-1"), "{left}");
     let published = std::fs::read(root.join("eidnara/run/connection.json")).unwrap();
     let published: Value = serde_json::from_slice(&published).unwrap();
@@ -843,8 +1054,8 @@ async fn the_file_never_holds_what_it_must_not() {
     ] {
         assert!(!left.contains(never), "{never} in {left}");
         assert!(
-            !stdout.contains(&*secret) && !stderr.contains(&*secret),
-            "{stdout}{stderr}"
+            !stdout.to_lowercase().contains(never),
+            "{never} in {stdout}"
         );
     }
     let held = |needle: &str| super::support::data_files::holding(&root, &[needle])[0].len();
@@ -852,18 +1063,25 @@ async fn the_file_never_holds_what_it_must_not() {
     daemon.shutdown();
 }
 
-/// The routed answer whole, for an open project whose own file turns memory off, on a route that names no principal and on
-/// one that names one: a memory corrected twice, one whose admission raised its class, one of the project that alice wrote
-/// and one that is kept for bob. A further member, another project's root, a scope with a term that the daemon writes into
-/// none and one that names a second project are each answered without a row.
+/// The routed answer whole, for an open project whose own file turns memory off under a user's file that turns Eidnara
+/// off, on a route that names no principal and on one that names one: a memory corrected twice, one whose admission raised
+/// its class, one of the project that alice wrote, one that is kept for bob, and one of two revisions of which the first
+/// is marked and raised; a stale one of bob's is counted. A further member, another project's root, whose refusal comes
+/// ahead of the body's, a scope with a term that the daemon writes into none, one that names a second project and a row on
+/// which two tables disagree are each answered without a row.
 ///
-/// Rejects a read bound behind the memory switch, one that refuses an open project, one that follows the route's principal,
+/// Rejects a read bound behind either switch, one that refuses an open project, one that follows the route's principal,
 /// a memory of the project that is handed over as its author's own, a revision that names the record's first in the place
 /// of the one before it, and a part of the rows beside a state that is not `available`.
 #[tokio::test]
 async fn an_export_is_read_through_a_route_whose_memory_is_off() {
+    let user = tempfile::tempdir().expect("a user's configuration");
+    std::fs::create_dir(user.path().join("eidnara")).unwrap();
+    let off = json!({"enabled": false}).to_string();
+    std::fs::write(user.path().join("eidnara/eidnara.jsonc"), off).unwrap();
     let daemon = KernelDaemon::start_with(StartOptions {
         harness: "cli".to_owned(),
+        config_home: Some(user.path().to_owned()),
         project_config: Some(json!({"memory": {"enabled": false}})),
         ..StartOptions::default()
     })
@@ -892,6 +1110,22 @@ async fn an_export_is_read_through_a_route_whose_memory_is_off() {
         assert_eq!(state_kind(&answer), "available", "{answer}");
     }
     write(&daemon, "again", again).await;
+    write(&daemon, "doubted", vec![insert("doubted", "doubted")]).await;
+    let doubt = vec![mark("doubted", "mark_disputed")];
+    write(&daemon, "doubt", doubt).await;
+    let settled = vec![supersede("doubted", "settled", 2, "as settled")];
+    write(&daemon, "settled", settled).await;
+    let raw = Connection::open(daemon.data_home().join(KERNEL_STORE)).unwrap();
+    let class = "UPDATE admission_decisions SET sensitivity_class='sensitive'
+                 WHERE subject_object_id='doubted' AND event_kind='mark_disputed'";
+    assert_eq!(raw.execute(class, []), Ok(1));
+    let mut faded = insert("faded", "faded");
+    faded["spec"]["principal_only"] = json!(true);
+    for (key, operation) in [("faded", faded), ("fade", mark("faded", "mark_stale"))] {
+        let request = commit_request(project, key, key, vec![operation]);
+        let answer = daemon.call_on(bob, request).await;
+        assert_eq!(state_kind(&answer), "available", "{answer}");
+    }
     let read = daemon.read("explicit_search", None, None).await;
     assert_eq!((&read["rows"], &read["tip"]), (&json!([]), &json!(0)));
 
@@ -926,9 +1160,14 @@ async fn an_export_is_read_through_a_route_whose_memory_is_off() {
     let last = ["as corrected again".to_owned(), String::new()];
     let mut last = row("again", 3, last, "live");
     last["replaces"] = json!("noted");
-    let none = json!({"hidden": 0, "disputed": 0, "stale": 0, "erased": 0, "joined": 0, "daemon_written": 0});
+    let mut doubted = row("doubted", 1, texts("doubted"), "corrected");
+    doubted["sensitivity"] = json!("sensitive");
+    let settled = ["as settled".to_owned(), String::new()];
+    let mut settled = row("settled", 2, settled, "live");
+    settled["replaces"] = json!("doubted");
+    let one = json!({"hidden": 0, "disputed": 0, "stale": 1, "erased": 0, "joined": 0, "daemon_written": 0});
     let whole = json!({
-        "state": {"kind": "available"}, "rows": [first, second, third, hers, his, last], "left_out": none,
+        "state": {"kind": "available"}, "rows": [first, second, third, hers, his, last, doubted, settled], "left_out": one,
         "archive": {"state": "open"},
     });
     assert_eq!(daemon.call(ask.clone()).await, whole);
@@ -943,26 +1182,96 @@ async fn an_export_is_read_through_a_route_whose_memory_is_off() {
     );
     let elsewhere = tempfile::tempdir().unwrap();
     let mismatch = json!({"kind": "invalid", "reason": "project_mismatch"});
-    let answer = daemon
-        .call(route_request(METHOD, SESSION, elsewhere.path()))
-        .await;
+    let mut astray = route_request(METHOD, SESSION, elsewhere.path());
+    astray["ids"] = json!([]);
+    let answer = daemon.call(astray).await;
     assert_eq!(answer, json!({"state": mismatch}));
     let further = "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value)
                    SELECT scope_id,2,'branch','exact','main' FROM scope_term WHERE dimension='entity'";
-    let raw = Connection::open(daemon.data_home().join(KERNEL_STORE)).unwrap();
     assert_eq!(raw.execute(further, []), Ok(1));
     let damaged = json!({"kind": "unavailable", "reason": "store_unsupported"});
     assert_eq!(daemon.call(ask.clone()).await, json!({"state": damaged}));
     let second =
         "UPDATE scope_term SET dimension='project',exact_value='another' WHERE dimension='branch'";
     assert_eq!(raw.execute(second, []), Ok(1));
+    assert_eq!(daemon.call(ask.clone()).await, json!({"state": damaged}));
+    let healed = "DELETE FROM scope_term WHERE exact_value='another'";
+    assert_eq!(raw.execute(healed, []), Ok(1));
+    assert_eq!(daemon.call(ask.clone()).await, whole);
+    let torn = "UPDATE decisions SET invalidated_commit_seq=NULL WHERE object_id='note'";
+    assert_eq!(raw.execute(torn, []), Ok(1));
     assert_eq!(daemon.call(ask).await, json!({"state": damaged}));
 }
 
-/// A wrong argument is a usage error with status 2 that repeats no value; `--to` in the place of another value is a value
-/// left out, also for an act that takes none.
+/// A live and a retired memory whose evidence became `sensitive` stand in the answer with that class and with no member for
+/// the evidence. The retired one has the class that an explicit search gives it as of the commit ahead of its retirement.
 ///
-/// Rejects a parser that takes the operator for given where none is, or that deletes in the name of an option.
+/// Rejects a line with the class that the row was stored at, one that reads an ended row's evidence as it was, and one that
+/// says what a memory cites.
+#[tokio::test]
+async fn a_row_is_handed_over_at_the_present_class_of_its_evidence() {
+    let daemon = KernelDaemon::start_with(StartOptions {
+        harness: "cli".to_owned(),
+        ..StartOptions::default()
+    })
+    .await;
+    let ingest = |key: &str, class: Sensitivity| {
+        let request = ArtifactIngestRequest {
+            domain_id: "memory".to_owned(),
+            ..ingest_request(key, b"what two memories cite", class)
+        };
+        daemon.store().ingest_artifact(request).unwrap();
+    };
+    // The first write makes the domain that the evidence stands in.
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    ingest("first", Sensitivity::Normal);
+    let cite = ["cited", "ended"].map(|id| {
+        let mut cites = insert(id, id);
+        cites["spec"]["evidence_id"] = json!("evidence-first");
+        cites
+    });
+    write(&daemon, "cite", cite.to_vec()).await;
+    write(&daemon, "end", vec![retire_decision("ended")]).await;
+    ingest("again", Sensitivity::Sensitive);
+
+    let answer = daemon
+        .call(route_request(METHOD, SESSION, daemon.project()))
+        .await;
+    let row = |id: &str, class: &str, state: &str| {
+        json!({
+            "object_id": id, "decision_id": format!("dec-{id}"), "revision": 1,
+            "lineage": "eidnara_memory", "source_kind": "assistant", "category": "DECISION",
+            "sensitivity": class, "summary": prose(id, 12),
+            "rationale": prose(&format!("{id}why"), 12), "state": state,
+        })
+    };
+    assert_eq!(
+        answer["rows"],
+        json!([
+            row("note", "normal", "live"),
+            row("cited", "sensitive", "live"),
+            row("ended", "sensitive", "retired"),
+        ])
+    );
+    let none = json!({"hidden": 0, "disputed": 0, "stale": 0, "erased": 0, "joined": 0, "daemon_written": 0});
+    assert_eq!(answer["left_out"], none);
+    let ended = count(
+        daemon.data_home(),
+        "SELECT invalidated_commit_seq FROM object_registry WHERE object_id='ended'",
+    );
+    let read = daemon
+        .read("explicit_search", Some(ended - 1), Some(&["ended"]))
+        .await;
+    let rows = read["rows"].as_array().unwrap();
+    assert_eq!(rows.len(), 1, "{read}");
+    assert_eq!(rows[0]["object"]["sensitivity"], "sensitive", "{read}");
+}
+
+/// A wrong argument is a usage error with status 2 that repeats no value; `--to` in the place of another value is a value
+/// left out. For an act that takes no `--to` it is a value as any other, which a workspace can have for its id.
+///
+/// Rejects a parser that takes the operator for given where none is, and one that keeps a workspace of that id from an
+/// erase.
 #[test]
 fn a_wrong_argument_of_export_is_a_usage_error() {
     let root = tempfile::tempdir().expect("a data root");
@@ -1010,7 +1319,9 @@ fn a_wrong_argument_of_export_is_a_usage_error() {
         ("delete-memory", &without_key),
     ] {
         let (status, _, stderr) = ended(workspace_command(root.path(), act, args));
-        let said = "eidnara-host: --operator requires a value\n";
-        assert!(status == 2 && stderr.starts_with(said), "{act}: {stderr}");
+        assert!(
+            status == 1 && stderr.contains("daemon_unreachable"),
+            "{act}: {stderr}"
+        );
     }
 }
