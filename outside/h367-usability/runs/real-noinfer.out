@@ -1,0 +1,10 @@
+noinfer ->   {"bind":{"request_id":"noinfer-1","versions":[2],"workspace":"h367-ws-b","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read","capture"]}}
+noinfer <-   {"request_id":"noinfer-1","version":2,"handle":"823d30dcf2b5f6c7182ab6e3d6f9ac31c3dbb9f6cd0ff63ecfc4f3020062878e","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"h367-ws-b","principal":"alice"}}
+host: the client rule forbids a capture: the capability of memory lists no capture
+noinfer ->   {"capture":{"request_id":"noinfer-2","handle":"823d30dcf2b5f6c7182ab6e3d6f9ac31c3dbb9f6cd0ff63ecfc4f3020062878e","deadline_ms":5000,"offer":{"parts":[{"id":"noinfer-1","by":"user","text":"We deploy on Fridays only after the smoke test passes (noinfer)."},{"id":"noinfer-2","by":"assistant","text":"Understood, I will run the smoke test before a Friday deploy (noinfer)."},{"id":"noinfer-3","by":"tool","text":"smoke test: 41 passed, 0 failed (noinfer)"}]}}}
+noinfer log  {"event":"answered","request_id":"noinfer-1","outcome":"bound","duration_us":3161,"wait_us":27}
+noinfer <-   {"request_id":"noinfer-2","outcome":"denied"}
+host: an offer sent all the same -> "denied"
+noinfer log  {"event":"answered","request_id":"noinfer-2","outcome":"denied","duration_us":18,"wait_us":14}
+noinfer log  {"event":"input_ended"}
+host: the gateway ended with status 0

@@ -1,0 +1,7 @@
+{"request_id":"b-1","version":2,"handle":"8fb1d3f9cfc12bbe1fdd0428d2eb287085c35d9d96d3641d511c23761cb67000","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"h367-ws-a","principal":"alice"}}
+{"request_id":"c-1","refusal":"malformed_request"}
+{"request_id":"c-2","refusal":"malformed_request"}
+{"request_id":"c-3","refusal":"malformed_request"}
+{"request_id":"c-4","refusal":"malformed_request"}
+{"request_id":"c-5","refusal":"malformed_request"}
+{"request_id":"f-1","refusal":"malformed_request"}

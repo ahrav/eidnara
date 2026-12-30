@@ -1,0 +1,8 @@
+{"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3153,"wait_us":323}
+{"event":"answered","request_id":"c-1","outcome":"malformed_request","fault":{"what":"unknown_member"},"duration_us":24,"wait_us":3469}
+{"event":"answered","request_id":"c-2","outcome":"malformed_request","fault":{"what":"unknown_member"},"duration_us":6,"wait_us":3497}
+{"event":"answered","request_id":"c-3","outcome":"malformed_request","fault":{"what":"unknown_member"},"duration_us":4,"wait_us":3502}
+{"event":"answered","request_id":"c-4","outcome":"malformed_request","fault":{"what":"missing_member"},"duration_us":4,"wait_us":3503}
+{"event":"answered","request_id":"c-5","outcome":"malformed_request","fault":{"what":"unknown_member"},"duration_us":4,"wait_us":3510}
+{"event":"answered","request_id":"f-1","outcome":"malformed_request","fault":{"what":"unknown_member"},"duration_us":6,"wait_us":3515}
+{"event":"input_ended"}

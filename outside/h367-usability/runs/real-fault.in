@@ -1,0 +1,7 @@
+{"bind":{"request_id":"b-1","versions":[2],"workspace":"h367-ws-a","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read","capture","infer"]}}
+{"capture":{"request_id":"c-1","handle":"x","deadline_ms":1000,"work":{},"zzz":1}}
+{"capture":{"request_id":"c-2","handle":"x","deadline_ms":1000,"result":{"work_id":"w","outcome":"cancelled"}}}
+{"capture":{"request_id":"c-3","handle":"x","deadline_ms":1000,"result":{"work_id":"w","output":"","outcome":"cancelled"}}}
+{"capture":{"request_id":"c-4","handle":"x","deadline_ms":1000,"result":{"work_id":"w"}}}
+{"capture":{"request_id":"c-5","handle":"x","deadline_ms":1000,"result":{"work_id":"w","output":"o","zzz":1}}}
+{"find":{"request_id":"f-1","handle":"x","query":"a","sources":["memory"],"limit":5,"deadline_ms":2000,"zzz":1}}

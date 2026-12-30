@@ -1,0 +1,101 @@
+// The walk's cases on one gateway each. usage: bun walk.ts <case> <gateway argv...>
+import { Gateway, bind, type Binding } from "./host.ts";
+import { offer, drain, find, printMeter, type Model, type Piece, type HostLimits } from "./lease.ts";
+
+const [which, ...argv] = process.argv.slice(2);
+const sleep = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve, reject) => {
+  const timer = setTimeout(resolve, ms);
+  signal?.addEventListener("abort", () => { clearTimeout(timer); reject(new Error(String(signal.reason))); });
+});
+
+// The stand-in for the host's model, written by hand from the `system` that the scripted gateway's first piece held:
+// "Answer with a JSON list alone, of objects with `id`, `quote`, words of that part letter for letter, and `speaker`,
+// `user` or `other`." It quotes each part whole and names the speaker by the part's head line.
+const byHand = (delayMs: number, quoteChars = Infinity): Model => async (piece: Piece, signal: AbortSignal) => {
+  await sleep(delayMs, signal);
+  const lines = piece.prompt.split("\n");
+  const answer: { id: string; quote: string; speaker: string }[] = [];
+  for (let at = 0; at + 1 < lines.length; at += 2) {
+    const head = JSON.parse(lines[at]) as { id: string; by: string };
+    answer.push({ id: head.id, quote: lines[at + 1].slice(0, quoteChars), speaker: head.by === "user" ? "user" : "other" });
+  }
+  return JSON.stringify(answer);
+};
+const prose: Model = async () => "The user decided to deploy on Fridays only after the smoke test passes.";
+
+const parts = (tag: string) => [
+  { id: `${tag}-1`, by: "user", text: `We deploy on Fridays only after the smoke test passes (${tag}).` },
+  { id: `${tag}-2`, by: "assistant", text: `Understood, I will run the smoke test before a Friday deploy (${tag}).` },
+  { id: `${tag}-3`, by: "tool", text: `smoke test: 41 passed, 0 failed (${tag})` },
+];
+
+async function bound(gw: Gateway, session = "s-1"): Promise<Binding> {
+  const made = await bind(gw, { versions: [2], workspace: "h367-ws-b", principal: "alice", host_session: session,
+    sources: ["memory"], operations: ["find", "read", "capture", "infer"] });
+  if (!("mayCapture" in made) || !(made as Binding).mayCapture) { console.log(`host: no capture here: ${JSON.stringify(made)}`); process.exit(await gw.close() ?? 1); }
+  return made as Binding;
+}
+const count = (answer: Record<string, unknown>) => `${((answer.results ?? []) as unknown[]).length} results`;
+
+const gw = new Gateway(argv, which);
+if (which === "noinfer") {
+  // A host that turns capture on and does not allow the provider to hand it model work.
+  const made = await bind(gw, { versions: [2], workspace: "h367-ws-b", principal: "alice", host_session: "s-1",
+    sources: ["memory"], operations: ["find", "read", "capture"] }) as Binding;
+  console.log(`host: the client rule ${made.mayCapture ? "allows a capture" : `forbids a capture: ${made.why}`}`);
+  console.log(`host: an offer sent all the same -> ${JSON.stringify((await offer(gw, made, parts("noinfer"))).outcome)}`);
+  console.log(`host: the gateway ended with status ${await gw.close()}`);
+  process.exit(0);
+}
+const binding = await bound(gw);
+const limits: HostLimits = { deadlineMs: 30_000, maxPieces: 8 };
+
+if (which === "happy") {
+  console.log(`host: offer -> ${(await offer(gw, binding, parts("happy"))).outcome}`);
+  printMeter(await drain(gw, binding, byHand(50), limits));
+  console.log(`host: find -> ${count(await find(gw, binding, "smoke test"))}`);
+} else if (which === "prose") {
+  // A model that answers in prose, as one that was not told the provider's form does.
+  console.log(`host: offer -> ${(await offer(gw, binding, parts("prose"))).outcome}`);
+  printMeter(await drain(gw, binding, prose, limits));
+  console.log(`host: find -> ${count(await find(gw, binding, "smoke test"))}`);
+  console.log(`host: the same parts offered again -> ${(await offer(gw, binding, parts("prose"))).outcome}`);
+  printMeter(await drain(gw, binding, byHand(50), limits));
+  console.log(`host: find -> ${count(await find(gw, binding, "smoke test"))}`);
+} else if (which.startsWith("stop-")) {
+  // The host's own deadline (300 ms) ends a model call that would take 2 s; the case's name says what it hands back.
+  const onStop = which.slice(5) as HostLimits["onStop"];
+  console.log(`host: offer -> ${(await offer(gw, binding, parts(which))).outcome}`);
+  printMeter(await drain(gw, binding, byHand(2000), { deadlineMs: 300, maxPieces: 1, onStop }));
+  console.log("host: the model is well again; it asks for work once more");
+  printMeter(await drain(gw, binding, byHand(50), limits));
+  console.log(`host: find -> ${count(await find(gw, binding, "smoke test"))}`);
+  console.log(`host: the same parts offered again -> ${(await offer(gw, binding, parts(which))).outcome}`);
+  printMeter(await drain(gw, binding, byHand(50), limits));
+  console.log(`host: find -> ${count(await find(gw, binding, "smoke test"))}`);
+} else if (which === "bill") {
+  // What ten offers at the offer's bound ask of the host's account when it drains them.
+  const filler = "x".repeat(21_000);
+  for (let n = 0; n < 10; n++) {
+    const big = [1, 2, 3].map((k) => ({ id: `bill-${n}-${k}`, by: "user", text: `Rule ${n}.${k}: keep the bill small. ${filler}` }));
+    const answer = await offer(gw, binding, big);
+    if (answer.outcome !== "accepted") console.log(`host: offer ${n} -> ${JSON.stringify(answer)}`);
+  }
+  printMeter(await drain(gw, binding, byHand(10, 60), { deadlineMs: 30_000, maxPieces: 2 }));
+  printMeter(await drain(gw, binding, byHand(10, 60), limits));
+  console.log(`host: find -> ${count(await find(gw, binding, "bill small"))}`);
+} else if (which === "late") {
+  // A model call that outlasts the lease: the host asks again behind `lease_ms`, then hands the late result back.
+  console.log(`host: offer -> ${(await offer(gw, binding, parts("late"))).outcome}`);
+  const first = await gw.send("capture", { handle: binding.handle, deadline_ms: 5000, work: {} });
+  const wait = Number(process.env.LATE_MS ?? (first.lease_ms as number) + 5000);
+  console.log(`host: lease_ms is ${first.lease_ms}; the model runs ${wait} ms`);
+  await sleep(wait);
+  const again = await gw.send("capture", { handle: binding.handle, deadline_ms: 5000, work: {} });
+  console.log(`host: a work asked ${wait} ms behind the lease's answer -> ${again.outcome}${again.work_id ? (again.work_id === first.work_id ? " (the same work_id)" : " (a new work_id)") : ""}`);
+  const output = await byHand(0)(first as unknown as Piece, new AbortController().signal);
+  const late = await gw.send("capture", { handle: binding.handle, deadline_ms: 5000, result: { work_id: first.work_id, output } });
+  console.log(`host: the result under the first work_id, ${wait} ms behind its lease's answer -> ${late.outcome}`);
+  console.log(`host: find -> ${count(await find(gw, binding, "smoke test"))}`);
+}
+console.log(`host: the gateway ended with status ${await gw.close()}`);

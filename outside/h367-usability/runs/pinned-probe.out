@@ -1,0 +1,21 @@
+probe ->   {"bind":{"request_id":"probe-1","versions":[1,2],"workspace":"h367-ws-a","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read","capture","summarize","infer"]}}
+probe <-   {"request_id":"probe-1","version":1,"handle":"74b6aacd596aeae47a644731979c132ba40a0416543503f5302043970fb32707","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"h367-ws-a","principal":"alice"}}
+host: bound at version 1; the client rule forbids a capture: the bound version is 1, not 2
+probe ->   {"capture":{"request_id":"probe-2","handle":"74b6aacd596aeae47a644731979c132ba40a0416543503f5302043970fb32707","deadline_ms":1000,"offer":{"parts":[{"id":"m-1","by":"user","text":"We deploy on Fridays only after the smoke test passes."}]}}}
+probe log  {"event":"answered","request_id":"probe-1","outcome":"bound","duration_us":3037,"wait_us":20}
+probe <-   {"request_id":"probe-2","refusal":"malformed_request"}
+probe ->   {"capture":{"request_id":"probe-3","handle":"74b6aacd596aeae47a644731979c132ba40a0416543503f5302043970fb32707","deadline_ms":1000,"work":{}}}
+probe log  {"event":"answered","request_id":"probe-2","outcome":"malformed_request","fault":{"what":"no_operation"},"duration_us":21,"wait_us":14}
+probe <-   {"request_id":"probe-3","refusal":"malformed_request"}
+probe ->   {"capture":{"request_id":"probe-4","handle":"74b6aacd596aeae47a644731979c132ba40a0416543503f5302043970fb32707","deadline_ms":1000,"result":{"work_id":"w-none","output":""}}}
+probe log  {"event":"answered","request_id":"probe-3","outcome":"malformed_request","fault":{"what":"no_operation"},"duration_us":4,"wait_us":9}
+probe <-   {"request_id":"probe-4","refusal":"malformed_request"}
+probe ->   {"capture":{"request_id":"probe-5","handle":"74b6aacd596aeae47a644731979c132ba40a0416543503f5302043970fb32707","deadline_ms":1000,"result":{"work_id":"w-none","outcome":"cancelled"}}}
+probe log  {"event":"answered","request_id":"probe-4","outcome":"malformed_request","fault":{"what":"no_operation"},"duration_us":4,"wait_us":8}
+probe <-   {"request_id":"probe-5","refusal":"malformed_request"}
+probe ->   {"find":{"request_id":"probe-6","handle":"74b6aacd596aeae47a644731979c132ba40a0416543503f5302043970fb32707","query":"smoke test Fridays","sources":["memory"],"limit":5,"deadline_ms":2000}}
+probe log  {"event":"answered","request_id":"probe-5","outcome":"malformed_request","fault":{"what":"no_operation"},"duration_us":3,"wait_us":4}
+probe <-   {"request_id":"probe-6","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+probe log  {"event":"answered","request_id":"probe-6","outcome":"complete","duration_us":623,"wait_us":4}
+probe log  {"event":"input_ended"}
+host: the gateway ended with status 0

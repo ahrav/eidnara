@@ -1,0 +1,4 @@
+{"capture":{"request_id":"c-1","handle":"x","deadline_ms":6000,"work":{}}}
+{"capture":{"request_id":"c-2","handle":"x","deadline_ms":1000,"offer":{"parts":[]}}}
+{"capture":{"request_id":"c-3","handle":"x","deadline_ms":1000,"offer":{"parts":[{"id":"a","by":"robot","text":"t"}]}}}
+{"capture":{"request_id":"c-4","handle":"x","deadline_ms":1000,"work":{"piece":"kite"}}}
