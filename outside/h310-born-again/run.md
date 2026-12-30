@@ -49,6 +49,8 @@ H310_BUILD=$S/build-proto $T/all-proto.sh
 $T/all-return.sh; $T/return-facts.sh $S/ans t-e0 t-x1 t-d1 t-d2 t-s1 t-s2 t-ds1 t-ds2 t-new
 # a session id that the first project deleted, used by the neighbour's project (three lives)
 $T/cross.sh $S/ans/cross
+# the rules that waited, behind 0, 8, 29 and 31 days of a store that did not run (their rows' times set back in a copy)
+$T/waited.sh $S/ans/waited 0 8 29 31
 # the same id with no delete, once the first session's lineage row has run out (its times set back 31 days in a copy)
 $T/aged.sh $S/ans/aged
 # two more small questions, each on a copy of the base of its own

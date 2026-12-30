@@ -131,3 +131,22 @@ The same ledger answers once the first session's lineage has run out with no del
 `memory-store: pruned 2 idle transform session roots at open`, the note tool lets the neighbour in, and the first
 project's five notes and five ledger rows still stand under the id, beside one `cache_state` row that a session's id
 alone names. No marker of the first project stood in the neighbour's request.
+
+## The rules that waited, behind a wait
+
+`docs/DECISIONS.md`, D108, drops what waits unread after seven days in its own project, once a harness has asked that
+queue for work for an hour, and after 30 days elsewhere. `waited.sh` sets the times of the five waiting rows back in a
+stopped copy of the base (the host's clock is not touched), which is the state of a store whose daemon did not run
+through those days; then another repository stands at the path and the second holder opens one Pi session of a new id.
+
+| The rows' age | rules sent to the second holder's model | served by a Find afterwards |
+| --- | --- | --- |
+| 0 days | 5 of 5 | 5 of 5 |
+| 8 days | 5 of 5 | 5 of 5 |
+| 29 days | 5 of 5 | 5 of 5 |
+| 31 days | 5 of 5 | 5 of 5 |
+
+The expiry runs at a prune that stands at most two hours behind the prune before it (`CAPTURE_EXPIRY_MAX_STEP_MS`,
+`crates/memory-store/src/memory_capture.rs`), so that a clock that jumped expires nothing; behind a start the first
+session comes ahead of that second prune and is handed the rules. A daemon that ran through the days, whose own pass
+prunes each hour, was not simulated: there the 30 days of an unasked queue would have taken the rules first.

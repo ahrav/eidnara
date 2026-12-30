@@ -26,11 +26,12 @@ twin test of seat h265 before it; they keep their `H287_*` variables, which `env
 | `return.sh`, `all-return.sh`, `return-facts.sh` | the first holder returns: its own two Pi sessions opened again from copies of their session files behind each ending, and on a data root made anew; what the model was sent again and what a Find serves |
 | `probes2.sh` | a note's number against the neighbour's notes; the tables that hold a note's text behind `session.delete` |
 | `cross.sh`, `aged.sh` | a session id that the first project deleted, used by the neighbour's project, with two controls and a restart; the same id once its lineage has run out, with no delete |
+| `waited.sh` | the five rules that waited, with the times of their rows set back 8, 29 and 31 days in a stopped copy, read by the second holder's first session |
 | `strings.sh`, `all-again.sh` | the scan by `strings -a` beside `grep -a`; the second run of the tip's lives and of the returns |
 | `collect.sh`, `table.sh` | the small records of a run as they stand under `results/`, and the facts that the tables are written from |
 | `gw.ts` | one bound gateway and a list of requests |
 | `run.md` | the commands of the run, in order |
-| `results/` | `tip/<life>/`, `proto/<life>/`, `return/<life>/`, `cross/`, `aged/`, `base/`, `probes/`, the facts, `second-run.txt` and `table.md` |
+| `results/` | `tip/<life>/`, `proto/<life>/`, `return/<life>/`, `cross/`, `aged/`, `waited/`, `base/`, `probes/`, the facts, `second-run.txt` and `table.md` |
 
 The marker of a statement is `<prefix><road><nn>`: `kesh` for the first holder, `vlam` for the second, `zorn` for the
 neighbour. The roads: `a` a seeding put for the workspace, `b` a seeding put kept for the principal `pat`, `c` the memory
