@@ -9,7 +9,8 @@ use sha2::{Digest, Sha256};
 /// The first line: the word by which a reader knows the file, and a version, of which a reader refuses any other.
 const HEAD: &str = "{\"form\":\"eidnara-workspace-memory\",\"version\":1}\n";
 
-/// One revision of a record: a line of the file, and an element of `rows` in the answer to `kernel.project.export`.
+/// One revision of a record: a line of the file, and an element of `rows` in the answer to `kernel.project.export`. Decoding
+/// holds no member to the words that stand beside it: the daemon's stores do, and a reader of a file has to.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Revision {
@@ -19,7 +20,7 @@ pub struct Revision {
     /// The `object_id` of the revision that this one corrected; absent on a record's first line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replaces: Option<String>,
-    /// From 0. Decoding holds no member to its words: the daemon's stores do, and a reader of a file has to.
+    /// From 0.
     pub revision: i64,
     /// The record's source id, equal on every line of one record.
     pub lineage: String,

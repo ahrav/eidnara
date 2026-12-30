@@ -1162,8 +1162,9 @@ impl Envelope<'_> {
             .collect())
     }
 
-    /// The serving row of `object`, a registry's object: of one that a commit invalidated, as a read as of the commit ahead
-    /// of that one serves it now, with the present class of the evidence that it cites. `None` where no admission serves it or `identity` rejects its id.
+    /// The serving row of `object`, a registry's object. For one that a commit invalidated: its admissions as they stood
+    /// ahead of that commit, with the class that its evidence has today. `None` where no admission serves it or `identity`
+    /// rejects its id.
     pub fn last_served_row(&self, object: &ObjectRow) -> Result<Option<ServedRow>, KernelError> {
         let Ok(id) = identity(&object.object_id) else {
             return Ok(None);

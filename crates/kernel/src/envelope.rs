@@ -2658,7 +2658,7 @@ pub struct ProjectRevision {
     pub object: ObjectRow,
     pub decision_id: String,
     pub scope_id: String,
-    /// Whether an operator's rewrite stands in the place of its text.
+    /// Whether an operator's rewrite stands in the place of its text: `false` for a live row whose own text is the same.
     pub erased: bool,
 }
 

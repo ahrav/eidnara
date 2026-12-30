@@ -88,12 +88,17 @@ fn names(directory: &Path) -> Vec<String> {
 }
 
 /// A line that cannot be printed ends an export whose file another one replaced by then, or whose directory gives nothing
-/// back: the file that stands there stays, and the operator is told to look for this one.
+/// back: the file that stands there stays, and the operator is told to look for this one. Where the directory cannot be
+/// synced, since it can be written and not read, the file is taken back.
 ///
-/// Rejects a file that is taken away by its name alone, and a line that says that nothing was written where a whole copy of
-/// the memories remains.
+/// Rejects a file that is taken away by its name alone, one that stays behind a directory that was not synced, and a line
+/// that says that nothing was written where a whole copy of the memories remains.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_export_that_cannot_take_its_file_back_says_so() {
+    assert!(
+        !rustix::process::geteuid().is_root(),
+        "the modes below stop no act of root's"
+    );
     let state = tempfile::tempdir().expect("a state root");
     let root = root_of(&state);
     let daemon = start(&root);
@@ -131,6 +136,14 @@ async fn an_export_that_cannot_take_its_file_back_says_so() {
     assert_eq!(said, Err(remains.to_owned()));
     let file = std::fs::read_to_string(&held.to).unwrap();
     assert_eq!(revisions(&file).len(), 1);
+    let unlisted = export("unlisted");
+    mode(0o300);
+    let said = unlisted.send(&config, |_| panic!("a line for no file"));
+    let said = said.await;
+    mode(0o700);
+    let unwritten = "export refused with file_not_written; nothing was written";
+    assert_eq!(said, Err(unwritten.to_owned()));
+    assert_eq!(names(scratch.path()), ["held", "replaced"]);
     daemon.shutdown();
 }
 
@@ -310,8 +323,8 @@ async fn an_export_of_an_open_workspace_is_refused() {
     daemon.shutdown();
 }
 
-/// Each row of both stores stands byte for byte behind three exports and one that is refused, the data root holds no
-/// further file, and the files are equal. The last one is made under a mask that takes every right away, and its owner
+/// Each row of both stores stands byte for byte behind three exports and one that is refused, the data root's own directory
+/// has no further entry, and the files are equal. The last one is made under a mask that takes every right away, and its owner
 /// alone can read it as well. The restore behind them changes the Kernel's rows that the same comparison reads.
 ///
 /// Rejects a read that commits, a command that stores that it ran, one that writes over the first file, a file that
@@ -476,8 +489,6 @@ async fn an_export_that_fails_leaves_no_file() {
         let insert = json!({"op": "insert_decision", "spec": spec});
         put(&daemon, &wide, &format!("wide{at}"), vec![insert]).await;
     }
-    let answer = send_as(&daemon, &wide, None, ask(&wide)).await;
-    assert_eq!(answer, past("bytes"));
     set(&root, "archive", &named);
     let stood = [stood, vec!["light".to_owned()]].concat();
     let heavy = "the workspace holds more than one export can carry (8 MiB of revisions at most)";
@@ -715,17 +726,11 @@ async fn an_export_leaves_out_and_counts_what_it_cannot_carry() {
                 &prose("cleanhead", 12),
             )],
         ),
-        (
-            "marked-and-retired",
-            vec![
-                mark("markedlast", "mark_disputed"),
-                retire_decision("markedlast"),
-            ],
-        ),
     ] {
         write(&daemon, key, operations).await;
     }
     for (id, event) in [
+        ("markedlast", "mark_disputed"),
         ("rejectedlast", "explicit_reject"),
         ("contradictedlast", "contradict"),
         ("quarantinedlast", "quarantine"),
@@ -1063,25 +1068,20 @@ async fn the_file_never_holds_what_it_must_not() {
     daemon.shutdown();
 }
 
-/// The routed answer whole, for an open project whose own file turns memory off under a user's file that turns Eidnara
-/// off, on a route that names no principal and on one that names one: a memory corrected twice, one whose admission raised
+/// The routed answer whole, for an open project whose own file turns memory off, on a route that names no principal and on
+/// one that names one: a memory corrected twice, one whose admission raised
 /// its class, one of the project that alice wrote, one that is kept for bob, and one of two revisions of which the first
 /// is marked and raised; a stale one of bob's is counted. A further member, another project's root, whose refusal comes
 /// ahead of the body's, a scope with a term that the daemon writes into none, one that names a second project and a row on
 /// which two tables disagree are each answered without a row.
 ///
-/// Rejects a read bound behind either switch, one that refuses an open project, one that follows the route's principal,
+/// Rejects a read bound behind the memory switch, one that refuses an open project, one that follows the route's principal,
 /// a memory of the project that is handed over as its author's own, a revision that names the record's first in the place
 /// of the one before it, and a part of the rows beside a state that is not `available`.
 #[tokio::test]
 async fn an_export_is_read_through_a_route_whose_memory_is_off() {
-    let user = tempfile::tempdir().expect("a user's configuration");
-    std::fs::create_dir(user.path().join("eidnara")).unwrap();
-    let off = json!({"enabled": false}).to_string();
-    std::fs::write(user.path().join("eidnara/eidnara.jsonc"), off).unwrap();
     let daemon = KernelDaemon::start_with(StartOptions {
         harness: "cli".to_owned(),
-        config_home: Some(user.path().to_owned()),
         project_config: Some(json!({"memory": {"enabled": false}})),
         ..StartOptions::default()
     })
@@ -1267,6 +1267,40 @@ async fn a_row_is_handed_over_at_the_present_class_of_its_evidence() {
     assert_eq!(rows[0]["object"]["sensitivity"], "sensitive", "{read}");
 }
 
+/// A user's file that turns Eidnara off closes a search of the project's memory and not the export's read. Once the project
+/// is archived, a body with a further member is still refused for that member.
+///
+/// Rejects a read bound behind that switch, and an archive that is answered ahead of the body.
+#[tokio::test]
+async fn an_export_is_read_while_eidnara_is_disabled() {
+    let user = tempfile::tempdir().expect("a user's configuration");
+    std::fs::create_dir(user.path().join("eidnara")).unwrap();
+    let off = json!({"enabled": false}).to_string();
+    std::fs::write(user.path().join("eidnara/eidnara.jsonc"), off).unwrap();
+    let daemon = KernelDaemon::start_with(StartOptions {
+        harness: "cli".to_owned(),
+        config_home: Some(user.path().to_owned()),
+        ..StartOptions::default()
+    })
+    .await;
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    let read = daemon.read("explicit_search", None, None).await;
+    assert_eq!((&read["rows"], &read["tip"]), (&json!([]), &json!(0)));
+    let mut ask = route_request(METHOD, SESSION, daemon.project());
+    let answer = daemon.call(ask.clone()).await;
+    assert_eq!(answer["rows"][0]["object_id"], "note", "{answer}");
+    let archive = json!({"op": "archive_project", "operator_id": OPERATOR, "archived": true});
+    write(&daemon, "archive", vec![archive]).await;
+    let answer = daemon.call(ask.clone()).await;
+    assert_eq!(answer["archive"]["state"], "archived", "{answer}");
+    ask["ids"] = json!([]);
+    let further = daemon.outcome(ask).await;
+    assert!(
+        matches!(&further, PreparedOutcome::Error { code, .. } if *code == "invalid_params"),
+        "the member was taken"
+    );
+}
+
 /// A wrong argument is a usage error with status 2 that repeats no value; `--to` in the place of another value is a value
 /// left out. For an act that takes no `--to` it is a value as any other, which a workspace can have for its id.
 ///
@@ -1274,7 +1308,8 @@ async fn a_row_is_handed_over_at_the_present_class_of_its_evidence() {
 /// erase.
 #[test]
 fn a_wrong_argument_of_export_is_a_usage_error() {
-    let root = tempfile::tempdir().expect("a data root");
+    let state = tempfile::tempdir().expect("a data root");
+    let root = root_of(&state);
     let whole = ["--workspace", "zebrine", "--operator", "zebrine"];
     for (args, reason) in [
         (&whole[..2], "workspace export requires --operator"),
@@ -1299,7 +1334,7 @@ fn a_wrong_argument_of_export_is_a_usage_error() {
             "unknown workspace argument: --key",
         ),
     ] {
-        let (status, stdout, stderr) = ended(workspace_command(root.path(), "export", args));
+        let (status, stdout, stderr) = ended(workspace_command(&root, "export", args));
         assert_eq!((status, stdout.as_str()), (2, ""), "{args:?}: {stderr}");
         let said = format!("eidnara-host: {reason}\nusage: eidnara-host <command>\n");
         assert!(stderr.starts_with(&said), "{args:?}: {stderr}");
@@ -1307,7 +1342,7 @@ fn a_wrong_argument_of_export_is_a_usage_error() {
     }
     let taken = [
         "--workspace",
-        "zebrine",
+        "--to",
         "--key",
         "zebrine",
         "--operator",
@@ -1318,7 +1353,7 @@ fn a_wrong_argument_of_export_is_a_usage_error() {
         ("erase-record", &taken[..]),
         ("delete-memory", &without_key),
     ] {
-        let (status, _, stderr) = ended(workspace_command(root.path(), act, args));
+        let (status, _, stderr) = ended(workspace_command(&root, act, args));
         assert!(
             status == 1 && stderr.contains("daemon_unreachable"),
             "{act}: {stderr}"

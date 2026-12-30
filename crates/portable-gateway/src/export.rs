@@ -154,7 +154,10 @@ fn place(file: &[u8], to: &Path) -> Result<File, String> {
         _ => unwritten(taken),
     })?;
     let settled = cleared.and_then(|()| File::open(beside)?.sync_all());
-    settled.map_err(|_| unwritten(withdraw(&opened, to) && taken))?;
+    settled.map_err(|_| {
+        let back = withdraw(&opened, to);
+        unwritten(back && taken)
+    })?;
     Ok(opened)
 }
 
