@@ -1,3 +1,4 @@
+import { askedAgainWhereUnknown } from "@eidnara/opencode/hooks/context/module-transport";
 import type { RustModeModuleClient } from "@eidnara/opencode/hooks/context/transform-session-client";
 import type { RustNoteToolRequest } from "@eidnara/opencode/plugin/rust-tool-backends";
 import {
@@ -31,19 +32,22 @@ export type PiRustToolBackends = {
 export function createPiRustToolBackends(moduleClient: RustModeModuleClient): PiRustToolBackends {
     return {
         summaries: (request) => moduleClient.call(summariesCall(request)),
+        // The daemon queues one command once, so the same call again says whether a lost answer stood behind a queued drop.
         reduce: ({ sessionId, projectRoot, drop, commandId, signal }) =>
-            moduleClient.call({
-                sessionId,
-                projectRoot,
-                method: "agent_drops.append",
-                body: {
+            askedAgainWhereUnknown(() =>
+                moduleClient.call({
+                    sessionId,
+                    projectRoot,
                     method: "agent_drops.append",
-                    session_id: sessionId,
-                    drop,
-                    command_id: commandId,
-                },
-                ...(signal ? { signal } : {}),
-            }),
+                    body: {
+                        method: "agent_drops.append",
+                        session_id: sessionId,
+                        drop,
+                        command_id: commandId,
+                    },
+                    ...(signal ? { signal } : {}),
+                }),
+            ),
         note: ({
             commandId,
             sessionId,

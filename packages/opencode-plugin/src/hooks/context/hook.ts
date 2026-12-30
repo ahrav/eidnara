@@ -116,7 +116,7 @@ import {
     MAX_TRACKED_SESSIONS,
 } from "./live-session-state";
 import { openCodeMemoryCaptureExecutor } from "./memory-capture-native";
-import { answersLater } from "./module-transport";
+import { answersLater, askedAgainWhereUnknown } from "./module-transport";
 import { isCaptureNotUp, isToldByNotice } from "./not-up";
 import {
     createRustModeTransform,
@@ -1377,17 +1377,20 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const rustToolBackends: RustToolBackends = {
         reduce: async ({ sessionId, drop, commandId }) => {
             const projectRoot = await projectRootForLiveSession(sessionId);
-            return moduleClient.call({
-                sessionId,
-                projectRoot,
-                method: "agent_drops.append",
-                body: {
+            // The daemon queues one command once, so the same call again says whether a lost answer stood behind a queued drop.
+            return askedAgainWhereUnknown(() =>
+                moduleClient.call({
+                    sessionId,
+                    projectRoot,
                     method: "agent_drops.append",
-                    session_id: sessionId,
-                    drop,
-                    command_id: commandId,
-                },
-            });
+                    body: {
+                        method: "agent_drops.append",
+                        session_id: sessionId,
+                        drop,
+                        command_id: commandId,
+                    },
+                }),
+            );
         },
         note: async ({
             commandId,

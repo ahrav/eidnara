@@ -597,6 +597,20 @@ function hostCallErrorKind(error: unknown): HostCallError["kind"] | undefined {
 /** Whether the daemon had the call that failed with `error`. It was up then, and may have done what the call asks. */
 export const wasSent = (error: unknown): boolean => hostCallErrorKind(error) === "outcome_unknown";
 
+/**
+ * Makes `call` once more where the first one may have reached the daemon and no answer says what became of it. It is
+ * only for a call that the daemon keeps once under a key of the caller's, as it keeps a drop under its command: the
+ * second answer then says what the first one did, and nothing is done twice.
+ */
+export async function askedAgainWhereUnknown<T>(call: () => Promise<T>): Promise<T> {
+    try {
+        return await call();
+    } catch (error) {
+        if (!wasSent(error)) throw error;
+        return call();
+    }
+}
+
 function errorCodeOf(error: unknown): string | undefined {
     if (isRecord(error) && typeof error.code === "string") return error.code;
     return undefined;
