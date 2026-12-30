@@ -184,8 +184,9 @@ describe("what the tools answer for the ids that a session kept", () => {
     ]);
     const get = (id: string, content: string, missing: string[], note = "") =>
         JSON.stringify({ memories: [{ objectId: id, content }], missingObjectIds: missing, note });
-    const row = (id: string, text: string) =>
-        `Found 1 result for "brackenquay":\n\n[1] [memory] score=1.00 id=${id} category=PROJECT_RULES match=lexical\n${text}`;
+    // The search stands a stored text two spaces in under its header; before #2400 it did not.
+    const row = (id: string, text: string, indent = "  ") =>
+        `Found 1 result for "brackenquay":\n\n[1] [memory] score=1.00 id=${id} category=PROJECT_RULES match=lexical\n${indent}${text}`;
     const miss = 'No results found for "brackenquay" in the memories of /work.';
     const gate = "calvergate: lock the gate";
     const words = (...found: Word[]) => found;
@@ -199,9 +200,9 @@ describe("what the tools answer for the ids that a session kept", () => {
             { get: words("calvergate"), search: words("calvergate") },
         ],
         [
-            "a rule under another's id",
+            "a rule under another's id, and a text that is not stood in",
             get("mem_a", gate, ["mem_b"]),
-            row("mem_c", gate),
+            row("mem_c", gate, ""),
             { got: [`mem_a: ${gate}`], missing: ["calvergate"], found: [`mem_c: ${gate}`] },
             { get: words("calvergate"), search: words("calvergate") },
         ],

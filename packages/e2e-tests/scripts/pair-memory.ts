@@ -572,7 +572,8 @@ export function scoreKept(
         memories: { objectId: string; content: string }[];
         missingObjectIds: string[];
     };
-    const rows = [...search.matchAll(/^\[\d+\] \[memory\] .*? id=(\S+) .*\n(.*)$/gm)];
+    // The text stands two spaces in under its header.
+    const rows = [...search.matchAll(/^\[\d+\] \[memory\] .*? id=(\S+) .*\n(?: {2})?(.*)$/gm)];
     const isMiss = search.includes('No results found for "brackenquay" in the memories of ');
     if (/truncated|omitted/.test(search) || (rows.length === 0 && !isMiss)) {
         throw new Error(`the search behind ${act} did not read every memory: ${search}`);
