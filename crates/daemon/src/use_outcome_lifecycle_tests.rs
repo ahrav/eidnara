@@ -155,11 +155,23 @@ async fn a_delete_step_with_an_unknown_outcome_converges_on_retry() {
     store.enqueue_memory_capture(message, now_ms()).unwrap();
     let waiting = || store.memory_capture_status(&key).unwrap().pending;
     assert_eq!(waiting(), 1);
+    // Where that message cannot be ended, the mark is not made.
+    let fault = "CREATE TRIGGER kept BEFORE UPDATE ON memory_capture_jobs BEGIN SELECT RAISE(ABORT,'kept'); END";
+    store.execute_tag_sql_for_test(fault).unwrap();
+    let refused = delete_session(&handler, "ses").await;
+    assert_eq!(refused["error"], "store_write_failed", "{refused}");
+    let deleted_at = served(&handler, &project)[0].serve.deleted_at;
+    assert_eq!((waiting(), deleted_at), (1, None));
+    store.execute_tag_sql_for_test("DROP TRIGGER kept").unwrap();
     *handler.use_outcome_delete_fault.lock().unwrap() = Some(kernel::KernelError::Io);
     let failed = delete_session(&handler, "ses").await;
     assert_eq!(failed["error"], "kernel_unavailable", "{failed}");
     assert!(store.load("ses").unwrap().row_version.is_some());
-    assert_eq!(waiting(), 0, "the write stands ahead of the mark");
+    assert_eq!(
+        waiting(),
+        0,
+        "the message has ended where the mark's answer is an error"
+    );
     let deleted_at = served(&handler, &project)[0].serve.deleted_at;
     assert!(deleted_at.is_some(), "the commit ran");
     let tip = handler.kernel.kernel_store().unwrap().tip().unwrap();

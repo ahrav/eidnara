@@ -828,7 +828,7 @@ impl MemoryStore {
 
     /// No source that awaits extraction leaves the queue unread while the guard lives. A claim asks the queue for the
     /// last time and hands its work out under one guard. The user's drop and the
-    /// delete of a project's memory hold it for their one write, and the deletion of a session for each of its two. So each of them ends ahead of that question, or it comes
+    /// delete of a project's memory hold it for their one write, and the deletion of a session for each of its own, two with a Kernel and one without. So each of them ends ahead of that question, or it comes
     /// behind the hand-out and cannot call it back. An expiry waits for nobody: while the guard lives, it is left to a later prune. A source that a failed
     /// extraction gives up has been read, and its lease keeps other claims away.
     ///

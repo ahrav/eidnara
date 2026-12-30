@@ -1845,7 +1845,11 @@ pub(super) async fn delete_session(handler: &Handler, session_id: &str) -> Value
     delete_on(&handler.core, test_route(7), session_id).await
 }
 
-async fn delete_on(core: &Arc<HandlerCore>, route: RouteHandle, session_id: &str) -> Value {
+pub(super) async fn delete_on(
+    core: &Arc<HandlerCore>,
+    route: RouteHandle,
+    session_id: &str,
+) -> Value {
     let outcome = core
         .handle_session_delete_value(
             route,
@@ -2002,7 +2006,7 @@ async fn session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_bet
     };
     assert!(objects(&captured).iter().all(|stands| *stands));
 
-    // F23, an application-fault cut: the Kernel retirement commits, then the delete returns before the memory store.
+    // F23, an application-fault cut: the Kernel retirement commits, then the delete returns before the memory store's delete of the session.
     handler
         .source_capture
         .stop_after_retirement
@@ -2097,30 +2101,42 @@ async fn session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_bet
     let tip = store.tip().unwrap() + 2;
     let page = source_capture::session_page_intent(other, &[evidence, format!("@{tip}")]);
     store.commit(page, |_| Ok(String::new())).unwrap();
-    // A message of that session waits to be read. The delete ends it ahead of its first page: where that write fails, nothing is retired, and where a later page is refused, the message has ended.
+    // Two messages of that session wait to be read. The delete ends them ahead of its first page: where that write reaches one and not the other, both wait with their text, none is counted and nothing is retired, and where a later page is refused, both have ended.
     let queue = handler.store().unwrap();
-    let message = memory_store::memory_capture::CaptureSource {
-        project: &digest,
-        harness: "opencode",
-        session_id: "ses_other",
-        message_id: "msg_waits",
-        role: "user",
-        text: "Keep each commit small.",
+    for message_id in ["msg_waits", "msg_waits_too"] {
+        let message = memory_store::memory_capture::CaptureSource {
+            project: &digest,
+            harness: "opencode",
+            session_id: "ses_other",
+            message_id,
+            role: "user",
+            text: "Keep each commit small.",
+        };
+        queue.enqueue_memory_capture(message, now_ms()).unwrap();
+    }
+    let waiting = || {
+        let whole = "SELECT COUNT(*) FROM memory_capture_jobs WHERE session_id='ses_other' AND abandoned_at_ms IS NULL AND text='Keep each commit small.'";
+        let read = |row: &rusqlite::Row| row.get::<_, i64>(0);
+        let whole = queue
+            .with_conn_for_test(|conn| conn.query_row(whole, [], read))
+            .unwrap();
+        let overview = queue
+            .memory_capture_overview(now_ms(), &HashSet::new())
+            .unwrap();
+        (whole, overview.ended_since_open)
     };
-    queue.enqueue_memory_capture(message, now_ms()).unwrap();
-    let waiting = || queue.memory_capture_status(&digest).unwrap().pending;
-    let fault = "CREATE TRIGGER kept BEFORE UPDATE ON memory_capture_jobs BEGIN SELECT RAISE(ABORT,'kept'); END";
+    let fault = "CREATE TRIGGER kept BEFORE UPDATE ON memory_capture_jobs WHEN EXISTS(SELECT 1 FROM memory_capture_jobs WHERE abandoned_at_ms IS NOT NULL) BEGIN SELECT RAISE(IGNORE); END";
     queue.execute_tag_sql_for_test(fault).unwrap();
     let failed = delete_on(&handler.core, test_route(8), "ses_other").await;
     assert_eq!(failed["error"], "store_write_failed", "{failed}");
     let stands = (waiting(), live_for_session(&store, "ses_other").len());
-    assert_eq!(stands, (1, others));
+    assert_eq!(stands, ((2, 0), others));
     let unavailable = crate::use_outcome_writer::LifecycleWrite::DeleteKernelUnavailable;
     assert_eq!(handler.use_outcome_lifecycle.get(unavailable), 0);
     queue.execute_tag_sql_for_test("DROP TRIGGER kept").unwrap();
     let refused = delete_on(&handler.core, test_route(8), "ses_other").await;
     assert_eq!(refused["error"], "source_retirement_failed", "{refused}");
-    assert_eq!(waiting(), 0);
+    assert_eq!(waiting(), (0, 2));
     assert!(live_for_session(&store, "ses_other").is_empty());
     assert!(!object_of(dir.path(), &of_other[0]).exists());
     // The refusal is the replay: the tip stands, so the same page meets its receipt again.
@@ -2136,11 +2152,11 @@ async fn session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_bet
 }
 
 /// A delete that ends between the two stores leaves none of its session's waiting messages to anybody. One laid state holds
-/// a typed message of the session, one with a prepared answer, and a typed one of another session of the same project and
-/// harness. While the Kernel is starting the delete is refused, and all three wait as they were. With it open the delete
+/// a typed message of the session, one with a prepared answer, one whose reading failed, and a typed one of another session
+/// of the same project and harness. While the Kernel is starting the delete is refused, and all four wait as they were. With it open the delete
 /// stops behind its Kernel step: the other session is handed its own message alone. The delete sent again answers `ok`,
 /// and each message counts as ended once. Between the two deletes the session's message offered again is answered with its
-/// job and stays unread, and the ended ones count as neither failed nor given up. The session has no captured source and
+/// job and stays unread, the ended ones count as neither failed nor given up, and the mark of a cleared text stands. The session has no captured source and
 /// no use record. It rejects a delete with
 /// no such write, a write ahead of the Kernel's answer, one that a page of the sources alone makes, one for the whole
 /// project, one that passes over a prepared answer, and one that the repeat trips over or counts again.
@@ -2152,6 +2168,7 @@ async fn a_delete_that_ends_between_the_stores_hands_out_no_waiting_message_of_i
     for (route, session, id, text) in [
         (7, SESSION, "typed", "Staging listens on port 4321."),
         (7, SESSION, "prepared", "Releases are cut on Mondays."),
+        (7, SESSION, "failed", "The build cache lives in one place."),
         (8, "ses_other", "other", "Keep each commit small."),
     ] {
         let binding = SessionBinding {
@@ -2168,11 +2185,18 @@ async fn a_delete_that_ends_between_the_stores_hands_out_no_waiting_message_of_i
     }
     let key = capture_key(&project);
     let queued = store.pending_memory_captures(&key, "pi", now_ms()).unwrap();
-    let answered = queued.iter().find(|job| job.message_id == "prepared");
+    let job = |id: &str| queued.iter().find(|job| job.message_id == id).unwrap();
     let plan = r#"{"version":3,"model":"custom-native/model","existing":[],"memories":[]}"#;
     store
-        .prepare_memory_capture(answered.unwrap().row(), plan)
+        .prepare_memory_capture(job("prepared").row(), plan)
         .unwrap();
+    let failed = job("failed").row();
+    let retry_at = now_ms() + 60_000;
+    assert!(
+        !store
+            .fail_memory_capture(failed, "model_failed", retry_at, true, now_ms())
+            .unwrap()
+    );
     // Each message as `id|text|prepared answer|state`, where the state of an ended one is the word it keeps. The status counts one under this word as neither failed nor pending.
     let messages = || {
         let rows = "SELECT group_concat(message_id||'|'||text||'|'||ifnull(prepared_json,'')||'|'||
@@ -2184,16 +2208,34 @@ async fn a_delete_that_ends_between_the_stores_hands_out_no_waiting_message_of_i
             .unwrap()
     };
     let ended = || {
-        let overview = store.memory_capture_overview(now_ms(), &HashSet::new());
-        overview.unwrap().ended_since_open
+        let overview = store
+            .memory_capture_overview(now_ms(), &HashSet::new())
+            .unwrap();
+        (overview.ended_since_open, overview.given_up)
+    };
+    let counts = || {
+        let status = json!({"method": "memory.capture.status", "session_id": "ses_other"});
+        let status = tool_body(handler.handle_memory_capture_status(test_route(8), &status));
+        ["pending", "prepared", "completed", "failed"].map(|count| status[count].as_u64().unwrap())
+    };
+    let clears = || {
+        store
+            .truncate_cleared_captures(Duration::from_secs(5))
+            .unwrap()
     };
 
     let refused = delete_session(&handler, SESSION).await;
     assert_eq!(refused["error"], "kernel_unavailable", "{refused}");
     let whole = format!(
-        "typed|Staging listens on port 4321.||waits\nprepared|Releases are cut on Mondays.|{plan}|waits\nother|Keep each commit small.||waits"
+        "typed|Staging listens on port 4321.||waits\nprepared|Releases are cut on Mondays.|{plan}|waits\nfailed|The build cache lives in one place.||waits\nother|Keep each commit small.||waits"
     );
     assert_eq!(messages(), whole);
+    assert_eq!((counts(), ended()), ([4, 1, 0, 1], (0, 0)));
+    clears();
+    assert!(
+        !clears(),
+        "no mark of a cleared text stands ahead of the cut"
+    );
 
     let root = dir.path().join("kernel");
     handler
@@ -2206,15 +2248,14 @@ async fn a_delete_that_ends_between_the_stores_hands_out_no_waiting_message_of_i
         .store(true, std::sync::atomic::Ordering::Release);
     let stopped = delete_session(&handler, SESSION).await;
     assert_eq!(stopped["error"], "injected_stop", "{stopped}");
+    assert!(clears(), "the write set the mark of a cleared text");
     let again = json!({"method": "memory.capture", "session_id": SESSION,
         "messages": [{"id": "typed", "role": "user", "text": "Staging listens on port 4321."}]});
     let replayed = tool_body(handler.handle_memory_capture(test_route(7), &again).await);
-    let job = &queued
-        .iter()
-        .find(|job| job.message_id == "typed")
-        .unwrap()
-        .job_id;
-    assert_eq!(replayed, json!({"state": "accepted", "jobs": [job]}));
+    assert_eq!(
+        replayed,
+        json!({"state": "accepted", "jobs": [job("typed").job_id]})
+    );
     let next = json!({"method": "memory.capture.next", "session_id": "ses_other",
         "model": "custom-native/model"});
     let work = tool_body(
@@ -2233,19 +2274,65 @@ async fn a_delete_that_ends_between_the_stores_hands_out_no_waiting_message_of_i
     let others = "other|Keep each commit small.||waits";
     assert_eq!(
         messages(),
-        format!("typed|||dropped_by_user\nprepared|||dropped_by_user\n{others}")
+        format!(
+            "typed|||dropped_by_user\nprepared|||dropped_by_user\nfailed|||dropped_by_user\n{others}"
+        )
     );
-    assert_eq!(ended(), 2);
-    assert_eq!(work["given_up"], Value::Null, "{work}");
-    let status = json!({"method": "memory.capture.status", "session_id": "ses_other"});
-    let status = tool_body(handler.handle_memory_capture_status(test_route(8), &status));
-    let counts = ["pending", "prepared", "completed", "failed"].map(|count| &status[count]);
-    assert_eq!(counts, [1, 0, 0, 0], "{status}");
+    assert_eq!((counts(), ended()), ([1, 0, 0, 0], (3, 0)));
+    assert!(work.get("given_up").is_none(), "{work}");
 
     let deleted = delete_session(&handler, SESSION).await;
     assert_eq!(deleted["ok"], true, "{deleted}");
     assert_eq!(messages(), others);
-    assert_eq!(ended(), 2);
+    assert_eq!(ended(), (3, 0));
+}
+
+/// The memory store's sweep comes behind the Kernel's step. Where it fails, the delete answers `store_write_failed` with
+/// the session's sources retired and its waiting message ended, and the session is captured as before: a new message of it
+/// gets a job. The delete sent again answers `ok` and counts the new message alone. It rejects a sweep that takes the
+/// ended message for a waiting one, and a failed delete whose session is no longer captured.
+#[tokio::test]
+async fn a_delete_whose_sweep_fails_has_ended_what_waited_and_takes_new_messages() {
+    let config = DaemonConfig {
+        memory_auto_capture: true,
+        ..capture_config(true)
+    };
+    let (handler, _dir, _project) = capture_handler(config, true).await;
+    let window = [opencode_user(
+        "msg_u1",
+        1_700_000_000_000,
+        "please run the tests",
+    )];
+    pass(&handler, transform_with(&window, "base-1")).await;
+    settle(&handler).await;
+    let (store, queue) = (kernel_store(&handler), handler.store().unwrap());
+    assert!(!live_for_session(&store, SESSION).is_empty());
+    let offer = async |id: &str| {
+        let request = json!({"method": "memory.capture", "session_id": SESSION,
+            "messages": [{"id": id, "role": "user", "text": format!("Keep commit {id} small.")}]});
+        let taken = tool_body(handler.handle_memory_capture(test_route(7), &request).await);
+        taken["jobs"].as_array().unwrap().len()
+    };
+    let counts = || {
+        let overview = queue
+            .memory_capture_overview(now_ms(), &HashSet::new())
+            .unwrap();
+        (overview.waiting, overview.ended_since_open)
+    };
+    assert_eq!((offer("waits").await, counts()), (1, (1, 0)));
+    let fault = "CREATE TRIGGER sweep_fault BEFORE DELETE ON memory_capture_jobs BEGIN SELECT RAISE(ABORT,'kept'); END";
+    queue.execute_tag_sql_for_test(fault).unwrap();
+    let failed = delete_session(&handler, SESSION).await;
+    assert_eq!(failed["error"], "store_write_failed", "{failed}");
+    assert!(live_for_session(&store, SESSION).is_empty());
+    assert_eq!(counts(), (0, 1));
+    assert_eq!((offer("later").await, counts()), (1, (1, 1)));
+    queue
+        .execute_tag_sql_for_test("DROP TRIGGER sweep_fault")
+        .unwrap();
+    let deleted = delete_session(&handler, SESSION).await;
+    assert_eq!(deleted["ok"], true, "{deleted}");
+    assert_eq!(counts(), (0, 2));
 }
 
 /// What a hand-over to the collector meets fails nothing of the delete. With one unlink refused, the delete answers `ok`, each capture of the session is refused by its evidence id, and one object alone of those that nothing else holds still stands. With the writer busy for a hand-over's whole wait, here in the first one's unlink, the delete answers `ok` behind that one wait and leaves the others to the collector. With two unlinks that take more than half a wait each, every object goes, since each hand-over has a wait of its own. It rejects a delete that answers the collector's error, hand-overs that end at the first one, hand-overs that each wait anew, and hand-overs that share one wait.
