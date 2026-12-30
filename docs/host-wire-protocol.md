@@ -1849,6 +1849,9 @@ decisions alone; those further decisions count toward the document's byte bound 
 bound of one decision for each source nor its bound of 64 proposals. Clients must request `next` again and see `ready` before reporting
 completion. Other submission states include `stale`, `pending`, `disabled`,
 `store_failed`, and, on an observational route (Section 8.2), `unavailable`; mismatched models and malformed envelopes are errors.
+A submission under a lease whose earlier submission is still being settled is dropped: it is answered `pending` with
+`settling` set to `true`, it records nothing, and the earlier one decides what becomes of the lease. No other answer
+holds `settling`.
 
 The `pending` reply to an extraction that ended in `provider_unavailable` holds
 `oldest_unread_at_ms`: when the oldest source of the route's queue without a
