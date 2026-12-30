@@ -1889,3 +1889,34 @@ async fn a_delete_under_another_name_ends_no_row_of_a_persons_session() {
     assert_eq!(body(deleted)["ok"], true);
     assert_eq!(waits(), 0);
 }
+
+/// A session that the store holds as made for one named reader opens for no other named reader who shows another
+/// conversation: that reader's pass is refused as a pass of another root is, and so are the session's notes on its
+/// route. A route of another name that shows the same conversation is let in, as where a session's file was handed
+/// over.
+#[tokio::test]
+async fn another_named_readers_conversation_is_no_pass_of_a_persons_session() {
+    // Fails where the pass asks the root alone: Bob's window then reads as a revert of her own, which removes her folds.
+    let rig = Rig::new().await;
+    rig.block(ALICE).await;
+    let bob = (57, ALICE.1, Some("bob"));
+    rig.open(bob);
+    let refusal = |outcome: PreparedOutcome| match outcome {
+        PreparedOutcome::Error { code, message } => (code, message),
+        other => panic!("{other:?}"),
+    };
+    let not_open = (
+        "session_unresolved".to_string(),
+        CROSS_ROOT_LINEAGE_MESSAGE.to_string(),
+    );
+    let begun = vec![ck("0000000a", 1, "Another conversation begins here.")];
+    let mut other = request_with_usage(begun, 1_000, 200_000);
+    other["session_id"] = json!(ALICE.1);
+    let pass = (rig.handler).handle_transform_applied_for_test(test_route(bob.0), other);
+    assert_eq!(refusal(pass.await), not_open);
+    let read = json!({"name": "eidnara_note", "arguments": {"action": "read"}});
+    let notes = (rig.handler).dispatch_value_for_test(test_route(bob.0), read);
+    assert_eq!(refusal(notes.await), not_open);
+    // The same messages as hers: the conversation that the store holds.
+    assert!(serve(&rig.handler, bob.0, ALICE.1).await.is_object());
+}

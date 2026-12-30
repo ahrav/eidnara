@@ -9670,6 +9670,22 @@ impl MemoryStore {
             .map_err(Into::into)
     }
 
+    /// The `entity` term of the principal whose read the session's block was last made from
+    /// ([`ModuleMeta::project_memory_reader`]): `None` where the store holds no row of the session, and where its row was
+    /// made for a route that named nobody.
+    pub fn session_made_for(&self, session_id: &str) -> Result<Option<String>, MemoryStoreError> {
+        self.inner
+            .with_conn(|conn| {
+                conn.prepare_cached(
+                    "SELECT json_extract(meta, '$.project_memory_reader') FROM cache_state WHERE session_id = ?1",
+                )?
+                .query_row(params![session_id], |row| row.get::<_, Option<String>>(0))
+                .optional()
+            })
+            .map(Option::flatten)
+            .map_err(Into::into)
+    }
+
     /// Delete every row whose ownership is expressed by an exact `session_id` column.
     /// Project memories and conditional notes survive because their ownership is project-scoped;
     /// session notes and every cache/overlay/producer ledger row are removed atomically.

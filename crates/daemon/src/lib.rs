@@ -8138,33 +8138,60 @@ impl HandlerCore {
         ),
     ) -> Result<(), PreparedOutcome> {
         let (session, project) = (&binding.session, &binding.kernel_project);
-        if !self.process_proves_session(session, project.root(), false) {
+        // A session that the store holds as made for another named reader is held to the rule of another root: the pass
+        // is let in by what its window shows of the session, as where a session's file was handed over, and refused
+        // where it shows another conversation, whose pass would remove the first reader's folds as a revert does.
+        let mut must_show = self
+            .made_for_another_reader(store, session, binding)
+            .await?;
+        if !must_show && !self.process_proves_session(session, project.root(), false) {
             let (asked, id) = (Arc::clone(store), session.clone());
             let read = move || asked.has_cache_state(&id);
             let Ok(Ok(cached)) = kernel_routes::blocking(read).await else {
                 return Err(store_unavailable_error());
             };
             let lineage = (self.session_lineage(session, project, cached, LINEAGE_WAIT)).await?;
-            if lineage == Some(false) {
-                let (store, session) = (Arc::clone(store), session.clone());
-                let (messages, held) = (request.messages.clone(), held.clone());
-                let shows = move || {
-                    let shown = transform::window_shows_session(&store, &session, messages);
-                    drop(held);
-                    shown
-                };
-                let Ok(Ok(shown)) = kernel_routes::blocking(shows).await else {
-                    return Err(store_unavailable_error());
-                };
-                if !shown {
-                    return Err(cross_root_lineage_error());
-                }
+            must_show = lineage == Some(false);
+        }
+        if must_show {
+            let (store, session) = (Arc::clone(store), session.clone());
+            let (messages, held) = (request.messages.clone(), held.clone());
+            let shows = move || {
+                let shown = transform::window_shows_session(&store, &session, messages);
+                drop(held);
+                shown
+            };
+            let Ok(Ok(shown)) = kernel_routes::blocking(shows).await else {
+                return Err(store_unavailable_error());
+            };
+            if !shown {
+                return Err(cross_root_lineage_error());
             }
         }
         for prior in request.descent_sources() {
             self.ask_lineage(prior, binding).await?;
         }
         Ok(())
+    }
+
+    /// Whether the store holds `session` as last made for another named reader than the route's: both name a principal,
+    /// and the two differ. A route that names nobody, and a session made for nobody, are let be, so one person who sets
+    /// the name or takes it out goes on in the same session.
+    async fn made_for_another_reader(
+        &self,
+        store: &Arc<MemoryStore>,
+        session: &str,
+        binding: &SessionBinding,
+    ) -> Result<bool, PreparedOutcome> {
+        let Some(own) = binding.reader().principal_term().map(str::to_owned) else {
+            return Ok(false);
+        };
+        let (asked, id) = (Arc::clone(store), session.to_string());
+        let read = move || asked.session_made_for(&id);
+        let Ok(Ok(made_for)) = kernel_routes::blocking(read).await else {
+            return Err(store_unavailable_error());
+        };
+        Ok(made_for.is_some_and(|other| other != own))
     }
 
     /// `transform.boundary` (Section 7.10.2 of the wire protocol): one read-only anchor page.
@@ -14052,6 +14079,16 @@ impl HandlerCore {
         let bound_session = binding.session.as_str();
         if bound_session.trim().is_empty() {
             return Err(session_unresolved_error());
+        }
+        // The tools of a session that another named reader holds are not this route's, as with a session of another
+        // root: its notes are neither read nor written here. A pass of this route that shows the same conversation
+        // makes the session this reader's first.
+        if let Some(store) = self.store()
+            && self
+                .made_for_another_reader(&store, bound_session, &binding)
+                .await?
+        {
+            return Err(cross_root_lineage_error());
         }
 
         // A transform accepted on this root proves the session, also beside another root. A session
