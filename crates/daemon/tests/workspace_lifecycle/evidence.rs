@@ -1366,6 +1366,94 @@ mod twins_h343 {
         answer["erase"] == done()
     }
 
+    /// A decision under `scope_id` with the words `said`, admitted as observed in code against an observation of its
+    /// own lineage, as `stage1_eligibility.rs` writes one: the class that `auto_inject` serves.
+    fn verified(store: &KernelStore, scope_id: &str, said: &str) {
+        let lineage = "theirs-verified-lineage".to_string();
+        let wrote = store.commit(intent("theirs-verified"), |envelope| {
+            envelope.insert_observation(kernel::ObservationSpec {
+                observation_id: "observation-theirs-verified".to_string(),
+                object_id: "observation-object-theirs-verified".to_string(),
+                domain_id: "memory".to_string(),
+                proposition_id: None,
+                scope_id: None,
+                anchor_id: None,
+                evidence_id: None,
+                observation_kind: "code_present".to_string(),
+                payload: kernel::ObservationPayload {
+                    summary: "code present".to_string(),
+                    classification: "code_present".to_string(),
+                    detail: None,
+                },
+                observed_at: 1,
+                dependencies: Vec::new(),
+                source_kind: "repo".to_string(),
+                source_id: lineage.clone(),
+                source_revision: 1,
+                sensitivity: Sensitivity::Normal,
+            })?;
+            envelope.insert_decision(DecisionSpec {
+                decision_id: "dec-theirs-verified".to_string(),
+                object_id: "theirs-verified".to_string(),
+                domain_id: "memory".to_string(),
+                proposition_id: None,
+                scope_id: Some(scope_id.to_string()),
+                anchor_id: None,
+                evidence_id: None,
+                decision_kind: "architecture".to_string(),
+                payload: kernel::DecisionPayload {
+                    summary: said.to_string(),
+                    rationale: "observed in code".to_string(),
+                },
+                source_kind: "repo".to_string(),
+                source_id: lineage.clone(),
+                source_revision: 1,
+                sensitivity: Sensitivity::Normal,
+            })?;
+            envelope.record_admission(kernel::AdmissionRequest {
+                candidate_id: None,
+                subject_object_id: Some("theirs-verified".to_string()),
+                source_class: Some(kernel::SourceClass::TrustedLocalCode),
+                taint_class: Some(kernel::TaintClass::CurrentCode),
+                event: kernel::AdmissionEvent {
+                    kind: kernel::EventKind::CodeObserved,
+                    trigger_object_id: Some("observation-object-theirs-verified".to_string()),
+                    approval_object_id: None,
+                    evidence_id: None,
+                    reason: "CodeObserved".to_string(),
+                },
+            })?;
+            Ok(String::new())
+        });
+        wrote.expect("the verified decision");
+    }
+
+    /// The rows of one `kernel.read` of the workspace at `there`, each without the tip that its token names.
+    async fn given_rows(
+        daemon: &KernelDaemon,
+        route: host_runtime::RouteHandle,
+        there: &Path,
+        surface: &str,
+    ) -> Vec<Value> {
+        let request = json!({
+            "method": "kernel.read",
+            "session_id": SESSION,
+            "project_root": there.to_str().unwrap(),
+            "surface": surface,
+            "as_of": null,
+            "gated": false,
+        });
+        let mut answer = daemon.call_on(route, request).await;
+        assert_eq!(answer["state"]["kind"], "available", "{answer}");
+        let mut rows = answer["rows"].take();
+        for row in rows.as_array_mut().into_iter().flatten() {
+            if let Some(token) = row["token"].as_object_mut() {
+                token.remove("known_as_of");
+            }
+        }
+        rows.as_array().cloned().unwrap_or_default()
+    }
+
     /// What the workspace at `there` is given on the two surfaces of `kernel.read`, the rows of each answer as text:
     /// the block of its next session, and a search.
     async fn given(
@@ -1432,9 +1520,22 @@ mod twins_h343 {
             let stated = commit_request(there, "theirs-same", "theirs-same", vec![stated]);
             let answer = daemon.call_on(route, stated).await;
             assert_eq!(answer["state"]["kind"], "available", "{answer}");
+            // And it holds the words as a decision that was observed in code, the class that a next session's block
+            // is given.
+            let scope = given_rows(daemon, route, there, "explicit_search").await;
+            let scope = scope
+                .iter()
+                .find(|row| row["object"]["object_id"] == "theirs-same");
+            let scope = scope.expect("the stated memory")["scope_id"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            verified(&store, &scope, &twins.text);
             materialize(&store);
             let before = given(daemon, route, there).await;
-            assert!(before[1].contains(twins.text.as_str()), "{before:?}");
+            for read in &before {
+                assert!(read.contains(twins.text.as_str()), "{before:?}");
+            }
             for step in 0..steps {
                 let standing: Vec<usize> = (0..memories.len())
                     .filter(|&at| memories[at].1 != Standing::Erased)
