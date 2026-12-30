@@ -1,0 +1,11 @@
+build tip
+every source open: org: org > team: team > team: own in team > memory: project > memory: own; memory=complete,task=complete,team=complete,shared=complete,org=complete
+archive of ws-team: {"state":"archived","at":"2026-12-30T22:19:59Z"}
+behind the archive of the team's workspace: org: org > memory: project > memory: own; memory=complete,task=complete,team=complete,shared=complete,org=complete
+restore of ws-team: {"state":"open"}
+behind its restore: org: org > team: team > team: own in team > memory: project > memory: own; memory=complete,task=complete,team=complete,shared=complete,org=complete
+end of the source org: {"request_id":"e1","outcome":"ended"}
+behind the end of org: team: team > team: own in team > memory: project > memory: own; memory=complete,task=complete,team=complete,shared=complete,org=denied
+a query with no term: no result; memory=complete,task=complete,team=complete,shared=complete,org=denied
+gateway exit 0
+exit=0
