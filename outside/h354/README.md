@@ -24,10 +24,10 @@ at `e5bbd3833`. Host x86_64, 30 December 2026, 17:41 to 21:41 UTC. No pull reque
 4. The rule that makes two sends of a write one write stands in no document. (`proposed-wire-section.md`)
 5. A mark typed again from another session or the other harness writes a commit that changes nothing and answers
    "Applied"; in its own session it answers "Unchanged". (cells K1 to K8)
-7. Of two tool calls of one answer whose ids share the part ahead of the bar (`c1|i1`, `c1|i2`), the daemon leaves
-   the second call out and sends its result without it. (fourth test of the Pi file; cells D5 and D6)
 6. A write that is absorbed or refused leaves nothing an operator can read, and the store's record of who wrote a
    memory and when is printed by no command. (cells O1 to O7)
+7. Of two tool calls of one answer whose ids share the part ahead of the bar (`c1|i1`, `c1|i2`), the daemon leaves
+   the second call out and sends its result without it. (fourth test of the Pi file; cells D5 and D6)
 
 ## To run the tests
 
@@ -45,7 +45,7 @@ EIDNARA_E2E_DIRECT_HOST_FIXTURE_BIN=$PWD/../../target/release/examples/direct_ho
 
 Run them against a release build of the daemon, as above: against a debug build the daemon asserts where the release build leaves the later tool turn out, the pass fails, and Pi's second test passes for that reason (`records/e2e-pi-bash-debug-daemon-log.txt`).
 
-At the tip's plugin source all three of Pi fail, and of OpenCode the first and the third (OpenCode sends the provider both results of `bash`). At this branch's head Pi's second test alone fails: the daemon still leaves the later tool turn out of the provider's request. For OpenCode's file put `opencode` 1.19.6 on the PATH and name it in place of the Pi file.
+At the tip's plugin source all four of Pi fail, and of OpenCode the first and the third (OpenCode sends the provider both results of `bash`). At this branch's head Pi's second and fourth test fail: the daemon's guard is untouched. For OpenCode's file put `opencode` 1.19.6 on the PATH and name it in place of the Pi file.
 
 ## To run a cell of the table
 
