@@ -1703,8 +1703,8 @@ whether the call failed, and how long the result was, and a summary can say that
 it does not write: your harness's own transcript holds each result and the whole conversation, and the provider of your
 model received both. Start your harness again behind a change of the list, and mind that listing a tool removes nothing
 that Eidnara stored before. Where Eidnara cannot read the list, or cannot read your file whole, it takes every tool for
-listed, with the same four cases, until you repair the file and start your harness again. `eidnara doctor` says so,
-with the file and the cause, and so does OpenCode. A Pi session does not always say it.
+listed, with the same four cases, until you repair the file and start your harness again. Pi, where it has an
+interface, OpenCode in its terminal and `eidnara doctor` say so once, with the file and the cause.
 
 Four things of a listed tool are still kept in this version. What the agent repeats of a result, in an answer or in a
 later tool call, is kept as any text is, and it can go into a summary or a memory. A summary that Pi or OpenCode makes
