@@ -36,6 +36,8 @@ environment is set.
   the day with the second prototype. Wave 4: OpenCode's day under the portal and "no route" with the third. Wave 5
   (`--cross`): typed in Pi inside the outage, a fresh OpenCode session of the same project asked behind the return.
   Wave 6: wave 1's table with the three prototypes on together, and the quiet return's prototype cells once more.
+  Wave 7: wave 1's twelve state cells a second time, for the spread. `compare.sh`: one line a day for the table with
+  and without the prototypes.
 
 The paths in these files are the seat's scratch paths and have to be changed to run them. Base ports above 32767
 can meet an outbound connection's port of the host (two runs of wave 3 lost their meter that way and were run again
@@ -52,7 +54,10 @@ at 28000 and 28010).
 
 ## The records
 
-`records/` holds the rows (`rows-*.jsonl`, from `table.ts`) and the side-by-side views (`matrix-*.txt`) of each wave.
+`records/` holds the rows (`rows-*.jsonl`, from `table.ts`), the side-by-side views (`matrix-*.txt`), the days in one
+line each (`compare-wave1.txt`, `compare-wave6.txt` with the three prototypes, `compare-wave7.txt` the second run),
+the quiet return (`quiet-wave2.txt`, `quiet-wave6.txt`), the typed turns (`turns-wave1-wave3.txt`) and the other
+harness (`cross-wave5.txt`).
 The runs' own files (meter ledgers, readings, logs) stand under `~/research/outside/runs/` on the seat's host.
 
 ## Limits
