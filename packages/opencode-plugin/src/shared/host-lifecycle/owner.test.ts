@@ -951,6 +951,23 @@ describe("managed lifecycle owner", () => {
         }
         rmSync(above);
 
+        // A link in the place of the directory is told as a link: of it `test -d` says that it is a directory.
+        const moved = join(dirname(f.dataRoot), "moved-to-another-disk");
+        mkdirSync(moved, { mode: 0o700 });
+        symlinkSync(moved, above);
+        for (const staging of [true, false]) {
+            const { reason, staging: fault } = refusal(staging);
+            expect([reason, fault]).toEqual([
+                "wedged",
+                {
+                    directory: above,
+                    fault: "it is a symbolic link, and Eidnara follows a link at its data root or above it and none below: move the directory back to this place",
+                },
+            ]);
+        }
+        expect(readdirSync(moved)).toEqual([]);
+        rmSync(above);
+
         // A launcher that differs from the listed one is a fault of the package, so the result names no directory.
         const launcher = join(f.packageDir, "payload", "bin", "eidnara-host");
         writeFileSync(launcher, Buffer.from("\x7fELF qualified launchex\n"));

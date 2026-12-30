@@ -786,6 +786,19 @@ type DirectoryPurpose = "lookup" | "preview" | "stage" | "verify";
 
 const WRITE_AND_SEARCH = fsConstants.W_OK | fsConstants.X_OK;
 
+/** What a refused name is told as where it is a link: the system call's `not a directory` denies what `test -d` shows. */
+const LINK_FAULT =
+    "it is a symbolic link, and Eidnara follows a link at its data root or above it and none below: move the directory back to this place";
+
+/** {@link LINK_FAULT} for a name that the walk did not follow and that is a link, looked at through the held parent. */
+function linkFault(entry: string): string | undefined {
+    try {
+        return lstatSync(entry).isSymbolicLink() ? LINK_FAULT : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
 /**
  * Open each component without following links. The caller owns the returned descriptor.
  * Lookup admits a caller-owned destination with no group or other write bits. Staging
@@ -847,7 +860,9 @@ export function openBootstrapDirectory(
                     }
                     throw refused(faultOf(error));
                 }
-                if (code === "ELOOP" || code === "ENOTDIR") throw refused(faultOf(error));
+                if (code === "ELOOP" || code === "ENOTDIR") {
+                    throw refused(linkFault(entry) ?? faultOf(error));
+                }
                 throw error;
             }
             if (child === null) return null;
