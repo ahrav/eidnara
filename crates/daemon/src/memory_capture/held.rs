@@ -308,8 +308,8 @@ impl HandlerCore {
                 .map(|(hold, shown)| (shown[0].queue.consent.word(), hold, shown))
                 .collect();
             let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
-            let is_deleted = deleted.contains(&session);
             for (word, hold, shown) in ready {
+                let is_deleted = deleted.contains_in(&session, &[shown[0].queue.project.clone()]);
                 let read_from = match word {
                     CaptureWord::Yes { read_from, .. } if !is_deleted => Some(read_from),
                     CaptureWord::Yes { .. } | CaptureWord::No { .. } => None,

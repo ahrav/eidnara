@@ -2035,6 +2035,38 @@ async fn what_is_held_goes_by_what_capture_says_at_the_pass_that_shows_it() {
     }
 }
 
+/// A deletion that one project's route sent for a session with no lineage is for that project alone. A fragment that a
+/// route of another project offers under the same id behind it waits as any other, and the pass that shows its message
+/// durable queues it. A road that asks the list of deleted sessions by the id alone drops it there.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_deletion_on_one_project_keeps_no_held_fragment_of_another_out() {
+    let (handler, _store, dir, _project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+    let other = dir.path().join("other-project");
+    std::fs::create_dir_all(&other).unwrap();
+    bind(&handler, 8, &other, "opencode", &[VAULT]);
+    let delete = json!({ "method": "session.delete", "session_id": SESSION });
+    let deleted = tool_body(handler.dispatch_value(test_route(7), delete).await);
+    assert_eq!(deleted["ok"], true, "{deleted}");
+
+    // The first project's own later offer is kept out, held or not: the answer names no job, and nothing waits.
+    assert_eq!(offer(&handler, json!([assistant("m0", "say")])).await, 0);
+    assert_eq!(held(&handler, 7), [""; 0]);
+    assert_eq!(
+        offer_on(&handler, 8, json!([assistant("m0", "say")])).await,
+        0
+    );
+    assert_eq!(held(&handler, 8), ["m0"]);
+    handler.unbind_route(test_route(7));
+    let shown = shown_as(
+        "opencode",
+        &[("u0", "ask"), ("m0", "step, say"), ("u1", "ask")],
+    );
+    source_capture_tests::pass_on(&handler, test_route(8), shown).await;
+    settled(&handler).await;
+    assert_eq!(queued(&dir), ["m0"]);
+    assert_eq!(held(&handler, 8), [""; 0]);
+}
+
 /// The hold's bounds, in fragments and in bytes with what stands beside a fragment: the one that arrives past them is
 /// dropped, and what was there stays. What stands behind the session's window, which no pass shows any more, gives way.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
