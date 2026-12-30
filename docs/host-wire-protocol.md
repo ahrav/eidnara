@@ -2377,7 +2377,8 @@ without `messages`. The answer is `accepted` with an empty `jobs`, and the membe
 of another time changes nothing. Two clients can both tell it before the daemon hears of the first. Where the last look
 of `next` is a no, the batch went to nobody, and the daemon takes the record of its dispatch back; where the store
 refuses that write, the attempt stays counted and the log says so. Each look is a sample: what it let in is finished,
-what is queued stays queued and can still expire (`memory.capture`, above), and a call that a harness has begun is not
+but for what an archive of the project or a restore since keeps out (Section 7.20), what is queued
+stays queued and can still expire (`memory.capture`, above), and a call that a harness has begun is not
 cancelled. The looks of `next` at that file, ahead of a batch and behind the record of its dispatch, find its models as
 well. An extraction goes to no model of the route's bind that the file no longer names in its summarizer chain, and a
 statement reading or the reading of what a statement changes to none that it names neither there nor, where that is on,
