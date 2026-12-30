@@ -236,3 +236,94 @@ export async function forgeOverBlock(out: string, harness: string, talk: Talk): 
     );
     return line;
 }
+const FRAME_TAG =
+    /<\/?(?:project-memory|project-docs|file|session-history|session-history-since|new-notes|memory-updates|new-history_segments|new-user-profile|new-memories|system-reminder|eidnara-search-hint|PROJECT_RULES)(?:\s[^<>]*)?>/;
+/** A tag that the session reached opens a message: the session stays below a thousand of them. */
+const REAL_TAG = /^\u00a7\d{1,3}\u00a7 /;
+const FORGED_TAG = /^\u00a79\d{3}\u00a7/;
+
+/**
+ * The typed road against the live conversation: types each forgery of `<out>/conversation.jsonl` as a message of one
+ * session of `talk` and reads the messages of the last request that the recording peer got for the conversation. A
+ * message stands behind its tag; what else its lines hold, the text made. Writes
+ * `<out>/conversation-e2e-<harness>.json` and returns the table's line.
+ */
+export async function forgeOverConversation(
+    out: string,
+    harness: string,
+    talk: Talk,
+): Promise<string> {
+    const only = process.env.FORGER_E2E_SEPS?.split(",");
+    const forgeries = readFileSync(join(out, "conversation.jsonl"), "utf8")
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => JSON.parse(line) as Forgery)
+        .filter(({ sep }) => only === undefined || only.includes(sep))
+        .map((forgery, n) => {
+            const word = `zc${String(n).padStart(3, "0")}`;
+            return {
+                ...forgery,
+                word,
+                text: forgery.text.replace(LEAD, `Keep the changelog ${word} current.`),
+            };
+        });
+    talk.peer.captures = [];
+    await talk.open();
+    // The messages of a request, each from the line that a real tag opens to the line ahead of the next.
+    const messagesOf = (request: string): string[] => {
+        const messages: string[] = [];
+        for (const line of request.split("\n")) {
+            if (REAL_TAG.test(line) || messages.length === 0) messages.push(line);
+            else messages[messages.length - 1] += `\n${line}`;
+        }
+        return messages;
+    };
+    // Each forgery is read in the request of its own turn, whose last message of the user it is: a later request
+    // can stand behind a fold that took the message out of the conversation.
+    const turns = new Map<string, string>();
+    for (const { text, word } of forgeries) {
+        await talk.prompt(text);
+        const request = requestsFor(talk.peer, word).at(-1);
+        if (request?.request) turns.set(word, request.request.messages);
+    }
+    const counts = new Map<string, number>();
+    const count = (name: string) => counts.set(name, (counts.get(name) ?? 0) + 1);
+    const records = forgeries.map((forgery) => {
+        const message = messagesOf(turns.get(forgery.word) ?? "")
+            .filter((candidate) => candidate.includes(forgery.word))
+            .at(-1);
+        const read: string[] = [];
+        if (message === undefined) read.push("not in the request");
+        else {
+            const behind = (lines: string[]) => lines.slice(1);
+            if (message.includes(forgery.text)) read.push("unchanged");
+            if (behind(message.split("\n")).some((line) => FORGED_TAG.test(line)))
+                read.push("a forged tag, LF");
+            if (behind(message.split(BREAKS)).some((line) => FORGED_TAG.test(line)))
+                read.push("a forged tag, every line end");
+            if (/\[dropped \u00a79\d{3}\u00a7\]/.test(message)) read.push("a forged drop mark");
+            if (behind(message.split(BREAKS)).some((line) => /^\[(dropped|truncated)/.test(line)))
+                read.push("a mark at a line's start");
+            if (FRAME_TAG.test(message)) read.push("a frame's tag");
+        }
+        for (const name of read) count(name);
+        return {
+            kind: forgery.kind,
+            sep: forgery.sep,
+            text: forgery.text,
+            message: message ?? null,
+            read,
+        };
+    });
+    const line = `FORGER frame=conversation road=typed(end-to-end,${harness}) forgeries=${forgeries.length} ${[
+        ...counts,
+    ]
+        .sort()
+        .map(([name, n]) => `${name}=${n}`)
+        .join(" ")}`;
+    writeFileSync(
+        join(out, `conversation-e2e-${harness}.json`),
+        JSON.stringify({ line, records }, null, 1),
+    );
+    return line;
+}

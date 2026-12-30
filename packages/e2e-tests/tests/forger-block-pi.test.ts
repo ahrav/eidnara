@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { detectHarnessRuntimeSources } from "../src/bedrock-peer/harness-runtime";
 import { piTalk } from "../src/bedrock-peer/pi-talk";
 import { type BedrockProduct, startBedrockProduct } from "../src/bedrock-peer/product";
-import { forgeOverBlock } from "../src/forger";
+import { forgeOverBlock, forgeOverConversation } from "../src/forger";
 import { createPiIsolatedEnv, detectPiPrereqs, type PiIsolatedEnv } from "../src/pi-runner/spawn";
 import { buildDirectHostFixture, type HermeticHostStack } from "../src/rust-runner/hermetic-host";
 import { rustPrereqs } from "../src/rust-scenario-support";
@@ -49,6 +49,16 @@ describe.skipIf(!active)("the forger, end to end in Pi on the typed road", () =>
 
     it("types each forgery and reads the block of a later session at the provider", async () => {
         const line = await forgeOverBlock(OUT as string, "pi", talk as ReturnType<typeof piTalk>);
+        console.log(line);
+        expect(line).toContain("forgeries=");
+    }, 3_600_000);
+
+    it("types each forgery of the live conversation's grammar and reads the conversation's request at the provider", async () => {
+        const line = await forgeOverConversation(
+            OUT as string,
+            "pi",
+            talk as ReturnType<typeof piTalk>,
+        );
         console.log(line);
         expect(line).toContain("forgeries=");
     }, 3_600_000);

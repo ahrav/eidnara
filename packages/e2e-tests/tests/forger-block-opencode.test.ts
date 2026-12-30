@@ -13,7 +13,7 @@ import { detectHarnessRuntimeSources } from "../src/bedrock-peer/harness-runtime
 import { opencodeTalk } from "../src/bedrock-peer/opencode-talk";
 import { type BedrockProduct, startBedrockProduct } from "../src/bedrock-peer/product";
 import { AWS_ENV, CREDENTIALS, MODEL, MODEL_REF } from "../src/bedrock-peer/scenario";
-import { forgeOverBlock } from "../src/forger";
+import { forgeOverBlock, forgeOverConversation } from "../src/forger";
 import {
     createIsolatedEnv,
     type IsolatedEnv,
@@ -70,6 +70,12 @@ describe.skipIf(!active)("the forger, end to end in OpenCode on the typed road",
 
     it("types each forgery and reads the block of a later session at the provider", async () => {
         const line = await forgeOverBlock(OUT as string, "opencode", talk as Talk);
+        console.log(line);
+        expect(line).toContain("forgeries=");
+    }, 3_600_000);
+
+    it("types each forgery of the live conversation's grammar and reads the conversation's request at the provider", async () => {
+        const line = await forgeOverConversation(OUT as string, "opencode", talk as Talk);
         console.log(line);
         expect(line).toContain("forgeries=");
     }, 3_600_000);
