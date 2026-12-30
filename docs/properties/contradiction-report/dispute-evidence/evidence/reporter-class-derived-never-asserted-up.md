@@ -55,15 +55,15 @@ All constructed, the tool arm with #1161:
   the `user` dispute constructs a reporter class that differs from the
   subject's.
 - The command sends `source_kind: "user"` on preview and commit
-  (`memory-mark-command.test.ts:313`).
+  (`memory-mark-command.test.ts:330`).
 - The tool sends `source_kind: "assistant"` with `asserted_source_class`
   and `asserted_taint_class` both absent on preview and commit: `sends
   the evidence under the tool identity, actor, cause, and assistant source
   kind`
-  (`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1511`)
+  (`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1517`)
   for OpenCode and `files a dispute under agent:pi and the assistant
   source kind when allowed`
-  (`packages/pi-plugin/src/tools/eidnara-memory.test.ts:454`) for Pi.
+  (`packages/pi-plugin/src/tools/eidnara-memory.test.ts:460`) for Pi.
   `executeDispute` fixes the source kind
   (`packages/opencode-plugin/src/tools/eidnara-memory/dispute.ts:61`), so
   the tool cannot send `"user"`.
