@@ -213,12 +213,12 @@ Type: safety
 Reachability: default-production - the fold runs on every `insert_decision` and `insert_observation` that sets `evidence_id`, including review acceptance
 Status: active
 Exercised: yes - Kernel slice and review-acceptance tests cite `Sensitive` evidence from a `Normal` decision
-Guarantee: A decision or observation whose row sets `evidence_id` stores the strictest of its asserted class, the live evidence's class and, where its scope names one project, each class that this project has given the same bytes, by references live and ended, with those of the rows whose project cannot be read.
-Check: `always` - for every live decision with `evidence_id = e`, `rank(decision.sensitivity_class) >= rank(evidence_meta[e].sensitivity_class)`
+Guarantee: A decision or observation whose row sets `evidence_id` stores the strictest of its asserted class, the class of the row that it replaces where a correction writes it, the live evidence's class and, where its scope names one project, each class that this project has given the same bytes, by references live and ended, with those of the rows whose project cannot be read.
+Check: `always` - for every live decision with `evidence_id = e`, `rank(decision.sensitivity_class) >= rank(evidence_meta[e].sensitivity_class)` and, where the decision's scope names one project, `rank(decision.sensitivity_class)` is no lower than the rank of each class that this project had given the same bytes, by references live and ended, when the row was written
 Fault/timing angle: none
 Required faults and enabling state: evidence stored `Sensitive` cited by a decision asserted `Normal`
-Confidence: high - [evidence](evidence/p2-citing-decision-carries-at-least-its-evidence-class.md). Read `crates/kernel/src/slice/write.rs#cited_class`
-Existing check: `crates/kernel/tests/kernel_slice.rs#a_decision_citing_evidence_is_classified_no_lower_than_that_evidence`, `crates/kernel/tests/kernel_slice.rs#a_decision_serves_no_lower_than_its_cited_evidence_reads_today`; `crates/kernel/tests/kernel_review_acceptance.rs#an_accepted_decision_serves_no_lower_than_the_support_it_cites_reads_today` (unaudited)
+Confidence: high - [evidence](evidence/p2-citing-decision-carries-at-least-its-evidence-class.md). Read `crates/kernel/src/slice/write.rs#cited_class` and, for a correction, `crates/kernel/src/slice/write.rs#correct_decision_inner` and `crates/kernel/src/slice/write.rs#correct_observation_inner`, which hand it the asserted class folded with the class of the row they replace
+Existing check: `crates/kernel/tests/kernel_slice.rs#a_decision_citing_evidence_is_classified_no_lower_than_that_evidence`, `crates/kernel/tests/kernel_slice.rs#a_decision_serves_no_lower_than_its_cited_evidence_reads_today`; `crates/kernel/tests/kernel_review_acceptance.rs#an_accepted_decision_serves_no_lower_than_the_support_it_cites_reads_today`; for the class that the scope's project gave the same bytes, at an insert and at a correction, `crates/kernel/tests/kernel_admission.rs#a_new_row_is_stored_at_the_class_that_its_project_gave_the_cited_bytes` (unaudited)
 Impact: a decision classified below its evidence leaks the evidence's class through reads; for capture, the same fold would hide every row-cited memory from auto-inject (specification K4, OQ2-10)
 Open questions: None.
 
