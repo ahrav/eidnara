@@ -41,7 +41,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { memoryResultFromRow } from "@eidnara/opencode/tools/eidnara-search/kernel-memory-search";
 import { packSearchResults } from "@eidnara/opencode/tools/eidnara-search/render";
-import { type Arm, armSpec, makeArm } from "../src/ab-eval/arms";
+import { type Arm, makeArm } from "../src/ab-eval/arms";
 import {
     type Age,
     type ArmReport,
@@ -54,6 +54,7 @@ import {
     type RecordHead,
     type RecordRow,
     recordText,
+    armOf as specOf,
 } from "../src/ab-eval/compare";
 import {
     type Caller,
@@ -66,7 +67,7 @@ import {
     turnExchanges,
     type Upstream,
 } from "../src/ab-eval/gateway";
-import { readHarness } from "../src/ab-eval/harness-file";
+import { MEANS as DRIVER_MEANS, readHarness } from "../src/ab-eval/harness-file";
 import { running } from "../src/ab-eval/procs";
 import { readJsonl } from "../src/ab-eval/results";
 import { type ScriptedTruth, scriptedModel } from "../src/ab-eval/scripted-model";
@@ -1374,15 +1375,17 @@ describe.skipIf(!active)("the harness of an arm", () => {
 
     afterAll(() => proxied());
 
-    /** What `npm_config_offline` is in the environment of the harness that the arm `name` starts for a session. */
-    async function offlineOf(name: string): Promise<string | undefined> {
+    /** What `npm_config_offline` is in the harness's environment where a run starts the arm of `name` with `means`. */
+    async function offlineOf(name: string, means: Means): Promise<string | undefined> {
         const root = realpathSync(mkdtempSync(join(tmpdir(), "offline-")));
         const workdir = join(root, "work");
         mkdirSync(workdir);
         const refusing = () => Promise.reject(new Error("an arm with no prompt forwards no call"));
         const others = { sandboxDir: "", enforceWindow: false, onCall: () => undefined };
         const places = { root, resultsDir: root, workdir, fixtureBin };
-        const arm = makeArm(armSpec(name), { ...places, ...others, upstream: refusing });
+        const harness = readHarness(join(import.meta.dir, "../harnesses", `${name}.json`));
+        const spec = specOf(harness, means, "invented");
+        const arm = makeArm(spec, { ...places, ...others, upstream: refusing });
         try {
             await arm.start();
             await arm.openSession(0);
@@ -1395,15 +1398,26 @@ describe.skipIf(!active)("the harness of an arm", () => {
         }
     }
 
-    // An arm of each kind that a run starts, each within the 300 s of the tests that start one such arm.
-    it("starts OpenCode with npm offline, and Pi with no word of its own on that", async () => {
-        // A harness inherits this process's word on npm, so for the test that word is another than the arm's.
-        await withVariables({ npm_config_offline: "false" }, async () => {
-            for (const name of ["oc-off", "oc-keyed", "oc-on"])
-                expect([name, await offlineOf(name)]).toEqual([name, "true"]);
-            expect(await offlineOf("pi-on")).toBe("false");
-        });
-    }, 1_200_000);
+    /** 300 s for each arm that the test starts, as the tests that start one such arm have. */
+    const STARTING_MS = (2 * DRIVER_MEANS.length + 1) * 300_000;
+
+    // Every arm that a run starts by `makeArm`: each of the driver's means in OpenCode and in Pi.
+    it(
+        "starts OpenCode with npm offline, and Pi with no word of its own on that",
+        async () => {
+            // A harness inherits this process's word on npm, so for the test that word is another than the arm's.
+            await withVariables({ npm_config_offline: "false" }, async () => {
+                for (const means of DRIVER_MEANS) {
+                    expect([means, await offlineOf("opencode", means)]).toEqual([means, "true"]);
+                    expect([means, await offlineOf("pi", means)]).toEqual([means, "false"]);
+                }
+            });
+            // Pi's follows another word of this process too, so `false` was none of the arm's own.
+            const inherited = () => offlineOf("pi", "none");
+            expect(await withVariables({ npm_config_offline: "true" }, inherited)).toBe("true");
+        },
+        STARTING_MS,
+    );
 });
 
 describe.skipIf(active || !REQUIRED)("a scripted comparison in OpenCode: prerequisites", () => {
