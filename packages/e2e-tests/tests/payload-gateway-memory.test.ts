@@ -23,7 +23,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
-import { disposeAll } from "../src/harness-primitives";
+import { disposeAll, waitFor } from "../src/harness-primitives";
 import { createdId, rowFor } from "../src/memory-tool-results";
 import { PiTestHarness } from "../src/pi-harness";
 import { attachStrictJsonlReader } from "../src/pi-runner/rpc-client";
@@ -407,6 +407,56 @@ describe.skipIf(!PAYLOAD_DIR)(
                 expect(new Set([ocId, piId, ocLater, piLater]).size).toBe(4);
                 expect(await ocFinds(ocId, OC_MEMORY)).toBe(true);
                 expect(await piFinds(piId, PI_MEMORY)).toBe(true);
+            },
+            SUITE_TIMEOUT_MS,
+        );
+
+        it(
+            "deletes what a folder kept under its own path once the folder is a repository of its own, and not before",
+            async () => {
+                const checkout = join(oc.env.workdir, "..", "shop");
+                const folder = join(checkout, "api");
+                mkdirSync(folder, { recursive: true });
+                // An earlier release kept a folder's memory under the folder's own path. A folder is such a project until
+                // the checkout gets its `.git`. Each call is a session of its own, since a session keeps its first root.
+                const call = async (tool: string, input: Json) => {
+                    const session = await oc.createSession(folder);
+                    return (
+                        await runScriptedToolCall(oc, session, { tool, input, prompt: "Go on." })
+                    ).resultText;
+                };
+                const content = "The harbour crane is serviced on Fridays.";
+                const category = "PROJECT_RULES";
+                const id = createdId(
+                    await call("eidnara_memory", { action: "create", content, category }),
+                );
+                const stands = async () => {
+                    const search = { query: "harbour", sources: ["memory"] };
+                    return rowFor(await call("eidnara_search", search), id)?.body === content;
+                };
+                // A delete whose copies for search still stand is `pending`, and the same command goes on with it.
+                const waitUntilDeleted = async (directory: string) => {
+                    let last: ReturnType<PayloadHost["deleteMemory"]> | undefined;
+                    await waitFor(
+                        "a delete that is done",
+                        async () => {
+                            last = oc.host.deleteMemory(directory);
+                            return last.status === 0 || undefined;
+                        },
+                        60_000,
+                        () => JSON.stringify(last),
+                    );
+                };
+                expect(await stands()).toBe(true);
+                git(checkout, ["init", "-q"]);
+                expect(await stands()).toBe(false);
+                expect(oc.host.deleteMemory(folder)).toMatchObject({ status: 1, stdout: "" });
+                await waitUntilDeleted(checkout);
+
+                git(folder, ["init", "-q"]);
+                expect(await stands()).toBe(true);
+                await waitUntilDeleted(folder);
+                expect(await stands()).toBe(false);
             },
             SUITE_TIMEOUT_MS,
         );

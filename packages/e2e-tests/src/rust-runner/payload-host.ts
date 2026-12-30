@@ -260,6 +260,12 @@ export class PayloadHost implements HarnessHost {
         return this.lifecycle(["gateway", "--seed", JSON.stringify(statement)]);
     }
 
+    /** `eidnara-host workspace delete-memory` for the project that `directory` names, which the id beside it does not. */
+    deleteMemory(directory: string): CommandResult {
+        const named = ["--workspace", "unread", "--directory", directory, "--operator", "e2e"];
+        return this.lifecycle(["workspace", "delete-memory", ...named]);
+    }
+
     hostLog(): string {
         try {
             return readFileSync(
