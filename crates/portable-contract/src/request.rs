@@ -24,8 +24,8 @@ use crate::{
     DEADLINE_MS, HANDLE_BYTES, HOST_RECORDS_SOURCE, KEY_BYTES, LIMIT, MAX_CANDIDATE_FIELDS,
     MAX_CANDIDATE_FIELDS_TOTAL_BYTES, MAX_CANDIDATES, MAX_DIRECTORY_BYTES, MAX_LINE_BYTES,
     MAX_LIST_ENTRIES, MAX_OFFER_PARTS, MAX_OFFER_TEXT_BYTES, MAX_QUERY_BYTES, MAX_REVISION,
-    MAX_WRITE_CONTENT_BYTES, NAME_BYTES, PART_ID_BYTES, REQUEST_ID_BYTES, WORD_BYTES,
-    WRITE_CATEGORY_BYTES, WRITE_ID_BYTES,
+    MAX_WORK_OUTPUT_BYTES, MAX_WRITE_CONTENT_BYTES, NAME_BYTES, PART_ID_BYTES, REQUEST_ID_BYTES,
+    WORD_BYTES, WORK_ID_BYTES, WRITE_CATEGORY_BYTES, WRITE_ID_BYTES,
 };
 
 /// One request line: a JSON object with one member, named for the operation, whose value is its request.
@@ -35,7 +35,8 @@ use crate::{
 /// these types checks field names, JSON types, that no list the contract bounds holds more entries than its
 /// bound, that a `write` and a `capture` hold one form and that a part's `by` is a word of the contract, but no other range, and it also reads a struct from a JSON
 /// array, so a provider decodes request lines through `decode_request`. Providers must omit derived `Debug` output for requests and
-/// candidates from logs because it can expose handles, queries, workspace ids, keys, `write_id` values, part ids and text.
+/// candidates from logs because it can expose handles, queries, workspace ids, keys, `write_id` and `work_id` values, part
+/// ids, text and a model's output.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Request {
@@ -278,10 +279,11 @@ pub struct RetireForm {
     pub revision: u64,
 }
 
-/// The trusted host's request that hands in an exchange for capture. No member of it names a workspace, a principal, a
-/// project, a harness, a model or a credential: what it may do is the binding's.
+/// The trusted host's request that hands in an exchange for capture, asks for the model work that the capture needs or
+/// hands back what the host's model answered. No member of it names a workspace, a principal, a project, a harness, a
+/// model or a credential: what it may do is the binding's.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(from = "CaptureMembers")]
+#[serde(try_from = "CaptureMembers")]
 pub struct CaptureRequest {
     pub request_id: String,
     pub handle: String,
@@ -290,12 +292,13 @@ pub struct CaptureRequest {
     pub form: CaptureForm,
 }
 
-/// What a `capture` does: its line holds one member of these names and no second. The contract names `work` and
-/// `result` too; this crate defines neither yet, so a line that holds one is refused.
+/// What a `capture` does: its line holds one member of these names and no second.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CaptureForm {
     Offer(OfferForm),
+    Work(WorkForm),
+    Result(ResultForm),
 }
 
 /// The parts of an exchange, in the host's order.
@@ -314,6 +317,22 @@ pub struct Part {
     pub id: String,
     pub by: Author,
     pub text: String,
+}
+
+/// The request for a piece of model work, which holds no member.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkForm {}
+
+/// What the host's model answered to a leased piece. The contract names `outcome` too, in the place of `output`; this
+/// crate does not define it yet, so a line that holds it is refused.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResultForm {
+    /// The lease, by the name that the answer to a `work` gave it.
+    pub work_id: String,
+    /// The model's text, in the form that the piece's `system` asks for. It is untrusted, as a part's text is.
+    pub output: String,
 }
 
 /// Who made a part, by the host's statement.
@@ -342,24 +361,37 @@ impl TryFrom<String> for Author {
     }
 }
 
-/// The members of a `capture` as its line holds them, which close it to every other.
+/// The members of a `capture` as its line may hold them, ahead of the count of its forms.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CaptureMembers {
     request_id: String,
     handle: String,
     deadline_ms: u32,
-    offer: OfferForm,
+    #[serde(default, deserialize_with = "present")]
+    offer: Option<OfferForm>,
+    #[serde(default, deserialize_with = "present")]
+    work: Option<WorkForm>,
+    #[serde(default, deserialize_with = "present")]
+    result: Option<ResultForm>,
 }
 
-impl From<CaptureMembers> for CaptureRequest {
-    fn from(members: CaptureMembers) -> Self {
-        Self {
+impl TryFrom<CaptureMembers> for CaptureRequest {
+    type Error = &'static str;
+
+    fn try_from(members: CaptureMembers) -> Result<Self, Self::Error> {
+        let form = match (members.offer, members.work, members.result) {
+            (Some(offer), None, None) => CaptureForm::Offer(offer),
+            (None, Some(work), None) => CaptureForm::Work(work),
+            (None, None, Some(result)) => CaptureForm::Result(result),
+            _ => return Err(NOT_ONE_FORM),
+        };
+        Ok(Self {
             request_id: members.request_id,
             handle: members.handle,
             deadline_ms: members.deadline_ms,
-            form: CaptureForm::Offer(members.offer),
-        }
+            form,
+        })
     }
 }
 
@@ -389,8 +421,8 @@ struct WriteMembers {
     retire: Option<RetireForm>,
 }
 
-/// The error of a `write` that holds no form or more than one.
-const NOT_ONE_FORM: &str = "a write of no form or of more than one";
+/// The error of a `write` or a `capture` that holds no form or more than one.
+const NOT_ONE_FORM: &str = "a request of no form or of more than one";
 
 impl TryFrom<WriteMembers> for WriteRequest {
     type Error = &'static str;
@@ -544,7 +576,7 @@ pub enum Rule {
     /// The line is JSON of another outer form than one object with the one member `bind`, `find`, `read`, `reach`, `end`,
     /// `write` or `capture`, whose value is an object.
     NoOperation,
-    /// An object holds a member its table does not list, or a `capture` a form that this crate does not define yet.
+    /// An object holds a member its table does not list, or a `result` an `outcome`, which this crate does not define yet.
     UnknownMember,
     /// An object lacks a member its table requires.
     MissingMember,
@@ -555,7 +587,8 @@ pub enum Rule {
     /// A value of the right type is outside its bounds. Also outside them are a word that `versions`, `sources` or
     /// `operations` holds twice, `existing_project` with no `directory`, a candidate that names a source the Find
     /// does not ask or repeats another's source and key, an entry of `reach` or an `end` that names `memory` or
-    /// `host_records`, an entry of `reach` that repeats another's source, a `write` that holds no form or more than one,
+    /// `host_records`, an entry of `reach` that repeats another's source, a `write` or a `capture` that holds no form or
+    /// more than one,
     /// a part of an `offer` whose `by` is no word of the contract or whose `id` another holds, and, which
     /// a provider finds behind the decoder, an entry that reaches a memory another name of the binding reaches,
     /// and the principal of a Bind of version 2 that holds a NUL.
@@ -583,8 +616,8 @@ impl Fault {
     }
 }
 
-/// The members of the seven request tables, but for the forms of a `capture` that this crate does not define.
-const MEMBERS: [&str; 22] = [
+/// The members of the seven request tables.
+const MEMBERS: [&str; 24] = [
     "request_id",
     "versions",
     "workspace",
@@ -607,6 +640,8 @@ const MEMBERS: [&str; 22] = [
     "correct",
     "retire",
     "offer",
+    "work",
+    "result",
 ];
 
 /// The most bytes of a refused line that [`request_fault`] reads a second time for its member.
@@ -623,8 +658,8 @@ const REREAD_BYTES: usize = 64 * 1024;
 /// `out_of_range` with no member, where a shorter line names the list. There an integer that its type cannot hold and
 /// an operation whose value is no object are `wrong_type` too, where a shorter line reads `out_of_range` and
 /// `no_operation`. A bare operation word is such an operation; one written as a list of its values, one of them out
-/// of its range, names that value's member there, and a `write` written as one that holds no form or more than one is
-/// `out_of_range`.
+/// of its range, names that value's member there, and a `write` or a `capture` written as one that holds no form or more
+/// than one is `out_of_range`.
 pub fn request_fault(line: &[u8]) -> Option<Fault> {
     let line = line.strip_suffix(b"\n").unwrap_or(line);
     checked(line).err().map(|refused| fault_of(line, &refused))
@@ -698,7 +733,7 @@ fn undecoded_fault(line: &[u8], short: bool, error: &serde_json::Error) -> Fault
     // `a_member_at_fault_is_named_behind_multi_byte_text_and_an_escaped_name` holds it. The column is the count of
     // bytes the decode took, or one more where the error is at a byte it looked at and did not take. It is 0 where
     // the decoder gives its error no place, as for a bare operation word, whose line holds no object, and for a `write`
-    // of another number of forms than one, where no one member is at fault.
+    // or a `capture` of another number of forms than one, where no one member is at fault.
     let member = match (what, stopped(line, error.column())) {
         (_, Stop::NoObject) => return Fault::of(Rule::NoOperation, None),
         (Rule::WrongType | Rule::OutOfRange, Stop::In(member)) if error.column() > 0 => {
@@ -974,11 +1009,20 @@ impl CaptureForm {
     fn word(&self) -> &'static str {
         match self {
             Self::Offer(_) => "offer",
+            Self::Work(_) => "work",
+            Self::Result(_) => "result",
         }
     }
 
     fn in_range(&self) -> bool {
-        let Self::Offer(OfferForm { parts }) = self;
+        let parts = match self {
+            Self::Offer(OfferForm { parts }) => parts,
+            Self::Work(WorkForm {}) => return true,
+            Self::Result(ResultForm { work_id, output }) => {
+                return bytes_within(work_id, WORK_ID_BYTES)
+                    && output.len() <= MAX_WORK_OUTPUT_BYTES;
+            }
+        };
         let mut ids = HashSet::new();
         (1..=MAX_OFFER_PARTS).contains(&parts.len())
             && (parts.iter()).all(|part| {

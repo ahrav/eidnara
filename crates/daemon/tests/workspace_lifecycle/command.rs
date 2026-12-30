@@ -28,9 +28,10 @@ use super::support::gateway_process::{
     put, read,
 };
 
-const DONE: &str = "eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed\n";
-const PENDING: &str = "eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed\n";
-const NO_MEMORY: &str = "eidnara-host workspace: no memory of that workspace or project has that key where this command reaches; nothing was written; a memory kept for one principal is reached only with --principal <name>\n";
+const DONE: &str = "eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed\n";
+const PENDING: &str = "eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed\n";
+const NO_MEMORY: &str = "eidnara-host workspace: no memory of that workspace has that key where this command reaches; nothing was written; a memory kept for one principal is reached only with --principal <name>. For a memory of a project that a harness works in, add --directory with a directory of that project.\n";
+const NO_MEMORY_IN_DIRECTORY: &str = "eidnara-host workspace: no memory of that workspace or project has that key where this command reaches; nothing was written; a memory kept for one principal is reached only with --principal <name>\n";
 
 /// Runs the command for `key` in `workspace`: its status, the member `erase` it printed, `null` for none, and its
 /// standard error.
@@ -501,9 +502,10 @@ async fn an_erase_leaves_a_statement_of_another_scope_than_its_records() {
 }
 
 /// LC1, LC3 and I2 by the command. The key of another workspace is refused in the words of a key never written, and
-/// nothing is written. With a reader in flight the erase is applied and `pending`; the same command behind the reader
-/// is `done`, and again on a third run, and the three runs made one commit. No file holds the text then. The operation
-/// key is worked outside the crate by `sha256sum`: the label, then the key and the operator, each behind its length.
+/// again so on a second run, and nothing is written. With a reader in flight the erase is applied and `pending`; the
+/// same command behind the reader is `done`, and again on a third run, and the three runs made one commit. No file
+/// holds the text then. The operation key is worked outside the crate by `sha256sum`: the label, then the key and the
+/// operator, each behind its length.
 #[tokio::test]
 async fn the_command_erases_one_record_once_and_is_pending_beside_a_reader() {
     let state = tempfile::tempdir().expect("a state root");
@@ -528,6 +530,7 @@ async fn the_command_erases_one_record_once_and_is_pending_beside_a_reader() {
     let refused = (1, Value::Null, NO_MEMORY.to_owned());
     assert_eq!(erase_in(&root, &theirs, "note-2"), refused);
     assert_eq!(erase_in(&root, &ours, "never-written"), refused);
+    assert_eq!(erase_in(&root, &theirs, "note-2"), refused, "run again");
     assert_eq!(commits(&root), Vec::<[String; 3]>::new());
     assert_holds(&root, &texts, KERNEL_LOG);
 
@@ -672,7 +675,8 @@ async fn a_seeding_statement_is_refused_behind_the_erase_of_the_memory_it_wrote(
 
 /// With `--directory` the directory alone names the project: a directory below a checkout's root names the project at
 /// that root, with any workspace id, also where the project's memory is turned off, as a Find of it shows. The home directory is refused as
-/// Bind refuses it, and without `--directory` the same id names a workspace of its own.
+/// Bind refuses it, and without `--directory` the same id names a workspace of its own. A key never written is refused
+/// with `--directory` in a line that does not name the flag.
 #[tokio::test]
 async fn a_directory_alone_names_the_project() {
     let state = tempfile::tempdir().expect("a state root");
@@ -728,16 +732,67 @@ async fn a_directory_alone_names_the_project() {
     );
     let unmapped = erase_in(&root, &["--workspace", "any id"], "note");
     assert_eq!(unmapped, (1, Value::Null, NO_MEMORY.to_owned()));
+    let args = ["--workspace", "any id", "--directory", below];
+    let unwritten = erase_in(&root, &args, "never-written");
+    assert_eq!(
+        unwritten,
+        (1, Value::Null, NO_MEMORY_IN_DIRECTORY.to_owned())
+    );
     assert_eq!(commits(&root), Vec::<[String; 3]>::new());
     assert_eq!(named(scratch.path()), applied(0, done()));
     assert_gone(&root, &texts);
     daemon.shutdown();
 }
 
+/// A project whose directory is gone, as one that has moved or was deleted leaves its path, is refused with nothing
+/// written. An empty directory at that path names the project again, and the erase is applied. Where a directory above
+/// it holds a `.git`, an empty one names that outer project, and one with an empty `.git` of its own names this one.
+#[tokio::test]
+async fn a_project_that_is_gone_is_named_once_a_directory_stands_at_its_path() {
+    for is_nested in [false, true] {
+        let state = tempfile::tempdir().expect("a state root");
+        let root = std::fs::canonicalize(state.path()).expect("the root resolves");
+        let scratch = tempfile::tempdir().expect("a scratch directory");
+        let outer = std::fs::canonicalize(scratch.path()).unwrap();
+        let checkout = outer.join("checkout");
+        std::fs::create_dir_all(checkout.join(".git")).unwrap();
+        if is_nested {
+            std::fs::create_dir(outer.join(".git")).unwrap();
+        } else {
+            let above = (outer.ancestors()).find(|above| above.join(".git").exists());
+            assert_eq!(above, None, "point TMPDIR outside every checkout");
+        }
+        let daemon = start(&root);
+        let request = commit(&checkout, "note", vec![insert("note", "note")]);
+        let answer = send(&daemon, &checkout, request).await;
+        assert_eq!(answer["state"]["kind"], "available", "{answer}");
+        let texts = needles(&root, &["note"]);
+        std::fs::remove_dir_all(&checkout).unwrap();
+
+        let path = checkout.to_str().unwrap();
+        let named = ["--workspace", "any id", "--directory", path];
+        let refused = "eidnara-host workspace: erase refused with directory_unresolved; nothing was written\n";
+        let refused = (1, Value::Null, refused.to_owned());
+        assert_eq!(erase_in(&root, &named, "note"), refused);
+        std::fs::create_dir(&checkout).unwrap();
+        if is_nested {
+            let of_outer = (1, Value::Null, NO_MEMORY_IN_DIRECTORY.to_owned());
+            assert_eq!(erase_in(&root, &named, "note"), of_outer);
+            std::fs::create_dir(checkout.join(".git")).unwrap();
+        }
+        assert_eq!(commits(&root), Vec::<[String; 3]>::new());
+        assert_holds(&root, &texts, KERNEL_LOG);
+        assert_eq!(erase_in(&root, &named, "note"), applied(0, done()));
+        assert_gone(&root, &texts);
+        daemon.shutdown();
+    }
+}
+
 /// What the daemon's capture writes: a statement and a correction whose sentence names the old value, each approved by
 /// a statement record. Erased by the id of either revision, no row of the Kernel store holds the old value. What was
-/// captured under a name, in a project of a harness, is erased where the command gives that name beside the directory, and
-/// what was captured under none is erased on both routes, its statement records with it.
+/// captured under a name, in a project of a harness, is erased where the command gives that name beside the directory, is
+/// no memory where it gives another or none, with nothing written, and what was captured under none is erased on both
+/// routes, its statement records with it.
 #[tokio::test]
 async fn a_captured_statement_and_its_correction_are_erased_by_the_id_of_either() {
     const STATED: &str = "The staging deploy port is 4321zq.";
@@ -829,8 +884,13 @@ async fn a_captured_statement_and_its_correction_are_erased_by_the_id_of_either(
         assert_eq!(count(&root, live), 2);
 
         if principal.is_some() {
-            let refused = (1, Value::Null, NO_MEMORY.to_owned());
+            let refused = (1, Value::Null, NO_MEMORY_IN_DIRECTORY.to_owned());
             assert_eq!(erase_in(&root, &args, &ids[erased].0), refused);
+            let of_bob = [&args[..], &["--principal", "bob"]].concat();
+            assert_eq!(erase_in(&root, &of_bob, &ids[erased].0), refused);
+            assert_eq!(commits(&root), Vec::<[String; 3]>::new());
+            assert_eq!(count(&root, live), 2);
+            assert_eq!(rows_holding(&kernel(&root), "4321zq"), held);
         }
         if let Some(eraser) = eraser {
             args.extend(["--principal", eraser]);
@@ -988,6 +1048,37 @@ pub struct Scripted {
     pub routes: Arc<Mutex<Vec<String>>>,
 }
 
+impl Scripted {
+    /// Runs the host on the data root `root` with `wire` as its word for the wire it speaks: once it answers, the token
+    /// that stops it and its task.
+    pub async fn serve(
+        &self,
+        root: &Path,
+        wire: Option<String>,
+    ) -> (
+        CancellationToken,
+        tokio::task::JoinHandle<Result<(), host_runtime::HostError>>,
+    ) {
+        let config = HostConfig {
+            data_dir: Some(root.to_owned()),
+            wire_digest: wire,
+            ..HostConfig::default()
+        };
+        let stop = CancellationToken::new();
+        let running = tokio::spawn(host_runtime::run(self.clone(), config, stop.clone()));
+        let publication = host_runtime::runtime_dir_path(Some(root)).unwrap();
+        let publication = publication.join(host_runtime::CONNECTION_FILE_NAME);
+        let up = async {
+            while host_runtime::Client::connect(&publication).await.is_err() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        let up = tokio::time::timeout(Duration::from_secs(20), up).await;
+        up.expect("the host answers");
+        (stop, running)
+    }
+}
+
 impl HostHandler for Scripted {
     fn manifests(&self) -> Vec<ManifestSnapshot> {
         vec![ManifestSnapshot {
@@ -1105,25 +1196,6 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
     };
     let publication = host_runtime::runtime_dir_path(Some(&root)).unwrap();
     let publication = publication.join(host_runtime::CONNECTION_FILE_NAME);
-    // The host with `wire` as its word for the wire it speaks, once it answers.
-    let serve = async |wire: Option<String>| {
-        let config = HostConfig {
-            data_dir: Some(root.clone()),
-            wire_digest: wire,
-            ..HostConfig::default()
-        };
-        let stop = CancellationToken::new();
-        let running = tokio::spawn(host_runtime::run(host.clone(), config, stop.clone()));
-        let up = async {
-            while host_runtime::Client::connect(&publication).await.is_err() {
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-        };
-        tokio::time::timeout(Duration::from_secs(20), up)
-            .await
-            .expect("the host answers");
-        (stop, running)
-    };
     // A daemon that names another wire, or none, is asked for no route, and neither is one that refuses the question.
     let own = Some(host_runtime::wire_digest().to_owned());
     for (wire, word) in [
@@ -1132,7 +1204,7 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
         (own.clone(), "daemon_unreachable"),
     ] {
         let named = wire == own;
-        let (stop, running) = serve(wire).await;
+        let (stop, running) = host.serve(&root, wire).await;
         if named {
             let published = host_runtime::read_connection_file(&publication).unwrap();
             host_runtime::refuse_host_status_for_test(published.daemon_id);
@@ -1145,7 +1217,7 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
         stop.cancel();
         running.await.unwrap().expect("the host ends");
     }
-    let (stop, running) = serve(own).await;
+    let (stop, running) = host.serve(&root, own).await;
 
     let state = |kind: &str, reason: &str| Ok(json!({"state": {"kind": kind, "reason": reason}}));
     let whole = json!({"state": {"kind": "available"}, "receipt": {"commit_seq": 7, "replayed": false},
@@ -1173,9 +1245,8 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
     for (answer, line) in [
         (
             state("invalid", "not_found"),
-            nothing(
-                "no memory of that workspace or project has that key where this command reaches",
-            ) + "; a memory kept for one principal is reached only with --principal <name>",
+            nothing("no memory of that workspace has that key where this command reaches")
+                + "; a memory kept for one principal is reached only with --principal <name>. For a memory of a project that a harness works in, add --directory with a directory of that project.",
         ),
         (
             Err("invalid_params"),
