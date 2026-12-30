@@ -1,0 +1,13 @@
+17:49:44 data root /data/tsw/tmp/opencode-e2e-myafjpfi3icn/data project /data/tsw/tmp/opencode-e2e-myafjpfi3icn/work
+17:49:57 session 1 queue read: 12 queued
+17:50:25 round 1 queue read: 4 queued
+17:50:47 {"round":1,"editorBytes":2778,"resultsInBlock":5,"memories":9,"relayed":5,"inBlock":1,"stale":1,"bilbyRows":2}
+17:50:58 round 2 queue read: 4 queued
+17:51:26 {"round":2,"editorBytes":5004,"resultsInBlock":9,"memories":13,"relayed":9,"inBlock":1,"stale":1,"bilbyRows":3}
+17:51:36 round 3 queue read: 4 queued
+17:52:07 {"round":3,"editorBytes":5860,"resultsInBlock":10,"memories":17,"relayed":13,"inBlock":1,"stale":1,"bilbyRows":4}
+17:52:07 WALK DONE
+17:52:08 exit 0: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0

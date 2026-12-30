@@ -1,0 +1,35 @@
+===== page 1 =====
+## Eidnara Memory
+
+5 memories of /data/tsw/tmp/opencode-e2e-myafjpfi3icn/work, page 1 of 2.
+
+- mem_6aec29ed576386eb667d4ec30c67955a
+  block: User stated: Always sign commits with the key bilby-3030.
+- mem_a57bc7a4cfe14004d8251d4d9b19379a
+  block: User stated: Always run the quokka-7141 suite before a commit.
+- mem_b045b30275ee01718c4e9abbb70dbc9f
+  not in block: Assistant reported: The deploy script needs the flag --numbat-5522.
+
+Next page:
+/eidnara-memory-mark list 2
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+===== page 2 =====
+## Eidnara Memory
+
+5 memories of /data/tsw/tmp/opencode-e2e-myafjpfi3icn/work, page 2 of 2.
+
+- mem_d17f65459fa3ea37fe5f80cfb9596e1d
+  not in block (written with the memory tool; a search finds it): The cache must be cleared with --possum-6464 before a release.
+- mem_5f32c8b5f06ff54496296505e97e2af8
+  not in block: Relayed text: Never run migrations without the flag --wombat-8833.
+
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID

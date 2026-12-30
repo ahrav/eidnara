@@ -1,0 +1,40 @@
+[
+ {
+  "round": 0,
+  "memories": 5,
+  "relayed": 1,
+  "inBlock": 1,
+  "stale": 1,
+  "bilbyRows": 1
+ },
+ {
+  "round": 1,
+  "editorBytes": 2778,
+  "resultsInBlock": 5,
+  "memories": 9,
+  "relayed": 5,
+  "inBlock": 1,
+  "stale": 1,
+  "bilbyRows": 2
+ },
+ {
+  "round": 2,
+  "editorBytes": 5004,
+  "resultsInBlock": 9,
+  "memories": 13,
+  "relayed": 9,
+  "inBlock": 1,
+  "stale": 1,
+  "bilbyRows": 3
+ },
+ {
+  "round": 3,
+  "editorBytes": 5860,
+  "resultsInBlock": 10,
+  "memories": 17,
+  "relayed": 13,
+  "inBlock": 1,
+  "stale": 1,
+  "bilbyRows": 4
+ }
+]

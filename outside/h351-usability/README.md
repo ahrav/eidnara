@@ -40,3 +40,5 @@ Added later in the bet:
 | `walk-newcomer.ts` | Pi's terminal in the newcomer's home, with the file that `eidnara setup --harness pi` wrote: a typed rule, then the first augmented turn | `records/newcomer/first-turn-*` |
 | `walk-oc4.ts` | OpenCode: the researcher scripted to call `task`; OpenCode refuses it at its depth limit of 1 | `records/oc-task/` |
 | `walk-oc5.ts` | OpenCode: the command by an `opencode run` of its own, beside a plain prompt | `records/oc-run/` |
+| `walk-pi7.ts`, `walk-pi8.ts` | Pi: back to the augmented prompt (`fork`), one word changed, sent again; one round with every record, three rounds with counts | `records/pi7/`, `records/pi8/` |
+| `pty.ts` with `steps-oc*.json` | `eidnara setup --harness opencode` at a terminal, as far as its question on conflict fixes | `records/newcomer-opencode/` |
