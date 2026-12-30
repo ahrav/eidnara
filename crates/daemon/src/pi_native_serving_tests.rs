@@ -2516,7 +2516,7 @@ async fn a_restore_that_moves_a_marks_words_into_the_text_keeps_native_pi_m0() {
         let lines: Vec<String> = (s.read().iter())
             .map(memory_render::render_memory_line)
             .collect();
-        assert_eq!(lines, [fresh.clone()]);
+        assert_eq!(lines, [fresh.as_str()]);
         let held = s.pass().await;
         assert_eq!(held["project_memory_epoch"], "held", "{held}");
         assert_eq!(held["native_messages"], first["native_messages"], "{held}");
