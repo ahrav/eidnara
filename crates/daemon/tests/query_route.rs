@@ -863,6 +863,41 @@ async fn the_largest_result_row_bound_serves_the_whole_surviving_ranking() {
     fixture.daemon.shutdown().await;
 }
 
+/// The contract's Find leaves an expired rejected approach out ahead of its cut at the limit ("an expired memory never takes a place a live one would hold", `docs/portable-contract.md`). The route ranks one as it ranks a live record, so its cut at `result_rows` can hold expired records alone: a real build of e5bbd3833 answered 32 entries for a word that 40 expired rejected approaches and two live records held, and neither live record was among them. Here the two expired records hold a word that no live record holds beside the one that the live rules hold, so they rank ahead of every live record.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_expired_rejected_approach_takes_no_result_row_from_a_live_record() {
+    let summary = "Trigger: zeta contract\nRejected strategy: zeta contract by hand\nRejection reason: zeta contract stays red\nExpires at: 1";
+    let fixture = Fixture::build_with_kinds(&[
+        ("expired-1", "REJECTED_APPROACH", summary),
+        ("expired-2", "REJECTED_APPROACH", summary),
+    ])
+    .await;
+    let (_token, budget) = request_budget(10_000);
+    let decisions = |limits: &QueryRouteLimits| -> Vec<String> {
+        let outcome = fixture
+            .run(limits, budget.shared(), "zeta contract", |_| {})
+            .unwrap();
+        outcome.body["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|entry| entry["canonical"]["decision_object_id"].as_str())
+            .map(str::to_string)
+            .collect()
+    };
+    let mut wide = limits();
+    wide.result_rows = wide.fused_union;
+    let live: Vec<String> = decisions(&wide)
+        .into_iter()
+        .filter(|decision| !decision.starts_with("expired-"))
+        .collect();
+    assert!(live.contains(&"rule".to_string()), "{live:?}");
+    let mut narrow = limits();
+    narrow.result_rows = NonZeroUsize::new(1).unwrap();
+    assert_eq!(decisions(&narrow), live[..1]);
+    fixture.daemon.shutdown().await;
+}
+
 /// Claim validation batches for one answer share a kernel snapshot; a commit between batches yields `QueryFailure::Unavailable("snapshot_changed")`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_commit_between_claim_validation_batches_refuses_the_answer() {

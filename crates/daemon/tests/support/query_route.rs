@@ -177,31 +177,41 @@ impl Fixture {
 
     /// [`Self::build`] with each `(object, summary)` in `extra` committed beside the three decisions.
     pub async fn build_with(extra: &[(&str, &str)]) -> Self {
+        let extra: Vec<(&str, &str, &str)> = extra
+            .iter()
+            .map(|(object, summary)| (*object, "PROJECT_RULES", *summary))
+            .collect();
+        Self::build_with_kinds(&extra).await
+    }
+
+    /// [`Self::build`] with each `(object, decision kind, summary)` in `extra` committed beside the three decisions.
+    pub async fn build_with_kinds(extra: &[(&str, &str, &str)]) -> Self {
         let daemon = KernelDaemon::start().await;
         let store = daemon.store();
         let kernel_incarnation = store
             .database_incarnation_id_within_budget(&kernel::applicability::EvalBudget::unbounded())
             .unwrap();
         ClaimMaterializer::register(&store, NOW).unwrap();
-        let spec = |object: &str, revision: i64, summary: &str| {
+        let spec = |object: &str, kind: &str, revision: i64, summary: &str| {
             json!({
                 "decision_id": format!("{object}-decision"),
                 "object_id": object,
                 "domain_id": MEMORY,
-                "decision_kind": "PROJECT_RULES",
+                "decision_kind": kind,
                 "payload": {"summary": summary, "rationale": format!("because {object}")},
                 "source_id": format!("{object}-lineage"),
                 "source_revision": revision,
             })
         };
+        let rule = |object: &str, summary: &str| spec(object, "PROJECT_RULES", 1, summary);
         let mut decisions = vec![
-            json!({"op": "insert_decision", "spec": spec("rule", 1, "Keep the public contract explicit.")}),
-            json!({"op": "insert_decision", "spec": spec("other", 1, "Name things after the contract.")}),
-            json!({"op": "insert_decision", "spec": spec("third", 1, "Short names win.")}),
+            json!({"op": "insert_decision", "spec": rule("rule", "Keep the public contract explicit.")}),
+            json!({"op": "insert_decision", "spec": rule("other", "Name things after the contract.")}),
+            json!({"op": "insert_decision", "spec": rule("third", "Short names win.")}),
         ];
-        decisions.extend(extra.iter().map(
-            |(object, summary)| json!({"op": "insert_decision", "spec": spec(object, 1, summary)}),
-        ));
+        decisions.extend(extra.iter().map(|(object, kind, summary)| {
+            json!({"op": "insert_decision", "spec": spec(object, kind, 1, summary)})
+        }));
         let created = daemon.commit("create", decisions).await;
         assert_eq!(created["state"]["kind"], "available", "{created}");
         let scope_id = daemon.read("explicit_search", None, None).await["rows"][0]["scope_id"]
