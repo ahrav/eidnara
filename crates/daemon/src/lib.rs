@@ -61367,6 +61367,10 @@ mod tests {
 
     #[path = "history_open_items_tests.rs"]
     mod history_open_items_tests;
+
+    // Placed at the end of the module so the cited lines above keep their numbers.
+    #[path = "door_census_tests.rs"]
+    mod door_census_tests;
 }
 
 pub(crate) mod history_open_items;

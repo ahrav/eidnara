@@ -1,0 +1,46 @@
+SEQ	boundary	Alice route 10	{"anchors":[{"mid":"m4","sequence":2},{"mid":"m2","sequence":1}]}
+SEQ	boundary	Alice route 7	{"anchors":[{"mid":"m4","sequence":2},{"mid":"m2","sequence":1}]}
+SEQ	boundary	Alice route 8	{"anchors":[{"mid":"m4","sequence":2},{"mid":"m2","sequence":1}]}
+SEQ	boundary	Alice route 9	{"anchors":[{"mid":"m4","sequence":2},{"mid":"m2","sequence":1}]}
+SEQ	boundary	NoName route 10	{"anchors":[{"mid":"m4","sequence":2},{"mid":"m2","sequence":1}]}
+SEQ	boundary	NoName route 7	{"anchors":[{"mid":"m4","sequence":2},{"mid":"m2","sequence":1}]}
+SEQ	boundary	NoName route 8	{"anchors":[{"mid":"m4","sequence":2},{"mid":"m2","sequence":1}]}
+SEQ	boundary	NoName route 9	{"anchors":[{"mid":"m4","sequence":2},{"mid":"m2","sequence":1}]}
+SEQ	capture	1 status on the first root	{"completed":0,"failed":0,"pending":1,"prepared":0,"state":"available"}
+SEQ	capture	2 status on the second root	{"completed":0,"failed":0,"pending":0,"prepared":0,"state":"available"}
+SEQ	capture	3 capture on the second root under the same session id	{"accepted":[],"state":"project_mismatch"}
+SEQ	capture	4 count of all that waits, asked on the second root	{"count":1,"elsewhere":0,"state":"waiting","through":"1-36a1a2ad3f6ae231"}
+SEQ	capture	5 drop of all that waits, sent on the second root	{"count":1,"elsewhere":0,"since":0,"state":"dropped"}
+SEQ	capture	6 status on the first root, after	{"completed":0,"failed":0,"pending":0,"prepared":0,"state":"available"}
+SEQ	conditional	1 read on the second root, before	{"content":[{"text":"## Notes\n\nNo session notes or conditional notes.","type":"text"}],"isError":false}
+SEQ	conditional	2 state behind begin, complete and ack	"MODULE"
+SEQ	conditional	3 holds the first root's conditional note	true
+SEQ	conditional	3 read on the second root, after	{"content":[{"text":"## Conditional Notes\n\n- **#2** (pending): falcon conditioned note of the first root\n  Condition: when the release is cut\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)","type":"text"}],"isError":false}
+SEQ	moved	1 capture at the first root	{"jobs":["ba625f8540fc7cb42ac294b3539e5a5c3e6382bdf1045d7d62328ee8c6eebc29"],"state":"accepted"}
+SEQ	moved	2 pass of the same conversation at the second root	{"action":"SOFT+","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"SOFT+","history_summarizer":{"fired":false,"keeps_fa
+SEQ	moved	3 capture at the second root	{"accepted":[],"state":"project_mismatch"}
+SEQ	moved	4 rows of memory_capture_jobs (session|message|project digest's first 12)	["ses|u1|87709f85db58"]
+SEQ	prepare	1 list on the second root's own session, before	{"content":[{"text":"## Notes\n\nNo session notes or conditional notes.","type":"text"}],"isError":false}
+SEQ	prepare	2 begin	{"authority":{"captured_upper_bound":null,"checksum_actual":null,"checksum_expected":null,"checksum_ok":null,"context_store_uuid":"ctx-census","coordinator_lease":null,"domain":"notes","drain_cursor":0,"drain_generation":null,"generation":1,"lease_expires_at":null,"project":"/data/tsw/tmp/.tmpkUxuPp/project","state":"PREPARING","step_flip":false,"step_history_segments":false,"step_memories":false,
+SEQ	prepare	3 complete	{"authority":{"captured_upper_bound":null,"checksum_actual":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","checksum_expected":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","checksum_ok":true,"context_store_uuid":"ctx-census","coordinator_lease":null,"domain":"notes","drain_cursor":0,"drain_generation":null,"generation":1,"lease_expires_at":null,"project":"
+SEQ	prepare	4 ack	{"authority":{"captured_upper_bound":null,"checksum_actual":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","checksum_expected":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","checksum_ok":true,"context_store_uuid":"ctx-census","coordinator_lease":null,"domain":"notes","drain_cursor":0,"drain_generation":null,"generation":2,"lease_expires_at":null,"project":"
+SEQ	prepare	5 holds the first root's note	false
+SEQ	prepare	5 list on the second root's own session, after	{"content":[{"text":"## Notes\n\nNo session notes or conditional notes.","type":"text"}],"isError":false}
+SEQ	prepare	6 write on the second root's own session	{"content":[{"text":"Saved session note #2.","type":"text"}],"isError":false}
+SEQ	prepare	7 notes row	<first root>|its-own-session|heron note of the second root
+SEQ	prepare	7 notes row	<first root>|ses|falcon note
+SEQ	prepare	8 list on the first root's route holds the second's note	false
+SEQ	profile	Alice, the other route at the first root as Some("bob")	1 profile rows before	[]
+SEQ	profile	Alice, the other route at the first root as Some("bob")	2 state_sync on the other route	{"auto_search_hint_skipped":0,"drop_seeds_skipped":0,"emergency_latches_seeded":false,"note_nudge_anchors_seeded":0,"ok":true,"pending_agent_drops_seeded":0,"pending_agent_drops_skipped":0,"row_version":1,"shadow_generation":0,"shadow_seq":1,"strip_seeds_skipped":0,"todo_synthetic_anchor_seeded":false,"user_hint_seeds_seeded":0}
+SEQ	profile	Alice, the other route at the first root as Some("bob")	3 profile rows after	["heron: always answer in the second route's words"]
+SEQ	profile	Alice, the other route at the first root as Some("bob")	4 the session's own next pass holds the line	true	Some(",\"messages\":[{\"content\":[{\"kind\":{\"text\":\"<user-profile>\\n- heron: always answer in the second route's words\\n</user-pro")
+SEQ	profile	NoName, the other route at the second root as None	1 profile rows before	[]
+SEQ	profile	NoName, the other route at the second root as None	2 state_sync on the other route	{"auto_search_hint_skipped":0,"drop_seeds_skipped":0,"emergency_latches_seeded":false,"note_nudge_anchors_seeded":0,"ok":true,"pending_agent_drops_seeded":0,"pending_agent_drops_skipped":0,"row_version":1,"shadow_generation":0,"shadow_seq":1,"strip_seeds_skipped":0,"todo_synthetic_anchor_seeded":false,"user_hint_seeds_seeded":0}
+SEQ	profile	NoName, the other route at the second root as None	3 profile rows after	["heron: always answer in the second route's words"]
+SEQ	profile	NoName, the other route at the second root as None	4 the session's own next pass holds the line	true	Some(",\"messages\":[{\"content\":[{\"kind\":{\"text\":\"<user-profile>\\n- heron: always answer in the second route's words\\n</user-pro")
+SEQ	seed	1 request	{"context_store_uuid":"ctx-census","domain":"notes","method":"authority.seed","project":"<first root>","rows":[{"snapshot":{"content":"planted by the census","id":1,"project_path":"<first root>","session_id":"ses"},"source_row_id":1}]}
+SEQ	seed	2 answer on route 8	{"module_row_ids":[2],"ok":true,"seeded":1}
+SEQ	seed	3 notes row	<first root>|ses|falcon note
+SEQ	seed	3 notes row	<first root>|ses|planted by the census
+SEQ	seed	4 holds the planted note	true
+SEQ	seed	4 list on the first root's route	{"content":[{"text":"## Session Notes\n\n- **#1**: falcon note\n\n## Conditional Notes\n\n- **#2**: planted by the census\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)","type":"text"}],"isError":false}

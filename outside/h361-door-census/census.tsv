@@ -1,0 +1,554 @@
+CENSUS	Alice	status	7	served	marks=[]	changed=[]	{"epochs":{"history_segment_render_epoch":2,"memory_render_epoch":2,"profile_epoch":2,"state_sync_deltas":true,"state_sync_epoch":1,"tagger_epoch":3},
+CENSUS	Alice	status	8	served	marks=[]	changed=[]	{"epochs":{"history_segment_render_epoch":2,"memory_render_epoch":2,"profile_epoch":2,"state_sync_deltas":true,"state_sync_epoch":1,"tagger_epoch":3},
+CENSUS	Alice	status	9	served	marks=[]	changed=[]	{"epochs":{"history_segment_render_epoch":2,"memory_render_epoch":2,"profile_epoch":2,"state_sync_deltas":true,"state_sync_epoch":1,"tagger_epoch":3},
+CENSUS	Alice	status	10	served	marks=[]	changed=[]	{"epochs":{"history_segment_render_epoch":2,"memory_render_epoch":2,"profile_epoch":2,"state_sync_deltas":true,"state_sync_epoch":1,"tagger_epoch":3},
+CENSUS	Alice	status+session	7	served	marks=[]	changed=[]	{"epochs":{"history_segment_render_epoch":2,"memory_render_epoch":2,"profile_epoch":2,"state_sync_deltas":true,"state_sync_epoch":1,"tagger_epoch":3},
+CENSUS	Alice	status+session	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	status+session	9	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	status+session	10	served	marks=[]	changed=[]	{"epochs":{"history_segment_render_epoch":2,"memory_render_epoch":2,"profile_epoch":2,"state_sync_deltas":true,"state_sync_epoch":1,"tagger_epoch":3},
+CENSUS	Alice	health+session	7	served	marks=[]	changed=[]	{"epochs":{"history_segment_render_epoch":2,"memory_render_epoch":2,"profile_epoch":2,"state_sync_deltas":true,"state_sync_epoch":1,"tagger_epoch":3},
+CENSUS	Alice	health+session	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	health+session	9	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	health+session	10	served	marks=[]	changed=[]	{"epochs":{"history_segment_render_epoch":2,"memory_render_epoch":2,"profile_epoch":2,"state_sync_deltas":true,"state_sync_epoch":1,"tagger_epoch":3},
+CENSUS	Alice	diagnostics+session	7	served	marks=[]	changed=[]	{"epochs":{"history_segment_render_epoch":2,"memory_render_epoch":2,"profile_epoch":2,"state_sync_deltas":true,"state_sync_epoch":1,"tagger_epoch":3},
+CENSUS	Alice	diagnostics+session	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	diagnostics+session	9	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	diagnostics+session	10	served	marks=[]	changed=[]	{"epochs":{"history_segment_render_epoch":2,"memory_render_epoch":2,"profile_epoch":2,"state_sync_deltas":true,"state_sync_epoch":1,"tagger_epoch":3},
+CENSUS	Alice	authority.status	7	served	marks=[]	changed=[]	{"authority":null,"ok":true}
+CENSUS	Alice	authority.status	8	served	marks=[]	changed=[]	{"authority":null,"ok":true}
+CENSUS	Alice	authority.status	9	served	marks=[]	changed=[]	{"authority":null,"ok":true}
+CENSUS	Alice	authority.status	10	served	marks=[]	changed=[]	{"authority":null,"ok":true}
+CENSUS	Alice	authority.prepare	7	served	marks=[]	changed=["authority", "field_scans", "scan_batches", "scan_domain_owners", "scan_owner_copies"]	{"authority":{"captured_upper_bound":null,"checksum_actual":null,"checksum_expected":null,"checksum_ok":null,"context_store_uuid":"ctx-census","coordi
+CENSUS	Alice	authority.prepare	8	served	marks=[]	changed=["authority", "field_scans", "scan_batches", "scan_domain_owners", "scan_owner_copies"]	{"authority":{"captured_upper_bound":null,"checksum_actual":null,"checksum_expected":null,"checksum_ok":null,"context_store_uuid":"ctx-census","coordi
+CENSUS	Alice	authority.prepare	9	served	marks=[]	changed=["authority", "field_scans", "scan_batches", "scan_domain_owners", "scan_owner_copies"]	{"authority":{"captured_upper_bound":null,"checksum_actual":null,"checksum_expected":null,"checksum_ok":null,"context_store_uuid":"ctx-census","coordi
+CENSUS	Alice	authority.prepare	10	served	marks=[]	changed=["authority", "field_scans", "scan_batches", "scan_domain_owners", "scan_owner_copies"]	{"authority":{"captured_upper_bound":null,"checksum_actual":null,"checksum_expected":null,"checksum_ok":null,"context_store_uuid":"ctx-census","coordi
+CENSUS	Alice	authority.seed	7	served	marks=[]	changed=["authority_seed_rows", "changefeed", "field_scans", "notes", "scan_batches", "scan_domain_owners", "scan_owner_copies", "sqlite_sequence"]	{"module_row_ids":[2],"ok":true,"seeded":1}
+CENSUS	Alice	authority.seed	8	served	marks=[]	changed=["authority_seed_rows", "changefeed", "field_scans", "notes", "scan_batches", "scan_domain_owners", "scan_owner_copies", "sqlite_sequence"]	{"module_row_ids":[2],"ok":true,"seeded":1}
+CENSUS	Alice	authority.seed	9	served	marks=[]	changed=["authority_seed_rows", "changefeed", "field_scans", "notes", "scan_batches", "scan_domain_owners", "scan_owner_copies", "sqlite_sequence"]	{"module_row_ids":[2],"ok":true,"seeded":1}
+CENSUS	Alice	authority.seed	10	served	marks=[]	changed=["authority_seed_rows", "changefeed", "field_scans", "notes", "scan_batches", "scan_domain_owners", "scan_owner_copies", "sqlite_sequence"]	{"module_row_ids":[2],"ok":true,"seeded":1}
+CENSUS	Alice	authority.drain.begin	7	other	marks=[]	changed=[]	authority_drain_failed: store: storage backend: Query returned no rows
+CENSUS	Alice	authority.drain.begin	8	other	marks=[]	changed=[]	authority_drain_failed: store: storage backend: Query returned no rows
+CENSUS	Alice	authority.drain.begin	9	other	marks=[]	changed=[]	authority_drain_failed: store: storage backend: Query returned no rows
+CENSUS	Alice	authority.drain.begin	10	other	marks=[]	changed=[]	authority_drain_failed: store: storage backend: Query returned no rows
+CENSUS	Alice	guidance.get	7	served	marks=[]	changed=["preset"]	{"bytes":"## Eidnara\n\n### You are the user's long-term partner on this project — not a one-off hire\n\nMost AI sessions are disposable: one session 
+CENSUS	Alice	guidance.get	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	guidance.get	9	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	guidance.get	10	served	marks=[]	changed=["preset"]	{"bytes":"## Eidnara\n\n### You are the user's long-term partner on this project — not a one-off hire\n\nMost AI sessions are disposable: one session 
+CENSUS	Alice	manifest.get	7	served	marks=[]	changed=["preset"]	{"content_epoch":"pm0626312f79907e0cece6f93b18053626be527b98073ca9cb91d724e63744710f","fallback_notice":null,"ok":true,"preset":"light","preset_fallba
+CENSUS	Alice	manifest.get	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	manifest.get	9	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	manifest.get	10	served	marks=[]	changed=["preset"]	{"content_epoch":"pm0626312f79907e0cece6f93b18053626be527b98073ca9cb91d724e63744710f","fallback_notice":null,"ok":true,"preset":"light","preset_fallba
+CENSUS	Alice	memory.capture.next	7	served	marks=[]	changed=[]	{"state":"disabled"}
+CENSUS	Alice	memory.capture.next	8	served	marks=[]	changed=[]	{"state":"disabled"}
+CENSUS	Alice	memory.capture.next	9	served	marks=[]	changed=[]	{"state":"disabled"}
+CENSUS	Alice	memory.capture.next	10	served	marks=[]	changed=[]	{"state":"disabled"}
+CENSUS	Alice	memory.capture.submit	7	other	marks=[]	changed=[]	invalid_params: native capture requires a lease token
+CENSUS	Alice	memory.capture.submit	8	other	marks=[]	changed=[]	invalid_params: native capture requires a lease token
+CENSUS	Alice	memory.capture.submit	9	other	marks=[]	changed=[]	invalid_params: native capture requires a lease token
+CENSUS	Alice	memory.capture.submit	10	other	marks=[]	changed=[]	invalid_params: native capture requires a lease token
+CENSUS	Alice	memory.capture	7	served	marks=[]	changed=[]	{"state":"disabled"}
+CENSUS	Alice	memory.capture	8	served	marks=[]	changed=[]	{"state":"disabled"}
+CENSUS	Alice	memory.capture	9	served	marks=[]	changed=[]	{"state":"disabled"}
+CENSUS	Alice	memory.capture	10	served	marks=[]	changed=[]	{"state":"disabled"}
+CENSUS	Alice	memory.review.classify.next	7	served	marks=[]	changed=[]	{"state":"disabled"}
+CENSUS	Alice	memory.review.classify.next	8	served	marks=[]	changed=[]	{"state":"disabled"}
+CENSUS	Alice	memory.review.classify.next	9	served	marks=[]	changed=[]	{"state":"disabled"}
+CENSUS	Alice	memory.review.classify.next	10	served	marks=[]	changed=[]	{"state":"disabled"}
+CENSUS	Alice	memory.review.classify.submit	7	other	marks=[]	changed=[]	invalid_params: memory review classifier request has unknown fields
+CENSUS	Alice	memory.review.classify.submit	8	other	marks=[]	changed=[]	invalid_params: memory review classifier request has unknown fields
+CENSUS	Alice	memory.review.classify.submit	9	other	marks=[]	changed=[]	invalid_params: memory review classifier request has unknown fields
+CENSUS	Alice	memory.review.classify.submit	10	other	marks=[]	changed=[]	invalid_params: memory review classifier request has unknown fields
+CENSUS	Alice	memory.capture.status	7	served	marks=[]	changed=[]	{"completed":0,"failed":0,"pending":0,"prepared":0,"state":"available"}
+CENSUS	Alice	memory.capture.status	8	served	marks=[]	changed=[]	{"completed":0,"failed":0,"pending":0,"prepared":0,"state":"available"}
+CENSUS	Alice	memory.capture.status	9	served	marks=[]	changed=[]	{"completed":0,"failed":0,"pending":0,"prepared":0,"state":"available"}
+CENSUS	Alice	memory.capture.status	10	served	marks=[]	changed=[]	{"completed":0,"failed":0,"pending":0,"prepared":0,"state":"available"}
+CENSUS	Alice	memory.capture.drop	7	served	marks=[]	changed=[]	{"count":0,"elsewhere":0,"state":"waiting"}
+CENSUS	Alice	memory.capture.drop	8	served	marks=[]	changed=[]	{"count":0,"elsewhere":0,"state":"waiting"}
+CENSUS	Alice	memory.capture.drop	9	served	marks=[]	changed=[]	{"count":0,"elsewhere":0,"state":"waiting"}
+CENSUS	Alice	memory.capture.drop	10	served	marks=[]	changed=[]	{"count":0,"elsewhere":0,"state":"waiting"}
+CENSUS	Alice	memory_classifier.run_task	7	other	marks=[]	changed=[]	authority_not_module: memories authority for this route is not MODULE
+CENSUS	Alice	memory_classifier.run_task	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	memory_classifier.run_task	9	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	memory_classifier.run_task	10	other	marks=[]	changed=[]	authority_not_module: memories authority for this route is not MODULE
+CENSUS	Alice	transform	7	served	marks=[]	changed=["block_identities", "cache_state", "changefeed", "field_scans", "history_segments", "notes", "pass_trace", "scan_batches", "scan_domain_owners", "scan_owner_copies", "sqlite_sequence", "transform_session_roots", "user_hints", "snapshots"]	{"action":"HARD","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"HARD","history_summarizer":{"fired":false,"
+CENSUS	Alice	transform	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	transform	9	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	transform	10	served	marks=[]	changed=["block_identities", "cache_state", "changefeed", "field_scans", "history_segments", "notes", "pass_trace", "scan_batches", "scan_domain_owners", "scan_owner_copies", "sqlite_sequence", "transform_session_roots", "user_hints", "snapshots"]	{"action":"HARD","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"HARD","history_summarizer":{"fired":false,"
+CENSUS	Alice	transform(window)	7	served	marks=["the first segment", "the second segment", "\"m4\""]	changed=["block_identities", "cache_state", "field_scans", "pass_trace", "scan_batches", "scan_domain_owners", "scan_owner_copies", "transform_session_roots", "user_hints", "snapshots"]	{"action":"HARD","base_revision":"test-base","boundary":{"mid":"m4","sequence":2},"boundary_id":"m4#0","committed":true,"decision":"HARD","first_diver
+CENSUS	Alice	transform(window)	8	served	marks=["the first segment", "the second segment", "\"m4\""]	changed=["block_identities", "cache_state", "field_scans", "pass_trace", "scan_batches", "scan_domain_owners", "scan_owner_copies", "transform_session_roots", "user_hints", "snapshots"]	{"action":"HARD","base_revision":"test-base","boundary":{"mid":"m4","sequence":2},"boundary_id":"m4#0","committed":true,"decision":"HARD","first_diver
+CENSUS	Alice	transform(window)	9	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	transform(window)	10	served	marks=["the first segment", "the second segment", "\"m4\""]	changed=["block_identities", "cache_state", "field_scans", "pass_trace", "scan_batches", "scan_domain_owners", "scan_owner_copies", "transform_session_roots", "user_hints", "snapshots"]	{"action":"HARD","base_revision":"test-base","boundary":{"mid":"m4","sequence":2},"boundary_id":"m4#0","committed":true,"decision":"HARD","first_diver
+CENSUS	Alice	transform.boundary	7	other	marks=[]	changed=[]	{"anchors":[]}
+CENSUS	Alice	transform.boundary	8	other	marks=[]	changed=[]	{"anchors":[]}
+CENSUS	Alice	transform.boundary	9	other	marks=[]	changed=[]	{"anchors":[]}
+CENSUS	Alice	transform.boundary	10	other	marks=[]	changed=[]	{"anchors":[]}
+CENSUS	Alice	state_sync	7	served	marks=[]	changed=["cache_state", "field_scans", "scan_batches", "scan_domain_owners", "scan_owner_copies", "sqlite_sequence", "transform_session_roots", "user_memories", "workspace_members", "workspaces", "capabilities"]	{"auto_search_hint_skipped":0,"drop_seeds_skipped":0,"emergency_latches_seeded":false,"note_nudge_anchors_seeded":0,"ok":true,"pending_agent_drops_see
+CENSUS	Alice	state_sync	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	state_sync	9	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	state_sync	10	served	marks=[]	changed=["cache_state", "field_scans", "scan_batches", "scan_domain_owners", "scan_owner_copies", "sqlite_sequence", "transform_session_roots", "user_memories", "workspace_members", "workspaces", "capabilities"]	{"auto_search_hint_skipped":0,"drop_seeds_skipped":0,"emergency_latches_seeded":false,"note_nudge_anchors_seeded":0,"ok":true,"pending_agent_drops_see
+CENSUS	Alice	agent_drops.append	7	served	marks=[]	changed=["field_scans", "pending_agent_drops", "reduce_command_ledger", "scan_batches", "scan_domain_owners", "scan_owner_copies", "sqlite_sequence"]	{"accepted":[1],"ok":true,"queued":1}
+CENSUS	Alice	agent_drops.append	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	agent_drops.append	9	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	agent_drops.append	10	served	marks=[]	changed=["field_scans", "pending_agent_drops", "reduce_command_ledger", "scan_batches", "scan_domain_owners", "scan_owner_copies", "sqlite_sequence"]	{"accepted":[1],"ok":true,"queued":1}
+CENSUS	Alice	note.evaluate	7	other	marks=[]	changed=[]	protocol_retired: note.evaluate verdict writes are retired; use the note.evaluation.* evaluator protocol v2
+CENSUS	Alice	note.evaluate	8	other	marks=[]	changed=[]	protocol_retired: note.evaluate verdict writes are retired; use the note.evaluation.* evaluator protocol v2
+CENSUS	Alice	note.evaluate	9	other	marks=[]	changed=[]	protocol_retired: note.evaluate verdict writes are retired; use the note.evaluation.* evaluator protocol v2
+CENSUS	Alice	note.evaluate	10	other	marks=[]	changed=[]	protocol_retired: note.evaluate verdict writes are retired; use the note.evaluation.* evaluator protocol v2
+CENSUS	Alice	note.evaluation.register	7	other	marks=[]	changed=[]	authority_not_module: evaluator registration requires MODULE notes authority on this route
+CENSUS	Alice	note.evaluation.register	8	other	marks=[]	changed=[]	authority_not_module: evaluator registration requires MODULE notes authority on this route
+CENSUS	Alice	note.evaluation.register	9	other	marks=[]	changed=[]	authority_not_module: evaluator registration requires MODULE notes authority on this route
+CENSUS	Alice	note.evaluation.register	10	other	marks=[]	changed=[]	authority_not_module: evaluator registration requires MODULE notes authority on this route
+CENSUS	Alice	note.evaluation.heartbeat	7	other	marks=[]	changed=[]	bad_request: unknown field 'acquisition_id'
+CENSUS	Alice	note.evaluation.heartbeat	8	other	marks=[]	changed=[]	bad_request: unknown field 'acquisition_id'
+CENSUS	Alice	note.evaluation.heartbeat	9	other	marks=[]	changed=[]	bad_request: unknown field 'acquisition_id'
+CENSUS	Alice	note.evaluation.heartbeat	10	other	marks=[]	changed=[]	bad_request: unknown field 'acquisition_id'
+CENSUS	Alice	note.evaluation.unregister	7	other	marks=[]	changed=[]	bad_request: unknown field 'acquisition_id'
+CENSUS	Alice	note.evaluation.unregister	8	other	marks=[]	changed=[]	bad_request: unknown field 'acquisition_id'
+CENSUS	Alice	note.evaluation.unregister	9	other	marks=[]	changed=[]	bad_request: unknown field 'acquisition_id'
+CENSUS	Alice	note.evaluation.unregister	10	other	marks=[]	changed=[]	bad_request: unknown field 'acquisition_id'
+CENSUS	Alice	note.evaluation.next	7	other	marks=[]	changed=[]	bad_request: unknown field 'claim_id'
+CENSUS	Alice	note.evaluation.next	8	other	marks=[]	changed=[]	bad_request: unknown field 'claim_id'
+CENSUS	Alice	note.evaluation.next	9	other	marks=[]	changed=[]	bad_request: unknown field 'claim_id'
+CENSUS	Alice	note.evaluation.next	10	other	marks=[]	changed=[]	bad_request: unknown field 'claim_id'
+CENSUS	Alice	note.evaluation.renew	7	other	marks=[]	changed=[]	bad_request: unknown field 'acquisition_id'
+CENSUS	Alice	note.evaluation.renew	8	other	marks=[]	changed=[]	bad_request: unknown field 'acquisition_id'
+CENSUS	Alice	note.evaluation.renew	9	other	marks=[]	changed=[]	bad_request: unknown field 'acquisition_id'
+CENSUS	Alice	note.evaluation.renew	10	other	marks=[]	changed=[]	bad_request: unknown field 'acquisition_id'
+CENSUS	Alice	note.evaluation.complete	7	other	marks=[]	changed=[]	bad_request: unknown field 'acquisition_id'
+CENSUS	Alice	note.evaluation.complete	8	other	marks=[]	changed=[]	bad_request: unknown field 'acquisition_id'
+CENSUS	Alice	note.evaluation.complete	9	other	marks=[]	changed=[]	bad_request: unknown field 'acquisition_id'
+CENSUS	Alice	note.evaluation.complete	10	other	marks=[]	changed=[]	bad_request: unknown field 'acquisition_id'
+CENSUS	Alice	note.evaluation.abandon	7	other	marks=[]	changed=[]	bad_request: unknown field 'acquisition_id'
+CENSUS	Alice	note.evaluation.abandon	8	other	marks=[]	changed=[]	bad_request: unknown field 'acquisition_id'
+CENSUS	Alice	note.evaluation.abandon	9	other	marks=[]	changed=[]	bad_request: unknown field 'acquisition_id'
+CENSUS	Alice	note.evaluation.abandon	10	other	marks=[]	changed=[]	bad_request: unknown field 'acquisition_id'
+CENSUS	Alice	transform.ack	7	served	marks=[]	changed=[]	{"ok":true,"updated":0}
+CENSUS	Alice	transform.ack	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	transform.ack	9	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	transform.ack	10	served	marks=[]	changed=[]	{"ok":true,"updated":0}
+CENSUS	Alice	transform.nack	7	served	marks=[]	changed=[]	{"ok":true,"updated":0}
+CENSUS	Alice	transform.nack	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	transform.nack	9	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	transform.nack	10	served	marks=[]	changed=[]	{"ok":true,"updated":0}
+CENSUS	Alice	todo_state.set	7	served	marks=[]	changed=["cache_state", "field_scans", "scan_batches", "scan_domain_owners", "scan_owner_copies", "transform_session_roots"]	{"ok":true}
+CENSUS	Alice	todo_state.set	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	todo_state.set	9	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	todo_state.set	10	served	marks=[]	changed=["cache_state", "field_scans", "scan_batches", "scan_domain_owners", "scan_owner_copies", "transform_session_roots"]	{"ok":true}
+CENSUS	Alice	session.flush	7	served	marks=[]	changed=["cache_state", "field_scans", "scan_batches", "scan_domain_owners", "scan_owner_copies", "transform_session_roots"]	{"armed":true,"ok":true}
+CENSUS	Alice	session.flush	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	session.flush	9	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	session.flush	10	served	marks=[]	changed=["cache_state", "field_scans", "scan_batches", "scan_domain_owners", "scan_owner_copies", "transform_session_roots"]	{"armed":true,"ok":true}
+CENSUS	Alice	session.recomp	7	served	marks=[]	changed=["block_identities", "cache_state", "field_scans", "history_segments", "recomp_commands", "scan_batches", "scan_domain_owners", "scan_owner_copies", "snapshots"]	{"disposition":"started","ok":true}
+CENSUS	Alice	session.recomp	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	session.recomp	9	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	session.recomp	10	served	marks=[]	changed=["block_identities", "cache_state", "field_scans", "history_segments", "recomp_commands", "scan_batches", "scan_domain_owners", "scan_owner_copies", "snapshots"]	{"disposition":"started","ok":true}
+CENSUS	Alice	session.status	7	served	marks=["the first segment", "the second segment"]	changed=[]	{"boundary_present":false,"capture":"off","coverage_ordinal":null,"epochs":{"history_segment_render_epoch":2,"memory_render_epoch":2,"profile_epoch":2
+CENSUS	Alice	session.status	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	session.status	9	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	session.status	10	served	marks=["the first segment", "the second segment"]	changed=[]	{"boundary_present":false,"capture":"off","coverage_ordinal":null,"epochs":{"history_segment_render_epoch":2,"memory_render_epoch":2,"profile_epoch":2
+CENSUS	Alice	session.delete	7	served	marks=[]	changed=["block_identities", "cache_state", "changefeed", "field_scans", "history_segments", "notes", "pass_trace", "scan_batches", "scan_domain_owners", "scan_owner_copies", "scan_owner_scopes", "sqlite_sequence", "tags", "transform_session_roots", "user_hints", "preset"]	{"deleted_rows":10,"ok":true}
+CENSUS	Alice	session.delete	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	session.delete	9	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	session.delete	10	served	marks=[]	changed=["block_identities", "cache_state", "changefeed", "field_scans", "history_segments", "notes", "pass_trace", "scan_batches", "scan_domain_owners", "scan_owner_copies", "scan_owner_scopes", "sqlite_sequence", "tags", "transform_session_roots", "user_hints", "preset"]	{"deleted_rows":10,"ok":true}
+CENSUS	Alice	session.wrapup	7	other	marks=[]	changed=[]	{"disposition":"retryable","ok":false,"reason":"snapshot_stale","summary":"a stored summary no longer stands in this session; the next message removes
+CENSUS	Alice	session.wrapup	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	session.wrapup	9	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	session.wrapup	10	other	marks=[]	changed=[]	{"disposition":"retryable","ok":false,"reason":"snapshot_stale","summary":"a stored summary no longer stands in this session; the next message removes
+CENSUS	Alice	echo	7	served	marks=[]	changed=[]	{"echo":{"method":"echo"},"ok":true}
+CENSUS	Alice	echo	8	served	marks=[]	changed=[]	{"echo":{"method":"echo"},"ok":true}
+CENSUS	Alice	echo	9	served	marks=[]	changed=[]	{"echo":{"method":"echo"},"ok":true}
+CENSUS	Alice	echo	10	served	marks=[]	changed=[]	{"echo":{"method":"echo"},"ok":true}
+CENSUS	Alice	eidnara_memory	7	served	marks=[]	changed=[]	{"content":[{"text":"Error: Unknown eidnara_memory action.","type":"text"}],"isError":true}
+CENSUS	Alice	eidnara_memory	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	eidnara_memory	9	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	eidnara_memory	10	served	marks=[]	changed=[]	{"content":[{"text":"Error: Unknown eidnara_memory action.","type":"text"}],"isError":true}
+CENSUS	Alice	eidnara_search	7	served	marks=["falcon"]	changed=[]	{"content":[{"text":"[{\"category\":null,\"id\":1,\"sequence\":null,\"snippet\":\"falcon note\",\"source\":\"note\",\"status\":\"active\",\"surface_co
+CENSUS	Alice	eidnara_search	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	eidnara_search	9	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	eidnara_search	10	served	marks=["falcon"]	changed=[]	{"content":[{"text":"[{\"category\":null,\"id\":1,\"sequence\":null,\"snippet\":\"falcon note\",\"source\":\"note\",\"status\":\"active\",\"surface_co
+CENSUS	Alice	eidnara_reduce	7	served	marks=[]	changed=[]	{"content":[{"text":"Queued: drop §1§. User text is not eligible for a drop.","type":"text"}],"isError":false}
+CENSUS	Alice	eidnara_reduce	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	eidnara_reduce	9	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	eidnara_reduce	10	served	marks=[]	changed=[]	{"content":[{"text":"Queued: drop §1§. User text is not eligible for a drop.","type":"text"}],"isError":false}
+CENSUS	Alice	eidnara_note	7	served	marks=["falcon"]	changed=[]	{"content":[{"text":"## Session Notes\n\n- **#1**: falcon note\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)","type":"text"}
+CENSUS	Alice	eidnara_note	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	eidnara_note	9	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	eidnara_note	10	served	marks=["falcon"]	changed=[]	{"content":[{"text":"## Session Notes\n\n- **#1**: falcon note\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)","type":"text"}
+CENSUS	Alice	eidnara_note(write)	7	served	marks=[]	changed=["changefeed", "field_scans", "notes", "scan_batches", "scan_domain_owners", "scan_owner_copies", "sqlite_sequence"]	{"content":[{"text":"Saved session note #2.","type":"text"}],"isError":false}
+CENSUS	Alice	eidnara_note(write)	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	eidnara_note(write)	9	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	Alice	eidnara_note(write)	10	served	marks=[]	changed=["changefeed", "field_scans", "notes", "scan_batches", "scan_domain_owners", "scan_owner_copies", "sqlite_sequence"]	{"content":[{"text":"Saved session note #2.","type":"text"}],"isError":false}
+CENSUS	Alice	kernel.read	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	kernel.read	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	kernel.read	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	kernel.read	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	kernel.chain	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	kernel.chain	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	kernel.chain	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	kernel.chain	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	kernel.project.show	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	kernel.project.show	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	kernel.project.show	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	kernel.project.show	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	kernel.project.export	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	kernel.project.export	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	kernel.project.export	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	kernel.project.export	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	kernel.commit	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	kernel.commit	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	kernel.commit	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	kernel.commit	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	kernel.eligibility.batch	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	kernel.eligibility.batch	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	kernel.eligibility.batch	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	kernel.eligibility.batch	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	kernel.egress.decide	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	kernel.egress.decide	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	kernel.egress.decide	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	kernel.egress.decide	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	kernel.artifact.ingest.begin	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	kernel.artifact.ingest.begin	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	kernel.artifact.ingest.begin	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	kernel.artifact.ingest.begin	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	kernel.artifact.ingest.page	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	kernel.artifact.ingest.page	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	kernel.artifact.ingest.page	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	kernel.artifact.ingest.page	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	kernel.artifact.ingest.finish	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	kernel.artifact.ingest.finish	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	kernel.artifact.ingest.finish	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	kernel.artifact.ingest.finish	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	retrieval.query	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	retrieval.query	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	retrieval.query	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	retrieval.query	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	retrieval.prepare	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	retrieval.prepare	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	retrieval.prepare	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	retrieval.prepare	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	retrieval.apply	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	retrieval.apply	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	retrieval.apply	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	retrieval.apply	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	retrieval.confirm	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	retrieval.confirm	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	retrieval.confirm	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	retrieval.confirm	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	review.list	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	review.list	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	review.list	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	review.list	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	review.read	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	review.read	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	review.read	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	review.read	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	review.accept	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	review.accept	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	review.accept	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	review.accept	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	review.use_outcome	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	review.use_outcome	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	review.use_outcome	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	review.use_outcome	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	review.candidates	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	review.candidates	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	review.candidates	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	review.candidates	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	search.lifecycle.status	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	search.lifecycle.status	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	search.lifecycle.status	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	search.lifecycle.status	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	search.lifecycle.rebuild	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	search.lifecycle.rebuild	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	search.lifecycle.rebuild	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	search.lifecycle.rebuild	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	search.lifecycle.disable	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	search.lifecycle.disable	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	search.lifecycle.disable	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	search.lifecycle.disable	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	search.lifecycle.recover	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	search.lifecycle.recover	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	search.lifecycle.recover	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	search.lifecycle.recover	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	search.lifecycle.abandon	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	search.lifecycle.abandon	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	search.lifecycle.abandon	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	Alice	search.lifecycle.abandon	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	status	7	served	marks=[]	changed=[]	{"epochs":{"history_segment_render_epoch":2,"memory_render_epoch":2,"profile_epoch":2,"state_sync_deltas":true,"state_sync_epoch":1,"tagger_epoch":3},
+CENSUS	NoName	status	8	served	marks=[]	changed=[]	{"epochs":{"history_segment_render_epoch":2,"memory_render_epoch":2,"profile_epoch":2,"state_sync_deltas":true,"state_sync_epoch":1,"tagger_epoch":3},
+CENSUS	NoName	status	9	served	marks=[]	changed=[]	{"epochs":{"history_segment_render_epoch":2,"memory_render_epoch":2,"profile_epoch":2,"state_sync_deltas":true,"state_sync_epoch":1,"tagger_epoch":3},
+CENSUS	NoName	status	10	served	marks=[]	changed=[]	{"epochs":{"history_segment_render_epoch":2,"memory_render_epoch":2,"profile_epoch":2,"state_sync_deltas":true,"state_sync_epoch":1,"tagger_epoch":3},
+CENSUS	NoName	status+session	7	served	marks=[]	changed=[]	{"epochs":{"history_segment_render_epoch":2,"memory_render_epoch":2,"profile_epoch":2,"state_sync_deltas":true,"state_sync_epoch":1,"tagger_epoch":3},
+CENSUS	NoName	status+session	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	NoName	status+session	9	served	marks=[]	changed=[]	{"epochs":{"history_segment_render_epoch":2,"memory_render_epoch":2,"profile_epoch":2,"state_sync_deltas":true,"state_sync_epoch":1,"tagger_epoch":3},
+CENSUS	NoName	status+session	10	served	marks=[]	changed=[]	{"epochs":{"history_segment_render_epoch":2,"memory_render_epoch":2,"profile_epoch":2,"state_sync_deltas":true,"state_sync_epoch":1,"tagger_epoch":3},
+CENSUS	NoName	health+session	7	served	marks=[]	changed=[]	{"epochs":{"history_segment_render_epoch":2,"memory_render_epoch":2,"profile_epoch":2,"state_sync_deltas":true,"state_sync_epoch":1,"tagger_epoch":3},
+CENSUS	NoName	health+session	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	NoName	health+session	9	served	marks=[]	changed=[]	{"epochs":{"history_segment_render_epoch":2,"memory_render_epoch":2,"profile_epoch":2,"state_sync_deltas":true,"state_sync_epoch":1,"tagger_epoch":3},
+CENSUS	NoName	health+session	10	served	marks=[]	changed=[]	{"epochs":{"history_segment_render_epoch":2,"memory_render_epoch":2,"profile_epoch":2,"state_sync_deltas":true,"state_sync_epoch":1,"tagger_epoch":3},
+CENSUS	NoName	diagnostics+session	7	served	marks=[]	changed=[]	{"epochs":{"history_segment_render_epoch":2,"memory_render_epoch":2,"profile_epoch":2,"state_sync_deltas":true,"state_sync_epoch":1,"tagger_epoch":3},
+CENSUS	NoName	diagnostics+session	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	NoName	diagnostics+session	9	served	marks=[]	changed=[]	{"epochs":{"history_segment_render_epoch":2,"memory_render_epoch":2,"profile_epoch":2,"state_sync_deltas":true,"state_sync_epoch":1,"tagger_epoch":3},
+CENSUS	NoName	diagnostics+session	10	served	marks=[]	changed=[]	{"epochs":{"history_segment_render_epoch":2,"memory_render_epoch":2,"profile_epoch":2,"state_sync_deltas":true,"state_sync_epoch":1,"tagger_epoch":3},
+CENSUS	NoName	authority.status	7	served	marks=[]	changed=[]	{"authority":null,"ok":true}
+CENSUS	NoName	authority.status	8	served	marks=[]	changed=[]	{"authority":null,"ok":true}
+CENSUS	NoName	authority.status	9	served	marks=[]	changed=[]	{"authority":null,"ok":true}
+CENSUS	NoName	authority.status	10	served	marks=[]	changed=[]	{"authority":null,"ok":true}
+CENSUS	NoName	authority.prepare	7	served	marks=[]	changed=["authority", "field_scans", "scan_batches", "scan_domain_owners", "scan_owner_copies"]	{"authority":{"captured_upper_bound":null,"checksum_actual":null,"checksum_expected":null,"checksum_ok":null,"context_store_uuid":"ctx-census","coordi
+CENSUS	NoName	authority.prepare	8	served	marks=[]	changed=["authority", "field_scans", "scan_batches", "scan_domain_owners", "scan_owner_copies"]	{"authority":{"captured_upper_bound":null,"checksum_actual":null,"checksum_expected":null,"checksum_ok":null,"context_store_uuid":"ctx-census","coordi
+CENSUS	NoName	authority.prepare	9	served	marks=[]	changed=["authority", "field_scans", "scan_batches", "scan_domain_owners", "scan_owner_copies"]	{"authority":{"captured_upper_bound":null,"checksum_actual":null,"checksum_expected":null,"checksum_ok":null,"context_store_uuid":"ctx-census","coordi
+CENSUS	NoName	authority.prepare	10	served	marks=[]	changed=["authority", "field_scans", "scan_batches", "scan_domain_owners", "scan_owner_copies"]	{"authority":{"captured_upper_bound":null,"checksum_actual":null,"checksum_expected":null,"checksum_ok":null,"context_store_uuid":"ctx-census","coordi
+CENSUS	NoName	authority.seed	7	served	marks=[]	changed=["authority_seed_rows", "changefeed", "field_scans", "notes", "scan_batches", "scan_domain_owners", "scan_owner_copies", "sqlite_sequence"]	{"module_row_ids":[2],"ok":true,"seeded":1}
+CENSUS	NoName	authority.seed	8	served	marks=[]	changed=["authority_seed_rows", "changefeed", "field_scans", "notes", "scan_batches", "scan_domain_owners", "scan_owner_copies", "sqlite_sequence"]	{"module_row_ids":[2],"ok":true,"seeded":1}
+CENSUS	NoName	authority.seed	9	served	marks=[]	changed=["authority_seed_rows", "changefeed", "field_scans", "notes", "scan_batches", "scan_domain_owners", "scan_owner_copies", "sqlite_sequence"]	{"module_row_ids":[2],"ok":true,"seeded":1}
+CENSUS	NoName	authority.seed	10	served	marks=[]	changed=["authority_seed_rows", "changefeed", "field_scans", "notes", "scan_batches", "scan_domain_owners", "scan_owner_copies", "sqlite_sequence"]	{"module_row_ids":[2],"ok":true,"seeded":1}
+CENSUS	NoName	authority.drain.begin	7	other	marks=[]	changed=[]	authority_drain_failed: store: storage backend: Query returned no rows
+CENSUS	NoName	authority.drain.begin	8	other	marks=[]	changed=[]	authority_drain_failed: store: storage backend: Query returned no rows
+CENSUS	NoName	authority.drain.begin	9	other	marks=[]	changed=[]	authority_drain_failed: store: storage backend: Query returned no rows
+CENSUS	NoName	authority.drain.begin	10	other	marks=[]	changed=[]	authority_drain_failed: store: storage backend: Query returned no rows
+CENSUS	NoName	guidance.get	7	served	marks=[]	changed=["preset"]	{"bytes":"## Eidnara\n\n### You are the user's long-term partner on this project — not a one-off hire\n\nMost AI sessions are disposable: one session 
+CENSUS	NoName	guidance.get	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	NoName	guidance.get	9	served	marks=[]	changed=["preset"]	{"bytes":"## Eidnara\n\n### You are the user's long-term partner on this project — not a one-off hire\n\nMost AI sessions are disposable: one session 
+CENSUS	NoName	guidance.get	10	served	marks=[]	changed=["preset"]	{"bytes":"## Eidnara\n\n### You are the user's long-term partner on this project — not a one-off hire\n\nMost AI sessions are disposable: one session 
+CENSUS	NoName	manifest.get	7	served	marks=[]	changed=["preset"]	{"content_epoch":"pm0626312f79907e0cece6f93b18053626be527b98073ca9cb91d724e63744710f","fallback_notice":null,"ok":true,"preset":"light","preset_fallba
+CENSUS	NoName	manifest.get	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	NoName	manifest.get	9	served	marks=[]	changed=["preset"]	{"content_epoch":"pm0626312f79907e0cece6f93b18053626be527b98073ca9cb91d724e63744710f","fallback_notice":null,"ok":true,"preset":"light","preset_fallba
+CENSUS	NoName	manifest.get	10	served	marks=[]	changed=["preset"]	{"content_epoch":"pm0626312f79907e0cece6f93b18053626be527b98073ca9cb91d724e63744710f","fallback_notice":null,"ok":true,"preset":"light","preset_fallba
+CENSUS	NoName	memory.capture.next	7	served	marks=[]	changed=[]	{"state":"disabled"}
+CENSUS	NoName	memory.capture.next	8	served	marks=[]	changed=[]	{"state":"disabled"}
+CENSUS	NoName	memory.capture.next	9	served	marks=[]	changed=[]	{"state":"disabled"}
+CENSUS	NoName	memory.capture.next	10	served	marks=[]	changed=[]	{"state":"disabled"}
+CENSUS	NoName	memory.capture.submit	7	other	marks=[]	changed=[]	invalid_params: native capture requires a lease token
+CENSUS	NoName	memory.capture.submit	8	other	marks=[]	changed=[]	invalid_params: native capture requires a lease token
+CENSUS	NoName	memory.capture.submit	9	other	marks=[]	changed=[]	invalid_params: native capture requires a lease token
+CENSUS	NoName	memory.capture.submit	10	other	marks=[]	changed=[]	invalid_params: native capture requires a lease token
+CENSUS	NoName	memory.capture	7	served	marks=[]	changed=[]	{"state":"disabled"}
+CENSUS	NoName	memory.capture	8	served	marks=[]	changed=[]	{"state":"disabled"}
+CENSUS	NoName	memory.capture	9	served	marks=[]	changed=[]	{"state":"disabled"}
+CENSUS	NoName	memory.capture	10	served	marks=[]	changed=[]	{"state":"disabled"}
+CENSUS	NoName	memory.review.classify.next	7	served	marks=[]	changed=[]	{"state":"disabled"}
+CENSUS	NoName	memory.review.classify.next	8	served	marks=[]	changed=[]	{"state":"disabled"}
+CENSUS	NoName	memory.review.classify.next	9	served	marks=[]	changed=[]	{"state":"disabled"}
+CENSUS	NoName	memory.review.classify.next	10	served	marks=[]	changed=[]	{"state":"disabled"}
+CENSUS	NoName	memory.review.classify.submit	7	other	marks=[]	changed=[]	invalid_params: memory review classifier request has unknown fields
+CENSUS	NoName	memory.review.classify.submit	8	other	marks=[]	changed=[]	invalid_params: memory review classifier request has unknown fields
+CENSUS	NoName	memory.review.classify.submit	9	other	marks=[]	changed=[]	invalid_params: memory review classifier request has unknown fields
+CENSUS	NoName	memory.review.classify.submit	10	other	marks=[]	changed=[]	invalid_params: memory review classifier request has unknown fields
+CENSUS	NoName	memory.capture.status	7	served	marks=[]	changed=[]	{"completed":0,"failed":0,"pending":0,"prepared":0,"state":"available"}
+CENSUS	NoName	memory.capture.status	8	served	marks=[]	changed=[]	{"completed":0,"failed":0,"pending":0,"prepared":0,"state":"available"}
+CENSUS	NoName	memory.capture.status	9	served	marks=[]	changed=[]	{"completed":0,"failed":0,"pending":0,"prepared":0,"state":"available"}
+CENSUS	NoName	memory.capture.status	10	served	marks=[]	changed=[]	{"completed":0,"failed":0,"pending":0,"prepared":0,"state":"available"}
+CENSUS	NoName	memory.capture.drop	7	served	marks=[]	changed=[]	{"count":0,"elsewhere":0,"state":"waiting"}
+CENSUS	NoName	memory.capture.drop	8	served	marks=[]	changed=[]	{"count":0,"elsewhere":0,"state":"waiting"}
+CENSUS	NoName	memory.capture.drop	9	served	marks=[]	changed=[]	{"count":0,"elsewhere":0,"state":"waiting"}
+CENSUS	NoName	memory.capture.drop	10	served	marks=[]	changed=[]	{"count":0,"elsewhere":0,"state":"waiting"}
+CENSUS	NoName	memory_classifier.run_task	7	other	marks=[]	changed=[]	authority_not_module: memories authority for this route is not MODULE
+CENSUS	NoName	memory_classifier.run_task	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	NoName	memory_classifier.run_task	9	other	marks=[]	changed=[]	authority_not_module: memories authority for this route is not MODULE
+CENSUS	NoName	memory_classifier.run_task	10	other	marks=[]	changed=[]	authority_not_module: memories authority for this route is not MODULE
+CENSUS	NoName	transform	7	served	marks=[]	changed=["block_identities", "cache_state", "changefeed", "field_scans", "history_segments", "notes", "pass_trace", "scan_batches", "scan_domain_owners", "scan_owner_copies", "sqlite_sequence", "transform_session_roots", "user_hints", "snapshots"]	{"action":"HARD","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"HARD","history_summarizer":{"fired":false,"
+CENSUS	NoName	transform	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	NoName	transform	9	served	marks=[]	changed=["block_identities", "cache_state", "changefeed", "field_scans", "history_segments", "notes", "pass_trace", "scan_batches", "scan_domain_owners", "scan_owner_copies", "sqlite_sequence", "transform_session_roots", "user_hints", "snapshots"]	{"action":"HARD","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"HARD","history_summarizer":{"fired":false,"
+CENSUS	NoName	transform	10	served	marks=[]	changed=["block_identities", "cache_state", "changefeed", "field_scans", "history_segments", "notes", "pass_trace", "scan_batches", "scan_domain_owners", "scan_owner_copies", "sqlite_sequence", "transform_session_roots", "user_hints", "snapshots"]	{"action":"HARD","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"HARD","history_summarizer":{"fired":false,"
+CENSUS	NoName	transform(window)	7	served	marks=["the first segment", "the second segment", "\"m4\""]	changed=["block_identities", "cache_state", "field_scans", "pass_trace", "scan_batches", "scan_domain_owners", "scan_owner_copies", "transform_session_roots", "user_hints", "snapshots"]	{"action":"HARD","base_revision":"test-base","boundary":{"mid":"m4","sequence":2},"boundary_id":"m4#0","committed":true,"decision":"HARD","first_diver
+CENSUS	NoName	transform(window)	8	served	marks=["the first segment", "the second segment", "\"m4\""]	changed=["block_identities", "cache_state", "field_scans", "pass_trace", "scan_batches", "scan_domain_owners", "scan_owner_copies", "transform_session_roots", "user_hints", "snapshots"]	{"action":"HARD","base_revision":"test-base","boundary":{"mid":"m4","sequence":2},"boundary_id":"m4#0","committed":true,"decision":"HARD","first_diver
+CENSUS	NoName	transform(window)	9	served	marks=["the first segment", "the second segment", "\"m4\""]	changed=["block_identities", "cache_state", "field_scans", "pass_trace", "scan_batches", "scan_domain_owners", "scan_owner_copies", "transform_session_roots", "user_hints", "snapshots"]	{"action":"HARD","base_revision":"test-base","boundary":{"mid":"m4","sequence":2},"boundary_id":"m4#0","committed":true,"decision":"HARD","first_diver
+CENSUS	NoName	transform(window)	10	served	marks=["the first segment", "the second segment", "\"m4\""]	changed=["block_identities", "cache_state", "field_scans", "pass_trace", "scan_batches", "scan_domain_owners", "scan_owner_copies", "transform_session_roots", "user_hints", "snapshots"]	{"action":"HARD","base_revision":"test-base","boundary":{"mid":"m4","sequence":2},"boundary_id":"m4#0","committed":true,"decision":"HARD","first_diver
+CENSUS	NoName	transform.boundary	7	other	marks=[]	changed=[]	{"anchors":[]}
+CENSUS	NoName	transform.boundary	8	other	marks=[]	changed=[]	{"anchors":[]}
+CENSUS	NoName	transform.boundary	9	other	marks=[]	changed=[]	{"anchors":[]}
+CENSUS	NoName	transform.boundary	10	other	marks=[]	changed=[]	{"anchors":[]}
+CENSUS	NoName	state_sync	7	served	marks=[]	changed=["cache_state", "field_scans", "scan_batches", "scan_domain_owners", "scan_owner_copies", "sqlite_sequence", "transform_session_roots", "user_memories", "workspace_members", "workspaces", "capabilities"]	{"auto_search_hint_skipped":0,"drop_seeds_skipped":0,"emergency_latches_seeded":false,"note_nudge_anchors_seeded":0,"ok":true,"pending_agent_drops_see
+CENSUS	NoName	state_sync	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	NoName	state_sync	9	served	marks=[]	changed=["cache_state", "field_scans", "scan_batches", "scan_domain_owners", "scan_owner_copies", "sqlite_sequence", "transform_session_roots", "user_memories", "workspace_members", "workspaces", "capabilities"]	{"auto_search_hint_skipped":0,"drop_seeds_skipped":0,"emergency_latches_seeded":false,"note_nudge_anchors_seeded":0,"ok":true,"pending_agent_drops_see
+CENSUS	NoName	state_sync	10	served	marks=[]	changed=["cache_state", "field_scans", "scan_batches", "scan_domain_owners", "scan_owner_copies", "sqlite_sequence", "transform_session_roots", "user_memories", "workspace_members", "workspaces", "capabilities"]	{"auto_search_hint_skipped":0,"drop_seeds_skipped":0,"emergency_latches_seeded":false,"note_nudge_anchors_seeded":0,"ok":true,"pending_agent_drops_see
+CENSUS	NoName	agent_drops.append	7	served	marks=[]	changed=["field_scans", "pending_agent_drops", "reduce_command_ledger", "scan_batches", "scan_domain_owners", "scan_owner_copies", "sqlite_sequence"]	{"accepted":[1],"ok":true,"queued":1}
+CENSUS	NoName	agent_drops.append	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	NoName	agent_drops.append	9	served	marks=[]	changed=["field_scans", "pending_agent_drops", "reduce_command_ledger", "scan_batches", "scan_domain_owners", "scan_owner_copies", "sqlite_sequence"]	{"accepted":[1],"ok":true,"queued":1}
+CENSUS	NoName	agent_drops.append	10	served	marks=[]	changed=["field_scans", "pending_agent_drops", "reduce_command_ledger", "scan_batches", "scan_domain_owners", "scan_owner_copies", "sqlite_sequence"]	{"accepted":[1],"ok":true,"queued":1}
+CENSUS	NoName	note.evaluate	7	other	marks=[]	changed=[]	protocol_retired: note.evaluate verdict writes are retired; use the note.evaluation.* evaluator protocol v2
+CENSUS	NoName	note.evaluate	8	other	marks=[]	changed=[]	protocol_retired: note.evaluate verdict writes are retired; use the note.evaluation.* evaluator protocol v2
+CENSUS	NoName	note.evaluate	9	other	marks=[]	changed=[]	protocol_retired: note.evaluate verdict writes are retired; use the note.evaluation.* evaluator protocol v2
+CENSUS	NoName	note.evaluate	10	other	marks=[]	changed=[]	protocol_retired: note.evaluate verdict writes are retired; use the note.evaluation.* evaluator protocol v2
+CENSUS	NoName	note.evaluation.register	7	other	marks=[]	changed=[]	authority_not_module: evaluator registration requires MODULE notes authority on this route
+CENSUS	NoName	note.evaluation.register	8	other	marks=[]	changed=[]	authority_not_module: evaluator registration requires MODULE notes authority on this route
+CENSUS	NoName	note.evaluation.register	9	other	marks=[]	changed=[]	authority_not_module: evaluator registration requires MODULE notes authority on this route
+CENSUS	NoName	note.evaluation.register	10	other	marks=[]	changed=[]	authority_not_module: evaluator registration requires MODULE notes authority on this route
+CENSUS	NoName	note.evaluation.heartbeat	7	other	marks=[]	changed=[]	bad_request: unknown field 'acquisition_id'
+CENSUS	NoName	note.evaluation.heartbeat	8	other	marks=[]	changed=[]	bad_request: unknown field 'acquisition_id'
+CENSUS	NoName	note.evaluation.heartbeat	9	other	marks=[]	changed=[]	bad_request: unknown field 'acquisition_id'
+CENSUS	NoName	note.evaluation.heartbeat	10	other	marks=[]	changed=[]	bad_request: unknown field 'acquisition_id'
+CENSUS	NoName	note.evaluation.unregister	7	other	marks=[]	changed=[]	bad_request: unknown field 'acquisition_id'
+CENSUS	NoName	note.evaluation.unregister	8	other	marks=[]	changed=[]	bad_request: unknown field 'acquisition_id'
+CENSUS	NoName	note.evaluation.unregister	9	other	marks=[]	changed=[]	bad_request: unknown field 'acquisition_id'
+CENSUS	NoName	note.evaluation.unregister	10	other	marks=[]	changed=[]	bad_request: unknown field 'acquisition_id'
+CENSUS	NoName	note.evaluation.next	7	other	marks=[]	changed=[]	bad_request: unknown field 'claim_id'
+CENSUS	NoName	note.evaluation.next	8	other	marks=[]	changed=[]	bad_request: unknown field 'claim_id'
+CENSUS	NoName	note.evaluation.next	9	other	marks=[]	changed=[]	bad_request: unknown field 'claim_id'
+CENSUS	NoName	note.evaluation.next	10	other	marks=[]	changed=[]	bad_request: unknown field 'claim_id'
+CENSUS	NoName	note.evaluation.renew	7	other	marks=[]	changed=[]	bad_request: unknown field 'acquisition_id'
+CENSUS	NoName	note.evaluation.renew	8	other	marks=[]	changed=[]	bad_request: unknown field 'acquisition_id'
+CENSUS	NoName	note.evaluation.renew	9	other	marks=[]	changed=[]	bad_request: unknown field 'acquisition_id'
+CENSUS	NoName	note.evaluation.renew	10	other	marks=[]	changed=[]	bad_request: unknown field 'acquisition_id'
+CENSUS	NoName	note.evaluation.complete	7	other	marks=[]	changed=[]	bad_request: unknown field 'acquisition_id'
+CENSUS	NoName	note.evaluation.complete	8	other	marks=[]	changed=[]	bad_request: unknown field 'acquisition_id'
+CENSUS	NoName	note.evaluation.complete	9	other	marks=[]	changed=[]	bad_request: unknown field 'acquisition_id'
+CENSUS	NoName	note.evaluation.complete	10	other	marks=[]	changed=[]	bad_request: unknown field 'acquisition_id'
+CENSUS	NoName	note.evaluation.abandon	7	other	marks=[]	changed=[]	bad_request: unknown field 'acquisition_id'
+CENSUS	NoName	note.evaluation.abandon	8	other	marks=[]	changed=[]	bad_request: unknown field 'acquisition_id'
+CENSUS	NoName	note.evaluation.abandon	9	other	marks=[]	changed=[]	bad_request: unknown field 'acquisition_id'
+CENSUS	NoName	note.evaluation.abandon	10	other	marks=[]	changed=[]	bad_request: unknown field 'acquisition_id'
+CENSUS	NoName	transform.ack	7	served	marks=[]	changed=[]	{"ok":true,"updated":0}
+CENSUS	NoName	transform.ack	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	NoName	transform.ack	9	served	marks=[]	changed=[]	{"ok":true,"updated":0}
+CENSUS	NoName	transform.ack	10	served	marks=[]	changed=[]	{"ok":true,"updated":0}
+CENSUS	NoName	transform.nack	7	served	marks=[]	changed=[]	{"ok":true,"updated":0}
+CENSUS	NoName	transform.nack	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	NoName	transform.nack	9	served	marks=[]	changed=[]	{"ok":true,"updated":0}
+CENSUS	NoName	transform.nack	10	served	marks=[]	changed=[]	{"ok":true,"updated":0}
+CENSUS	NoName	todo_state.set	7	served	marks=[]	changed=["cache_state", "field_scans", "scan_batches", "scan_domain_owners", "scan_owner_copies", "transform_session_roots"]	{"ok":true}
+CENSUS	NoName	todo_state.set	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	NoName	todo_state.set	9	served	marks=[]	changed=["cache_state", "field_scans", "scan_batches", "scan_domain_owners", "scan_owner_copies", "transform_session_roots"]	{"ok":true}
+CENSUS	NoName	todo_state.set	10	served	marks=[]	changed=["cache_state", "field_scans", "scan_batches", "scan_domain_owners", "scan_owner_copies", "transform_session_roots"]	{"ok":true}
+CENSUS	NoName	session.flush	7	served	marks=[]	changed=["cache_state", "field_scans", "scan_batches", "scan_domain_owners", "scan_owner_copies", "transform_session_roots"]	{"armed":true,"ok":true}
+CENSUS	NoName	session.flush	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	NoName	session.flush	9	served	marks=[]	changed=["cache_state", "field_scans", "scan_batches", "scan_domain_owners", "scan_owner_copies", "transform_session_roots"]	{"armed":true,"ok":true}
+CENSUS	NoName	session.flush	10	served	marks=[]	changed=["cache_state", "field_scans", "scan_batches", "scan_domain_owners", "scan_owner_copies", "transform_session_roots"]	{"armed":true,"ok":true}
+CENSUS	NoName	session.recomp	7	served	marks=[]	changed=["block_identities", "cache_state", "field_scans", "history_segments", "recomp_commands", "scan_batches", "scan_domain_owners", "scan_owner_copies", "snapshots"]	{"disposition":"started","ok":true}
+CENSUS	NoName	session.recomp	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	NoName	session.recomp	9	served	marks=[]	changed=["block_identities", "cache_state", "field_scans", "history_segments", "recomp_commands", "scan_batches", "scan_domain_owners", "scan_owner_copies", "snapshots"]	{"disposition":"started","ok":true}
+CENSUS	NoName	session.recomp	10	served	marks=[]	changed=["block_identities", "cache_state", "field_scans", "history_segments", "recomp_commands", "scan_batches", "scan_domain_owners", "scan_owner_copies", "snapshots"]	{"disposition":"started","ok":true}
+CENSUS	NoName	session.status	7	served	marks=["the first segment", "the second segment"]	changed=[]	{"boundary_present":false,"capture":"off","coverage_ordinal":null,"epochs":{"history_segment_render_epoch":2,"memory_render_epoch":2,"profile_epoch":2
+CENSUS	NoName	session.status	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	NoName	session.status	9	served	marks=["the first segment", "the second segment"]	changed=[]	{"boundary_present":false,"capture":"off","coverage_ordinal":null,"epochs":{"history_segment_render_epoch":2,"memory_render_epoch":2,"profile_epoch":2
+CENSUS	NoName	session.status	10	served	marks=["the first segment", "the second segment"]	changed=[]	{"boundary_present":false,"capture":"off","coverage_ordinal":null,"epochs":{"history_segment_render_epoch":2,"memory_render_epoch":2,"profile_epoch":2
+CENSUS	NoName	session.delete	7	served	marks=[]	changed=["block_identities", "cache_state", "changefeed", "field_scans", "history_segments", "notes", "pass_trace", "scan_batches", "scan_domain_owners", "scan_owner_copies", "scan_owner_scopes", "sqlite_sequence", "tags", "transform_session_roots", "user_hints", "preset"]	{"deleted_rows":9,"ok":true}
+CENSUS	NoName	session.delete	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	NoName	session.delete	9	served	marks=[]	changed=["block_identities", "cache_state", "changefeed", "field_scans", "history_segments", "notes", "pass_trace", "scan_batches", "scan_domain_owners", "scan_owner_copies", "scan_owner_scopes", "sqlite_sequence", "tags", "transform_session_roots", "user_hints", "preset"]	{"deleted_rows":9,"ok":true}
+CENSUS	NoName	session.delete	10	served	marks=[]	changed=["block_identities", "cache_state", "changefeed", "field_scans", "history_segments", "notes", "pass_trace", "scan_batches", "scan_domain_owners", "scan_owner_copies", "scan_owner_scopes", "sqlite_sequence", "tags", "transform_session_roots", "user_hints", "preset"]	{"deleted_rows":9,"ok":true}
+CENSUS	NoName	session.wrapup	7	other	marks=[]	changed=[]	{"disposition":"retryable","ok":false,"reason":"snapshot_stale","summary":"a stored summary no longer stands in this session; the next message removes
+CENSUS	NoName	session.wrapup	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	NoName	session.wrapup	9	other	marks=[]	changed=[]	{"disposition":"retryable","ok":false,"reason":"snapshot_stale","summary":"a stored summary no longer stands in this session; the next message removes
+CENSUS	NoName	session.wrapup	10	other	marks=[]	changed=[]	{"disposition":"retryable","ok":false,"reason":"snapshot_stale","summary":"a stored summary no longer stands in this session; the next message removes
+CENSUS	NoName	echo	7	served	marks=[]	changed=[]	{"echo":{"method":"echo"},"ok":true}
+CENSUS	NoName	echo	8	served	marks=[]	changed=[]	{"echo":{"method":"echo"},"ok":true}
+CENSUS	NoName	echo	9	served	marks=[]	changed=[]	{"echo":{"method":"echo"},"ok":true}
+CENSUS	NoName	echo	10	served	marks=[]	changed=[]	{"echo":{"method":"echo"},"ok":true}
+CENSUS	NoName	eidnara_memory	7	served	marks=[]	changed=[]	{"content":[{"text":"Error: Unknown eidnara_memory action.","type":"text"}],"isError":true}
+CENSUS	NoName	eidnara_memory	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	NoName	eidnara_memory	9	served	marks=[]	changed=[]	{"content":[{"text":"Error: Unknown eidnara_memory action.","type":"text"}],"isError":true}
+CENSUS	NoName	eidnara_memory	10	served	marks=[]	changed=[]	{"content":[{"text":"Error: Unknown eidnara_memory action.","type":"text"}],"isError":true}
+CENSUS	NoName	eidnara_search	7	served	marks=["falcon"]	changed=[]	{"content":[{"text":"[{\"category\":null,\"id\":1,\"sequence\":null,\"snippet\":\"falcon note\",\"source\":\"note\",\"status\":\"active\",\"surface_co
+CENSUS	NoName	eidnara_search	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	NoName	eidnara_search	9	served	marks=["falcon"]	changed=[]	{"content":[{"text":"[{\"category\":null,\"id\":1,\"sequence\":null,\"snippet\":\"falcon note\",\"source\":\"note\",\"status\":\"active\",\"surface_co
+CENSUS	NoName	eidnara_search	10	served	marks=["falcon"]	changed=[]	{"content":[{"text":"[{\"category\":null,\"id\":1,\"sequence\":null,\"snippet\":\"falcon note\",\"source\":\"note\",\"status\":\"active\",\"surface_co
+CENSUS	NoName	eidnara_reduce	7	served	marks=[]	changed=[]	{"content":[{"text":"Queued: drop §1§. User text is not eligible for a drop.","type":"text"}],"isError":false}
+CENSUS	NoName	eidnara_reduce	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	NoName	eidnara_reduce	9	served	marks=[]	changed=[]	{"content":[{"text":"Queued: drop §1§. User text is not eligible for a drop.","type":"text"}],"isError":false}
+CENSUS	NoName	eidnara_reduce	10	served	marks=[]	changed=[]	{"content":[{"text":"Queued: drop §1§. User text is not eligible for a drop.","type":"text"}],"isError":false}
+CENSUS	NoName	eidnara_note	7	served	marks=["falcon"]	changed=[]	{"content":[{"text":"## Session Notes\n\n- **#1**: falcon note\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)","type":"text"}
+CENSUS	NoName	eidnara_note	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	NoName	eidnara_note	9	served	marks=["falcon"]	changed=[]	{"content":[{"text":"## Session Notes\n\n- **#1**: falcon note\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)","type":"text"}
+CENSUS	NoName	eidnara_note	10	served	marks=["falcon"]	changed=[]	{"content":[{"text":"## Session Notes\n\n- **#1**: falcon note\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)","type":"text"}
+CENSUS	NoName	eidnara_note(write)	7	served	marks=[]	changed=["changefeed", "field_scans", "notes", "scan_batches", "scan_domain_owners", "scan_owner_copies", "sqlite_sequence"]	{"content":[{"text":"Saved session note #2.","type":"text"}],"isError":false}
+CENSUS	NoName	eidnara_note(write)	8	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
+CENSUS	NoName	eidnara_note(write)	9	served	marks=[]	changed=["changefeed", "field_scans", "notes", "scan_batches", "scan_domain_owners", "scan_owner_copies", "sqlite_sequence"]	{"content":[{"text":"Saved session note #2.","type":"text"}],"isError":false}
+CENSUS	NoName	eidnara_note(write)	10	served	marks=[]	changed=["changefeed", "field_scans", "notes", "scan_batches", "scan_domain_owners", "scan_owner_copies", "sqlite_sequence"]	{"content":[{"text":"Saved session note #2.","type":"text"}],"isError":false}
+CENSUS	NoName	kernel.read	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	kernel.read	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	kernel.read	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	kernel.read	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	kernel.chain	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	kernel.chain	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	kernel.chain	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	kernel.chain	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	kernel.project.show	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	kernel.project.show	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	kernel.project.show	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	kernel.project.show	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	kernel.project.export	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	kernel.project.export	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	kernel.project.export	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	kernel.project.export	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	kernel.commit	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	kernel.commit	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	kernel.commit	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	kernel.commit	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	kernel.eligibility.batch	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	kernel.eligibility.batch	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	kernel.eligibility.batch	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	kernel.eligibility.batch	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	kernel.egress.decide	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	kernel.egress.decide	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	kernel.egress.decide	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	kernel.egress.decide	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	kernel.artifact.ingest.begin	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	kernel.artifact.ingest.begin	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	kernel.artifact.ingest.begin	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	kernel.artifact.ingest.begin	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	kernel.artifact.ingest.page	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	kernel.artifact.ingest.page	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	kernel.artifact.ingest.page	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	kernel.artifact.ingest.page	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	kernel.artifact.ingest.finish	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	kernel.artifact.ingest.finish	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	kernel.artifact.ingest.finish	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	kernel.artifact.ingest.finish	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	retrieval.query	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	retrieval.query	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	retrieval.query	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	retrieval.query	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	retrieval.prepare	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	retrieval.prepare	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	retrieval.prepare	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	retrieval.prepare	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	retrieval.apply	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	retrieval.apply	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	retrieval.apply	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	retrieval.apply	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	retrieval.confirm	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	retrieval.confirm	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	retrieval.confirm	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	retrieval.confirm	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	review.list	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	review.list	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	review.list	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	review.list	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	review.read	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	review.read	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	review.read	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	review.read	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	review.accept	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	review.accept	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	review.accept	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	review.accept	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	review.use_outcome	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	review.use_outcome	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	review.use_outcome	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	review.use_outcome	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	review.candidates	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	review.candidates	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	review.candidates	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	review.candidates	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	search.lifecycle.status	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	search.lifecycle.status	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	search.lifecycle.status	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	search.lifecycle.status	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	search.lifecycle.rebuild	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	search.lifecycle.rebuild	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	search.lifecycle.rebuild	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	search.lifecycle.rebuild	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	search.lifecycle.disable	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	search.lifecycle.disable	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	search.lifecycle.disable	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	search.lifecycle.disable	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	search.lifecycle.recover	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	search.lifecycle.recover	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	search.lifecycle.recover	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	search.lifecycle.recover	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	search.lifecycle.abandon	7	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	search.lifecycle.abandon	8	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	search.lifecycle.abandon	9	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS	NoName	search.lifecycle.abandon	10	served	marks=[]	changed=[]	{"state":{"kind":"unavailable","reason":"store_starting"}}
+CENSUS-ARMS	72	["health", "status", "diagnostics", "authority.status", "authority.prepare", "authority.seed", "authority.drain.begin", "authority.drain.step", "authority.drain.finish", "authority.drain_seed", "authority.drain_memories", "authority.drain_notes", "authority.drain_history_segments", "authority.drain_reconcile", "authority.drain_verify", "authority.drain_flip", "authority.drain_finish", "guidance.get", "manifest.get", "memory.capture.next", "memory.capture.submit", "memory.capture", "memory.review.classify.next", "memory.review.classify.submit", "memory.capture.status", "memory.capture.drop", "memory_classifier.run_task", "transform", "transform.boundary", "state_sync", "agent_drops.append", "note.evaluate", "note.evaluation.register", "note.evaluation.heartbeat", "note.evaluation.unregister", "note.evaluation.next", "note.evaluation.renew", "note.evaluation.complete", "note.evaluation.abandon", "transform.ack", "transform.nack", "todo_state.set", "session.flush", "session.recomp", "session.status", "session.delete", "session.wrapup", "kernel.read", "kernel.chain", "kernel.project.show", "kernel.project.export", "kernel.commit", "kernel.eligibility.batch", "kernel.egress.decide", "kernel.artifact.ingest.begin", "kernel.artifact.ingest.page", "kernel.artifact.ingest.finish", "retrieval.query", "retrieval.prepare", "retrieval.apply", "retrieval.confirm", "review.list", "review.read", "review.accept", "review.use_outcome", "review.candidates", "search.lifecycle.status", "search.lifecycle.rebuild", "search.lifecycle.disable", "search.lifecycle.recover", "search.lifecycle.abandon", "echo"]
+CENSUS-DOORS	69 probes	{"Binding": 1, "Body": 4, "DataRoot": 3, "Evaluator": 7, "Lineage": 21, "Reader": 31, "Window": 2}

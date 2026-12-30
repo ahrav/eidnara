@@ -1,0 +1,114 @@
+store	table	columns	session_cols	project_cols	person_cols	primary_key	unique_keys	key_class
+memory-store	authority	22		project		context_store_uuid,project,domain		no-session(project)
+memory-store	authority_route_bindings	3		route_project_root,project		route_project_root		no-session(project)
+memory-store	authority_seed_rows	5		project		context_store_uuid,project,domain,source_row_id		no-session(project)
+memory-store	block_identities	4	session_id			session_id,mid		session-table:key=session
+memory-store	cache_state	5	session_id			session_id		session-table:key=session
+memory-store	changefeed	6				feed_seq		no-session(-)
+memory-store	channel1_appends	4	session_id			session_id,block_id		session-table:key=session
+memory-store	chunk_transcript_totals	2	session_id			session_id		session-table:key=session
+memory-store	chunk_transcripts	6	session_id			session_id,history_segment_seq		session-table:key=session
+memory-store	contradiction_candidate_totals	3		project_digest		project_digest		no-session(project)
+memory-store	contradiction_candidates	11		project_digest		project_digest,evidence_id,decision_object_id		no-session(project)
+memory-store	covered_system_messages	4	session_id			session_id,ordinal		session-table:key=session
+memory-store	facade_mutation_ledger	6		identity_scope	identity_scope	identity_scope,tool,action,command_id		no-session(project+person)
+memory-store	field_scans	6				scan_id		no-session(-)
+memory-store	history_segment_events	8	session_id			id		session-table:key=-
+memory-store	history_segments	19	session_id			session_id,sequence		session-table:key=session
+memory-store	history_summarizer_pending_publications	4	session_id			session_id		session-table:key=session
+memory-store	history_summarizer_side_channel_outbox	13	session_id			session_id,firing_seq,kind,source_start,source_end,item_index		session-table:key=session
+memory-store	memory_capture_jobs	16	session_id	project		job_id		session-table:key=-
+memory-store	memory_classifier_attempts	17	child_session,session_released_at_ms	project,project_root		project,producer,operation_key,generation,attempt_index		session-table:key=project
+memory-store	memory_classifier_receipts	15	ledger_session	project		project,producer,operation_key		session-table:key=project
+memory-store	memory_reviewer_attempts	16		project	causal_identity	project,causal_identity,generation,attempt_index		no-session(project+person)
+memory-store	memory_reviewer_frozen_selections	12		project		project,slot_id,selection_attempt		no-session(project)
+memory-store	memory_reviewer_jobs	17		project	causal_identity	job_id	project,causal_identity	no-session(-)
+memory-store	memory_reviewer_metadata_totals	2		project		project		no-session(project)
+memory-store	memory_reviewer_receipts	20		project,selected_project_digest	causal_identity	project,causal_identity		no-session(project+person)
+memory-store	memory_reviewer_retired_generation	2				id		no-session(-)
+memory-store	memory_reviewer_selection_cursors	4		project		project,slot_id		no-session(project)
+memory-store	memory_reviewer_store_identity	3				id		no-session(-)
+memory-store	note_deliveries	9	session_id	project_path		delivery_id	note_id,session_id,delivered_pass_fingerprint	session-table:key=-
+memory-store	note_eval_acquisitions	6		project		project,task_kind,acquisition_id		no-session(project)
+memory-store	note_eval_claims	20		project		task_kind,claim_id	project,task_kind,evaluator_instance,evaluator_slot | project,task_kind,note_id | project,task_kind,acquisition_id	no-session(-)
+memory-store	notes	42	session_id	project_path,compiled_project_path		id	context_store_uuid,context_row_id	session-table:key=-
+memory-store	overlay_frontiers	2	session_id			session_id		session-table:key=session
+memory-store	pass_trace	11	session_id			session_id		session-table:key=session
+memory-store	pending_agent_drops	5	session_id			id	session_id,target_id	session-table:key=-
+memory-store	primer_candidates	12	session_id	project_path		id	project_path,harness,session_id,source_start_message_id,source_end_message_id	session-table:key=-
+memory-store	recomp_commands	4	session_id			session_id,command_id		session-table:key=session
+memory-store	reduce_command_ledger	5	session_id			session_id,command_id		session-table:key=session
+memory-store	scan_batches	3				scan_batch_id		no-session(-)
+memory-store	scan_detections	6				scan_id,detection_ordinal		no-session(-)
+memory-store	scan_domain_owners	4		owner_scope_id	domain_owner_id	domain_owner_id	owner_scope_id,owner_kind,owner_key	no-session(person)
+memory-store	scan_owner_copies	5			domain_owner_id	owner_copy_id		no-session(-)
+memory-store	scan_owner_scopes	3		owner_scope_id,scope_kind,scope_key		owner_scope_id	scope_kind,scope_key	no-session(project)
+memory-store	tags	7	session_id			session_id,tag_number	session_id,block_id	session-table:key=session
+memory-store	temporal_marks	4	session_id			session_id,block_id		session-table:key=session
+memory-store	transform_session_roots	4	session_id,session_activity_at	project_root		session_id,project_root		session-table:key=session+project
+memory-store	user_hints	4	session_id			session_id,block_id		session-table:key=session
+memory-store	user_memories	7				id		no-session(-)
+memory-store	user_memory_candidates	6	session_id			id		session-table:key=-
+memory-store	workspace_members	5		workspace_id,project_path		workspace_id,project_path	project_path	no-session(project)
+memory-store	workspaces	5				id	name	no-session(-)
+memory-store	wrapup_commands	6	session_id			session_id,command_id		session-table:key=session
+retrieval	embedding_jobs	17				job_id	occurrence_id,generation_id	no-session(-)
+retrieval	embedding_recovery_authorizations	2				job_id,authorization_ref		no-session(-)
+retrieval	exact_associations	6				family,namespace,key,occurrence_id		no-session(-)
+retrieval	lexical	3						no-session(-)
+retrieval	lexical_config	2				k		no-session(-)
+retrieval	lexical_content	4				id		no-session(-)
+retrieval	lexical_data	2				id		no-session(-)
+retrieval	lexical_docsize	2				id		no-session(-)
+retrieval	lexical_idx	3				segid,term		no-session(-)
+retrieval	occurrence_tombstones	4				occurrence_id		no-session(-)
+retrieval	occurrence_vectors	7				occurrence_id,generation_id		no-session(-)
+retrieval	occurrences	16		domain_id		occurrence_id		no-session(-)
+retrieval	payloads	4				payload_id		no-session(-)
+retrieval	projection_checkpoint	5				singleton		no-session(-)
+retrieval	projection_identity	12		projection_policy_version	identity_contract_version,analysis_identity	singleton		no-session(-)
+retrieval	retirement_dispositions	7			identity	receipt_id,kind,identity		no-session(person)
+retrieval	retirement_receipts	12			operator_id	receipt_id		no-session(-)
+retrieval	vector_generations	8				generation_id	state	no-session(-)
+kernel	admission_decisions	30				admission_decision_id		no-session(-)
+kernel	alignment_projection	5				decision_id,observation_id		no-session(-)
+kernel	alignment_projection_state	2				singleton		no-session(-)
+kernel	anchors	17				anchor_id	object_id	no-session(-)
+kernel	artifact_ingestion_reservations	9				reservation_id		no-session(-)
+kernel	artifact_pending_unlinks	5				artifact_digest		no-session(-)
+kernel	artifact_purge_tombstones	6			operator_id	artifact_digest	artifact_reference	no-session(-)
+kernel	asserted_edges	13		scope_id		edge_id	object_id	no-session(-)
+kernel	candidate_scores	5				candidate_id,scorer		no-session(-)
+kernel	candidates	16				candidate_id		no-session(-)
+kernel	capture_pin_refs	4				capture_pin_id,evidence_id		no-session(-)
+kernel	capture_pins	11			owner_id	capture_pin_id		no-session(-)
+kernel	change_event	7				commit_seq,ordinal		no-session(-)
+kernel	commit_log	9			actor	commit_seq	producer,operation_key | transaction_id	no-session(-)
+kernel	consumer_abandonments	8			operator_id	abandonment_id		no-session(-)
+kernel	decision_events	7				decision_id,event_ordinal		no-session(-)
+kernel	decisions	12		scope_id		decision_id	object_id	no-session(-)
+kernel	deletion_backfill_barrier_consumers	4				barrier_id,consumer_id		no-session(-)
+kernel	deletion_backfill_barriers	6				barrier_id	artifact_digest	no-session(-)
+kernel	domains	7		domain_id		domain_id	object_id	no-session(project)
+kernel	durable_text_redactions	9			owner_id	owner_kind,owner_id,field_name,detection_ordinal		no-session(person)
+kernel	entities	9		domain_id	entity_id,entity_kind	entity_id	object_id	no-session(person)
+kernel	entity_aliases	7			entity_id	entity_id,alias,alias_kind,created_commit_seq	entity_id,alias,alias_kind	no-session(person)
+kernel	evidence_meta	21				evidence_id	object_id	no-session(-)
+kernel	extraction_runs	17			extractor	extraction_run_id		no-session(-)
+kernel	kernel_format_marker	6				singleton		no-session(-)
+kernel	object_registry	10		domain_id		object_id		no-session(-)
+kernel	observation_dependencies	4				observation_id,dependency_object_id,dependency_kind		no-session(-)
+kernel	observations	13		scope_id		observation_id	object_id	no-session(-)
+kernel	operation_receipts	7				receipt_id	producer,operation_key	no-session(-)
+kernel	outbox	12				outbox_position	commit_seq,ordinal	no-session(-)
+kernel	outbox_consumers	3				consumer_id		no-session(-)
+kernel	outbox_publication	3				id		no-session(-)
+kernel	predicate_schemas	10		domain_id		predicate_schema_id	domain_id,predicate_name | object_id	no-session(-)
+kernel	propositions	13		scope_id		proposition_id	object_id	no-session(-)
+kernel	relation_registry	11				relation_id	relation_name | object_id	no-session(-)
+kernel	scope_term	13		scope_id	operator	scope_id,ordinal		no-session(project)
+kernel	scopes	7		scope_id,domain_id		scope_id	object_id	no-session(project)
+kernel	use_outcome_decisions	4	session_seq			use_outcome_id,object_id		session-table:key=-
+kernel	use_outcome_sessions	6	session_seq,session_id	project_digest		session_seq	session_seq,project_digest,harness,session_id | project_digest,harness,session_id	session-table:key=session
+kernel	use_outcomes	19	session_id,session_role,session_seq	project_digest		use_outcome_id	project_digest,harness,session_id,served_set_digest	session-table:key=-
+kernel	writer_fence	2				id		no-session(-)
