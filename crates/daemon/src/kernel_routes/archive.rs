@@ -234,13 +234,15 @@ pub(crate) mod tests {
         store.commit(intent, |_| Ok(String::new())).unwrap();
     }
 
-    /// Archives the project `digest` and restores it past the daemon, and sets the routes as the restore's handler does.
-    pub(crate) fn restore_at_the_routes(
+    /// Archives the project `digest` past the daemon, and restores it where `restored` says so, and sets the routes as the
+    /// handler of the act does.
+    pub(crate) fn act_at_the_routes(
         store: &KernelStore,
         digest: &str,
+        restored: bool,
         bindings: &Mutex<RouteBindings>,
     ) {
-        for state in [ARCHIVED, OPEN] {
+        for state in [ARCHIVED, OPEN].into_iter().take(1 + usize::from(restored)) {
             log_archive(store, digest, state, 9);
         }
         let mut archives = load(store, Instant::now() + super::super::erase::READ_WAIT).unwrap();

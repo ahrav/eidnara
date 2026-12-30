@@ -10048,14 +10048,18 @@ async fn a_command_that_was_called_ahead_of_a_restore_leaves_no_record() {
 }
 
 /// A command that waits at the capture commit gate while a restore sets its time there failed ahead of that time, and
-/// leaves no record. Rejects a recorder that takes the floor ahead of the gate.
+/// leaves no record. Neither does one that meets an archive which stands. Rejects a recorder that takes the floor ahead of
+/// the gate.
 #[tokio::test]
 async fn a_command_that_waits_at_the_gate_goes_by_the_restore_behind_it() {
-    let (mut handler, _store, _dir, project) = delivery_handler(failure_config()).await;
-    let restore = memory_off_tests::restores_at_the_gate(&mut handler, &project);
-    let runs = [failed_run("call-1", "make lint", 2_000)];
-    assert_eq!(record_failures(&handler, &project, "s1", &runs).await, 0);
-    restore.join().unwrap();
+    for restored in [true, false] {
+        let (mut handler, _store, _dir, project) = delivery_handler(failure_config()).await;
+        let act = memory_off_tests::acts_at_the_gate(&mut handler, &project, restored);
+        let runs = [failed_run("call-1", "make lint", 2_000)];
+        let written = record_failures(&handler, &project, "s1", &runs).await;
+        assert_eq!(written, 0, "restored {restored}");
+        act.join().unwrap();
+    }
 }
 
 /// A pass copies at most 8 MiB of command lines and marked outputs for its

@@ -1205,11 +1205,13 @@ pub(super) async fn restore_anew(handler: &Handler, project: &Path) -> i64 {
     bindings.restored_at_ms(&capture_key(project)).unwrap()
 }
 
-/// Holds the capture commit gate until a writer has asked the user's consent, then restores the project at the routes and
-/// lets the gate go, as a restore does. The writer stands between its look at the user's file and its write meanwhile.
-pub(super) fn restores_at_the_gate(
+/// Holds the capture commit gate until a writer has asked the user's consent, then archives the project at the routes, and
+/// restores it where `restored` says so, and lets the gate go. The writer stands between its look at the user's file and its
+/// write meanwhile.
+pub(super) fn acts_at_the_gate(
     handler: &mut Handler,
     project: &Path,
+    restored: bool,
 ) -> std::thread::JoinHandle<()> {
     let (asks, asked) = std::sync::mpsc::channel();
     let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
@@ -1229,26 +1231,24 @@ pub(super) fn restores_at_the_gate(
         let _gate = gate.lock().unwrap();
         holds.send(()).unwrap();
         asked.recv().unwrap();
-        kernel_routes::archive::tests::restore_at_the_routes(&kernel, &digest, &bindings);
+        kernel_routes::archive::tests::act_at_the_routes(&kernel, &digest, restored, &bindings);
     });
     held.recv().unwrap();
     restore
 }
 
-/// The harness's request and a pass's checkpoint that wait at the capture commit gate while a restore sets its time there
-/// go by that time: what they hold was said ahead of it and is not queued. Rejects an intake that takes the floor ahead of
-/// the gate.
-#[tokio::test]
-async fn what_waits_at_the_gate_goes_by_the_restore_behind_it() {
+/// Has the harness's request and a pass's checkpoint wait at the capture commit gate while an act on the project is set at
+/// the routes. Neither queues what was said ahead of it, and the request answers `expected`.
+async fn waits_at_the_gate(restored: bool, expected: Value) {
     for by_request in [true, false] {
         let (mut handler, _producer, store, _dir, project) = session_over(Some(WHOLE)).await;
-        let restore = restores_at_the_gate(&mut handler, &project);
+        let act = acts_at_the_gate(&mut handler, &project, restored);
         if by_request {
             let message = json!({"id": "u1", "role": "user", "text": "Use port 4321.", "created_at_ms": 1_000});
             let typed =
                 json!({"method": "memory.capture", "session_id": "ses", "messages": [message]});
             let answer = tool_body(handler.dispatch_value(test_route(7), typed).await);
-            assert_eq!(answer, json!({"state": "accepted", "jobs": []}));
+            assert_eq!(answer, expected);
         } else {
             let mut reply = capture_ingress("m1", "assistant", "Use port 4321.", 1);
             reply.ck.meta.created_at_ms = Some(1_000);
@@ -1257,9 +1257,23 @@ async fn what_waits_at_the_gate_goes_by_the_restore_behind_it() {
             let queued = handler.checkpoint_transform_sources(Arc::clone(&store), &pi, &request, 1);
             assert_eq!(queued.await, 0);
         }
-        restore.join().unwrap();
+        act.join().unwrap();
         assert_eq!(queued_texts(&store, &capture_key(&project)), [""; 0]);
     }
+}
+
+/// An intake that waits at the gate while a restore sets its time there goes by that time. Rejects one that takes the
+/// floor ahead of the gate.
+#[tokio::test]
+async fn what_waits_at_the_gate_goes_by_the_restore_behind_it() {
+    waits_at_the_gate(true, json!({"state": "accepted", "jobs": []})).await;
+}
+
+/// An intake that waits at the gate while the project is archived there stores nothing, and its request is refused as one
+/// that comes behind the archive. Rejects one that goes by the user's look alone and queues under an archive.
+#[tokio::test]
+async fn what_waits_at_the_gate_meets_the_archive_behind_it() {
+    waits_at_the_gate(false, json!({"state": "disabled"})).await;
 }
 
 /// What a pass's checkpoint passes over in a restored project is taken in another one, under the same session's id. Rejects
