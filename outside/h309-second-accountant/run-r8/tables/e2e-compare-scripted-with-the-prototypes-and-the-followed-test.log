@@ -1,0 +1,21 @@
+bun test v1.3.14 (0d9b296a)
+tests/compare-scripted.test.ts:
+(pass) a scripted comparison of memory means in OpenCode > leaves a record for each means and age beside one manifest [3.30ms]
+(pass) a scripted comparison of memory means in OpenCode > scores each means and age as worked out ahead of the run [1.93ms]
+(pass) a scripted comparison of memory means in OpenCode > holds the five inputs and each prompt equal across the records of a cell [3.72ms]
+(pass) a scripted comparison of memory means in OpenCode > says in each record's head what its arm lived [2.71ms]
+(pass) a scripted comparison of memory means in OpenCode > answers with the corrected value where a fact was stated and corrected in an earlier session [2.58ms]
+(pass) a scripted comparison of memory means in OpenCode > keys a tool call by its name and its arguments [0.75ms]
+(pass) a scripted comparison of memory means in OpenCode > reads the upkeep of the index, of the log and of none [0.11ms]
+(pass) a scripted comparison of memory means in OpenCode > answers and calls the model with memory turned off as the harness alone does [21.71ms]
+(pass) a scripted comparison of memory means in OpenCode > stops a turn at its deadline, records it as censored and keeps it in the latency count [0.79ms]
+(pass) a scripted comparison of memory means in OpenCode > ends at the first task where an arm offers another tool than its inputs state [8157.41ms]
+(pass) a scripted comparison of memory means in OpenCode > ends at the first turn whose request is past the context window that its inputs stated at the start [5595.67ms]
+(pass) a scripted comparison of memory means in OpenCode > leaves none of the processes that it started [0.61ms]
+(pass) a scripted comparison of memory means in OpenCode > tells its caller the tasks with no answer and whether an arm with Eidnara stored a memory [0.70ms]
+(skip) a scripted comparison in OpenCode: prerequisites > are present when EIDNARA_E2E_REQUIRE_PI=1
+ 13 pass
+ 1 skip
+ 0 fail
+ 309 expect() calls
+Ran 14 tests across 1 file. [262.62s]
