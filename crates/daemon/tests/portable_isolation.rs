@@ -7,10 +7,10 @@
 //! daemon and, in 1.8 to 1.22 and 6.11 to 6.21, through the sessions of a plugin's route. A reader is an `eidnara-host
 //! gateway` process that is sent request lines, as a host sends them. Probes 1.8 to 1.18, 5.6, 6.4, 6.8 and 6.11 to 6.21
 //! read through a route of the test's own daemon client, as a plugin reads. Probes 1.19 to 1.22 read no message through
-//! their routes, but the answers to their own calls. Probe 5.10 reads through the contract crate's
+//! their routes, but the answers to their own calls. Probes 5.10 and 5.11 read through the contract crate's
 //! client over the gateway library, which serves in the test's process on the site's daemon, a real build's with
 //! `PORTABLE_ISOLATION_DAEMON=build`. Probes 1.4, 1.7, 1.9, 1.12, 1.14, 1.19 to 1.22,
-//! 5.3, 5.6, 5.7, 5.8, 5.9, 5.11, 6.2, 6.3, 6.4, 6.8 and 6.11 to 6.21 also look into a store or the files under the
+//! 5.3, 5.6, 5.7, 5.8, 5.9, 5.12, 6.2, 6.3, 6.4, 6.8 and 6.11 to 6.21 also look into a store or the files under the
 //! data root, which no host is given. A writer is the gateway library's `seed_as`, bound as the writing principal, named
 //! as the note's author and the commit's actor, for a note to the workspace or for one of its own, a route with the harness
 //! `opencode` at a project's root, in 2.5, 3.5, 4.8, 5.8 and 6.5 at an unmapped workspace's and in 6.4 at two absent
@@ -73,7 +73,7 @@
 //! either. A real build's daemon also publishes source descriptors of the memories it serves, with copies of their text,
 //! which the fixture daemon does
 //! not, and serves a plugin's route the descriptors. So behind the switch alone 5.6 waits for them and expects its own
-//! note's and no other team's, and 5.8 and 5.11 see the notes' copies ahead of the erase and repeat the erase until it is
+//! note's and no other team's, and 5.8 and 5.12 see the notes' copies ahead of the erase and repeat the erase until it is
 //! `done`; a run on the fixture daemon shows nothing of the descriptors and copies of memories.
 
 #![cfg(unix)]

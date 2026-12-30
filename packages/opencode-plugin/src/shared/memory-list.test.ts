@@ -1149,7 +1149,7 @@ describe("renderMemoryList", () => {
         for (const word of listed) expect(ids(await h.list(`list ${word}`))).toEqual([word]);
     });
 
-    test("finds an id as it is stored and as it is listed, and pages for a number that stands alone", async () => {
+    test("finds an id as it is stored, as it is listed and as a search shows it, and pages for a number that stands alone", async () => {
         const h = harness();
         const seed = (object_id: string, summary: string) =>
             h.kernel.seedDecision({
@@ -1158,11 +1158,14 @@ describe("renderMemoryList", () => {
                 summary,
                 source_id: "memory_capture",
             });
-        for (const object_id of ["café", "id:rule", "42"]) seed(object_id, "Always run clippy.");
+        for (const object_id of ["café", "id:rule", "42", 'two "words'])
+            seed(object_id, "Always run clippy.");
         for (let n = 1; n <= 5; n += 1) seed(`mem_${n}`, "Use tabs.");
         for (const [word, listed] of [
             ["café", "--id=caf%C3%A9"],
             ["--id=caf%C3%A9", "--id=caf%C3%A9"],
+            ['"café"', "--id=caf%C3%A9"],
+            ['"two \\"words"', "--id=two%20%22words"],
             ["id:rule", "id:rule"],
             ["--id=42", "--id=42"],
             ["42 clippy", "--id=42"],
