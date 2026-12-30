@@ -20,6 +20,20 @@ pub(super) use unanswered::RETAINED_BYTES_BOUND;
 // quality; canonical fallbacks still protect individual requests.
 const COMPACT_CAPTURE_REFERENCES: bool = true;
 
+// Two prototypes of the outside seat h353. Both are off, so this build answers as the tip does; a measurement turns
+// one on through the state's override, as `compact_for_test` does for the references.
+//
+// With the first on, an answer under a lease whose time has ended is taken while no claim has taken the lease's
+// place: the end of its time lets another claim have its sources and refuses no answer.
+const TAKES_ANSWER_BEHIND_A_LAPSE: bool = false;
+// With the second on, the sources that an extraction left without an answer, and that have no recorded failure, go
+// out again in requests that hold twice as many behind each answer, from one, in place of one source a request.
+const DOUBLES_BEHIND_SILENCE: bool = false;
+/// The queues of which such a count of sources is held at most.
+const MAX_WINDOWS: usize = 1024;
+/// The sources of one such request at the most, which is the bound of every extraction.
+const MOST_SOURCES_BEHIND_SILENCE: usize = 32;
+
 type LeaseKey = (String, String);
 
 /// The repeats of rejected statements held at most, over all sessions.
@@ -40,6 +54,13 @@ pub(crate) struct NativeCaptureState {
     pub(super) erases: u64,
     #[cfg(test)]
     pub(crate) compact_for_test: Option<bool>,
+    /// The sources that the next request of a queue may hold behind an extraction that got no answer
+    /// ([`DOUBLES_BEHIND_SILENCE`]), by [`CaptureWork::unanswered_queue`].
+    windows: HashMap<u64, usize>,
+    #[cfg(test)]
+    pub(crate) takes_late_for_test: Option<bool>,
+    #[cfg(test)]
+    pub(crate) doubles_for_test: Option<bool>,
     /// Runs in each claim before it looks for work.
     #[cfg(test)]
     pub(crate) preparing_for_test: Option<Arc<dyn Fn() + Send + Sync>>,
@@ -94,6 +115,38 @@ impl CaptureWaits {
 }
 
 impl NativeCaptureState {
+    fn takes_late(&self) -> bool {
+        let on = TAKES_ANSWER_BEHIND_A_LAPSE;
+        #[cfg(test)]
+        let on = self.takes_late_for_test.unwrap_or(on);
+        on
+    }
+
+    fn doubles(&self) -> bool {
+        let on = DOUBLES_BEHIND_SILENCE;
+        #[cfg(test)]
+        let on = self.doubles_for_test.unwrap_or(on);
+        on
+    }
+
+    /// An extraction of `queue` ended in an error: the next request behind it holds one source.
+    fn begin_window(&mut self, queue: u64) {
+        if !self.doubles() {
+            return;
+        }
+        if self.windows.len() >= MAX_WINDOWS && !self.windows.contains_key(&queue) {
+            self.windows.clear();
+        }
+        self.windows.insert(queue, 1);
+    }
+
+    /// An extraction of `queue` was answered: the next request behind a silence holds twice as many sources.
+    fn widen_window(&mut self, queue: u64) {
+        if let Some(window) = self.windows.get_mut(&queue) {
+            *window = (*window * 2).min(MOST_SOURCES_BEHIND_SILENCE);
+        }
+    }
+
     /// Releases what is held of a source that completed: its reading and its ends without an answer.
     pub(crate) fn forget_reading(&mut self, rowid: i64) {
         self.readings.forget(rowid);
@@ -331,8 +384,13 @@ struct NativeLease {
 }
 
 impl NativeLease {
-    fn is_held_by(&self, token: &str, session: &str) -> bool {
-        self.token == token && self.session == session && self.expires > Instant::now()
+    /// Whether `token` and `session` name this lease, and its time has not ended or `takes_late` is set
+    /// ([`TAKES_ANSWER_BEHIND_A_LAPSE`]). A claim drops a lease whose time has ended ahead of its own, so a lease that
+    /// is found here was handed to nobody else.
+    fn is_held_by(&self, token: &str, session: &str, takes_late: bool) -> bool {
+        self.token == token
+            && self.session == session
+            && (takes_late || self.expires > Instant::now())
     }
 }
 
@@ -925,10 +983,11 @@ impl HandlerCore {
                     .native_capture
                     .lock()
                     .expect("native capture leases mutex");
+                let takes_late = state.takes_late();
                 let Some(lease) = state.leases.get_mut(&key) else {
                     return respond(json!({"state":"stale"}));
                 };
-                if lease.is_held_by(token, &session) {
+                if lease.is_held_by(token, &session, takes_late) {
                     if output.is_some()
                         && lease.plan.as_ref().is_some_and(|plan| {
                             request.get("model") != plan.model.as_deref().map(Value::from).as_ref()
@@ -944,7 +1003,7 @@ impl HandlerCore {
                     break plan;
                 }
                 match &lease.displaced {
-                    Some(displaced) if displaced.lease.is_held_by(token, &session) => {
+                    Some(displaced) if displaced.lease.is_held_by(token, &session, takes_late) => {
                         displaced.decided.clone()
                     }
                     _ => return respond(json!({"state":"stale"})),
@@ -1640,6 +1699,11 @@ impl CaptureWork {
             {
                 return respond(json!({"state":"store_failed"}));
             }
+            if error != "cancelled" {
+                let queue = self.unanswered_queue();
+                let mut state = self.native.lock().expect("native capture leases mutex");
+                state.begin_window(queue);
+            }
             let mut answer = json!({"state":"pending"});
             // Such a failure abandons no source, so its text is kept and tried again until it expires.
             if error == "provider_unavailable" {
@@ -1652,6 +1716,11 @@ impl CaptureWork {
         match self.accept_native_output(plan, output.unwrap_or_default(), now, settlements) {
             Ok(answered) => {
                 self.end_doubtful_rests(&answered, now);
+                if !answered.is_empty() {
+                    let queue = self.unanswered_queue();
+                    let mut state = self.native.lock().expect("native capture leases mutex");
+                    state.widen_window(queue);
+                }
                 respond(json!({"state":"processed"}))
             }
             Err(code) => {
@@ -1662,6 +1731,19 @@ impl CaptureWork {
                 respond(json!({"state":"pending"}))
             }
         }
+    }
+
+    /// How many of `unprepared`, which stand at `stage` in the order of the queue, the next request holds: one, or with
+    /// [`DOUBLES_BEHIND_SILENCE`] the queue's count for those at the first stage that have no recorded failure.
+    fn sources_behind_silence(&self, stage: u32, unprepared: &[CaptureJob]) -> usize {
+        let queue = self.unanswered_queue();
+        let state = self.native.lock().expect("native capture leases mutex");
+        if stage != 1 || !state.doubles() {
+            return 1;
+        }
+        let window = state.windows.get(&queue).copied().unwrap_or(1);
+        let unfailed = unprepared.iter().take_while(|job| job.failures == 0);
+        window.min(unfailed.count()).max(1)
     }
 
     /// Moves the stage of each of `jobs`, whose extraction got no answer, and pauses those of them that rest now
@@ -2003,7 +2085,7 @@ impl CaptureWork {
         // that was out when the clock was set back failed meanwhile; the
         // ninth of all abandons it.
         if stage >= 1 {
-            unprepared.truncate(1);
+            unprepared.truncate(self.sources_behind_silence(stage, &unprepared));
         }
         // A batch stands in the order of arrival, whoever leads it.
         unprepared.sort_by_key(|job| job.rowid);

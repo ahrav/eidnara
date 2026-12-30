@@ -452,6 +452,7 @@ async fn h353_table_a_charge_by_asking_rule() {
         Ask::Seconds(300),
         Ask::Seconds(900),
         Ask::Throttle(120),
+        Ask::Throttle(240),
         Ask::Throttle(300),
         Ask::Throttle(900),
     ];
@@ -499,6 +500,25 @@ enum Road {
     BadOutput,
     /// The lease ends and another turn is offered ahead of the next ask.
     NewTurn,
+    /// The lease ends, another turn is offered, and then the host hands in its output for the first lease.
+    LateBehindNewTurn,
+    /// The lease ends, the piece is leased again, and then the host hands in its output for the first lease and,
+    /// behind that, its output for the second.
+    LateBehindLaterLease,
+}
+
+/// The build's answer to an ended lease and to a piece without an answer: the tip's, or one of the two prototypes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Arm {
+    Tip,
+    TakesLate,
+    Doubles,
+}
+
+fn set_arm(handler: &Handler, arm: Arm) {
+    let mut state = handler.native_capture.lock().unwrap();
+    state.takes_late_for_test = Some(arm == Arm::TakesLate);
+    state.doubles_for_test = Some(arm == Arm::Doubles);
 }
 
 async fn restarted(dir: &tempfile::TempDir) -> (Handler, Arc<MemoryStore>) {
@@ -534,7 +554,7 @@ async fn restarted(dir: &tempfile::TempDir) -> (Handler, Arc<MemoryStore>) {
 fn waits_ms(store: &MemoryStore) -> i64 {
     let read = store.with_conn_for_test(|conn| {
         conn.query_row(
-            "SELECT COALESCE(MAX(MAX(retry_at_ms,paused_until_ms)),0)-CAST(strftime('%s','now') AS INTEGER)*1000 FROM memory_capture_jobs WHERE commit_seq IS NULL AND abandoned_at_ms IS NULL",
+            "SELECT MAX(COALESCE(MAX(MAX(retry_at_ms,paused_until_ms))-CAST(strftime('%s','now') AS INTEGER)*1000,0),0) FROM memory_capture_jobs WHERE commit_seq IS NULL AND abandoned_at_ms IS NULL",
             [],
             |row| row.get(0),
         )
@@ -565,9 +585,10 @@ fn lease_of(work: &Value, first: &Value) -> String {
 /// One piece of `turns` turns leased, lost by `road` and leased again until the queue gives no work. Prints the row
 /// of table B. The host's model is called once for each lease. With a table of its outputs by the digest of `system`
 /// and `prompt`, it is called for a lease whose digest the table does not hold.
-async fn second_lease(harness: &str, road: Road, turns: usize, seeded: usize) {
+async fn second_lease(harness: &str, arm: Arm, road: Road, turns: usize, seeded: usize) {
     let (handler, store, dir, project) =
         handler_with_store_and_kernel(Arc::default(), default_test_config()).await;
+    set_arm(&handler, arm);
     let mut rules = Rules::new();
     let first = {
         let host = Host::bind(&handler, 7, binding_of(&project, harness, "ses"));
@@ -592,7 +613,9 @@ async fn second_lease(harness: &str, road: Road, turns: usize, seeded: usize) {
     let (handler, store) = match road {
         Road::Restart => {
             drop((handler, store));
-            restarted(&dir).await
+            let (handler, store) = restarted(&dir).await;
+            set_arm(&handler, arm);
+            (handler, store)
         }
         _ => (handler, store),
     };
@@ -608,6 +631,15 @@ async fn second_lease(harness: &str, road: Road, turns: usize, seeded: usize) {
     let expire = || handler.native_capture.lock().unwrap().expire_all_for_test();
     match road {
         Road::LeaseEnded | Road::NewTurn => expire(),
+        Road::LateBehindNewTurn => {
+            expire();
+            let (messages, _) = turn("ses", turns, false);
+            host.offer(&messages).await;
+            held.insert(digest(&first));
+            told.push(state_of(
+                &host.submit(&first, json!({"output": good})).await,
+            ));
+        }
         Road::Restart => {
             held.insert(digest(&first));
             told.push(state_of(
@@ -623,7 +655,7 @@ async fn second_lease(harness: &str, road: Road, turns: usize, seeded: usize) {
             let output = json!({"output": "I could not read that."});
             told.push(state_of(&host.submit(&first, output).await));
         }
-        Road::RouteGone | Road::LateAnswers(_) => {}
+        Road::RouteGone | Road::LateAnswers(_) | Road::LateBehindLaterLease => {}
     }
     if road == Road::NewTurn {
         let (messages, _) = turn("ses", turns, false);
@@ -638,23 +670,43 @@ async fn second_lease(harness: &str, road: Road, turns: usize, seeded: usize) {
         }
     };
     if let Road::LateAnswers(times) = road {
-        let mut current = first.clone();
+        // The lease that still waits for its answer in time, where no late answer was taken.
+        let mut current = Some(first.clone());
         for _ in 0..times {
+            let Some(leased) = current.take() else { break };
             expire();
-            held.insert(digest(&current));
-            let output = extraction(&current, &rules).to_string();
-            told.push(state_of(
-                &host.submit(&current, json!({"output": output})).await,
-            ));
+            held.insert(digest(&leased));
+            let output = extraction(&leased, &rules).to_string();
+            let late = host.submit(&leased, json!({"output": output})).await;
+            told.push(state_of(&late));
             waits.push(waits_ms(&store));
             end_waits(&store);
-            current = host.next().await;
-            assert_eq!(current["state"], "work", "{current}");
-            take(&current, &held);
+            let next = host.next().await;
+            if next["state"] == "work" {
+                take(&next, &held);
+                current = Some(next);
+            }
         }
-        let output = extraction(&current, &rules).to_string();
-        let taken = host.submit(&current, json!({"output": output})).await;
-        assert_eq!(taken["state"], "processed", "{taken}");
+        if let Some(leased) = current {
+            let output = extraction(&leased, &rules).to_string();
+            let taken = host.submit(&leased, json!({"output": output})).await;
+            assert_eq!(taken["state"], "processed", "{taken}");
+        }
+    }
+    if road == Road::LateBehindLaterLease {
+        expire();
+        waits.push(waits_ms(&store));
+        end_waits(&store);
+        let second = host.next().await;
+        assert_eq!(second["state"], "work", "{second}");
+        take(&second, &held);
+        told.push(state_of(
+            &host.submit(&first, json!({"output": good})).await,
+        ));
+        let output = extraction(&second, &rules).to_string();
+        told.push(state_of(
+            &host.submit(&second, json!({"output": output})).await,
+        ));
     }
     waits.push(waits_ms(&store));
     let mut rounds = 0;
@@ -674,7 +726,7 @@ async fn second_lease(harness: &str, road: Road, turns: usize, seeded: usize) {
     let stored = summaries(&handler, &project).len() - seeded;
     let waits: Vec<String> = waits.iter().map(i64::to_string).collect();
     println!(
-        "H353|B|{harness}|{turns}|{seeded}|{road:?}|{}|{}|{}|{}|{}|{}|{with_table}|{}|{stored}|{}",
+        "H353|B|{harness}|{arm:?}|{turns}|{seeded}|{road:?}|{}|{}|{}|{}|{}|{}|{with_table}|{}|{stored}|{}",
         told.join(","),
         waits.join(","),
         lease_of(&first, &first),
@@ -691,24 +743,37 @@ async fn second_lease(harness: &str, road: Road, turns: usize, seeded: usize) {
 #[ignore = "a measurement of the outside seat h353, run by hand"]
 async fn h353_table_b_second_lease_by_road() {
     println!(
-        "H353|B|harness|turns|seeded|road|told|waits_ms|first same:sources:existing:model|first calls|sources|most|system_bytes|existing_bytes|message_bytes|prompt_bytes|system_tokens|prompt_tokens|later calls|sources|most|system_bytes|existing_bytes|message_bytes|prompt_bytes|system_tokens|prompt_tokens|model_calls|model_calls_with_table|last|stored|each later lease same-or-other:sources:existing:model"
+        "H353|B|harness|arm|turns|seeded|road|told|waits_ms|first same:sources:existing:model|first calls|sources|most|system_bytes|existing_bytes|message_bytes|prompt_bytes|system_tokens|prompt_tokens|later calls|sources|most|system_bytes|existing_bytes|message_bytes|prompt_bytes|system_tokens|prompt_tokens|model_calls|model_calls_with_table|last|stored|each later lease same-or-other:sources:existing:model"
     );
+    let late = [
+        Road::LeaseEnded,
+        Road::LateAnswers(1),
+        Road::LateAnswers(10),
+        Road::Restart,
+        Road::LateBehindNewTurn,
+        Road::LateBehindLaterLease,
+    ];
+    let failed = [
+        Road::Error("cancelled"),
+        Road::Error("provider_unavailable"),
+        Road::Error("model_failed"),
+        Road::Error("output_limit"),
+        Road::BadOutput,
+    ];
     for harness in [OBSERVATIONAL_HARNESS, "pi"] {
-        for turns in [1, 8] {
-            for road in [
-                Road::LeaseEnded,
-                Road::LateAnswers(1),
-                Road::LateAnswers(10),
-                Road::RouteGone,
-                Road::Restart,
-                Road::Error("cancelled"),
-                Road::Error("provider_unavailable"),
-                Road::Error("model_failed"),
-                Road::Error("output_limit"),
-                Road::BadOutput,
-                Road::NewTurn,
-            ] {
-                second_lease(harness, road, turns, 100).await;
+        for turns in [1, 3, 8, 16] {
+            for road in late
+                .into_iter()
+                .chain([Road::RouteGone, Road::NewTurn])
+                .chain(failed)
+            {
+                second_lease(harness, Arm::Tip, road, turns, 100).await;
+            }
+            for road in late {
+                second_lease(harness, Arm::TakesLate, road, turns, 100).await;
+            }
+            for road in failed {
+                second_lease(harness, Arm::Doubles, road, turns, 100).await;
             }
         }
     }
