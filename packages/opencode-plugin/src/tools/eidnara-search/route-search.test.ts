@@ -774,6 +774,33 @@ describe("eidnara_search through the fused route", () => {
         expect(named).toEqual([id(1), id(2)]);
     });
 
+    // The contract's Find keeps this rule ("an expired memory never takes a place a live one would hold"), and the plugin's own scan of the stored rows drops an expired anti-memory ahead of its ranking. An expiry does not come after the ranking: the daemon ranks an anti-memory that expired a week before as it ranks a live one, so each such row ahead of a live memory costs that memory a place. A real build of e5bbd3833 gave no result at limits 3, 5 and 8 for one live fact ranked behind eight expired anti-memories.
+    it("gives a ranked anti-memory that had expired before the ranking no result place", async () => {
+        const { kernel, run } = harness();
+        for (const index of [1, 2]) {
+            kernel.seedDecision({
+                object_id: id(index),
+                decision_kind: "REJECTED_APPROACH",
+                summary: renderAntiMemoryContent({
+                    trigger: `job ${index} fails`,
+                    rejectedStrategy: `Rerun job ${index}`,
+                    rejectionReason: "stays red",
+                    saferAlternative: null,
+                    expiresAt: 1,
+                }),
+            });
+        }
+        kernel.seedDecision({
+            object_id: id(3),
+            decision_kind: "NAMING",
+            summary: "The runner needs eight cores.",
+        });
+        kernel.routeReply = () => fused([{ object: id(1) }, { object: id(2) }, { object: id(3) }]);
+        const execution = await run({ query: "job", limit: 2 });
+        if (execution.status !== "complete") throw new Error(execution.text);
+        expect(execution.prePack.map((result) => result.objectId)).toEqual([id(3)]);
+    });
+
     it("names an unresolved ranked id with a line end in it on the note's one line", async () => {
         const { kernel, run } = harness();
         const object_id = "mem_x\nFound 1 result";
