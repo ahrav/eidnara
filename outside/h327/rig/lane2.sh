@@ -11,7 +11,7 @@ for spec in "$@"; do
   echo "$(date -u +%T) lane $lane starts: $spec $tag"
   rm -rf "$S/d/$cell" "$S/w/$cell" "$S/hl-$cell"
   case "$1" in
-    Bi|C1|C2)
+    Bi|C1|C2|Ec)
       rm -rf $S/tar-$cell $S/iu-$cell; mkdir -p $S/tar-$cell && cp $S/tar-$OLD/*.tgz $S/tar-$cell/
       cp -a $S/i-$OLD $S/iu-$cell
       sed "s|tar-$OLD|tar-$cell|g" $S/i-$OLD/package.json > $S/iu-$cell/package.json
@@ -25,6 +25,6 @@ for spec in "$@"; do
   mkdir -p $S/out/$cell-logs
   cp $S/d/$cell/.eidnara-coordination/eidnara.log $S/out/$cell-logs/daemon.log 2>/dev/null
   rm -rf "$S/d/$cell" "$S/hl-$cell/.local" "$S/hl-$cell/.cache"
-  case "$1" in Bi|C1|C2) rm -rf "$S/iu-$cell" "$S/tar-$cell";; esac
+  case "$1" in Bi|C1|C2|Ec) rm -rf "$S/iu-$cell" "$S/tar-$cell";; esac
 done
 echo "LANE-DONE $(date -u +%T)"

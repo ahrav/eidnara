@@ -14,16 +14,18 @@
 //   E  another directory, the two stops left out, and the story begins behind the update: the decision is typed
 //      into the first harness while its plugin is new and the daemon old; behind the cure the second harness states
 //      the rule as it is now and the task starts; then the first harness's session is opened again and typed in.
+//   Ec the same story with the README's every step done in place and one terminal left open: the decision is typed
+//      into the first harness's session that stayed open across the update.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
 import { eidnara, hostBin, type Lane, now, OcSession, type PeerRecord, peerRecords, personEnv, PiSession, run, S, setCell, sleep, waitFor } from "./lib";
 
 type Harness = "pi" | "opencode";
-type Order = "Z" | "A" | "B" | "Bi" | "C1" | "C2" | "D" | "E";
+type Order = "Z" | "A" | "B" | "Bi" | "C1" | "C2" | "D" | "E" | "Ec";
 const [laneName, port, order, direction, place, tag = ""] = process.argv.slice(2) as [string, string, Order, "PO" | "OP", "repo" | "plain", string | undefined];
 const lane: Lane = { name: laneName, port: Number(port) };
 const cell = `${order}-${direction}-${place}${tag}`;
-const inplace = order === "Bi" || order === "C1" || order === "C2";
+const inplace = order === "Bi" || order === "C1" || order === "C2" || order === "Ec";
 const OLD = process.env.OLD ?? "R";
 const NEW = process.env.NEW ?? "N";
 const oldInstall = inplace ? `iu-${cell}` : `i-${OLD}`;
@@ -412,6 +414,31 @@ try {
         key("taskStart", await hostTask("S2 host task starts behind the correction", true, newInstall));
         const again = await open(H1, m);
         key("firstAgain", (await ask(again, "F2 the first harness's session of the mixed state opened again and asked")).requests);
+        key("lateDecisionRead", await waitFor(() => readFor(DECISION) > 0, 60_000));
+        await sleep(3_000);
+        key("listAfterLateDecision", await look(again, "F2 list", true));
+        await again.quit();
+        key("taskFinal", await hostTask("F4 host task resumes", false, newInstall));
+        const y = await open(H2);
+        key("secondHarnessFinal", (await ask(y, "F7 second harness, a new session")).requests);
+        key("secondHarnessFinalList", await look(y, "F7 list"));
+        await y.quit();
+    } else if (order === "Ec") {
+        const left = await open(H1);
+        await left.prompt("Hello.").catch(() => "");
+        await sleep(4_000);
+        step("U update in place, the first harness's session open", "eidnara daemon stop ; node_modules and the lock file removed, npm install ; eidnara daemon stop ; each harness's steps", { stop1: stops(), install: inplaceInstall(), stop2: stops(), h1: harnessSteps(H1, true), h2: harnessSteps(H2, true), registrations: registrations(), status: daemon("status") });
+        key("mixedDecisionRead", await say(left, "M1 the decision typed into the session left open", DECISION, 40_000));
+        key("mixedDecisionListed", await look(left, "M1 list and status", true));
+        await left.quit();
+        const h2 = await open(H2);
+        key("retrieved", (await ask(h2, "S3 the second harness is asked")).requests);
+        key("correctionRead", await say(h2, "S4 the rule as it is now, typed in the second harness", CORRECTION, 60_000));
+        key("correctionListed", await look(h2, "S4 list", true));
+        await h2.quit();
+        key("taskStart", await hostTask("S2 host task starts behind the correction", true, newInstall));
+        const again = await open(H1, left);
+        key("firstAgain", (await ask(again, "F2 the session left open, opened again and asked")).requests);
         key("lateDecisionRead", await waitFor(() => readFor(DECISION) > 0, 60_000));
         await sleep(3_000);
         key("listAfterLateDecision", await look(again, "F2 list", true));

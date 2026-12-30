@@ -7,7 +7,7 @@ const v = (x: unknown): string => (x === undefined || x === null ? "." : String(
 const rows: string[] = [];
 rows.push("| telling | S1: read, list; task | 2nd harness asked | correction typed: read, list | task then: old dir's gateway; new dir's | new session: list | same session again: list | task, last | 1st harness, last: block; list | n | s |");
 rows.push("|---|---|---|---|---|---|---|---|---|---|---|");
-for (const order of ["Z", "A", "B", "Bi", "C1", "C2", "D"])
+for (const order of ["Z", "A", "B", "Bi", "C1", "C2", "D", "E"])
     for (const direction of ["PO", "OP"])
         for (const place of ["repo", "plain"]) {
             const cell = `${order}-${direction}-${place}${suffix}`;

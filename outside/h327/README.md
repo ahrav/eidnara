@@ -35,6 +35,10 @@ Install block: R = `eidnara-2026.12.28.4` (a932e6fb7), N = `eidnara-2026.12.29` 
 - `out/hand-*.txt`: `eidnara setup` and `eidnara doctor` run by hand over a home whose registrations name another
   install directory, for N over R, T over N, and the prototype's doctor.
 - `peer-logs.tar.gz`: every request the scripted model was sent.
+- `out/*-RN2.json`, `out/*-NT2.json`, `out/second-run-compare.txt`: the second run of every telling and its rows laid
+  beside the first run's (`rig/compare.sh`). `out/E-*.json`: order E, the story begun behind the update; `out/Ec-*.json`: the
+  same with every step done in place and one terminal left open.
+- `readme-update-steps.patch`: one passage for the README's update steps; it applies to 47104b754.
 - `requests/`: the seat's requests as filed, the three parts of the table and the result among them.
 
 One prototype stands in the product's tree on this branch, as its own commit: `packages/cli/src/commands/doctor-opencode.ts`

@@ -1,0 +1,18 @@
+diff --git a/README.md b/README.md
+index cb00432ba..e18bca0d8 100644
+--- a/README.md
++++ b/README.md
+@@ -471,7 +471,12 @@ earlier one still stands, as behind a daemon that was killed, no notice names th
+ request brings the notice that it went out without the project's memory. `/eidnara-status` and
+ `/eidnara-memory-mark list` say it when asked.
+ For another install directory, first point `PATH` at its `node_modules/.bin` and take the old registrations out, or the
+-old release runs.
++old release runs: for Pi with `pi remove` and the old path, for OpenCode by taking the old `file://` URL out of each of
++its files, since setup leaves a URL that it finds there. A harness that still loads the old package beside a daemon of
++the new build says that the daemon is not confirmed as this install's, and runs without memory.
++
++What you type into a harness while it says that Eidnara is off is not handed to memory. It is read once the cause is
++cured and you open that same session again and type in it, within 48 hours. A new session does not read it.
+ 
+ For an update of Eidnara alone one command can take the place of the two stops, unless `host.connection_file` names the
+ daemon: with every harness closed and the new build installed, `eidnara daemon restart`, run with the `HOME`,

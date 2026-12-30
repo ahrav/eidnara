@@ -1,0 +1,12 @@
+RN: first run 30 rows, second run 30 rows, rows of the second run that equal the first's: 25
+  differs (RN, second run): | Z-PO-repo | yes, R-; R- | block --, search R- | yes, -M | .; -M changed | . | . | -M changed | block -M, search -M; -M | 1
+  differs (RN, second run): | C1-PO-repo | yes, R-; R- | block --, search R- | yes, -M | .; -M changed | . | . | -M changed | block -M, search -M; -M | 1
+  differs (RN, second run): | D-PO-repo | yes, R-; R- | block --, search R- | yes, -M | -M changed; -M changed | . | . | -M changed | block --, search -M; -M | 1
+  differs (RN, second run): | D-PO-plain | yes, R-; R- | block R-, search R- | yes, -M | -M changed; -M changed | . | . | -M changed | block -M, search -M; -M | 1
+  differs (RN, second run): | D-OP-plain | yes, R-; R- | block --, search R- | yes, -M | -M changed; -M changed | . | . | -M changed | block -M, search -M; -M | 1
+NT: first run 30 rows, second run 30 rows, rows of the second run that equal the first's: 25
+  differs (NT, second run): | Z-PO-repo | yes, R-; R- | block --, search R- | yes, -M | .; -M changed | . | . | -M changed | block -M, search -M; -M | 1
+  differs (NT, second run): | Z-PO-plain | yes, R-; R- | block R-, search R- | yes, -M | .; -M changed | . | . | -M changed | block -M, search -M; -M | 1
+  differs (NT, second run): | C1-PO-plain | yes, R-; R- | block R-, search R- | yes, -M | .; -M changed | . | . | -M changed | block -M, search -M; -M | 1
+  differs (NT, second run): | D-PO-repo | yes, R-; R- | block --, search R- | yes, -M | -M changed; -M changed | . | . | -M changed | block --, search -M; -M | 1
+  differs (NT, second run): | D-OP-plain | yes, R-; R- | block --, search R- | yes, -M | -M changed; -M changed | . | . | -M changed | block --, search -M; -M | 1
