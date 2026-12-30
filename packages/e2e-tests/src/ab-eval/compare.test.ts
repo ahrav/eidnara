@@ -298,6 +298,18 @@ describe("compare", () => {
         const { inputs } = sound;
         const tools = readHarness(join(HARNESSES, "claude-code.json"));
         const outside = { ...PROJECT, files: { "../outside": "" } };
+        // Ten harnesses alone and an eleventh with Eidnara.
+        const eleven = Array.from({ length: 11 }, (_, at) => ({
+            ...OPENCODE,
+            name: `h${at}`,
+            memory: [at < 10 ? "none" : "eidnara_off"] as Means[],
+        }));
+        const each = eleven.map(({ name, memory: [kind = "none"] }) => [name, { [kind]: [] }]);
+        const crowded = {
+            harnesses: eleven,
+            means: ["none", "eidnara_off"] as Means[],
+            inputs: { ...inputs, permissions: { tools: Object.fromEntries(each) } },
+        };
         const refused: [Partial<Comparison>, string][] = [
             [{ means: ["none", "none"] }, "distinct"],
             [{ means: ["../none" as "none"] }, "distinct"],
@@ -314,6 +326,11 @@ describe("compare", () => {
                     },
                 },
                 "--out is 57 bytes long, and an arm with Eidnara has room for 56. Nothing was started.",
+            ],
+            // The arms of the eleventh harness stand at `10-`, a byte further below the run's directory.
+            [
+                { ...crowded, dir: `/nonexistent/${"x".repeat(43)}` },
+                "--out is 56 bytes long, and an arm with Eidnara has room for 55. Nothing was started.",
             ],
             // A caller of the driver makes no run of record without its sandbox or its route.
             [{ sandbox: true, stated: RECORD }, "a run of record has the sandbox"],
@@ -354,5 +371,9 @@ describe("compare", () => {
         };
         await expect(compare({ ...sound, ...longest })).rejects.toThrow();
         expect(asked.length).toBe(1);
+        // And one of 55 bytes for the arms of an eleventh harness.
+        const shorter = { ...crowded, dir: `/nonexistent/${"x".repeat(42)}` };
+        await expect(compare({ ...sound, ...shorter })).rejects.toThrow();
+        expect(asked.length).toBe(2);
     });
 });

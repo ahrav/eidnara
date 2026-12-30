@@ -967,10 +967,12 @@ export const binaryDigest = (path: string): BinaryDigest => ({
 });
 
 /**
- * The longest run directory of an arm with Eidnara. The daemon's fixture, whose control socket stands in its data root,
- * takes a root of 82 bytes, and that of an arm stands at `/arms/0-0a1b2c3d/host-data` below a run's directory.
+ * The longest run directory of a run whose last harness with Eidnara stands at `harness`. The daemon's fixture, whose
+ * control socket stands in its data root, takes a root of 82 bytes, and that of an arm stands at
+ * `/arms/0-0a1b2c3d/host-data` below a run's directory, with the harness's place where the first 0 is.
  */
-const MAX_DIR_BYTES = 56;
+const maxDirBytes = (harness: number) =>
+    82 - Buffer.byteLength(`/arms/${armPlace(harness, "")}/host-data`);
 
 /**
  * The caller's values as they stand at the start, held to what the forms of the run's files can state. A run of record
@@ -993,9 +995,13 @@ export function taken(given: Comparison): Comparison {
         throw new Error("a run of record has the sandbox and the production search route");
     if (given.sandbox) checkRunRoot(given.dir, keepOf(comparison));
     const bytes = Buffer.byteLength(realDirectory(given.dir));
-    if (bytes > MAX_DIR_BYTES && specsOf(comparison).some(runsEidnara))
+    const last = harnesses
+        .map((harness) => meansOf(comparison, harness).some((memory) => runsEidnara({ memory })))
+        .lastIndexOf(true);
+    const room = maxDirBytes(last);
+    if (last >= 0 && bytes > room)
         throw new Error(
-            `--out is ${bytes} bytes long, and an arm with Eidnara has room for ${MAX_DIR_BYTES}. Nothing was started.`,
+            `--out is ${bytes} bytes long, and an arm with Eidnara has room for ${room}. Nothing was started.`,
         );
     return comparison;
 }
