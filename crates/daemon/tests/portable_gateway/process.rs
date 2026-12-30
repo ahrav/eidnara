@@ -446,9 +446,10 @@ fn await_full_output(child: &mut Child) {
 /// A host that closes the input and waits for the exit without reading the output holds the gateway. Each of two
 /// gateways is sent empty lines whose answers are twice what the pipe of its output holds and 64 lines more, while the
 /// lines, a byte each, are fewer than a pipe of that size holds, as the pipe of its input is, so the write of them
-/// returns. Each fills its output and still runs behind the close. One exits 0 once its output is read to the end,
-/// every line answered, which a process that had exited with its output unread could not have written; the other
-/// exits 3 once its output is closed unread.
+/// returns. Each fills its output and still runs a second behind the look that finds it full, its output unread all
+/// that time: a gateway that gives a full output up inside that second has exited by then. One exits 0 once its output
+/// is read to the end, every line answered, which a process that had exited with its output unread could not have
+/// written; the other exits 3 once its output is closed unread.
 #[cfg(target_os = "linux")]
 #[test]
 fn an_unread_output_holds_the_exit_until_it_is_read_or_closed() {
@@ -462,6 +463,14 @@ fn an_unread_output_holds_the_exit_until_it_is_read_or_closed() {
     });
     for (child, _) in &mut unread {
         await_full_output(child);
+    }
+    std::thread::sleep(Duration::from_secs(1));
+    for (child, _) in &mut unread {
+        let status = child.try_wait().expect("the process's status");
+        assert_eq!(
+            status, None,
+            "the process exited a second behind its full output, which nobody read"
+        );
     }
     let [(read, lines), (mut closed, _)] = unread;
     let (code, answers) = read_to_exit(read);

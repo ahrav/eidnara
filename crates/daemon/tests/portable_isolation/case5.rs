@@ -84,8 +84,9 @@ async fn case5_a_revoked_membership() {
     // is expected to find the two behind it read and not yet taken up: the count is past the line in work and inside the
     // 1,024 lines that a gateway reads ahead. The lines past those are held by the 1,100 Reads of the gateway tests'
     // `each_line_ahead_of_the_close_is_answered_and_an_unfinished_one_as_a_line`, which reach no daemon. The last Find
-    // waits for two, so the gateway answers it `unavailable` only where two Finds together take longer than the
-    // deadline of one and the client's grace.
+    // answers `unavailable` in two ways. It waits for two, so the gateway sheds it where the two Finds ahead of it
+    // together take longer than the deadline of one and the client's grace. Taken up in time, it answers so too where
+    // its own budget ends before its first usable page.
     let ids: Vec<String> = (1..=3).map(|sent| format!("c-{sent}")).collect();
     let finds: Vec<String> = (ids.iter())
         .map(|id| find(id, &handle, "rotation").to_string())
