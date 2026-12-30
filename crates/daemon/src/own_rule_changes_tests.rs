@@ -941,6 +941,7 @@ async fn a_stale_rule_that_was_stated_again_is_not_told_as_stale() {
         (MarkDisputed, "disputed", ""),
         (MarkStale, "marked stale", "minute"),
         (MarkStale, "marked stale", "person"),
+        (MarkStale, "marked stale", "days"),
         (MarkDisputed, "disputed", "contest"),
     ] {
         let mut s = OwnSession::new().await;
@@ -964,7 +965,11 @@ async fn a_stale_rule_that_was_stated_again_is_not_told_as_stale() {
         s.mark(1, event);
         let marked = [format!("mem-own-1: {word}: \"{}\"", stored(1))];
         assert_eq!(changes(&s.pass().await), marked, "{beside}");
-        s.approve(("mem-again", 2_000), &stored(1), &elsewhere(), None);
+        let mut source = elsewhere();
+        if beside == "days" {
+            source["replaces_observation"] = json!({ "recorded_seq": 1 });
+        }
+        s.approve(("mem-again", 2_000), &stored(1), &source, None);
         let mut again = "mem-again".to_owned();
         if beside == "contest" {
             s.state(20, elsewhere());
@@ -980,6 +985,7 @@ async fn a_stale_rule_that_was_stated_again_is_not_told_as_stale() {
         let shows = match beside {
             "minute" => behind.starts_with(" [20") && behind.ends_with("Z]"),
             "person" => ahead.ends_with("(for this user alone) "),
+            "days" => behind.contains("; it replaces a value recorded "),
             "contest" => behind.contains("; contested "),
             _ => ahead == "mem-again: " && behind.is_empty(),
         };

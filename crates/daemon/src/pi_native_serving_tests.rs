@@ -3118,8 +3118,10 @@ fn look_for_a_fold(
         },
         Some(&|_, message| sent != message),
     )?;
-    let served = found.served_ids();
-    let has = |turn: &usize| served.contains(&&*OwnSession::id(*turn));
+    let has = |turn: &usize| {
+        let id = OwnSession::id(*turn);
+        found.rows().iter().any(|row| row.object_id == id)
+    };
     Ok((1..=9).filter(has).collect())
 }
 
@@ -3127,7 +3129,6 @@ fn look_for_a_fold(
 /// message is sent goes, as where the look does not fail. With none that stood the look has failed.
 #[tokio::test(flavor = "current_thread")]
 async fn a_look_that_fails_goes_on_with_the_own_statements_that_stood() {
-    canonical_memory::TIME_FOR_TEST.set(canonical_memory::OWN_STATEMENTS_TIME);
     let s = OwnSession::new().await;
     (1..=3).for_each(|turn| s.state(turn, OwnSession::said_in(turn)));
     let common = s.common();
@@ -3135,7 +3136,13 @@ async fn a_look_that_fails_goes_on_with_the_own_statements_that_stood() {
     let late = kernel_routes::KernelOutcome::from(kernel::KernelError::Deadline);
     for (stood, found) in [(&[1, 2][..], Ok(vec![1])), (&[], Err(late))] {
         let give_back = hold_readers(&s.0.kernel);
-        canonical_memory::cut_read_for_test("walked", give_back);
+        // The walk alone has the time of a daemon's look. No reader is free for it, so that time is spent on every host.
+        let time = &canonical_memory::TIME_FOR_TEST;
+        let long = time.replace(canonical_memory::OWN_STATEMENTS_TIME);
+        canonical_memory::cut_read_for_test("walked", move || {
+            give_back();
+            canonical_memory::TIME_FOR_TEST.set(long);
+        });
         assert_eq!(look_for_a_fold(&s, &common, stood), found);
     }
 }
@@ -3143,7 +3150,6 @@ async fn a_look_that_fails_goes_on_with_the_own_statements_that_stood() {
 /// The reads of what the look found end by its time as well: those by the ids, and the one of a fact that contests a rule.
 #[tokio::test(flavor = "current_thread")]
 async fn the_reads_behind_a_look_for_own_statements_end_by_its_time() {
-    canonical_memory::TIME_FOR_TEST.set(canonical_memory::OWN_STATEMENTS_TIME);
     let s = OwnSession::new().await;
     s.state(9, json!({ "session": "another", "message": "m1" }));
     let mut said = OwnSession::said_in(1);
@@ -3152,6 +3158,8 @@ async fn the_reads_behind_a_look_for_own_statements_end_by_its_time() {
     let common = s.common();
     assert_eq!(look_for_a_fold(&s, &common, &[]), Ok(vec![1, 9]));
     let late = kernel_routes::KernelOutcome::from(kernel::KernelError::Deadline);
+    // Long for the reads ahead of a cut, and over ahead of the ten seconds that the readers are held for.
+    canonical_memory::TIME_FOR_TEST.set(std::time::Duration::from_secs(4));
     for point in ["walked", "own rows"] {
         let (kernel, (held, is_held)) = (Arc::clone(&s.0.kernel), std::sync::mpsc::channel());
         canonical_memory::cut_read_for_test(point, move || {
@@ -3163,7 +3171,7 @@ async fn the_reads_behind_a_look_for_own_statements_end_by_its_time() {
         // Each read ends by itself, ahead of the readers' own release.
         let took = start.elapsed();
         assert!(took < std::time::Duration::from_secs(9), "{point} {took:?}");
-        is_held.recv().unwrap()();
+        is_held.try_recv().expect("the look reaches its cut")();
     }
 }
 
