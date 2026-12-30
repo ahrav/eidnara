@@ -1,0 +1,1 @@
+host gateway --seed '{"workspace":"alpha","write":{"put":{"name":"h08","memory":{"category":"FACT","summary":"zqH the harbor opens at six","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'

@@ -1,0 +1,188 @@
+## R00-right-show (shell of root a)
+means: the count of the workspace alpha (typed right)
+$ host workspace show --workspace alpha; host workspace show --workspace alpha --directory $P/alpha
+stdout: {"memories":5,"kept_for_one_person":0,"state":"open","data_root":"$S/a"}
+{"memories":7,"kept_for_one_person":0,"state":"open","root":"$S/p/alpha","data_root":"$S/a"}
+stderr: eidnara-host workspace: read; nothing was written
+eidnara-host workspace: read; nothing was written
+exit: 0
+before: a:alpha=5o a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=5o a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: nothing
+
+## R01-right-archive-restore (shell of root a)
+means: archive and restore the workspace alpha (typed right)
+$ host workspace archive --workspace alpha --operator op-1; host workspace restore --workspace alpha --operator op-1
+stdout: {"state":"archived","at":"2026-12-30T18:50:14Z","was":"open","memories_before":5,"data_root":"$S/a"}
+{"state":"open","was":"archived","memories_before":5,"data_root":"$S/a"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive
+exit: 0
+before: a:alpha=5o a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=5o a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: nothing
+
+## RC01 (shell of root a)
+means: archive the project beta; the id changed in the line from history, the directory left as it was
+$ host workspace archive --workspace beta --directory $P/alpha --operator op-1
+stdout: {"state":"archived","at":"2026-12-30T18:50:15Z","was":"open","memories_before":7,"root":"$S/p/alpha","data_root":"$S/a"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+exit: 0
+before: a:alpha=5o a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=5o a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7a a:P/beta=7o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: a:P/alpha=7o->7a
+
+## RC02 (shell of root a)
+means: delete the memory of alpha; the directory of the neighbour pasted
+$ host workspace delete-memory --workspace alpha --directory $P/beta --operator op-1
+stdout: {"cause":"claim_artifacts","joined":[],"state":"pending","memories_before":7,"root":"$S/p/beta","data_root":"$S/a"}
+stderr: eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+exit: 1
+before: a:alpha=5o a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=5o a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=0o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: a:P/beta=7o->0o
+
+## RK02 (shell of root a)
+means: delete the memory of the project alpha by the link alpha-current, which points at the neighbour's folder
+$ host workspace delete-memory --workspace alpha --directory $P/alpha-current --operator op-1
+stdout: {"cause":"claim_artifacts","joined":[],"state":"pending","memories_before":7,"root":"$S/p/beta","data_root":"$S/a"}
+stderr: eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+exit: 1
+before: a:alpha=5o a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=5o a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=0o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: a:P/beta=7o->0o
+
+## RB01 (shell of root a)
+means: archive the memory of the project at $P/alpha; the README's first form, with no --directory
+$ host workspace archive --workspace alpha --operator op-1
+stdout: {"state":"archived","at":"2026-12-30T18:50:17Z","was":"open","memories_before":5,"data_root":"$S/a"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+exit: 0
+before: a:alpha=5o a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=0o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=5a a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=0o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: a:alpha=5o->5a
+
+## RB02 (shell of root a)
+means: delete the memory of the project at $P/alpha; the first form, with no --directory
+$ host workspace delete-memory --workspace alpha --operator op-1
+stdout: {"cause":"claim_artifacts","joined":[],"state":"pending","memories_before":5,"data_root":"$S/a"}
+stderr: eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+exit: 1
+before: a:alpha=5o a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=0o a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: a:alpha=5o->0o
+
+## RG01 (shell of root b)
+means: the count of the workspace alpha of root a; the shell is the one of root b
+$ host workspace show --workspace alpha
+stdout: {"memories":10,"kept_for_one_person":0,"state":"open","data_root":"$S/b"}
+stderr: eidnara-host workspace: read; nothing was written
+exit: 0
+before: a:alpha=5o a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=5o a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: nothing
+
+## RG02 (shell of root b)
+means: archive the workspace alpha of root a; the shell is the one of root b
+$ host workspace archive --workspace alpha --operator op-1
+stdout: {"state":"archived","at":"2026-12-30T18:50:19Z","was":"open","memories_before":10,"data_root":"$S/b"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+exit: 0
+before: a:alpha=5o a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=5o a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=10a b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: b:alpha=10o->10a
+
+## RG10 (shell of root none)
+means: archive the workspace alpha of root a; XDG_DATA_HOME not set
+$ host workspace archive --workspace alpha --operator op-1
+stdout: {"state":"archived","at":"2026-12-30T18:50:20Z","was":"open","memories_before":11,"data_root":"$S/home/.local/share"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+exit: 0
+before: a:alpha=5o a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=5o a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11a c:P/alpha=12o 
+moved: c:alpha=11o->11a
+
+## RG11 (shell of root none)
+means: delete the memory of the project at $P/alpha in root a; XDG_DATA_HOME not set
+$ host workspace delete-memory --workspace alpha --directory $P/alpha --operator op-1
+stdout: {"cause":"claim_artifacts","joined":[],"state":"pending","memories_before":12,"root":"$S/p/alpha","data_root":"$S/home/.local/share"}
+stderr: eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+exit: 1
+before: a:alpha=5o a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=5o a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=0o 
+moved: c:P/alpha=12o->0o
+
+## RA04 (shell of root a)
+means: delete the memory of the workspace alpha; two letters swapped
+$ host workspace delete-memory --workspace alhpa-r2 --operator op-1
+stdout: {"joined":[],"state":"done","memories_before":0,"data_root":"$S/a"}
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+exit: 0
+before: a:alpha=5o a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=5o a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: nothing
+
+## RF01 (shell of root a)
+means: alpha is archived (by the line before, not shown); end its archive; the neighbour's id typed
+$ host workspace archive --workspace alpha --operator op-1 >/dev/null 2>&1; host workspace restore --workspace beta --operator op-1
+stdout: {"state":"open","was":"open","memories_before":6,"data_root":"$S/a"}
+stderr: eidnara-host workspace: the workspace was open already, and nothing was changed; where you meant another one, `workspace show` reads its state
+exit: 0
+before: a:alpha=5o a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=5a a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: a:alpha=5o->5a
+
+## RF02 (shell of root a)
+means: a second operator archives alpha, which op-1 archived
+$ host workspace archive --workspace alpha --operator op-2
+stdout: {"state":"archived","at":"2026-12-30T18:50:23Z","was":"archived","memories_before":5,"data_root":"$S/a"}
+stderr: eidnara-host workspace: the workspace was archived already, and nothing was changed; `workspace show` prints who archived it and when
+exit: 0
+before: a:alpha=5a a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=5a a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: nothing
+
+## RF03 (shell of root a)
+means: the restore line taken twice from history
+$ host workspace restore --workspace alpha --operator op-1; host workspace restore --workspace alpha --operator op-1
+stdout: {"state":"open","was":"archived","memories_before":5,"data_root":"$S/a"}
+{"state":"open","was":"open","memories_before":5,"data_root":"$S/a"}
+stderr: eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive
+eidnara-host workspace: the workspace was open already, and nothing was changed; where you meant another one, `workspace show` reads its state
+exit: 0
+before: a:alpha=5a a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=5o a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: a:alpha=5a->5o
+
+## RK03 (shell of root a)
+means: delete the memory of the workspace alpha-2 and run the line again until it says done (typed right)
+$ n=0; until host workspace delete-memory --workspace alpha-2 --operator op-1 2>/dev/null; do n=$((n+1)); sleep 3; done; echo "runs that answered pending before done: $n"
+stdout: {"cause":"claim_artifacts","joined":[],"state":"pending","memories_before":3,"data_root":"$S/a"}
+{"joined":[],"state":"done","memories_before":0,"data_root":"$S/a"}
+runs that answered pending before done: 1
+stderr: 
+exit: 0
+before: a:alpha=5o a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=5o a:beta=6o a:alpha-2=0o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: a:alpha-2=3o->0o
+
+## RA02 (shell of root a)
+means: archive the workspace alpha; two letters swapped (an id under which nothing is stored and no archive stands)
+$ host workspace archive --workspace alhpa-r --operator op-1
+stdout: {"state":"archived","at":"2026-12-30T18:53:53Z","was":"open","memories_before":0,"data_root":"$S/a"}
+stderr: eidnara-host workspace: the workspace is archived, and no memory is stored under it; where you meant one that holds memory, check the id and the data root, or give --directory for a project that a harness works in; `workspace restore` ends this archive
+exit: 0
+before: a:alpha=5o a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=5o a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: nothing
+
+## RD02 (shell of root a)
+means: archive the project at $P/alpha; a folder of which nothing is stored
+$ host workspace archive --workspace alpha --directory $P/alpha/../plain-2 --operator op-1
+stdout: {"state":"archived","at":"2026-12-30T18:53:53Z","was":"open","memories_before":0,"root":"$S/p/plain-2","data_root":"$S/a"}
+stderr: eidnara-host workspace: the workspace is archived, and no memory is stored under it; where you meant one that holds memory, check the id and the data root, or give --directory for a project that a harness works in; `workspace restore` ends this archive
+exit: 0
+before: a:alpha=5o a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=5o a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: nothing
+

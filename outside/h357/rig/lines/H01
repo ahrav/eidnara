@@ -1,0 +1,1 @@
+host gateway --seed '{"workspace":"alpha","directory":"'$P'/beta","existing_project":true,"write":{"put":{"name":"h01","memory":{"category":"FACT","summary":"zqH the harbor opens at six","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'

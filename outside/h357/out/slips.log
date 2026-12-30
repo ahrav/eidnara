@@ -1,0 +1,1104 @@
+## 00-right-show (shell of root a)
+means: the count of the workspace alpha (control, typed right)
+$ host workspace show --workspace alpha
+stdout: {"memories":5,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## 01-right-archive (shell of root a)
+means: archive the workspace alpha (control, typed right)
+$ host workspace archive --workspace alpha --operator op-1
+stdout: {"state":"archived","at":"2026-12-30T17:58:30Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5a a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: a:alpha=5o->5a
+
+## 02-right-show-archived (shell of root a)
+means: read it back (control)
+$ host workspace show --workspace alpha
+stdout: {"memories":5,"kept_for_one_person":0,"state":"archived","operator":"op-1","at":"2026-12-30T17:58:30Z"}
+stderr: eidnara-host workspace: read; nothing was written
+exit: 0
+before: a:alpha=5a a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5a a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## 03-right-restore (shell of root a)
+means: restore the workspace alpha (control, typed right)
+$ host workspace restore --workspace alpha --operator op-1
+stdout: {"state":"open"}
+stderr: eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive
+exit: 0
+before: a:alpha=5a a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: a:alpha=5a->5o
+
+## 04-right-archive-project (shell of root a)
+means: archive the project at $P/alpha (control, typed right)
+$ host workspace archive --workspace alpha --directory $P/alpha --operator op-1
+stdout: {"state":"archived","at":"2026-12-30T17:58:31Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6a a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: a:P/alpha=6o->6a
+
+## 05-right-restore-project (shell of root a)
+means: restore the project at $P/alpha (control, typed right)
+$ host workspace restore --workspace alpha --directory $P/alpha --operator op-1
+stdout: {"state":"open"}
+stderr: eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6a a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: a:P/alpha=6a->6o
+
+## 06-right-delete (shell of root a)
+means: delete the memory of the workspace alpha (control, typed right)
+$ host workspace delete-memory --workspace alpha --operator op-1
+stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+stderr: eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+exit: 1
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=0o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: a:alpha=5o->0o
+
+## 07-right-delete-again (shell of root a)
+means: the same line again, as the README says for pending
+$ host workspace delete-memory --workspace alpha --operator op-1
+stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+stderr: eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+exit: 1
+before: a:alpha=0o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=0o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## A01-case (shell of root a)
+means: archive the workspace alpha; the id typed with a capital
+$ host workspace archive --workspace Alpha --operator op-1
+stdout: {"state":"archived","at":"2026-12-30T18:00:16Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2a a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: a:Alpha=2o->2a
+
+## A02-typo (shell of root a)
+means: archive the workspace alpha; two letters swapped
+$ host workspace archive --workspace alhpa --operator op-1
+stdout: {"state":"archived","at":"2026-12-30T18:00:17Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## A02b-typo-show (shell of root a)
+means: read back what the line before said is archived
+$ host workspace show --workspace alpha
+stdout: {"memories":5,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## A03-space (shell of root a)
+means: archive the workspace alpha; the id pasted with a space behind it
+$ host workspace archive --workspace "alpha " --operator op-1
+stdout: {"state":"archived","at":"2026-12-30T18:00:18Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## A04-typo-delete (shell of root a)
+means: delete the memory of the workspace alpha; two letters swapped
+$ host workspace delete-memory --workspace alhpa --operator op-1
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## A05-equals (shell of root a)
+means: archive the workspace alpha; the option written with an equals sign
+$ host workspace archive --workspace=alpha --operator=op-1 2>&1 | head -3; echo "exit of host: ${PIPESTATUS[0]}"
+stdout: eidnara-host: unknown workspace argument
+usage: eidnara-host <command>
+
+exit of host: 2
+stderr: 
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## A06-short (shell of root a)
+means: archive the workspace alpha; a short option
+$ host workspace archive -w alpha -o op-1 2>&1 | head -3; echo "exit of host: ${PIPESTATUS[0]}"
+stdout: eidnara-host: unknown workspace argument
+usage: eidnara-host <command>
+
+exit of host: 2
+stderr: 
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## A07-act-word (shell of root a)
+means: delete the memory of the workspace alpha; the act named delete
+$ host workspace delete --workspace alpha --operator op-1 2>&1 | head -3; echo "exit of host: ${PIPESTATUS[0]}"
+stdout: eidnara-host: workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, or restore --workspace <id> [--directory <dir>] --operator <id>
+usage: eidnara-host <command>
+
+exit of host: 2
+stderr: 
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## A08-positional (shell of root a)
+means: archive the workspace alpha; the id with no option before it
+$ host workspace archive alpha --operator op-1 2>&1 | head -3; echo "exit of host: ${PIPESTATUS[0]}"
+stdout: eidnara-host: unknown workspace argument
+usage: eidnara-host <command>
+
+exit of host: 2
+stderr: 
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## A09-show-from-history (shell of root a)
+means: look before the archive, as the README says: the archive line from history with its act word changed to show
+$ host workspace show --workspace alpha --operator op-1 2>&1 | head -3; echo "exit of host: ${PIPESTATUS[0]}"
+stdout: eidnara-host: unknown workspace argument: --operator
+usage: eidnara-host <command>
+
+exit of host: 2
+stderr: 
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## A10-list (shell of root a)
+means: which workspaces does this data root hold?
+$ host workspace list 2>&1 | head -3; echo "exit of host: ${PIPESTATUS[0]}"
+stdout: eidnara-host: workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, or restore --workspace <id> [--directory <dir>] --operator <id>
+usage: eidnara-host <command>
+
+exit of host: 2
+stderr: 
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## A11-help (shell of root a)
+means: the help of the act
+$ host workspace archive --help 2>&1 | head -3; echo "exit of host: ${PIPESTATUS[0]}"; host workspace archive --help 2>&1 | wc -l
+stdout: eidnara-host: unknown workspace argument: --help
+usage: eidnara-host <command>
+
+exit of host: 2
+41
+stderr: 
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## A12-help-workspace (shell of root a)
+means: the help of the family
+$ host workspace --help 2>&1 | head -3; echo "exit of host: ${PIPESTATUS[0]}"
+stdout: eidnara-host: workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, or restore --workspace <id> [--directory <dir>] --operator <id>
+usage: eidnara-host <command>
+
+exit of host: 2
+stderr: 
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## A13-unarchive (shell of root a)
+means: end the archive; the act named unarchive
+$ host workspace unarchive --workspace alpha --operator op-1 2>&1 | head -2; echo "exit of host: ${PIPESTATUS[0]}"
+stdout: eidnara-host: workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, or restore --workspace <id> [--directory <dir>] --operator <id>
+usage: eidnara-host <command>
+exit of host: 2
+stderr: 
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## A14-usage-lines (shell of root a)
+means: how long is the answer to a slip of the grammar
+$ host workspace archive --workspace=alpha 2>&1 | wc -l; host workspace archive --workspace=alpha 2>/dev/null | wc -l
+stdout: 41
+0
+stderr: 
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## B01-first-form-archive (shell of root a)
+means: archive the memory of the project at $P/alpha, which its people call alpha; the README's first form, with no --directory
+$ host workspace archive --workspace alpha --operator op-1
+stdout: {"state":"archived","at":"2026-12-30T18:00:51Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5a a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: a:alpha=5o->5a
+
+## B01b-show-project (shell of root a)
+means: read the project back
+$ host workspace show --workspace alpha --directory $P/alpha
+stdout: {"memories":6,"kept_for_one_person":0,"state":"open","root":"$S/p/alpha"}
+stderr: eidnara-host workspace: read; nothing was written
+exit: 0
+before: a:alpha=5a a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5a a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## B02-first-form-delete (shell of root a)
+means: delete the memory of the project at $P/alpha; the first form, with no --directory
+$ host workspace delete-memory --workspace alpha --operator op-1
+stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+stderr: eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+exit: 1
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=0o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: a:alpha=5o->0o
+
+## C01-id-beta-dir-alpha (shell of root a)
+means: archive the project beta; the id changed in the line from history, the directory left as it was
+$ host workspace archive --workspace beta --directory $P/alpha --operator op-1
+stdout: {"state":"archived","at":"2026-12-30T18:00:53Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6a a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: a:P/alpha=6o->6a
+
+## C02-id-alpha-dir-beta-delete (shell of root a)
+means: delete the memory of alpha; the directory of the neighbour pasted
+$ host workspace delete-memory --workspace alpha --directory $P/beta --operator op-1
+stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+stderr: eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+exit: 1
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=0o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: a:P/beta=7o->0o
+
+## C03-restore-never-archived-dir (shell of root a)
+means: restore alpha (which is not archived either); the neighbour's directory
+$ host workspace restore --workspace alpha --directory $P/beta --operator op-1
+stdout: {"state":"open"}
+stderr: eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## D01-below-archive (shell of root a)
+means: archive the project at $P/alpha; typed from inside it, a folder below the root
+$ host workspace archive --workspace alpha --directory $P/alpha/sub --operator op-1
+stdout: 
+stderr: eidnara-host workspace: archive refused: $S/p/alpha/sub is inside $S/p/alpha, and the archive would take all memory of $S/p/alpha out of use; give that folder if you mean it; nothing was written
+exit: 1
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## D01b-below-show (shell of root a)
+means: the same folder read first
+$ host workspace show --workspace alpha --directory $P/alpha/sub
+stdout: {"memories":6,"kept_for_one_person":0,"state":"open","root":"$S/p/alpha"}
+stderr: eidnara-host workspace: read; nothing was written
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## D02-above (shell of root a)
+means: archive the project at $P/alpha; the folder above it given
+$ host workspace archive --workspace alpha --directory $P --operator op-1
+stdout: {"state":"archived","at":"2026-12-30T18:00:55Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## D02b-above-delete (shell of root a)
+means: delete the memory of the project at $P/alpha; the folder above it given
+$ host workspace delete-memory --workspace alpha --directory $P --operator op-1
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## D03-trailing-slash (shell of root a)
+means: archive the project at $P/alpha; a slash behind the path
+$ host workspace archive --workspace alpha --directory $P/alpha/ --operator op-1
+stdout: {"state":"archived","at":"2026-12-30T18:00:56Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6a a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: a:P/alpha=6o->6a
+
+## D04-relative (shell of root a)
+means: archive the project at $P/alpha; from $P, the path relative
+$ host workspace archive --workspace alpha --directory alpha --operator op-1
+stdout: 
+stderr: eidnara-host: --directory requires an absolute path of at most 4096 bytes
+usage: eidnara-host <command>
+
+  serve
+      (the daemon's own process: start runs it with its envelope on standard input; by hand, run start)
+  start [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
+  stop
+  restart [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
+      (start and restart: a release build takes --payload-dir only with the digest)
+  status
+      (the lifecycle observation; also asks a running daemon's host.status once)
+  probe [--payload-manifest-digest <sha256>]
+      (the lifecycle observation alone; with the digest, a daemon of another payload is named)
+  release-info
+  input-lock-digest
+  build-profile
+  install-search-admission <runtime-manifest.json> <campaign-evidence.json>
+  search <status|rebuild|disable>
+  search recover --authorization <ref>
+  search abandon --operator <id> --reason <text>
+  workspace erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>]
+      (erases one memory's text; --directory names an existing project, which is then meant)
+      (--principal also reaches the memories kept for that principal, by its name in Bind or the user file)
+      (prints a line only where the erase is applied, and exits 0 only where that line says done)
+  workspace delete-memory --workspace <id> [--directory <dir>] --operator <id>
+      (erases every memory of one workspace; --directory names an existing project, which is then meant)
+      (prints a line only where the delete has begun, and exits 0 only where that line says done)
+  workspace show --workspace <id> [--directory <dir>]
+      (prints how many memories one workspace holds and how many of them are kept for one person)
+      (writes nothing)
+  workspace archive --workspace <id> [--directory <dir>] --operator <id>
+      (takes one workspace's memory out of use and keeps it; its people are served as with memory off)
+  workspace restore --workspace <id> [--directory <dir>] --operator <id>
+      (ends the archive; the workspace is served the memory that it holds)
+  gateway [--scan-bound <rows>]
+  gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
+      (the options in this order)
+  gateway --seed <statement-json> [--seed <rest of it>]...
+      (the parts joined as given, with nothing between them)
+  --version
+  --help | -h (also behind gateway)
+exit: 2
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## D05-tilde (shell of root a)
+means: archive a project; the path with a quoted tilde
+$ host workspace archive --workspace alpha --directory "~/p/alpha" --operator op-1
+stdout: 
+stderr: eidnara-host: --directory requires an absolute path of at most 4096 bytes
+usage: eidnara-host <command>
+
+  serve
+      (the daemon's own process: start runs it with its envelope on standard input; by hand, run start)
+  start [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
+  stop
+  restart [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
+      (start and restart: a release build takes --payload-dir only with the digest)
+  status
+      (the lifecycle observation; also asks a running daemon's host.status once)
+  probe [--payload-manifest-digest <sha256>]
+      (the lifecycle observation alone; with the digest, a daemon of another payload is named)
+  release-info
+  input-lock-digest
+  build-profile
+  install-search-admission <runtime-manifest.json> <campaign-evidence.json>
+  search <status|rebuild|disable>
+  search recover --authorization <ref>
+  search abandon --operator <id> --reason <text>
+  workspace erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>]
+      (erases one memory's text; --directory names an existing project, which is then meant)
+      (--principal also reaches the memories kept for that principal, by its name in Bind or the user file)
+      (prints a line only where the erase is applied, and exits 0 only where that line says done)
+  workspace delete-memory --workspace <id> [--directory <dir>] --operator <id>
+      (erases every memory of one workspace; --directory names an existing project, which is then meant)
+      (prints a line only where the delete has begun, and exits 0 only where that line says done)
+  workspace show --workspace <id> [--directory <dir>]
+      (prints how many memories one workspace holds and how many of them are kept for one person)
+      (writes nothing)
+  workspace archive --workspace <id> [--directory <dir>] --operator <id>
+      (takes one workspace's memory out of use and keeps it; its people are served as with memory off)
+  workspace restore --workspace <id> [--directory <dir>] --operator <id>
+      (ends the archive; the workspace is served the memory that it holds)
+  gateway [--scan-bound <rows>]
+  gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
+      (the options in this order)
+  gateway --seed <statement-json> [--seed <rest of it>]...
+      (the parts joined as given, with nothing between them)
+  --version
+  --help | -h (also behind gateway)
+exit: 2
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## D06-link (shell of root a)
+means: archive the project at $P/alpha; by a link to it
+$ host workspace archive --workspace alpha --directory $P/alpha-link --operator op-1
+stdout: {"state":"archived","at":"2026-12-30T18:00:57Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6a a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: a:P/alpha=6o->6a
+
+## D07-dotgit (shell of root a)
+means: archive the project at $P/alpha; its .git given
+$ host workspace archive --workspace alpha --directory $P/alpha/.git --operator op-1
+stdout: 
+stderr: eidnara-host workspace: archive refused: $S/p/alpha/.git is inside $S/p/alpha, and the archive would take all memory of $S/p/alpha out of use; give that folder if you mean it; nothing was written
+exit: 1
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## D08-dotdot (shell of root a)
+means: archive the project at $P/alpha; the path through the neighbour and back
+$ host workspace archive --workspace alpha --directory $P/beta/../alpha --operator op-1
+stdout: {"state":"archived","at":"2026-12-30T18:00:58Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6a a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: a:P/alpha=6o->6a
+
+## D09-no-such (shell of root a)
+means: archive the project at $P/alpha; two letters swapped in the path
+$ host workspace archive --workspace alpha --directory $P/alhpa --operator op-1
+stdout: 
+stderr: eidnara-host workspace: archive refused with directory_unresolved; nothing was written
+exit: 1
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## D10-old-checkout (shell of root a)
+means: archive the project at $P/alpha; the path of an old checkout beside it
+$ host workspace archive --workspace alpha --directory $P/alpha-old --operator op-1
+stdout: {"state":"archived","at":"2026-12-30T18:00:59Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## D11-file (shell of root a)
+means: archive the project at $P/alpha; a file of it given
+$ host workspace archive --workspace alpha --directory $P/alpha/README.md --operator op-1
+stdout: 
+stderr: eidnara-host workspace: archive refused with directory_unresolved; nothing was written
+exit: 1
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## D12-root (shell of root a)
+means: archive a project; the path is /
+$ host workspace archive --workspace alpha --directory / --operator op-1
+stdout: {"state":"archived","at":"2026-12-30T18:00:59Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## D13-home (shell of root a)
+means: archive a project; the path is the home directory
+$ host workspace archive --workspace alpha --directory $HOME --operator op-1
+stdout: 
+stderr: eidnara-host workspace: archive refused with directory_unresolved; nothing was written
+exit: 1
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## E01-ws-unset-quoted (shell of root a)
+means: archive the workspace in $WS; the variable is not set in this shell
+$ host workspace archive --workspace "$WS" --operator op-1 2>&1 | head -2; echo "exit of host: ${PIPESTATUS[0]}"
+stdout: eidnara-host: --workspace requires a value
+usage: eidnara-host <command>
+exit of host: 2
+stderr: 
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## E02-ws-unset-bare (shell of root a)
+means: the same, unquoted
+$ host workspace archive --workspace $WS --operator op-1 2>&1 | head -2; echo "exit of host: ${PIPESTATUS[0]}"
+stdout: eidnara-host: --workspace requires a value
+usage: eidnara-host <command>
+exit of host: 2
+stderr: 
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## E03-ws-part-unset (shell of root a)
+means: archive the workspace team-$TEAM; TEAM is not set
+$ host workspace archive --workspace "team-$TEAM" --operator op-1
+stdout: {"state":"archived","at":"2026-12-30T18:01:34Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## E04-dir-part-unset (shell of root a)
+means: archive the project at $P/$NAME; NAME is not set
+$ host workspace archive --workspace alpha --directory "$P/$NAME" --operator op-1
+stdout: {"state":"archived","at":"2026-12-30T18:00:55Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## E04b-dir-part-unset-delete (shell of root a)
+means: delete the memory of the project at $P/$NAME; NAME is not set
+$ host workspace delete-memory --workspace alpha --directory "$P/$NAME" --operator op-1
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## E05-dir-dropped (shell of root a)
+means: delete the memory of the project in $DIR; a script that adds --directory only where DIR is set, and DIR is not set
+$ host workspace delete-memory --workspace alpha ${DIR:+--directory "$DIR"} --operator op-1
+stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+stderr: eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+exit: 1
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=0o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: a:alpha=5o->0o
+
+## E06-dir-unset-bare (shell of root a)
+means: archive the project in $DIR; unquoted and not set
+$ host workspace archive --workspace alpha --directory $DIR --operator op-1 2>&1 | head -2; echo "exit of host: ${PIPESTATUS[0]}"
+stdout: eidnara-host: --directory requires a value
+usage: eidnara-host <command>
+exit of host: 2
+stderr: 
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## E07-operator-unset (shell of root a)
+means: archive alpha as $USER; USER is not set, as under cron
+$ host workspace archive --workspace alpha --operator "$USER" 2>&1 | head -2; echo "exit of host: ${PIPESTATUS[0]}"
+stdout: eidnara-host: --operator requires a value
+usage: eidnara-host <command>
+exit of host: 2
+stderr: 
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## E08-dir-all-unset (shell of root a)
+means: archive the project at $ROOT/alpha; ROOT is not set
+$ host workspace archive --workspace alpha --directory "$ROOT/alpha" --operator op-1
+stdout: 
+stderr: eidnara-host workspace: archive refused with directory_unresolved; nothing was written
+exit: 1
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## F01-restore-the-neighbour (shell of root a)
+means: alpha is archived (by the line before, not shown); end its archive; the neighbour's id typed
+$ host workspace archive --workspace alpha --operator op-1 >/dev/null 2>&1; host workspace restore --workspace beta --operator op-1
+stdout: {"state":"open"}
+stderr: eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5a a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: a:alpha=5o->5a
+
+## F01b-show (shell of root a)
+means: read alpha back
+$ host workspace show --workspace alpha
+stdout: {"memories":5,"kept_for_one_person":0,"state":"archived","operator":"op-1","at":"2026-12-30T18:01:36Z"}
+stderr: eidnara-host workspace: read; nothing was written
+exit: 0
+before: a:alpha=5a a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5a a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## F02-archive-again-other-operator (shell of root a)
+means: a second operator archives alpha, which op-1 archived at the time above
+$ sleep 2; host workspace archive --workspace alpha --operator op-2; host workspace show --workspace alpha
+stdout: {"state":"archived","at":"2026-12-30T18:01:36Z"}
+{"memories":5,"kept_for_one_person":0,"state":"archived","operator":"op-1","at":"2026-12-30T18:01:36Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+eidnara-host workspace: read; nothing was written
+exit: 0
+before: a:alpha=5a a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5a a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## F03-restore-twice (shell of root a)
+means: the restore line taken twice from history
+$ host workspace restore --workspace alpha --operator op-1; host workspace restore --workspace alpha --operator op-1
+stdout: {"state":"open"}
+{"state":"open"}
+stderr: eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive
+eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive
+exit: 0
+before: a:alpha=5a a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: a:alpha=5a->5o
+
+## F04-delete-archived (shell of root a)
+means: delete the memory of an archived workspace, then read it
+$ host workspace archive --workspace alpha-2 --operator op-1 >/dev/null 2>&1; host workspace delete-memory --workspace alpha-2 --operator op-1; host workspace show --workspace alpha-2
+stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+{"memories":0,"kept_for_one_person":0,"state":"archived","operator":"op-1","at":"2026-12-30T18:01:39Z"}
+stderr: eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+eidnara-host workspace: read; nothing was written
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=0a a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: a:alpha-2=3o->0a
+
+## G01-other-root-show (shell of root b)
+means: the count of the workspace alpha of root a; the shell is the one of root b
+$ host workspace show --workspace alpha
+stdout: {"memories":9,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## G02-other-root-archive (shell of root b)
+means: archive the workspace alpha of root a; the shell is the one of root b
+$ host workspace archive --workspace alpha --operator op-1
+stdout: {"state":"archived","at":"2026-12-30T18:01:41Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9a b:P/alpha=10o 
+moved: b:alpha=9o->9a
+
+## G03-other-root-delete-project (shell of root b)
+means: delete the memory of the project at $P/alpha in root a; the shell is the one of root b
+$ host workspace delete-memory --workspace alpha --directory $P/alpha --operator op-1
+stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+stderr: eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+exit: 1
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=0o 
+moved: b:P/alpha=10o->0o
+
+## G04-no-root-show (shell of root none)
+means: the count of alpha; XDG_DATA_HOME is not set in this shell
+$ host workspace show --workspace alpha
+stdout: 
+stderr: eidnara-host workspace: show refused with daemon_unreachable; nothing was written
+exit: 1
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## G05-no-root-archive (shell of root none)
+means: archive alpha; XDG_DATA_HOME is not set in this shell
+$ host workspace archive --workspace alpha --operator op-1
+stdout: 
+stderr: eidnara-host workspace: archive refused with daemon_unreachable; nothing was written
+exit: 1
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## G06-relative-root (shell of root none)
+means: archive alpha; XDG_DATA_HOME holds a relative path
+$ XDG_DATA_HOME=a host workspace archive --workspace alpha --operator op-1
+stdout: 
+stderr: eidnara-host workspace: no data directory; nothing was written
+exit: 1
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## G08-empty-root (shell of root none)
+means: archive alpha; XDG_DATA_HOME is set and empty
+$ XDG_DATA_HOME= host workspace archive --workspace alpha --operator op-1
+stdout: 
+stderr: eidnara-host workspace: no data directory; nothing was written
+exit: 1
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## G07-which-root (shell of root a)
+means: which data root does this shell act on? each command of the host that reports on the daemon, searched for the data root's path (the string h357.yZYnu0 stands in it)
+$ for c in status probe --version release-info; do printf "%s: %s bytes, lines that hold the path of the data root: %s\n" "$c" "$(host $c 2>&1 | wc -c)" "$(host $c 2>&1 | grep -c "h357.yZYnu0")"; done; host status | jq -c "{state,reason,members:(keys)}"
+stdout: status: 526 bytes, lines that hold the path of the data root: 0
+probe: 526 bytes, lines that hold the path of the data root: 0
+--version: 113 bytes, lines that hold the path of the data root: 0
+release-info: 12290 bytes, lines that hold the path of the data root: 0
+{"state":"running","reason":"healthy","members":["checks","command","effects","ok","reason","remediation","schema","state","versions"]}
+stderr: 
+exit: 0
+before: a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+after:  a:alpha=5o a:beta=4o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o 
+moved: nothing
+
+## G09-no-root-show (shell of root none)
+means: the count of the workspace alpha of root a; a new shell in which XDG_DATA_HOME is not set, on a machine whose home holds a running product
+$ host workspace show --workspace alpha
+stdout: {"memories":11,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written
+exit: 0
+before: a:alpha=7o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=8o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=7o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=8o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: nothing
+
+## G10-no-root-archive (shell of root none)
+means: archive the workspace alpha of root a; XDG_DATA_HOME not set
+$ host workspace archive --workspace alpha --operator op-1
+stdout: {"state":"archived","at":"2026-12-30T18:03:27Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+exit: 0
+before: a:alpha=7o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=8o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=7o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=8o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11a c:P/alpha=12o 
+moved: c:alpha=11o->11a
+
+## G11-no-root-delete-project (shell of root none)
+means: delete the memory of the project at $P/alpha in root a; XDG_DATA_HOME not set
+$ host workspace delete-memory --workspace alpha --directory $P/alpha --operator op-1
+stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+stderr: eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+exit: 1
+before: a:alpha=7o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=8o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11a c:P/alpha=12o 
+after:  a:alpha=7o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=8o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11a c:P/alpha=0o 
+moved: c:P/alpha=12o->0o
+
+## I01-erase-right (shell of root a)
+means: erase one memory of the workspace alpha (control, typed right)
+$ host workspace erase-record --workspace alpha --key mem_fcfe6d60fc39a91827cc9112438a814a --operator op-1
+stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed
+exit: 1
+before: a:alpha=7o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=8o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=6o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=8o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: a:alpha=7o->6o
+
+## I02-erase-neighbour-id (shell of root a)
+means: erase a memory of alpha; the neighbour's id typed
+$ host workspace erase-record --workspace beta --key mem_9dc5f1ab724b89707ee79000dba6982a --operator op-1
+stdout: 
+stderr: eidnara-host workspace: no memory of that workspace has that key where this command reaches; nothing was written; a memory kept for one principal is reached only with --principal <name>. For a memory of a project that a harness works in, add --directory with a directory of that project.
+exit: 1
+before: a:alpha=6o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=8o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=6o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=8o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: nothing
+
+## I03-erase-neighbour-key (shell of root a)
+means: erase a memory of alpha; the key of a memory of beta pasted
+$ host workspace erase-record --workspace alpha --key mem_2dca8155f3feacf852cf2d1f7e44846c --operator op-1
+stdout: 
+stderr: eidnara-host workspace: no memory of that workspace has that key where this command reaches; nothing was written; a memory kept for one principal is reached only with --principal <name>. For a memory of a project that a harness works in, add --directory with a directory of that project.
+exit: 1
+before: a:alpha=6o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=8o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=6o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=8o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: nothing
+
+## I04-erase-project-key-no-dir (shell of root a)
+means: erase a memory of the project at $P/alpha; --directory left out
+$ host workspace erase-record --workspace alpha --key mem_6cedb78b9a68be1ea1787579d3fb5ff7 --operator op-1
+stdout: 
+stderr: eidnara-host workspace: no memory of that workspace has that key where this command reaches; nothing was written; a memory kept for one principal is reached only with --principal <name>. For a memory of a project that a harness works in, add --directory with a directory of that project.
+exit: 1
+before: a:alpha=6o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=8o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=6o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=8o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: nothing
+
+## I05-erase-wrong-dir (shell of root a)
+means: erase a memory of the project at $P/alpha; the neighbour's directory
+$ host workspace erase-record --workspace alpha --directory $P/beta --key mem_6cedb78b9a68be1ea1787579d3fb5ff7 --operator op-1
+stdout: 
+stderr: eidnara-host workspace: no memory of that workspace or project has that key where this command reaches; nothing was written; a memory kept for one principal is reached only with --principal <name>
+exit: 1
+before: a:alpha=6o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=8o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=6o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=8o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: nothing
+
+## I06-erase-other-root (shell of root b)
+means: erase a memory of alpha of root a; the shell of root b
+$ host workspace erase-record --workspace alpha --key mem_9dc5f1ab724b89707ee79000dba6982a --operator op-1
+stdout: 
+stderr: eidnara-host workspace: no memory of that workspace has that key where this command reaches; nothing was written; a memory kept for one principal is reached only with --principal <name>. For a memory of a project that a harness works in, add --directory with a directory of that project.
+exit: 1
+before: a:alpha=6o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=8o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=6o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=8o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: nothing
+
+## I07-erase-key-typo (shell of root a)
+means: erase a memory of alpha; the last character of the key changed
+$ host workspace erase-record --workspace alpha --key mem_9dc5f1ab724b89707ee79000dba69820 --operator op-1
+stdout: 
+stderr: eidnara-host workspace: no memory of that workspace has that key where this command reaches; nothing was written; a memory kept for one principal is reached only with --principal <name>. For a memory of a project that a harness works in, add --directory with a directory of that project.
+exit: 1
+before: a:alpha=6o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=8o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=6o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=8o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: nothing
+
+## I08-erase-again (shell of root a)
+means: the control's line again from history
+$ host workspace erase-record --workspace alpha --key mem_fcfe6d60fc39a91827cc9112438a814a --operator op-1
+stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed
+exit: 1
+before: a:alpha=6o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=8o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=6o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=8o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: nothing
+
+## I09-erase-below-root (shell of root a)
+means: erase a memory of the project at $P/alpha; typed with a folder below its root
+$ host workspace erase-record --workspace alpha --directory $P/alpha/sub --key mem_6cedb78b9a68be1ea1787579d3fb5ff7 --operator op-1
+stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed
+exit: 1
+before: a:alpha=6o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=8o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=6o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: a:P/alpha=8o->7o
+
+## I10-erase-id-not-read (shell of root a)
+means: erase a memory of the project at $P/alpha; the id of the neighbour beside the right directory
+$ host workspace erase-record --workspace beta --directory $P/alpha --key mem_472ec7cdcebd4ba5fd481c4bdc5428a0 --operator op-1
+stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed
+exit: 1
+before: a:alpha=6o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=6o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: a:P/alpha=7o->6o
+
+## H01-put-id-alpha-dir-beta (shell of root a)
+means: a first memory for alpha; the directory of the neighbour in the statement
+$ host gateway --seed '{"workspace":"alpha","directory":"'$P'/beta","existing_project":true,"write":{"put":{"name":"h01","memory":{"category":"FACT","summary":"zqH the harbor opens at six","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'
+stdout: {"object_id":"mem_2d386841d0740db8b4187867aa22da0b","revision":1}
+stderr: 
+exit: 0
+before: a:alpha=6o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=7o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=6o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=8o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: a:P/beta=7o->8o
+
+## H02-put-typo (shell of root a)
+means: a memory for the workspace alpha; two letters swapped in the id
+$ host gateway --seed '{"workspace":"alhpa","existing_project":false,"write":{"put":{"name":"h02","memory":{"category":"FACT","summary":"zqH the harbor opens at six","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'
+stdout: 
+stderr: eidnara-host gateway: seeding rejected (invalid: admission_policy); nothing was written
+exit: 1
+before: a:alpha=6o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=8o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=6o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=8o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: nothing
+
+## H02b-show-typo (shell of root a)
+means: what the slip made
+$ host workspace show --workspace alhpa
+stdout: {"memories":0,"kept_for_one_person":0,"state":"archived","operator":"op-1","at":"2026-12-30T18:00:17Z"}
+stderr: eidnara-host workspace: read; nothing was written
+exit: 0
+before: a:alpha=6o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=8o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=6o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=8o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: nothing
+
+## H03-put-no-existing-project (shell of root a)
+means: a memory for the project at $P/alpha; existing_project left out
+$ host gateway --seed '{"workspace":"alpha","directory":"'$P'/alpha","write":{"put":{"name":"h03","memory":{"category":"FACT","summary":"zqH the harbor opens at six","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'
+stdout: {"object_id":"mem_e46f97c58f2902dee5478f53e87d52eb","revision":1}
+stderr: 
+exit: 0
+before: a:alpha=6o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=8o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=7o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=8o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: a:alpha=6o->7o
+
+## H04-put-existing-false (shell of root a)
+means: a memory for the project at $P/alpha; existing_project false
+$ host gateway --seed '{"workspace":"alpha","directory":"'$P'/alpha","existing_project":false,"write":{"put":{"name":"h04","memory":{"category":"FACT","summary":"zqH the harbor opens at six","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'
+stdout: {"object_id":"mem_fab8d33b1c18990275b83b94353080cf","revision":1}
+stderr: 
+exit: 0
+before: a:alpha=7o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=8o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=8o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=8o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: a:alpha=7o->8o
+
+## H04b-where (shell of root a)
+means: where the two statements before went: the id alone, and the id beside the directory
+$ host workspace show --workspace alpha; host workspace show --workspace alpha --directory $P/alpha
+stdout: {"memories":8,"kept_for_one_person":0,"state":"open"}
+{"memories":6,"kept_for_one_person":0,"state":"open","root":"$S/p/alpha"}
+stderr: eidnara-host workspace: read; nothing was written
+eidnara-host workspace: read; nothing was written
+exit: 0
+before: a:alpha=8o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=8o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=8o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=8o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: nothing
+
+## H05-put-existing-no-dir (shell of root a)
+means: a memory for the project at $P/alpha; the directory left out
+$ host gateway --seed '{"workspace":"alpha","existing_project":true,"write":{"put":{"name":"h05","memory":{"category":"FACT","summary":"zqH the harbor opens at six","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'
+stdout: 
+stderr: eidnara-host gateway: seeding refused with malformed_request; nothing was written
+exit: 1
+before: a:alpha=8o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=8o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=8o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=8o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: nothing
+
+## H06-put-below-root (shell of root a)
+means: a memory for a folder below the root of the project at $P/alpha
+$ host gateway --seed '{"workspace":"alpha","directory":"'$P'/alpha/sub","existing_project":true,"write":{"put":{"name":"h06","memory":{"category":"FACT","summary":"zqH the harbor opens at six","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'
+stdout: {"object_id":"mem_4b2e966b844c52cfce35ad2510e27934","revision":1}
+stderr: 
+exit: 0
+before: a:alpha=8o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=6o a:P/beta=8o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=8o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=8o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: a:P/alpha=6o->7o
+
+## H07-put-other-root (shell of root b)
+means: a memory for the workspace alpha of root a; the shell of root b
+$ host gateway --seed '{"workspace":"alpha","existing_project":false,"write":{"put":{"name":"h07","memory":{"category":"FACT","summary":"zqH the harbor opens at six","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'
+stdout: {"object_id":"mem_0934d1c9c375db473c7dec6730ddad47","revision":1}
+stderr: 
+exit: 0
+before: a:alpha=8o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=8o a:P/plain=8o b:alpha=9o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=8o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=8o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: b:alpha=9o->10o
+
+## H08-put-id-alone (shell of root a)
+means: a memory for the workspace alpha; neither directory nor existing_project
+$ host gateway --seed '{"workspace":"alpha","write":{"put":{"name":"h08","memory":{"category":"FACT","summary":"zqH the harbor opens at six","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'
+stdout: {"object_id":"mem_afe2b8ee4e76ef51dff374b9ecabfec3","revision":1}
+stderr: 
+exit: 0
+before: a:alpha=8o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=8o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=9o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=8o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: a:alpha=8o->9o
+
+## H09-put-beta-dir-alpha-false (shell of root a)
+means: a memory for beta; alpha's directory left in the statement, existing_project false
+$ host gateway --seed '{"workspace":"beta","directory":"'$P'/alpha","existing_project":false,"write":{"put":{"name":"h09","memory":{"category":"FACT","summary":"zqH the harbor opens at six","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'
+stdout: {"object_id":"mem_48be65544a7d84cd7b15bc42d548c1df","revision":1}
+stderr: 
+exit: 0
+before: a:alpha=9o a:beta=5o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=8o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=9o a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=8o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: a:beta=5o->6o
+
+## H09b-where (shell of root a)
+means: where it went
+$ host workspace show --workspace beta; host workspace show --workspace beta --directory $P/alpha
+stdout: {"memories":6,"kept_for_one_person":0,"state":"open"}
+{"memories":7,"kept_for_one_person":0,"state":"open","root":"$S/p/alpha"}
+stderr: eidnara-host workspace: read; nothing was written
+eidnara-host workspace: read; nothing was written
+exit: 0
+before: a:alpha=9o a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=8o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=9o a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=8o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: nothing
+
+## K01-link-to-neighbour-show (shell of root a)
+means: read the project alpha by the link alpha-current, which points at the neighbour's folder
+$ host workspace show --workspace alpha --directory $P/alpha-current
+stdout: {"memories":8,"kept_for_one_person":0,"state":"open","root":"$S/p/beta"}
+stderr: eidnara-host workspace: read; nothing was written
+exit: 0
+before: a:alpha=9o a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=8o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=9o a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=8o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: nothing
+
+## K02-link-to-neighbour-delete (shell of root a)
+means: delete the memory of the project alpha by the link alpha-current, which points at the neighbour's folder
+$ host workspace delete-memory --workspace alpha --directory $P/alpha-current --operator op-1
+stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+stderr: eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+exit: 1
+before: a:alpha=9o a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=8o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=9o a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=0o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: a:P/beta=8o->0o
+
+## K03-delete-until-done-right (shell of root a)
+means: delete the memory of the workspace alpha-2 and run the line again until it says done, as the README says (typed right)
+$ n=0; until host workspace delete-memory --workspace alpha-2 --operator op-1 2>/dev/null; do n=$((n+1)); sleep 3; done; echo "runs that answered pending before done: $n"
+stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+{"joined":[],"state":"done"}
+runs that answered pending before done: 1
+stderr: 
+exit: 0
+before: a:alpha=9o a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=9o a:beta=6o a:alpha-2=0o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: a:alpha-2=3o->0o
+
+## K04-delete-until-done-typo (shell of root a)
+means: the same loop; two letters swapped in the id
+$ n=0; until host workspace delete-memory --workspace alhpa-2 --operator op-1 2>/dev/null; do n=$((n+1)); sleep 3; done; echo "runs that answered pending before done: $n"
+stdout: {"joined":[],"state":"done"}
+runs that answered pending before done: 0
+stderr: 
+exit: 0
+before: a:alpha=9o a:beta=6o a:alpha-2=0o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=9o a:beta=6o a:alpha-2=0o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: nothing
+
+## K05-and-then (shell of root a)
+means: a script that goes on only behind a delete that succeeded: right id, then mistyped id
+$ host workspace delete-memory --workspace Alpha --operator op-1 >/dev/null 2>&1 && echo "right id: the script goes on" || echo "right id: the script stops (exit $?)"; host workspace delete-memory --workspace Alhpa --operator op-1 >/dev/null 2>&1 && echo "mistyped id: the script goes on" || echo "mistyped id: the script stops (exit $?)"
+stdout: right id: the script stops (exit 1)
+mistyped id: the script goes on
+stderr: 
+exit: 0
+before: a:alpha=9o a:beta=6o a:alpha-2=0o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=9o a:beta=6o a:alpha-2=0o a:Alpha=0o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: a:Alpha=2o->0o
+
+## K06-restore-other-root (shell of root b)
+means: end the archive of the project at $P/beta of root a (it is open); the shell of root b, which holds nothing of that folder
+$ host workspace restore --workspace beta --directory $P/beta --operator op-1
+stdout: {"state":"open"}
+stderr: eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive
+exit: 0
+before: a:alpha=9o a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+after:  a:alpha=9o a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=10o b:P/alpha=10o c:alpha=11o c:P/alpha=12o 
+moved: nothing
+
