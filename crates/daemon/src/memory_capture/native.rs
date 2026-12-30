@@ -2387,6 +2387,26 @@ impl CaptureWork {
                         memory.duplicate_of = Some(held.id.clone());
                         return false;
                     }
+                    // A lasting statement of the user, in other words than the contested statement that the
+                    // extractor matched it to, is the user's newer word on that fact. It takes the statement's
+                    // place as a correction does, and the contest ends with the row that it named.
+                    if stated
+                        && stands
+                        && !reading
+                        && let Some(held) = different.clone().find(|row| {
+                            row.contested
+                                && row.can_replace
+                                && row.category == memory.category
+                                && !is_part(row)
+                                // As for a replacement that the extractor names: the two share a word.
+                                && !super::quoted_words(&memory.quote)
+                                    .is_disjoint(&super::content_words(&row.content))
+                        })
+                    {
+                        memory.replaces = Some(held.id.clone());
+                        memory.duplicate_of = None;
+                        return true;
+                    }
                     if stated {
                         written_beside.extend(
                             different

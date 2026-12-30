@@ -15816,11 +15816,14 @@ async fn two_corrections_of_one_statement_in_a_batch_are_stored_in_order() {
 }
 
 /// The user names a contested statement as the memory that already holds
-/// their sentence, and the sentence gives another value. The contest stays:
-/// only the user's own repeat of the statement settles it. The sentence is
-/// stored as the user's own statement.
+/// their sentence, and the sentence has other words. It is the user's newer
+/// word on that fact, so it takes the statement's place as a correction does:
+/// the contest ends with the row that it named, and one statement stands.
+/// Before, the sentence was stored beside the statement and the contest stayed,
+/// so a user who confirmed a contested rule in other words had it twice, once
+/// contested, in every later block.
 #[tokio::test]
-async fn a_different_sentence_named_as_a_repeat_settles_no_contest() {
+async fn a_different_sentence_named_as_a_repeat_takes_the_contested_statements_place() {
     let (handler, _dir, project, _, _) = contested_limit().await;
     let other = "The gateway admits at most 500 clients at once.";
     capture(
@@ -15839,13 +15842,18 @@ async fn a_different_sentence_named_as_a_repeat_settles_no_contest() {
     .await;
     let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
     assert!(
-        block.contains(&format!("{} (stated ", stated(LIMIT_300))) && block.contains("contested"),
-        "the contest stays: {block}"
+        block.contains(&stated(other))
+            && !block.contains(&stated(LIMIT_300))
+            && !block.contains("contested"),
+        "the user's newer sentence stands alone and uncontested: {block}"
     );
     let rows = explicit_search(&handler, (THIRD, "s3"), &project).await;
     assert!(
-        rows.contains(&(stated(other), "visible".to_string())),
-        "the user's sentence is stored as its own statement: {rows:?}"
+        rows.contains(&(stated(other), "visible".to_string()))
+            && !rows
+                .iter()
+                .any(|(summary, _)| *summary == stated(LIMIT_300)),
+        "the contested statement gave way to the user's sentence: {rows:?}"
     );
 }
 
