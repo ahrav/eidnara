@@ -1169,10 +1169,10 @@ async fn a_status_tells_a_change_of_the_users_file_ahead_of_the_next_message() {
     }
 }
 
-/// Capture takes nothing of a session that was deleted, so its status calls capture on no more, also in a harness that has
-/// it open still. It can say that it is off.
+/// What is said behind the delete of a session is taken, so its status calls capture on in a harness that has it open
+/// still, and off where the user's file says no. Fails for a status that has no word for an id that was deleted.
 #[tokio::test]
-async fn a_status_of_a_deleted_session_does_not_call_capture_on() {
+async fn a_status_of_a_deleted_session_says_what_the_users_file_says() {
     let (handler, _store, _dir, _project) = capturing().await;
     let ask = async |request: Value| {
         tool_body(
@@ -1184,7 +1184,7 @@ async fn a_status_of_a_deleted_session_does_not_call_capture_on() {
     let status = json!({"method": "session.status", "session_id": "ses", "looks": true});
     assert_eq!(ask(status.clone()).await["capture"], "on");
     ask(json!({"method": "session.delete", "session_id": "ses"})).await;
-    assert_eq!(ask(status.clone()).await.get("capture"), None);
+    assert_eq!(ask(status.clone()).await["capture"], "on");
     handler.capture_yeses.store(0, SeqCst);
     assert_eq!(ask(status).await["capture"], "off");
 }
@@ -1286,8 +1286,8 @@ async fn a_store_that_does_not_keep_the_mark_is_no_wish_of_the_users() {
     assert_eq!(offer(&handler, &[first]).await, ("accepted".to_owned(), 1));
 }
 
-/// A session that was deleted stays open and goes on, so its passes hold what its agent said. Nothing of that waits for a
-/// model while the daemon knows of the deletion. Another session, and one that comes back once the daemon knows of none,
+/// A session that was deleted stays open and goes on, so its passes hold what its agent said. Nothing of that with no time
+/// waits for a model while the daemon knows of the deletion. Another session, and one that comes back once the daemon knows of none,
 /// are captured.
 #[tokio::test]
 async fn a_pass_of_a_deleted_session_stores_nothing_for_capture() {
@@ -1317,6 +1317,70 @@ async fn a_pass_of_a_deleted_session_stores_nothing_for_capture() {
     assert_eq!((pass("another").await, pending()), (1, 1));
     *handler.capture_commit_gate.lock().unwrap() = Default::default();
     assert_eq!((pass("ses").await, pending()), (1, 2));
+}
+
+/// The passes behind a delete hold what the agent said ahead of it, what it said at that very time, what bears no time and
+/// what it said behind it. The last alone is queued. The first two count as taken, so no later pass offers them, and the
+/// one with no time does not: it is queued once the daemon knows of no deletion. A restart leaves neither what it knew of the
+/// deletion nor what it counted as taken, and the first two stay out all the same. Fails for a checkpoint that ends at the
+/// id, for one that counts the message with no time as taken, and for one that asks the store of known deletions alone.
+#[tokio::test]
+async fn a_pass_behind_a_delete_stores_what_its_agent_said_since() {
+    let (handler, store, _dir, project) = capturing().await;
+    let binding = capture_binding(&project, "pi");
+    let delete = json!({"method": "session.delete", "session_id": "ses"});
+    let deleted = handler.dispatch_value_for_test(test_route(7), delete).await;
+    assert_eq!(tool_body(deleted)["ok"], true);
+    let key = capture_key(&project);
+    let marked = store.session_deleted_at("ses", std::slice::from_ref(&key));
+    let marked = marked.unwrap().unwrap();
+    let times = [Some(marked - 1), Some(marked), None, Some(marked + 1)];
+    let reply = ["ahead", "at", "undated", "later"].map(|id| {
+        let text = format!("Deploy {id} on Mondays.");
+        capture_ingress(id, "assistant", &text, 1)
+    });
+    let mut reply = Vec::from(reply);
+    for (message, time) in reply.iter_mut().zip(times) {
+        message.ck.meta.created_at_ms = time;
+    }
+    let request = capture_transform_request(&reply);
+    let pass = || handler.checkpoint_transform_sources(Arc::clone(&store), &binding, &request, 4);
+    let waiting = || {
+        let waiting = store.pending_memory_captures(&key, "pi", now_ms()).unwrap();
+        let ids = waiting.into_iter().map(|job| job.message_id);
+        ids.collect::<Vec<_>>()
+    };
+    for _ in 0..2 {
+        pass().await;
+        assert_eq!(waiting(), ["later"]);
+    }
+    assert_eq!(handler.capture_memo.lock().unwrap().session_len("ses"), 3);
+    *handler.capture_commit_gate.lock().unwrap() = Default::default();
+    handler.capture_memo.lock().unwrap().remove_session("ses");
+    pass().await;
+    assert_eq!(waiting(), ["later", "undated"]);
+}
+
+/// A store that does not say when a session was deleted takes nothing of a request: the answer is no `accepted`, so the
+/// harness offers its messages again. Fails for a daemon that takes a failed read for a session that was never deleted.
+#[tokio::test]
+async fn a_hand_in_whose_read_of_the_mark_fails_is_not_accepted() {
+    let (handler, store, _dir, _project) = capturing().await;
+    let delete = json!({"method": "session.delete", "session_id": "ses"});
+    let deleted = handler.dispatch_value_for_test(test_route(7), delete).await;
+    assert_eq!(tool_body(deleted)["ok"], true);
+    // The read of the mark's time fails, and a write of a message would not.
+    let time = |time: &str| {
+        let sql =
+            format!("UPDATE memory_capture_jobs SET abandoned_at_ms={time} WHERE message_id=''");
+        store.execute_tag_sql_for_test(&sql).unwrap();
+    };
+    time("'damaged'");
+    let messages = [said("later", Some(now_ms() + 1))];
+    let failed = answer(&handler, "memory.capture", json!({"messages": messages})).await;
+    assert_eq!(failed, json!({"state": "store_failed", "accepted": []}));
+    time("1");
+    assert_eq!(offer(&handler, &messages).await, ("accepted".to_owned(), 1));
 }
 
 /// The route was opened with three models of three providers, and the user has taken two of them out since. What waits in

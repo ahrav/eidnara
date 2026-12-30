@@ -208,7 +208,7 @@ impl<'a> Session<'a> {
     }
 
     /// The messages that capture's queue holds under the session's id, whichever project handed them in: the message id
-    /// and the text of each, in their order.
+    /// and the text of each, in their order. The mark of a delete is none.
     pub fn queued(&self) -> Vec<(String, String)> {
         self.queued_under(None)
     }
@@ -222,9 +222,10 @@ impl<'a> Session<'a> {
     fn queued_under(&self, project: Option<&str>) -> Vec<(String, String)> {
         let store = self.site.store(MEMORY_STORE);
         let read = || {
-            let sql = "SELECT message_id, text FROM memory_capture_jobs \
-                       WHERE session_id = ?1 AND (?2 IS NULL OR project = ?2) ORDER BY message_id, text";
-            let mut statement = store.prepare(sql)?;
+            let mut statement = store.prepare(&format!(
+                "SELECT message_id, text FROM memory_capture_jobs WHERE session_id = ?1 \
+                 AND (?2 IS NULL OR project = ?2) AND NOT {IS_MARK} ORDER BY message_id, text"
+            ))?;
             let rows =
                 statement.query_map((&self.id, project), |row| Ok((row.get(0)?, row.get(1)?)))?;
             rows.collect::<rusqlite::Result<_>>()
@@ -282,7 +283,8 @@ impl<'a> Session<'a> {
     }
 
     /// The rows of the site's Memory Store that carry the session's id, less the columns of `pass_trace` that the daemon
-    /// settles behind a pass's answer. A store with no `cache_state` fails, since its search shows nothing.
+    /// settles behind a pass's answer, and less the marks of its deletes, which name no message and hold no text. A store
+    /// with no `cache_state` fails, since its search shows nothing.
     pub fn rows(&self) -> SessionRows {
         self.rows_in(MEMORY_STORE)
     }
@@ -318,7 +320,10 @@ impl<'a> Session<'a> {
         let mut held = SessionRows::new();
         for table in &tables {
             let quoted = table.replace('"', "\"\"");
-            let sql = format!("SELECT * FROM main.\"{quoted}\" WHERE session_id = ?1");
+            let mut sql = format!("SELECT * FROM main.\"{quoted}\" WHERE session_id = ?1");
+            if table == "memory_capture_jobs" {
+                sql.push_str(&format!(" AND NOT {IS_MARK}"));
+            }
             let mut statement = store.prepare(&sql)?;
             let mut columns = statement.column_names();
             columns.retain(|column| table != "pass_trace" || !SETTLED.contains(column));
@@ -346,6 +351,9 @@ pub struct PluginRead {
 
 /// The kernel's store, by its path below the data root.
 pub const KERNEL_STORE: &str = "eidnara/context/kernel/kernel.sqlite";
+
+/// Whether a row of the capture's queue is the mark that a `session.delete` leaves. One that held a text would be none.
+const IS_MARK: &str = "(message_id = '' AND text = '')";
 
 /// The Memory Store: the sessions, their history and the capture's queue, by its path below the data root.
 pub const MEMORY_STORE: &str = "eidnara/context/store.db";

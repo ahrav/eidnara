@@ -549,7 +549,7 @@ pub struct DeletedSession {
     /// nobody: what it took of another person or project is not told.
     pub rows: usize,
     /// The projects it was for, each as [`memory_capture::queue_project`] names it: the route's own, and where the session
-    /// is proven each on which it had lineage and each whose pending sources it took.
+    /// is proven each on which it had lineage and each whose pending sources it took, or the write ahead of it ended.
     pub projects: BTreeSet<String>,
 }
 
@@ -8540,7 +8540,8 @@ pub struct MemoryStore {
     /// Which capture queues a harness reads now, and since when.
     pub(crate) memory_capture_asks: Mutex<memory_capture::CaptureAsks>,
     /// The highest rowid a capture job has had since the store opened. A deletion lowers the
-    /// table's own highest and not this one, so no rowid names two rows.
+    /// table's own highest and not this one, so no rowid names two sources. The mark of a deletion can take the number of
+    /// a source that went.
     pub(crate) memory_capture_highest_rowid: std::sync::atomic::AtomicI64,
     /// See [`MemoryStore::hold_unread_captures`].
     pub(crate) memory_capture_unread: Mutex<()>,
@@ -9933,9 +9934,11 @@ impl MemoryStore {
     /// the tool, the action and the command: a command of those is a duplicate from here on, with an empty answer, until
     /// an opening of the store 30 days behind the delete takes its key, or later commands of the session in that project
     /// push it past the 512 that stand. An opening takes none where the store records no transform of any session, or
-    /// where the newest is more than 30 days old or later than the clock. Of the capture queue goes every row where the
+    /// where the newest is more than 30 days old or later than the clock. Of the capture queue goes every row but the marks where the
     /// store holds lineage of the session and `is_proven`, the host's word that some is on the project of the route that
-    /// asks. Else go the rows of `queues`, which are that route's, and those of the same project that name nobody. All of
+    /// asks. Else go the rows of `queues`, which are that route's, and those of the same project that name nobody. In
+    /// their place stands a mark of the deletion at `now_ms` for each project it is for, those of `ended_for` among them,
+    /// whose waiting rows [`Self::abandon_captures_of_session`] ended ahead of it ([`Self::session_deleted_at`]). All of
     /// it is one transaction, and the count is of the rows that went, less those of the capture queue that another
     /// person or project queued ([`DeletedSession::rows`]).
     /// The rows' text stands in the write-ahead log until [`Self::truncate_write_ahead_log`], and
@@ -9947,6 +9950,8 @@ impl MemoryStore {
         project_path: &str,
         queues: &[String],
         is_proven: bool,
+        ended_for: BTreeSet<String>,
+        now_ms: i64,
     ) -> Result<DeletedSession, MemoryStoreError> {
         let _unread = self.hold_unread_captures();
         let (deleted, taken) = self.with_note_conn_fenced(project_path, |tx| {
@@ -9973,9 +9978,11 @@ impl MemoryStore {
                 )?;
             }
             retire_active_scan_scope(tx, "session", session_id)?;
-            let taken =
+            let mut taken =
                 memory_capture::captures_of_deletion(tx, session_id, queues, is_proven)?;
             memory_capture::delete_taken(tx, &taken)?;
+            taken.projects.extend(ended_for);
+            memory_capture::lay_marks(tx, session_id, queues, &taken.projects, now_ms)?;
             let tables = {
                 // Backend infrastructure tables belong to the store crate; the callback scope
                 // refuses to touch them and they hold no session rows.
@@ -9997,7 +10004,7 @@ impl MemoryStore {
                     .collect::<Result<Vec<_>, _>>()?
             };
             let mut deleted = taken.own;
-            // What stands in the capture queue still is another route's, and stays.
+            // What stands in the capture queue still is another route's or a mark, and stays.
             for table in tables.iter().filter(|table| *table != "memory_capture_jobs") {
                 let quoted = format!("\"{}\"", table.replace('"', "\"\""));
                 // Not prepare_cached: the SQL text is one-shot per table.
@@ -10061,7 +10068,14 @@ impl MemoryStore {
                 .collect::<Result<Vec<String>, _>>()
         })?;
         Ok(self
-            .delete_session_of(session_id, project_path, &queues, true)?
+            .delete_session_of(
+                session_id,
+                project_path,
+                &queues,
+                true,
+                BTreeSet::new(),
+                current_time_ms(),
+            )?
             .rows)
     }
 
@@ -24023,11 +24037,17 @@ mod tests {
                     "{table}: another project's session note must survive"
                 );
             } else {
-                assert_eq!(
-                    count(table, "session_id = 'ses_delete'"),
-                    0,
-                    "{table} after teardown"
-                );
+                // Of the capture queue the deletion leaves two marks and no message: one for the project, one for the lineage's root.
+                let is_queue = *table == "memory_capture_jobs";
+                let of_the_session = "session_id = 'ses_delete'";
+                let marks = if is_queue {
+                    count(table, &format!("{of_the_session} AND message_id = ''"))
+                } else {
+                    0
+                };
+                assert_eq!(marks, 2 * i64::from(is_queue), "{table}");
+                let left = count(table, of_the_session);
+                assert_eq!(left, marks, "{table} after teardown");
             }
             assert_eq!(
                 count(table, "session_id = 'ses_keep'"),

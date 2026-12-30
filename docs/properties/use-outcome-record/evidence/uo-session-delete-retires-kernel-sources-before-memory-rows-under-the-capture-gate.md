@@ -70,7 +70,9 @@ which resolve in the current tree.
   `crates/memory-store/src/memory_capture.rs#abandon_captures_of_session`: each
   message of the session that waits to become a memory ends, with its text and
   its prepared answer cleared. The daemon keeps the ids of deleted sessions in
-  memory alone. Without the write, a daemon that starts again behind a delete
+  memory alone, and the mark that keeps such messages out behind a restart,
+  `crates/memory-store/src/memory_capture.rs#lay_marks`, comes with the Memory
+  Store's own delete. Without the write, a daemon that starts again behind a delete
   that was cut between the stores reads those messages and stores memories of
   them.
 - Existing check:

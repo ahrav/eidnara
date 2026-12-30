@@ -1104,7 +1104,10 @@ export function registerRpcHandlers(
         if (compactionOff) detail.foldAuthorityLines?.push(`- ${compactionOff}`);
         // What is said in a subagent's session is never taken, whatever a file says.
         const projectOff = detail.isSubagent ? undefined : owner?.projectCaptureOff;
-        const offers = detail.isSubagent ? undefined : owner?.offersCapture(dir);
+        // Nor what is said in one that its own instance has seen deleted, for as long as that lives.
+        const offersNothing =
+            detail.isSubagent || owner?.liveSessionState.deletedSessions.has(sessionId);
+        const offers = offersNothing ? undefined : owner?.offersCapture(dir);
         const memory = [
             owner?.memoryOffUnread,
             standing,

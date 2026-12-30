@@ -2063,8 +2063,40 @@ async fn a_deletion_on_one_project_keeps_no_held_fragment_of_another_out() {
     );
     source_capture_tests::pass_on(&handler, test_route(8), shown).await;
     settled(&handler).await;
-    assert_eq!(queued(&dir), ["m0"]);
+    // The mark of the deletion stands ahead of it, with no message id.
+    assert_eq!(queued(&dir), ["", "m0"]);
     assert_eq!(held(&handler, 8), [""; 0]);
+}
+
+/// What a route's agent says behind the delete of its session waits in the hold as any other answer, and the pass that
+/// shows it durable queues it. What it said ahead of the delete, or at that very time, is not held. Fails for a road from
+/// the hold that drops what the list of deleted sessions names.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_held_fragment_said_behind_a_deletion_is_queued() {
+    let (handler, store, dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+    let delete = json!({ "method": "session.delete", "session_id": SESSION });
+    let deleted = tool_body(handler.dispatch_value(test_route(7), delete).await);
+    assert_eq!(deleted["ok"], true, "{deleted}");
+    let marked = store.session_deleted_at(SESSION, &[capture_key(&project)]);
+    let marked = marked.unwrap().unwrap();
+    let said = [("m0", marked), ("m1", marked + 1)].map(|(id, at)| {
+        let mut message = assistant(id, "say");
+        message["created_at_ms"] = json!(at);
+        message
+    });
+    assert_eq!(offer(&handler, json!(said)).await, 0);
+    assert_eq!(held(&handler, 7), ["m1"]);
+    let shown = [
+        ("u0", "ask"),
+        ("m0", "step, say"),
+        ("u1", "ask"),
+        ("m1", "step, say"),
+        ("u2", "ask"),
+    ];
+    pass(&handler, shown_as("opencode", &shown)).await;
+    settled(&handler).await;
+    assert_eq!(queued(&dir), ["", "m1"]);
+    assert_eq!(held(&handler, 7), [""; 0]);
 }
 
 /// The hold's bounds, in fragments and in bytes with what stands beside a fragment: the one that arrives past them is

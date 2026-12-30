@@ -2459,21 +2459,24 @@ impl CaptureCheckpoint {
             } = &pin;
             let (memo, session, epoch) = (Arc::clone(memo), session.clone(), *epoch);
             let deleted = commit_gate.lock().unwrap_or_else(PoisonError::into_inner);
-            // The epoch ends what was handed off ahead of a deletion, and the id what a session that stayed open sends
-            // behind it. Its passes offer the same again, at the price of their copies.
-            if deleted.contains_in(&session, &queues)
-                || !memo
-                    .lock()
-                    .expect("capture memo mutex")
-                    .matches(&session, epoch)
-            {
+            let Ok(keeps_out) = deleted.keeps_out(&store, &session, &queues) else {
+                return 0;
+            };
+            // The epoch ends what was handed off ahead of a deletion.
+            let is_current = (memo.lock().expect("capture memo mutex")).matches(&session, epoch);
+            if !is_current {
                 return 0;
             }
             let mut accepted = Vec::with_capacity(fragments.len());
             let mut enqueued = 0;
             for fragment in fragments {
-                // What is passed over counts as taken, so no later pass offers it again.
-                if !read_from.takes(fragment.said_at_ms) {
+                // What is passed over counts as taken, so no later pass offers it again. What a deletion keeps out with no
+                // time does not: it is taken once the gate names the session no more.
+                let is_kept_out = keeps_out(fragment.said_at_ms);
+                if is_kept_out && fragment.said_at_ms.is_none() {
+                    continue;
+                }
+                if is_kept_out || !read_from.takes(fragment.said_at_ms) {
                     accepted.push(fragment.digest);
                     continue;
                 }
@@ -2768,8 +2771,8 @@ impl HandlerCore {
         let gate = Arc::clone(&self.capture_commit_gate);
         let hold = self.route_hold(channel).unwrap_or_default();
         let (tools, budget) = (binding.config.transient_tools, self.hold_budget.clone());
-        // Session deletion sweeps under the same gate and leaves the session's id there, with the projects it was for. So
-        // none comes between two messages of a batch, and a batch behind one of the route's project stores nothing.
+        // Session deletion sweeps under the same gate and leaves the session's id there and its mark in the store. So none
+        // comes between two messages of a batch, and behind one what was said ahead of it is not stored.
         //
         // No cancellation ends this work. A harness that ends while the gate or the store is held
         // cancels what it has just handed in, and nobody hands that in again unless its session is
@@ -2781,7 +2784,12 @@ impl HandlerCore {
             // A look can last, so it stands ahead of the gate that a deletion waits for.
             let word = word_for_a_hand_in(&queue.consent);
             let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
-            if deleted.contains_in(&queue.session, &queues) {
+            let Ok(keeps_out) = deleted.keeps_out(&store, &queue.session, &queues) else {
+                return respond(json!({"state":"store_failed","accepted":[]}));
+            };
+            let mut offered =
+                (offered.filter(|(_, beside)| !keeps_out(beside.said_at_ms))).peekable();
+            if offered.peek().is_none() {
                 return respond(json!({"state":"accepted","jobs":[]}));
             }
             let read_from = match word {
@@ -2942,29 +2950,19 @@ impl HandlerCore {
         .unwrap_or_else(|_| respond(json!({"state":"store_failed"})))
     }
 
-    /// What the user's file says of capture now, for a status that they asked for. There is no word for a session whose id
-    /// was deleted, for whichever project, whatever the file says: capture takes nothing of it there, and the status does
-    /// not tell a session of another project apart, which is captured. The look can wait for a disk, and the gate for a
-    /// writer, so both run off the workers.
-    pub(crate) async fn look_for_a_status(&self, request: &Value) -> Option<CaptureWord> {
-        let session = request.get("session_id").and_then(Value::as_str);
-        let session = session.unwrap_or_default().to_owned();
+    /// What the user's file says of capture now, for a status that they asked for. The look can wait for a disk, so it runs
+    /// off the workers.
+    pub(crate) async fn look_for_a_status(&self) -> CaptureWord {
         let consent = self.capture_consent.clone();
-        let gate = Arc::clone(&self.capture_commit_gate);
-        let look = move || {
-            let looked = consent.word();
-            let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
-            (!deleted.contains(&session)).then_some(looked)
-        };
-        let looked = kernel_routes::blocking(look).await;
-        looked.unwrap_or(Some(CaptureWord::Unanswered))
+        let looked = kernel_routes::blocking(move || consent.word()).await;
+        looked.unwrap_or(CaptureWord::Unanswered)
     }
 
     /// `capture` of `session.status`. It is `"off"` where capture takes nothing of this session at the wish of the user: by
     /// the last look at the user's own file, which each call of capture takes, the open of the store and each status that a user
     /// asks for, or by what the bind turned off. A project's file that says no behind the bind stops none of these calls. It is `"on"` where
     /// `looked`, the look of this status, has found a yes, and `"unanswered"` where the file gave none in time. A status that
-    /// took no look says neither, and neither does one of a deleted session. A session with other keys than the daemon's, or whose
+    /// took no look says neither. A session with other keys than the daemon's, or whose
     /// address for a model's provider is not the kept one or not stated, has capture off by no wish of anybody, and the others read what waits, so nothing is said of it. Which one that is hangs
     /// on the models that `looked` has found, as in each call of capture.
     pub(crate) fn capture_says(

@@ -883,6 +883,13 @@ describe("registerRpcHandlers", () => {
                 expect([detail.captureStatus, detail.memoryNotice]).toEqual([said, undefined]);
                 end();
             }
+            // One that its own instance has seen deleted is offered no more, whatever the daemon would take.
+            const { terminal, other, end } = two(() => otherAt, { capture: "on" });
+            other.live.deletedSessions.add("ses-on-deleted");
+            const params = { sessionId: "ses-on-deleted", directory: terminalAt };
+            const answer = await terminal.handlers.get("status-detail")?.(params);
+            expect((answer as never as StatusDetail).captureStatus).toBeUndefined();
+            end();
         });
 
         test("is shown with none of the terminal's settings where no instance runs its directory, or none is named", async () => {

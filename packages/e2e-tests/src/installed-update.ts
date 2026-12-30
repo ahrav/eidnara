@@ -406,10 +406,13 @@ export class Store {
         ).map(({ text }) => text);
     }
 
-    /** How many of a session's messages were queued for memory, and how many of those nobody has read yet. */
+    /**
+     * How many of a session's messages were queued for memory, and how many of those nobody has read yet. The mark that a
+     * delete of the session leaves there has no message id and is none.
+     */
     queue(sessionId: string): { queued: number; waiting: number } {
         const [row] = this.read<{ queued: number; waiting: number | null }>(
-            "SELECT count(*) AS queued, sum(commit_seq IS NULL AND abandoned_at_ms IS NULL) AS waiting FROM memory_capture_jobs WHERE session_id = ?",
+            "SELECT count(*) AS queued, sum(commit_seq IS NULL AND abandoned_at_ms IS NULL) AS waiting FROM memory_capture_jobs WHERE session_id = ? AND message_id <> ''",
             sessionId,
         );
         return { queued: row?.queued ?? 0, waiting: row?.waiting ?? 0 };

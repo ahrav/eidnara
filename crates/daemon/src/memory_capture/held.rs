@@ -309,10 +309,13 @@ impl HandlerCore {
                 .collect();
             let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
             for (word, hold, shown) in ready {
-                let is_deleted = deleted.contains_in(&session, &[shown[0].queue.project.clone()]);
+                let queues = [shown[0].queue.project.clone()];
+                let Ok(keeps_out) = deleted.keeps_out(&store, &session, &queues) else {
+                    continue;
+                };
                 let read_from = match word {
-                    CaptureWord::Yes { read_from, .. } if !is_deleted => Some(read_from),
-                    CaptureWord::Yes { .. } | CaptureWord::No { .. } => None,
+                    CaptureWord::Yes { read_from, .. } => Some(read_from),
+                    CaptureWord::No { .. } => None,
                     CaptureWord::Unanswered | CaptureWord::Failed => continue,
                 };
                 for fragment in shown {
@@ -322,7 +325,8 @@ impl HandlerCore {
                         continue;
                     }
                     let said_at_ms = fragment.beside.said_at_ms;
-                    let is_done = match read_from.is_some_and(|from| from.takes(said_at_ms)) {
+                    let is_read = read_from.is_some_and(|from| from.takes(said_at_ms));
+                    let is_done = match is_read && !keeps_out(said_at_ms) {
                         true => match fragment.enqueue(&store) {
                             Ok(CaptureEnqueue::Full) => return,
                             enqueued => enqueued.is_ok(),
