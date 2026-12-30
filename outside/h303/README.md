@@ -20,8 +20,10 @@ Forty sentences (`rig/words.ts`), ten sessions of four: Pi 01..20, OpenCode 21..
   `rig/tables.ts`: which tables of a store hold a word, on a copy. `rig/cells.ts`, `modelsaw.ts`, `wordgrep.sh`: readers of the records.
 - `rig/extra.ts`, `cmd.ts`, `idsearch.ts`, `fold.ts`: the edge probes (a dropped session opened again, `opencode session delete`, a
   delete under a stopped daemon, a named file, a note, a search by id, the summarizer's request behind the marks).
-- `rig/clock.ts`, `clockshim.c`: the try at the README's waits with a clock preloaded into one person's processes. It did not reach
-  the daemon, which is started with an environment of two variables; no wait was passed.
+- `rig/clock.ts`, `clockshim.c`, `waitstate.sh`: the README's waits with a clock preloaded into one person's processes. It does not
+  reach a daemon started the product's way, which gets an environment of two variables; with `serve` started by hand under the
+  preload (the request `OUTSIDE-use-waits-behind-a-moved-clock.md` says how) the seven days of a waiting message were passed.
+  `rig/openerase.ts`: a session open across an erase.
 - `out/`: the records, one JSON a run (`way-*`, `look-*`, `talk-*`, `extra-*`), the screens of the terminal runs, the run logs.
   `scans.tar.gz`: every scan. `session-records.tar.gz`: what the harnesses answered. `peer-logs.tar.gz`: each request the scripted
-  model got.
+  model got, as of 01:36 UTC; `peer-logs-pair4.tar.gz`: those of pair 4 to its end.

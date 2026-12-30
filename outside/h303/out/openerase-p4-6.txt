@@ -1,0 +1,6 @@
+request 1 (before the erase): 20298 bytes, whole; qvx06zed 1 times, in a <project-memory> block: yes; blocks in the request: 3
+erase run 1: exit 1 {"cause":"claim_artifacts","joined":[],"state":"pending"}
+erase run 2: exit 0 {"joined":[],"state":"done"}
+request 2 (the open session's next request behind the erase): 20266 bytes, whole; qvx06zed 0 times, in a <project-memory> block: no; blocks in the request: 3
+request 3: 20379 bytes, whole; qvx06zed 0 times, in a <project-memory> block: no; blocks in the request: 3
+told: -

@@ -1,0 +1,27 @@
+--- [02:49:41] status | /eidnara-status
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 32 messages wait to be read for memory, the oldest since Jan 31, 2027, 1:44 AM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour. Eidnara gave up on 96 messages or parts of long ones on Jan 31, 2027: saving memories from them failed nine times, or they waited for more than seven days. Capture saved no memory from them. || 
+--- [02:49:41] list | /eidnara-memory-mark list
+Eidnara Memory
+
+14 memories of /data/tsw/tmp/h303.0aRkP9/o4/work/shop, page 1 of 5.
+
+- mem_e0ef8765d7ef0436e467c74cfb41280e
+  block: User stated: In this project we always run the review digest with the qvx38zed profile bef…
+- mem_50f4c3065937c7ce83290c3f03938546
+  block: User stated: In this project we always run the wishlist export with the qvx37zed profile b…
+- mem_d191a8e1a06a9df456286f01f366f131
+  block: User stated: In this project we always run the basket restore with the qvx36zed profile be…
+
+Next page:
+/eidnara-memory-mark list 2
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+--- [02:49:47] scan | 
+opencode data (opencode.db)          35 24 40 54 21 25 50 49 56 58 58 59 43 45 47 52 34 34 3 5
+memory store (context/store.db*)     3 3 11 15 11 12 21 23 32 32 32 32 23 23 23 23 14 14 5 5
+kernel artifact files                3 3 11 11 8 9 19 19 23 23 23 23 15 15 15 15 7 7 1 1
+kernel store (kernel.sqlite*)        3 3 3 3 i i 3 3 3 3 3 3 3 3 3 3 3 3 d d
+

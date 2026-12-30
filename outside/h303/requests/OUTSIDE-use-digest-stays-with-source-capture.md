@@ -33,4 +33,4 @@ A sentence that waited and was dropped with `/eidnara-memory-mark drop-waiting` 
 
 **What I would change.** Either the erase and the session's delete take the descriptor rows of a source that nothing cites any more, or the README owes, in "Erasing one memory": "Where source capture was on, the store keeps the SHA-256 of each message that it stored, also behind an erase and behind the delete of its session; for a message that was one sentence, that is the sentence's fingerprint."
 
-**Limits.** One sentence a harness, one run; whether the rows go with the 30 days is not established: the build has no clock that a person can set, the daemon is started with an environment of `HOME` and one variable of its own (so a preloaded clock does not reach it), and this seat may not move the host's clock.
+**Limits.** One sentence a harness, one run. Behind a clock moved by 32 days for this person's processes alone, and 65 minutes of a running daemon (`OUTSIDE-use-waits-behind-a-moved-clock.md`), the two rows of the erased sentence 5 and of the dropped sentence 19 stood as before, and so did sentence 19's file; a reclaim that runs less often than hourly was not seen.

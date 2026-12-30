@@ -1,0 +1,27 @@
+--- [01:43:35] typed in the session of the dropped messages | Hello again.
+Noted.
+--- [01:43:47] typed in the session of the dropped messages | And once more.
+Noted.
+--- [01:43:59] what the reading for memory was sent in this cell | 2 calls
+made-up words in the calls: qvx01zed,qvx04zed,qvx07zed,qvx08zed,qvx09zed,qvx10zed,qvx11zed,qvx12zed,qvx13zed,qvx14zed,qvx15zed,qvx16zed,qvx17zed,qvx18zed; named by the scripted extractor: -
+--- [01:44:03] status | /eidnara-status
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. || 
+--- [01:44:07] list | /eidnara-memory-mark list
+[notify] ## Eidnara Memory
+
+14 memories of /data/tsw/tmp/h303.0aRkP9/p4/work/shop, page 1 of 5.
+
+- mem_25050b0e073deb7e31e51a7ff4bf89f2
+  block: User stated: In this project we always run the rollback drill with the qvx18zed profile be…
+- mem_43249d2d398f07586d88e259b0e88df8
+  block: User stated: In this project we always run the backup copy with the qvx17zed profile befor…
+- mem_6106fd75d844518cb0747e215ce63088
+  block: User stated: In this project we always run the queue drain with the qvx16zed profile befor…
+
+Next page:
+/eidnara-memory-mark list 2
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID

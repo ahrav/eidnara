@@ -1,0 +1,27 @@
+--- [02:49:44] status | /eidnara-status
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. || 
+--- [02:49:48] list | /eidnara-memory-mark list
+[notify] ## Eidnara Memory
+
+14 memories of /data/tsw/tmp/h303.0aRkP9/p4/work/shop, page 1 of 5.
+
+- mem_25050b0e073deb7e31e51a7ff4bf89f2
+  block: User stated: In this project we always run the rollback drill with the qvx18zed profile be…
+- mem_43249d2d398f07586d88e259b0e88df8
+  block: User stated: In this project we always run the backup copy with the qvx17zed profile befor…
+- mem_6106fd75d844518cb0747e215ce63088
+  block: User stated: In this project we always run the queue drain with the qvx16zed profile befor…
+
+Next page:
+/eidnara-memory-mark list 2
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+--- [02:49:52] scan | 
+pi session files                     2 i 8 8 8 8 16 16 22 22 22 22 14 14 14 14 7 7 3 3
+memory store (context/store.db*)     4 2 10 15 10 12 23 23 32 32 32 32 23 23 23 23 14 14 5 5
+kernel artifact files                5 3 11 11 8 9 19 19 23 23 23 23 15 15 15 15 7 7 1 1
+kernel store (kernel.sqlite*)        3 3 3 3 i i 3 3 3 3 3 3 3 3 3 3 3 3 d d
+

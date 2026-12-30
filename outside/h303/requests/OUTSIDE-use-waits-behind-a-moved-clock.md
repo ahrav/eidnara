@@ -1,0 +1,27 @@
+OUTSIDE use: one of the README's waits passed behind a clock moved for one person's processes; the seven days held as worded, and the dropped sentence's source file and digest stood at 32 days
+
+## What I need
+
+Nothing. This is an outside seat's finding for the lead (the waits of the bet; it amends the limits of `OUTSIDE-use-table-2.md`, which I have edited to match).
+
+## What I have
+
+Seat h303 (use, ergonomics), build `a611e993f0d347baeceb130422e80298c72ca9e1`, README install, Pi 1.10.0 and OpenCode 1.19.6, x86_64, scripted model. Persons `p4` and `o4`, `source_capture.enabled` on. The host's clock was not touched.
+
+**How the product's clock was moved.** The build has no clock setting. A preload (`rig/clockshim.c`: `clock_gettime(CLOCK_REALTIME)`, `gettimeofday`, `time` plus 2,764,800 s, 32 days) reaches Node.js, Bun, Pi and OpenCode through the person's environment, and does not reach a daemon that a harness or `eidnara daemon start` starts: `eidnara-host start` runs `serve` with an environment of `HOME` and `EIDNARA_CHECKED_GENERATION_START` alone (names read from `/proc/<pid>/environ`; under such a daemon `eidnara daemon status` with the preload said "sampled 32 d ago"). So I stopped the daemon with `eidnara daemon stop` and started `serve` by hand, as the launcher does, with the preload added: `env -i HOME=… EIDNARA_CHECKED_GENERATION_START=1 LD_PRELOAD=…/clockshim.so H303_CLOCK_OFFSET_SECONDS=2764800 <data home>/eidnara/lifecycle/generations/<digest>/payload/bin/eidnara-host serve < envelope`, the envelope being the 422 bytes that `strace -f -e trace=execve,write eidnara daemon start` showed the launcher writing to it (schema 3, the data home, the payload's digest, the rig's made-up keys, the proxy and its certificate). Its log opened with `2027-01-31T01:42:59Z daemon: …` and `memory-store: kept every transform session root at open: the clock reads 1801359779226 ms and the newest recorded write 1798594657656 ms`; `eidnara daemon status` under the preload said `running (healthy)`, "sampled 6 s ago". The scripted provider's certificate was made anew for 400 days. Then one session a person was held open under the same clock for 62 minutes with a typed message every four minutes (16 turns each, `out/clock-run-*-work.log`).
+
+**Seven days, a message that waits (`o4`; the README: "one that waited over seven days can be dropped", "at most 256 in an hour and only where it runs for an hour at a time").** Sentences 39 and 40 and the filler behind them waited since 30 December, the provider refusing each reading. Under the moved clock `/eidnara-status` read at each turn:
+
+```
+[01:44:34] turn 1    97 messages wait to be read for memory, the oldest since Dec 30, 2026, 1:18 AM. … can be dropped once you have worked in this project with this harness for an hour.
+[02:40:36] turn 15  125 messages wait …, the oldest since Dec 30, 2026, 1:18 AM
+[02:44:36] turn 16   31 messages wait …, the oldest since Jan 31, 2027, 1:44 AM. … Eidnara gave up on 96 messages or parts of long ones on Jan 31, 2027: saving memories from them failed nine times, or they waited for more than seven days. Capture saved no memory from them.
+```
+
+So the drop came between minute 57 and 61 of the daemon's run, 96 messages, and the status named it. As worded. Where sentence 39 stood behind it: the queue's row gone (`memory_capture_jobs` 1 to 0); 5 live rows of the Memory Store (the session's prompt text, its summary, one stored message), which the README says; and, source capture being on, its source file with the sentence as text (`kernel/artifacts/objects/63/fcbd79…`) and two rows with its SHA-256 (`evidence_meta.artifact_digest`, `observations.observation_payload`).
+
+**Thirty days, a dropped message (`p4`; the README: "Capture makes no memory of what a drop took, also when its session is opened again within 30 days", and of the store of sources that it "keeps it that long").** Sentences 19 and 20 were dropped with `/eidnara-memory-mark drop-waiting` on 30 December. 32 days later by the product's clock the session was opened again and typed in twice: 2 readings went out, neither held the two sentences, no memory was made (`out/clock-run-p4-reopen.log`). And 32 days and 65 minutes of a running daemon behind the drop, sentence 19's source file still held the sentence as text and its two digest rows stood; so did the two digest rows of the erased sentence 5 (finding `digest-stays-with-source-capture`). A person who reads "keeps it that long" expects the text gone by then.
+
+**What I would change.** Where the store of sources is named, the README owes the sentence of what ends a kept source: "30 days is the longest that a reader can hold a source; the file goes when the store next reclaims, which no command shows or starts", or the product a line in `eidnara daemon status` with the oldest kept source and its date. And a clock for trials (a variable that `eidnara-host start` hands on, refused in a release build's ordinary start) would let every wait of the README be checked without a daemon started by hand.
+
+**Limits.** One run a person. The daemon was started by hand, so what a launcher does behind `serve` was not run; files written during the hour carry the host's dates. The 30 days were crossed by 2 days and the daemon ran 65 minutes behind them, so a reclaim that runs daily was not seen. The six hours' rest of a failed reading, the 30 days of the memory reviewer, and the 30 days of a waiting message in a project nobody works in were not run.

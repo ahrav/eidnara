@@ -1,0 +1,18 @@
+[start] 01:44:52 host clock
+p4 artifact files: 118; o4: 116
+p4 digest rows of the erased sentence 5: 2
+p4 digest rows of the dropped sentence 19: 2; its file: 1
+o4 digest rows of the erased sentence 25: 2
+o4 waiting (memory_capture_jobs rows that hold qvx39zed / qvx40zed): 1 / 1; store rows 39: 6
+[mid] 02:12:08 host clock
+p4 artifact files: 124; o4: 122
+p4 digest rows of the erased sentence 5: 2
+p4 digest rows of the dropped sentence 19: 2; its file: 1
+o4 digest rows of the erased sentence 25: 2
+o4 waiting (memory_capture_jobs rows that hold qvx39zed / qvx40zed): 1 / 1; store rows 39: 6
+[end-of-hour] 02:49:03 host clock
+p4 artifact files: 133; o4: 131
+p4 digest rows of the erased sentence 5: 2
+p4 digest rows of the dropped sentence 19: 2; its file: 1
+o4 digest rows of the erased sentence 25: 2
+o4 waiting (memory_capture_jobs rows that hold qvx39zed / qvx40zed): 0 / 0; store rows 39: 5
