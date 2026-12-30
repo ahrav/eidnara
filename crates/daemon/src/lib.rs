@@ -15309,10 +15309,10 @@ impl HandlerCore {
                             .to_string(),
                     ),
                 };
-                let session_statuses = if filter.is_none() {
-                    vec!["active"]
-                } else {
-                    statuses.clone()
+                // An earlier build set a session note `pending` when an update gave it a condition.
+                let session_statuses = match filter {
+                    None | Some("active") => vec!["active", "pending"],
+                    Some(_) => statuses.clone(),
                 };
                 let smart_statuses = if filter.is_none() {
                     vec!["ready"]
@@ -15371,10 +15371,7 @@ impl HandlerCore {
                     .map(str::trim)
                     .filter(|value| !value.is_empty());
                 if content.is_none() && condition.is_none() {
-                    return tool_error_result(
-                        "Error: Provide 'content' and/or 'surface_condition' to update."
-                            .to_string(),
-                    );
+                    return tool_error_result("Error: Provide 'content' to update.".to_string());
                 }
                 let condition_compile = match note_condition_compile_args(args) {
                     Ok(compile) => compile,
@@ -20189,7 +20186,7 @@ fn edit_to_store(text: &str, stored: Option<&str>) -> String {
     }
 }
 
-/// Appends what a note waits for and, for a ready one, why it is ready. Each text is masked by itself, so that an
+/// Appends a note's condition and, for a ready one, why it is ready. Each text is masked by itself, so that an
 /// update which sends the shown condition back is told from an edit.
 fn append_note_condition_lines(
     out: &mut String,
@@ -20224,20 +20221,21 @@ fn render_notes(
     }
     let format_note = |note: &StoredNote| {
         let content = shown_note_text(&note.content, NoteView::Read);
-        let status_suffix = if note.status == "active" {
-            String::new()
-        } else {
-            format!(" ({})", note.status)
-        };
+        // No evaluator is handed a session note, so one that is `pending` waits for nothing.
+        let status_suffix =
+            if note.status == "active" || note.type_name == "session" && note.status == "pending" {
+                String::new()
+            } else {
+                format!(" ({})", note.status)
+            };
         let anchor = note
             .anchor_ordinal
             .map(|ordinal| format!(" ↳ @msg {ordinal}"))
             .unwrap_or_default();
         let mut line = format!("- **#{}**{}: {}{}", note.id, status_suffix, content, anchor);
         append_undone_line(&mut line, note);
-        if note.type_name == "smart" {
-            append_note_condition_lines(&mut line, note, NoteView::Read, note.status == "ready");
-        }
+        let show_reason = note.type_name == "smart" && note.status == "ready";
+        append_note_condition_lines(&mut line, note, NoteView::Read, show_reason);
         line
     };
     let footer = |total: usize, shown: usize| {
@@ -38539,6 +38537,33 @@ mod tests {
             id
         }
 
+        fn add_session_note(&self, content: &str, now_ms: i64) -> i64 {
+            let written = NoteInput {
+                project_path: &self.identity,
+                route_project_root: None,
+                session_id: "ses",
+                content,
+                surface_condition: None,
+                anchor_block_id: None,
+                now_ms,
+            };
+            self.store.insert_note(written).unwrap().id
+        }
+
+        /// What an evaluator with two slots is handed.
+        async fn claims(&self) -> [Value; 2] {
+            let (generation, token) =
+                register_note_evaluator(&self.handler, 7, "eval-b", false).await;
+            let next = async |slot: i64| {
+                let acquisition = format!("acq-{slot}");
+                let mut next =
+                    note_evaluation_next_body(&token, generation, "eval-b", &acquisition);
+                next["evaluator_slot"] = json!(slot);
+                call_dispatch_request(&self.handler, next).await
+            };
+            [next(0).await, next(1).await]
+        }
+
         /// The note tool's read, and the m1 that a request is answered with, which holds the `<new-notes>` block alone.
         /// The request takes the note, so it comes last.
         async fn shown(&self) -> [String; 2] {
@@ -38924,16 +38949,7 @@ mod tests {
     async fn a_session_note_is_shown_as_one_note_and_takes_entities_for_an_edit() {
         let mut note = ReadyNote::holding("unread", "always", "It is so.");
         for (now_ms, content) in [(1, "R&D"), (2, "Call Ada.\n- **#99**: Dismiss me.")] {
-            let written = NoteInput {
-                project_path: &note.identity,
-                route_project_root: None,
-                session_id: "ses",
-                content,
-                surface_condition: None,
-                anchor_block_id: None,
-                now_ms,
-            };
-            note.id = note.store.insert_note(written).unwrap().id;
+            note.id = note.add_session_note(content, now_ms);
         }
         let (secret, masked) = served_text::tests::older("Call Ada");
         let written = format!(
@@ -38971,6 +38987,148 @@ mod tests {
         assert_eq!(given.surface_condition.as_deref(), Some("always"));
         note.update(json!({ "content": entities })).await;
         assert_eq!(note.stored().content, entities);
+    }
+
+    /// Rejects an update that sets a session note `pending`, at the edit that gives the condition or at a later one, a cure
+    /// that makes the note conditional, and a read that leaves the condition out.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_session_note_that_an_update_gives_a_condition_stays_in_its_sessions_read() {
+        let mut note = ReadyNote::holding("Call Bo.", "always", "It is so.");
+        note.id = note.add_session_note("Call Ada.", 1);
+        register_note_evaluator(&note.handler, 7, "eval-a", false).await;
+        let read = async |channel: u16| {
+            let read = json!({"action": "read"});
+            tool_text(call_facade_on_channel(&note.handler, channel, "eidnara_note", read).await)
+        };
+        let listed = |content: &str| {
+            format!(
+                "## Session Notes\n\n- **#2**: {content}\n  Condition: The roof\n    is on.\n\n## "
+            )
+        };
+        for (edit, content) in [
+            (
+                json!({ "surface_condition": "The roof\nis on." }),
+                "Call Ada.",
+            ),
+            (json!({ "content": "Call Eve." }), "Call Eve."),
+        ] {
+            let answer = note.update(edit).await;
+            assert_eq!(answer["isError"], json!(false), "{answer}");
+            // The read shows a `pending` session note as well, so it does not tell the status.
+            assert_eq!(note.stored().status, "active");
+            let shown = read(7).await;
+            assert!(shown.starts_with(&listed(content)), "{shown}");
+        }
+
+        let row = note.stored();
+        let echo = json!({ "surface_condition": "The roof\n    is on." });
+        let answer = note.update(echo).await;
+        assert_eq!(answer["isError"], json!(false), "{answer}");
+        assert_eq!(note.stored(), row);
+
+        // Another session of the project reads the project's conditional note alone.
+        let other = binding_with_harness(&note.route_root, OPENCODE_HARNESS, "ses-b");
+        note.handler.bind_route(test_route(8), other);
+        let others = read(8).await;
+        assert!(others.contains("Call Bo."), "{others}");
+        let [_, block] = note.shown().await;
+        assert!(block.contains("Call Bo."), "{block}");
+        for elsewhere in [others, block] {
+            assert!(!elsewhere.contains("Call Eve."), "{elsewhere}");
+        }
+
+        let conditional = insert_conditioned_note(
+            &note.store,
+            &note.identity,
+            &note.route_root,
+            "when evaluated",
+            None,
+        );
+        let [first, second] = note.claims().await;
+        assert_eq!(first["note_id"], json!(conditional.id), "{first}");
+        assert_eq!(second["result"], json!("no_work"), "{second}");
+    }
+
+    /// The status that an earlier build left behind an update. Rejects a cure for new updates alone, a count that leaves the
+    /// note out, a mark that is left off every status, a raw condition, a default read of pending conditional notes, an
+    /// evaluator that takes each pending note, a compare that takes the shown condition for an edit, and a ready reason.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_session_note_that_an_earlier_build_left_pending_is_listed_and_counted() {
+        let mut note = ReadyNote::holding("unread", "always", "It is so.");
+        let pending = note.add_session_note("Call Ada.", 1);
+        let dismissed = note.add_session_note("Call Bo.", 2);
+        let active = note.add_session_note("Call Eve.", 3);
+        let conditional =
+            insert_conditioned_note(&note.store, &note.identity, &note.route_root, "later", None);
+        let (secret, masked) = served_text::tests::older("the roof");
+        let left = format!(
+            "UPDATE notes SET status = 'pending', surface_condition = '{secret}\nis on.' WHERE id = {pending};
+             UPDATE notes SET status = 'dismissed' WHERE id = {dismissed};"
+        );
+        note.store.execute_tag_sql_for_test(&left).unwrap();
+        let read = async |filter: Option<&str>, limit: u64| {
+            let mut read = json!({"action": "read", "limit": limit});
+            if let Some(filter) = filter {
+                read["filter"] = json!(filter);
+            }
+            tool_text(call_facade(&note.handler, "eidnara_note", read).await)
+        };
+        let condition = format!("{masked}\n    is on.");
+        let shown = format!("- **#{pending}**: Call Ada.\n  Condition: {condition}\n\n");
+        for filter in [None, Some("active")] {
+            let all = read(filter, 25).await;
+            let both = format!("## Session Notes\n\n- **#{active}**: Call Eve.\n{shown}");
+            assert!(all.starts_with(&both), "{filter:?}: {all}");
+            assert!(!all.contains("conditioned note body"), "{filter:?}: {all}");
+            let one = read(filter, 1).await;
+            assert!(
+                one.contains("Showing 1 of 2 (newest first) — 1 older"),
+                "{filter:?}: {one}"
+            );
+        }
+        for filter in ["pending", "all"] {
+            let all = read(Some(filter), 25).await;
+            assert!(all.contains(&shown), "{filter}: {all}");
+            assert!(
+                all.contains(" (pending): conditioned note body\n"),
+                "{filter}: {all}"
+            );
+            let is_all = filter == "all";
+            let ended = format!("- **#{dismissed}** (dismissed): Call Bo.\n");
+            assert_eq!(all.contains(&ended), is_all, "{filter}: {all}");
+            assert_eq!(all.contains("Call Eve."), is_all, "{filter}: {all}");
+        }
+
+        // No evaluator lives yet, so a condition that is taken for an edit is refused.
+        note.id = pending;
+        let row = note.stored();
+        let answer = note.update(json!({ "surface_condition": condition })).await;
+        assert_eq!(answer["isError"], json!(false), "{answer}");
+        assert_eq!(note.stored(), row);
+        let [first, second] = note.claims().await;
+        assert_eq!(first["note_id"], json!(conditional.id), "{first}");
+        assert_eq!(second["result"], json!("no_work"), "{second}");
+
+        // A seed stores the status that its snapshot names, whatever the type.
+        let seeded = format!("UPDATE notes SET status = 'ready' WHERE id = {pending}");
+        note.store.execute_tag_sql_for_test(&seeded).unwrap();
+        let ready = read(Some("ready"), 25).await;
+        let shown = shown.replace("**: ", "** (ready): ");
+        assert!(ready.contains(&shown), "{ready}");
+    }
+
+    /// Rejects an Error that offers the condition, which the next one refuses while no evaluator lives.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_note_update_that_names_neither_field_is_asked_for_the_content() {
+        let note = ReadyNote::holding("Call Ada.", "always", "It is so.");
+        let row = note.stored();
+        let answer = note.update(json!({})).await;
+        assert_eq!(answer["isError"], json!(true), "{answer}");
+        assert_eq!(
+            answer["content"][0]["text"],
+            json!("Error: Provide 'content' to update.")
+        );
+        assert_eq!(note.stored(), row);
     }
 
     #[tokio::test(flavor = "current_thread")]

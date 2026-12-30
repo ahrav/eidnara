@@ -20389,7 +20389,8 @@ fn update_note_cas_tx(
     } else {
         current_condition
     };
-    let next_status = if remaining_condition.is_some() {
+    // Evaluators take conditional notes alone, so nothing would bring a session note back from `pending`.
+    let next_status = if current.type_name == "smart" && remaining_condition.is_some() {
         "pending"
     } else {
         current.status.as_str()
