@@ -283,6 +283,9 @@ struct Tally {
     failures: i64,
     attempts: i64,
     summaries: Vec<String>,
+    /// The product's own count of the project's extraction calls, as its status gives it: the calls, those of them
+    /// with no report of their tokens, those it could not use, and the input and output tokens reported.
+    meter: String,
 }
 
 const PENDING: &str = "commit_seq IS NULL AND abandoned_at_ms IS NULL";
@@ -397,8 +400,11 @@ async fn run_on(arm: Arm, shape: Shape, cut: Cut, seeded: usize, harness: &str) 
         tally.calls += 1;
         tally.sources_asked += edges.len();
         tally.most_sources = tally.most_sources.max(edges.len());
-        tally.input_bytes +=
-            work["system"].as_str().unwrap().len() + work["prompt"].as_str().unwrap().len();
+        let asked = work["system"].as_str().unwrap().len() + work["prompt"].as_str().unwrap().len();
+        tally.input_bytes += asked;
+        // What the host says its call took, at four bytes a token, where its harness has a report: Pi has one for
+        // a whole answer and for one cut at the output limit, and none at the time limit or at a broken stream.
+        let usage = |output: usize| json!({"input": asked / 4, "output": output / 4, "cache_read": 0, "cache_write": 0});
         if tally.calls == 1 {
             (first.bytes, first.edges) = (answer.len(), edges.clone());
         }
@@ -411,7 +417,8 @@ async fn run_on(arm: Arm, shape: Shape, cut: Cut, seeded: usize, harness: &str) 
         if answer.len() <= limit && !called {
             tally.output_paid += answer.len();
             tally.output_used += answer.len();
-            let told = host.submit(&work, json!({"output": answer})).await;
+            let whole = json!({"output": answer, "usage": usage(answer.len())});
+            let told = host.submit(&work, whole).await;
             assert_eq!(told["state"], "processed", "{told}");
             continue;
         }
@@ -419,14 +426,19 @@ async fn run_on(arm: Arm, shape: Shape, cut: Cut, seeded: usize, harness: &str) 
         let text = &answer[..limit];
         tally.cut_calls += 1;
         tally.output_paid += text.len();
-        let told = match arm {
-            Arm::Word(word) => host.submit(&work, json!({"error": word})).await,
-            Arm::TextWord(word) | Arm::KeepWord(word) => {
-                host.submit(&work, json!({"output": text, "cut": word}))
-                    .await
-            }
-            _ => host.submit(&work, json!({"output": text})).await,
+        let mut fields = match arm {
+            Arm::Word(word) => json!({"error": word}),
+            Arm::TextWord(word) | Arm::KeepWord(word) => json!({"output": text, "cut": word}),
+            _ => json!({"output": text}),
         };
+        let reports = match arm {
+            Arm::Word(word) | Arm::TextWord(word) | Arm::KeepWord(word) => word == "output_limit",
+            _ => true,
+        };
+        if reports {
+            fields["usage"] = usage(text.len());
+        }
+        let told = host.submit(&work, fields).await;
         if arm.keeps() {
             // The bytes of the decisions that closed ahead of the cut.
             let whole = edges.iter().filter(|&&edge| edge <= limit).count();
@@ -462,6 +474,18 @@ async fn run_on(arm: Arm, shape: Shape, cut: Cut, seeded: usize, harness: &str) 
         "SELECT COALESCE(SUM(attempts),0) FROM memory_capture_jobs",
     );
     tally.summaries = summaries(&handler, &project);
+    tally.meter = (handler.model_usage)
+        .status(&binding_of(&project, harness, "ses"))
+        .and_then(|status| serde_json::to_value(status).ok())
+        .and_then(|status| {
+            let rows = status["project"].as_array()?;
+            let row = rows.iter().find(|row| row["kind"] == "extraction")?;
+            Some(format!(
+                "{}/{}/{}/{}/{}",
+                row["calls"], row["unreported"], row["refused"], row["input"], row["output"]
+            ))
+        })
+        .unwrap_or_else(|| "none".to_owned());
     tally.stored_rules = tally.summaries.len() - seeded;
     (tally, first)
 }
@@ -779,7 +803,7 @@ async fn h379_table_e_the_cut_named_beside_the_text() {
     let (uncut, layout) = run(Arm::Text, shape, Cut::Never).await;
     assert_eq!(uncut.stored_rules, shape.stated());
     println!(
-        "H379|E|arm|place|cut_bytes|whole_at_cut|told|taken_behind_cut|calls|sources_asked|input_bytes|output_paid|output_used|stored_rules|stored_sources|given_up|pending|failures|attempts|waited_ms|same_as_uncut|last"
+        "H379|E|arm|place|cut_bytes|whole_at_cut|told|taken_behind_cut|calls|sources_asked|input_bytes|output_paid|output_used|stored_rules|stored_sources|given_up|pending|failures|attempts|waited_ms|same_as_uncut|last|meter_calls/unreported/refused/input_tokens/output_tokens"
     );
     let edge = |k: usize| k.checked_sub(1).map_or(HEAD, |before| layout.edges[before]);
     let inside = |k: usize| (edge(k) + layout.edges[k]) / 2;
@@ -803,6 +827,8 @@ async fn h379_table_e_the_cut_named_beside_the_text() {
         Arm::Word("cancelled"),
         Arm::TextWord("cancelled"),
         Arm::KeepWord("cancelled"),
+        Arm::Text,
+        Arm::Keep,
     ];
     for arm in arms {
         for (place, cut) in &places {
@@ -812,7 +838,7 @@ async fn h379_table_e_the_cut_named_beside_the_text() {
                 _ => layout.bytes,
             };
             println!(
-                "H379|E|{}|{place}|{bytes}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+                "H379|E|{}|{place}|{bytes}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
                 arm.name(),
                 layout.edges.iter().filter(|&&edge| edge <= bytes).count(),
                 told(&tally),
@@ -830,7 +856,8 @@ async fn h379_table_e_the_cut_named_beside_the_text() {
                 tally.attempts,
                 tally.waited_ms,
                 tally.summaries == uncut.summaries,
-                tally.last
+                tally.last,
+                tally.meter
             );
         }
     }
