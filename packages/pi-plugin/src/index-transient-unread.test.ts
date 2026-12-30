@@ -167,12 +167,14 @@ describe("a Pi session whose list of transient tools cannot be read", () => {
         const logged = logSpy.mock.calls.map(([line]) => String(line));
         logSpy.mockRestore();
         expect(logged.filter((line) => line.includes('"protected_tags"'))).not.toEqual([]);
-        const told = (await start()).map(([text]) => text);
-        expect(told.filter((text) => text.startsWith("Eidnara config warning:"))).toEqual([]);
+        // The directory of the test's files can hold either word.
+        const bare = (text: string) => text.replaceAll(tempRoot, "");
+        const told = (await start()).map(([text]) => bare(text));
+        const named = /^Eidnara config warning:|transient|protected_tags/;
+        expect(told.filter((text) => named.test(text))).toEqual([]);
         const { member, lines } = await status(checkout);
         expect(member).toBeFalsy();
-        expect(lines.join("\n")).not.toContain(UNREAD);
-        expect(lines.join("\n")).not.toContain('"protected_tags"');
+        expect(bare(lines.join("\n"))).not.toMatch(/transient_tools|protected_tags/);
         write({ retention: { transient_tools: "read" } });
         const later = newCheckout();
         expect(onList(await start())).toEqual([]);
