@@ -26,7 +26,7 @@ const PRODUCER: &str = "plugin";
 pub(crate) const SOURCE_KIND: &str = "assistant";
 
 /// The lineage every memory the tool writes names.
-const LINEAGE: &str = "eidnara_memory";
+pub(crate) const LINEAGE: &str = "eidnara_memory";
 
 /// The audit cause of every seeded commit.
 const CAUSE: &str = "portable_seed";
@@ -503,7 +503,7 @@ pub(crate) fn rejection(answer: &Value) -> Option<(&str, &str)> {
 /// `unavailable` state leaves the outcome unknown, since a repeated statement can find the first commit's receipt
 /// and then fail to read it, and so does every other answer. A reason, and a failed call's code, is kept where it
 /// is a word as [`worded`] says, and stands as `reason_withheld` otherwise.
-fn outcome_of(answer: Result<Value, Failure>, object_id: &str) -> Result<(), SeedError> {
+pub(crate) fn outcome_of(answer: Result<Value, Failure>, object_id: &str) -> Result<(), SeedError> {
     let answer = answer.map_err(|failure| match failure {
         Failure::NoEffect(code) => SeedError::Rejected(worded(&code)),
         Failure::Unknown(code) => SeedError::Unknown(worded(&code)),

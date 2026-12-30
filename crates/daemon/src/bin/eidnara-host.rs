@@ -16,7 +16,8 @@
 //! `workspace delete-memory` does so where the delete has begun. `workspace archive` and `workspace restore` print one
 //! where the workspace has the state they name, and exit 0 then. `workspace show` prints one with the numbers that the
 //! daemon counted, zeros among them, and exits 0 only where that line was printed. `workspace export` prints one and exits 0
-//! where its file stands whole.
+//! where its file stands whole. `workspace import` prints one where every memory that it was to carry is stored, and exits 0
+//! where that line was printed.
 
 #![deny(unsafe_code, clippy::print_stderr)]
 
@@ -427,6 +428,8 @@ enum Command {
     ShowWorkspace(portable_gateway::WorkspaceShow),
     /// Writes the memories of an archived workspace or existing project to a file.
     ExportWorkspace(portable_gateway::WorkspaceExport),
+    /// Stores the memories of the exported file at the path.
+    ImportWorkspace(portable_gateway::WorkspaceImport, PathBuf),
 }
 
 /// The two modes of `gateway`; `tools` of the serving one is what the documents call its tool mode.
@@ -568,7 +571,8 @@ fn parse_workspace(args: &[&str]) -> Result<Command, String> {
         ["archive", rest @ ..] => return parse_memory_order(MemoryAct::Archive, "archive", rest),
         ["restore", rest @ ..] => return parse_memory_order(MemoryAct::Restore, "restore", rest),
         ["export", rest @ ..] => return parse_export(rest).map(Command::ExportWorkspace),
-        _ => return Err("workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, or export --workspace <id> [--directory <dir>] --operator <id> --to <file>".to_owned()),
+        ["import", rest @ ..] => return parse_import(rest),
+        _ => return Err("workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, export --workspace <id> [--directory <dir>] --operator <id> --to <file>, or import --workspace <id> [--directory <dir>] --operator <id> --from <file> [--principal <old>=<new>]...".to_owned()),
     };
     let names = ERASE_NAMES;
     let mut values: [Option<String>; ERASE_NAMES.len()] = Default::default();
@@ -684,6 +688,39 @@ fn parse_export(args: &[&str]) -> Result<portable_gateway::WorkspaceExport, Stri
     check_workspace(&export.workspace, export.directory.as_deref())?;
     check_operator(&operator)?;
     Ok(export)
+}
+
+/// The arguments of `workspace import`. `--principal` alone is given once for each person. A name is split at its first
+/// `=`, so an old one holds none. The operator is asked for and sent nowhere, as for an export.
+fn parse_import(args: &[&str]) -> Result<Command, String> {
+    let is_person = |pair: &&[&str]| pair[0] == "--principal";
+    let (people, others): (Vec<_>, Vec<_>) = args.chunks(2).partition(is_person);
+    let mut principals = std::collections::BTreeMap::new();
+    for pair in people {
+        let names = (pair.get(1)).and_then(|names| names.split_once('='));
+        let fits = |name: &str| (1..=portable_contract::NAME_BYTES.1).contains(&name.len());
+        let (old, new) = names
+            .filter(|(old, new)| fits(old) && fits(new))
+            .ok_or("--principal requires <old>=<new>, each of 1 to 256 bytes")?;
+        if principals.insert(old.to_owned(), new.to_owned()).is_some() {
+            return Err("--principal names one <old> twice".to_owned());
+        }
+    }
+    let names = ["--workspace", "--directory", "--operator", "--from"];
+    let [workspace, directory, operator, from] = workspace_values(&others.concat(), names)?;
+    let required = |value: Option<String>, argument| {
+        value.ok_or_else(|| format!("workspace import requires {argument}"))
+    };
+    let import = portable_gateway::WorkspaceImport {
+        workspace: required(workspace, "--workspace")?,
+        directory,
+        principals,
+    };
+    let operator = required(operator, "--operator")?;
+    let from = PathBuf::from(required(from, "--from")?);
+    check_workspace(&import.workspace, import.directory.as_deref())?;
+    check_operator(&operator)?;
+    Ok(Command::ImportWorkspace(import, from))
 }
 
 /// The arguments of `workspace <name>`, which does `act`, each held to what [`parse_workspace`] holds an erase's to.
@@ -1205,6 +1242,52 @@ fn export_workspace(export: &portable_gateway::WorkspaceExport) -> i32 {
 
 const EXPORTED: &str = "the file holds this workspace's memories and nothing of another; keep it as you keep the data root";
 
+/// Stores the memories of the exported file at `from` and prints what stands of them as one JSON line, with one line on
+/// standard error, or two where memories were left behind; the status is 0 where every memory that the import was to carry
+/// is stored and the line was printed. Every other end has one line on standard error and the status 1.
+fn import_workspace(import: &portable_gateway::WorkspaceImport, from: &Path) -> i32 {
+    let unwritten = |reason: String| format!("{reason}; nothing was written");
+    let import_all = || -> Result<portable_gateway::Imported, String> {
+        let (_, connection_file) = admitted_paths().map_err(unwritten)?;
+        // A file that is cut at this length is not whole. The lines have the bytes of the page that an export reads.
+        let most = (portable_gateway::EXPORT_BOUNDS[1] as u64 + 1) << 20;
+        let file = read_regular_file(from, most)
+            .map_err(|_| unwritten("import refused with file_not_read".to_owned()))?;
+        let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
+        let config = portable_gateway::GatewayConfig::new(connection_file);
+        let imported = runtime.inner.block_on(import.send(&config, &file));
+        runtime.inner.shutdown_background();
+        let imported = imported?;
+        print_line(&imported).map_err(|error| {
+            let kind = error.kind();
+            format!("the import is done, and its line was not printed: {kind}")
+        })?;
+        Ok(imported)
+    };
+    match import_all() {
+        Ok(imported) => {
+            let nameless = match imported.without_author {
+                0 => String::new(),
+                some => format!("; {some} {WITHOUT_AUTHOR}"),
+            };
+            errln!("eidnara-host workspace: {IMPORTED}{nameless}");
+            if imported.left_behind > 0 {
+                errln!("eidnara-host workspace: {LEFT_BEHIND}");
+            }
+            0
+        }
+        Err(line) => {
+            errln!("eidnara-host workspace: {line}");
+            1
+        }
+    }
+}
+
+const IMPORTED: &str = "each memory stands here as a seeded statement does: a read labels it as inferred; a search finds it, and it stands in no session's project-memory block";
+const WITHOUT_AUTHOR: &str =
+    "of them without their author, since no `--principal` names that person";
+const LEFT_BEHIND: &str = "left behind are records kept for a person whom no --principal named";
+
 /// Writes the seeding statement and prints the written memory's object id and revision as one JSON line. Every
 /// failure exits 1, and stderr says which; without the marker file in the data root's managed directory the mode
 /// writes nothing, and stderr also names that file. Behind a refused publication, where the
@@ -1314,6 +1397,10 @@ usage: eidnara-host <command>
   workspace export --workspace <id> [--directory <dir>] --operator <id> --to <file>
       (writes one archived workspace's memories to a file with their keys and revisions)
       (changes nothing in the store)
+  workspace import --workspace <id> [--directory <dir>] --operator <id> --from <file>
+      [--principal <old>=<new>]...
+      (stores the memories of an exported file under their keys and revisions;
+      a memory kept for one person only where --principal names the new person)
   gateway [--scan-bound <rows>]
   gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
       (the options in this order)
@@ -1323,7 +1410,7 @@ usage: eidnara-host <command>
   --help | -h (also behind gateway)";
 
 /// The options `USAGE` names: the only arguments a refusal repeats, since any other can hold memory text.
-const OPTIONS: [&str; 17] = [
+const OPTIONS: [&str; 18] = [
     "--payload-dir",
     "--payload-manifest-digest",
     "--scan-bound",
@@ -1338,6 +1425,7 @@ const OPTIONS: [&str; 17] = [
     "--key",
     "--principal",
     "--to",
+    "--from",
     "--version",
     "--help",
     "-h",
@@ -2563,8 +2651,9 @@ fn supported_target() -> Result<&'static str, (&'static str, &'static str)> {
     Ok(target)
 }
 
-/// The extra byte preserves oversized-record detection. `O_NONBLOCK` lets a FIFO input reach the regular-file check immediately.
-fn read_admission_input(path: &Path) -> Result<Vec<u8>, String> {
+/// The first `most` bytes of the regular file at `path`. `O_NONBLOCK` lets a FIFO input reach the regular-file check
+/// immediately.
+fn read_regular_file(path: &Path, most: u64) -> Result<Vec<u8>, String> {
     let describe = |error: std::io::Error| format!("{}: {error}", path.display());
     let file = std::fs::OpenOptions::new()
         .read(true)
@@ -2575,10 +2664,13 @@ fn read_admission_input(path: &Path) -> Result<Vec<u8>, String> {
         return Err(format!("{}: not a regular file", path.display()));
     }
     let mut bytes = Vec::new();
-    file.take(daemon::projection_lifecycle::MAX_RECORD_BYTES + 1)
-        .read_to_end(&mut bytes)
-        .map_err(describe)?;
+    file.take(most).read_to_end(&mut bytes).map_err(describe)?;
     Ok(bytes)
+}
+
+/// The extra byte preserves oversized-record detection.
+fn read_admission_input(path: &Path) -> Result<Vec<u8>, String> {
+    read_regular_file(path, daemon::projection_lifecycle::MAX_RECORD_BYTES + 1)
 }
 
 /// Installs both records under the data home after bounded reads; prints `installed` or the refusal.
@@ -3900,6 +3992,7 @@ fn real_main() -> i32 {
         Command::Memory(order) => order_memory(&order),
         Command::ShowWorkspace(show) => show_workspace(&show),
         Command::ExportWorkspace(export) => export_workspace(&export),
+        Command::ImportWorkspace(import, from) => import_workspace(&import, &from),
         Command::BuildProfile => {
             println!(
                 "{}",

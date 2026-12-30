@@ -152,7 +152,7 @@ struct Scene {
 }
 
 /// The fixture daemon on `root` with an open store and the seeding mode's marker.
-async fn start_for_seeding(root: &Path) -> FixtureProcess {
+pub async fn start_for_seeding(root: &Path) -> FixtureProcess {
     let daemon = start(root);
     let project = unmapped_root(SUBJECT);
     // The read waits until the store is open.
@@ -162,11 +162,11 @@ async fn start_for_seeding(root: &Path) -> FixtureProcess {
     daemon
 }
 
-fn seed(root: &Path, statement: &Value) -> (i32, String, String) {
+pub fn seed(root: &Path, statement: &Value) -> (i32, String, String) {
     ended(gateway_command(root, &["--seed", &statement.to_string()]))
 }
 
-fn put(name: &str, words: &str) -> Value {
+pub fn put(name: &str, words: &str) -> Value {
     json!({"put": {"name": name, "memory": text(words)}})
 }
 
@@ -209,6 +209,44 @@ fn export_subject(scene: &Scene) -> Option<Reader> {
     assert_eq!(told, (0, &json!(15), &json!(17)), "{stderr}");
     restore(root, SUBJECT);
     None
+}
+
+/// Hands the memory of [`THIRD`] over to the second data root, under an id that nothing stands under there, and returns the
+/// target's reader, who is served three shared records and the one kept for frank. The subject's own file cannot be taken
+/// in there: its namesake holds the ids of five of its records.
+fn import_beside(scene: &Scene) -> Option<Reader> {
+    let [first, second] = scene.daemons.each_ref().map(FixtureProcess::root);
+    let (from, to) = (scene.project.join("third"), "workspace-handed");
+    let from = from.to_str().unwrap();
+    let run = |root, act, args: &[&str]| {
+        let args = [args, &["--operator", OPERATOR]].concat();
+        let (status, stdout, stderr) = ended(workspace_command(root, act, &args));
+        assert_eq!(status, 0, "{act}: {stderr}");
+        printed(&stdout)
+    };
+    archive(first, THIRD.workspace);
+    run(
+        first,
+        "export",
+        &["--workspace", THIRD.workspace, "--to", from],
+    );
+    restore(first, THIRD.workspace);
+    let named = [
+        "--workspace",
+        to,
+        "--from",
+        from,
+        "--principal",
+        "frank=frank",
+    ];
+    let told = run(second, "import", &named);
+    let expected = json!({"records": 4, "revisions": 4, "carried_for_one_person": 1, "left_behind": 0, "state": "done"});
+    assert_eq!(told, expected);
+    let mut reader = scene.bound((Place::new(1, to, By::Id), "frank"));
+    let look = reader.look(&scene.keys());
+    let served = reader.served(&scene.keys(), &look);
+    assert_eq!(served, scene.expected((THIRD, "frank")));
+    Some(reader)
 }
 
 impl Scene {
@@ -333,7 +371,7 @@ impl Scene {
 
 /// The object id and the revision that a statement printed. A Put's id is the key that its record is read under; a
 /// Correct's is not.
-fn printed_pair(written: &Value) -> Key {
+pub fn printed_pair(written: &Value) -> Key {
     let key = written["object_id"].as_str().expect("an object id");
     let revision = written["revision"].as_u64().expect("a revision");
     (key.to_owned(), revision)
@@ -534,7 +572,7 @@ const RESTORE: Act = Act {
 
 /// A further act is one more entry. They run in this order on one scene, so one that takes the subject's records for
 /// good stands last.
-const ACTS: [Act; 8] = [
+const ACTS: [Act; 9] = [
     Act {
         name: "a first write to a workspace that held nothing",
         run: |scene| {
@@ -572,6 +610,11 @@ const ACTS: [Act; 8] = [
         subject: Behind::TheFirstLook,
     },
     Act {
+        name: "an import of another workspace's memory under the second data root",
+        run: import_beside,
+        subject: Behind::TheFirstLook,
+    },
+    Act {
         name: "a delete of the subject's memory",
         run: |scene| {
             delete(scene.daemons[OURS.root].root(), &["--workspace", SUBJECT]);
@@ -582,7 +625,7 @@ const ACTS: [Act; 8] = [
 ];
 
 /// The ten readers of other memories are answered the same bytes, but for the request's own id, behind each act as ahead
-/// of the first. It rejects a build whose delete, first write or hand-over reaches a record, a rank or a `missing` of
+/// of the first. It rejects a build whose delete, import, first write or hand-over reaches a record, a rank or a `missing` of
 /// another workspace, which a count of results can miss. The readers under the second root ask for the subject's own id
 /// and keys, so they differ where a command on the subject acts on another data root than it was given, or where state
 /// that both roots share is kept by that id or key alone.

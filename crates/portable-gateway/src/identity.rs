@@ -63,6 +63,13 @@ pub(crate) fn shared_scope(root: &Path) -> String {
     format!("project:{digest:x}")
 }
 
+/// The term by which the daemon names `principal` in its stores: `principal:` and a digest of the name, as
+/// `docs/host-wire-protocol.md` states it in Section 7.2.
+pub(crate) fn principal_term(principal: &str) -> String {
+    let digest = tagged_digest(b"eidnara.principal.v1", &[principal]);
+    format!("principal:{digest}")
+}
+
 /// A handle: 256 bits from the operating system's random source, as 64 lower-case hexadecimal characters. It
 /// depends on no input of Bind.
 pub(crate) fn new_handle() -> String {

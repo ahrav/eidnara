@@ -36,7 +36,7 @@ use super::support::memory_reviewer_publish::{
     publish_proposal,
 };
 
-const SUBJECT: &str = "workspace-a";
+pub const SUBJECT: &str = "workspace-a";
 const METHOD: &str = "kernel.project.export";
 /// The most revisions that one export carries.
 const BOUND: usize = 8192;
@@ -44,14 +44,15 @@ const WRITTEN: &str = "eidnara-host workspace: the file holds this workspace's m
 
 /// The terms of two persons as `sha256sum` gives them: `printf 'eidnara.principal.v1\0\0\0\0\0\0\0\5alice'` and
 /// `printf 'eidnara.principal.v1\0\0\0\0\0\0\0\3bob'`.
-const ALICE: &str = "principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5";
-const BOB: &str = "principal:7ad01cc4f26b8562fec5952d4870a35c1480dc092762e5cfad59019fa360d78b";
+pub const ALICE: &str =
+    "principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5";
+pub const BOB: &str = "principal:7ad01cc4f26b8562fec5952d4870a35c1480dc092762e5cfad59019fa360d78b";
 
 /// A status, a standard output and a standard error.
-type Ended = (i32, String, String);
+pub type Ended = (i32, String, String);
 
 /// Runs the command for the memory that `named` names, with `to` as the file's place.
-fn export_of(root: &Path, named: &[&str], to: &Path) -> Ended {
+pub fn export_of(root: &Path, named: &[&str], to: &Path) -> Ended {
     let to = to.to_str().unwrap();
     let args = [named, &["--operator", OPERATOR, "--to", to]].concat();
     ended(workspace_command(root, "export", &args))
@@ -62,7 +63,7 @@ fn export_in(root: &Path, to: &Path) -> Ended {
 }
 
 /// Runs `workspace archive` or `workspace restore`.
-fn set(root: &Path, act: &str, named: &[&str]) {
+pub fn set(root: &Path, act: &str, named: &[&str]) {
     let args = [named, &["--operator", OPERATOR]].concat();
     let (status, stdout, stderr) = ended(workspace_command(root, act, &args));
     assert_eq!(status, 0, "{act}: {stdout}{stderr}");
@@ -72,7 +73,7 @@ fn archive(root: &Path) {
     set(root, "archive", &["--workspace", SUBJECT]);
 }
 
-fn refused(line: &str) -> Ended {
+pub fn refused(line: &str) -> Ended {
     let line = format!("eidnara-host workspace: {line}; nothing was written\n");
     (1, String::new(), line)
 }
@@ -160,7 +161,7 @@ fn archived(root: &Path) -> Value {
     json!({"state": "archived", "operator_id": operator, "at_ms": at})
 }
 
-fn root_of(state: &tempfile::TempDir) -> PathBuf {
+pub fn root_of(state: &tempfile::TempDir) -> PathBuf {
     std::fs::canonicalize(state.path()).expect("the root resolves")
 }
 
@@ -188,7 +189,7 @@ fn line(id: &str, revision: u64, replaces: &str, state: &str, person: &str) -> S
 }
 
 /// The lines of `file` between its first and its last.
-fn revisions(file: &str) -> Vec<Value> {
+pub fn revisions(file: &str) -> Vec<Value> {
     let lines: Vec<Value> = (file.lines())
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
@@ -196,7 +197,33 @@ fn revisions(file: &str) -> Vec<Value> {
 }
 
 /// Seven memories of the workspace, one of them corrected and one corrected and then retired, and four that each of two
-/// persons keeps, beside another workspace's. The printed line and the file are compared whole.
+/// persons keeps, by their ids and in the order of a file's lines but for the two last ones.
+pub async fn lay_records(daemon: &FixtureProcess) -> [Vec<String>; 3] {
+    let project = unmapped_root(SUBJECT);
+    let ids = |of: &str, count: usize| (0..count).map(|at| format!("{of}{at}")).collect::<Vec<_>>();
+    let [shared, hers, his] = [ids("shared", 7), ids("hers", 4), ids("his", 4)];
+    // Rows of one commit stand in the order of their ids, whatever the order in which it wrote them.
+    let written = shared.iter().rev().map(|id| insert(id, id)).collect();
+    put(daemon, &project, "shared", written).await;
+    put_for(daemon, &project, "alice", &hers).await;
+    put_for(daemon, &project, "bob", &his).await;
+    for (key, operation) in [
+        (
+            "correct",
+            supersede("shared0", "corrected", 2, &prose("corrected", 12)),
+        ),
+        (
+            "again",
+            supersede("shared1", "retired", 2, &prose("retired", 12)),
+        ),
+        ("retire", retire_decision("retired")),
+    ] {
+        put(daemon, &project, key, vec![operation]).await;
+    }
+    [shared, hers, his]
+}
+
+/// The memories of [`lay_records`] beside another workspace's. The printed line and the file are compared whole.
 ///
 /// Rejects a copy through Find and Read, which has neither the retired record nor an earlier text and gives each record a
 /// new key at revision 1; a file that names a person; and one that takes the rows of every workspace of the root.
@@ -207,14 +234,7 @@ async fn an_export_holds_every_record_with_its_keys_and_revisions() {
     let scratch = tempfile::tempdir().expect("a scratch directory");
     let to = scratch.path().join("memories.jsonl");
     let daemon = start(&root);
-    let project = unmapped_root(SUBJECT);
-    let ids = |of: &str, count: usize| (0..count).map(|at| format!("{of}{at}")).collect::<Vec<_>>();
-    let shared = ids("shared", 7);
-    // Rows of one commit stand in the order of their ids, whatever the order in which it wrote them.
-    let written = shared.iter().rev().map(|id| insert(id, id)).collect();
-    put(&daemon, &project, "shared", written).await;
-    put_for(&daemon, &project, "alice", &ids("hers", 4)).await;
-    put_for(&daemon, &project, "bob", &ids("his", 4)).await;
+    let [shared, hers, his] = lay_records(&daemon).await;
     let elsewhere = unmapped_root("workspace-b");
     put(
         &daemon,
@@ -231,19 +251,6 @@ async fn an_export_holds_every_record_with_its_keys_and_revisions() {
     for (key, operation) in ["gone", "reject"].into_iter().zip(gone) {
         put(&daemon, &elsewhere, key, vec![operation]).await;
     }
-    for (key, operation) in [
-        (
-            "correct",
-            supersede("shared0", "corrected", 2, &prose("corrected", 12)),
-        ),
-        (
-            "again",
-            supersede("shared1", "retired", 2, &prose("retired", 12)),
-        ),
-        ("retire", retire_decision("retired")),
-    ] {
-        put(&daemon, &project, key, vec![operation]).await;
-    }
     archive(&root);
 
     let (status, stdout, stderr) = export_in(&root, &to);
@@ -256,8 +263,8 @@ async fn an_export_holds_every_record_with_its_keys_and_revisions() {
         let state = if at < 2 { "corrected" } else { "live" };
         lines.push(line(id, 1, "", state, ""));
     }
-    for (of, person) in [("hers", ALICE), ("his", BOB)] {
-        lines.extend(ids(of, 4).iter().map(|id| line(id, 1, "", "live", person)));
+    for (ids, person) in [(hers, ALICE), (his, BOB)] {
+        lines.extend(ids.iter().map(|id| line(id, 1, "", "live", person)));
     }
     lines.push(line("corrected", 2, "shared0", "live", ""));
     lines.push(line("retired", 2, "shared1", "retired", ""));
@@ -563,7 +570,7 @@ async fn accept_revision(daemon: &KernelDaemon, memory: &str) -> String {
 const FOLDED_REVIEW: &str = "memreview-decision-folded";
 
 /// An id in which the running scan finds a secret, put together here so that no scan of this file finds one.
-fn flagged() -> String {
+pub fn flagged() -> String {
     ["AKIA", "Q7RSTUVWXYZ23456"].concat()
 }
 
@@ -613,7 +620,7 @@ fn lay_as_an_older_build(root: &Path) {
 }
 
 /// The operation that gives the memory `id` the word of `event`.
-fn mark(id: &str, event: &str) -> Value {
+pub fn mark(id: &str, event: &str) -> Value {
     let mut mark = json!({"op": "disposition", "object_id": id, "event": event});
     if ["mark_disputed", "contradict"].contains(&event) {
         mark["evidence_ref"] = json!({"path": "src/lib.rs", "git_object_id": "a".repeat(40)});
@@ -880,7 +887,7 @@ async fn an_export_leaves_out_and_counts_what_it_cannot_carry() {
 }
 
 /// Has `person` type [`CAPTURED`], which becomes a memory of theirs, and [`WAITING`], which stays in the queue.
-async fn capture_one_and_leave_one(daemon: &FixtureProcess, project: &Path, person: &str) {
+pub async fn capture_one_and_leave_one(daemon: &FixtureProcess, project: &Path, person: &str) {
     let client = daemon.client().await;
     let target = RouteTarget {
         module_id: "context".to_owned(),
@@ -918,7 +925,7 @@ async fn capture_one_and_leave_one(daemon: &FixtureProcess, project: &Path, pers
     client.close().await.expect("the client closes");
 }
 
-const CAPTURED: &str = "The staging deploy port is 4321zq.";
+pub const CAPTURED: &str = "The staging deploy port is 4321zq.";
 const WAITING: &str = "The waiting message names harbor 8765zq.";
 
 /// The file holds the captured memory and two others and no further line, no word of a hidden memory, of a message that

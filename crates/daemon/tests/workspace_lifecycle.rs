@@ -37,6 +37,8 @@ mod evidence;
 mod export;
 #[path = "workspace_lifecycle/files.rs"]
 mod files;
+#[path = "workspace_lifecycle/import.rs"]
+mod import;
 #[path = "workspace_lifecycle/isolation.rs"]
 mod isolation;
 #[path = "workspace_lifecycle/projection.rs"]

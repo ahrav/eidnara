@@ -14,8 +14,8 @@ use crate::route::{self, Cause, Failure, NotOpened, Route, Wire};
 use crate::seed::{Intent, SOURCE_KIND, WITHHELD, commit_within, committed, rejection, worded};
 use crate::{AVAILABLE, GatewayConfig, MEMORY_SOURCE, word};
 
-/// The producer of an order, and the principal of the Bind that [`operator_bind`] gives an operator's act.
-const PRODUCER: &str = "eidnara-host";
+/// The producer of an order and of an import, and the principal of the Bind that [`operator_bind`] gives an operator's act.
+pub(crate) const PRODUCER: &str = "eidnara-host";
 
 /// The request's `deadline_ms`, behind which the daemon starts no batch and nothing of what follows the last one: no
 /// commit of the claims, no artifact and no checkpoint. The client waits 30 seconds for the answer; the rest of them is

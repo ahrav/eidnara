@@ -98,16 +98,21 @@ impl WorkspaceExport {
     }
 }
 
-/// The file and the operator's line for an answer that holds an archived workspace's memory.
-fn held(mut answer: Value) -> Result<(String, Exported), String> {
+/// Whether the workspace of an `available` answer to `kernel.project.export` is archived, or the word for any other answer.
+pub(crate) fn is_archived(answer: &Value) -> Result<bool, String> {
     let state = &answer["state"];
     match archived(&answer["archive"]).filter(|_| state["kind"] == AVAILABLE) {
-        Some(Some(_)) => {}
-        Some(None) => return Err("archive the workspace first; nothing was written".to_owned()),
-        None => {
-            let reason = state["reason"].as_str().unwrap_or("unrecognized_answer");
-            return Err(refused(&worded(reason)));
-        }
+        Some(archive) => Ok(archive.is_some()),
+        None => Err(worded(
+            state["reason"].as_str().unwrap_or("unrecognized_answer"),
+        )),
+    }
+}
+
+/// The file and the operator's line for an answer that holds an archived workspace's memory.
+fn held(mut answer: Value) -> Result<(String, Exported), String> {
+    if !is_archived(&answer).map_err(|word| refused(&word))? {
+        return Err("archive the workspace first; nothing was written".to_owned());
     }
     let [rows, mebibytes] = EXPORT_BOUNDS;
     let most = match answer["over"].as_str() {

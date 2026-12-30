@@ -130,11 +130,11 @@ sessions, and a long session keeps working inside its context window where the h
   what the memory was rewritten from.
 - **Moved and copied checkouts.** A project is a folder, not a repository. At a path Eidnara has no memory for, a
   checkout starts with an empty one: a checkout you moved or renamed, a second clone, a second worktree (`git worktree
-  add`), a submodule. No command copies the statements of another one. To take one along, open the old folder in a
-  session, find it with `/eidnara-memory-mark list`, which shows how it starts, and state it again in the new folder. A
-  repository that is put into another one without a `.git` of its own goes by the memory of that one. A new project at
-  the path of an earlier one is given the earlier one's statements. Marking one stale by its id, or erasing it by its
-  object id as [Erasing one memory](#erasing-one-memory) says, takes it out of the block. A session that began in
+  add`), a submodule. No command copies the statements of another one within one data root. To take one along, open the
+  old folder in a session, find it with `/eidnara-memory-mark list`, which shows how it starts, and state it again in the
+  new folder. A repository that is put into another one without a `.git` of its own goes by the memory of that one. A new
+  project at the path of an earlier one is given the earlier one's statements. Marking one stale by its id, or erasing it
+  by its object id as [Erasing one memory](#erasing-one-memory) says, takes it out of the block. A session that began in
   another folder can be refused in this one: its messages are then not queued for new memory. Eidnara says so. Fork the
   session (Pi) or start a new one (OpenCode) to save memory in this folder. A fork saves what you type in it from then
   on: what you typed in the session before the fork is not read into this folder's memory. Replies of the assistant from
@@ -348,8 +348,8 @@ volume, since a second one can join the daemon of the first, which reads the pro
 image with musl, such as Alpine, is not supported.
 
 Outside a container too the path is what counts. A project that is moved or renamed, or whose home directory has another
-name on a new machine, begins without its statements; they stay in the store, no command moves them, and a link at the
-old path does not bring them back.
+name on a new machine, begins without its statements; they stay in the store, no command moves them within one data
+root, and a link at the old path does not bring them back.
 
 To take the memory to another machine:
 
@@ -1586,9 +1586,8 @@ stored](#removing-what-eidnara-stored) says, removes these too.
 
 To hand one workspace's memory to another data root, archive the workspace and write it to a file: `eidnara-host
 workspace export --workspace <id> --operator <id> --to <file>`. For a project that a harness works in, give the
-archive and the export `--directory` with the project's root, which then names the project in the id's place. This
-build writes the file; the command that reads one into another data root is not in it yet. Name a place on a file
-system that has hard links, which FAT and exFAT have not, and carry the file from there. The file holds each memory
+archive and the export `--directory` with the project's root, which then names the project in the id's place. Name a
+place on a file system that has hard links, which FAT and exFAT have not, and carry the file from there. The file holds each memory
 that it carries under its key with every revision, the retired ones and the earlier texts among them. It holds no
 memory of another workspace and nothing that was typed and is no memory, and outside the words of the memories, their
 keys and second ids, and the kind and the lineage that a writer gave them, it names no person; a memory that is kept
@@ -1599,6 +1598,19 @@ erased, that was merged into another, that an accepted proposal of Eidnara's rev
 command that failed. A sentence of yours that the review recorded is your memory and stands in the file. Keep the file
 as you keep the data root: it holds the memories' text as this build gives it out. An erase or a delete does not reach
 this file.
+
+Under the other data root, store the file: `eidnara-host workspace import --workspace <id> --operator <id> --from
+<file>`. For a project that a harness works in, give the import `--directory` with the project's root there, which then
+names the project in the id's place. Each memory keeps its key and its revisions. A memory kept for one person follows
+only where you name the new person for the old one with `--principal <old>=<new>`; the others are left behind and
+counted, since the same name under two data roots can be two people. A memory of the workspace that such a person wrote
+is carried without its author. The old name ends at the first `=`. A memory stands in the new place as a seeded
+statement does: a read labels it as inferred, also where it was approved before. A search finds it. It stands in no
+session's `<project-memory>` block, also where it stood there before; state a rule again in a session to have it there.
+The same command sent again stores nothing twice. The file is no way back under the data root that it came from: a
+delete or an erase there keeps the memories' ids, so an import of them stops and brings nothing back. Where a run stops,
+its line names the revision of the file at which it stopped, counted from 1 without the file's first line, and how many
+of the file's revisions are known to stand in the target.
 
 ## Configuration
 
