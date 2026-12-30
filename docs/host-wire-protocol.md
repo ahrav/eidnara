@@ -4519,12 +4519,12 @@ agrees with the texts beside it. The
 `check_hash` in a claim of `note.evaluation.next` is that of the condition as it
 is handed out, and `note.evaluation.complete` judges the hash of a new check by
 the same text. For each nonblank content or condition in an `update` of
-`eidnara_note`, the daemon compares the supplied text with three forms of the
+`eidnara_note`, the daemon compares the supplied text with these forms of the
 current field, ignoring white space at both ends of each text: the form for a
-read, for a conditional note the form it would write into `<new-notes>` before
-scanning m1 as a whole, and the masked text itself; a match is no edit to that
-field, and any other nonblank text is treated as an edit. A ready reason
-(Section 7.14) is neither a content nor a condition. The term
+read, the masked text itself and, for a note created with a condition, the form
+the daemon would write into `<new-notes>` before scanning m1 as a whole; a match
+is no edit to that field, and any other nonblank text is treated as an edit. A
+ready reason (Section 7.14) is neither a content nor a condition. The term
 test reads the texts as the page serves them, so a term that stands inside such a
 secret alone is no match, and a word that a placeholder alone brings is one. The rows are the same JSON values in the
 same order where no erase and no batch of an `erase_project` lands between the reads (Sections 7.16 and 7.17), with
@@ -4679,8 +4679,8 @@ The daemon's note read and `<new-notes>` delivery show `surface_condition`
 after `Condition:` when it is present. A ready note shows why it is ready
 after `Ready reason:`; that text is not its condition. In a read and in a newly
 rendered `<new-notes>` block, each further line of a content, a condition or a
-ready reason stands four spaces in, and a line that the daemon adds to a note
-stands two in. Sending the unchanged
+ready reason stands four spaces in, and a line that the daemon adds to a note when
+it shows the note stands two in. Sending the unchanged
 condition alone to the daemon's `eidnara_note` facade with `action: "update"`
 needs no evaluator and leaves the ready status, versions, and compiled check
 unchanged. Setting or changing the condition still requires a live evaluator.

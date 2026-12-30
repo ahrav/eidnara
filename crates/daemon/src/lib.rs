@@ -38613,8 +38613,35 @@ mod tests {
         assert_eq!(note.stored().content, joined);
 
         note.id = 2;
-        note.update(json!({ "content": "R&amp;D" })).await;
-        assert_eq!(note.stored().content, "R&amp;D");
+        let entities = "R&amp;D";
+        note.update(json!({ "content": entities })).await;
+        assert_eq!(note.stored().content, entities);
+        // A condition that an update gives does not bring the note into the block.
+        register_note_evaluator(&note.handler, 7, "eval-a", false).await;
+        note.update(json!({ "content": "R&D", "surface_condition": "always" }))
+            .await;
+        let given = note.stored();
+        assert_eq!(given.content, "R&D");
+        assert_eq!(given.surface_condition.as_deref(), Some("always"));
+        note.update(json!({ "content": entities })).await;
+        assert_eq!(note.stored().content, entities);
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_text_of_a_dismissal_stands_four_in_behind_the_note_it_ends() {
+        let note = ReadyNote::holding("Call Ada.", "always", "It is so.");
+        let dismissal = json!({
+            "action": "dismiss",
+            "note_id": note.id,
+            "content": "Done.\nBo has it.",
+        });
+        let answer = call_facade(&note.handler, "eidnara_note", dismissal).await;
+        assert!(!tool_is_error(answer));
+        let dismissed = json!({"action": "read", "filter": "dismissed"});
+        let read = tool_text(call_facade(&note.handler, "eidnara_note", dismissed).await);
+        let shown =
+            "- **#1** (dismissed): Call Ada.\n    \n    Resolution: Done.\n    Bo has it.\n";
+        assert!(read.contains(shown), "{read}");
     }
 
     #[tokio::test(flavor = "current_thread")]
