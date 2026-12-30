@@ -55,7 +55,7 @@ export const KEPT_FOR_SEARCH = "written with the memory tool; a search finds it"
 export const BLOCK_OFF =
     ", but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.";
 const LIST_WORD = "list";
-/** The rows of a page in both harnesses. OpenCode's dialog on a terminal of 24 lines shows the usual ids of this many at once, and of a page of five it cuts the last. */
+/** The rows of a page in both harnesses. OpenCode's dialog on a terminal of 24 lines shows the usual ids of this many at once where nothing contests a row, and of a page of five it cuts the last. */
 export const MEMORY_LIST_PAGE_ROWS = 3;
 const MAX_SHOWN_TEXT_CHARS = 90;
 const MAX_SHOWN_WORDS_CHARS = 60;
@@ -273,7 +273,28 @@ function listedRow(
     return `- ${markableId(row.object.object_id)}\n  ${state.join(", ")}: ${shown}${late}`;
 }
 
-/** A memory that the list's read serves, and its lines in the list. */
+/** What the list says of a row: `listed` and, under a contested one, a line that names the statement that contests it. */
+function withContest({ listed, result }: Pick<ListedMemory, "listed" | "result">): string {
+    const line = contestLine(result);
+    return line === undefined ? listed : `${listed}\n${line}`;
+}
+
+/** That line, where the contest was checked: the row then reads `contested`. */
+function contestLine(result: KernelMemorySearchResult): string | undefined {
+    const contest = result.source === "memory" ? result.contestedBy : undefined;
+    if (contest?.excerpt === undefined) return undefined;
+    const quote = shownPlainText(contest.excerpt, Number.POSITIVE_INFINITY);
+    return `  contested by ${markableId(contest.memory)}: ${quote}`;
+}
+
+function contestLegend(shown: readonly KernelMemorySearchResult[]): string[] {
+    if (shown.every((result) => contestLine(result) === undefined)) return [];
+    return [
+        '"contested": another stored statement says otherwise; the row names it. To settle it, reject that statement, or mark this one stale and state again what is right. Where that statement is the agent\'s report of a project file such as AGENTS.md, your rule and the file disagree: if the file is wrong, change it and reject the report.',
+    ];
+}
+
+/** A memory that the list's read serves, and its lines in the list. `show` words a contest itself, so `listed` holds no line for it. */
 export interface ListedMemory {
     row: ReadRow;
     result: KernelMemorySearchResult;
@@ -312,7 +333,7 @@ export async function readMemoryRow(
 }
 
 /**
- * The named memory as the list shows it, and its row. `memory` is absent where there is no row, which `state` tells from a
+ * The named memory as the list shows it, but for the line that `withContest` adds, and its row. `memory` is absent where there is no row, which `state` tells from a
  * read that failed, and where two daemons can have answered. It waits for `readStaleMarks`, and where that gets no answer
  * the row stands without its word.
  */
@@ -356,16 +377,17 @@ export async function readListedMemory(
     return { state, memory: { row, result, ...marks, keptForSearch: kept.has(row), listed } };
 }
 
-/** The lines that `readListedMemory` has for the memory, if any. */
+/** The memory as a page of the list writes it, if its read serves it, with no word on the block's room, which it does not ask. */
 export async function listedMemory(
     client: KernelClient,
     objectId: string,
     signal?: AbortSignal,
 ): Promise<string | undefined> {
-    return (await readListedMemory(client, objectId, signal)).memory?.listed;
+    const { memory } = await readListedMemory(client, objectId, signal);
+    return memory && withContest(memory);
 }
 
-/** For the id of an earlier version, the sentence that names both ids and the newest version as the list shows it; `undefined` where the list's read serves no newest version. */
+/** For the id of an earlier version, the sentence that names both ids and the newest version as `readListedMemory` has it; `undefined` where the list's read serves no newest version. */
 export async function listedNewest(
     client: KernelClient,
     objectId: string,
@@ -406,7 +428,8 @@ export async function memoryMarkAnswer({
         stateKey(outcome.state) === "invalid:not_found";
     const newest = isUnknownId ? await listedNewest(client, args.objectId, signal) : undefined;
     if (newest === undefined) return { text: formatMemoryMarkOutcome(outcome, args) };
-    const { newestId, sentence, listed } = newest;
+    const { newestId, sentence } = newest;
+    const listed = withContest(newest);
     const head = `## ${MEMORY_LIST_TITLE}: Not Applied\n\n${sentence}`;
     const line = commandLine({ ...args, objectId: newestId });
     const rest = `Nothing was written. To mark the newest version, run:\n${line}`;
@@ -503,8 +526,9 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
         if (newest !== undefined)
             return [
                 newest.sentence,
-                newest.listed,
+                withContest(newest),
                 ...roomLines([newest.row], newest.isRoomTold),
+                ...contestLegend([newest.result]),
             ].join("\n");
     }
     if (found.length === 0 && read.truncated) {
@@ -520,7 +544,7 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
                 ? "has no memory to list."
                 : `has no memory to list yet: ${waiting}. /eidnara-status says why.`;
         return [
-            `${project} ${first} A rejected memory is not listed, and files that a session named are no part of this list.`,
+            `${project} ${first} A rejected memory is not listed, and files that a session named are no part of this list. Rules in your harness's rule file, such as AGENTS.md, are not memories and are not listed here.`,
             // A read of a route whose memory is off gives no row of any kind. A count comes with a capture that is not off.
             ...(read.rows.length > 0 || waiting !== undefined ? [] : [DAEMON_MAY_READ_OFF]),
             ...(input.memoryNotice === undefined ? [] : [input.memoryNotice]),
@@ -572,14 +596,21 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     const place = paged
         ? `${count}, page ${page} of ${pages}.${room}${older}`
         : `${found.length} of ${count} with "${words}".${first}${room}${older}`;
-    const contested = results.some(
-        (result) => result.source === "memory" && result.contestedBy?.excerpt !== undefined,
-    );
     return [
         place,
         "",
         ...listed.map(({ row, result, isStale }) =>
-            listedRow(row, result, isStale, keptForSearch, withoutRoom, laterRules.get(row)),
+            withContest({
+                listed: listedRow(
+                    row,
+                    result,
+                    isStale,
+                    keptForSearch,
+                    withoutRoom,
+                    laterRules.get(row),
+                ),
+                result,
+            }),
         ),
         "",
         ...ownProjectLines(client.projectRoot, blockMemoryCount(stored)),
@@ -597,11 +628,7 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
                   "A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).",
               ]
             : []),
-        ...(contested
-            ? [
-                  '"contested": another stored statement says otherwise. To settle it, mark this one stale and state again what is right.',
-              ]
-            : []),
+        ...contestLegend(results),
         "Find one by words of its text or by its id:",
         `${command} ${LIST_WORD} WORDS`,
         "Take one out of the block. You confirm it first, and it stays listed here:",

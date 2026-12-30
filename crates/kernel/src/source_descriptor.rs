@@ -347,6 +347,32 @@ pub(crate) fn stored_detail(payload: &[u8]) -> Result<SourceDescriptorDetail, Ke
     Ok(detail)
 }
 
+/// The stored `payload` with `address` in the place of the artifact's digest, in both members that hold it.
+///
+/// # Errors
+///
+/// `Conflict` for a descriptor of a part of the bytes or with a tool's outcome, whose own digest and length would stay;
+/// `CorruptCanonicalRow` for one that names another artifact than `digest`.
+pub(crate) fn readdressed(
+    payload: &[u8],
+    digest: &str,
+    address: &str,
+) -> Result<Vec<u8>, KernelError> {
+    let mut detail = stored_detail(payload)?;
+    if detail.span.is_some() || detail.outcome.is_some() {
+        return Err(KernelError::Conflict);
+    }
+    if detail.artifact_digest != digest || detail.payload_id != digest {
+        return Err(KernelError::CorruptCanonicalRow);
+    }
+    address.clone_into(&mut detail.artifact_digest);
+    address.clone_into(&mut detail.payload_id);
+    let mut stored: ObservationPayload =
+        serde_json::from_slice(payload).map_err(|_| KernelError::CorruptCanonicalRow)?;
+    stored.detail = Some(serde_json::to_string(&detail).map_err(|_| KernelError::InvalidInput)?);
+    serde_json::to_vec(&stored).map_err(|_| KernelError::InvalidInput)
+}
+
 impl SourceDescriptorDetail {
     /// Whether the stored identity re-encodes to itself and names `object_id`. Publication derived every field from one encoding, so `false` is corruption of the stored row, and every Kernel read refuses such a row; a reader outside the Kernel applies the same test before trusting a span or tuple.
     pub fn is_consistent_with(&self, object_id: &str) -> bool {

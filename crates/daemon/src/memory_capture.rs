@@ -51,6 +51,7 @@ use host_runtime::wire::ByteCharge;
 use memory_store::MemoryStore;
 use memory_store::memory_capture::{
     BesideFragment, CAPTURE_HARNESSES, CaptureEnqueue, CaptureJob, CaptureSource, GIVEN_UP_ERRORS,
+    ToldGivenUp,
 };
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
@@ -2353,6 +2354,23 @@ fn capture_project(binding: &SessionBinding) -> String {
     binding.reader().reader_key()
 }
 
+/// How long a user's drop waits for the truncation behind it, for the connection and for a reader of another process
+/// together. The plugins give the whole call 15 seconds.
+const DROP_TRUNCATION_WAIT: Duration = Duration::from_secs(5);
+/// How long the daemon's pass waits so. Every other call of the store waits behind it, so it is half a second.
+pub(crate) const PASS_TRUNCATION_WAIT: Duration = Duration::from_millis(500);
+
+/// Takes the texts that a write cleared in the queue out of the store's database file and its log. A failure, as behind a
+/// reader that holds the truncation off, is a line of the log: the rows are cleared in any case, and the next pass tries
+/// again.
+pub(crate) fn truncate_cleared_captures(store: &MemoryStore, within: Duration) {
+    if let Err(error) = store.truncate_cleared_captures(within) {
+        reportln!(
+            "daemon: the store's log could not be written back: {error}; the next pass tries again"
+        );
+    }
+}
+
 /// Fragments a transform admitted but has not yet handed to the store.
 ///
 /// The memo learns a fragment only after the store accepted it, so a checkpoint
@@ -2857,6 +2875,10 @@ impl HandlerCore {
                 let dropped =
                     store.drop_unprepared_captures(&project, &harness, all, through, now_ms());
                 dropped.map(|dropped| {
+                    // The rows are cleared whatever comes of this, so the answer is the same.
+                    if dropped.count > 0 {
+                        truncate_cleared_captures(&store, DROP_TRUNCATION_WAIT);
+                    }
                     json!({"state":"dropped","count":dropped.count,"since":dropped.since,
                         "elsewhere":dropped.elsewhere})
                 })
@@ -2980,6 +3002,22 @@ impl HandlerCore {
         }
         Ok(bound)
     }
+}
+
+/// The members beside `given_up`, the count of `given_up`: how many of them waited for their own session or elsewhere, each
+/// where it is not zero, and when the first and the last of all were given up. None beside a count of zero.
+pub(crate) fn beside_given_up(
+    given_up: ToldGivenUp,
+) -> impl Iterator<Item = (&'static str, Value)> {
+    [
+        ("given_up_unopened", given_up.unopened as i64),
+        ("given_up_elsewhere", given_up.elsewhere as i64),
+        ("given_up_first_at_ms", given_up.first_at_ms),
+        ("given_up_last_at_ms", given_up.last_at_ms),
+    ]
+    .into_iter()
+    .filter(|(_, value)| *value != 0)
+    .map(|(name, value)| (name, value.into()))
 }
 
 struct CaptureWork {

@@ -472,8 +472,8 @@ fn label_step(label: &str) -> (u8, &'static str) {
 /// by whether the answer has results and is one for every cause of an empty one; for every other the word's row of "The
 /// caller's action for each word" in `docs/portable-contract.md` as one sentence, for `changed` with the client rule's
 /// bound on follows in the place of the rule's name, for `denied` and `unavailable` less the acts of a host, and for
-/// each less what it says of a `reach`, an `end` or a `write`, which no tool sends. A word without a row reads as
-/// `unavailable`, as the table has it. [`refused_step`] has `malformed_request`.
+/// each less what it says of a `reach`, an `end`, a `write` or a `capture`, which no tool sends. A word without a row
+/// reads as `unavailable`, as the table has it. [`refused_step`] has `malformed_request`.
 fn next_step(word: &str, has_results: bool) -> &'static str {
     match word {
         "complete" if has_results => {

@@ -435,6 +435,8 @@ describe("the block", () => {
         const contest = `Contested by ${id(9)}: "Assistant reported: The limit is\\u202e 500."`;
         expect(await h.block(1)).toBe(`It can enter the block.\n${contest}`);
         expect(await h.block(2)).toBe(`${NOT_APPROVED}\n${contest}`);
+        // The list's own line on the contest does not stand beside it.
+        expect((await h.show(id(1))).match(/contested by/gi)).toHaveLength(1);
 
         const reply = h.kernel.reply.bind(h.kernel);
         h.kernel.reply = (call) =>
