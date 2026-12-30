@@ -196,7 +196,7 @@ Never blanket-mark large ranges (e.g. "1-50") — review what each tag holds fir
 }
 ```
 
-### eidnara_note — description ~286 tokens, params ~317 tokens (total ~603)
+### eidnara_note — description ~331 tokens, params ~317 tokens (total ~648)
 
 **Description:**
 
