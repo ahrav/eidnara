@@ -57,6 +57,7 @@ export function createToolRegistry(args: {
             resolveProjectPath,
             resolveSessionDirectory: args.resolveSessionDirectory,
             allowedActions: eidnaraMemoryActions(pluginConfig),
+            namesPerson: pluginConfig.principal !== undefined,
         }),
     };
 
