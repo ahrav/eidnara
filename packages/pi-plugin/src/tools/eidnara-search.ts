@@ -50,6 +50,8 @@ export function createEidnaraSearchTool(
         name: "eidnara_search",
         label: "Eidnara: Search",
         description: EIDNARA_SEARCH_DESCRIPTION,
+        // A search changes nothing: a permission extension that goes by Pi's tool hints asks for no approval of it.
+        annotations: { readOnlyHint: true },
         parameters: ParamsSchema,
         async execute(_toolCallId, params: EidnaraSearchParams, signal, _onUpdate, ctx) {
             params = normalizeEidnaraSearchArgs(params);
