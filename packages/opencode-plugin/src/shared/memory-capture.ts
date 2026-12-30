@@ -544,6 +544,37 @@ export function currentExtractionNotice(
     return notice && !captureNoStands(config, directory, directory) ? notice : undefined;
 }
 
+/**
+ * What a status says of memory where the load of this session's plugin found the summarizer turned off and the user's
+ * file names a chain again. The daemon goes by the file as it is, so what waited is read; the fold stays with the load
+ * until the harness starts anew.
+ */
+export const SUMMARIZER_BACK_NOTICE =
+    "history_summarizer.disable was true when this session's plugin was loaded, and your file turns the summarizer off no longer: what you say is read for memory again. This session's history is folded again once you start the harness anew.";
+
+/**
+ * `notice`, the word of {@link memoryExtractionNotice} or of {@link currentExtractionNotice} on the load `config`, for a
+ * status that is read now. Where the load's cause is `history_summarizer.disable` and the files of `directory`, read at
+ * this call, name a summarizer chain, {@link SUMMARIZER_BACK_NOTICE} stands in its place: a status that goes on saying
+ * that no memory is taken, behind a file that the user has put right, says the contrary of what the daemon does. A
+ * file that cannot be read, and any other cause, leave `notice` as it is.
+ */
+export function extractionNoticeNow(
+    notice: string | undefined,
+    config: SummarizerConfig,
+    directory: string,
+): string | undefined {
+    if (notice === undefined || !isSummarizerTurnedOff(config)) return notice;
+    try {
+        const now = inspectPluginConfig(sessionConfigRoot(directory)).config;
+        return emptyChainCause(now.history_summarizer) === undefined
+            ? SUMMARIZER_BACK_NOTICE
+            : notice;
+    } catch {
+        return notice;
+    }
+}
+
 /** The line of a footer in the place of {@link memoryExtractionNotice}. */
 export function memoryExtractionStatus(
     ...[config, admission]: Parameters<typeof memoryExtractionNotice>

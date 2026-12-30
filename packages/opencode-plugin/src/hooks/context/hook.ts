@@ -43,6 +43,7 @@ import {
     createMemoryCaptureCheckpoint,
     createMemoryCaptureDrain,
     currentExtractionNotice,
+    extractionNoticeNow,
     FOREIGN_SESSION_ELSEWHERE_NOTICE,
     foreignSessionNotice,
     givenUpNotice,
@@ -1841,7 +1842,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         servesEditor,
         foldAuthority: deps.foldAuthority,
         get memoryNotice() {
-            const waits = currentExtractionNotice(deps.config, deps.admission, deps.directory);
+            const waits = extractionNoticeNow(
+                currentExtractionNotice(deps.config, deps.admission, deps.directory),
+                deps.config,
+                deps.directory,
+            );
             return waits ?? deps.liveSessionState?.unlistedReader;
         },
         // The settings are those of this directory's project, and a terminal can open a session of another one. A read that

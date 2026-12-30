@@ -13,6 +13,7 @@ import {
     captureFragments,
     captureStatusText,
     createMemoryCaptureCheckpoint,
+    extractionNoticeNow,
     givenUpIn,
     givenUpNotice,
     givenUpToast,
@@ -36,6 +37,7 @@ import {
     piUserOffer,
     projectCaptureOffText,
     SETTINGS_REFUSED_STATUS,
+    SUMMARIZER_BACK_NOTICE,
     tellingOfTheSwitch,
 } from "./memory-capture";
 
@@ -365,6 +367,46 @@ describe("capture that came on again behind the user's no", () => {
 
 describe("memory extraction notice", () => {
     const admitted = { status: "admitted" } as const;
+    it("says that memory is read again once the file names the summarizer anew behind the load", () => {
+        // Rejects a status that repeats the load's "no memory is taken from new messages" behind a file that the user has
+        // put right: the daemon goes by the file, and two rules were stored 5 s behind the change while the status of the
+        // open session still said that they wait (outside seat h331, the turn 1101 to 1111 in Pi and in OpenCode).
+        const was = process.env.XDG_CONFIG_HOME;
+        const base = mkdtempSync(join(tmpdir(), "summarizer-back-"));
+        const project = mkdtempSync(join(tmpdir(), "summarizer-back-project-"));
+        process.env.XDG_CONFIG_HOME = base;
+        try {
+            const file = join(base, "eidnara", "eidnara.jsonc");
+            mkdirSync(join(base, "eidnara"));
+            const load = { history_summarizer: { model: "provider/model", disable: true } };
+            const notice = memoryExtractionNotice(load, admitted);
+            expect(notice).toContain("no memory is taken from new messages");
+            // The key still stands in the file, so the load's word does.
+            writeFileSync(file, JSON.stringify(load));
+            expect(extractionNoticeNow(notice, load, project)).toBe(notice);
+            // The key is out and no model is named: nothing reads what is said, and the notice is left as it is.
+            writeFileSync(file, "{}");
+            expect(extractionNoticeNow(notice, load, project)).toBe(notice);
+            // The key is out and the model stands: what waited is read.
+            writeFileSync(
+                file,
+                JSON.stringify({ history_summarizer: { model: "provider/model" } }),
+            );
+            expect(extractionNoticeNow(notice, load, project)).toBe(SUMMARIZER_BACK_NOTICE);
+            expect(SUMMARIZER_BACK_NOTICE).not.toContain("no memory is taken");
+            expect(SUMMARIZER_BACK_NOTICE).not.toContain("still waits");
+            // A load that named no model keeps its own notice, and no notice stays none.
+            expect(extractionNoticeNow(MEMORY_EXTRACTION_WAITS_NOTICE, {}, project)).toBe(
+                MEMORY_EXTRACTION_WAITS_NOTICE,
+            );
+            expect(extractionNoticeNow(undefined, load, project)).toBeUndefined();
+        } finally {
+            rmSync(base, { recursive: true, force: true });
+            rmSync(project, { recursive: true, force: true });
+            if (was === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = was;
+        }
+    });
     it("names `eidnara setup` while capture is on and the summarizer chain is empty", () => {
         // The file is read as a session starts, in OpenCode as its server does, so an open one goes on as it was.
         expect(MEMORY_EXTRACTION_WAITS_NOTICE).toBe(

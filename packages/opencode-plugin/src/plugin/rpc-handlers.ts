@@ -68,6 +68,7 @@ import {
     captureNoStands,
     captureStatusText,
     currentExtractionNotice,
+    extractionNoticeNow,
     isMemoryOffUnread,
     memoryOffNotice,
     memoryStatusText,
@@ -944,7 +945,11 @@ export function registerRpcHandlers(
         liveSessionState,
         config: rawConfig,
         get memoryNotice() {
-            const waits = currentExtractionNotice(config, args.admission, directory);
+            const waits = extractionNoticeNow(
+                currentExtractionNotice(config, args.admission, directory),
+                config,
+                directory,
+            );
             return waits ?? liveSessionState.unlistedReader;
         },
         projectCaptureOff: projectCaptureOffText(config),
