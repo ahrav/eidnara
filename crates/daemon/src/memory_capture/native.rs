@@ -2957,8 +2957,10 @@ impl CaptureWork {
 /// Other runs tell what the join would give. The ordering of a batch asks it
 /// for the rows a source repeats. At the stage of two one run stands ahead of
 /// the settlement: its memories hold no failure lines, their links are as
-/// collapsed but for a copy of another text and a contest of their own words, and
-/// `settled_rows` is empty. A second
+/// collapsed but for those that are gone ahead of it, and `settled_rows` is empty. A
+/// link to another text as a memory's copy is gone. A contest of a memory's own words
+/// is gone only where the memory does not stand alone: a change a reading named comes
+/// here with that contest, on which the first rule below rests. A second
 /// stands ahead of the selected copies: a memory without a link may still get
 /// one. Of those two only the memories given are read, so the join keeps them in
 /// their order, ahead of any it adds.
