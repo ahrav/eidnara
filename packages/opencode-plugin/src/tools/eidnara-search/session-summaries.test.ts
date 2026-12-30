@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { KernelClient } from "../../shared/kernel-client";
+import { renderAntiMemoryContent } from "../../shared/kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { estimateTokens } from "../../shared/token-estimator";
 import { MAX_RENDERED_RESULT_TOKENS } from "./bounds";
@@ -23,17 +24,28 @@ const summary = (snippet: string, more: object = {}) => ({
     ...more,
 });
 
-/** One search over a kernel of `memories` texts and a daemon that answers the search of the summaries with `reply`. */
+/** A memory of the fake kernel; a text alone is one on the architecture. */
+type Memory = string | { decision_kind: string; summary: string };
+
+/** One search over a kernel of `memories` and a daemon that answers the search of the summaries with `reply`. */
 async function searched(
     args: EidnaraSearchArgs,
     reply: undefined | (() => unknown),
-    memories: readonly string[] = ["The parquet writer is ours."],
-    { enabled = true, abort }: { enabled?: boolean; abort?: AbortSignal } = {},
+    memories: readonly Memory[] = ["The parquet writer is ours."],
+    {
+        enabled = true,
+        abort,
+        withholdsResults,
+    }: { enabled?: boolean; abort?: AbortSignal; withholdsResults?: boolean } = {},
 ) {
     const kernel = new FakeKernel();
-    memories.forEach((text, index) => {
+    memories.forEach((memory, index) => {
         const object_id = `mem_${index.toString(16).padStart(32, "0")}`;
-        kernel.seedDecision({ object_id, decision_kind: "ARCHITECTURE", summary: text });
+        const row =
+            typeof memory === "string"
+                ? { decision_kind: "ARCHITECTURE", summary: memory }
+                : memory;
+        kernel.seedDecision({ object_id, ...row });
     });
     const transport = new FakeKernelTransport(kernel);
     const asked: SummariesRequest[] = [];
@@ -41,6 +53,7 @@ async function searched(
         kernelClient: ({ sessionId, projectRoot }) =>
             new KernelClient({ transport, enabled, sessionId, projectRoot }),
         resolveProjectPath: () => "git:repo-project",
+        withholdsResults,
         ...(reply && {
             summaries: async (request) => {
                 asked.push(request);
@@ -342,5 +355,89 @@ describe("the summaries of a session as a source of eidnara_search", () => {
             body: { name: "eidnara_search", arguments: { query: "q", limit: 3, match: "words" } },
             signal,
         });
+    });
+});
+
+describe("an answer of eidnara_search while results are withheld", () => {
+    const WITHHELD =
+        "Results of the tools that `retention.transient_tools` covers are in no memory and no summary, so no search finds them. Run the tool again to see its result.";
+    const none = () => answer();
+    const hit = () => answer(summary("As Parquet."));
+    const gone = () => Promise.reject(new Error("the daemon is gone"));
+    const id = `mem_${"0".repeat(32)}`;
+    const kept = ["The parquet writer is ours."];
+
+    /** The answer where results are withheld, and the one where none are. */
+    async function both(
+        args: EidnaraSearchArgs,
+        reply: undefined | (() => unknown),
+        memories: readonly Memory[] = [],
+        how: { enabled?: boolean } = {},
+    ) {
+        const [says, plain] = await Promise.all([
+            searched(args, reply, memories, { ...how, withholdsResults: true }),
+            searched(args, reply, memories, { ...how, withholdsResults: false }),
+        ]);
+        return { says: says.execution, plain: plain.execution };
+    }
+
+    // Rejects a sentence in the memory's own miss, which a found or a failed search of the summaries stands behind, and one
+    // left out where that search failed.
+    it("says where they are, behind everything else, where the search found nothing", async () => {
+        for (const [args, reply, end] of [
+            [{}, none, `in the memories of /tmp/eidnara-search.`],
+            [{}, undefined, `in the memories of /tmp/eidnara-search.`],
+            [{}, gone, `in the memories of /tmp/eidnara-search.\n\n${UNSEARCHED}`],
+            [{ sources: ["memory"] }, hit, `in the memories of /tmp/eidnara-search.`],
+            [{ sources: ["session"] }, none, `in the summaries of this session.`],
+            [{ query: id }, hit, `in the memories of /tmp/eidnara-search.`],
+        ] as [EidnaraSearchArgs, undefined | (() => unknown), string][]) {
+            const { says, plain } = await both(args, reply);
+            const what = `${JSON.stringify(args)} ${end}`;
+            expect(plain.text, what).toEndWith(` ${end}`);
+            const text = `${plain.text}\n${WITHHELD}`;
+            expect(says, what).toEqual({
+                ...plain,
+                text,
+                tokenCount: estimateTokens(text),
+            } as typeof says);
+        }
+    });
+
+    // Rejects a sentence that goes by the memories alone, by those delivered, or by the member alone.
+    it("is as ever where it holds a result, finds no room for one, searched nothing or is an error", async () => {
+        const off = { enabled: false };
+        const dense = () => answer(summary("⟦⟧".repeat(230)));
+        const session = { sources: ["session"] };
+        // One memory whose four fields together are longer than an answer.
+        const field = `parquet ${"⟦⟧".repeat(168)}`;
+        const wide = {
+            decision_kind: "REJECTED_APPROACH",
+            summary: renderAntiMemoryContent({
+                trigger: field,
+                rejectedStrategy: field,
+                rejectionReason: field,
+                saferAlternative: field,
+            }),
+        };
+        const unshownMemory = (await both({ query: "parquet" }, none, [wide])).plain;
+        expect(unshownMemory).toMatchObject({ prePack: [{}], delivered: [], omittedCount: 1 });
+        for (const [what, args, reply, memories, how] of [
+            ["a memory", {}, none, kept],
+            ["a memory, and the summaries failed", {}, gone, kept],
+            ["a memory without room", { query: "parquet" }, none, [wide]],
+            ["a summary", {}, hit, []],
+            ["a summary where memory is off", {}, hit, [], off],
+            ["a summary, asked for alone", session, hit, []],
+            ["a summary without room", session, dense, []],
+            ["no source", { sources: [] }, hit, []],
+            ["the summaries failed, asked for alone", session, gone, []],
+            ["memory is off, and no summary", {}, none, [], off],
+            ["memory is off, and the summaries failed", {}, gone, [], off],
+            ["no query", { query: "" }, none, []],
+        ] as [string, EidnaraSearchArgs, () => unknown, Memory[], { enabled?: boolean }?][]) {
+            const { says, plain } = await both(args, reply, memories, how);
+            expect(says, what).toEqual(plain);
+        }
     });
 });

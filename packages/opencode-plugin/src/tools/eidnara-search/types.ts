@@ -25,4 +25,6 @@ export interface EidnaraSearchToolDeps {
     resolveSessionDirectory?: SessionDirectoryResolver;
     /** Searches the summaries of the session. Absent where Eidnara folds none, so that source finds nothing there. */
     summaries?: SummarySearch;
+    /** Whether results of any tool are kept nowhere, as the loader read the user's file. A search that finds nothing says so. */
+    withholdsResults?: boolean;
 }

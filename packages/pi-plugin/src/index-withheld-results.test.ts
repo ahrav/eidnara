@@ -1,0 +1,97 @@
+import { afterEach, beforeEach, expect, it, spyOn } from "bun:test";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
+import type { KernelTransportCall } from "@eidnara/opencode/shared/kernel-client";
+import { createCountingPi, fakeContext, fakeKernelResolver } from "./__tests__/test-utils";
+import eidnaraPiExtension, { __test } from "./index";
+import eidnaraSubagentExtension from "./subagent-entry";
+import { EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
+
+const WITHHELD =
+    "Results of the tools that `retention.transient_tools` covers are in no memory and no summary, so no search finds them. Run the tool again to see its result.";
+
+const ENV = [EIDNARA_PI_SUBAGENT_ENV, "XDG_CONFIG_HOME", "XDG_DATA_HOME"];
+const originalEnv = ENV.map((name) => [name, process.env[name]] as const);
+const originalCwd = process.cwd();
+let root: string;
+let callSpy: { mockRestore: () => void };
+
+beforeEach(() => {
+    root = realpathSync.native(mkdtempSync(join(tmpdir(), "eidnara-pi-withheld-results-")));
+    process.env.XDG_CONFIG_HOME = join(root, "config");
+    process.env.XDG_DATA_HOME = join(root, "data");
+    delete process.env[EIDNARA_PI_SUBAGENT_ENV];
+    mkdirSync(join(root, "config", "eidnara"), { recursive: true });
+    mkdirSync(join(root, "checkout", ".git"), { recursive: true });
+    process.chdir(join(root, "checkout"));
+    __test.clearPiEidnaraActive();
+    // A daemon that holds no memory and no summary.
+    const { kernel } = fakeKernelResolver();
+    callSpy = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async (call) =>
+        call.method === "eidnara_search"
+            ? { content: [{ type: "text", text: "[]" }] }
+            : kernel.reply(call as KernelTransportCall),
+    );
+});
+
+afterEach(() => {
+    callSpy.mockRestore();
+    process.chdir(originalCwd);
+    for (const [name, value] of originalEnv) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+    }
+    __test.clearPiEidnaraActive();
+    __test.resetLoggedPiConfigDirs();
+    rmSync(root, { recursive: true, force: true });
+});
+
+/** The tools of a session of Pi, and those of the child process of a subagent. */
+const registrations = {
+    session: async () => {
+        const { pi, toolDefinitions } = createCountingPi();
+        await eidnaraPiExtension(pi);
+        return toolDefinitions;
+    },
+    child: async () => {
+        const { pi, toolDefinitions, allHandlers } = createCountingPi();
+        eidnaraSubagentExtension(pi);
+        for (const handler of allHandlers.get("session_start") ?? []) await handler();
+        return toolDefinitions;
+    },
+};
+
+// Rejects a member that the loader, one of the two entries or the registry loses, one that goes by the parsed list alone,
+// and a sentence that a query changes.
+for (const [when, transient_tools, said] of [
+    ["a tool is listed", ["vault"], `\n${WITHHELD}`],
+    ["the list cannot be read", "vault", `\n${WITHHELD}`],
+    ["none is listed", [], ""],
+] as const) {
+    for (const [name, register] of Object.entries(registrations)) {
+        it(`a miss of eidnara_search in a ${name} of Pi says where withheld results are while ${when}`, async () => {
+            const file = join(root, "config", "eidnara", "eidnara.jsonc");
+            const model = { history_summarizer: { model: "fixture/made" } };
+            writeFileSync(file, JSON.stringify({ ...model, retention: { transient_tools } }));
+            const search = (await register()).get("eidnara_search");
+            const directory = process.cwd();
+            for (const [sources, where] of [
+                [undefined, `the memories of ${directory}`],
+                [["memory"], `the memories of ${directory}`],
+                [["session"], "the summaries of this session"],
+            ] as const) {
+                for (const query of ["lantern", "umbrella"]) {
+                    const args = { query, sources } as never;
+                    const ctx = fakeContext("ses", directory) as never;
+                    const reply = await search?.execute("call", args, undefined, undefined, ctx);
+                    const text = (reply?.content[0] as { text: string } | undefined)?.text;
+                    expect(text?.slice(text.indexOf("No results found"))).toBe(
+                        `No results found for "${query}" in ${where}.${said}`,
+                    );
+                }
+            }
+        });
+    }
+}

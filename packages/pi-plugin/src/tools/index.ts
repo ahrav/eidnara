@@ -55,6 +55,8 @@ export interface RegisterToolsOptions {
     /** The actions of eidnara_memory; the default ones where it is left out. */
     memoryActions?: readonly EidnaraMemoryAction[];
     promptSurfaceRuntime?: PromptSurfaceRuntime;
+    /** The loader's member, for `eidnara_search`. */
+    withholdsResults?: boolean;
 }
 
 /** `search`, and no summary for a project in which Eidnara folds no session. */
@@ -91,6 +93,7 @@ export function registerEidnaraTools(pi: ExtensionAPI, opts: RegisterToolsOption
                     opts.rustToolBackends.summaries,
                     opts.foldsIn ?? (() => true),
                 ),
+                withholdsResults: opts.withholdsResults,
             }),
         ),
     );

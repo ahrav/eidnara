@@ -2796,6 +2796,7 @@ describe("transient-tools fixture", () => {
     interface TransientToolsRow {
         name: string;
         user: string;
+        transient?: string[];
         cause?: string;
         plugins_refuse?: true;
     }
@@ -2818,7 +2819,10 @@ describe("transient-tools fixture", () => {
                 expect(load, row.name).toThrow(/transient_tool/);
                 continue;
             }
-            const { config } = load();
+            const { config, withholdsResults } = load();
+            const isWithheld = row.cause !== undefined || (row.transient ?? []).length > 0;
+            // A member read from the parsed list says no where the list cannot be read, since its key is taken out.
+            expect(withholdsResults, row.name).toBe(isWithheld);
             const warnings = config.configWarnings ?? [];
             // No reference in the list is replaced, so none takes another setting with it or has a file read.
             expect(config.enabled, row.name).toBe(!row.user.includes('"enabled":false'));
