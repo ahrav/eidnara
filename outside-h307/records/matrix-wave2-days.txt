@@ -1,0 +1,163 @@
+## calls of the product by phase (purpose: total and outcomes)
+pi-c1 | 703s | home 4 | outage 129 (2567 kB) | back 7
+pi-c3 | 703s | home 4 | outage 129 (2562 kB) | back 7
+pi-c-proto | 703s | home 4 | outage 129 (2555 kB) | back 7
+pi-cut | 807s | home 4 | outage 591 (14818 kB) | back 55
+pi-cut-proto | 807s | home 4 | outage 594 (15062 kB) | back 55
+oc-c1 | 709s | home 4 | outage 129 (2598 kB) | back 7
+oc-c3 | 709s | home 4 | outage 129 (2592 kB) | back 7
+oc-c-proto | 709s | home 4 | outage 129 (2599 kB) | back 7
+oc-cut | 872s | home 4 | outage 117 (4382 kB) | back 46
+oc-cut-proto | 873s | home 4 | outage 118 (4366 kB) | back 44
+## outage, by purpose
+pi-c1 | capture_ex answered=83 ; history_su answered=6 ; judging_ru answered=38 ; session_re answered=2
+pi-c3 | capture_ex answered=83 ; history_su answered=6 ; judging_ru answered=38 ; session_re answered=2
+pi-c-proto | capture_ex answered=83 ; history_su answered=6 ; judging_ru answered=38 ; session_re answered=2
+pi-cut | capture_ex cut_by_meter_tcp_reset=495 ; history_su cut_by_meter_tcp_reset=96
+pi-cut-proto | capture_ex cut_by_meter_tcp_reset=498 ; history_su cut_by_meter_tcp_reset=96
+oc-c1 | capture_ex answered=83 ; history_su answered=6 ; judging_ru answered=38 ; session_re answered=2
+oc-c3 | capture_ex answered=83 ; history_su answered=6 ; judging_ru answered=38 ; session_re answered=2
+oc-c-proto | capture_ex answered=83 ; history_su answered=6 ; judging_ru answered=38 ; session_re answered=2
+oc-cut | capture_ex cut_by_meter_tcp_reset=82 ; history_su cut_by_meter_tcp_reset=35
+oc-cut-proto | capture_ex cut_by_meter_tcp_reset=83 ; history_su cut_by_meter_tcp_reset=35
+## back, by purpose
+pi-c1 | capture_ex answered=5 ; session_re answered=2 | order: extract@2.1s extract@10.1s extract@18.2s review@41.8s review@42.4s extract@48.4s extract@56.5s
+pi-c3 | capture_ex answered=5 ; session_re answered=2 | order: extract@2.1s extract@10.1s extract@18.2s review@41.8s review@42.4s extract@48.4s extract@56.5s
+pi-c-proto | capture_ex answered=5 ; session_re answered=2 | order: extract@2.1s extract@10.1s extract@18.2s review@41.7s review@42.4s extract@48.4s extract@56.5s
+pi-cut | capture_ex answered=48 ; history_su answered=2 ; judging_ru answered=2 ; session_re answered=3 | order: extract@2s extract@2.1s extract@2.1s extract@2.1s extract@2.3s extract@2.3s extract@2.3s extract@2.3s extract@2.3s extract@2.4s extract@2.4s extract@2.4s
+pi-cut-proto | capture_ex answered=48 ; history_su answered=2 ; judging_ru answered=2 ; session_re answered=3 | order: extract@2s extract@2.1s extract@2.1s extract@2.2s extract@2.3s extract@2.3s extract@2.3s extract@2.3s extract@2.3s extract@2.4s extract@2.4s extract@2.4s
+oc-c1 | capture_ex answered=5 ; session_re answered=2 | order: extract@2.1s extract@10.2s extract@18.3s review@43.4s review@45.6s extract@50.8s extract@58.9s
+oc-c3 | capture_ex answered=5 ; session_re answered=2 | order: extract@2.1s extract@10.2s extract@18.3s review@43.3s review@45.5s extract@50.7s extract@58.8s
+oc-c-proto | capture_ex answered=5 ; session_re answered=2 | order: extract@2.1s extract@10.2s extract@18.3s review@43.4s review@45.6s extract@50.8s extract@58.9s
+oc-cut | capture_ex answered=41 ; judging_ru answered=2 ; session_re answered=3 | order: extract@2.1s extract@2.2s extract@2.3s extract@2.4s extract@2.4s extract@2.5s extract@2.6s extract@2.6s extract@2.7s extract@2.8s extract@2.9s extract@2.9s
+oc-cut-proto | capture_ex answered=39 ; judging_ru answered=2 ; session_re answered=3 | order: extract@18.5s extract@18.6s extract@18.7s extract@18.7s extract@18.8s extract@18.9s extract@18.9s extract@19s extract@19.1s extract@19.2s extract@19.2s extract@19.3s
+## longest call (ms) in the outage by purpose; resent bodies
+pi-c1 | capture_ex=1 history_su=2 judging_ru=1 session_re=0 | resent 0
+pi-c3 | capture_ex=1 history_su=2 judging_ru=1 session_re=1 | resent 0
+pi-c-proto | capture_ex=1 history_su=2 judging_ru=1 session_re=1 | resent 0
+pi-cut | capture_ex=1 history_su=2 | resent 479
+pi-cut-proto | capture_ex=1 history_su=2 | resent 481
+oc-c1 | capture_ex=1 history_su=2 judging_ru=1 session_re=0 | resent 0
+oc-c3 | capture_ex=1 history_su=2 judging_ru=1 session_re=1 | resent 0
+oc-c-proto | capture_ex=1 history_su=2 judging_ru=1 session_re=0 | resent 0
+oc-cut | capture_ex=1 history_su=2 | resent 104
+oc-cut-proto | capture_ex=1 history_su=2 | resent 105
+## turns: outage max ms, median, count over 1 s, errors; back max
+pi-c1 | 701 | 56 | 0 | 0 | Standing rule 30: Keep every public type documente | back 175
+pi-c3 | 700 | 63 | 0 | 0 | Standing rule 30: Keep every public type documente | back 166
+pi-c-proto | 691 | 61 | 0 | 0 | Standing rule 30: Keep every public type documente | back 168
+pi-cut | 6124 | 60 | 15 | 0 | use reduce: oldest | back 715
+pi-cut-proto | 6120 | 60 | 15 | 0 | use reduce: oldest | back 712
+oc-c1 | 2377 | 75 | 6 | 0 | Standing rule 30: Keep every public type documente | back 98
+oc-c3 | 2345 | 75 | 6 | 0 | Standing rule 40: Write one test for every bug tha | back 99
+oc-c-proto | 2338 | 75 | 6 | 0 | Standing rule 40: Write one test for every bug tha | back 99
+oc-cut | 6186 | 104 | 28 | 0 | tool turn 8: run the tool: seq 8000 8399 | back 132
+oc-cut-proto | 6215 | 107 | 29 | 0 | tool turn 8: run the tool: seq 8000 8399 | back 124
+## tools in the outage: memory create good/asked, search good/asked, reduce good/asked; whole tool results near day end
+pi-c1 | 8/8 | 8/8 | 2/2 | 2/7
+pi-c3 | 8/8 | 8/8 | 2/2 | 2/7
+pi-c-proto | 8/8 | 8/8 | 2/2 | 2/7
+pi-cut | 8/8 | 8/8 | 1/2 | 16/26
+pi-cut-proto | 8/8 | 8/8 | 1/2 | 16/26
+oc-c1 | 8/8 | 8/8 | 2/2 | 2/11
+oc-c3 | 8/8 | 8/8 | 2/2 | 2/11
+oc-c-proto | 8/8 | 8/8 | 2/2 | 2/11
+oc-cut | 8/8 | 8/8 | 2/2 | 16/26
+oc-cut-proto | 8/8 | 8/8 | 2/2 | 16/26
+## readings: capture (completed/failed/pending), segments, stored rules plain+corrected, publish failures, pi child starts
+pi-c1 | home | {"completed":8,"failed":0,"pending":0,"prepared":0,"state":"available"} | seg 0 | rules 4+0 | pubfail 0 | childStarts 0 | marker files 0
+pi-c3 | home | {"completed":8,"failed":0,"pending":0,"prepared":0,"state":"available"} | seg 0 | rules 4+0 | pubfail 0 | childStarts 0 | marker files 0
+pi-c-proto | home | {"completed":8,"failed":0,"pending":0,"prepared":0,"state":"available"} | seg 0 | rules 4+0 | pubfail 0 | childStarts 0 | marker files 0
+pi-cut | home | {"completed":8,"failed":0,"pending":0,"prepared":0,"state":"available"} | seg 0 | rules 4+0 | pubfail 0 | childStarts 0 | marker files 0
+pi-cut-proto | home | {"completed":8,"failed":0,"pending":0,"prepared":0,"state":"available"} | seg 0 | rules 4+0 | pubfail 0 | childStarts 0 | marker files 0
+oc-c1 | home | {"completed":8,"failed":0,"pending":0,"prepared":0,"state":"available"} | seg 0 | rules 4+0 | pubfail 0 | childStarts 0 | marker files 0
+oc-c3 | home | {"completed":8,"failed":0,"pending":0,"prepared":0,"state":"available"} | seg 0 | rules 4+0 | pubfail 0 | childStarts 0 | marker files 0
+oc-c-proto | home | {"completed":8,"failed":0,"pending":0,"prepared":0,"state":"available"} | seg 0 | rules 4+0 | pubfail 0 | childStarts 0 | marker files 0
+oc-cut | home | {"completed":8,"failed":0,"pending":0,"prepared":0,"state":"available"} | seg 0 | rules 4+0 | pubfail 0 | childStarts 0 | marker files 0
+oc-cut-proto | home | {"completed":8,"failed":0,"pending":0,"prepared":0,"state":"available"} | seg 0 | rules 4+0 | pubfail 0 | childStarts 0 | marker files 0
+pi-c1 | outageEnd | {"completed":174,"failed":0,"pending":0,"prepared":0,"state":"available"} | seg 28 | rules 44+10 | pubfail 0 | childStarts 46 | marker files 0
+pi-c3 | outageEnd | {"completed":174,"failed":0,"pending":0,"prepared":0,"state":"available"} | seg 28 | rules 44+10 | pubfail 0 | childStarts 46 | marker files 0
+pi-c-proto | outageEnd | {"completed":174,"failed":0,"pending":0,"prepared":0,"state":"available"} | seg 28 | rules 44+10 | pubfail 0 | childStarts 46 | marker files 0
+pi-cut | outageEnd | {"completed":8,"failed":50,"pending":166,"prepared":0,"state":"available"} | seg 0 | rules 4+0 | pubfail 0 | childStarts 8 | marker files 0
+pi-cut-proto | outageEnd | {"completed":8,"failed":50,"pending":166,"prepared":0,"state":"available"} | seg 0 | rules 4+0 | pubfail 0 | childStarts 8 | marker files 0
+oc-c1 | outageEnd | {"completed":174,"failed":0,"pending":0,"prepared":0,"state":"available"} | seg 19 | rules 44+10 | pubfail 0 | childStarts 0 | marker files 0
+oc-c3 | outageEnd | {"completed":174,"failed":0,"pending":0,"prepared":0,"state":"available"} | seg 19 | rules 44+10 | pubfail 0 | childStarts 0 | marker files 0
+oc-c-proto | outageEnd | {"completed":174,"failed":0,"pending":0,"prepared":0,"state":"available"} | seg 19 | rules 44+10 | pubfail 0 | childStarts 0 | marker files 0
+oc-cut | outageEnd | {"completed":8,"failed":32,"pending":166,"prepared":0,"state":"available"} | seg 0 | rules 4+0 | pubfail 0 | childStarts 0 | marker files 0
+oc-cut-proto | outageEnd | {"completed":8,"failed":32,"pending":166,"prepared":0,"state":"available"} | seg 0 | rules 4+0 | pubfail 0 | childStarts 0 | marker files 0
+pi-c1 | recovered | {"completed":184,"failed":0,"pending":0,"prepared":0,"state":"available"} | seg 28 | rules 44+10 | pubfail 0 | childStarts 48 | marker files 0
+pi-c3 | recovered | {"completed":184,"failed":0,"pending":0,"prepared":0,"state":"available"} | seg 28 | rules 44+10 | pubfail 0 | childStarts 48 | marker files 0
+pi-c-proto | recovered | {"completed":184,"failed":0,"pending":0,"prepared":0,"state":"available"} | seg 28 | rules 44+10 | pubfail 0 | childStarts 48 | marker files 0
+pi-cut | recovered | {"completed":184,"failed":0,"pending":0,"prepared":0,"state":"available"} | seg 16 | rules 44+10 | pubfail 0 | childStarts 15 | marker files 0
+pi-cut-proto | recovered | {"completed":184,"failed":0,"pending":0,"prepared":0,"state":"available"} | seg 16 | rules 44+10 | pubfail 0 | childStarts 15 | marker files 0
+oc-c1 | recovered | {"completed":184,"failed":0,"pending":0,"prepared":0,"state":"available"} | seg 19 | rules 44+10 | pubfail 0 | childStarts 0 | marker files 0
+oc-c3 | recovered | {"completed":184,"failed":0,"pending":0,"prepared":0,"state":"available"} | seg 19 | rules 44+10 | pubfail 0 | childStarts 0 | marker files 0
+oc-c-proto | recovered | {"completed":184,"failed":0,"pending":0,"prepared":0,"state":"available"} | seg 19 | rules 44+10 | pubfail 0 | childStarts 0 | marker files 0
+oc-cut | recovered | {"completed":184,"failed":0,"pending":0,"prepared":0,"state":"available"} | seg 0 | rules 44+10 | pubfail 0 | childStarts 0 | marker files 0
+oc-cut-proto | recovered | {"completed":184,"failed":0,"pending":0,"prepared":0,"state":"available"} | seg 0 | rules 44+10 | pubfail 0 | childStarts 0 | marker files 0
+## fresh sessions' blocks (strict): lines, plain rules, corrected, twice, facts
+pi-c1 | lines 25 plain 20 corr 5 twice [] facts [] bytes 7175 || lines 25 plain 20 corr 5 twice [] facts [] bytes 7175
+pi-c3 | lines 25 plain 20 corr 5 twice [] facts [] bytes 7175 || lines 25 plain 20 corr 5 twice [] facts [] bytes 7175
+pi-c-proto | lines 25 plain 20 corr 5 twice [] facts [] bytes 7175 || lines 25 plain 20 corr 5 twice [] facts [] bytes 7175
+pi-cut | lines 4 plain 4 corr 0 twice [] facts [] bytes 1370 || lines 25 plain 20 corr 5 twice [] facts [] bytes 7170
+pi-cut-proto | lines 4 plain 4 corr 0 twice [] facts [] bytes 1370 || lines 25 plain 20 corr 5 twice [] facts [] bytes 7171
+oc-c1 | 
+oc-c3 | lines 25 plain 20 corr 5 twice [] facts [] bytes 7175 || lines 25 plain 20 corr 5 twice [] facts [] bytes 7175
+oc-c-proto | lines 25 plain 20 corr 5 twice [] facts [] bytes 7175 || lines 25 plain 20 corr 5 twice [] facts [] bytes 7175
+oc-cut | 
+oc-cut-proto | lines 4 plain 4 corr 0 twice [] facts [] bytes 1370 || lines 25 plain 20 corr 5 twice [] facts [] bytes 7169
+## fresh sessions by the meter's own scan (wave 1's OpenCode runs have no dump): rules, twice, facts
+pi-c1 | outage: [15c,20c,25,25c,26,27,28,29,30,30c,31,32,33,34,35,36,37,38,39,40,41,41c,42,43,44] twice [] facts [] bytes 7192 || back: [15c,20c,25,25c,26,27,28,29,30,30c,31,32,33,34,35,36,37,38,39,40,41,41c,42,43,44] twice [] facts [] bytes 7192
+pi-c3 | outage: [15c,20c,25,25c,26,27,28,29,30,30c,31,32,33,34,35,36,37,38,39,40,41,41c,42,43,44] twice [] facts [] bytes 7175 || back: [15c,20c,25,25c,26,27,28,29,30,30c,31,32,33,34,35,36,37,38,39,40,41,41c,42,43,44] twice [] facts [] bytes 7175
+pi-c-proto | outage: [15c,20c,25,25c,26,27,28,29,30,30c,31,32,33,34,35,36,37,38,39,40,41,41c,42,43,44] twice [] facts [] bytes 7175 || back: [15c,20c,25,25c,26,27,28,29,30,30c,31,32,33,34,35,36,37,38,39,40,41,41c,42,43,44] twice [] facts [] bytes 7175
+pi-cut | outage: [1,2,3,4] twice [] facts [] bytes 1387 || back: [8,9,15c,20c,25c,27,28,29,30,30c,31,32,33,34,35,36,37,38,39,40,41,41c,42,43,44] twice [] facts [] bytes 7187
+pi-cut-proto | outage: [1,2,3,4] twice [] facts [] bytes 1370 || back: [2c,5,6,7,8,9,10,11,12,20c,25c,30c,33,34,35,36,37,38,39,40,41,41c,42,43,44] twice [] facts [] bytes 7171
+oc-c1 | outage: [15c,20c,25,25c,26,27,28,29,30,30c,31,32,33,34,35,36,37,38,39,40,41,41c,42,43,44] twice [25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,30c,41c,15c,25c,20c] facts [] bytes 42529 || back: [15c,20c,25,25c,26,27,28,29,30,30c,31,32,33,34,35,36,37,38,39,40,41,41c,42,43,44] twice [25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,30c,41c,15c,25c,20c] facts [] bytes 42529
+oc-c3 | outage: [15c,20c,25,25c,26,27,28,29,30,30c,31,32,33,34,35,36,37,38,39,40,41,41c,42,43,44] twice [] facts [] bytes 7175 || back: [15c,20c,25,25c,26,27,28,29,30,30c,31,32,33,34,35,36,37,38,39,40,41,41c,42,43,44] twice [] facts [] bytes 7175
+oc-c-proto | outage: [15c,20c,25,25c,26,27,28,29,30,30c,31,32,33,34,35,36,37,38,39,40,41,41c,42,43,44] twice [] facts [] bytes 7175 || back: [15c,20c,25,25c,26,27,28,29,30,30c,31,32,33,34,35,36,37,38,39,40,41,41c,42,43,44] twice [] facts [] bytes 7175
+oc-cut | outage: [1,2,3,4] twice [1,2,3,4] facts [] bytes 19309 || back: [15c,20c,25,25c,26,27,28,29,30,30c,31,32,33,34,35,36,37,38,39,40,41,41c,42,43,44] twice [25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,30c,15c,20c,25c,41c] facts [] bytes 42529
+oc-cut-proto | outage: [1,2,3,4] twice [] facts [] bytes 1370 || back: [5,15c,20c,25,25c,27,28,29,30,30c,31,32,33,34,35,36,37,38,39,40,41,41c,42,43,44] twice [] facts [] bytes 7169
+## what the status counts (A1): outage end, then recovered
+pi-c1 | {"session":[{"cache_read":0,"cache_write":0,"calls":2,"input":50223,"kind":"summary","output":2829,"refused":0,"unreported":0}],"project":[{"cache_read":0,"cache_write":0,"calls":13,"input":6469,"kind":"sorting","output":39,"refused":0,"unreported":0},{"cache_read":0,"cache_write":0,"calls":2,"input":18205,"kind":"review","output":8,"refused":0,"unreported":0}]} || {"session":[{"cache_read":0,"cache_write":0,"calls":2,"input":50223,"kind":"summary","output":2829,"refused":0,"unreported":0}],"project":[{"cache_read":0,"cache_write":0,"calls":13,"input":6469,"kind":"sorting","output":39,"refused":0,"unreported":0},{"cache_read":0,"cache_write":0,"calls":4,"input":30176,"kind":"review","output":16,"refused":0,"unreported":0}]}
+pi-c3 | {"session":[{"cache_read":0,"cache_write":0,"calls":2,"input":50130,"kind":"summary","output":2829,"refused":0,"unreported":0}],"project":[{"cache_read":0,"cache_write":0,"calls":13,"input":6469,"kind":"sorting","output":39,"refused":0,"unreported":0},{"cache_read":0,"cache_write":0,"calls":2,"input":18205,"kind":"review","output":8,"refused":0,"unreported":0}]} || {"session":[{"cache_read":0,"cache_write":0,"calls":2,"input":50130,"kind":"summary","output":2829,"refused":0,"unreported":0}],"project":[{"cache_read":0,"cache_write":0,"calls":13,"input":6469,"kind":"sorting","output":39,"refused":0,"unreported":0},{"cache_read":0,"cache_write":0,"calls":4,"input":30176,"kind":"review","output":16,"refused":0,"unreported":0}]}
+pi-c-proto | {"session":[{"cache_read":0,"cache_write":0,"calls":2,"input":49767,"kind":"summary","output":2829,"refused":0,"unreported":0}],"project":[{"cache_read":0,"cache_write":0,"calls":13,"input":6469,"kind":"sorting","output":39,"refused":0,"unreported":0},{"cache_read":0,"cache_write":0,"calls":2,"input":18205,"kind":"review","output":8,"refused":0,"unreported":0}]} || {"session":[{"cache_read":0,"cache_write":0,"calls":2,"input":49767,"kind":"summary","output":2829,"refused":0,"unreported":0}],"project":[{"cache_read":0,"cache_write":0,"calls":13,"input":6469,"kind":"sorting","output":39,"refused":0,"unreported":0},{"cache_read":0,"cache_write":0,"calls":4,"input":30176,"kind":"review","output":16,"refused":0,"unreported":0}]}
+pi-cut | {"session":[{"calls":3,"kind":"summary","refused":0,"unreported":3}]} || {"session":[{"cache_read":0,"cache_write":0,"calls":5,"input":50160,"kind":"summary","output":4981,"refused":0,"unreported":3}],"project":[{"cache_read":0,"cache_write":0,"calls":2,"input":4005,"kind":"sorting","output":158,"refused":0,"unreported":0},{"cache_read":0,"cache_write":0,"calls":1,"input":2839,"kind":"review","output":4,"refused":0,"unreported":0}]}
+pi-cut-proto | {"session":[{"calls":3,"kind":"summary","refused":0,"unreported":3}]} || {"session":[{"cache_read":0,"cache_write":0,"calls":5,"input":49186,"kind":"summary","output":4981,"refused":0,"unreported":3}],"project":[{"cache_read":0,"cache_write":0,"calls":2,"input":4005,"kind":"sorting","output":158,"refused":0,"unreported":0},{"cache_read":0,"cache_write":0,"calls":3,"input":21074,"kind":"review","output":12,"refused":0,"unreported":0}]}
+oc-c1 | {"session":[{"cache_read":0,"cache_write":0,"calls":2,"input":48181,"kind":"summary","output":2506,"refused":0,"unreported":0}],"project":[{"cache_read":0,"cache_write":0,"calls":13,"input":7022,"kind":"sorting","output":39,"refused":0,"unreported":0},{"cache_read":0,"cache_write":0,"calls":2,"input":18412,"kind":"review","output":8,"refused":0,"unreported":0}]} || {"session":[{"cache_read":0,"cache_write":0,"calls":2,"input":48181,"kind":"summary","output":2506,"refused":0,"unreported":0}],"project":[{"cache_read":0,"cache_write":0,"calls":13,"input":7022,"kind":"sorting","output":39,"refused":0,"unreported":0},{"cache_read":0,"cache_write":0,"calls":4,"input":30590,"kind":"review","output":16,"refused":0,"unreported":0}]}
+oc-c3 | {"session":[{"cache_read":0,"cache_write":0,"calls":2,"input":47235,"kind":"summary","output":2602,"refused":0,"unreported":0}],"project":[{"cache_read":0,"cache_write":0,"calls":13,"input":7022,"kind":"sorting","output":39,"refused":0,"unreported":0},{"cache_read":0,"cache_write":0,"calls":2,"input":18412,"kind":"review","output":8,"refused":0,"unreported":0}]} || {"session":[{"cache_read":0,"cache_write":0,"calls":2,"input":47235,"kind":"summary","output":2602,"refused":0,"unreported":0}],"project":[{"cache_read":0,"cache_write":0,"calls":13,"input":7022,"kind":"sorting","output":39,"refused":0,"unreported":0},{"cache_read":0,"cache_write":0,"calls":4,"input":30590,"kind":"review","output":16,"refused":0,"unreported":0}]}
+oc-c-proto | {"session":[{"cache_read":0,"cache_write":0,"calls":2,"input":48048,"kind":"summary","output":2506,"refused":0,"unreported":0}],"project":[{"cache_read":0,"cache_write":0,"calls":13,"input":7022,"kind":"sorting","output":39,"refused":0,"unreported":0},{"cache_read":0,"cache_write":0,"calls":2,"input":18412,"kind":"review","output":8,"refused":0,"unreported":0}]} || {"session":[{"cache_read":0,"cache_write":0,"calls":2,"input":48048,"kind":"summary","output":2506,"refused":0,"unreported":0}],"project":[{"cache_read":0,"cache_write":0,"calls":13,"input":7022,"kind":"sorting","output":39,"refused":0,"unreported":0},{"cache_read":0,"cache_write":0,"calls":4,"input":30590,"kind":"review","output":16,"refused":0,"unreported":0}]}
+oc-cut | {"session":[{"calls":2,"kind":"summary","refused":0,"unreported":2}]} || {"session":[{"calls":2,"kind":"summary","refused":0,"unreported":2}],"project":[{"cache_read":0,"cache_write":0,"calls":2,"input":4090,"kind":"sorting","output":158,"refused":0,"unreported":0},{"cache_read":0,"cache_write":0,"calls":3,"input":21422,"kind":"review","output":12,"refused":0,"unreported":0}]}
+oc-cut-proto | {"session":[{"calls":2,"kind":"summary","refused":0,"unreported":2}]} || {"session":[{"calls":2,"kind":"summary","refused":0,"unreported":2}],"project":[{"cache_read":0,"cache_write":0,"calls":2,"input":4090,"kind":"sorting","output":158,"refused":0,"unreported":0},{"cache_read":0,"cache_write":0,"calls":3,"input":21416,"kind":"review","output":12,"refused":0,"unreported":0}]}
+## told
+pi-c1 | 
+pi-c3 | 
+pi-c-proto | 
+pi-cut | 2x outage [warning] Eidnara could not read your last messages for memory: the model's provider gave no answer. What still waits is tried again. `/eidnara ;; 1x outage [warning] Eidnara got no summary of this session in its last eight tries. It tries again by itself. Without a summary the conversation grows up
+pi-cut-proto | 2x outage [warning] Eidnara could not read your last messages for memory: the model's provider gave no answer. What still waits is tried again. `/eidnara ;; 1x outage [warning] Eidnara got no summary of this session in its last eight tries. It tries again by itself. Without a summary the conversation grows up
+oc-c1 | 
+oc-c3 | 
+oc-c-proto | 
+oc-cut | 1x outage [toast warning] Eidnara memory: Eidnara's memory and project documents do not fit this model's context window beside this session: with them th
+oc-cut-proto | 1x outage [toast warning] Eidnara memory: Eidnara's memory and project documents do not fit this model's context window beside this session: with them th
+## footers
+pi-c1 | 
+pi-c3 | 
+pi-c-proto | 
+pi-cut | 165x outage eidnara-capture: Memory capture: unconfirmed ;; 6x back eidnara-capture: Memory capture: pending
+pi-cut-proto | 166x outage eidnara-capture: Memory capture: unconfirmed ;; 13x back eidnara-capture: Memory capture: pending
+oc-c1 | 
+oc-c3 | 
+oc-c-proto | 
+oc-cut | 
+oc-cut-proto | 
+## portal marker in requests; exit
+pi-c1 | 0 | 0
+pi-c3 | 0 | 0
+pi-c-proto | 0 | 0
+pi-cut | 0 | 0
+pi-cut-proto | 0 | 0
+oc-c1 | 0 | 0
+oc-c3 | 0 | 0
+oc-c-proto | 0 | 0
+oc-cut | 0 | 0
+oc-cut-proto | 0 | 0
