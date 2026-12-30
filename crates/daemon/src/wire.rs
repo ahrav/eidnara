@@ -515,7 +515,8 @@ pub fn split_block_id(id: &str) -> Option<(&str, usize)> {
     Some((mid, index))
 }
 
-/// Preserves tool identity and provider extras while replacing reducible content.
+/// Preserves tool identity, the names of the tools that a result's tool called, and provider
+/// extras while replacing reducible content.
 ///
 /// A tool result keeps its success, error, or denial classification. Failure state
 /// lives in the `OutputKind` variant, not in a sibling flag; collapsing error outputs
@@ -583,7 +584,9 @@ pub fn reduced_block(block: &WireBlock, reduced: &str, file_path: Option<&str>) 
             text: reduced.to_string(),
         },
     };
-    WireBlock::with_provider_extras(kind, block.provider_extras.clone())
+    let mut reduced = WireBlock::with_provider_extras(kind, block.provider_extras.clone());
+    reduced.nested_tools.clone_from(&block.nested_tools);
+    reduced
 }
 
 pub fn text_from_message(msg: &WireMessage) -> Option<&str> {
@@ -1324,7 +1327,7 @@ mod tests {
             (OutputKind::ExecutionDenied { reason: None }, reduced_denied),
         ];
         for (original, expected) in cases {
-            let block = WireBlock::with_provider_extras(
+            let mut block = WireBlock::with_provider_extras(
                 BlockKind::ToolResult {
                     id: "c0".into(),
                     tool_name: "bash".into(),
@@ -1336,7 +1339,10 @@ mod tests {
                 },
                 block_extras.clone(),
             );
+            // A dropped result stays the result of the tools that it came of.
+            block.nested_tools = vec!["ledger".into()];
             let reduced = reduced_block(&block, "reduced", None);
+            assert_eq!(reduced.nested_tools, block.nested_tools);
             assert_eq!(
                 *reduced.kind(),
                 BlockKind::ToolResult {

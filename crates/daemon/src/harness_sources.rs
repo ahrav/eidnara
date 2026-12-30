@@ -640,7 +640,7 @@ pub fn pi_units(
         .map(|units| units.expect("an allowance that admits every unit never stops"))
 }
 
-/// `pi_units_within` follows [`pi_units`]'s rules and calls `admit` with each unit's retained byte count as the unit is built. If `admit` returns `false`, the function drops that unit and returns `Ok(None)`. `leaves_out` is asked once for a tool result, with its tool's name, and where it answers `true` the result gives no unit, whatever its content holds.
+/// `pi_units_within` follows [`pi_units`]'s rules and calls `admit` with each unit's retained byte count as the unit is built. If `admit` returns `false`, the function drops that unit and returns `Ok(None)`. `leaves_out` is asked for a tool result with its tool's name, and behind that with each name of `crate::codec::pi::nested_tools`, and at its first `true` the result gives no unit, whatever its content holds.
 ///
 /// # Errors
 ///
@@ -686,7 +686,9 @@ pub fn pi_units_within(
     let mut kept = Kept::new(admit);
     if role == "toolResult" {
         let tool_name = message_value.get("toolName").and_then(Value::as_str);
-        if tool_name.is_some_and(leaves_out) {
+        let mut names =
+            (tool_name.into_iter()).chain(crate::codec::pi::nested_tools(message_value));
+        if names.any(leaves_out) {
             return Ok(Some(kept.units));
         }
         let tool = ToolBlock {

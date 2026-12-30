@@ -240,7 +240,10 @@ fn kind_heap_bytes(kind: &BlockKind) -> usize {
 
 /// Estimates total bytes retained by one wire block.
 pub(crate) fn wire_block_retained_bytes(block: &WireBlock) -> usize {
+    let names = block.nested_tools.iter().map(String::capacity).sum();
     size_of::<WireBlock>()
+        .saturating_add(block.nested_tools.capacity() * size_of::<String>())
+        .saturating_add(names)
         .saturating_add(kind_heap_bytes(block.kind()))
         .saturating_add(provider_extras_heap_bytes(&block.provider_extras))
 }
@@ -337,6 +340,13 @@ mod tests {
         assert_eq!(
             wire_message_retained_bytes(&reserved) - wire_message_retained_bytes(&exact),
             7 * size_of::<WireBlock>()
+        );
+
+        let mut named = exact.clone();
+        named.content_mut()[0].nested_tools = vec!["ledger".to_owned()];
+        assert_eq!(
+            wire_message_retained_bytes(&named) - wire_message_retained_bytes(&exact),
+            size_of::<String>() + 6
         );
     }
 }

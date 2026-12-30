@@ -144,6 +144,71 @@ pub(super) fn pi_turn() -> Turn {
     }
 }
 
+/// Pi: two scripts of `codemode`, the first of which called [`LEDGER`] and another tool, while its call in the second
+/// failed, and what the model said behind each. Pi's own record of the calls holds the text of the failure.
+fn pi_script_turn() -> Turn {
+    let says = |id: &str, stop: &str, part: Value| {
+        pi_row(
+            id,
+            json!({ "role": "assistant", "stopReason": stop, "timestamp": AT_MS + 1, "content": [part] }),
+        )
+    };
+    let calls = |id: &str, call: &str| {
+        let part = json!({ "type": "toolCall", "id": call, "name": "codemode", "arguments": { "code": "made()" } });
+        says(id, "toolUse", part)
+    };
+    let printed = |id: &str, call: &str, text: &str, nested: Value| {
+        pi_row(
+            id,
+            json!({
+                "role": "toolResult", "toolCallId": call, "toolName": "codemode", "isError": false,
+                "content": [{ "type": "text", "text": text }], "timestamp": AT_MS + 3,
+                "nestedCalls": { "calls": nested, "complete": true },
+            }),
+        )
+    };
+    let mut turn = pi_turn();
+    turn.rows = vec![
+        turn.rows[0].clone(),
+        calls("a1", "c1"),
+        printed(
+            "r1",
+            "c1",
+            "amber lantern folds seven quiet maps",
+            json!([
+                { "id": "c1/1", "name": "bash", "status": "ok", "arguments": { "command": "ls" } },
+                { "id": "c1/2", "name": LEDGER, "status": "ok", "arguments": {} },
+            ]),
+        ),
+        calls("a2", "c2"),
+        printed(
+            "r2",
+            "c2",
+            "granite whistle borrows a slow umbrella",
+            json!([{ "id": "c2/1", "name": LEDGER, "status": "error", "arguments": {},
+                "error": "copper kettle hums beside the north stair" }]),
+        ),
+        says(
+            "a3",
+            "stop",
+            json!({ "type": "text", "text": "hollow comet paints the winter ladder" }),
+        ),
+    ];
+    turn.shown = [
+        "codemode; completed; bytes=36",
+        "codemode; completed; bytes=39",
+    ];
+    turn.results = vec![
+        "amber lantern folds seven quiet maps",
+        "granite whistle borrows a slow umbrella",
+    ];
+    turn.beside = vec![
+        "copper kettle hums beside the north stair",
+        "hollow comet paints the winter ladder",
+    ];
+    turn
+}
+
 fn later_ids(number: u64) -> [String; 2] {
     [format!("lu{number}"), format!("la{number}")]
 }
@@ -688,6 +753,153 @@ async fn a_listed_tools_result_is_stored_in_no_row() {
             assert_eq!(stored, *text, "{case}: {}", tag.block_id);
         }
         assert_eq!(kept.counts["transient_source_capture"], 0, "{case}");
+    }
+}
+
+/// A script of Pi's that called a listed tool: behind the turn, a drop, the fold and one more pass nothing holds what it
+/// printed, what Pi's record says of the call that failed, or the model's answer, and the summarizer is shown the size
+/// alone. The list names the tool's server and not `codemode`. With a list that names none of the tools that the
+/// scripts called, each result is kept byte for byte. The model gets the same request either way. A rule by the
+/// result's own name leaves what the scripts printed and the answer, and one that takes every script keeps none. The
+/// text of the failed call goes into no row under any rule; what is held of it in memory is
+/// `a_handoff_is_charged_nothing_of_a_transient_result`'s.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_listed_tool_behind_a_script_is_stored_in_no_row() {
+    let turn = pi_script_turn();
+    let withheld = keep(&turn, listed(&["mcp__made__*"])).await;
+    assert_eq!(withheld.found, BTreeSet::new());
+    assert_eq!(withheld.identities, [TRANSIENT_DIGEST; 2]);
+    assert_eq!(withheld.tags.len(), 2);
+    for tag in &withheld.tags {
+        assert!(tag.source_bytes.is_empty(), "{tag:?}");
+    }
+    for shown in turn.shown {
+        assert!(withheld.prompts.contains(shown), "{}", withheld.prompts);
+    }
+    let answer = "[answer withheld; bytes=37]";
+    assert!(withheld.prompts.contains(answer), "{}", withheld.prompts);
+    for text in turn.results.iter().chain(&turn.beside) {
+        assert!(!withheld.prompts.contains(text), "{}", withheld.prompts);
+    }
+    assert_eq!(withheld.counts["adapter_refused"], 0);
+    assert!(withheld.counts["transient_source_capture"].as_u64() > Some(0));
+
+    let kept = keep(&turn, listed(&["mcp__other__*", "ledger"])).await;
+    let digests: Vec<String> = turn.digests().iter().map(|digest| hex(digest)).collect();
+    assert_eq!(kept.identities, digests);
+    let stored = kept.tags.iter().map(|tag| tag.source_bytes.as_slice());
+    let texts = turn.results.iter().map(|text| text.as_bytes());
+    assert!(stored.eq(texts), "{:?}", kept.tags);
+    for text in &turn.results {
+        assert!(kept.prompts.contains(text), "{}", kept.prompts);
+        let digest =
+            format!("kernel.sqlite:evidence_meta.artifact_digest: the hex digest of {text:?}");
+        assert!(
+            kept.found.iter().any(|found| found.ends_with(&digest)),
+            "{:#?}",
+            kept.found
+        );
+    }
+    assert_eq!(kept.counts["transient_source_capture"], 0);
+
+    for text in &turn.results {
+        assert!(withheld.served.contains(text), "{}", withheld.served);
+    }
+    assert_eq!(withheld.served, kept.served);
+}
+
+/// A result goes by its own name and by Pi's record of the calls that its tool made. Where the list holds any tool, a
+/// record that is not whole, or that is no such record, counts as one that names a listed tool; where it is empty nothing
+/// counts. Each place asks for the same: the stored rows, source capture, and the reader of failed commands, whose call
+/// is one of an extension's tool here, since a call of `codemode` holds no command.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_script_goes_by_its_record_wherever_a_tool_is_listed() {
+    const TEXT: &str = "error: amber lantern folds seven quiet maps";
+    let bash = json!({ "id": "c1/1", "name": "bash", "status": "ok", "arguments": {} });
+    let ledger = json!({ "id": "c1/2", "name": LEDGER, "status": "ok", "arguments": {} });
+    let unnamed = json!({ "id": "c1/2", "status": "ok", "arguments": {} });
+    let mut bare = None;
+    for (case, record, is_withheld) in [
+        ("no record", None, false),
+        (
+            "unlisted",
+            Some(json!({ "calls": [bash], "complete": true })),
+            false,
+        ),
+        (
+            "listed",
+            Some(json!({ "calls": [ledger, ledger, bash], "complete": true })),
+            true,
+        ),
+        (
+            "not complete",
+            Some(json!({ "calls": [bash], "complete": false })),
+            true,
+        ),
+        (
+            "not said to be complete",
+            Some(json!({ "calls": [bash] })),
+            true,
+        ),
+        ("no calls", Some(json!({ "complete": true })), true),
+        (
+            "calls that are no list",
+            Some(json!({ "calls": { "0": bash }, "complete": true })),
+            true,
+        ),
+        (
+            "a call without a name",
+            Some(json!({ "calls": [bash, unnamed], "complete": true })),
+            true,
+        ),
+        ("no object", Some(Value::Null), true),
+    ] {
+        for (tools, is_withheld) in [
+            (listed(&["mcp__made__*"]), is_withheld),
+            (listed(&["runner"]), true),
+            (listed(&[]), false),
+        ] {
+            let case = format!("{case}, {tools:?}");
+            let (handler, store, _dir, project) =
+                handler_with_store_and_kernel(Arc::default(), keeping(listed(&[]))).await;
+            let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
+            bound.config = keeping(tools);
+            handler.bind_route(test_route(7), bound);
+            let mut request = pi_turn().request(0, 1_000);
+            let rows = request["native_messages"].as_array_mut().unwrap();
+            rows.truncate(3);
+            rows[1]["message"]["content"][0]["name"] = json!("runner");
+            rows[2]["message"]["toolName"] = json!("runner");
+            if let Some(record) = &record {
+                rows[2]["message"]["nestedCalls"] = record.clone();
+            }
+            source_capture_tests::pass(&handler, request).await;
+            settled(&handler).await;
+            let word = &store.all_block_identities_for_test(SESSION)["r1"][0].byte_fingerprint;
+            assert_eq!(word == TRANSIENT_DIGEST, is_withheld, "{case}");
+            // The first of these is of the result without a record, and the record goes into no digest.
+            if !is_withheld {
+                assert_eq!(word, bare.get_or_insert_with(|| word.clone()), "{case}");
+            }
+            let tags = store.load_tags_for_session(SESSION).unwrap();
+            let tag = tags.iter().find(|tag| tag.block_id == "r1#0").unwrap();
+            let stored = if is_withheld { "" } else { TEXT };
+            assert_eq!(String::from_utf8_lossy(&tag.source_bytes), stored, "{case}");
+            assert_eq!(
+                published(&handler),
+                (1, usize::from(!is_withheld)),
+                "{case}"
+            );
+            let counts = counts_in_host_status(&handler).await;
+            for path in ["transient_source_capture", "transient_failed_command"] {
+                assert_eq!(
+                    counts[path],
+                    u64::from(is_withheld),
+                    "{case}: {path}: {counts}"
+                );
+            }
+            assert_eq!(counts["adapter_refused"], 0, "{case}: {counts}");
+        }
     }
 }
 
@@ -1662,6 +1874,10 @@ async fn a_handoff_is_charged_nothing_of_a_transient_result() {
             SerializerProfile::Pi => {
                 rows[2]["message"]["content"][0]["text"] = big.clone();
                 rows[2]["message"]["details"] = json!({ "diff": big });
+                // What a listed tool returned can stand in the arguments of the script's next call.
+                if let Some(call) = rows[2].pointer_mut("/message/nestedCalls/calls/0") {
+                    (call["arguments"], call["error"]) = (json!({ "command": big }), big);
+                }
             }
             _ => {
                 let state = &mut rows[1]["parts"][1]["state"];
@@ -1685,8 +1901,8 @@ async fn a_handoff_is_charged_nothing_of_a_transient_result() {
         });
         held.map(|_held| handler.source_capture.report(false, now_ms())["retained_bytes"].clone())
     };
-    for turn in [pi_turn(), opencode_turn()] {
-        let tools = || listed(&[VAULT]);
+    for turn in [pi_turn(), opencode_turn(), pi_script_turn()] {
+        let tools = || listed(&[VAULT, "mcp__made__*"]);
         let small = charged(&turn, 1, tools());
         assert!(small.is_some());
         assert_eq!(charged(&turn, 40 << 20, tools()), small);

@@ -1,7 +1,8 @@
 //! The user's list of transient tools, and what stands in a row in the place of such a tool's result.
 //!
 //! `retention.transient_tools` names the tools of a harness whose results the daemon does not keep. A route holds the
-//! list of its bind, and a tool-result block whose own tool name the list matches is a transient result: it goes to the
+//! list of its bind, and a tool-result block whose own tool name the list matches, or that of a tool that a script of
+//! Pi's called to make the result, is a transient result: it goes to the
 //! model in the request that carries it, and its text and its digest go into no row, summary, source unit or failure
 //! record. Its tag row, where it mints one, keeps its kind, its place and its count of tokens; its identity keeps the
 //! fixed word in the place of a digest; and the summarizer is shown its call, its status and its size.
@@ -94,9 +95,19 @@ impl TransientTools {
             })
     }
 
-    /// Whether `block` is a transient result: the result of a listed tool, by the name that the result itself holds.
+    /// Whether a result is transient that holds `tool_name` as its own and whose tool called the tools `nested` while it ran, as [`codec::pi::nested_tools`] names them.
+    pub(crate) fn match_result<'n>(
+        &self,
+        tool_name: &str,
+        nested: impl IntoIterator<Item = &'n str>,
+    ) -> bool {
+        self.matches(tool_name) || nested.into_iter().any(|name| self.matches(name))
+    }
+
+    /// Whether `block` is a transient result: the result of a listed tool, by the name that the result itself holds, or of one that called a listed tool.
     pub(crate) fn marks(&self, block: &WireBlock) -> bool {
-        matches!(block.kind(), BlockKind::ToolResult { tool_name, .. } if self.matches(tool_name))
+        let nested = block.nested_tools.iter().map(String::as_str);
+        matches!(block.kind(), BlockKind::ToolResult { tool_name, .. } if self.match_result(tool_name, nested))
     }
 
     /// Lists the tools of `other` too.
@@ -117,15 +128,18 @@ impl TransientTools {
     }
 
     /// `record`, a native row of OpenCode or Pi, without what it holds of the results of these tools, or `None` where it
-    /// holds none. What stays of a call is its ids, its name, its input, its state and its times.
+    /// holds none. What stays of a call is its ids, its name, its input, its state and its times, and of a call that a script
+    /// of Pi's made all but its input.
     pub(crate) fn without_results(&self, record: &Value) -> Option<Value> {
-        const OF_A_RESULT: [&str; 6] = [
+        const OF_A_RESULT: [&str; 7] = [
             "output",
             "error",
             "attachments",
             "title",
             "content",
             "details",
+            // Of a call that a script of Pi's made, which can hold what an earlier one returned.
+            "arguments",
         ];
         fn without(tools: &TransientTools, value: &Value, is_within: bool) -> Value {
             let fields = match value {
@@ -162,11 +176,15 @@ impl TransientTools {
         .then(|| without(self, record, false))
     }
 
-    /// Whether `part` is a tool part of OpenCode, or a message of Pi with a result, of one of these tools.
+    /// Whether `part` is a tool part of OpenCode, or a message of Pi with a result, of one of these tools or of one that called one.
     fn holds_a_result(&self, part: &Value) -> bool {
         let says = |key: &str, word: &str| part.get(key).and_then(Value::as_str) == Some(word);
-        (says("type", "tool") || says("role", "toolResult"))
-            && self.matches(&crate::codec::opencode::tool_name(part))
+        let nested = match says("role", "toolResult") {
+            true => codec::pi::nested_tools(part),
+            false if says("type", "tool") => Vec::new(),
+            false => return false,
+        };
+        self.match_result(&codec::opencode::tool_name(part), nested)
     }
 
     pub(crate) fn heap_bytes(&self) -> usize {

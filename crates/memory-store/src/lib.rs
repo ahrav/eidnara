@@ -167,7 +167,8 @@ pub struct MessageOrigin {
 
 /// One conversation message in CK wire form. Serialization walks the typed fields, so
 /// unknown envelope fields are discarded on decode and every edit but one of
-/// [`WireBlock::not_typed`] or [`WireBlock::typed_line_bytes`] reaches the wire.
+/// [`WireBlock::not_typed`], [`WireBlock::typed_line_bytes`] or [`WireBlock::nested_tools`]
+/// reaches the wire.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WireMessage {
     pub role: String,
@@ -237,6 +238,9 @@ pub struct WireBlock {
     /// The one part of a [`WireBlock::not_typed`] block's text that can be read as the user's: the length in bytes of the typed line its text begins with, zero where the native row names none. It holds for the text the codec decoded, so [`WireBlock::kind_mut`] sets it to zero. Like the mark, it is never serialized and takes no part in equality.
     #[serde(skip)]
     pub typed_line_bytes: usize,
+    /// The names of the tools that the tool of a result called while it ran, by the harness's own record of those calls. The codec that decodes the row sets them, with an empty name among them where the record is not whole. Like the mark, they are never serialized and take no part in equality.
+    #[serde(skip)]
+    pub nested_tools: Vec<String>,
 }
 
 impl PartialEq for WireBlock {
@@ -246,6 +250,7 @@ impl PartialEq for WireBlock {
             provider_extras,
             not_typed: _,
             typed_line_bytes: _,
+            nested_tools: _,
         } = self;
         *kind == other.kind && *provider_extras == other.provider_extras
     }
@@ -264,6 +269,7 @@ impl WireBlock {
             provider_extras,
             not_typed: false,
             typed_line_bytes: 0,
+            nested_tools: Vec::new(),
         }
     }
 

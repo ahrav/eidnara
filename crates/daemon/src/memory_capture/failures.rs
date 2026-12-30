@@ -27,7 +27,8 @@
 //! supersedes it, and a later unmarked result rewrites it as resolved.
 //!
 //! A result of a tool that the route lists as transient
-//! ([`crate::transient`]), by the name that the result itself has, and one of
+//! ([`crate::transient`]), by the name that the result itself has or by that of
+//! a tool that its tool called, and one of
 //! a call that stands in the model's answer to such a result, is none
 //! that is read here: a marked one writes no row and is counted as left out,
 //! and an unmarked one resolves none while the tool is listed.
@@ -234,6 +235,8 @@ struct Candidate<'a> {
     tool: &'a str,
     /// The tool that the result itself names, by which it is a transient one.
     result_of: &'a str,
+    /// The tools that this tool called while it ran, by which it is a transient one too.
+    nested_tools: &'a [String],
     /// The command line the call carries, as written.
     command: &'a str,
     output: &'a OutputKind,
@@ -1489,6 +1492,7 @@ fn command_results<'a>(
                             call,
                             tool: waiting.tool,
                             result_of: tool_name.as_str(),
+                            nested_tools: &block.nested_tools,
                             command: waiting.command,
                             output: &output.kind,
                             called_at_ms: waiting.called_at_ms,
@@ -1561,7 +1565,8 @@ impl HandlerCore {
         let tools = &binding.config.transient_tools;
         let mut left_out = 0;
         considered.retain(|candidate| {
-            if !tools.matches(candidate.result_of) && !candidate.is_withheld {
+            let nested = candidate.nested_tools.iter().map(String::as_str);
+            if !tools.match_result(candidate.result_of, nested) && !candidate.is_withheld {
                 return true;
             }
             // By the harness's mark alone: a count by the text would tell of it.
@@ -2466,6 +2471,7 @@ mod tests {
             call: "call-1",
             tool: "bash",
             result_of: "bash",
+            nested_tools: &[],
             command,
             output: &output,
             called_at_ms: Some(900),
@@ -4344,6 +4350,7 @@ mod tests {
             call: call_id,
             tool,
             result_of: tool,
+            nested_tools: &[],
             command: "make",
             output: &output,
             called_at_ms: Some(900),
@@ -4409,6 +4416,7 @@ mod tests {
                 call: "call-1",
                 tool: "bash",
                 result_of: "bash",
+                nested_tools: &[],
                 command: call,
                 output: &output,
                 called_at_ms: Some(900),
@@ -4447,6 +4455,7 @@ mod tests {
                 call: "call-1",
                 tool: "bash",
                 result_of: "bash",
+                nested_tools: &[],
                 command,
                 output,
                 called_at_ms: Some(900),
