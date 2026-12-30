@@ -21,6 +21,7 @@ import { searchProjectLead } from "../../shared/memory-project";
 import { estimateTokens } from "../../shared/token-estimator";
 import {
     boundDynamicField,
+    continueLines,
     describeQueryBoundsViolation,
     type ExplicitQueryPreparation,
     MAX_RENDERED_RESULT_TOKENS,
@@ -100,7 +101,8 @@ function invalidSourcesError(sources: unknown): string | null {
                 typeof source === "string"
                     ? JSON.stringify(boundDynamicField(source))
                     : boundDynamicField(JSON.stringify(source) ?? String(source)),
-            );
+            )
+            .map((source) => continueLines(source, " "));
         const elided = unknown.length - echoed.length;
         const more = elided > 0 ? `, and ${elided} more` : "";
         return `Error: unknown source${unknown.length === 1 ? "" : "s"}: ${echoed.join(", ")}${more}. Supported sources: ${[...VALID_SOURCES].join(", ")}.`;
@@ -270,7 +272,7 @@ export async function executeEidnaraSearch(
             const text = !asks("session")
                 ? "No results found: no source was named, so nothing was searched."
                 : found.length === 0
-                  ? `No results found for "${boundDynamicField(query)}" in the summaries of this session.`
+                  ? `No results found for "${continueLines(boundDynamicField(query), " ")}" in the summaries of this session.`
                   : renderSummaries(found, MAX_RENDERED_RESULT_TOKENS, places);
             return { ...NO_MEMORIES, text, tokenCount: estimateTokens(text) };
         } catch (error) {
@@ -406,7 +408,9 @@ async function searchPass(pass: SearchPass): Promise<EidnaraSearchExecution> {
         notes.push(
             routed.reason === "disabled"
                 ? "Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off."
-                : `Memory: the fused search route is unavailable (${routed.reason}); results come from the legacy snapshot scan.`,
+                : routed.reason === "no_manifest"
+                  ? "Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows."
+                  : `Memory: the fused search route is unavailable (${routed.reason}); results come from the legacy snapshot scan.`,
         );
     }
     if (typeof snapshotQuery !== "string" && snapshotQuery.total > snapshotQuery.terms.length) {

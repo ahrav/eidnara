@@ -11,7 +11,7 @@ pub mod commit;
 pub mod dispute;
 pub mod egress;
 pub mod eligibility;
-mod erase;
+pub(crate) mod erase;
 pub mod health;
 pub mod ingest;
 pub(crate) mod kept_lists;
@@ -19,6 +19,7 @@ mod payload_terms;
 pub(crate) mod project;
 pub mod read;
 pub mod serving;
+mod show;
 pub(crate) mod state;
 
 use std::path::{Path, PathBuf};
@@ -860,7 +861,7 @@ pub(crate) fn stopped_write() -> PreparedOutcome {
     }
 }
 
-/// `kernel.read` and `kernel.chain` use `READ_BUDGET_HORIZON` for both the remaining time and the ceiling of their request budgets.
+/// `kernel.read`, `kernel.chain` and `kernel.project.show` use `READ_BUDGET_HORIZON` for both the remaining time and the ceiling of their request budgets.
 /// A read of a live request ends when its work ends or its cancel signal is raised; behind this one-hour deadline it stops at its next
 /// check of the budget (a wait for a reader, a limited statement's progress handler, the check behind a limited read). The budget
 /// requires a deadline.
@@ -870,7 +871,7 @@ pub(crate) const READ_BUDGET_HORIZON: std::time::Duration = std::time::Duration:
 /// cancel signal and kept for the request's length. The host joins the unit at cancel, route close and shutdown; a cancel, or the drop
 /// of the handler the host aborts before it joins, raises the kernel interrupt of the budget `work` reads with, which each wait for a
 /// pooled reader polls, as do the statements of the reads on the kernel's limited reader (the tip, a page's chunks, a read by ids,
-/// scope terms, the decision payload sizes and the decisions, the gate's outbox lag and the lookup), so each of those statements ends
+/// scope terms, the decision payload sizes and the decisions, the gate's outbox lag, the lookup and a project's count), so each of those statements ends
 /// with the request. A unit that does not return answers `unavailable` with `store_unavailable`. If the request is cancelled before
 /// the unit starts, the unit returns a stopped read before invoking `work`; a unit already waiting for a reader stops at that wait's
 /// next check once the bridge raises the interrupt. A host answers a cancelled request with its own `cancelled` terminal after joining
