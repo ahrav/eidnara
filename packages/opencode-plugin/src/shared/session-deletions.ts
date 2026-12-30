@@ -10,14 +10,15 @@
  */
 
 import { createHash } from "node:crypto";
-import { mkdirSync, readdirSync, rmSync, statSync, utimesSync } from "node:fs";
+import { mkdirSync, readdirSync, realpathSync, rmSync, statSync, utimesSync } from "node:fs";
 import { basename, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { physicalIdentityPath } from "../features/context/project-identity";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { writeFileAtomicSync } from "./atomic-file";
-import { getEidnaraStorageDir } from "./data-path";
+import { getDataDir, getEidnaraStorageDir } from "./data-path";
 import { isHostCallError } from "./host-client/errors";
+import { defaultConnectionFilePath } from "./host-lifecycle/paths";
 import { log, sessionLog } from "./logger";
 import { isRecord } from "./record-type-guard";
 import { readRegularFileSync } from "./regular-file";
@@ -46,7 +47,7 @@ interface Deletion {
 
 type DeletingClient = Pick<RustModeModuleClient, "deleteSession" | "closeSession" | "store">;
 
-/** The sessions whose request this process has under way. Those that send again pass over them. */
+/** The files of the notes whose request this process has under way. Those that send again pass over them. */
 const underWay = new Set<string>();
 let round: Promise<void> | undefined;
 
@@ -54,9 +55,11 @@ function notesDirectory(): string {
     return join(getEidnaraStorageDir(), "deletions");
 }
 
-/** One name for each session, so that a later deletion of it writes over the file. */
-function noteName(sessionId: string): string {
-    return `${createHash("sha256").update(sessionId).digest("hex")}.json`;
+/** One name for each session in its store, so that a later deletion of it there writes over the file. An earlier build,
+ * whose notes name no store, made it of the session's id alone. */
+function noteName({ sessionId, store }: Pick<Deletion, "sessionId" | "store">): string {
+    const named = store === undefined ? sessionId : JSON.stringify([store, sessionId]);
+    return `${createHash("sha256").update(named).digest("hex")}.json`;
 }
 
 /** When `path` was last touched, and `undefined` where nothing stands there. A lookup that is refused gives 0, since
@@ -97,7 +100,7 @@ function removeNote(file: string): void {
 }
 
 /** The deletion noted in `file`. A file that is gone or cannot be read now gives none, and one that holds no deletion, or
- * that of a session other than its name says, goes. */
+ * another one than its name says, goes. */
 function readNote(file: string): Deletion | undefined {
     let text: string;
     try {
@@ -112,11 +115,11 @@ function readNote(file: string): Deletion | undefined {
             typeof note.sessionId === "string" &&
             typeof note.projectRoot === "string" &&
             typeof note.notedAt === "number" &&
-            (note.store === undefined || typeof note.store === "string") &&
-            basename(file) === noteName(note.sessionId)
+            (note.store === undefined || typeof note.store === "string")
         ) {
             const { sessionId, projectRoot, notedAt, store } = note;
-            return { sessionId, projectRoot, notedAt, store };
+            if (basename(file) === noteName({ sessionId, store }))
+                return { sessionId, projectRoot, notedAt, store };
         }
     } catch {
         // The line below says so.
@@ -126,8 +129,21 @@ function readNote(file: string): Deletion | undefined {
     return undefined;
 }
 
+/** The connection file that a store is named by, with each link followed. An absent one gives none. */
+function fileOf(store: string | undefined): string | undefined {
+    const file = store === "managed-default" ? defaultConnectionFilePath(getDataDir) : store;
+    try {
+        return file ? realpathSync(file) : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+/** Two names are one store where they lead to one file. */
 function isForStoreOf(client: DeletingClient, { store }: Deletion): boolean {
-    return store === undefined || store === client.store;
+    if (store === undefined || store === client.store) return true;
+    const file = fileOf(store);
+    return file !== undefined && file === fileOf(client.store);
 }
 
 /** Whether a deletion of a session of the project is noted for the client's store, or for none, and not confirmed. A note
@@ -142,7 +158,7 @@ export function isDeletionOpen(client: DeletingClient, projectRoot: string): boo
     });
 }
 
-/** Drops the note of a deletion that is over. A newer one of the same session stands in the same file, and stays. */
+/** Drops the note of a deletion that is over. A newer one of the same session and store stands in the same file, and stays. */
 function dropNote(file: string, deletion: Deletion): void {
     if (isDeepStrictEqual(readNote(file), deletion)) removeNote(file);
 }
@@ -150,12 +166,12 @@ function dropNote(file: string, deletion: Deletion): void {
 /** Sends a deletion and drops its note once the daemon has answered that the session is gone. */
 async function send(client: DeletingClient, file: string, deletion: Deletion): Promise<void> {
     const { sessionId, projectRoot } = deletion;
-    underWay.add(sessionId);
+    underWay.add(file);
     try {
         await client.deleteSession?.(sessionId, projectRoot);
         dropNote(file, deletion);
     } finally {
-        underWay.delete(sessionId);
+        underWay.delete(file);
         client.closeSession?.(sessionId);
     }
 }
@@ -170,8 +186,8 @@ export async function deleteDaemonSession(
     projectRoot: string,
 ): Promise<void> {
     if (!client.deleteSession) return;
-    const file = join(notesDirectory(), noteName(sessionId));
     const deletion: Deletion = { sessionId, projectRoot, notedAt: Date.now(), store: client.store };
+    const file = join(notesDirectory(), noteName(deletion));
     try {
         mkdirSync(notesDirectory(), { recursive: true, mode: 0o700 });
         writeFileAtomicSync(file, JSON.stringify(deletion));
@@ -191,7 +207,7 @@ async function sendNoted(client: DeletingClient): Promise<void> {
     for (const file of noteFiles()) {
         const deletion = readNote(file);
         if (!deletion || !isForStoreOf(client, deletion)) continue;
-        if (underWay.has(deletion.sessionId)) continue;
+        if (underWay.has(file)) continue;
         try {
             await send(client, file, deletion);
         } catch (error) {

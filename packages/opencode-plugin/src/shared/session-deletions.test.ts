@@ -20,6 +20,7 @@ import { EidnaraConfigSchema } from "../config/schema/eidnara";
 import { createHostModuleClient } from "../hooks/context/module-transport";
 import { getEidnaraStorageDir } from "./data-path";
 import { HostCallError } from "./host-client/errors";
+import { resolveLifecycleDataRoot } from "./host-lifecycle/paths";
 import { log, sessionLog } from "./logger";
 import { deleteDaemonSession, isDeletionOpen, resendDeletions } from "./session-deletions";
 
@@ -321,10 +322,38 @@ describe("deletions the daemon has not confirmed", () => {
         expect(isDeletionOpen(client, project)).toBe(true);
         await resendDeletions(client);
         expect(client.deleted()).toEqual(["gone"]);
-        expect(storeOf(defaultFile(home))).toBe("managed-default");
+        // Whether the link counts hangs on each directory above the tests' own as well.
+        const isFollowed = resolveLifecycleDataRoot().ok;
+        expect(storeOf(defaultFile(home))).toBe(isFollowed ? "managed-default" : defaultFile(home));
         // While the root is refused, its path alone tells the file.
         process.env.XDG_DATA_HOME = `${home}/../data`;
         expect(storeOf(defaultFile(home))).toBe("managed-default");
+    });
+
+    it("goes to one store by each name that leads to its file, and to no other file's", async () => {
+        const run = join(project, "data", "eidnara", "run");
+        mkdirSync(run, { recursive: true });
+        for (const file of ["connection.json", "other.json"]) writeFileSync(join(run, file), "");
+        for (const link of ["one", "two"]) symlinkSync(run, join(project, link));
+        const [one, two] = ["one", "two"].map((link) =>
+            storeOf(join(project, link, "connection.json")),
+        );
+        for (const [noted, asking] of [
+            [one, two],
+            [one, storeOf()],
+            [storeOf(), one],
+        ]) {
+            const deletion = deleteDaemonSession(off(noted), "gone", project);
+            await expect(deletion).rejects.toThrow("off");
+            const other = daemon(undefined, storeOf(join(project, "one", "other.json")));
+            await resendDeletions(other);
+            expect(other.deleted()).toEqual([]);
+            const client = daemon(undefined, asking);
+            expect(isDeletionOpen(client, project)).toBe(true);
+            await resendDeletions(client);
+            expect(client.deleted()).toEqual(["gone"]);
+            expect(noteFiles()).toEqual([]);
+        }
     });
 
     it("is open for its own project and its own set store alone", async () => {
@@ -370,7 +399,7 @@ describe("deletions the daemon has not confirmed", () => {
 
     it.each([
         ["its file is named by another session", { sessionId: "another" }],
-        ["its store is no name", { store: 5 }],
+        ["its file is named without its store", { store: "/a.json" }],
     ])("is dropped as damaged, with nothing sent, where %s", async (_fault, altered) => {
         await deleteWhileOff("named");
         for (const file of noteFiles()) {
@@ -415,20 +444,40 @@ describe("deletions the daemon has not confirmed", () => {
         expect(noteFiles()).toEqual([]);
     });
 
-    it("stays where it was noted for another store while the first request is out, also in one moment", async () => {
-        const clock = spyOn(Date, "now").mockReturnValue(Date.now());
-        const answer = Promise.withResolvers<void>();
-        const client = daemon(() => answer.promise, "/a.json");
-        const first = deleteDaemonSession(client, "twice", project);
-        const second = deleteDaemonSession(off("/b.json"), "twice", project);
-        await expect(second).rejects.toThrow("off");
-        clock.mockRestore();
-        answer.resolve();
-        await first;
+    it("stands for each store where one session is deleted in two, also behind the other one's answer", async () => {
+        for (const store of ["/a.json", "/b.json"]) {
+            const deletion = deleteDaemonSession(off(store), "twice", project);
+            await expect(deletion).rejects.toThrow("off");
+        }
         const other = daemon(undefined, "/b.json");
         await resendDeletions(other);
         expect(other.deleted()).toEqual(["twice"]);
+        expect(noteFiles()).toHaveLength(1);
+        const answer = Promise.withResolvers<void>();
+        const second = daemon(() => answer.promise, "/b.json");
+        const inSecond = deleteDaemonSession(second, "twice", project);
+        // A request that is out to one store holds none up that is for the other.
+        const first = daemon(undefined, "/a.json");
+        await resendDeletions(first);
+        expect(first.deleted()).toEqual(["twice"]);
+        answer.resolve();
+        await inSecond;
         expect(noteFiles()).toEqual([]);
+    });
+
+    it("stays where it was noted anew while the first request is out", async () => {
+        const clock = spyOn(Date, "now").mockReturnValue(Date.now() - 1);
+        const answer = Promise.withResolvers<void>();
+        const first = deleteDaemonSession(
+            daemon(() => answer.promise),
+            "twice",
+            project,
+        );
+        clock.mockRestore();
+        await deleteWhileOff("twice");
+        answer.resolve();
+        await first;
+        expect(noteFiles()).toHaveLength(1);
     });
 
     const open = () => [project, "/elsewhere"].map((root) => isDeletionOpen(daemon(), root));
