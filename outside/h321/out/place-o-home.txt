@@ -1,0 +1,35 @@
+== place home, person o, 09:47:57
+moved /data/tsw/tmp/h321.B1pic7/o to /data/tsw/tmp/h321.B1pic7/d2/o/home and left the link: /data/tsw/tmp/h321.B1pic7/o -> /data/tsw/tmp/h321.B1pic7/d2/o/home
+== behind the acts, 09:50:06: what stands at each place (type, name, link's target)
+LINK /data/tsw/tmp/h321.B1pic7/o -> /data/tsw/tmp/h321.B1pic7/d2/o/home
+DIR  /data/tsw/tmp/h321.B1pic7/o/.local (364 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/o/.local/share (364 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/o/.local/share/eidnara (57 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/o/.local/share/.eidnara-coordination (3 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/o/.local/share/eidnara/context (39 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/o/.local/share/eidnara/context/kernel (32 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/o/.local/share/eidnara/context/kernel/artifacts (28 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/o/.local/share/eidnara/run (0 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/t/o (545 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/o/work/shop (28 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/o/eidnara-install (8828 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/o/context-copy (36 files, links not followed)
+== the other disk /data/tsw/tmp/h321.B1pic7/d2/o
+d /data/tsw/tmp/h321.B1pic7/d2/o
+d /data/tsw/tmp/h321.B1pic7/d2/o/home
+d /data/tsw/tmp/h321.B1pic7/d2/o/home/.bun
+d /data/tsw/tmp/h321.B1pic7/d2/o/home/.cache
+d /data/tsw/tmp/h321.B1pic7/d2/o/home/.config
+d /data/tsw/tmp/h321.B1pic7/d2/o/home/.local
+d /data/tsw/tmp/h321.B1pic7/d2/o/home/.npm
+d /data/tsw/tmp/h321.B1pic7/d2/o/home/context-copy
+d /data/tsw/tmp/h321.B1pic7/d2/o/home/eidnara-install
+d /data/tsw/tmp/h321.B1pic7/d2/o/home/g
+d /data/tsw/tmp/h321.B1pic7/d2/o/home/work
+== store files by place (bytes): store.db and kernel.sqlite as each spelling reaches them
+-rw-------. 1 tsw tsw 1826816 Dec 30 09:50 /data/tsw/tmp/h321.B1pic7/o/.local/share/eidnara/context/store.db
+-rw-------. 1 tsw tsw 1581056 Dec 30 09:50 /data/tsw/tmp/h321.B1pic7/o/.local/share/eidnara/context/kernel/kernel.sqlite
+-rw-------. 1 tsw tsw 1826816 Dec 30 09:50 /data/tsw/tmp/h321.B1pic7/d2/o/home/.local/share/eidnara/context/store.db
+-rw-------. 1 tsw tsw 1581056 Dec 30 09:50 /data/tsw/tmp/h321.B1pic7/d2/o/home/.local/share/eidnara/context/kernel/kernel.sqlite
+-rw-------. 1 tsw tsw 1687552 Dec 30 09:49 /data/tsw/tmp/h321.B1pic7/d2/o/home/context-copy/store.db
+-rw-------. 1 tsw tsw 1536000 Dec 30 09:49 /data/tsw/tmp/h321.B1pic7/d2/o/home/context-copy/kernel/kernel.sqlite

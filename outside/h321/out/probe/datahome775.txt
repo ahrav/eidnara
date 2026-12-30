@@ -1,0 +1,30 @@
+moved /data/tsw/tmp/h321.B1pic7/x/.local/share to /data/tsw/tmp/h321.B1pic7/d2/x/share and left the link
+$ eidnara daemon status
+Daemon status: unavailable (data_dir_insecure)
+Eidnara refuses its data root: there is a directory on the way, and other users can write it. `chmod g-w '/data/tsw/tmp/h321.B1pic7/x/.local'` takes that away. A link on the way must lie in a directory that only its owner can write, so not in /tmp itself. `namei -l '/data/tsw/tmp/h321.B1pic7/x/.local/share'` shows owners, modes and links.
+Remediation: secure_data_directory
+Versions: release=0.1.0
+[exit 1]
+$ eidnara daemon start
+Daemon start: unavailable (data_dir_insecure)
+Eidnara refuses its data root: there is a directory on the way, and other users can write it. `chmod g-w '/data/tsw/tmp/h321.B1pic7/x/.local'` takes that away. A link on the way must lie in a directory that only its owner can write, so not in /tmp itself. `namei -l '/data/tsw/tmp/h321.B1pic7/x/.local/share'` shows owners, modes and links.
+Remediation: secure_data_directory
+Versions: release=0.1.0
+[exit 1]
+$ /data/tsw/tmp/h321.B1pic7/x/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host status
+eidnara-host: data_dir_insecure: a symbolic link of the user id 1001, mode 0777: /data/tsw/tmp/h321.B1pic7/x/.local/share
+{"schema":"eidnara.daemon/v1","command":"status","ok":false,"state":"unavailable","reason":"data_dir_insecure","remediation":"secure_data_directory","effects":null,"checks":[{"id":"lifecycle.fences","status":"skip","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+[exit 1]
+$ eidnara daemon status
+Daemon status: unavailable (data_dir_insecure)
+Eidnara refuses its data root: there is a directory on the way, and other users can write it. `chmod g-w '/data/tsw/tmp/h321.B1pic7/x/.local'` takes that away. A link on the way must lie in a directory that only its owner can write, so not in /tmp itself. `namei -l '/data/tsw/tmp/h321.B1pic7/x/.local/share'` shows owners, modes and links.
+Remediation: secure_data_directory
+Versions: release=0.1.0
+[exit 1]
+$ eidnara daemon stop
+Daemon stop: unavailable (data_dir_insecure)
+Eidnara refuses its data root: there is a directory on the way, and other users can write it. `chmod g-w '/data/tsw/tmp/h321.B1pic7/x/.local'` takes that away. A link on the way must lie in a directory that only its owner can write, so not in /tmp itself. `namei -l '/data/tsw/tmp/h321.B1pic7/x/.local/share'` shows owners, modes and links.
+Remediation: secure_data_directory
+Versions: release=0.1.0
+[exit 1]
+PROBE-DONE datahome775 09:34:42

@@ -1,0 +1,6 @@
+drwxr-xr-x. 
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+Daemon start: running (started)
+Daemon status: running (healthy)
+Daemon stop: stopped (stopped)

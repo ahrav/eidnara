@@ -1,0 +1,29 @@
+dr-xr-xr-x. 2 tsw tsw 6 Dec 30 09:58 /data/tsw/tmp/h321.B1pi
+$ eidnara daemon status
+Daemon status: unavailable (data_dir_insecure)
+Eidnara cannot use '/data/tsw/tmp/h321.B1pic7/d2/x/mnt': EACCES: permission denied, and it has to be open and writable for you. `namei -l '/data/tsw/tmp/h321.B1pic7/d2/x/mnt'` shows owners, modes and links. It and each directory above it must be a directory and no link, belong to you or to root, and be writable for nobody else, unless it is sticky as /tmp is. The group may write too if its id is your user id and you are not root.
+Remediation: secure_data_directory
+Versions: release=0.1.0
+[exit 1]
+$ eidnara daemon start
+Daemon start: unavailable (data_dir_insecure)
+Eidnara cannot use '/data/tsw/tmp/h321.B1pic7/d2/x/mnt': EACCES: permission denied, and it has to be open and writable for you. `namei -l '/data/tsw/tmp/h321.B1pic7/d2/x/mnt'` shows owners, modes and links. It and each directory above it must be a directory and no link, belong to you or to root, and be writable for nobody else, unless it is sticky as /tmp is. The group may write too if its id is your user id and you are not root.
+Remediation: secure_data_directory
+Versions: release=0.1.0
+[exit 1]
+$ /data/tsw/tmp/h321.B1pic7/x/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host status
+{"schema":"eidnara.daemon/v1","command":"status","ok":false,"state":"stopped","reason":"not_running","remediation":"run_daemon_start","effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+[exit 1]
+$ eidnara daemon status
+Daemon status: unavailable (data_dir_insecure)
+Eidnara cannot use '/data/tsw/tmp/h321.B1pic7/d2/x/mnt': EACCES: permission denied, and it has to be open and writable for you. `namei -l '/data/tsw/tmp/h321.B1pic7/d2/x/mnt'` shows owners, modes and links. It and each directory above it must be a directory and no link, belong to you or to root, and be writable for nobody else, unless it is sticky as /tmp is. The group may write too if its id is your user id and you are not root.
+Remediation: secure_data_directory
+Versions: release=0.1.0
+[exit 1]
+$ eidnara daemon stop
+Daemon stop: unavailable (data_dir_insecure)
+Eidnara cannot use '/data/tsw/tmp/h321.B1pic7/d2/x/mnt': EACCES: permission denied, and it has to be open and writable for you. `namei -l '/data/tsw/tmp/h321.B1pic7/d2/x/mnt'` shows owners, modes and links. It and each directory above it must be a directory and no link, belong to you or to root, and be writable for nobody else, unless it is sticky as /tmp is. The group may write too if its id is your user id and you are not root.
+Remediation: secure_data_directory
+Versions: release=0.1.0
+[exit 1]
+PROBE-DONE datahome-gone-ro 09:58:01

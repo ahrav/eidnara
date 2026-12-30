@@ -1,0 +1,35 @@
+== place home, person or, 09:48:20
+moved /data/tsw/tmp/h321.B1pic7/or to /data/tsw/tmp/h321.B1pic7/d2/or/home and left the link: /data/tsw/tmp/h321.B1pic7/or -> /data/tsw/tmp/h321.B1pic7/d2/or/home
+== behind the acts, 09:50:31: what stands at each place (type, name, link's target)
+LINK /data/tsw/tmp/h321.B1pic7/or -> /data/tsw/tmp/h321.B1pic7/d2/or/home
+DIR  /data/tsw/tmp/h321.B1pic7/or/.local (377 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/or/.local/share (377 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/or/.local/share/eidnara (70 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/or/.local/share/.eidnara-coordination (3 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/or/.local/share/eidnara/context (39 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/or/.local/share/eidnara/context/kernel (32 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/or/.local/share/eidnara/context/kernel/artifacts (28 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/or/.local/share/eidnara/run (0 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/t/or (545 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/or/work/shop (28 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/or/eidnara-install (8828 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/or/context-copy (36 files, links not followed)
+== the other disk /data/tsw/tmp/h321.B1pic7/d2/or
+d /data/tsw/tmp/h321.B1pic7/d2/or
+d /data/tsw/tmp/h321.B1pic7/d2/or/home
+d /data/tsw/tmp/h321.B1pic7/d2/or/home/.bun
+d /data/tsw/tmp/h321.B1pic7/d2/or/home/.cache
+d /data/tsw/tmp/h321.B1pic7/d2/or/home/.config
+d /data/tsw/tmp/h321.B1pic7/d2/or/home/.local
+d /data/tsw/tmp/h321.B1pic7/d2/or/home/.npm
+d /data/tsw/tmp/h321.B1pic7/d2/or/home/context-copy
+d /data/tsw/tmp/h321.B1pic7/d2/or/home/eidnara-install
+d /data/tsw/tmp/h321.B1pic7/d2/or/home/g
+d /data/tsw/tmp/h321.B1pic7/d2/or/home/work
+== store files by place (bytes): store.db and kernel.sqlite as each spelling reaches them
+-rw-------. 1 tsw tsw 1826816 Dec 30 09:50 /data/tsw/tmp/h321.B1pic7/or/.local/share/eidnara/context/store.db
+-rw-------. 1 tsw tsw 1585152 Dec 30 09:50 /data/tsw/tmp/h321.B1pic7/or/.local/share/eidnara/context/kernel/kernel.sqlite
+-rw-------. 1 tsw tsw 1826816 Dec 30 09:50 /data/tsw/tmp/h321.B1pic7/d2/or/home/.local/share/eidnara/context/store.db
+-rw-------. 1 tsw tsw 1585152 Dec 30 09:50 /data/tsw/tmp/h321.B1pic7/d2/or/home/.local/share/eidnara/context/kernel/kernel.sqlite
+-rw-------. 1 tsw tsw 1687552 Dec 30 09:49 /data/tsw/tmp/h321.B1pic7/d2/or/home/context-copy/store.db
+-rw-------. 1 tsw tsw 1536000 Dec 30 09:49 /data/tsw/tmp/h321.B1pic7/d2/or/home/context-copy/kernel/kernel.sqlite

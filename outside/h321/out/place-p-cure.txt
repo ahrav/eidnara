@@ -1,0 +1,5 @@
+== the link at eidnara, person p, 10:15:29
+/data/tsw/tmp/h321.B1pic7/p/.local/share/eidnara -> /data/tsw/tmp/h321.B1pic7/d2/p/eidnara
+== the cure, 10:16:37: the link away, the directory back
+exit 0
+drwx------. 9 tsw tsw 136 Dec 30 09:17 /data/tsw/tmp/h321.B1pic7/p/.local/share/

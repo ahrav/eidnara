@@ -1,0 +1,20 @@
+$ eidnara daemon start                                  # the data home by its link, no XDG_DATA_HOME
+Daemon start: running (started)
+$ XDG_DATA_HOME=<the directory behind the link> eidnara daemon status
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+$ XDG_DATA_HOME=<the link> eidnara daemon status
+Daemon status: running (healthy)
+$ XDG_DATA_HOME=<the link>/ eidnara daemon status       # a trailing slash
+Daemon status: running (healthy)
+$ eidnara-host workspace show --workspace any --directory <project>, by the link spelling of HOME and by XDG_DATA_HOME=<target>
+{"memories":3,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h321.B1pic7/p/work/depot"}
+eidnara-host workspace: read; nothing was written
+{"memories":3,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h321.B1pic7/p/work/depot"}
+eidnara-host workspace: read; nothing was written
+daemon processes of x: 0 by the target spelling, 0 by the link spelling
+connection.json
+host-lifecycle.json
+setup.sock
+Daemon stop: stopped (stopped)
+Daemon status: stopped (not_running)

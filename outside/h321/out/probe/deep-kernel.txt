@@ -1,0 +1,40 @@
+##### below:eidnara/context/kernel
+$ eidnara daemon start
+Daemon start: running (started)
+Check artifact.current_generation: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+$ eidnara daemon status   (25 s later)
+Daemon status: running (kernel_starting)
+Remediation: wait_and_retry
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 25 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: starting (kernel_starting)
+Check compatibility.daemon: pass (healthy)
+Check compatibility.epochs: pass (healthy)
+Check compatibility.modules: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Check readiness.kernel: fail (kernel_starting) remediation=wait_and_retry
+Check readiness.local_embeddings: pass (healthy)
+Check readiness.storage: pass (healthy)
+Check readiness.transport: pass (healthy)
+Versions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=6e206c974ebb36fe5f6e2d72e1546ab408ced0fb5813c0954e2c1d89326137b6 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+[exit 0]
+$ eidnara doctor --harness pi | grep -E "FAIL|WARN|Daemon"
+FAIL Pi binary not found on PATH or at ~/.pi/bin/pi
+▲  WARN Daemon check readiness.storage: pass (healthy). Eidnara's daemon started without the certificates of NODE_EXTRA_CA_CERTS (file_missing): the file is not there. Model calls trust the usual roots alone. Mend the file or the setting. Close every harness, run `eidnara daemon stop`, and start again.
+│  Summary: PASS 5 / WARN 1 / FAIL 1
+$ tail of the daemon log
+2026-12-30T09:17:49Z eidnara-pass-timing session=01a2c63d-8641-75c2-8f24-a711cce4be1c total=11.7 handler_total=26.3 request_observed_to_handler=12.0 pass_state_load=7.0 side_channel_drain=0.1 trace_received=0.0 projection_cache_lookup=0.0 projection_cache_store=0.0 native_attach=0.1 trace_complete=0.0 response_observation=0.0 retained_size=0.0 snapshot_store=0.0 projection=0.4 projection_reused_messages=0 projection_projected_messages=14 store_cache_state=0.1 store_tags=0.3 store_temporal=0.0 store_user_hints=0.0 store_channel1=0.0 store_overlay_frontier=0.0 store_notes=0.0 store_memories=0.0 pending_drops=0.0 coverage_resolve=0.0 identity_enforce=0.0 state_clone=0.0 ingress_meta=0.0 user_hi
+2026-12-30T09:17:52Z eidnara-pass-timing session=01a2c63d-8641-75c2-8f24-a711cce4be1c total=8.6 handler_total=16.7 request_observed_to_handler=10.0 pass_state_load=0.2 side_channel_drain=0.1 trace_received=0.0 projection_cache_lookup=0.0 projection_cache_store=0.0 native_attach=0.1 trace_complete=0.0 response_observation=0.0 retained_size=0.0 snapshot_store=0.0 projection=0.5 projection_reused_messages=0 projection_projected_messages=16 store_cache_state=0.1 store_tags=0.4 store_temporal=0.0 store_user_hints=0.0 store_channel1=0.0 store_overlay_frontier=0.0 store_notes=0.0 store_memories=0.0 pending_drops=0.0 coverage_resolve=0.0 identity_enforce=0.0 state_clone=0.0 ingress_meta=0.0 user_hin
+2026-12-30T09:17:52Z eidnara-pass-timing session=01a2c63d-8641-75c2-8f24-a711cce4be1c total=7.1 handler_total=14.8 request_observed_to_handler=5.0 pass_state_load=0.1 side_channel_drain=0.1 trace_received=0.0 projection_cache_lookup=0.0 projection_cache_store=0.0 native_attach=0.1 trace_complete=0.0 response_observation=0.0 retained_size=0.0 snapshot_store=0.0 projection=0.5 projection_reused_messages=0 projection_projected_messages=18 store_cache_state=0.1 store_tags=0.3 store_temporal=0.0 store_user_hints=0.0 store_channel1=0.0 store_overlay_frontier=0.0 store_notes=0.0 store_memories=0.0 pending_drops=0.0 coverage_resolve=0.0 identity_enforce=0.0 state_clone=0.0 ingress_meta=0.0 user_hint
+2026-12-30T09:17:58Z eidnara-pass-timing session=01a2c63d-f2ea-772b-850c-6cf577a636f6 total=7.9 handler_total=12.3 request_observed_to_handler=5.0 pass_state_load=0.0 side_channel_drain=0.2 trace_received=0.0 projection_cache_lookup=0.0 projection_cache_store=0.0 native_attach=0.0 trace_complete=0.0 response_observation=0.0 retained_size=0.0 snapshot_store=0.0 projection=0.0 projection_reused_messages=0 projection_projected_messages=1 store_cache_state=0.0 store_tags=0.1 store_temporal=0.0 store_user_hints=0.0 store_channel1=0.0 store_overlay_frontier=0.0 store_notes=0.0 store_memories=0.1 pending_drops=0.0 coverage_resolve=0.0 identity_enforce=0.0 state_clone=0.0 ingress_meta=0.0 user_hint=
+2026-12-30T09:17:59Z eidnara-pass-timing session=01a2c63d-f2ea-772b-850c-6cf577a636f6 total=4.7 handler_total=11.9 request_observed_to_handler=10.0 pass_state_load=1.2 side_channel_drain=0.1 trace_received=0.0 projection_cache_lookup=0.0 projection_cache_store=0.0 native_attach=0.0 trace_complete=0.0 response_observation=0.0 retained_size=0.0 snapshot_store=0.0 projection=0.0 projection_reused_messages=0 projection_projected_messages=3 store_cache_state=0.1 store_tags=0.1 store_temporal=0.0 store_user_hints=0.0 store_channel1=0.0 store_overlay_frontier=0.0 store_notes=0.0 store_memories=0.0 pending_drops=0.0 coverage_resolve=0.0 identity_enforce=0.0 state_clone=0.0 ingress_meta=0.0 user_hint
+2026-12-30T09:18:00Z eidnara-pass-timing session=01a2c63d-f2ea-772b-850c-6cf577a636f6 total=4.1 handler_total=8.4 request_observed_to_handler=7.0 pass_state_load=1.5 side_channel_drain=0.1 trace_received=0.0 projection_cache_lookup=0.0 projection_cache_store=0.0 native_attach=0.0 trace_complete=0.0 response_observation=0.0 retained_size=0.0 snapshot_store=0.0 projection=0.0 projection_reused_messages=0 projection_projected_messages=5 store_cache_state=0.1 store_tags=0.1 store_temporal=0.0 store_user_hints=0.0 store_channel1=0.0 store_overlay_frontier=0.0 store_notes=0.0 store_memories=0.0 pending_drops=0.0 coverage_resolve=0.0 identity_enforce=0.0 state_clone=0.0 ingress_meta=0.0 user_hint=0
+2026-12-30T09:40:15Z daemon: kernel store open attempt failed: kernel store I/O failed; trying again for up to 60s
+2026-12-30T09:40:17Z daemon: kernel store open attempt failed: kernel store I/O failed; trying again for up to 60s
+Daemon stop: stopped (stopped)

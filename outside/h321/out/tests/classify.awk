@@ -1,0 +1,2 @@
+# For each test that failed: the first panic line of its captured output, with paths and numbers made plain.
+/^---- .* stdout ----$/ { name=$2; getline; while ($0 !~ /panicked at/ && $0 !~ /^---- / && (getline line) > 0) { $0=line } if ($0 ~ /panicked at/) { where=$0; if ((getline msg) > 0) { gsub(/\/data\/tsw\/tmp\/h321\.B1pic7\/t[a-z]+\/[^"' ):,]*/, "<TMP>/…", msg); gsub(/[0-9a-f]{16,}/, "<hex>", msg); gsub(/[0-9]+/, "N", msg); print FILENAME "\t" name "\t" substr(msg,1,230) } } }

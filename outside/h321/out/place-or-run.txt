@@ -1,0 +1,22 @@
+== place run, person or, 09:41:22
+moved /data/tsw/tmp/h321.B1pic7/or/.local/share/eidnara/run to /data/tsw/tmp/h321.B1pic7/d2/or/run and left the link: /data/tsw/tmp/h321.B1pic7/or/.local/share/eidnara/run -> /data/tsw/tmp/h321.B1pic7/d2/or/run
+== behind the acts, 09:44:15: what stands at each place (type, name, link's target)
+DIR  /data/tsw/tmp/h321.B1pic7/or (13595 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/or/.local (170 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/or/.local/share (170 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/or/.local/share/eidnara (54 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/or/.local/share/.eidnara-coordination (3 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/or/.local/share/eidnara/context (35 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/or/.local/share/eidnara/context/kernel (30 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/or/.local/share/eidnara/context/kernel/artifacts (26 files, links not followed)
+LINK /data/tsw/tmp/h321.B1pic7/or/.local/share/eidnara/run -> /data/tsw/tmp/h321.B1pic7/d2/or/run
+DIR  /data/tsw/tmp/h321.B1pic7/t/or (545 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/or/work/shop (28 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/or/eidnara-install (8828 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/or/context-copy (34 files, links not followed)
+== the other disk /data/tsw/tmp/h321.B1pic7/d2/or
+d /data/tsw/tmp/h321.B1pic7/d2/or
+d /data/tsw/tmp/h321.B1pic7/d2/or/run
+== store files by place (bytes): store.db and kernel.sqlite as each spelling reaches them
+-rw-------. 1 tsw tsw 1597440 Dec 30 09:20 /data/tsw/tmp/h321.B1pic7/or/.local/share/eidnara/context/store.db
+-rw-------. 1 tsw tsw 1536000 Dec 30 09:20 /data/tsw/tmp/h321.B1pic7/or/.local/share/eidnara/context/kernel/kernel.sqlite

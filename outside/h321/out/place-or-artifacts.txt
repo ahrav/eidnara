@@ -1,0 +1,24 @@
+== place artifacts, person or, 09:55:04
+moved /data/tsw/tmp/h321.B1pic7/or/.local/share/eidnara/context/kernel/artifacts to /data/tsw/tmp/h321.B1pic7/d2/or/artifacts and left the link: /data/tsw/tmp/h321.B1pic7/or/.local/share/eidnara/context/kernel/artifacts -> /data/tsw/tmp/h321.B1pic7/d2/or/artifacts
+== behind the acts, 09:57:56: what stands at each place (type, name, link's target)
+DIR  /data/tsw/tmp/h321.B1pic7/or (13555 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/or/.local (153 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/or/.local/share (153 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/or/.local/share/eidnara (40 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/or/.local/share/.eidnara-coordination (3 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/or/.local/share/eidnara/context (9 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/or/.local/share/eidnara/context/kernel (4 files, links not followed)
+LINK /data/tsw/tmp/h321.B1pic7/or/.local/share/eidnara/context/kernel/artifacts -> /data/tsw/tmp/h321.B1pic7/d2/or/artifacts
+DIR  /data/tsw/tmp/h321.B1pic7/or/.local/share/eidnara/run (0 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/t/or (545 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/or/work/shop (28 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/or/eidnara-install (8828 files, links not followed)
+DIR  /data/tsw/tmp/h321.B1pic7/or/context-copy (8 files, links not followed)
+== the other disk /data/tsw/tmp/h321.B1pic7/d2/or
+d /data/tsw/tmp/h321.B1pic7/d2/or
+d /data/tsw/tmp/h321.B1pic7/d2/or/artifacts
+d /data/tsw/tmp/h321.B1pic7/d2/or/artifacts/objects
+d /data/tsw/tmp/h321.B1pic7/d2/or/artifacts/tmp
+== store files by place (bytes): store.db and kernel.sqlite as each spelling reaches them
+-rw-------. 1 tsw tsw 1970176 Dec 30 09:57 /data/tsw/tmp/h321.B1pic7/or/.local/share/eidnara/context/store.db
+-rw-------. 1 tsw tsw 1536000 Dec 30 09:20 /data/tsw/tmp/h321.B1pic7/or/.local/share/eidnara/context/kernel/kernel.sqlite

@@ -1,0 +1,12 @@
+== the other disk is not there, person p, 10:06:20
+/data/tsw/tmp/h321.B1pic7/p/.local/share -> /data/tsw/tmp/h321.B1pic7/d2/p/share
+share.not-mounted
+== behind the first look, 10:06:52: what stands behind the link
+1519616 bytes 09:18:10.9720958980 /data/tsw/tmp/h321.B1pic7/d2/p/share.not-mounted/eidnara/context/store.db
+786432 bytes 10:06:52.7445847070 /data/tsw/tmp/h321.B1pic7/d2/p/share/eidnara/context/store.db
+1535
+== the disk is back: what was made meanwhile is under the mount
+share
+share.made-meanwhile
+786432 bytes 10:06:52.7445847070 /data/tsw/tmp/h321.B1pic7/d2/p/share.made-meanwhile/eidnara/context/store.db
+1617920 bytes 10:07:25.1747281680 /data/tsw/tmp/h321.B1pic7/d2/p/share/eidnara/context/store.db
