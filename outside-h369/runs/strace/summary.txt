@@ -1,0 +1,19 @@
+# strace -f -e trace=connect over two cells (Pi first and OpenCode first, at a checkout's root), tip with this branch's first commit
+## families
+     43 sa_family=AF_INET
+      3 sa_family=AF_INET6
+     60 sa_family=AF_UNIX
+      3 sa_family=AF_UNSPEC
+## AF_INET and AF_INET6 addresses
+      3 inet_addr("0.0.0.0")
+     40 inet_addr("127.0.0.1")
+      3 inet_pton(AF_INET6, "::"
+## AF_UNIX paths
+     28 sun_path="/data/tsw/tmp/h369.59rnce/w/tw-X/opencode-e2e-X/data/eidnara/run/setup.sock"
+     13 sun_path="/var/run/nscd/socket"
+     10 sun_path="/data/tsw/tmp/h369.59rnce/w/tw-X/opencode-e2e-X/data/direct-host-control.sock"
+      6 sun_path="/var/lib/sss/pipes/nss"
+      3 sun_path="/tmp/tmux-1001/tsw"
+## the tmux command (strace -e trace=execve, one cell)
+execve("/bin/sh", ["/bin/sh", "-c", "tmux display-message -p '#{client_termfeatures}'"], 0x2dbea410 /* 63 vars */) = 0
+execve("/usr/bin/tmux", ["tmux", "display-message", "-p", "#{client_termfeatures}"], 0x5568a9d1c900 /* 63 vars */) = 0
