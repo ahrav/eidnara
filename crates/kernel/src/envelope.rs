@@ -230,6 +230,16 @@ pub struct SupersessionRow {
     pub scope_id: Option<String>,
 }
 
+/// One commit as the log holds it: its key and its actor as they were stored, and when the store recorded it, in
+/// milliseconds since the Unix epoch.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoggedCommit {
+    pub commit_seq: i64,
+    pub operation_key: String,
+    pub actor: String,
+    pub recorded_at: i64,
+}
+
 /// Why a mutation token no longer names the object the caller read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TokenConflict {
@@ -817,6 +827,31 @@ impl Envelope<'_> {
                 |row| row.get(0),
             )
             .map_err(map_sqlite)
+    }
+
+    /// The commits of `producer` whose operation key begins with `prefix`, oldest first. Inside a commit's operation the
+    /// log holds that commit too.
+    pub fn commits_of(
+        &self,
+        producer: &str,
+        prefix: &str,
+    ) -> Result<Vec<LoggedCommit>, KernelError> {
+        let mut statement = self
+            .tx
+            .prepare_cached(
+                "SELECT commit_seq,operation_key,actor,recorded_at FROM commit_log
+                 WHERE producer=?1 AND substr(operation_key,1,length(?2))=?2 ORDER BY commit_seq",
+            )
+            .map_err(map_sqlite)?;
+        let commits = statement.query_map([producer, prefix], |row| {
+            Ok(LoggedCommit {
+                commit_seq: row.get(0)?,
+                operation_key: row.get(1)?,
+                actor: row.get(2)?,
+                recorded_at: row.get(3)?,
+            })
+        });
+        commits.and_then(Iterator::collect).map_err(map_sqlite)
     }
 
     /// Reads inside the envelope's transaction, so a check here and the write
