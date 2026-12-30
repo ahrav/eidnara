@@ -2376,10 +2376,13 @@ over. A client tells the user, and once somebody has seen it, it sends `memory.c
 without `messages`. The answer is `accepted` with an empty `jobs`, and the member is gone from the next one. A `told_ms`
 of another time changes nothing. Two clients can both tell it before the daemon hears of the first. Where the last look
 of `next` is a no, the batch went to nobody, and the daemon takes the record of its dispatch back; where the store
-refuses that write, the attempt stays counted and the log says so. Each look is a sample: what it let in is finished,
-but for what an archive of the project or a restore since keeps out (Section 7.20), what is queued
-stays queued and can still expire (`memory.capture`, above), and a call that a harness has begun is not
-cancelled. The looks of `next` at that file, ahead of a batch and behind the record of its dispatch, find its models as
+refuses that write, the attempt stays counted and the log says so. Each look at the user's own file is a sample:
+changing the file does not stop the step the look let in, take a source out of the queue or cancel a call that a
+harness has begun; a waiting source with no frozen plan can still expire (`memory.capture`, above). Before queuing a
+request's messages or the text of a transform, or storing a failed command or a named file, the daemon also checks the
+project at its routes: if it finds the project archived it stores none of them, and otherwise applies the time of the
+project's last restore when known (Section 7.20 and the rule below).
+The looks of `next` at that file, ahead of a batch and behind the record of its dispatch, find its models as
 well. An extraction goes to no model of the route's bind that the file no longer names in its summarizer chain, and a
 statement reading or the reading of what a statement changes to none that it names neither there nor, where that is on,
 for the statement reading. The next one of the chain takes the place of such a model, and the chain that of the
