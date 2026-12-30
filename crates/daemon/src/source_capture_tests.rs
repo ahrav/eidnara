@@ -2290,13 +2290,13 @@ async fn a_delete_that_ends_between_the_stores_hands_out_no_waiting_message_of_i
 /// Two projects each have a waiting message under one session id, and the first deletes its session. Where nothing proves
 /// the session on the first's route, the delete is stopped between the stores and sent again: the second's message waits
 /// as it was behind each, is handed out, and a later one is taken. Where the session has had a pass on the first alone,
-/// one whole delete ends both, and stores no later message of the second either. It rejects a write ahead of the Kernel's
-/// step that goes by the id alone or by the route's own rows alone, and a delete that forgets the projects whose messages
-/// that write ended.
+/// a delete ends both messages, one that is stopped there too, and one that is not stores no later message of the second
+/// either. It rejects a write ahead of the Kernel's step that goes by the id alone or by the route's own rows alone, and
+/// a delete that forgets the projects whose messages that write ended.
 #[tokio::test]
 async fn a_delete_ends_ahead_of_the_kernel_what_it_takes_of_another_project_and_no_more() {
     const THEIRS: &str = "Keep each commit small.";
-    for is_proven in [false, true] {
+    for (is_proven, is_cut) in [(false, true), (true, true), (true, false)] {
         let producer = Arc::new(ProducerState::default());
         let (handler, store, dir, project) = handler_with_store(producer, default_test_config());
         handler.kernel.set_expected(true);
@@ -2337,7 +2337,7 @@ async fn a_delete_ends_ahead_of_the_kernel_what_it_takes_of_another_project_and_
             })
         };
         let left = if is_proven { vec![] } else { vec![THEIRS] };
-        if !is_proven {
+        if is_cut {
             let stop = &handler.source_capture.stop_after_retirement;
             stop.store(true, std::sync::atomic::Ordering::Release);
             let stopped = delete_session(&handler, SESSION).await;
@@ -2347,6 +2347,9 @@ async fn a_delete_ends_ahead_of_the_kernel_what_it_takes_of_another_project_and_
         let deleted = delete_session(&handler, SESSION).await;
         assert_eq!(deleted["ok"], true, "{deleted}");
         assert_eq!(waiting(), [vec![], left], "{is_proven}");
+        if is_proven && is_cut {
+            continue;
+        }
         let later = offer(8, "later", "Releases are cut on Mondays.").await;
         assert_eq!(later, Some(usize::from(!is_proven)));
         if !is_proven {
