@@ -465,6 +465,7 @@ fn parse_opencode_transcript(
     let mut terminal: Option<BackendTerminal> = None;
     // An accepted step can have no report. A repeated filter stop cannot replace that first result.
     let mut step_report = None;
+    let mut was_filtered = false;
     for (index, line) in stdout.split(|byte| *byte == b'\n').enumerate() {
         if line.is_empty() {
             continue;
@@ -564,6 +565,7 @@ fn parse_opencode_transcript(
                 if terminal.as_ref() == Some(&content_filter_stop())
                     && (failure == content_filter_stop() || is_connection_lost(&failure))
                 {
+                    was_filtered = true;
                     terminal = Some(failure);
                     continue;
                 }
@@ -586,8 +588,8 @@ fn parse_opencode_transcript(
     let Some(mut terminal) = terminal else {
         return Err("output ended without a terminal event".to_owned());
     };
-    // A model that wrote text or finished a step was reached, so its connection was lost behind that.
-    if (!events.is_empty() || step_report.is_some())
+    // A model that wrote text or finished a step was reached, and so was a provider whose filter stopped the answer. The connection was lost behind that.
+    if (was_filtered || !events.is_empty() || step_report.is_some())
         && let BackendTerminal::Failed(error) = &mut terminal
         && backend::is_provider_unreached(&error.message)
     {
@@ -972,7 +974,7 @@ mod tests {
                 "a later step must not supply or replace the first step's tally"
             );
         }
-        // The model wrote or finished a step ahead of the lost connection, so it was reached whatever the cause says.
+        // The model wrote or finished a step, or the provider's filter stopped it, ahead of the lost connection. So it was reached whatever the cause says.
         let cause = |cause| error("UnknownError", cause);
         let refused = "connect ECONNREFUSED 127.0.0.1:9";
         for lost in [
@@ -980,6 +982,8 @@ mod tests {
             vec![text(), step("content-filter"), cause(refused)],
             vec![step("content-filter"), cause(refused)],
             vec![text(), cause(refused)],
+            vec![filtered(), cause(refused)],
+            vec![filtered(), cause(refused), cause(refused)],
         ] {
             let told = ended(subprocess::SubprocessEnd::Exited(1), &lost).expect("it is told");
             assert!(!backend::is_provider_stop(&told.message), "{told:?}");
