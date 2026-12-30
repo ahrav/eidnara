@@ -27,6 +27,7 @@ import {
 } from "@eidnara/opencode/tools/eidnara-memory/write-shape";
 import { unwrapImitatedReducedArgs } from "@eidnara/opencode/tools/unwrap-imitated-reduced-args";
 import { type Static, Type } from "typebox";
+import { executionCallId } from "./command-id";
 
 const AntiMemorySchema = Type.Object(
     {
@@ -59,7 +60,6 @@ const AntiMemorySchema = Type.Object(
  * retried across the change from `agent:opencode` lands as a new write.
  */
 export const PI_EIDNARA_MEMORY_ACTOR = "agent:pi";
-
 const SHARED_PARAMS = {
     content: Type.Optional(Type.String({ description: "Memory content for create/revise/merge" })),
     category: Type.Optional(
@@ -210,11 +210,15 @@ export function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefini
                     sessionId,
                     projectRoot: resolveProjectRootDirectory(ctx.cwd),
                 });
+                const callId =
+                    toolCallId && isEidnaraMemoryMutation(action)
+                        ? executionCallId(ctx.sessionManager.getBranch?.() ?? [], toolCallId)
+                        : toolCallId;
                 const text = await executeEidnaraMemory({
                     client,
                     args,
                     action,
-                    identity: { sessionId, toolCallId: toolCallId || "read" },
+                    identity: { sessionId, toolCallId: callId || "read" },
                     actor: PI_EIDNARA_MEMORY_ACTOR,
                     disputeAdmitted: actions.includes("dispute"),
                     ...(signal ? { signal } : {}),

@@ -8,7 +8,7 @@ import type { EidnaraNoteArgs } from "@eidnara/opencode/tools/eidnara-note/types
 import { unwrapImitatedReducedArgs } from "@eidnara/opencode/tools/unwrap-imitated-reduced-args";
 import { type Static, Type } from "typebox";
 import type { PiRustNoteToolRequest, PiRustToolBackends } from "../rust-tool-backends";
-import { boundedCommandId } from "./command-id";
+import { boundedCommandId, executionCallId } from "./command-id";
 
 const ACTION_VALUES = ["write", "read", "dismiss", "update"] as const;
 const FILTER_VALUES = ["all", "active", "pending", "ready", "dismissed"] as const;
@@ -164,7 +164,12 @@ export function createEidnaraNoteTool(
             const projectRoot = resolveProjectRootDirectory(ctx.cwd);
             // A string-only check would classify empty content as write and reject it.
             const action = args.action ?? (args.content?.trim() ? "write" : "read");
-            const callId = toolCallId?.trim();
+            const providerCallId = toolCallId?.trim();
+            // A read writes nothing, so it keeps the provider's id.
+            const callId =
+                providerCallId && action !== "read"
+                    ? executionCallId(ctx.sessionManager.getBranch?.() ?? [], providerCallId)
+                    : providerCallId;
             if (action !== "read" && !callId) {
                 const outcome =
                     action === "write" ? "written" : action === "update" ? "updated" : "dismissed";

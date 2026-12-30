@@ -306,7 +306,7 @@ describe("eidnara_memory create and revise through the cached token", () => {
         // and change the request digest, so the daemon rejects the redelivery
         // instead of committing a second operation.
         expect(await tool.execute(createArgs("Changed args."), "call-replay")).toBe(
-            "Error: The operation key was already used.",
+            "Error: The operation key was already used. This call wrote nothing: the store holds an earlier write of this session under the same tool-call id and does not take this request for that call sent again.",
         );
         expect(tool.kernel.liveRows()).toHaveLength(1);
     });
@@ -717,7 +717,9 @@ describe("eidnara_memory lifecycle and merge", () => {
                 { action: "archive", objectId: "mem_b", reason: "second delivery" },
                 "call-archive-reason-swap",
             ),
-        ).toBe("Error: The operation key was already used.");
+        ).toBe(
+            "Error: The operation key was already used. This call wrote nothing: the store holds an earlier write of this session under the same tool-call id and does not take this request for that call sent again.",
+        );
         expect(kernel.objects.get("mem_b")?.invalidated_commit_seq).toBeNull();
     });
 
@@ -2671,7 +2673,7 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
         const archive = { action: "archive", objectId: "mem_a" };
         kernel.nextCommitState = { kind: "invalid", reason: "operation_key_reused" };
         expect(await tool.execute(archive, "call-reused")).toBe(
-            "Error: The operation key was already used.",
+            "Error: The operation key was already used. This call wrote nothing: the store holds an earlier write of this session under the same tool-call id and does not take this request for that call sent again.",
         );
         // The first send's reply is lost and the reissue refused, so the write may have landed.
         const send = tool.transport.call.bind(tool.transport);

@@ -6,7 +6,7 @@ import { EIDNARA_REDUCE_DESCRIPTION } from "@eidnara/opencode/tools/eidnara-redu
 import { unwrapImitatedReducedArgs } from "@eidnara/opencode/tools/unwrap-imitated-reduced-args";
 import { type Static, Type } from "typebox";
 import type { PiRustToolBackends } from "../rust-tool-backends";
-import { boundedCommandId } from "./command-id";
+import { boundedCommandId, executionCallId } from "./command-id";
 
 const ParamsSchema = Type.Object(
     {
@@ -43,9 +43,13 @@ export function createEidnaraReduceTool(
     let fallbackCommandSequence = 0;
 
     // A call without a provider id gets a per-instance sequence so retries of distinct calls never share a command.
-    const commandIdForInvocation = (sessionId: string, toolCallId: string | undefined): string => {
+    const commandIdForInvocation = (
+        sessionId: string,
+        toolCallId: string | undefined,
+        branch: Parameters<typeof executionCallId>[0],
+    ): string => {
         const callId = toolCallId?.trim();
-        if (callId) return boundedCommandId(`pi-${sessionId}-${callId}`);
+        if (callId) return boundedCommandId(`pi-${sessionId}-${executionCallId(branch, callId)}`);
         fallbackCommandSequence += 1;
         return boundedCommandId(`pi-${sessionId}-${fallbackCommandSequence}`);
     };
@@ -74,7 +78,11 @@ export function createEidnaraReduceTool(
                     sessionId,
                     projectRoot: resolveProjectRootDirectory(ctx.cwd),
                     drop: params.drop,
-                    commandId: commandIdForInvocation(sessionId, toolCallId),
+                    commandId: commandIdForInvocation(
+                        sessionId,
+                        toolCallId,
+                        ctx.sessionManager.getBranch?.() ?? [],
+                    ),
                     ...(signal ? { signal } : {}),
                 });
                 const value =

@@ -18,6 +18,7 @@ import {
     eidnaraMemoryActions,
 } from "@eidnara/opencode/tools/eidnara-memory/types";
 import { fakeKernelResolver } from "../__tests__/test-utils";
+import { executionCallId } from "./command-id";
 import { createEidnaraMemoryTool, PI_EIDNARA_MEMORY_ACTOR } from "./eidnara-memory";
 import { createEidnaraSearchTool } from "./eidnara-search";
 
@@ -888,5 +889,89 @@ describe("Pi eidnara_memory on a refused rewrite of the user's own rule", () => 
         expect(harness().tool.description.split("\n")).toContain(
             "A memory that rests on the user's own statement or approval takes no revise, archive or merge from this tool: the daemon refuses it and writes nothing.",
         );
+    });
+});
+
+// A provider can give two calls of one session one id, as a server does that numbers the calls of each answer from
+// zero. The expectations are the person's: what the agent is asked to remember in a later turn is stored, and a call
+// that is delivered twice is stored once. A wrong implementation that these reject: an identity of a write that is
+// the session's id and the provider's call id alone, under which the later turn's write is a reused key.
+describe("Pi eidnara_memory under a provider whose tool-call ids repeat", () => {
+    const result = (toolCallId: string) => ({
+        type: "message",
+        message: { role: "toolResult", toolCallId, content: [] },
+    });
+    function session(kernel = new FakeKernel()) {
+        const fake = fakeKernelResolver(kernel);
+        const tool = createEidnaraMemoryTool({
+            kernelClient: fake.kernelClient,
+            resolveProjectPath: () => PROJECT,
+        });
+        // The branch as Pi keeps it: a result is on it once its call has run.
+        const branch: ReturnType<typeof result>[] = [];
+        const deliver = (args: Record<string, unknown>, callId: string) =>
+            tool.execute(callId, args as never, new AbortController().signal, undefined, {
+                cwd: CWD,
+                sessionManager: { getSessionId: () => SESSION, getBranch: () => branch },
+            } as never);
+        const turn = async (args: Record<string, unknown>, callId: string) => {
+            const answer = await deliver(args, callId);
+            branch.push(result(callId));
+            return answer;
+        };
+        return { kernel, deliver, turn };
+    }
+
+    it("names a first execution by the provider's id and a later one apart", () => {
+        expect(executionCallId([], "0")).toBe("0");
+        expect(executionCallId([result("1"), { type: "custom" }], "0")).toBe("0");
+        expect(executionCallId([result("0")], "0")).toBe("0#execution-2");
+        expect(executionCallId([result("0"), result("1"), result("0")], "0")).toBe("0#execution-3");
+    });
+
+    it("stores a later turn's create, revise and archive under the first turn's call id", async () => {
+        const { kernel, turn } = session();
+        const first = parseResult<CommitJson>(await turn(createArgs("Rule one stands."), "0"));
+        const second = parseResult<CommitJson>(await turn(createArgs("Rule two stands."), "0"));
+        expect([first.outcome, second.outcome]).toEqual(["applied", "applied"]);
+        expect(second.objects).not.toEqual(first.objects);
+        expect(kernel.liveRows().map((row) => row.decision?.payload.summary)).toEqual([
+            "Rule one stands.",
+            "Rule two stands.",
+        ]);
+        const [target] = first.objects;
+        const revised = parseResult<CommitJson>(
+            await turn({ action: "revise", objectId: target, content: "Rule one moved." }, "0"),
+        );
+        expect(revised.outcome).toBe("applied");
+        const archived = parseResult<CommitJson>(
+            await turn({ action: "archive", objectId: second.objects[0] }, "0"),
+        );
+        expect(archived.outcome).toBe("applied");
+        expect(kernel.liveRows().map((row) => row.decision?.payload.summary)).toEqual([
+            "Rule one moved.",
+        ]);
+    });
+
+    it("stores a call once that is delivered twice, in a first turn and in a later one", async () => {
+        const { kernel, deliver, turn } = session();
+        const once = parseResult<CommitJson>(await deliver(createArgs("Rule one stands."), "0"));
+        const again = parseResult<CommitJson>(await turn(createArgs("Rule one stands."), "0"));
+        expect([once.outcome, again.outcome]).toEqual(["applied", "already applied"]);
+        const later = parseResult<CommitJson>(await deliver(createArgs("Rule two stands."), "0"));
+        const laterAgain = parseResult<CommitJson>(await turn(createArgs("Rule two stands."), "0"));
+        expect([later.outcome, laterAgain.outcome]).toEqual(["applied", "already applied"]);
+        expect(kernel.liveRows()).toHaveLength(2);
+    });
+
+    it("refuses another request under the id of a call that has no result yet, and says that nothing was written", async () => {
+        const { kernel, deliver } = session();
+        await deliver(createArgs("Rule one stands."), "0");
+        const other = await deliver(createArgs("Rule two stands."), "0");
+        expect(other.isError).toBe(true);
+        expect(textOf(other)).toBe(
+            "Error: The operation key was already used. This call wrote nothing: the store holds an earlier write of this session under the same tool-call id and does not take this request for that call sent again.",
+        );
+        expect(kernel.liveRows()).toHaveLength(1);
     });
 });

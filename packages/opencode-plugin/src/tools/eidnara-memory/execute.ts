@@ -344,6 +344,14 @@ function unmatchedWriteText(objectId: string): string {
     return `A call with this tool-call id has already written ${objectId}. That write could not be matched with this request; a secret that is masked in the stored text is one cause. Read ${objectId} with eidnara_memory get before you write again.`;
 }
 
+/** What a refusal for a used key says behind the state's own sentence, where no memory can be named. It tells nothing of the first use of the key: behind an erase the daemon refuses the key whatever the call holds, and the answer may not say that the first write was applied. */
+const USED_CALL_ID_TEXT =
+    " This call wrote nothing: the store holds an earlier write of this session under the same tool-call id and does not take this request for that call sent again.";
+
+function isUsedKey(state: MemoryState): boolean {
+    return stateKey(state) === "invalid:operation_key_reused";
+}
+
 /**
  * Every mutation target must be a memory this project can read: the daemon
  * resolves ids store-wide and checks only the tokens it is handed, so the
@@ -464,6 +472,8 @@ function renderCommit(
     result: CommitResult,
     targetRows: readonly ReadRow[],
     writtenObjectId?: string,
+    /** The caller names the memory that the earlier write left, so the sentence on a used key is left to it. */
+    namesEarlierWrite = false,
 ): string {
     if (!isAvailable(result)) {
         const text =
@@ -472,6 +482,7 @@ function renderCommit(
                 result.state,
                 targetRows.map((row) => row.object.object_id),
             );
+        if (isUsedKey(result.state) && !namesEarlierWrite) return text + USED_CALL_ID_TEXT;
         return writtenObjectId !== undefined &&
             stateKey(result.state) === "unavailable:outcome_unknown"
             ? `${text} If this call was stored, its memory is \`${writtenObjectId}\`: read it before you send the call again.`
@@ -900,7 +911,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             if (existing) {
                 return replayMatchesRow(args, existing)
                     ? renderReplayedOutcome(action, existing)
-                    : `${renderCommit(action, result, [])} ${unmatchedWriteText(spec.object_id)}`;
+                    : `${renderCommit(action, result, [], undefined, true)} ${unmatchedWriteText(spec.object_id)}`;
             }
         }
         const answer = renderCommit(action, result, [], spec.object_id);
