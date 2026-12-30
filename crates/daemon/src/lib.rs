@@ -17774,13 +17774,7 @@ impl memory_classifier_scheduler::SchedulerHost for SchedulerBridge {
         task: &str,
         command_id: &str,
     ) -> memory_classifier_scheduler::TaskRunOutcome {
-        // A host that never schedules cleanup still refuses to run it, so no configuration or flag can reach a reclamation through this daemon; every other kind has its Rust-owned inputs looked up below.
         match project.task {
-            memory_classifier_scheduler::ScheduledTask::MessageIndexCleanup => {
-                return memory_classifier_scheduler::TaskRunOutcome::NotRunnable {
-                    reason: "message-index cleanup has no production enable path".to_string(),
-                };
-            }
             // Selection runs through its own slot path, never through the classify protocol.
             memory_classifier_scheduler::ScheduledTask::MemoryReviewerReviewSelection => {
                 return memory_classifier_scheduler::TaskRunOutcome::NotRunnable {

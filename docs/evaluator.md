@@ -3114,8 +3114,9 @@ id; `accept`'s own `ForeignIncarnation` check stands behind it.
 The search projection is the repository correction Phase 4 records. Its
 catch-up runs under a source hold bound to the kernel's lease epoch, and the
 lease epoch advances on every kernel open; after a restart the hold is dead
-(`BindingMismatch`) and the daemon's lifecycle owner serves the family as it
-is until it trails the tip, then rebuilds. The plan assumed a projection could
+(`BindingMismatch`), and in its first slice over the family the daemon's
+lifecycle owner asks for a rebuild; the family serves within the
+freshness limit until its replacement is selected. The plan assumed a projection could
 resume catch-up across a restart; it cannot in this repository. The resumed
 life therefore verifies the copied projection (it opens, its connection
 verifies, integrity is `ok`) and then rebuilds it at the checkpoint commit
