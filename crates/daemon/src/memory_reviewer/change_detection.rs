@@ -3969,7 +3969,8 @@ mod tests {
     }
 
     /// A request shows a contested statement with its contest behind the text. The check ahead of it refuses the statement
-    /// once the contest is gone, although the statement reads as before, and a contest that quotes a masked text keeps its
+    /// once the contest is gone, although the statement reads as before, and one whose text reads otherwise under the same
+    /// contest. A contest that quotes a masked text keeps its
     /// statement out of the request, as such a text of its own does.
     #[test]
     fn a_request_shows_the_contest_of_a_statement_and_is_refused_once_it_changed() {
@@ -4041,24 +4042,27 @@ mod tests {
             )
         );
 
-        let check = || {
+        let check = |sent: &[DeliveredStatement]| {
             still_allowed(
                 &store,
                 &project,
                 &[],
-                &statements,
+                sent,
                 &[index],
                 4_000.0,
                 RowHandle::ObjectId,
             )
         };
-        assert_eq!(check(), Recheck::Allowed);
+        assert_eq!(check(&statements), Recheck::Allowed);
+        let mut reworded = delivered();
+        reworded[index].row.content.push_str(" Not one more.");
+        assert_eq!(check(&reworded), Recheck::Refused("a statement line"));
         commit("stale-report", &|envelope| {
             let stale = admission("mem-report", EventKind::MarkStale, None, classes);
             envelope.record_admission(stale).map(drop)
         });
         assert_eq!(listed(&delivered()), ["mem-stated"]);
-        assert_eq!(check(), Recheck::Refused("a statement line"));
+        assert_eq!(check(&statements), Recheck::Refused("a statement line"));
     }
 
     /// A session review reads the statements of the block its session receives. With the block numbering on, a Pi or OpenCode session receives a numbered block, which under a budget that trims it holds more of the project's rules than the object-id block, so a rule that only the numbered block holds reaches the review request. A session of another harness, and every session while the numbering is off, is reviewed on the object-id block.

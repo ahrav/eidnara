@@ -1547,6 +1547,40 @@ async fn a_contested_statement_that_opens_a_quoted_value_is_shown_without_it() {
     }
 }
 
+/// A contested statement whose scan fails with its contest behind it, since the quoted value is longer than a value can be,
+/// is withheld whole. A replacement quotes nothing, so it closes no value: such a statement stands as it was stated.
+#[tokio::test(flavor = "current_thread")]
+async fn a_statement_is_scanned_with_the_quotation_marks_that_its_own_mark_brings() {
+    let filler = "plain filler words of a line ".repeat(2_000);
+    let s = contested("It is ready.", &format!("token = \"{filler}")).await;
+    let (_, served) = s.m0().await;
+    for block in [&served, &summarizers(&s.read())] {
+        let line = block.lines().find(|line| line.starts_with("mem-stated"));
+        let line = line.unwrap();
+        assert!(line.ends_with("): &lt;REDACTED:secret&gt;"), "{line}");
+        assert!(!block.contains("filler"));
+    }
+
+    let s = NativeMemory::new(native_config_with_a_live_chain()).await;
+    let scope = s.bound.kernel_project.scope_id();
+    let text = "User stated: token = \"correct horse battery";
+    s.change("replaced", |envelope| {
+        kernel_route_fixtures::ensure_domain(envelope, kernel_route_fixtures::MEMORY_DOMAIN)?;
+        let mut spec = statement(&scope, "mem-stated", 1);
+        spec.payload.summary = text.to_owned();
+        spec.payload.rationale =
+            json!({ "stated_seq": 1, "replaces_observation": { "recorded_seq": 1 } }).to_string();
+        envelope.insert_decision(spec)?;
+        verify_on(envelope, "mem-stated", ("assistant", "memory_capture", 1))
+    });
+    let (_, served) = s.m0().await;
+    let line = format!(" that the user had not stated): {text}");
+    assert!(
+        served.lines().any(|shown| shown.ends_with(&line)),
+        "{served}"
+    );
+}
+
 /// The block writes a template such as `<token>` with entities, in which the scan no longer reads it as a template: the mask
 /// would run through the quotation mark, the parenthesis and the colon that end the mark. Such a contest quotes nothing.
 #[tokio::test(flavor = "current_thread")]
