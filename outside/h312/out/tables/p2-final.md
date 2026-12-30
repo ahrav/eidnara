@@ -13,6 +13,10 @@
 | 11 | delete | B | stands and is served | stands and is served | stands and is served; the earlier rule stays replaced by the correction that the person withdrew |
 | 12 | delete | C | stands and is served | stands and is served | stands and is served; the earlier rule stays replaced by the correction that the person withdrew |
 | 13 | tree | W | stands and is served | stands and is served | stands and is served; the earlier rule stays replaced by the correction that the person withdrew |
-| 14 | delete | W | stands for search alone | stands for search alone | stands for search alone; earlier rule: stands and is served |
+| 14 | delete | W | stands and is served | stands and is served | stands and is served; the earlier rule stays replaced by the correction that the person withdrew |
 | 15 | tree | M | stands and is served | stands and is served | stands and is served; the earlier rule stays replaced by the correction that the person withdrew |
 | 16 | forget | W | stands and is served | stands and is served | stands and is served; the earlier rule stays replaced by the correction that the person withdrew |
+
+Cell 14 is read from the person's second look. In the first look, which opened 8 s behind the deletion, the waiting messages were
+read as that look's session opened: its block, built before, still held the earlier rule, and the list showed the three rules as
+`block` (`p2-first.md`, row 14).
