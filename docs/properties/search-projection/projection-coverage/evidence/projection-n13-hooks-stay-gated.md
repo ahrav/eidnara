@@ -106,8 +106,8 @@ scheduler record rather than duplicating lease/receipt rules.
 [plan]: ../../../../../../commons/docs/plans/2026-09-10-feat-eidnara-rp2-1-projection-coverage-plan.md#L54-L59
 [handler]: ../../../../../crates/daemon/src/lib.rs#L15809-L15850
 [dispatch]: ../../../../../crates/daemon/src/lib.rs#L16882-L17061
-[config]: ../../../../../crates/daemon/src/config.rs#L5400-L5455
-[keys]: ../../../../../crates/daemon/src/config.rs#L2553-L2680
+[config]: ../../../../../crates/daemon/src/config.rs#L5416-L5471
+[keys]: ../../../../../crates/daemon/src/config.rs#L2569-L2696
 [facade]: ../../../../../crates/daemon/src/lib.rs#L14289-L14304
 [routes]: ../../../../../crates/daemon/src/lib.rs#L54258-L54298
 [scheduler]: ../../../../../crates/daemon/src/memory_classifier_scheduler.rs#L30-L33

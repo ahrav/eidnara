@@ -178,7 +178,7 @@ same function's answer (`packages/pi-plugin/src/index.ts#startPiEidnaraRuntime`)
 allowlist default, the allowlist check, and the mutation identity check;
 exclusion of the context_researcher is by registration
 (`packages/pi-plugin/src/tools/index.ts:32-33`, `:102`;
-`packages/pi-plugin/src/subagent-entry.ts:63` `memoryToolEnabled: false`).
+`packages/pi-plugin/src/subagent-entry.ts:84` `memoryToolEnabled: false`).
 
 ## Lens: state and persistence
 

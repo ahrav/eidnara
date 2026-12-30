@@ -54,17 +54,17 @@ schemas, and the pi `allowedActions` since `3a3b916b7`.
   `candidates` is on only where the loaded configuration turns it on.
 - `packages/pi-plugin/src/tools/eidnara-memory.ts#paramsSchema`: the
   `action` enum lists the admitted actions, the paging fields appear only when
-  `candidates` is admitted (`:122`) and the dispute fields only when `dispute`
-  is (`:123`); `:153` `allowedActions` defaults to
-  `EIDNARA_MEMORY_DEFAULT_ACTIONS`; `:176-190` approve/enforce and allowlist
-  checks; `:202-206` mutation identity check. No agent check: pi excludes the
+  `candidates` is admitted (`:124`) and the dispute fields only when `dispute`
+  is (`:125`); `:155` `allowedActions` defaults to
+  `EIDNARA_MEMORY_DEFAULT_ACTIONS`; `:178-192` approve/enforce and allowlist
+  checks; `:204-208` mutation identity check. No agent check: pi excludes the
   context_researcher by registration.
 - `packages/pi-plugin/src/tools/index.ts:32-33` `memoryToolEnabled` doc: "The
   context_researcher needs read-only `eidnara_search`; the main agent keeps
   `eidnara_memory`"; `:102-112` `if (opts.memoryToolEnabled !== false)`
   registers it with `allowedActions: opts.memoryActions`, and the default
   applies where that option is left out;
-  `packages/pi-plugin/src/subagent-entry.ts:63` `memoryToolEnabled: false`;
+  `packages/pi-plugin/src/subagent-entry.ts:84` `memoryToolEnabled: false`;
   `packages/pi-plugin/src/index.ts#startPiEidnaraRuntime` `memoryToolEnabled: true`
   and `memoryActions: eidnaraMemoryActions(bootProjectDeps.config)`.
 - Tests (opencode, `tools.test.ts`):
