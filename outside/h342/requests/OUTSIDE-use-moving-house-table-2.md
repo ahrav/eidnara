@@ -55,7 +55,7 @@ Findings: `every-delete-answers-pending-first` (8 of 8 first runs on a workspace
 **The sentences that led wrong or left no next step.**
 
 1. README 1349, "archive it: `eidnara-host workspace archive --workspace <id> --operator <id>`": for a Pi or OpenCode project this form archives an empty id and says "archived" (2.0).
-2. README 1350, "Its people are then served as with memory off": what they type while archived is read behind the restore where their session was open at the archive (12 of 12 once their session took a turn behind a restore, two of them behind the drop command), and they are told nothing (3.1, 3.2, 2.9; 6 new and 4 open Pi sessions, 0 notices).
+2. README 1350, "Its people are then served as with memory off": what they type while archived is read behind the restore where their session was open at the archive (12 of 12 once their session took a turn behind a restore, two of them behind the drop command), and they are told nothing (3.1, 3.2, 2.9; 7 new and 4 open Pi sessions, 0 notices).
 3. README 1350, "`eidnara-host workspace restore` with the same arguments": another `--operator` restores as well (3.4).
 4. README 1353 to 1354, "add `--directory` with the project's root to `show`, `archive` and `restore`: the directory alone then says whose memory is meant": `--workspace` must still be typed; a folder that is gone answers `directory_unresolved` with no next step; an OpenCode session started below the root has a memory that the root's archive does not reach and that no command archives (2.6, 2.8).
 5. README, step 3 of the move, "A harness that you open now starts the daemon again": an open session of any project does so at its next message, two seconds behind `stopped (not_running)` here (4.0).
