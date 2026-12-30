@@ -36,3 +36,5 @@ By contrast the two ends that the README foresees speak plainly, with the report
 **What I would change.** (1) Ahead of the first arm the command starts `eval_runner` once over the labels, the thresholds and the workflow's ids alone (a verb of its own, or `compare-score` with a flag that reads no record), so that the driver still reads no label and a slip costs a second. (2) The scoring step prints a sentence for a person: the file, the task or the key, the member and the rule that it broke. (3) Where the scoring step refuses behind a run, the command's last line says that the records stand and names the two commands that finish the run by hand.
 
 **Seen again at the pull request's newer head `323874e21`** (logs r09, r10): the same two sentences, status 2, 48 s each.
+
+**The two sentences are of landed code.** `eval_runner` built at the default tip `4b1fc29ab` prints them word for word over the same records (logs q09, q10). The step that reads the files only behind the last arm is the ticket's (`eval:compare`); the sentences can be mended on the default branch today.

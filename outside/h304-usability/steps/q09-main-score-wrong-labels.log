@@ -1,0 +1,9 @@
+# step: q09-main-score-wrong-labels
+# cwd: /data/tsw/tmp/h304.Ley7/eidnara
+# start: 2026-12-30T02:37:55Z
+# command: /data/tsw/tmp/h304.Ley7/eidnara/target/debug/examples/eval_runner compare-score --run /data/tsw/tmp/h304.Ley7/h/runs/record-7/records --labels /data/tsw/tmp/h304.Ley7/mine/labels-wrong-workflow.json --out /data/tsw/tmp/h304.Ley7/h/hand/q09.json
+# ---- output ----
+eval_runner: "/data/tsw/tmp/h304.Ley7/mine/labels-wrong-workflow.json": Labels { member: "workflow" } beside "/data/tsw/tmp/h304.Ley7/h/runs/record-7/records"
+# ---- end ----
+# status: 2
+# seconds: 0

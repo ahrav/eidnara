@@ -1,0 +1,9 @@
+# step: q13-hand-assembled-object
+# cwd: /data/tsw/checkout
+# start: 2026-12-30T02:38:14Z
+# command: /data/tsw/tmp/h304.Ley7/eidnara/target/debug/examples/eval_runner compare-report --run /data/tsw/tmp/h304.Ley7/h/hand/mix --scores /data/tsw/tmp/h304.Ley7/h/hand/q12.json --out /data/tsw/tmp/h304.Ley7/h/hand/mix/report
+# ---- output ----
+{"gate":{"path":"/data/tsw/tmp/h304.Ley7/h/hand/mix/report/gate.json","sha256":"fa8c0ae14cd5fb1004e5c95e6115aad4fce1672942e4f90bc34c935330a3a29e"},"report":{"path":"/data/tsw/tmp/h304.Ley7/h/hand/mix/report/report.md","sha256":"67ac7047c3297f2756ced13ba95f2b7e67114cb221d9b7b663e6f644807a89af"}}
+# ---- end ----
+# status: 0
+# seconds: 0

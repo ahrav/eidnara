@@ -19,7 +19,7 @@ went to the lead as requests; `requests/` holds a copy of each as it stood when 
 | `stand-ins/` | `sudo`, `mount`, `umount`, `setpriv` that make no namespace, after `STAND_INS` of `packages/e2e-tests/src/ab-eval/invented-harness.ts`. The seat's worker runs under `no_new_privs`, so no sandbox stands there. A run with them is no run of record. |
 | `step.sh`, `rec.sh`, `learn-pi-tools.sh`, `mistakes.sh`, `recheck.sh`, `signal-test.sh`, `ab-signal-test.sh` | The seat's own shell around each step: the command, its output, its status and its seconds into one log. |
 | `steps/` | The log of every step that the tables name, as it was written. |
-| `results/` | The report, the gate object, the scores, the manifest and the isolation records of the runs that the tables cite: `trial-5`, `pi-5`, `record-7` (one harness), `record-8` (two), `c14-means-none`, `r12` (the whole run at `323874e21`), and the isolation records at the default tip (`iso-main`). |
+| `results/` | The report, the gate object, the scores, the manifest and the isolation records of the runs that the tables cite: `trial-5`, `pi-5`, `record-7` (one harness), `record-8` (two), `c14-means-none`, `r12` (the whole run at `323874e21`), the isolation records at the default tip (`iso-main`), and `hand-assembled`, the report and the object of a directory put together by hand (table part 4, row 78), which is of no run. |
 
 ## To make the seat's trial again
 
