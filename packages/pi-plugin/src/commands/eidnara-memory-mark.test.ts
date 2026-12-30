@@ -51,6 +51,8 @@ async function loggedBy(act: () => Promise<unknown>): Promise<unknown[][]> {
 function harness(
     options: {
         memoryNotice?: string;
+        /** Whether the plugin hands in what is said. */
+        offersCapture?: boolean;
         /** What the daemon answers to `session.status`. */
         status?: unknown;
         /** Runs as that call comes. */
@@ -125,6 +127,7 @@ function harness(
         lifetimes,
         projectRoot: () => (options.project === null ? undefined : PROJECT),
         memoryNotice: () => options.memoryNotice,
+        offersCapture: () => options.offersCapture ?? true,
         autoInject: options.autoInject,
     });
     const run = async (args: string, hasUI = true, replaceSessionOnConfirm = false) => {
@@ -1155,6 +1158,15 @@ describe("Pi /eidnara-memory-mark", () => {
         expect(empty.text).toContain(
             `${PROJECT} has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list. Rules in your harness's rule file, such as AGENTS.md, are not memories and are not listed here.\nThe daemon may read memory as off for this project. Its operator may have archived it. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nMemory extraction waits for a summarizer model.\nTo store a rule`,
         );
+    });
+
+    it("tells a refused session with no memory that it is refused only where the plugin hands its messages in", async () => {
+        for (const offersCapture of [true, false]) {
+            const h = harness({ status: { capture: "refused" }, offersCapture });
+            const { text = "" } = await h.run("list");
+            expect(text.includes("Capture is refused for this session: ")).toBe(offersCapture);
+            expect(text.includes("To store a rule, state it")).toBe(!offersCapture);
+        }
     });
 
     it("a_page_of_the_list_holds_the_same_rows_in_both_harnesses", async () => {

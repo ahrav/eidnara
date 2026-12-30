@@ -2115,6 +2115,25 @@ describe("createEidnaraCommandHandler", () => {
             }
         });
 
+        it("tells a refused session with no memory that it is refused only where this instance hands its messages in", async () => {
+            const { run } = setup(
+                undefined,
+                {
+                    kernelClient: kernelResolver(new FakeKernel()),
+                    namedProjectRoot: async () => "/repo/project",
+                    offersCapture: (sessionId) => sessionId !== "ses-held",
+                    isSubagentSession: (sessionId) => sessionId === "ses-child",
+                },
+                { call: async () => ({ result: { capture: "refused" } }) },
+            );
+            for (const session of ["ses-offers", "ses-held", "ses-child"]) {
+                const listed = await answerOf(run(COMMAND, session, "list"));
+                const isTold = session === "ses-offers";
+                expect(listed.includes("Capture is refused for this session: ")).toBe(isTold);
+                expect(listed.includes("To store a rule, state it")).toBe(!isTold);
+            }
+        });
+
         it("says how many messages wait where the list is empty, by a status on the list's own route", async () => {
             const waiting_messages = { count: 3, oldest_at_ms: Date.UTC(2026, 11, 23, 12, 5) };
             const asked: unknown[] = [];

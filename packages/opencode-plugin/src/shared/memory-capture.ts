@@ -420,12 +420,13 @@ export function memoryStatusText(
 
 /**
  * `notice`, the word on a model that does not read what waits, as it stands beside `status`. That of a summarizer that the
- * user turned off says that what is said still waits, which is untrue where the session is refused. The others are true of
- * what waits for other sessions.
+ * user turned off says that what is said still waits, which is untrue where the session is refused, so its cause stands
+ * alone there, with when a message of another session can be dropped.
  */
 export function noticeBeside(status: unknown, notice: string | undefined): string | undefined {
     const isRefused = record(status)?.capture === "refused";
-    return isRefused && notice?.startsWith(SUMMARIZER_DISABLED_NOTICE) ? undefined : notice;
+    if (!isRefused || !notice?.startsWith(SUMMARIZER_DISABLED_NOTICE)) return notice;
+    return `${SUMMARIZER_DISABLED_NOTICE} ${WAITING_MESSAGES_EXPIRE}`;
 }
 
 function waitingStatusText(
@@ -460,6 +461,12 @@ const refusedSessionRemedy = () =>
 const TAKEN_FOR_ANOTHER =
     "for another folder, or under another name than the one it has now, or under none";
 
+/** What a status says of capture that is refused for the session, `offers` as in {@link captureStatusText}. */
+export function captureRefusalText(status: unknown, offers: boolean): string | undefined {
+    if (!offers || record(status)?.capture !== "refused") return undefined;
+    return `Capture is refused for this session: Eidnara took what was said in it earlier ${TAKEN_FOR_ANOTHER}. So its messages are not queued for new memory. To save memory here, ${refusedSessionRemedy()}.`;
+}
+
 /**
  * What a status says of capture that is on, that is refused for the session, or of which nobody could tell: `capture` of
  * `session.status`. `offers` is whether this process hands in what is said in the session, which it does not for a
@@ -471,11 +478,9 @@ export function captureStatusText(status: unknown, offers: boolean): string | un
     const capture = record(status)?.capture;
     if (capture === "on")
         return "Capture is on: Eidnara takes in what you say in this session for memory.";
-    if (capture === "refused")
-        return `Capture is refused for this session: Eidnara took what was said in it earlier ${TAKEN_FOR_ANOTHER}. So its messages are not queued for new memory. To save memory here, ${refusedSessionRemedy()}.`;
     if (capture === "unanswered")
         return "Eidnara cannot tell now whether capture is on, since your settings file gave no answer in time.";
-    return undefined;
+    return captureRefusalText(status, offers);
 }
 
 /** The notice of a line that was passed over since no listing names its command. Of the line it holds the name alone.

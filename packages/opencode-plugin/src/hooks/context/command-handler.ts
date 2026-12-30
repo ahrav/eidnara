@@ -616,6 +616,7 @@ async function executeMemoryList(
         projectRoot,
         request,
         memoryNotice: offers === false ? undefined : deps.memoryNotice,
+        offersCapture: offers,
         readStatus: async () => {
             const method = "session.status";
             const body = { method, session_id: sessionId };

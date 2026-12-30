@@ -33,7 +33,7 @@ import {
     unavailable,
 } from "./kernel-client";
 import { ANTI_MEMORY_CATEGORY } from "./kernel-client/anti-memory";
-import { noticeBeside, waitingMessagesText } from "./memory-capture";
+import { captureRefusalText, noticeBeside, waitingMessagesText } from "./memory-capture";
 import {
     commandLine,
     formatMemoryMarkOutcome,
@@ -492,6 +492,8 @@ interface MemoryListInput {
     request: MemoryListRequest;
     /** Says why no message is being read for memories, when none is. */
     memoryNotice?: string;
+    /** Whether this process hands in what is said in the session, as its status has it. */
+    offersCapture?: boolean;
     /**
      * Reads `session.status` on the session's route, for how many messages wait. Only an empty list asks, and a read that
      * fails says nothing. The caller bounds its time, ends it with `signal` and sends no `looks`, which can write.
@@ -611,7 +613,9 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
             // A read of a route whose memory is off gives no row of any kind. A count comes with a capture that is not off.
             ...(read.rows.length > 0 || waiting !== undefined ? [] : [DAEMON_MAY_READ_OFF]),
             ...(notice === undefined ? [] : [notice]),
-            'To store a rule, state it as a plain sentence in a message of its own, such as "From now on always run clippy." With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.',
+            // A rule that is stated in a refused session is not queued, so it is told that in the place of how to store one.
+            captureRefusalText(status, input.offersCapture === true) ??
+                'To store a rule, state it as a plain sentence in a message of its own, such as "From now on always run clippy." With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.',
             ...reader,
         ].join("\n");
     }
