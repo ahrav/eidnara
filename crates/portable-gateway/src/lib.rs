@@ -890,11 +890,11 @@ impl<D: Daemon> Gateway<D> {
     /// part is `accepted` with no call. A `work` answers a lease of the daemon's, with its token as `work_id`, or `idle`
     /// where the daemon gives none out. A `result` is `taken` where the daemon settled the lease with it, and `expired`
     /// where it knows no such lease of this binding's workspace, principal and host session, or, with no call, where
-    /// `work_id` has not the form of one. The daemon's `disabled` is `denied`, whatever the form: its word where capture is
-    /// turned off, and also where its look at the user's file gets no answer in time. Such a `denied` stores nothing of an
+    /// `work_id` has not the form of one. The daemon's `disabled`, its word where capture is turned off, is `denied`,
+    /// whatever the form. Such a `denied` stores nothing of an
     /// output, but can end the lease that a `result` names, and a `work` can have finished the commit of an earlier result. A
     /// statement is kept for the binding's principal alone. A
-    /// spent budget, a full queue, a store that failed, a host session that the daemon still knows under another root of the
+    /// spent budget, a look at the user's file that got no answer in time, a full queue, a store that failed, a host session that the daemon still knows under another root of the
     /// workspace, a call that failed and an answer that says none of the above are
     /// `unavailable`.
     ///

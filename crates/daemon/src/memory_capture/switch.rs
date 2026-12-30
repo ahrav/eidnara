@@ -39,7 +39,7 @@ use crate::config::{
 };
 use crate::dispatch::PreparedOutcome;
 use crate::kernel_routes::STORE_JOBS;
-use crate::{now_ms, respond};
+use crate::{SessionBinding, now_ms, respond};
 
 /// How long a [`UserConsent`] waits for a look, for the line of who tells that one gave no answer.
 pub(crate) const LOOK_ANSWERS_WITHIN: Duration = USER_FILE_ANSWERS;
@@ -118,9 +118,12 @@ impl CaptureWord {
     }
 
     /// What a call of capture answers where this is no yes. A file that gives no object has said nothing of what the user
-    /// wants, so the answer tells it, and a harness can tell the user. A store that fails is no wish of the user's.
-    pub(crate) fn refusal(&self) -> PreparedOutcome {
+    /// wants, so the answer tells it, and a harness can tell the user. A store that fails is no wish of the user's. Nor is a
+    /// file that gives no answer in time, which an observational route is told apart: a contract host takes `disabled` for
+    /// the user's no and asks no more.
+    pub(crate) fn refusal(&self, binding: &SessionBinding) -> PreparedOutcome {
         respond(match self {
+            Self::Unanswered if binding.is_observational() => json!({"state":"unavailable"}),
             Self::No { unread: true } => json!({"state":"disabled","unread":true}),
             Self::Failed => json!({"state":"store_failed"}),
             _ => json!({"state":"disabled"}),

@@ -24,6 +24,7 @@ use super::support::direct_host::request_json;
 use super::support::in_process_host::Host as InProcess;
 use super::support::kernel_daemon::{KernelDaemon, SESSION};
 use super::support::stepped_clock::{CLOCK, ClockSteps};
+use super::support::user_tier_child::run_with_user_tier;
 use super::{ALPHA_ROOT, BETA_ROOT, Daemon, bind_request, handle_of, seeded};
 
 const KITE: &str = "delta is the word for a paper kite";
@@ -793,6 +794,17 @@ async fn a_lease_keeps_the_work_of_its_own_principal_alone_waiting() {
 const HOUR_MS: i64 = 3_600_000;
 const DAY_MS: i64 = 24 * HOUR_MS;
 
+/// Whether the test ran in a child whose user tier is a file of its own: the daemon of [`in_process`] asks the user's file
+/// that the environment names, which may turn capture off.
+fn ran_in_a_child(test: &str) -> bool {
+    const CHILD: &str = "EIDNARA_TEST_PORTABLE_LEASES_CHILD";
+    let is_the_child = std::env::var_os(CHILD).is_some();
+    if !is_the_child {
+        run_with_user_tier(&format!("leases::{test}"), CHILD, "{}");
+    }
+    !is_the_child
+}
+
 /// A daemon in this process, whose queue reads a wall clock that the test steps, with the gateways' configuration on it.
 async fn in_process() -> (Arc<KernelDaemon>, InProcess, GatewayConfig) {
     let daemon = Arc::new(KernelDaemon::start().await);
@@ -810,6 +822,9 @@ async fn in_process() -> (Arc<KernelDaemon>, InProcess, GatewayConfig) {
 /// next caller that has one, a plugin's.
 #[tokio::test]
 async fn a_part_is_given_up_at_the_ninth_output_that_cannot_be_used() {
+    if ran_in_a_child("a_part_is_given_up_at_the_ninth_output_that_cannot_be_used") {
+        return;
+    }
     let _clock = CLOCK.lock().await;
     let mut clock = ClockSteps::default();
     let (daemon, in_process, config) = in_process().await;
@@ -845,6 +860,9 @@ async fn a_part_is_given_up_at_the_ninth_output_that_cannot_be_used() {
 /// waits. The first `offer` behind the long step expires nothing in any case, since the daemon passes over such a step once.
 #[tokio::test]
 async fn a_part_that_waits_for_more_than_seven_days_can_expire_unread() {
+    if ran_in_a_child("a_part_that_waits_for_more_than_seven_days_can_expire_unread") {
+        return;
+    }
     let _clock = CLOCK.lock().await;
     let mut clock = ClockSteps::default();
     let (daemon, in_process, config) = in_process().await;

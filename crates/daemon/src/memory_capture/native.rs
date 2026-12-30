@@ -429,6 +429,18 @@ struct LeaseGuard {
     decided: Option<CancellationToken>,
 }
 
+impl LeaseGuard {
+    /// Puts `plan`, which an answer had taken, back under the lease, which then stands to its end as if none had come.
+    fn give_back(&mut self, plan: NativePlan) {
+        let mut state = self.state.lock().expect("native capture leases mutex");
+        let lease = state.leases.get_mut(&self.key);
+        if let Some(lease) = lease.filter(|lease| lease.token == self.token) {
+            lease.plan = Some(plan);
+        }
+        self.retained = true;
+    }
+}
+
 impl Drop for LeaseGuard {
     /// Runs also while a holder that met the poisoned leases unwinds, where a second panic would end the process.
     fn drop(&mut self) {
@@ -720,7 +732,7 @@ impl HandlerCore {
             }
             let word = consent.word();
             let Some(named) = word.models() else {
-                return word.refusal();
+                return word.refusal(&work.binding);
             };
             work.keep_named_models(named);
             let (plan, prompt) = match work.claim(compact_references) {
@@ -854,7 +866,7 @@ impl HandlerCore {
                     }
                 }
                 return if !word.is_yes() {
-                    word.refusal()
+                    word.refusal(&work.binding)
                 } else if is_stale {
                     respond(json!({"state":"stale"}))
                 } else {
@@ -1004,11 +1016,16 @@ impl HandlerCore {
         // outlives a dropped request future for as long as this work runs.
         let consent = self.capture_consent.clone();
         match kernel_routes::blocking(move || {
-            let _guard = guard;
+            let mut guard = guard;
             // The model has answered, and nothing of the answer is kept behind a no.
             let word = consent.word();
             if !word.is_yes() {
-                return word.refusal();
+                let is_host = work.binding.is_observational();
+                if is_host && matches!(word, CaptureWord::Unanswered) {
+                    // Nothing is settled, so the host can send the same answer again.
+                    guard.give_back(plan);
+                }
+                return word.refusal(&work.binding);
             }
             work.settle(plan, output.as_deref(), error.as_deref(), &settlements)
         })

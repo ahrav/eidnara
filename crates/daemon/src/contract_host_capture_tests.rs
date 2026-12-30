@@ -378,36 +378,56 @@ async fn a_hosts_route_whose_capture_is_off_takes_no_part_and_stores_no_result()
     }
 }
 
-/// Alone here: a `result` comes under a lease that stands, and the look at the user's file gets no answer in time. It is
-/// answered as behind a no, nothing is stored, and the lease has ended: once the file answers, the same result is stale.
+/// Alone here: a look at the user's file gets no answer in time. Nothing is queued, stored or handed out behind it. On a
+/// host's route each call answers `unavailable` and the lease stands, so the same result is taken once the file answers. On
+/// a plugin's route it answers as a no does, and the lease has ended.
 #[tokio::test]
-async fn a_result_whose_look_gets_no_answer_stores_nothing_and_ends_its_lease() {
+async fn a_look_that_gets_no_answer_is_no_no_to_a_host_and_leaves_its_lease() {
     use crate::memory_capture::{UserConsent, switch::CaptureWord};
-    let (mut handler, store, _dir, project) = handler_on_a_kernel().await;
-    let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
-    let file_answers = Arc::new(AtomicBool::new(true));
-    let (answers, of_the_file) = (Arc::clone(&file_answers), core.capture_consent.clone());
-    core.capture_consent = UserConsent::of(move || match answers.load(Ordering::SeqCst) {
-        true => of_the_file.word(),
-        false => CaptureWord::Unanswered,
-    });
-    let host = Host::bind(
-        &handler,
-        7,
-        binding_of(&project, OBSERVATIONAL_HARNESS, "ses"),
-    );
-    host.offer("m1", "user", STATED).await;
-    let work = host.work().await;
-    let output = extraction(&work, said_by_the_user(STATED));
-    file_answers.store(false, Ordering::SeqCst);
-    assert_eq!(
-        host.answer(&work, &output).await,
-        json!({"state": "disabled"})
-    );
-    file_answers.store(true, Ordering::SeqCst);
-    assert_eq!(host.answer(&work, &output).await, json!({"state": "stale"}));
-    assert_eq!(summaries(&handler, &project), [""; 0]);
-    assert_eq!(held_texts(&store), [STATED]);
+    for (harness, word, then, stored) in [
+        (
+            OBSERVATIONAL_HARNESS,
+            "unavailable",
+            "processed",
+            &[STATED_BY_THE_USER][..],
+        ),
+        ("pi", "disabled", "stale", &[]),
+    ] {
+        let (mut handler, store, _dir, project) = handler_on_a_kernel().await;
+        let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
+        let looks_answered = Arc::new(AtomicUsize::new(usize::MAX));
+        let (answers, of_the_file) = (Arc::clone(&looks_answered), core.capture_consent.clone());
+        core.capture_consent = UserConsent::of(move || {
+            let left = |looks: usize| looks.checked_sub(1);
+            match answers.try_update(Ordering::SeqCst, Ordering::SeqCst, left) {
+                Ok(_) => of_the_file.word(),
+                Err(_) => CaptureWord::Unanswered,
+            }
+        });
+        let host = Host::bind(&handler, 7, binding_of(&project, harness, "ses"));
+        host.offer("m1", "user", STATED).await;
+        let work = host.work().await;
+        let output = extraction(&work, said_by_the_user(STATED));
+        looks_answered.store(0, Ordering::SeqCst);
+        let refused = json!({ "state": word });
+        assert_eq!(
+            host.offer("m2", "user", "Production listens on 8080.")
+                .await,
+            refused
+        );
+        assert_eq!(host.answer(&work, &output).await, refused);
+        assert_eq!(held_texts(&store), [STATED]);
+        assert_eq!(summaries(&handler, &project), [""; 0]);
+        looks_answered.store(usize::MAX, Ordering::SeqCst);
+        assert_eq!(host.answer(&work, &output).await["state"], then);
+        assert_eq!(summaries(&handler, &project), stored);
+        host.offer("m3", "user", "Production listens on 8080.")
+            .await;
+        for ahead_of_the_silence in [0, 1] {
+            looks_answered.store(ahead_of_the_silence, Ordering::SeqCst);
+            assert_eq!(host.next().await, refused, "{ahead_of_the_silence}");
+        }
+    }
 }
 
 /// Alone here: a host's extraction that carries what a reading named. The user turns the reading off, or the change reading
