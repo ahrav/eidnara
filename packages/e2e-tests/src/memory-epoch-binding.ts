@@ -137,12 +137,14 @@ export interface MemoryEpochRun {
 }
 
 /**
- * `markerWait(flag)` returns a shell command that polls for `flag` over 600 iterations, sleeping
- * 50 ms per miss. The command prints `done` if `flag` exists at the final check, otherwise `missing`.
+ * `markerWait(flag, limitMs)` returns a shell command that polls for `flag`, sleeping 50 ms per miss, for
+ * `limitMs` at the least: 600 iterations where no limit is given. The command prints `done` if `flag`
+ * exists at the final check, otherwise `missing`.
  */
-export function markerWait(flag: string): string {
+export function markerWait(flag: string, limitMs = 30_000): string {
     const marker = shellQuote(flag);
-    const wait = `for i in $(seq 600); do [ -e ${marker} ] && break; sleep 0.05; done`;
+    const polls = Math.ceil(limitMs / 50);
+    const wait = `for i in $(seq ${polls}); do [ -e ${marker} ] && break; sleep 0.05; done`;
     return `${wait}; [ -e ${marker} ] && printf done || printf missing`;
 }
 

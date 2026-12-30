@@ -45,7 +45,7 @@ import {
     type EidnaraConfig,
     EidnaraConfigSchema,
     keepPrincipal,
-    lostPrincipalToken,
+    lostPrincipal,
     parseEidnaraConfig,
     refuseUnusablePrincipal,
     shownFilePath,
@@ -64,6 +64,7 @@ import {
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import { isPrototypePollutionKey, parseConfigJsonc } from "@eidnara/opencode/shared/jsonc-parser";
 import { setOutputReserveConfig } from "@eidnara/opencode/shared/models-dev-cache";
+import { type NamedPerson, namedPerson } from "@eidnara/opencode/shared/named-person";
 import type { PromptSurfaceConfig } from "@eidnara/opencode/shared/prompt-surface";
 import { setWindowOverlayPath } from "@eidnara/opencode/shared/window-geometry";
 
@@ -79,6 +80,8 @@ export interface LoadPiConfigResult {
     registrationPromptSurface: PromptSurfaceConfig;
     /** Whether the user's file itself says no to the home directory as a project; `config` reads the same where the key is absent. */
     isHomeDeclined: boolean;
+    /** The person that the user's file names. */
+    person: NamedPerson | undefined;
     warnings: string[];
     /**
      * What says that the user's list of transient tools cannot be read. `shown` is the loader's sentence, which
@@ -150,7 +153,8 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
             throw new Error(`config root must be a JSON object, got ${redactConfigValue(parsed)}`);
         }
         const config = parsed;
-        if (scope === "user" && lostPrincipalToken(substituted.failures)) config.principal = null;
+        if (scope === "user" && lostPrincipal(config.principal, substituted.failures, refusals))
+            config.principal = null;
         const unsafeKeyWarnings = rejectedKeyPaths.map(
             (keyPath) =>
                 `Ignored unsafe config key ${describeRejectedKeyPath(keyPath)} (security: prototype-pollution keys are not allowed).`,
@@ -327,7 +331,7 @@ function parsePiConfig(
 } {
     const preMigrationWarnings: string[] = dropRemovedConfigKeys(rawConfig);
     const parsed = assertKnownConfigKeys(rawConfig, source);
-    if (source) refuseUnusablePrincipal(parsed, source.path);
+    if (source) refuseUnusablePrincipal(parsed, source);
     if (parsed.success) {
         return { config: parsed.data, warnings: preMigrationWarnings };
     }
@@ -471,6 +475,7 @@ export function loadPiConfig(opts: LoadPiConfigOptions = {}): LoadPiConfigResult
         config,
         registrationPromptSurface,
         isHomeDeclined,
+        person,
         warnings,
         unreadTransientTools,
         loadedFromPaths,
@@ -480,6 +485,7 @@ export function loadPiConfig(opts: LoadPiConfigOptions = {}): LoadPiConfigResult
         config,
         registrationPromptSurface,
         isHomeDeclined,
+        person,
         warnings,
         unreadTransientTools,
         loadedFromPaths,
@@ -650,6 +656,7 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         config: { ...parsed.config, ...loadedOffSources(optOutTiers) },
         registrationPromptSurface: trustedBaseConfig.prompt_surface,
         isHomeDeclined: userRaw?.allow_home_project === false,
+        person: userLoaded ? namedPerson(parsed.config.principal, userLoaded.path) : undefined,
         warnings,
         unreadTransientTools:
             unread === undefined

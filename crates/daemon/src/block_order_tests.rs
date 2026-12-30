@@ -283,8 +283,9 @@ fn facts_and_element(rows: &[CanonicalMemory]) -> (Vec<String>, Vec<String>) {
 
 fn id_of(rows: &[CanonicalMemory], quote: &str) -> String {
     let content = stated(quote);
+    let own = format!("(for this user alone) {content}");
     rows.iter()
-        .find(|row| row.content == content)
+        .find(|row| row.content == content || row.content == own)
         .unwrap_or_else(|| panic!("{quote}: {rows:?}"))
         .object_id
         .clone()

@@ -108,6 +108,48 @@ describe("invocation budget", () => {
         expect([at(48_000, 70_001), at(48_000, undefined)]).toEqual([false, false]);
     });
 
+    // 167 bytes are 48 tokens, and 60 charged. Rejects a count that admits by its sign or declines by an endless figure.
+    it("goes by the charge where the count is negative, zero or no finite number", () => {
+        const candidate = [40, 120, 7];
+        for (const counted of [-1, 0, Number.NaN, Number.POSITIVE_INFINITY]) {
+            const at = (maxTokens: number) =>
+                validateInvocation(candidate, [40, 120], {
+                    ...BUDGET,
+                    maxTokens,
+                    countedTokens: () => counted,
+                });
+            expect(at(60)).toMatchObject({ ok: true, reason: "fits" });
+            expect(at(59)).toMatchObject({ ok: false, limit: 59, countedTokens: undefined });
+        }
+    });
+
+    it("keeps its rules for a candidate that only the count has over the limit", () => {
+        const incoming = [70_000];
+        const at = (candidate: number[], before?: () => number, latest?: number) =>
+            validateInvocation(
+                candidate,
+                incoming,
+                {
+                    ...BUDGET,
+                    maxTokens: 50_000,
+                    latestInputBytes: () => latest,
+                    countedTokens: () => 50_001,
+                },
+                before,
+            );
+        const reasons = [
+            at([69_999]),
+            at([70_007], () => 7),
+            at([7_000, ...incoming], undefined, 0),
+        ];
+        expect(reasons).toMatchObject([
+            { ok: true, reason: "shrinks" },
+            { ok: true, reason: "shrinks" },
+            { ok: true, reason: "small_growth" },
+        ]);
+        expect(at([7_000, ...incoming])).toMatchObject({ ok: false, countedTokens: 50_001 });
+    });
+
     it("gates nothing when the host has not reported a limit", () => {
         expect(
             validateInvocation([1 << 20], [], { ...BUDGET, maxTokens: undefined }),

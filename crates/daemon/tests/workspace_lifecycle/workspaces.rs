@@ -14,9 +14,13 @@ use super::support::gateway_process::{GatewayProcess, bind, find, handle_of, rea
 /// The tables that hold the store's own position, which each commit moves, and no workspace's row.
 pub const OF_THE_STORE: [&str; 2] = ["alignment_projection_state", "sqlite_sequence"];
 
-/// The rows of every table of the Kernel store, each as one line, by table.
+/// [`rows_of`] the Kernel store.
 pub fn rows(root: &Path) -> BTreeMap<String, Vec<String>> {
-    let store = kernel(root);
+    rows_of(&kernel(root))
+}
+
+/// The rows of every table of `store`, each as one line, by table.
+pub fn rows_of(store: &rusqlite::Connection) -> BTreeMap<String, Vec<String>> {
     let list = |sql: &str| -> Vec<String> {
         let mut statement = store.prepare(sql).expect("a query of the schema");
         let names = statement.query_map([], |row| row.get(0));
