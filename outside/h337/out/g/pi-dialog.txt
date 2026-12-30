@@ -1,0 +1,9 @@
+$ /eidnara-memory-mark mark_stale mem_5abbb471a0331521e7d4bce1bc033e00
+[confirm] Apply mark_stale to mem_5abbb471a0331521e7d4bce1bc033e00 :: The memory, with its whole text:
+- mem_5abbb471a0331521e7d4bce1bc033e00
+  block: User stated: In the staging environment of the billing service, when the nightly reconciliation job fails twice in a row, open a ticket for the payments team.
+
+mark_stale on mem_5abbb471a0331521e7d4bce1bc033e00 changes what is served (active -> stale):
+- auto_inject: visible -> hidden
+- auto_search: visible -> hidden
+- explicit_search: visible -> labeled

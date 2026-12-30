@@ -1,0 +1,115 @@
+$ /eidnara-memory-mark list timeout
+[notify] ## Eidnara Memory
+
+2 of 40 memories of /data/tsw/tmp/h337.07iL/w/c/shop with "timeout".
+
+- mem_7384eb2a0a50202bb5bf3583fef74080
+  block: User stated: Correction: the timeout is 60 seconds now.
+- mem_6a042db4b3e4f43342a8cacdafc4d50e
+  block: User stated: The HTTP client timeout for the inventory API is 30 seconds.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+
+$ /eidnara-memory-mark show mem_7384eb2a0a50202bb5bf3583fef74080
+[notify] ## Eidnara Memory
+
+- mem_7384eb2a0a50202bb5bf3583fef74080
+  block: User stated: Correction: the timeout is 60 seconds now.
+
+Source, as the stored line names it:
+  who spoke: the user
+  session: ses_d39157a85ffep3yOKSXS475KBt
+  message: msg_2c6eb5ad600157kJV5E2SwRYpy
+  quoted sentence: "Correction: the timeout is 60 seconds now."
+
+It can enter the block.
+This answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.
+
+$ /eidnara-memory-mark show mem_20a588420344807415226026da9d81fd
+[notify] ## Eidnara Memory
+
+mem_20a588420344807415226026da9d81fd is an earlier version of mem_7384eb2a0a50202bb5bf3583fef74080; this answer is for the newest.
+- mem_7384eb2a0a50202bb5bf3583fef74080
+  block: User stated: Correction: the timeout is 60 seconds now.
+
+Source, as the stored line names it:
+  who spoke: the user
+  session: ses_d39157a85ffep3yOKSXS475KBt
+  message: msg_2c6eb5ad600157kJV5E2SwRYpy
+  quoted sentence: "Correction: the timeout is 60 seconds now."
+
+It can enter the block.
+This answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.
+
+$ /eidnara-memory-mark list 8443
+[notify] ## Eidnara Memory
+
+40 memories of /data/tsw/tmp/h337.07iL/w/c/shop, page 14 of 14.
+
+- mem_00e9d89e0c4a0452ef811064e4a089b3
+  not in block (written with the memory tool; a search finds it): The cache layer uses Redis 7 with a 15 minute default TTL.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+
+$ /eidnara-memory-mark list 9300
+[notify] ## Eidnara Memory
+
+40 memories of /data/tsw/tmp/h337.07iL/w/c/shop, page 14 of 14.
+
+- mem_00e9d89e0c4a0452ef811064e4a089b3
+  not in block (written with the memory tool; a search finds it): The cache layer uses Redis 7 with a 15 minute default TTL.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+
+$ /eidnara-memory-mark list port 8443
+[notify] ## Eidnara Memory
+
+1 of 40 memories of /data/tsw/tmp/h337.07iL/w/c/shop with "port 8443".
+
+- mem_64e9a4e5ee8183f74d683a45218d9261
+  block: User stated: The payments service listens on port 8443.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+
+$ /eidnara-memory-mark list 2
+[notify] ## Eidnara Memory
+
+40 memories of /data/tsw/tmp/h337.07iL/w/c/shop, page 2 of 14.
+
+- mem_0c6f69055e677cd04c60219e1eed9fd2
+  block: User stated: Docker images are tagged with the commit hash.
+- mem_4e5eed32bccacd9647fe4575377acbdd
+  block: User stated: Docker images are built on the alpine base image.
+- mem_a3967aa86a1755f880e7068fe47e62f2
+  block: User stated: Migrations never drop a column in the release that stops using it.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+Next page:
+/eidnara-memory-mark list 3
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID

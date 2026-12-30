@@ -1,0 +1,97 @@
+$ /eidnara-memory-mark show mem_d10809aa7a54ca3cc5fb150f7abbda90
+[notify] ## Eidnara Memory
+
+- mem_d10809aa7a54ca3cc5fb150f7abbda90
+  block: User stated: No: the payments service listens on port 9443.
+
+Source, as the stored line names it:
+  who spoke: the user
+  session: ses_d3920a89effeKmCM964HIoJjM4
+  message: msg_2c6e02cbe001yzBhazlqv7wrY5
+  quoted sentence: "No: the payments service listens on port 9443."
+
+It can enter the block.
+This answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.
+
+$ /eidnara-memory-mark show mem_a7cea6c1e8b009b3fce4d78f15a75afa
+[notify] ## Eidnara Memory
+
+mem_a7cea6c1e8b009b3fce4d78f15a75afa is an earlier version of mem_d10809aa7a54ca3cc5fb150f7abbda90; this answer is for the newest.
+- mem_d10809aa7a54ca3cc5fb150f7abbda90
+  block: User stated: No: the payments service listens on port 9443.
+
+Source, as the stored line names it:
+  who spoke: the user
+  session: ses_d3920a89effeKmCM964HIoJjM4
+  message: msg_2c6e02cbe001yzBhazlqv7wrY5
+  quoted sentence: "No: the payments service listens on port 9443."
+
+It can enter the block.
+This answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.
+
+$ /eidnara-memory-mark list mem_a7cea6c1e8b009b3fce4d78f15a75afa
+[notify] ## Eidnara Memory
+
+mem_a7cea6c1e8b009b3fce4d78f15a75afa is an earlier version of mem_d10809aa7a54ca3cc5fb150f7abbda90; this answer is for the newest.
+- mem_d10809aa7a54ca3cc5fb150f7abbda90
+  block: User stated: No: the payments service listens on port 9443.
+
+$ /eidnara-memory-mark list payments
+[notify] ## Eidnara Memory
+
+3 of 42 memories of /data/tsw/tmp/h337.07iL/w/a/shop with "payments".
+
+- mem_9ceb30c72c2f6df3a6e05d7403aa4079
+  block: User stated: In the staging environment of the billing service, when the nightly reconcili…
+- mem_d10809aa7a54ca3cc5fb150f7abbda90
+  block: User stated: No: the payments service listens on port 9443.
+- mem_c7dc4ff96c60435033a19a5d66a7beca
+  stale, not in block: User stated: In the staging environment of the billing service, when the nightly reconcili…
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+"stale": you marked it so. To have it back, state the rule again.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+
+$ /eidnara-memory-mark list timeout
+[notify] ## Eidnara Memory
+
+3 of 42 memories of /data/tsw/tmp/h337.07iL/w/a/shop with "timeout".
+
+- mem_e418382ef9ac9afa07e0d964bb04a52d
+  block: User stated: The HTTP client timeout for the pricing API is 15 seconds.
+- mem_19da4cea524111acb3aaf06fb90f5616
+  block: User stated: Correction: the timeout is 60 seconds now.
+- mem_72ada2b52327cc7ea64557a1dfa89687
+  block: User stated: The HTTP client timeout for the inventory API is 30 seconds.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+
+$ /eidnara-memory-mark list 8443
+[notify] ## Eidnara Memory
+
+42 memories of /data/tsw/tmp/h337.07iL/w/a/shop, page 14 of 14.
+
+- mem_ea2ecfd2bc118055fd36786d7ef644fe
+  not in block (written with the memory tool; a search finds it): The cache layer uses Redis 7 with a 20 minute default TTL.
+- mem_b5956c14bc3500b69b429e91b3fc079b
+  not in block (written with the memory tool; a search finds it): The CI pipeline runs on self-hosted runners labelled shop-ci-large.
+- mem_c7dc4ff96c60435033a19a5d66a7beca
+  stale, not in block: User stated: In the staging environment of the billing service, when the nightly reconcili…
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+"stale": you marked it so. To have it back, state the rule again.
+A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID

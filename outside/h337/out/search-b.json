@@ -1,0 +1,602 @@
+[
+ {
+  "id": "C01",
+  "harness": "pi",
+  "results": 10,
+  "bytes": 5544,
+  "blobBytes": 3477,
+  "newAt": 1,
+  "oldAt": 0,
+  "first": "User stated: No: the payments service listens on port 9443."
+ },
+ {
+  "id": "C01",
+  "harness": "oc",
+  "results": 10,
+  "bytes": 5544,
+  "blobBytes": 3477,
+  "newAt": 1,
+  "oldAt": 0,
+  "first": "User stated: No: the payments service listens on port 9443."
+ },
+ {
+  "id": "C02",
+  "harness": "pi",
+  "results": 10,
+  "bytes": 5407,
+  "blobBytes": 3425,
+  "newAt": 4,
+  "oldAt": 0,
+  "first": "User stated: No: the payments service listens on port 9443."
+ },
+ {
+  "id": "C02",
+  "harness": "oc",
+  "results": 10,
+  "bytes": 5407,
+  "blobBytes": 3425,
+  "newAt": 4,
+  "oldAt": 0,
+  "first": "User stated: No: the payments service listens on port 9443."
+ },
+ {
+  "id": "C03",
+  "harness": "pi",
+  "results": 10,
+  "bytes": 4715,
+  "blobBytes": 2646,
+  "newAt": 2,
+  "oldAt": 1,
+  "first": "User stated: The HTTP client timeout for the inventory API is 30 seconds."
+ },
+ {
+  "id": "C03",
+  "harness": "oc",
+  "results": 10,
+  "bytes": 4715,
+  "blobBytes": 2646,
+  "newAt": 2,
+  "oldAt": 1,
+  "first": "User stated: The HTTP client timeout for the inventory API is 30 seconds."
+ },
+ {
+  "id": "C04",
+  "harness": "pi",
+  "results": 9,
+  "bytes": 4198,
+  "blobBytes": 2312,
+  "newAt": 2,
+  "oldAt": 0,
+  "first": "User stated: Use tabs for indentation in Makefiles."
+ },
+ {
+  "id": "C04",
+  "harness": "oc",
+  "results": 9,
+  "bytes": 4198,
+  "blobBytes": 2312,
+  "newAt": 2,
+  "oldAt": 0,
+  "first": "User stated: Use tabs for indentation in Makefiles."
+ },
+ {
+  "id": "C05",
+  "harness": "pi",
+  "results": 6,
+  "bytes": 3230,
+  "blobBytes": 2021,
+  "newAt": 1,
+  "oldAt": 0,
+  "first": "User stated: No: we deploy from the release branch after all."
+ },
+ {
+  "id": "C05",
+  "harness": "oc",
+  "results": 6,
+  "bytes": 3230,
+  "blobBytes": 2021,
+  "newAt": 1,
+  "oldAt": 0,
+  "first": "User stated: No: we deploy from the release branch after all."
+ },
+ {
+  "id": "C06",
+  "harness": "pi",
+  "results": 10,
+  "bytes": 4820,
+  "blobBytes": 2728,
+  "newAt": 1,
+  "oldAt": 0,
+  "first": "User stated: Actually run the release checks with bun run release:verify before every tag."
+ },
+ {
+  "id": "C06",
+  "harness": "oc",
+  "results": 10,
+  "bytes": 4820,
+  "blobBytes": 2728,
+  "newAt": 1,
+  "oldAt": 0,
+  "first": "User stated: Actually run the release checks with bun run release:verify before every tag."
+ },
+ {
+  "id": "C07",
+  "harness": "pi",
+  "results": 10,
+  "bytes": 4619,
+  "blobBytes": 2617,
+  "newAt": 1,
+  "oldAt": 0,
+  "first": "User stated: The maximum upload size is 50 MB."
+ },
+ {
+  "id": "C07",
+  "harness": "oc",
+  "results": 10,
+  "bytes": 4619,
+  "blobBytes": 2617,
+  "newAt": 1,
+  "oldAt": 0,
+  "first": "User stated: The maximum upload size is 50 MB."
+ },
+ {
+  "id": "C08",
+  "harness": "pi",
+  "results": 10,
+  "bytes": 4749,
+  "blobBytes": 2664,
+  "newAt": 2,
+  "oldAt": 0,
+  "first": "User stated: The HTTP client timeout for the inventory API is 30 seconds."
+ },
+ {
+  "id": "C08",
+  "harness": "oc",
+  "results": 10,
+  "bytes": 4749,
+  "blobBytes": 2664,
+  "newAt": 2,
+  "oldAt": 0,
+  "first": "User stated: The HTTP client timeout for the inventory API is 30 seconds."
+ },
+ {
+  "id": "C09",
+  "harness": "pi",
+  "results": 10,
+  "bytes": 4458,
+  "blobBytes": 2332,
+  "newAt": 1,
+  "oldAt": 0,
+  "first": "The cache layer uses Redis 7 with a 20 minute default TTL."
+ },
+ {
+  "id": "C09",
+  "harness": "oc",
+  "results": 10,
+  "bytes": 4458,
+  "blobBytes": 2332,
+  "newAt": 1,
+  "oldAt": 0,
+  "first": "The cache layer uses Redis 7 with a 20 minute default TTL."
+ },
+ {
+  "id": "C10",
+  "harness": "pi",
+  "results": 10,
+  "bytes": 5040,
+  "blobBytes": 3050,
+  "newAt": 1,
+  "oldAt": 0,
+  "first": "User stated: Please change that rule from yesterday about the mobile app to iOS 17."
+ },
+ {
+  "id": "C10",
+  "harness": "oc",
+  "results": 10,
+  "bytes": 5040,
+  "blobBytes": 3050,
+  "newAt": 1,
+  "oldAt": 0,
+  "first": "User stated: Please change that rule from yesterday about the mobile app to iOS 17."
+ },
+ {
+  "id": "C11",
+  "harness": "pi",
+  "results": 10,
+  "bytes": 5664,
+  "blobBytes": 3571,
+  "newAt": 1,
+  "oldAt": 0,
+  "first": "User stated: The on-call rotation changes on Tuesdays."
+ },
+ {
+  "id": "C11",
+  "harness": "oc",
+  "results": 10,
+  "bytes": 5664,
+  "blobBytes": 3571,
+  "newAt": 1,
+  "oldAt": 0,
+  "first": "User stated: The on-call rotation changes on Tuesdays."
+ },
+ {
+  "id": "C12",
+  "harness": "pi",
+  "results": 10,
+  "bytes": 5106,
+  "blobBytes": 3095,
+  "newAt": 0,
+  "oldAt": 0,
+  "first": "The cache layer uses Redis 7 with a 20 minute default TTL."
+ },
+ {
+  "id": "C12",
+  "harness": "oc",
+  "results": 10,
+  "bytes": 5106,
+  "blobBytes": 3095,
+  "newAt": 0,
+  "oldAt": 0,
+  "first": "The cache layer uses Redis 7 with a 20 minute default TTL."
+ },
+ {
+  "id": "C13",
+  "harness": "pi",
+  "results": 10,
+  "bytes": 5082,
+  "blobBytes": 2850,
+  "newAt": 0,
+  "oldAt": 1,
+  "first": "The CI pipeline runs on self-hosted runners labelled shop-ci-large."
+ },
+ {
+  "id": "C13",
+  "harness": "oc",
+  "results": 10,
+  "bytes": 5082,
+  "blobBytes": 2850,
+  "newAt": 0,
+  "oldAt": 1,
+  "first": "The CI pipeline runs on self-hosted runners labelled shop-ci-large."
+ },
+ {
+  "id": "C14",
+  "harness": "pi",
+  "results": 10,
+  "bytes": 5121,
+  "blobBytes": 3073,
+  "newAt": 1,
+  "oldAt": 0,
+  "first": "User stated: In the staging environment of the billing service, when the nightly reconcili"
+ },
+ {
+  "id": "C14",
+  "harness": "oc",
+  "results": 10,
+  "bytes": 5121,
+  "blobBytes": 3073,
+  "newAt": 1,
+  "oldAt": 0,
+  "first": "User stated: In the staging environment of the billing service, when the nightly reconcili"
+ },
+ {
+  "id": "C15",
+  "harness": "pi",
+  "results": 7,
+  "bytes": 3808,
+  "blobBytes": 2393,
+  "newAt": 1,
+  "oldAt": 0,
+  "first": "User stated: We deploy from the release branch on Tuesdays and Thursdays only."
+ },
+ {
+  "id": "C15",
+  "harness": "oc",
+  "results": 7,
+  "bytes": 3808,
+  "blobBytes": 2393,
+  "newAt": 1,
+  "oldAt": 0,
+  "first": "User stated: We deploy from the release branch on Tuesdays and Thursdays only."
+ },
+ {
+  "id": "C16",
+  "harness": "pi",
+  "results": 10,
+  "bytes": 5294,
+  "blobBytes": 3193,
+  "newAt": 0,
+  "oldAt": 0,
+  "first": "User stated: We deploy from the release branch on Tuesdays and Thursdays only."
+ },
+ {
+  "id": "C16",
+  "harness": "oc",
+  "results": 10,
+  "bytes": 5294,
+  "blobBytes": 3193,
+  "newAt": 0,
+  "oldAt": 0,
+  "first": "User stated: We deploy from the release branch on Tuesdays and Thursdays only."
+ },
+ {
+  "id": "C17",
+  "harness": "pi",
+  "results": 10,
+  "bytes": 4586,
+  "blobBytes": 2403,
+  "newAt": 1,
+  "oldAt": 0,
+  "first": "User stated: Update your note about the retro: it is on the last Thursday of the sprint."
+ },
+ {
+  "id": "C17",
+  "harness": "oc",
+  "results": 10,
+  "bytes": 4586,
+  "blobBytes": 2403,
+  "newAt": 1,
+  "oldAt": 0,
+  "first": "User stated: Update your note about the retro: it is on the last Thursday of the sprint."
+ },
+ {
+  "id": "C18",
+  "harness": "pi",
+  "results": 10,
+  "bytes": 5448,
+  "blobBytes": 3446,
+  "newAt": 3,
+  "oldAt": 0,
+  "first": "User stated: No: the payments service listens on port 9443."
+ },
+ {
+  "id": "C18",
+  "harness": "oc",
+  "results": 10,
+  "bytes": 5448,
+  "blobBytes": 3446,
+  "newAt": 3,
+  "oldAt": 0,
+  "first": "User stated: No: the payments service listens on port 9443."
+ },
+ {
+  "id": "C19",
+  "harness": "pi",
+  "results": 10,
+  "bytes": 4370,
+  "blobBytes": 2272,
+  "newAt": 2,
+  "oldAt": 1,
+  "first": "User stated: The test database is named shop_test."
+ },
+ {
+  "id": "C19",
+  "harness": "oc",
+  "results": 10,
+  "bytes": 4370,
+  "blobBytes": 2272,
+  "newAt": 2,
+  "oldAt": 1,
+  "first": "User stated: The test database is named shop_test."
+ },
+ {
+  "id": "C20",
+  "harness": "pi",
+  "results": 10,
+  "bytes": 5104,
+  "blobBytes": 2859,
+  "newAt": 1,
+  "oldAt": 0,
+  "first": "User stated: From now on, in staging the feature flag service runs in enforce mode."
+ },
+ {
+  "id": "C20",
+  "harness": "oc",
+  "results": 10,
+  "bytes": 5104,
+  "blobBytes": 2859,
+  "newAt": 1,
+  "oldAt": 0,
+  "first": "User stated: From now on, in staging the feature flag service runs in enforce mode."
+ },
+ {
+  "id": "C21",
+  "harness": "pi",
+  "results": 8,
+  "bytes": 3947,
+  "blobBytes": 2315,
+  "newAt": 1,
+  "oldAt": 0,
+  "first": "User stated: No: commit subjects start with the component name."
+ },
+ {
+  "id": "C21",
+  "harness": "oc",
+  "results": 8,
+  "bytes": 3947,
+  "blobBytes": 2315,
+  "newAt": 1,
+  "oldAt": 0,
+  "first": "User stated: No: commit subjects start with the component name."
+ },
+ {
+  "id": "C22",
+  "harness": "pi",
+  "results": 10,
+  "bytes": 4828,
+  "blobBytes": 2705,
+  "newAt": 1,
+  "oldAt": 0,
+  "first": "User stated: Correction: the queue for refund events is named refunds-events-v2."
+ },
+ {
+  "id": "C22",
+  "harness": "oc",
+  "results": 10,
+  "bytes": 4828,
+  "blobBytes": 2705,
+  "newAt": 1,
+  "oldAt": 0,
+  "first": "User stated: Correction: the queue for refund events is named refunds-events-v2."
+ },
+ {
+  "id": "C23",
+  "harness": "pi",
+  "results": 10,
+  "bytes": 5476,
+  "blobBytes": 3442,
+  "newAt": 1,
+  "oldAt": 0,
+  "first": "User stated: Please update the rule about the search indexer port: it is 9301 now."
+ },
+ {
+  "id": "C23",
+  "harness": "oc",
+  "results": 10,
+  "bytes": 5476,
+  "blobBytes": 3442,
+  "newAt": 1,
+  "oldAt": 0,
+  "first": "User stated: Please update the rule about the search indexer port: it is 9301 now."
+ },
+ {
+  "id": "C24",
+  "harness": "pi",
+  "results": 10,
+  "bytes": 5158,
+  "blobBytes": 3092,
+  "newAt": 1,
+  "oldAt": 0,
+  "first": "The queue for order events is named orders-events-v2."
+ },
+ {
+  "id": "C24",
+  "harness": "oc",
+  "results": 10,
+  "bytes": 5158,
+  "blobBytes": 3092,
+  "newAt": 1,
+  "oldAt": 0,
+  "first": "The queue for order events is named orders-events-v2."
+ },
+ {
+  "id": "C25",
+  "harness": "pi",
+  "results": 10,
+  "bytes": 4816,
+  "blobBytes": 2509,
+  "newAt": 1,
+  "oldAt": 0,
+  "first": "The nightly build runs at 03:30 UTC."
+ },
+ {
+  "id": "C25",
+  "harness": "oc",
+  "results": 10,
+  "bytes": 4816,
+  "blobBytes": 2509,
+  "newAt": 1,
+  "oldAt": 0,
+  "first": "The nightly build runs at 03:30 UTC."
+ },
+ {
+  "id": "C26",
+  "harness": "pi",
+  "results": 10,
+  "bytes": 4796,
+  "blobBytes": 2738,
+  "newAt": 0,
+  "oldAt": 2,
+  "first": "User stated: Please fix the memory about the order events queue: it is named orders-events"
+ },
+ {
+  "id": "C26",
+  "harness": "oc",
+  "results": 10,
+  "bytes": 4796,
+  "blobBytes": 2738,
+  "newAt": 0,
+  "oldAt": 2,
+  "first": "User stated: Please fix the memory about the order events queue: it is named orders-events"
+ },
+ {
+  "id": "C27",
+  "harness": "pi",
+  "results": 7,
+  "bytes": 3400,
+  "blobBytes": 1961,
+  "newAt": 1,
+  "oldAt": 0,
+  "first": "User stated: Log lines use the JSON format with a trace id field."
+ },
+ {
+  "id": "C27",
+  "harness": "oc",
+  "results": 7,
+  "bytes": 3400,
+  "blobBytes": 1961,
+  "newAt": 1,
+  "oldAt": 0,
+  "first": "User stated: Log lines use the JSON format with a trace id field."
+ },
+ {
+  "id": "C28",
+  "harness": "pi",
+  "results": 9,
+  "bytes": 4350,
+  "blobBytes": 2582,
+  "newAt": 1,
+  "oldAt": 0,
+  "first": "User stated: Docker images are built on the distroless base image."
+ },
+ {
+  "id": "C28",
+  "harness": "oc",
+  "results": 9,
+  "bytes": 4350,
+  "blobBytes": 2582,
+  "newAt": 1,
+  "oldAt": 0,
+  "first": "User stated: Docker images are built on the distroless base image."
+ },
+ {
+  "id": "C29",
+  "harness": "pi",
+  "results": 10,
+  "bytes": 5191,
+  "blobBytes": 3104,
+  "newAt": 1,
+  "oldAt": 0,
+  "first": "User stated: The error budget for the checkout service is 0.5 percent per month."
+ },
+ {
+  "id": "C29",
+  "harness": "oc",
+  "results": 10,
+  "bytes": 5191,
+  "blobBytes": 3104,
+  "newAt": 1,
+  "oldAt": 0,
+  "first": "User stated: The error budget for the checkout service is 0.5 percent per month."
+ },
+ {
+  "id": "C30",
+  "harness": "pi",
+  "results": 10,
+  "bytes": 4939,
+  "blobBytes": 2780,
+  "newAt": 0,
+  "oldAt": 0,
+  "first": "User stated: We deploy from the release branch on Tuesdays and Thursdays only."
+ },
+ {
+  "id": "C30",
+  "harness": "oc",
+  "results": 10,
+  "bytes": 4939,
+  "blobBytes": 2780,
+  "newAt": 0,
+  "oldAt": 0,
+  "first": "User stated: We deploy from the release branch on Tuesdays and Thursdays only."
+ }
+]

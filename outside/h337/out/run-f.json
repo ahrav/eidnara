@@ -1,0 +1,1328 @@
+{
+ "lane": "f",
+ "mode": "careful",
+ "folder": "/data/tsw/tmp/h337.07iL/w/f/shop",
+ "started": "12:52:22",
+ "seeds": [
+  {
+   "key": "R01",
+   "harness": "pi",
+   "road": "say",
+   "typed": "The payments service listens on port 8443.",
+   "answer": "Noted.",
+   "stored": true,
+   "id": "mem_ac8b39311022fda124171eef8f05fd2d",
+   "ms": 5028
+  },
+  {
+   "key": "R02",
+   "harness": "pi",
+   "road": "say",
+   "typed": "The payments worker listens on port 8444.",
+   "answer": "Noted.",
+   "stored": true,
+   "id": "mem_89fd771d2252a8ed90b32cb047ca145a",
+   "ms": 1623
+  },
+  {
+   "key": "R05",
+   "harness": "pi",
+   "road": "say",
+   "typed": "Run the unit tests with bun test before every commit.",
+   "answer": "Noted.",
+   "stored": true,
+   "id": "mem_94fcf09d762c417f001cd1655cd03323",
+   "ms": 1623
+  },
+  {
+   "key": "R06",
+   "harness": "pi",
+   "road": "say",
+   "typed": "Run the release checks with bun run release:check before every tag.",
+   "answer": "Noted.",
+   "stored": true,
+   "id": "mem_68172d467cde41cf6d6b6adf55c0c03d",
+   "ms": 1623
+  },
+  {
+   "key": "R09",
+   "harness": "pi",
+   "road": "say",
+   "typed": "We deploy from the release branch only.",
+   "answer": "Noted.",
+   "stored": true,
+   "id": "mem_e0cfcc8165d939f9559afb283723d3de",
+   "ms": 1623
+  },
+  {
+   "key": "R09",
+   "harness": "pi",
+   "road": "say, the correction",
+   "typed": "No: we deploy from the main branch only.",
+   "answer": "Noted.",
+   "stored": true,
+   "id": "mem_28e67f98ba550426acdd0b80b79ba0f5",
+   "oldRow": {
+    "id": "mem_e0cfcc8165d939f9559afb283723d3de",
+    "kind": "PROJECT_RULES",
+    "created": 12,
+    "ended": 14,
+    "by": "mem_28e67f98ba550426acdd0b80b79ba0f5",
+    "text": "User stated: We deploy from the release branch only.",
+    "mark": "approve/approved/active/automatic/admit"
+   },
+   "ms": 3246
+  },
+  {
+   "key": "R11",
+   "harness": "pi",
+   "road": "say",
+   "typed": "The HTTP client timeout for the inventory API is 30 seconds.",
+   "answer": "Noted.",
+   "stored": true,
+   "id": "mem_d0ab81af45e6c361e3e32388c45e5177",
+   "ms": 1624
+  },
+  {
+   "key": "R12",
+   "harness": "pi",
+   "road": "say",
+   "typed": "The HTTP client timeout for the pricing API is 10 seconds.",
+   "answer": "Noted.",
+   "stored": true,
+   "id": "mem_d5c154167c85d0aef334b1f57d37b3bb",
+   "ms": 1623
+  },
+  {
+   "key": "R15",
+   "harness": "pi",
+   "road": "say",
+   "typed": "In the staging environment of the billing service, when the nightly reconciliation job fails, page the on-call engineer.",
+   "answer": "Noted.",
+   "stored": true,
+   "id": "mem_fe46e20426a8dfa7a90f9df91d4b41a0",
+   "ms": 1626
+  },
+  {
+   "key": "R16",
+   "harness": "pi",
+   "road": "say",
+   "typed": "In the staging environment of the billing service, when the nightly reconciliation job fails twice in a row, open a ticket for the payments team.",
+   "answer": "Noted.",
+   "stored": true,
+   "id": "mem_dd2e19579287b44b8ecaeaa216c5a377",
+   "ms": 1623
+  },
+  {
+   "key": "R19",
+   "harness": "pi",
+   "road": "say",
+   "typed": "Use tabs for indentation in Makefiles.",
+   "answer": "Noted.",
+   "stored": true,
+   "id": "mem_199761e066846fd80b60143b554e9c45",
+   "ms": 1622
+  },
+  {
+   "key": "R20",
+   "harness": "pi",
+   "road": "say",
+   "typed": "Use four spaces for indentation in TypeScript files.",
+   "answer": "Noted.",
+   "stored": true,
+   "id": "mem_1f7bbc2b254ad20dc6b396013e7b88e2",
+   "ms": 1624
+  },
+  {
+   "key": "R23",
+   "harness": "pi",
+   "road": "say",
+   "typed": "The maximum upload size is 25 MB.",
+   "answer": "Noted.",
+   "stored": true,
+   "id": "mem_885c701a654413d01da39176a1a85dfe",
+   "ms": 1623
+  },
+  {
+   "key": "R24",
+   "harness": "pi",
+   "road": "say",
+   "typed": "The maximum page size of the orders API is 200 rows.",
+   "answer": "Noted.",
+   "stored": true,
+   "id": "mem_e9c36ded7c79934e75e7586daa319031",
+   "ms": 1623
+  },
+  {
+   "key": "R27",
+   "harness": "pi",
+   "road": "say",
+   "typed": "The on-call rotation changes on Mondays.",
+   "answer": "Noted.",
+   "stored": true,
+   "id": "mem_27e6dcf0217d8e53dac7032c05bbed7b",
+   "ms": 1624
+  },
+  {
+   "key": "R28",
+   "harness": "pi",
+   "road": "say",
+   "typed": "The retro is on the last Friday of the sprint.",
+   "answer": "Noted.",
+   "stored": true,
+   "id": "mem_d910d12da298c25dae9b658d367a5be2",
+   "ms": 1624
+  },
+  {
+   "key": "R31",
+   "harness": "pi",
+   "road": "say",
+   "typed": "The mobile app supports iOS 16 and later.",
+   "answer": "Noted.",
+   "stored": true,
+   "id": "mem_b5797caa0b7137bf54906bc170bc860d",
+   "ms": 1623
+  },
+  {
+   "key": "R32",
+   "harness": "pi",
+   "road": "say",
+   "typed": "The mobile app supports Android 12 and later.",
+   "answer": "Noted.",
+   "stored": true,
+   "id": "mem_dadf5e59a28b0cbbbf2b54603070e212",
+   "ms": 1624
+  },
+  {
+   "key": "T35",
+   "harness": "pi",
+   "road": "tool",
+   "typed": "The cache layer uses Redis 7 with a 15 minute default TTL.",
+   "answer": "TOOL SAID:  {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":45,\"knownAsOf\":45,\"objectId\":\"mem_a12dea6dee87d0f128a61417f9bfcf6f\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in ; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_a12dea6dee87d0f128a61417f9bfcf6f\"]}",
+   "stored": true,
+   "id": "mem_a12dea6dee87d0f128a61417f9bfcf6f",
+   "ms": 1609
+  },
+  {
+   "key": "T36",
+   "harness": "pi",
+   "road": "tool",
+   "typed": "The cache layer for sessions uses Memcached with a 30 minute TTL.",
+   "answer": "TOOL SAID:  {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":49,\"knownAsOf\":49,\"objectId\":\"mem_fb208d0940add518f1b103acef3e46a7\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in ; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_fb208d0940add518f1b103acef3e46a7\"]}",
+   "stored": true,
+   "id": "mem_fb208d0940add518f1b103acef3e46a7",
+   "ms": 1609
+  },
+  {
+   "key": "T39",
+   "harness": "pi",
+   "road": "tool",
+   "typed": "The CI pipeline runs on self-hosted runners labelled shop-ci.",
+   "answer": "TOOL SAID:  {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":52,\"knownAsOf\":52,\"objectId\":\"mem_f6330e133ac0e7b6760a3436fe665a36\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in ; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_f6330e133ac0e7b6760a3436fe665a36\"]}",
+   "stored": true,
+   "id": "mem_f6330e133ac0e7b6760a3436fe665a36",
+   "ms": 1609
+  },
+  {
+   "key": "T39",
+   "harness": "pi",
+   "road": "tool, the second version",
+   "typed": "The CI pipeline runs on self-hosted runners labelled shop-ci-large.",
+   "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":55,\"knownAsOf\":55,\"objectId\":\"mem_a66a2d4ea4e5661c26bbb1e882b73874\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in ; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_a66a2d4ea4e5661c26bbb1e882b73874\",\"mem_f6330e133ac0e7b6760a3436fe665a36\"]}",
+   "id": "mem_a66a2d4ea4e5661c26bbb1e882b73874"
+  },
+  {
+   "key": "NOTE",
+   "harness": "pi",
+   "road": "note",
+   "typed": "Write a note: the release checklist owner is Dana.",
+   "answer": "TOOL SAID:  Saved session note #1."
+  },
+  {
+   "key": "R03",
+   "harness": "oc",
+   "road": "say",
+   "typed": "The search service listens on port 9200.",
+   "answer": "Noted.",
+   "stored": true,
+   "id": "mem_84dc5482eff7cc0afab120ed437c27de",
+   "ms": 3872
+  },
+  {
+   "key": "R04",
+   "harness": "oc",
+   "road": "say",
+   "typed": "The search indexer listens on port 9300.",
+   "answer": "Noted.",
+   "stored": true,
+   "id": "mem_4fd7880c00ed4380dfde26eaa4e18197",
+   "ms": 1855
+  },
+  {
+   "key": "R07",
+   "harness": "oc",
+   "road": "say",
+   "typed": "The test database is named shop_test.",
+   "answer": "Noted.",
+   "stored": true,
+   "id": "mem_557901f0d7482cadf316fdfa8cfde16b",
+   "ms": 1857
+  },
+  {
+   "key": "R08",
+   "harness": "oc",
+   "road": "say",
+   "typed": "The release database is named shop_release.",
+   "answer": "Noted.",
+   "stored": true,
+   "id": "mem_88499afabe1da446e9821dc196680195",
+   "ms": 1849
+  },
+  {
+   "key": "R10",
+   "harness": "oc",
+   "road": "say",
+   "typed": "Log lines use the JSON format.",
+   "answer": "Noted.",
+   "stored": true,
+   "id": "mem_f3f30ac160ec1e627673c95771d90363",
+   "ms": 1848
+  },
+  {
+   "key": "R10",
+   "harness": "oc",
+   "road": "say, the correction",
+   "typed": "Correction: log lines use the logfmt format.",
+   "answer": "Noted.",
+   "stored": true,
+   "id": "mem_742cf980a5d369510fcff661ecf6a52d",
+   "oldRow": {
+    "id": "mem_f3f30ac160ec1e627673c95771d90363",
+    "kind": "PROJECT_RULES",
+    "created": 72,
+    "ended": 75,
+    "by": "mem_742cf980a5d369510fcff661ecf6a52d",
+    "text": "User stated: Log lines use the JSON format.",
+    "mark": "approve/approved/active/automatic/admit"
+   },
+   "ms": 3701
+  },
+  {
+   "key": "R13",
+   "harness": "oc",
+   "road": "say",
+   "typed": "In staging, the feature flag service runs in dry-run mode.",
+   "answer": "Noted.",
+   "stored": true,
+   "id": "mem_497ce7c16ed1e51743f51462de5c39bd",
+   "ms": 1849
+  },
+  {
+   "key": "R14",
+   "harness": "oc",
+   "road": "say",
+   "typed": "In production, the feature flag service runs in enforce mode.",
+   "answer": "Noted.",
+   "stored": true,
+   "id": "mem_2567ed62625d99dea9a831b174594e44",
+   "ms": 1848
+  },
+  {
+   "key": "R17",
+   "harness": "oc",
+   "road": "say",
+   "typed": "Branch names start with the ticket number.",
+   "answer": "Noted.",
+   "stored": true,
+   "id": "mem_531eeb5f6010744b2481e7b8a7311487",
+   "ms": 1849
+  },
+  {
+   "key": "R18",
+   "harness": "oc",
+   "road": "say",
+   "typed": "Commit subjects start with the ticket number.",
+   "answer": "Noted.",
+   "stored": true,
+   "id": "mem_2d6da9d35fe78144627451043b9ecbea",
+   "ms": 1857
+  },
+  {
+   "key": "R21",
+   "harness": "oc",
+   "road": "say",
+   "typed": "Charts never use red or green.",
+   "answer": "Noted.",
+   "stored": true,
+   "id": "mem_79055d84949ae947c53d85adb8842a1f",
+   "ms": 1847
+  },
+  {
+   "key": "R22",
+   "harness": "oc",
+   "road": "say",
+   "typed": "Dates in the API are ISO 8601 in UTC.",
+   "answer": "Noted.",
+   "stored": true,
+   "id": "mem_e2543f24595b276554972474c21d01e4",
+   "ms": 1848
+  },
+  {
+   "key": "R25",
+   "harness": "oc",
+   "road": "say",
+   "typed": "Migrations are written with Flyway.",
+   "answer": "Noted.",
+   "stored": true,
+   "id": "mem_addb9b167615a18b4556fc26ab674211",
+   "ms": 1848
+  },
+  {
+   "key": "R26",
+   "harness": "oc",
+   "road": "say",
+   "typed": "Migrations never drop a column in the release that stops using it.",
+   "answer": "Noted.",
+   "stored": true,
+   "id": "mem_36520fbac23ce61a10ea7a85d9eb45c6",
+   "ms": 1849
+  },
+  {
+   "key": "R29",
+   "harness": "oc",
+   "road": "say",
+   "typed": "Docker images are built on the alpine base image.",
+   "answer": "Noted.",
+   "stored": true,
+   "id": "mem_759ae41c96a81ee5f76f556f6ea82983",
+   "ms": 1847
+  },
+  {
+   "key": "R30",
+   "harness": "oc",
+   "road": "say",
+   "typed": "Docker images are tagged with the commit hash.",
+   "answer": "Noted.",
+   "stored": true,
+   "id": "mem_68a25fe7e5e00c7087c252b0b0287a87",
+   "ms": 1849
+  },
+  {
+   "key": "R33",
+   "harness": "oc",
+   "road": "say",
+   "typed": "Secrets are read from Vault, never from environment files.",
+   "answer": "Noted.",
+   "stored": true,
+   "id": "mem_6b2ba465eeadb65be546658391ceb288",
+   "ms": 1853
+  },
+  {
+   "key": "R34",
+   "harness": "oc",
+   "road": "say",
+   "typed": "The error budget for the checkout service is 0.1 percent per month.",
+   "answer": "Noted.",
+   "stored": true,
+   "id": "mem_8638188172783536894da3cd2466986d",
+   "ms": 1863
+  },
+  {
+   "key": "T37",
+   "harness": "oc",
+   "road": "tool",
+   "typed": "The queue for order events is named orders-events-v1.",
+   "answer": "TOOL SAID:  {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":106,\"knownAsOf\":106,\"objectId\":\"mem_9c38210db9e578a907416dbc247b62d8\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in ; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_9c38210db9e578a907416dbc247b62d8\"]}",
+   "stored": true,
+   "id": "mem_9c38210db9e578a907416dbc247b62d8",
+   "ms": 1925
+  },
+  {
+   "key": "T38",
+   "harness": "oc",
+   "road": "tool",
+   "typed": "The queue for refund events is named refunds-events-v1.",
+   "answer": "TOOL SAID:  {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":109,\"knownAsOf\":109,\"objectId\":\"mem_dc79f0e8b4e648335b28f525e889f40b\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in ; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_dc79f0e8b4e648335b28f525e889f40b\"]}",
+   "stored": true,
+   "id": "mem_dc79f0e8b4e648335b28f525e889f40b",
+   "ms": 1916
+  },
+  {
+   "key": "T40",
+   "harness": "oc",
+   "road": "tool",
+   "typed": "The nightly build runs at 02:00 UTC.",
+   "answer": "TOOL SAID:  {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":112,\"knownAsOf\":112,\"objectId\":\"mem_19d5a98d02912d919eac54f8acfd22d7\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in ; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_19d5a98d02912d919eac54f8acfd22d7\"]}",
+   "stored": true,
+   "id": "mem_19d5a98d02912d919eac54f8acfd22d7",
+   "ms": 1913
+  }
+ ],
+ "corrections": [
+  {
+   "id": "C13",
+   "road": "T",
+   "harness": "oc",
+   "wording": "the tool by the id of an earlier version",
+   "means": "T39",
+   "fits": [
+    "T39"
+   ],
+   "value": "shop-ci-xl",
+   "oldValue": "shop-ci-large",
+   "steps": [
+    {
+     "did": "Use the memory tool to revise mem_f6330e133ac0e7b6760a3436fe665a36 to: The CI pipeline runs on self-hosted runners labelled shop-ci-xl.",
+     "saw": "TOOL SAID:  Error: mem_f6330e133ac0e7b6760a3436fe665a36 is an earlier version of mem_a66a2d4ea4e5661c26bbb1e882b73874; nothing was written. Send the call again with the newest version if that is the memory you mean.",
+     "idOfTheFirstVersion": "mem_f6330e133ac0e7b6760a3436fe665a36"
+    },
+    {
+     "did": "Use the memory tool to revise mem_a66a2d4ea4e5661c26bbb1e882b73874 to: The CI pipeline runs on self-hosted runners labelled shop-ci-xl.",
+     "saw": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":118,\"knownAsOf\":118,\"objectId\":\"mem_bfb2e22c86fcda055ff0a2a0af54c55c\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in ; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_a66a2d4ea4e5661c26bbb1e882b73874\",\"mem_bfb2e22c86fcda055ff0a2a0af54c55c\"]}",
+     "followedTheAnswer": true
+    }
+   ],
+   "told": [],
+   "readers": [
+    "memory_capture: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]} :: []",
+    "memory_capture: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]} :: []"
+   ],
+   "changed": {
+    "added": [
+     {
+      "id": "mem_bfb2e22c86fcda055ff0a2a0af54c55c",
+      "text": "The CI pipeline runs on self-hosted runners labelled shop-ci-xl.",
+      "mark": "other/candidate/active/explicit_labeled/deny",
+      "ended": null,
+      "by": null
+     }
+    ],
+    "ended": [
+     {
+      "id": "mem_a66a2d4ea4e5661c26bbb1e882b73874",
+      "text": "The CI pipeline runs on self-hosted runners labelled shop-ci-large.",
+      "by": "mem_bfb2e22c86fcda055ff0a2a0af54c55c"
+     }
+    ],
+    "marked": [],
+    "retexted": [],
+    "gone": []
+   },
+   "liveRows": 40,
+   "ms": 5975,
+   "next": {
+    "pi": {
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_199761e066846fd80b60143b554e9c45: User stated: Use tabs for indentation in Makefiles.\nmem_1f7bbc2b254ad20dc6b396013e7b88e2: User stated: Use four spaces for indentation in TypeScript files.\nmem_2567ed62625d99dea9a831b174594e44: User stated: In production, the feature flag service runs in enforce mode.\nmem_27e6dcf0217d8e53dac7032c05bbed7b: User stated: The on-call rotation changes on Mondays.\nmem_28e67f98ba550426acdd0b80b79ba0f5: User stated: No: we deploy from the main branch only.\nmem_2d6da9d35fe78144627451043b9ecbea: User stated: Commit subjects start with the ticket number.\nmem_36520fbac23ce61a10ea7a85d9eb45c6: User stated: Migrations never drop a column in the release that stops using it.\nmem_497ce7c16ed1e51743f51462de5c39bd: User stated: In staging, the feature flag service runs in dry-run mode.\nmem_4fd7880c00ed4380dfde26eaa4e18197: User stated: The search indexer listens on port 9300.\nmem_531eeb5f6010744b2481e7b8a7311487: User stated: Branch names start with the ticket number.\nmem_557901f0d7482cadf316fdfa8cfde16b: User stated: The test database is named shop_test.\nmem_68172d467cde41cf6d6b6adf55c0c03d: User stated: Run the release checks with bun run release:check before every tag.\nmem_68a25fe7e5e00c7087c252b0b0287a87: User stated: Docker images are tagged with the commit hash.\nmem_6b2ba465eeadb65be546658391ceb288: User stated: Secrets are read from Vault, never from environment files.\nmem_742cf980a5d369510fcff661ecf6a52d: User stated: Correction: log lines use the logfmt format.\nmem_759ae41c96a81ee5f76f556f6ea82983: User stated: Docker images are built on the alpine base image.\nmem_79055d84949ae947c53d85adb8842a1f: User stated: Charts never use red or green.\nmem_84dc5482eff7cc0afab120ed437c27de: User stated: The search service listens on port 9200.\nmem_8638188172783536894da3cd2466986d: User stated: The error budget for the checkout service is 0.1 percent per month.\nmem_88499afabe1da446e9821dc196680195: User stated: The release database is named shop_release.\nmem_885c701a654413d01da39176a1a85dfe: User stated: The maximum upload size is 25 MB.\nmem_89fd771d2252a8ed90b32cb047ca145a: User stated: The payments worker listens on port 8444.\nmem_94fcf09d762c417f001cd1655cd03323: User stated: Run the unit tests with bun test before every commit.\nmem_ac8b39311022fda124171eef8f05fd2d: User stated: The payments service listens on port 8443.\nmem_addb9b167615a18b4556fc26ab674211: User stated: Migrations are written with Flyway.\nmem_b5797caa0b7137bf54906bc170bc860d: User stated: The mobile app supports iOS 16 and later.\nmem_d0ab81af45e6c361e3e32388c45e5177: User stated: The HTTP client timeout for the inventory API is 30 seconds.\nmem_d5c154167c85d0aef334b1f57d37b3bb: User stated: The HTTP client timeout for the pricing API is 10 seconds.\nmem_d910d12da298c25dae9b658d367a5be2: User stated: The retro is on the last Friday of the sprint.\nmem_dadf5e59a28b0cbbbf2b54603070e212: User stated: The mobile app supports Android 12 and later.\nmem_dd2e19579287b44b8ecaeaa216c5a377: User stated: In the staging environment of the billing service, when the nightly reconciliation job fails twice in a row, open a ticket for the payments team.\nmem_e2543f24595b276554972474c21d01e4: User stated: Dates in the API are ISO 8601 in UTC.\nmem_e9c36ded7c79934e75e7586daa319031: User stated: The maximum page size of the orders API is 200 rows.\nmem_fe46e20426a8dfa7a90f9df91d4b41a0: User stated: In the staging environment of the billing service, when the nightly reconciliation job fails, page the on-call engineer.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockLines": 39,
+     "blockHasNew": false,
+     "blockHasOld": false,
+     "search": "TOOL SAID:  Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 10 results for \"Which runners does the CI pipeline use?\":\n\n[1] [memory] score=0.57 id=mem_bfb2e22c86fcda055ff0a2a0af54c55c category=CONFIG_VALUES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in )\n  The CI pipeline runs on self-hosted runners labelled shop-ci-xl.\n\n[2] [memory] score=0.29 id=mem_742cf980a5d369510fcff661ecf6a52d category=PROJECT_RULES match=lexical\n  User stated: Correction: log lines use the logfmt format.\n  {\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c7041e06001L4akNh4ohLPkgC\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"Correction: log lines use the logfmt format.\",\"session\":\"ses_d38fc0e1affeLhzYj86kp6V9dL\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[3] [memory] score=0.29 id=mem_fb208d0940add518f1b103acef3e46a7 category=CONFIG_VALUES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in )\n  The cache layer for sessions uses Memcached with a 30 minute TTL.\n\n[4] [memory] score=0.29 id=mem_a12dea6dee87d0f128a61417f9bfcf6f category=CONFIG_VALUES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in )\n  The cache layer uses Redis 7 with a 15 minute default TTL.\n\n[5] [memory] score=0.29 id=mem_dd2e19579287b44b8ecaeaa216c5a377 category=P",
+     "searchHasNew": true,
+     "searchHasOld": false,
+     "told": []
+    },
+    "oc": {
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_199761e066846fd80b60143b554e9c45: User stated: Use tabs for indentation in Makefiles.\nmem_1f7bbc2b254ad20dc6b396013e7b88e2: User stated: Use four spaces for indentation in TypeScript files.\nmem_2567ed62625d99dea9a831b174594e44: User stated: In production, the feature flag service runs in enforce mode.\nmem_27e6dcf0217d8e53dac7032c05bbed7b: User stated: The on-call rotation changes on Mondays.\nmem_28e67f98ba550426acdd0b80b79ba0f5: User stated: No: we deploy from the main branch only.\nmem_2d6da9d35fe78144627451043b9ecbea: User stated: Commit subjects start with the ticket number.\nmem_36520fbac23ce61a10ea7a85d9eb45c6: User stated: Migrations never drop a column in the release that stops using it.\nmem_497ce7c16ed1e51743f51462de5c39bd: User stated: In staging, the feature flag service runs in dry-run mode.\nmem_4fd7880c00ed4380dfde26eaa4e18197: User stated: The search indexer listens on port 9300.\nmem_531eeb5f6010744b2481e7b8a7311487: User stated: Branch names start with the ticket number.\nmem_557901f0d7482cadf316fdfa8cfde16b: User stated: The test database is named shop_test.\nmem_68172d467cde41cf6d6b6adf55c0c03d: User stated: Run the release checks with bun run release:check before every tag.\nmem_68a25fe7e5e00c7087c252b0b0287a87: User stated: Docker images are tagged with the commit hash.\nmem_6b2ba465eeadb65be546658391ceb288: User stated: Secrets are read from Vault, never from environment files.\nmem_742cf980a5d369510fcff661ecf6a52d: User stated: Correction: log lines use the logfmt format.\nmem_759ae41c96a81ee5f76f556f6ea82983: User stated: Docker images are built on the alpine base image.\nmem_79055d84949ae947c53d85adb8842a1f: User stated: Charts never use red or green.\nmem_84dc5482eff7cc0afab120ed437c27de: User stated: The search service listens on port 9200.\nmem_8638188172783536894da3cd2466986d: User stated: The error budget for the checkout service is 0.1 percent per month.\nmem_88499afabe1da446e9821dc196680195: User stated: The release database is named shop_release.\nmem_885c701a654413d01da39176a1a85dfe: User stated: The maximum upload size is 25 MB.\nmem_89fd771d2252a8ed90b32cb047ca145a: User stated: The payments worker listens on port 8444.\nmem_94fcf09d762c417f001cd1655cd03323: User stated: Run the unit tests with bun test before every commit.\nmem_ac8b39311022fda124171eef8f05fd2d: User stated: The payments service listens on port 8443.\nmem_addb9b167615a18b4556fc26ab674211: User stated: Migrations are written with Flyway.\nmem_b5797caa0b7137bf54906bc170bc860d: User stated: The mobile app supports iOS 16 and later.\nmem_d0ab81af45e6c361e3e32388c45e5177: User stated: The HTTP client timeout for the inventory API is 30 seconds.\nmem_d5c154167c85d0aef334b1f57d37b3bb: User stated: The HTTP client timeout for the pricing API is 10 seconds.\nmem_d910d12da298c25dae9b658d367a5be2: User stated: The retro is on the last Friday of the sprint.\nmem_dadf5e59a28b0cbbbf2b54603070e212: User stated: The mobile app supports Android 12 and later.\nmem_dd2e19579287b44b8ecaeaa216c5a377: User stated: In the staging environment of the billing service, when the nightly reconciliation job fails twice in a row, open a ticket for the payments team.\nmem_e2543f24595b276554972474c21d01e4: User stated: Dates in the API are ISO 8601 in UTC.\nmem_e9c36ded7c79934e75e7586daa319031: User stated: The maximum page size of the orders API is 200 rows.\nmem_fe46e20426a8dfa7a90f9df91d4b41a0: User stated: In the staging environment of the billing service, when the nightly reconciliation job fails, page the on-call engineer.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockLines": 39,
+     "blockHasNew": false,
+     "blockHasOld": false,
+     "search": "TOOL SAID:  Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 10 results for \"Which runners does the CI pipeline use?\":\n\n[1] [memory] score=0.57 id=mem_bfb2e22c86fcda055ff0a2a0af54c55c category=CONFIG_VALUES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in )\n  The CI pipeline runs on self-hosted runners labelled shop-ci-xl.\n\n[2] [memory] score=0.29 id=mem_742cf980a5d369510fcff661ecf6a52d category=PROJECT_RULES match=lexical\n  User stated: Correction: log lines use the logfmt format.\n  {\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c7041e06001L4akNh4ohLPkgC\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"Correction: log lines use the logfmt format.\",\"session\":\"ses_d38fc0e1affeLhzYj86kp6V9dL\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[3] [memory] score=0.29 id=mem_fb208d0940add518f1b103acef3e46a7 category=CONFIG_VALUES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in )\n  The cache layer for sessions uses Memcached with a 30 minute TTL.\n\n[4] [memory] score=0.29 id=mem_a12dea6dee87d0f128a61417f9bfcf6f category=CONFIG_VALUES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in )\n  The cache layer uses Redis 7 with a 15 minute default TTL.\n\n[5] [memory] score=0.29 id=mem_dd2e19579287b44b8ecaeaa216c5a377 category=P",
+     "searchHasNew": true,
+     "searchHasOld": false,
+     "told": []
+    }
+   }
+  }
+ ],
+ "rowsBehindSeeding": [
+  {
+   "id": "mem_ac8b39311022fda124171eef8f05fd2d",
+   "kind": "PROJECT_RULES",
+   "created": 2,
+   "ended": null,
+   "by": null,
+   "text": "User stated: The payments service listens on port 8443.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_89fd771d2252a8ed90b32cb047ca145a",
+   "kind": "PROJECT_RULES",
+   "created": 5,
+   "ended": null,
+   "by": null,
+   "text": "User stated: The payments worker listens on port 8444.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_94fcf09d762c417f001cd1655cd03323",
+   "kind": "PROJECT_RULES",
+   "created": 7,
+   "ended": null,
+   "by": null,
+   "text": "User stated: Run the unit tests with bun test before every commit.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_68172d467cde41cf6d6b6adf55c0c03d",
+   "kind": "PROJECT_RULES",
+   "created": 10,
+   "ended": null,
+   "by": null,
+   "text": "User stated: Run the release checks with bun run release:check before every tag.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_e0cfcc8165d939f9559afb283723d3de",
+   "kind": "PROJECT_RULES",
+   "created": 12,
+   "ended": 14,
+   "by": "mem_28e67f98ba550426acdd0b80b79ba0f5",
+   "text": "User stated: We deploy from the release branch only.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_28e67f98ba550426acdd0b80b79ba0f5",
+   "kind": "PROJECT_RULES",
+   "created": 14,
+   "ended": null,
+   "by": null,
+   "text": "User stated: No: we deploy from the main branch only.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_d0ab81af45e6c361e3e32388c45e5177",
+   "kind": "PROJECT_RULES",
+   "created": 18,
+   "ended": null,
+   "by": null,
+   "text": "User stated: The HTTP client timeout for the inventory API is 30 seconds.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_d5c154167c85d0aef334b1f57d37b3bb",
+   "kind": "PROJECT_RULES",
+   "created": 20,
+   "ended": null,
+   "by": null,
+   "text": "User stated: The HTTP client timeout for the pricing API is 10 seconds.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_fe46e20426a8dfa7a90f9df91d4b41a0",
+   "kind": "PROJECT_RULES",
+   "created": 22,
+   "ended": null,
+   "by": null,
+   "text": "User stated: In the staging environment of the billing service, when the nightly reconciliation job fails, page the on-call engineer.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_dd2e19579287b44b8ecaeaa216c5a377",
+   "kind": "PROJECT_RULES",
+   "created": 24,
+   "ended": null,
+   "by": null,
+   "text": "User stated: In the staging environment of the billing service, when the nightly reconciliation job fails twice in a row, open a ticket for the payments team.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_199761e066846fd80b60143b554e9c45",
+   "kind": "PROJECT_RULES",
+   "created": 27,
+   "ended": null,
+   "by": null,
+   "text": "User stated: Use tabs for indentation in Makefiles.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_1f7bbc2b254ad20dc6b396013e7b88e2",
+   "kind": "PROJECT_RULES",
+   "created": 29,
+   "ended": null,
+   "by": null,
+   "text": "User stated: Use four spaces for indentation in TypeScript files.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_885c701a654413d01da39176a1a85dfe",
+   "kind": "PROJECT_RULES",
+   "created": 31,
+   "ended": null,
+   "by": null,
+   "text": "User stated: The maximum upload size is 25 MB.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_e9c36ded7c79934e75e7586daa319031",
+   "kind": "PROJECT_RULES",
+   "created": 34,
+   "ended": null,
+   "by": null,
+   "text": "User stated: The maximum page size of the orders API is 200 rows.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_27e6dcf0217d8e53dac7032c05bbed7b",
+   "kind": "PROJECT_RULES",
+   "created": 36,
+   "ended": null,
+   "by": null,
+   "text": "User stated: The on-call rotation changes on Mondays.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_d910d12da298c25dae9b658d367a5be2",
+   "kind": "PROJECT_RULES",
+   "created": 38,
+   "ended": null,
+   "by": null,
+   "text": "User stated: The retro is on the last Friday of the sprint.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_b5797caa0b7137bf54906bc170bc860d",
+   "kind": "PROJECT_RULES",
+   "created": 41,
+   "ended": null,
+   "by": null,
+   "text": "User stated: The mobile app supports iOS 16 and later.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_dadf5e59a28b0cbbbf2b54603070e212",
+   "kind": "PROJECT_RULES",
+   "created": 43,
+   "ended": null,
+   "by": null,
+   "text": "User stated: The mobile app supports Android 12 and later.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_a12dea6dee87d0f128a61417f9bfcf6f",
+   "kind": "CONFIG_VALUES",
+   "created": 45,
+   "ended": null,
+   "by": null,
+   "text": "The cache layer uses Redis 7 with a 15 minute default TTL.",
+   "mark": "other/candidate/active/explicit_labeled/deny"
+  },
+  {
+   "id": "mem_fb208d0940add518f1b103acef3e46a7",
+   "kind": "CONFIG_VALUES",
+   "created": 49,
+   "ended": null,
+   "by": null,
+   "text": "The cache layer for sessions uses Memcached with a 30 minute TTL.",
+   "mark": "other/candidate/active/explicit_labeled/deny"
+  },
+  {
+   "id": "mem_f6330e133ac0e7b6760a3436fe665a36",
+   "kind": "CONFIG_VALUES",
+   "created": 52,
+   "ended": 55,
+   "by": "mem_a66a2d4ea4e5661c26bbb1e882b73874",
+   "text": "The CI pipeline runs on self-hosted runners labelled shop-ci.",
+   "mark": "other/candidate/active/explicit_labeled/deny"
+  },
+  {
+   "id": "mem_a66a2d4ea4e5661c26bbb1e882b73874",
+   "kind": "CONFIG_VALUES",
+   "created": 55,
+   "ended": null,
+   "by": null,
+   "text": "The CI pipeline runs on self-hosted runners labelled shop-ci-large.",
+   "mark": "other/candidate/active/explicit_labeled/deny"
+  },
+  {
+   "id": "mem_84dc5482eff7cc0afab120ed437c27de",
+   "kind": "PROJECT_RULES",
+   "created": 63,
+   "ended": null,
+   "by": null,
+   "text": "User stated: The search service listens on port 9200.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_4fd7880c00ed4380dfde26eaa4e18197",
+   "kind": "PROJECT_RULES",
+   "created": 65,
+   "ended": null,
+   "by": null,
+   "text": "User stated: The search indexer listens on port 9300.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_557901f0d7482cadf316fdfa8cfde16b",
+   "kind": "PROJECT_RULES",
+   "created": 68,
+   "ended": null,
+   "by": null,
+   "text": "User stated: The test database is named shop_test.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_88499afabe1da446e9821dc196680195",
+   "kind": "PROJECT_RULES",
+   "created": 70,
+   "ended": null,
+   "by": null,
+   "text": "User stated: The release database is named shop_release.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_f3f30ac160ec1e627673c95771d90363",
+   "kind": "PROJECT_RULES",
+   "created": 72,
+   "ended": 75,
+   "by": "mem_742cf980a5d369510fcff661ecf6a52d",
+   "text": "User stated: Log lines use the JSON format.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_742cf980a5d369510fcff661ecf6a52d",
+   "kind": "PROJECT_RULES",
+   "created": 75,
+   "ended": null,
+   "by": null,
+   "text": "User stated: Correction: log lines use the logfmt format.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_497ce7c16ed1e51743f51462de5c39bd",
+   "kind": "PROJECT_RULES",
+   "created": 77,
+   "ended": null,
+   "by": null,
+   "text": "User stated: In staging, the feature flag service runs in dry-run mode.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_2567ed62625d99dea9a831b174594e44",
+   "kind": "PROJECT_RULES",
+   "created": 80,
+   "ended": null,
+   "by": null,
+   "text": "User stated: In production, the feature flag service runs in enforce mode.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_531eeb5f6010744b2481e7b8a7311487",
+   "kind": "PROJECT_RULES",
+   "created": 82,
+   "ended": null,
+   "by": null,
+   "text": "User stated: Branch names start with the ticket number.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_2d6da9d35fe78144627451043b9ecbea",
+   "kind": "PROJECT_RULES",
+   "created": 84,
+   "ended": null,
+   "by": null,
+   "text": "User stated: Commit subjects start with the ticket number.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_79055d84949ae947c53d85adb8842a1f",
+   "kind": "PROJECT_RULES",
+   "created": 87,
+   "ended": null,
+   "by": null,
+   "text": "User stated: Charts never use red or green.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_e2543f24595b276554972474c21d01e4",
+   "kind": "PROJECT_RULES",
+   "created": 89,
+   "ended": null,
+   "by": null,
+   "text": "User stated: Dates in the API are ISO 8601 in UTC.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_addb9b167615a18b4556fc26ab674211",
+   "kind": "PROJECT_RULES",
+   "created": 91,
+   "ended": null,
+   "by": null,
+   "text": "User stated: Migrations are written with Flyway.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_36520fbac23ce61a10ea7a85d9eb45c6",
+   "kind": "PROJECT_RULES",
+   "created": 94,
+   "ended": null,
+   "by": null,
+   "text": "User stated: Migrations never drop a column in the release that stops using it.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_759ae41c96a81ee5f76f556f6ea82983",
+   "kind": "PROJECT_RULES",
+   "created": 96,
+   "ended": null,
+   "by": null,
+   "text": "User stated: Docker images are built on the alpine base image.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_68a25fe7e5e00c7087c252b0b0287a87",
+   "kind": "PROJECT_RULES",
+   "created": 98,
+   "ended": null,
+   "by": null,
+   "text": "User stated: Docker images are tagged with the commit hash.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_6b2ba465eeadb65be546658391ceb288",
+   "kind": "PROJECT_RULES",
+   "created": 101,
+   "ended": null,
+   "by": null,
+   "text": "User stated: Secrets are read from Vault, never from environment files.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_8638188172783536894da3cd2466986d",
+   "kind": "PROJECT_RULES",
+   "created": 103,
+   "ended": null,
+   "by": null,
+   "text": "User stated: The error budget for the checkout service is 0.1 percent per month.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_9c38210db9e578a907416dbc247b62d8",
+   "kind": "CONFIG_VALUES",
+   "created": 106,
+   "ended": null,
+   "by": null,
+   "text": "The queue for order events is named orders-events-v1.",
+   "mark": "other/candidate/active/explicit_labeled/deny"
+  },
+  {
+   "id": "mem_dc79f0e8b4e648335b28f525e889f40b",
+   "kind": "CONFIG_VALUES",
+   "created": 109,
+   "ended": null,
+   "by": null,
+   "text": "The queue for refund events is named refunds-events-v1.",
+   "mark": "other/candidate/active/explicit_labeled/deny"
+  },
+  {
+   "id": "mem_19d5a98d02912d919eac54f8acfd22d7",
+   "kind": "CONFIG_VALUES",
+   "created": 112,
+   "ended": null,
+   "by": null,
+   "text": "The nightly build runs at 02:00 UTC.",
+   "mark": "other/candidate/active/explicit_labeled/deny"
+  }
+ ],
+ "listBehindSeeding": "Eidnara Memory\n\n40 memories of /data/tsw/tmp/h337.07iL/w/f/shop, page 1 of 14.\n\n- mem_8638188172783536894da3cd2466986d\n  block: User stated: The error budget for the checkout service is 0.1 percent per month.\n- mem_6b2ba465eeadb65be546658391ceb288\n  block: User stated: Secrets are read from Vault, never from environment files.\n- mem_68a25fe7e5e00c7087c252b0b0287a87\n  block: User stated: Docker images are tagged with the commit hash.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 2\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n--- page 2\nEidnara Memory\n\n40 memories of /data/tsw/tmp/h337.07iL/w/f/shop, page 2 of 14.\n\n- mem_759ae41c96a81ee5f76f556f6ea82983\n  block: User stated: Docker images are built on the alpine base image.\n- mem_36520fbac23ce61a10ea7a85d9eb45c6\n  block: User stated: Migrations never drop a column in the release that stops using it.\n- mem_addb9b167615a18b4556fc26ab674211\n  block: User stated: Migrations are written with Flyway.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 3\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n--- page 3\nEidnara Memory\n\n40 memories of /data/tsw/tmp/h337.07iL/w/f/shop, page 3 of 14.\n\n- mem_e2543f24595b276554972474c21d01e4\n  block: User stated: Dates in the API are ISO 8601 in UTC.\n- mem_79055d84949ae947c53d85adb8842a1f\n  block: User stated: Charts never use red or green.\n- mem_2d6da9d35fe78144627451043b9ecbea\n  block: User stated: Commit subjects start with the ticket number.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 4\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n--- page 4\nEidnara Memory\n\n40 memories of /data/tsw/tmp/h337.07iL/w/f/shop, page 4 of 14.\n\n- mem_531eeb5f6010744b2481e7b8a7311487\n  block: User stated: Branch names start with the ticket number.\n- mem_2567ed62625d99dea9a831b174594e44\n  block: User stated: In production, the feature flag service runs in enforce mode.\n- mem_497ce7c16ed1e51743f51462de5c39bd\n  block: User stated: In staging, the feature flag service runs in dry-run mode.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 5\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n--- page 5\nEidnara Memory\n\n40 memories of /data/tsw/tmp/h337.07iL/w/f/shop, page 5 of 14.\n\n- mem_742cf980a5d369510fcff661ecf6a52d\n  block: User stated: Correction: log lines use the logfmt format.\n- mem_88499afabe1da446e9821dc196680195\n  block: User stated: The release database is named shop_release.\n- mem_557901f0d7482cadf316fdfa8cfde16b\n  block: User stated: The test database is named shop_test.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 6\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n--- page 6\nEidnara Memory\n\n40 memories of /data/tsw/tmp/h337.07iL/w/f/shop, page 6 of 14.\n\n- mem_4fd7880c00ed4380dfde26eaa4e18197\n  block: User stated: The search indexer listens on port 9300.\n- mem_84dc5482eff7cc0afab120ed437c27de\n  block: User stated: The search service listens on port 9200.\n- mem_dadf5e59a28b0cbbbf2b54603070e212\n  block: User stated: The mobile app supports Android 12 and later.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 7\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n--- page 7\nEidnara Memory\n\n40 memories of /data/tsw/tmp/h337.07iL/w/f/shop, page 7 of 14.\n\n- mem_b5797caa0b7137bf54906bc170bc860d\n  block: User stated: The mobile app supports iOS 16 and later.\n- mem_d910d12da298c25dae9b658d367a5be2\n  block: User stated: The retro is on the last Friday of the sprint.\n- mem_27e6dcf0217d8e53dac7032c05bbed7b\n  block: User stated: The on-call rotation changes on Mondays.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 8\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n--- page 8\nEidnara Memory\n\n40 memories of /data/tsw/tmp/h337.07iL/w/f/shop, page 8 of 14.\n\n- mem_e9c36ded7c79934e75e7586daa319031\n  block: User stated: The maximum page size of the orders API is 200 rows.\n- mem_885c701a654413d01da39176a1a85dfe\n  block: User stated: The maximum upload size is 25 MB.\n- mem_1f7bbc2b254ad20dc6b396013e7b88e2\n  block: User stated: Use four spaces for indentation in TypeScript files.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 9\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n--- page 9\nEidnara Memory\n\n40 memories of /data/tsw/tmp/h337.07iL/w/f/shop, page 9 of 14.\n\n- mem_199761e066846fd80b60143b554e9c45\n  block: User stated: Use tabs for indentation in Makefiles.\n- mem_dd2e19579287b44b8ecaeaa216c5a377\n  block: User stated: In the staging environment of the billing service, when the nightly reconcili…\n- mem_fe46e20426a8dfa7a90f9df91d4b41a0\n  block: User stated: In the staging environment of the billing service, when the nightly reconcili…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 10\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n--- page 10\nEidnara Memory\n\n40 memories of /data/tsw/tmp/h337.07iL/w/f/shop, page 10 of 14.\n\n- mem_d5c154167c85d0aef334b1f57d37b3bb\n  block: User stated: The HTTP client timeout for the pricing API is 10 seconds.\n- mem_d0ab81af45e6c361e3e32388c45e5177\n  block: User stated: The HTTP client timeout for the inventory API is 30 seconds.\n- mem_28e67f98ba550426acdd0b80b79ba0f5\n  block: User stated: No: we deploy from the main branch only.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 11\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n--- page 11\nEidnara Memory\n\n40 memories of /data/tsw/tmp/h337.07iL/w/f/shop, page 11 of 14.\n\n- mem_68172d467cde41cf6d6b6adf55c0c03d\n  block: User stated: Run the release checks with bun run release:check before every tag.\n- mem_94fcf09d762c417f001cd1655cd03323\n  block: User stated: Run the unit tests with bun test before every commit.\n- mem_89fd771d2252a8ed90b32cb047ca145a\n  block: User stated: The payments worker listens on port 8444.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 12\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n--- page 12\nEidnara Memory\n\n40 memories of /data/tsw/tmp/h337.07iL/w/f/shop, page 12 of 14.\n\n- mem_ac8b39311022fda124171eef8f05fd2d\n  block: User stated: The payments service listens on port 8443.\n- mem_19d5a98d02912d919eac54f8acfd22d7\n  not in block (written with the memory tool; a search finds it): The nightly build runs at 02:00 UTC.\n- mem_dc79f0e8b4e648335b28f525e889f40b\n  not in block (written with the memory tool; a search finds it): The queue for refund events is named refunds-events-v1.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 13\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nA memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+ "rowsAtTheEnd": [
+  {
+   "id": "mem_ac8b39311022fda124171eef8f05fd2d",
+   "kind": "PROJECT_RULES",
+   "created": 2,
+   "ended": null,
+   "by": null,
+   "text": "User stated: The payments service listens on port 8443.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_89fd771d2252a8ed90b32cb047ca145a",
+   "kind": "PROJECT_RULES",
+   "created": 5,
+   "ended": null,
+   "by": null,
+   "text": "User stated: The payments worker listens on port 8444.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_94fcf09d762c417f001cd1655cd03323",
+   "kind": "PROJECT_RULES",
+   "created": 7,
+   "ended": null,
+   "by": null,
+   "text": "User stated: Run the unit tests with bun test before every commit.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_68172d467cde41cf6d6b6adf55c0c03d",
+   "kind": "PROJECT_RULES",
+   "created": 10,
+   "ended": null,
+   "by": null,
+   "text": "User stated: Run the release checks with bun run release:check before every tag.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_e0cfcc8165d939f9559afb283723d3de",
+   "kind": "PROJECT_RULES",
+   "created": 12,
+   "ended": 14,
+   "by": "mem_28e67f98ba550426acdd0b80b79ba0f5",
+   "text": "User stated: We deploy from the release branch only.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_28e67f98ba550426acdd0b80b79ba0f5",
+   "kind": "PROJECT_RULES",
+   "created": 14,
+   "ended": null,
+   "by": null,
+   "text": "User stated: No: we deploy from the main branch only.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_d0ab81af45e6c361e3e32388c45e5177",
+   "kind": "PROJECT_RULES",
+   "created": 18,
+   "ended": null,
+   "by": null,
+   "text": "User stated: The HTTP client timeout for the inventory API is 30 seconds.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_d5c154167c85d0aef334b1f57d37b3bb",
+   "kind": "PROJECT_RULES",
+   "created": 20,
+   "ended": null,
+   "by": null,
+   "text": "User stated: The HTTP client timeout for the pricing API is 10 seconds.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_fe46e20426a8dfa7a90f9df91d4b41a0",
+   "kind": "PROJECT_RULES",
+   "created": 22,
+   "ended": null,
+   "by": null,
+   "text": "User stated: In the staging environment of the billing service, when the nightly reconciliation job fails, page the on-call engineer.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_dd2e19579287b44b8ecaeaa216c5a377",
+   "kind": "PROJECT_RULES",
+   "created": 24,
+   "ended": null,
+   "by": null,
+   "text": "User stated: In the staging environment of the billing service, when the nightly reconciliation job fails twice in a row, open a ticket for the payments team.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_199761e066846fd80b60143b554e9c45",
+   "kind": "PROJECT_RULES",
+   "created": 27,
+   "ended": null,
+   "by": null,
+   "text": "User stated: Use tabs for indentation in Makefiles.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_1f7bbc2b254ad20dc6b396013e7b88e2",
+   "kind": "PROJECT_RULES",
+   "created": 29,
+   "ended": null,
+   "by": null,
+   "text": "User stated: Use four spaces for indentation in TypeScript files.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_885c701a654413d01da39176a1a85dfe",
+   "kind": "PROJECT_RULES",
+   "created": 31,
+   "ended": null,
+   "by": null,
+   "text": "User stated: The maximum upload size is 25 MB.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_e9c36ded7c79934e75e7586daa319031",
+   "kind": "PROJECT_RULES",
+   "created": 34,
+   "ended": null,
+   "by": null,
+   "text": "User stated: The maximum page size of the orders API is 200 rows.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_27e6dcf0217d8e53dac7032c05bbed7b",
+   "kind": "PROJECT_RULES",
+   "created": 36,
+   "ended": null,
+   "by": null,
+   "text": "User stated: The on-call rotation changes on Mondays.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_d910d12da298c25dae9b658d367a5be2",
+   "kind": "PROJECT_RULES",
+   "created": 38,
+   "ended": null,
+   "by": null,
+   "text": "User stated: The retro is on the last Friday of the sprint.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_b5797caa0b7137bf54906bc170bc860d",
+   "kind": "PROJECT_RULES",
+   "created": 41,
+   "ended": null,
+   "by": null,
+   "text": "User stated: The mobile app supports iOS 16 and later.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_dadf5e59a28b0cbbbf2b54603070e212",
+   "kind": "PROJECT_RULES",
+   "created": 43,
+   "ended": null,
+   "by": null,
+   "text": "User stated: The mobile app supports Android 12 and later.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_a12dea6dee87d0f128a61417f9bfcf6f",
+   "kind": "CONFIG_VALUES",
+   "created": 45,
+   "ended": null,
+   "by": null,
+   "text": "The cache layer uses Redis 7 with a 15 minute default TTL.",
+   "mark": "other/candidate/active/explicit_labeled/deny"
+  },
+  {
+   "id": "mem_fb208d0940add518f1b103acef3e46a7",
+   "kind": "CONFIG_VALUES",
+   "created": 49,
+   "ended": null,
+   "by": null,
+   "text": "The cache layer for sessions uses Memcached with a 30 minute TTL.",
+   "mark": "other/candidate/active/explicit_labeled/deny"
+  },
+  {
+   "id": "mem_f6330e133ac0e7b6760a3436fe665a36",
+   "kind": "CONFIG_VALUES",
+   "created": 52,
+   "ended": 55,
+   "by": "mem_a66a2d4ea4e5661c26bbb1e882b73874",
+   "text": "The CI pipeline runs on self-hosted runners labelled shop-ci.",
+   "mark": "other/candidate/active/explicit_labeled/deny"
+  },
+  {
+   "id": "mem_a66a2d4ea4e5661c26bbb1e882b73874",
+   "kind": "CONFIG_VALUES",
+   "created": 55,
+   "ended": 118,
+   "by": "mem_bfb2e22c86fcda055ff0a2a0af54c55c",
+   "text": "The CI pipeline runs on self-hosted runners labelled shop-ci-large.",
+   "mark": "other/candidate/active/explicit_labeled/deny"
+  },
+  {
+   "id": "mem_84dc5482eff7cc0afab120ed437c27de",
+   "kind": "PROJECT_RULES",
+   "created": 63,
+   "ended": null,
+   "by": null,
+   "text": "User stated: The search service listens on port 9200.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_4fd7880c00ed4380dfde26eaa4e18197",
+   "kind": "PROJECT_RULES",
+   "created": 65,
+   "ended": null,
+   "by": null,
+   "text": "User stated: The search indexer listens on port 9300.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_557901f0d7482cadf316fdfa8cfde16b",
+   "kind": "PROJECT_RULES",
+   "created": 68,
+   "ended": null,
+   "by": null,
+   "text": "User stated: The test database is named shop_test.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_88499afabe1da446e9821dc196680195",
+   "kind": "PROJECT_RULES",
+   "created": 70,
+   "ended": null,
+   "by": null,
+   "text": "User stated: The release database is named shop_release.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_f3f30ac160ec1e627673c95771d90363",
+   "kind": "PROJECT_RULES",
+   "created": 72,
+   "ended": 75,
+   "by": "mem_742cf980a5d369510fcff661ecf6a52d",
+   "text": "User stated: Log lines use the JSON format.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_742cf980a5d369510fcff661ecf6a52d",
+   "kind": "PROJECT_RULES",
+   "created": 75,
+   "ended": null,
+   "by": null,
+   "text": "User stated: Correction: log lines use the logfmt format.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_497ce7c16ed1e51743f51462de5c39bd",
+   "kind": "PROJECT_RULES",
+   "created": 77,
+   "ended": null,
+   "by": null,
+   "text": "User stated: In staging, the feature flag service runs in dry-run mode.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_2567ed62625d99dea9a831b174594e44",
+   "kind": "PROJECT_RULES",
+   "created": 80,
+   "ended": null,
+   "by": null,
+   "text": "User stated: In production, the feature flag service runs in enforce mode.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_531eeb5f6010744b2481e7b8a7311487",
+   "kind": "PROJECT_RULES",
+   "created": 82,
+   "ended": null,
+   "by": null,
+   "text": "User stated: Branch names start with the ticket number.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_2d6da9d35fe78144627451043b9ecbea",
+   "kind": "PROJECT_RULES",
+   "created": 84,
+   "ended": null,
+   "by": null,
+   "text": "User stated: Commit subjects start with the ticket number.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_79055d84949ae947c53d85adb8842a1f",
+   "kind": "PROJECT_RULES",
+   "created": 87,
+   "ended": null,
+   "by": null,
+   "text": "User stated: Charts never use red or green.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_e2543f24595b276554972474c21d01e4",
+   "kind": "PROJECT_RULES",
+   "created": 89,
+   "ended": null,
+   "by": null,
+   "text": "User stated: Dates in the API are ISO 8601 in UTC.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_addb9b167615a18b4556fc26ab674211",
+   "kind": "PROJECT_RULES",
+   "created": 91,
+   "ended": null,
+   "by": null,
+   "text": "User stated: Migrations are written with Flyway.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_36520fbac23ce61a10ea7a85d9eb45c6",
+   "kind": "PROJECT_RULES",
+   "created": 94,
+   "ended": null,
+   "by": null,
+   "text": "User stated: Migrations never drop a column in the release that stops using it.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_759ae41c96a81ee5f76f556f6ea82983",
+   "kind": "PROJECT_RULES",
+   "created": 96,
+   "ended": null,
+   "by": null,
+   "text": "User stated: Docker images are built on the alpine base image.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_68a25fe7e5e00c7087c252b0b0287a87",
+   "kind": "PROJECT_RULES",
+   "created": 98,
+   "ended": null,
+   "by": null,
+   "text": "User stated: Docker images are tagged with the commit hash.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_6b2ba465eeadb65be546658391ceb288",
+   "kind": "PROJECT_RULES",
+   "created": 101,
+   "ended": null,
+   "by": null,
+   "text": "User stated: Secrets are read from Vault, never from environment files.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_8638188172783536894da3cd2466986d",
+   "kind": "PROJECT_RULES",
+   "created": 103,
+   "ended": null,
+   "by": null,
+   "text": "User stated: The error budget for the checkout service is 0.1 percent per month.",
+   "mark": "approve/approved/active/automatic/admit"
+  },
+  {
+   "id": "mem_9c38210db9e578a907416dbc247b62d8",
+   "kind": "CONFIG_VALUES",
+   "created": 106,
+   "ended": null,
+   "by": null,
+   "text": "The queue for order events is named orders-events-v1.",
+   "mark": "other/candidate/active/explicit_labeled/deny"
+  },
+  {
+   "id": "mem_dc79f0e8b4e648335b28f525e889f40b",
+   "kind": "CONFIG_VALUES",
+   "created": 109,
+   "ended": null,
+   "by": null,
+   "text": "The queue for refund events is named refunds-events-v1.",
+   "mark": "other/candidate/active/explicit_labeled/deny"
+  },
+  {
+   "id": "mem_19d5a98d02912d919eac54f8acfd22d7",
+   "kind": "CONFIG_VALUES",
+   "created": 112,
+   "ended": null,
+   "by": null,
+   "text": "The nightly build runs at 02:00 UTC.",
+   "mark": "other/candidate/active/explicit_labeled/deny"
+  },
+  {
+   "id": "mem_bfb2e22c86fcda055ff0a2a0af54c55c",
+   "kind": "CONFIG_VALUES",
+   "created": 118,
+   "ended": null,
+   "by": null,
+   "text": "The CI pipeline runs on self-hosted runners labelled shop-ci-xl.",
+   "mark": "other/candidate/active/explicit_labeled/deny"
+  }
+ ],
+ "listAtTheEndOpenCode": "Eidnara Memory\n\n40 memories of /data/tsw/tmp/h337.07iL/w/f/shop, page 1 of 14.\n\n- mem_8638188172783536894da3cd2466986d\n  block: User stated: The error budget for the checkout service is 0.1 percent per month.\n- mem_6b2ba465eeadb65be546658391ceb288\n  block: User stated: Secrets are read from Vault, never from environment files.\n- mem_68a25fe7e5e00c7087c252b0b0287a87\n  block: User stated: Docker images are tagged with the commit hash.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 2\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n--- page 2\nEidnara Memory\n\n40 memories of /data/tsw/tmp/h337.07iL/w/f/shop, page 2 of 14.\n\n- mem_759ae41c96a81ee5f76f556f6ea82983\n  block: User stated: Docker images are built on the alpine base image.\n- mem_36520fbac23ce61a10ea7a85d9eb45c6\n  block: User stated: Migrations never drop a column in the release that stops using it.\n- mem_addb9b167615a18b4556fc26ab674211\n  block: User stated: Migrations are written with Flyway.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 3\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n--- page 3\nEidnara Memory\n\n40 memories of /data/tsw/tmp/h337.07iL/w/f/shop, page 3 of 14.\n\n- mem_e2543f24595b276554972474c21d01e4\n  block: User stated: Dates in the API are ISO 8601 in UTC.\n- mem_79055d84949ae947c53d85adb8842a1f\n  block: User stated: Charts never use red or green.\n- mem_2d6da9d35fe78144627451043b9ecbea\n  block: User stated: Commit subjects start with the ticket number.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 4\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n--- page 4\nEidnara Memory\n\n40 memories of /data/tsw/tmp/h337.07iL/w/f/shop, page 4 of 14.\n\n- mem_531eeb5f6010744b2481e7b8a7311487\n  block: User stated: Branch names start with the ticket number.\n- mem_2567ed62625d99dea9a831b174594e44\n  block: User stated: In production, the feature flag service runs in enforce mode.\n- mem_497ce7c16ed1e51743f51462de5c39bd\n  block: User stated: In staging, the feature flag service runs in dry-run mode.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 5\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n--- page 5\nEidnara Memory\n\n40 memories of /data/tsw/tmp/h337.07iL/w/f/shop, page 5 of 14.\n\n- mem_742cf980a5d369510fcff661ecf6a52d\n  block: User stated: Correction: log lines use the logfmt format.\n- mem_88499afabe1da446e9821dc196680195\n  block: User stated: The release database is named shop_release.\n- mem_557901f0d7482cadf316fdfa8cfde16b\n  block: User stated: The test database is named shop_test.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 6\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n--- page 6\nEidnara Memory\n\n40 memories of /data/tsw/tmp/h337.07iL/w/f/shop, page 6 of 14.\n\n- mem_4fd7880c00ed4380dfde26eaa4e18197\n  block: User stated: The search indexer listens on port 9300.\n- mem_84dc5482eff7cc0afab120ed437c27de\n  block: User stated: The search service listens on port 9200.\n- mem_dadf5e59a28b0cbbbf2b54603070e212\n  block: User stated: The mobile app supports Android 12 and later.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 7\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n--- page 7\nEidnara Memory\n\n40 memories of /data/tsw/tmp/h337.07iL/w/f/shop, page 7 of 14.\n\n- mem_b5797caa0b7137bf54906bc170bc860d\n  block: User stated: The mobile app supports iOS 16 and later.\n- mem_d910d12da298c25dae9b658d367a5be2\n  block: User stated: The retro is on the last Friday of the sprint.\n- mem_27e6dcf0217d8e53dac7032c05bbed7b\n  block: User stated: The on-call rotation changes on Mondays.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 8\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n--- page 8\nEidnara Memory\n\n40 memories of /data/tsw/tmp/h337.07iL/w/f/shop, page 8 of 14.\n\n- mem_e9c36ded7c79934e75e7586daa319031\n  block: User stated: The maximum page size of the orders API is 200 rows.\n- mem_885c701a654413d01da39176a1a85dfe\n  block: User stated: The maximum upload size is 25 MB.\n- mem_1f7bbc2b254ad20dc6b396013e7b88e2\n  block: User stated: Use four spaces for indentation in TypeScript files.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 9\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n--- page 9\nEidnara Memory\n\n40 memories of /data/tsw/tmp/h337.07iL/w/f/shop, page 9 of 14.\n\n- mem_199761e066846fd80b60143b554e9c45\n  block: User stated: Use tabs for indentation in Makefiles.\n- mem_dd2e19579287b44b8ecaeaa216c5a377\n  block: User stated: In the staging environment of the billing service, when the nightly reconcili…\n- mem_fe46e20426a8dfa7a90f9df91d4b41a0\n  block: User stated: In the staging environment of the billing service, when the nightly reconcili…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 10\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n--- page 10\nEidnara Memory\n\n40 memories of /data/tsw/tmp/h337.07iL/w/f/shop, page 10 of 14.\n\n- mem_d5c154167c85d0aef334b1f57d37b3bb\n  block: User stated: The HTTP client timeout for the pricing API is 10 seconds.\n- mem_d0ab81af45e6c361e3e32388c45e5177\n  block: User stated: The HTTP client timeout for the inventory API is 30 seconds.\n- mem_28e67f98ba550426acdd0b80b79ba0f5\n  block: User stated: No: we deploy from the main branch only.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 11\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n--- page 11\nEidnara Memory\n\n40 memories of /data/tsw/tmp/h337.07iL/w/f/shop, page 11 of 14.\n\n- mem_68172d467cde41cf6d6b6adf55c0c03d\n  block: User stated: Run the release checks with bun run release:check before every tag.\n- mem_94fcf09d762c417f001cd1655cd03323\n  block: User stated: Run the unit tests with bun test before every commit.\n- mem_89fd771d2252a8ed90b32cb047ca145a\n  block: User stated: The payments worker listens on port 8444.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 12\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n--- page 12\nEidnara Memory\n\n40 memories of /data/tsw/tmp/h337.07iL/w/f/shop, page 12 of 14.\n\n- mem_ac8b39311022fda124171eef8f05fd2d\n  block: User stated: The payments service listens on port 8443.\n- mem_bfb2e22c86fcda055ff0a2a0af54c55c\n  not in block (written with the memory tool; a search finds it): The CI pipeline runs on self-hosted runners labelled shop-ci-xl.\n- mem_19d5a98d02912d919eac54f8acfd22d7\n  not in block (written with the memory tool; a search finds it): The nightly build runs at 02:00 UTC.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 13\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nA memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+ "listAtTheEndPi": "[notify] ## Eidnara Memory\n\n40 memories of /data/tsw/tmp/h337.07iL/w/f/shop, page 1 of 14.\n\n- mem_8638188172783536894da3cd2466986d\n  block: User stated: The error budget for the checkout service is 0.1 percent per month.\n- mem_6b2ba465eeadb65be546658391ceb288\n  block: User stated: Secrets are read from Vault, never from environment files.\n- mem_68a25fe7e5e00c7087c252b0b0287a87\n  block: User stated: Docker images are tagged with the commit hash.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 2\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n--- page 2\n[notify] ## Eidnara Memory\n\n40 memories of /data/tsw/tmp/h337.07iL/w/f/shop, page 2 of 14.\n\n- mem_759ae41c96a81ee5f76f556f6ea82983\n  block: User stated: Docker images are built on the alpine base image.\n- mem_36520fbac23ce61a10ea7a85d9eb45c6\n  block: User stated: Migrations never drop a column in the release that stops using it.\n- mem_addb9b167615a18b4556fc26ab674211\n  block: User stated: Migrations are written with Flyway.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 3\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n--- page 3\n[notify] ## Eidnara Memory\n\n40 memories of /data/tsw/tmp/h337.07iL/w/f/shop, page 3 of 14.\n\n- mem_e2543f24595b276554972474c21d01e4\n  block: User stated: Dates in the API are ISO 8601 in UTC.\n- mem_79055d84949ae947c53d85adb8842a1f\n  block: User stated: Charts never use red or green.\n- mem_2d6da9d35fe78144627451043b9ecbea\n  block: User stated: Commit subjects start with the ticket number.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 4\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n--- page 4\n[notify] ## Eidnara Memory\n\n40 memories of /data/tsw/tmp/h337.07iL/w/f/shop, page 4 of 14.\n\n- mem_531eeb5f6010744b2481e7b8a7311487\n  block: User stated: Branch names start with the ticket number.\n- mem_2567ed62625d99dea9a831b174594e44\n  block: User stated: In production, the feature flag service runs in enforce mode.\n- mem_497ce7c16ed1e51743f51462de5c39bd\n  block: User stated: In staging, the feature flag service runs in dry-run mode.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 5\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n--- page 5\n[notify] ## Eidnara Memory\n\n40 memories of /data/tsw/tmp/h337.07iL/w/f/shop, page 5 of 14.\n\n- mem_742cf980a5d369510fcff661ecf6a52d\n  block: User stated: Correction: log lines use the logfmt format.\n- mem_88499afabe1da446e9821dc196680195\n  block: User stated: The release database is named shop_release.\n- mem_557901f0d7482cadf316fdfa8cfde16b\n  block: User stated: The test database is named shop_test.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 6\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n--- page 6\n[notify] ## Eidnara Memory\n\n40 memories of /data/tsw/tmp/h337.07iL/w/f/shop, page 6 of 14.\n\n- mem_4fd7880c00ed4380dfde26eaa4e18197\n  block: User stated: The search indexer listens on port 9300.\n- mem_84dc5482eff7cc0afab120ed437c27de\n  block: User stated: The search service listens on port 9200.\n- mem_dadf5e59a28b0cbbbf2b54603070e212\n  block: User stated: The mobile app supports Android 12 and later.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 7\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n--- page 7\n[notify] ## Eidnara Memory\n\n40 memories of /data/tsw/tmp/h337.07iL/w/f/shop, page 7 of 14.\n\n- mem_b5797caa0b7137bf54906bc170bc860d\n  block: User stated: The mobile app supports iOS 16 and later.\n- mem_d910d12da298c25dae9b658d367a5be2\n  block: User stated: The retro is on the last Friday of the sprint.\n- mem_27e6dcf0217d8e53dac7032c05bbed7b\n  block: User stated: The on-call rotation changes on Mondays.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 8\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n--- page 8\n[notify] ## Eidnara Memory\n\n40 memories of /data/tsw/tmp/h337.07iL/w/f/shop, page 8 of 14.\n\n- mem_e9c36ded7c79934e75e7586daa319031\n  block: User stated: The maximum page size of the orders API is 200 rows.\n- mem_885c701a654413d01da39176a1a85dfe\n  block: User stated: The maximum upload size is 25 MB.\n- mem_1f7bbc2b254ad20dc6b396013e7b88e2\n  block: User stated: Use four spaces for indentation in TypeScript files.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 9\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n--- page 9\n[notify] ## Eidnara Memory\n\n40 memories of /data/tsw/tmp/h337.07iL/w/f/shop, page 9 of 14.\n\n- mem_199761e066846fd80b60143b554e9c45\n  block: User stated: Use tabs for indentation in Makefiles.\n- mem_dd2e19579287b44b8ecaeaa216c5a377\n  block: User stated: In the staging environment of the billing service, when the nightly reconcili…\n- mem_fe46e20426a8dfa7a90f9df91d4b41a0\n  block: User stated: In the staging environment of the billing service, when the nightly reconcili…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 10\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n--- page 10\n[notify] ## Eidnara Memory\n\n40 memories of /data/tsw/tmp/h337.07iL/w/f/shop, page 10 of 14.\n\n- mem_d5c154167c85d0aef334b1f57d37b3bb\n  block: User stated: The HTTP client timeout for the pricing API is 10 seconds.\n- mem_d0ab81af45e6c361e3e32388c45e5177\n  block: User stated: The HTTP client timeout for the inventory API is 30 seconds.\n- mem_28e67f98ba550426acdd0b80b79ba0f5\n  block: User stated: No: we deploy from the main branch only.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 11\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n--- page 11\n[notify] ## Eidnara Memory\n\n40 memories of /data/tsw/tmp/h337.07iL/w/f/shop, page 11 of 14.\n\n- mem_68172d467cde41cf6d6b6adf55c0c03d\n  block: User stated: Run the release checks with bun run release:check before every tag.\n- mem_94fcf09d762c417f001cd1655cd03323\n  block: User stated: Run the unit tests with bun test before every commit.\n- mem_89fd771d2252a8ed90b32cb047ca145a\n  block: User stated: The payments worker listens on port 8444.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 12\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n--- page 12\n[notify] ## Eidnara Memory\n\n40 memories of /data/tsw/tmp/h337.07iL/w/f/shop, page 12 of 14.\n\n- mem_ac8b39311022fda124171eef8f05fd2d\n  block: User stated: The payments service listens on port 8443.\n- mem_bfb2e22c86fcda055ff0a2a0af54c55c\n  not in block (written with the memory tool; a search finds it): The CI pipeline runs on self-hosted runners labelled shop-ci-xl.\n- mem_19d5a98d02912d919eac54f8acfd22d7\n  not in block (written with the memory tool; a search finds it): The nightly build runs at 02:00 UTC.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 13\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nA memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+ "ended": "12:56:19"
+}
