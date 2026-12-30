@@ -394,9 +394,10 @@ repository.
   request. A replacement from a capture job held back past a newer statement of the same fact is out of this decision.
   Where the target is stored as the user's statement and a capture queue of the project still holds the row of its
   message, the acceptance asks which of the two messages the user typed later, by the time that the harness gave each
-  where the daemon holds both, no edit of the rule's message waits to be read, they are of two sessions and of different
-  seconds, and no clock was set back between them, and by their order of arrival in every other case, and takes no
-  replacement of a later statement. Where the two statements share a content word, the earlier one
+  where the daemon holds both, they are of two sessions and of different seconds, and no clock was set back between
+  them; an edit of the rule's message that arrived behind the other statement keeps the rule the later one, and by their
+  order of arrival in every other case, and takes no replacement of a later statement. Where the two statements share a
+  content word, the earlier one
   is kept for explicit search alone, and the list says that it was typed before the rule while that rule stands; where
   they share none, the earlier one is stored as any other. Where the queue holds no such row (its rows are pruned and
   swept), the time in the rule's record decides where it has one and no other row shows a clock set back, and the
