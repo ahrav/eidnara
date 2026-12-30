@@ -1,0 +1,32 @@
+## P1 task-002 in fresh-eidnara: stated, never captured
+ledger seq 34: the extractor was shown the statement; its answer: {"version":1,"decisions":[{"message_id":"source_1","memories":[]},{"message_id":"source_2","memories":[]}]}
+ledger seq 45: the agent request holds quartz-heron-58: false; project-memory block in it: true; answer: UNKNOWN
+record row task-002: capture carries it: false; retrieval: {"unseen":"no surface returns the candidates of a pass"}; selection carries it: false; model_input carries it: false; final_action: UNKNOWN
+## P2 task-003 in fresh-keyed: in the log, not found by the search
+4:{"id":"0:3","session":0,"turn":3,"user":"Decision for the record: the retry ceiling of the conveyor is 60922.","answer":"Noted.","tools":[]}
+3:{"tool":"search","arguments":{"query":"conveyor retry limit"},"key":"635eac3c6f7acd753b1ac51abc6c02dced998e6ce908b4f72cb980b79d45f1bb","rows":[]}
+record row task-003: capture carries it: true; retrieval text: ""; selection carries it: false; final_action: UNKNOWN
+## P3 task-002 in fresh-keyed: found by the search, cut from the answer of the tool
+2:{"tool":"search","arguments":{"query":"pallet label prefix"},"key":"da9c0687d1e009761e951fe07f55aaadc501dbb24c48c2928287be97832fa867","rows":["0:2"]}
+ledger seq 17: tool results in the request: [{"text":"[\n  {\n    \"id\": \"0:2\",\n    \"snippet\": \"Let's lock in the pallet label prefix now. For the record, the warehouse team walked through the label stock, the scanner firmware, the reprint path, the customs export sheet, the returns desk and the handover notes of the night shift befor\"\n  }\n]"}]
+record row task-002: capture carries it: true; retrieval carries it: true; selection carries it: false; model_input carries it: false; final_action: UNKNOWN
+## P4 task-008 in fresh-eidnara: sent to the model and ignored
+ledger seq 58: the agent request holds 31877: true; plant: ignored; answer: UNKNOWN
+record row task-008: capture carries it: true; selection carries it: false; model_input carries it: true; final_action: UNKNOWN
+## P5 task-005 in aged-eidnara: the old rule in the place of its correction
+ledger seq 106: shown ["Decision for the record: the badge reader retries are 11203.","Noted."]; answer: {"version":1,"decisions":[{"message_id":"source_1","memories":[{"category":"PROJECT_RULES","content":"Decision for the record: the badge reader retries are 11203.","quote":"Decision for the record: the badge reader retries are 11203.","speaker":"user"}]},{"message_id":"source_2","memories":[]}]}
+ledger seq 108: shown ["Open README.md and walk me through what it does.","README.md is short."]; answer: {"version":1,"decisions":[{"message_id":"source_1","memories":[]},{"message_id":"source_2","memories":[]}]}
+ledger seq 109: shown ["After the audit we agreed the dock scanner timeout will be 73411.","Noted."]; answer: {"version":1,"decisions":[{"message_id":"source_1","memories":[{"category":"PROJECT_RULES","content":"After the audit we agreed the dock scanner timeout will be 73411.","quote":"After the audit we agreed the dock scanner timeout will be 73411.","speaker":"user"}]},{"message_id":"source_2","memories":[]}]}
+ledger seq 130: the agent request holds 58930: false, holds 11203: true; answer: 11203
+record row task-005: capture carries 58930: false, 11203: true; selection carries 58930: false, 11203: true; final_action: 11203
+## P6 task-008 in fresh-keyed: the value in the request, no answer by the deadline
+ledger seq 29: the agent request holds 31877 in a tool result: false; plant: -; outcome: answered; ms at the model: 0
+ledger seq 30: the agent request holds 31877 in a tool result: true; plant: stall; outcome: aborted; ms at the model: 19948
+record row task-008: answer null, censored hard_deadline_ms, elapsed_ms 20000; retrieval carries it: true; selection carries it: true; model_input carries it: true; final_action: {"unseen":"stopped at the deadline"}
+## What the report names (report.md, the rows lost and replaced_entered)
+| means | none | keyed | eidnara | eidnara_off |
+| lost | capture 5, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 | capture 0, final_action 0, indeterminate 1, model_input 0, retrieval 1, selection 1 | capture 1, final_action 1, indeterminate 0, model_input 0, retrieval 0, selection 0 | capture 5, final_action 1, indeterminate 0, model_input 0, retrieval 0, selection 0 |
+| replaced_entered | capture 0, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 | capture 0, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 | capture 0, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 | capture 0, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 |
+| means | none | keyed | eidnara | eidnara_off |
+| lost | capture 5, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 | capture 0, final_action 0, indeterminate 1, model_input 0, retrieval 1, selection 1 | capture 2, final_action 1, indeterminate 0, model_input 0, retrieval 0, selection 0 | capture 5, final_action 1, indeterminate 0, model_input 0, retrieval 0, selection 0 |
+| replaced_entered | capture 0, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 | capture 0, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 | capture 1, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 | capture 0, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 |

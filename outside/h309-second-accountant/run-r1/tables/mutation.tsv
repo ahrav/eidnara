@@ -1,0 +1,21 @@
+mutant	what is wrong	the crate's own tests failed, of 448	test files with a failed test	the stored outputs of the invented run noticed	second accountant: generated seeds apart, of 60	cells apart on run-r1
+M01	a task that a budget stopped is correct where its row holds the current value	3	tests/compare_report.rs tests/compare_scores.rs 	no	43 (the report step refuses the scores of 8 more)	0
+M02	stale answers are counted over all tasks, not over those with a replaced value	6	tests/compare_report.rs tests/compare_scores.rs 	yes	51	17
+M03	an answer that names the current value beside a replaced one is stale	2	tests/compare_scores.rs 	no	43	0
+M04	a task with repeated calls counts one duplicate action however many it made	2	tests/compare_scores.rs 	no	59	0
+M05	an unseen input is counted only where the task was not correct	1	tests/compare_scores.rs 	no	28	0
+M06	the stages ahead of the label's entry are observed too	1	tests/compare_scores.rs 	no	5	0
+M07	a miss of a task with no replaced value is counted under replaced_entered where its final action was unseen	3	tests/compare_report.rs tests/compare_scores.rs 	yes	29	4
+M08	tokens written to the cache are left out of tokens_in	5	tests/compare_scores.rs tests/compare_record.rs 	no	60	0
+M09	a token figure that never arrived makes no lower bound	12	tests/compare_report.rs tests/compare_scores.rs tests/compare_record.rs 	yes	59	5
+M10	the product's model calls are counted among the harness's calls	10	tests/compare_report.rs tests/compare_scores.rs tests/compare_record.rs 	yes	59	4
+M11	product_calls is the greatest count of a row, not the sum of the rows	9	tests/compare_report.rs tests/compare_scores.rs tests/compare_record.rs 	yes	45	4
+M12	an upkeep of none has an upkeep_tokens figure	5	tests/compare_report.rs tests/compare_scores.rs 	yes	59 (the report step refuses the scores of all 59)	9
+M13	a bound on missed evidence takes the share as counted, without the range that unseen inputs leave	1	tests/compare_scores.rs 	no	0 (38 of 600)	0
+M14	a median that is a lower bound alone is judged as a point	1	tests/compare_scores.rs 	no	7	0
+M15	a figure equal to an at_most bound does not keep it	6	tests/compare_scores.rs 	no	7	3
+M16	a bound covers the cells of both ages	10	tests/compare_report.rs tests/compare_scores.rs 	yes	42	0
+M17	an underscore is no part of a word	1	tests/stale.rs 	no	51	0
+M18	a value is carried behind a word character	1	tests/stale.rs 	no	56 (compare-score refuses 1 more)	0
+M19	a miss that no stage can be named for is counted at the final action	4	tests/compare_scores.rs 	no	58	6
+M20	the report's calls_missing_a_figure overlooks a cache figure that never arrived	1	tests/compare_report.rs 	no	57	0

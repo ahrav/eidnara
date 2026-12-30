@@ -30,7 +30,7 @@ const DEADLINE = 300;
 const MEANS = ["none", "keyed", "eidnara", "eidnara_off"] as const;
 const AGES = ["fresh", "aged"] as const;
 const STAGES = ["capture", "retrieval", "selection", "model_input", "final_action"] as const;
-const REASONS = ["hard_deadline_ms", "max_model_calls", "max_tool_calls", "max_tokens_in", "max_tokens_out", "max_no_progress_iterations"];
+const REASONS = ["timeout", "hard_deadline_ms", "max_model_calls", "max_tool_calls", "max_tokens_in", "max_tokens_out", "max_no_progress_iterations"];
 
 // Values that try the whole-word rule: digits, dots, hyphens, a sign, a letter outside ASCII, an inner space.
 const POOL = ["48213", "30111", "1.9.2", "1.9", "amber-fox-12", "fox", "x_y", "v2", "+5", "c++", "Zoë-7", "teal heron", "0", "A", "port:8080", "8080"];
