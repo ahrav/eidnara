@@ -1131,10 +1131,10 @@ the six cases that need one as not served, and which leaves the cases that need 
 `edit` not served; they are part of no run against the pinned build of release 1, which binds version 1 alone.
 
 [`docs/shared-acceptance-cases.md`](docs/shared-acceptance-cases.md) maps each step of the two shared cases to what a
-provider answers and, where a case file states it, to that file; for the steps that no case file states it names what
-holds them instead. The case files stand in `crates/portable-conformance/fixtures` and
-`crates/portable-conformance/fixtures-version-2` of a checkout of the default branch, under names that begin
-`shared-case-2-` and `shared-case-3-`, and for one step in `write-put.json`.
+provider answers and, where a case file states it, to that file. For the steps that no case file states, the page says
+why none can or which open ticket they wait for, and names the standing test where one holds them. The case files stand
+in `crates/portable-conformance/fixtures` and `crates/portable-conformance/fixtures-version-2` of a checkout of the
+default branch, under names that begin `shared-case-2-` and `shared-case-3-`, and for one step in `write-put.json`.
 
 A client that is a program, in any language, runs through `ThroughProgram`: in the block above, the lines from
 `let mut provider` to `provider.stop().unwrap();` become these.
