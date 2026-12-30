@@ -2811,26 +2811,42 @@ impl KernelStore {
         })
     }
 
-    /// The owner and the artifact that a route's egress decision names, with the artifact's facts as the project
-    /// `asker` holds the bytes, read also where no surface serves the owner, and whether an event of that owner, a live
-    /// decision, cites live evidence of the artifact, as [`Envelope::evidence_cited_in`] counts one. All are of one
-    /// snapshot.
+    /// The owner that a route's egress decision names and the artifact's facts as the project `asker` holds the bytes,
+    /// with whether the owner cites them by its own row, or by an event alone. `None` stands for an owner that is not
+    /// the asker's own: one that is not live, that a successor replaced, whose scope does not name the asker, or that
+    /// cites no live evidence of the artifact, as [`Envelope::evidence_cited_in`] counts one. The served class and the
+    /// facts are read for the asker's own owner alone, the facts also where no surface serves it, and all in one
+    /// snapshot, so an ingest that reclassifies the digest cannot land between them.
     pub fn egress_owner(
         &self,
         asker: &ProjectScope,
         object_id: &str,
         digest: &str,
         destination: crate::ArtifactDestination,
-    ) -> Result<(crate::EgressCandidate, bool), KernelError> {
+    ) -> Result<Option<(crate::EgressCandidate, bool)>, KernelError> {
         use crate::admission::{ArtifactFacts, egress_candidates_tx};
-        let named = [(object_id, Some(digest))];
+        if !crate::cas::is_artifact_digest(digest) {
+            return Err(KernelError::InvalidInput);
+        }
         let read = |tx: &Transaction<'_>, tip| {
-            let candidate =
-                egress_candidates_tx(tx, tip, &named, destination, ArtifactFacts::Of(asker))?
-                    .pop()
-                    .ok_or(KernelError::Io)?;
-            let cites_by_event = tx
-                .query_row_cached(
+            // Only a live, unsuperseded owner vouches: a retired or replaced object's registry row still carries its
+            // scope and citation. Without a citation any own-project object id would authorize any digest.
+            let Some(owner) = load_object_state(tx, object_id)?.filter(|state| {
+                state.object.invalidated_commit_seq.is_none()
+                    && state.object.superseded_by.is_none()
+            }) else {
+                return Ok(None);
+            };
+            // The scope is judged ahead of the citation, and by its `exact` project value where that settles it:
+            // another project's owner whose scope does not load answers as an id never written, whatever it cites.
+            // The asker's own scope that does not load is an error.
+            let own = match owner.scope_id.as_deref() {
+                Some(scope_id) => asker.names_stored_in(tx, scope_id)?,
+                None => false,
+            };
+            let cites_directly = owner.artifact_digest.as_deref() == Some(digest);
+            let cites_by_event = || {
+                tx.query_row_cached(
                     "SELECT EXISTS(SELECT 1 FROM decisions d
                        JOIN decision_events e ON e.decision_id=d.decision_id
                        JOIN evidence_meta m ON m.evidence_id=e.evidence_id
@@ -2839,8 +2855,15 @@ impl KernelStore {
                     [object_id, digest],
                     |row| row.get(0),
                 )
-                .map_err(map_sqlite)?;
-            Ok((candidate, cites_by_event))
+                .map_err(map_sqlite)
+            };
+            if !own || !(cites_directly || cites_by_event()?) {
+                return Ok(None);
+            }
+            let named = [(object_id, Some(digest))];
+            let facts = ArtifactFacts::Of(asker);
+            let candidate = egress_candidates_tx(tx, tip, &named, destination, facts)?.pop();
+            Ok(candidate.map(|candidate| (candidate, cites_directly)))
         };
         self.egress_read(read).map(|(_, owner)| owner)
     }

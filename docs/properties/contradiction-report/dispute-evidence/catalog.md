@@ -30,9 +30,9 @@ The evidence a `mark_disputed` or `contradict` disposition carries on
   (`packages/opencode-plugin/src/shared/kernel-client/client.ts:111-121`),
   and both command callers.
 
-The normative text for the route is the `commit.rs` module header section
-"Disputes" (`commit.rs:14-63`). It is a claim under test like every other
-document.
+The normative text for the route is the section "Disputes" of the module
+header of `crates/daemon/src/kernel_routes/commit.rs`. It is a claim under
+test like every other document.
 
 Ten records carry `Status: active`. Nine are implemented and checked by
 the PR A tests; the tenth,
@@ -181,7 +181,8 @@ Reachability: default-production - `disposition_request` calls
 (`crates/daemon/src/kernel_routes/commit.rs#disposition_request`), in the
 commit's writer closure
 (`crates/daemon/src/kernel_routes/commit.rs#record_disposition`) and in the
-preview transaction (`crates/daemon/src/kernel_routes/commit.rs:1169-1178`).
+preview transaction
+(`crates/daemon/src/kernel_routes/commit.rs#PreviewRun`).
 Status: active
 Exercised: yes - `a_dispute_citing_unusable_evidence_is_not_found_and_writes_nothing`
 (`crates/daemon/tests/kernel_routes.rs#a_dispute_citing_unusable_evidence_is_not_found_and_writes_nothing`) retires an evidence row through
@@ -285,10 +286,11 @@ Check: `always` - for every dispute row `r` with `r.evidence_id`, at
 `r.commit_seq` the scope of at least one live citer that
 `Envelope::evidence_cited_in` offered (`crates/kernel/src/envelope.rs#evidence_cited_in`) passed
 `ScopeFilter::matches` for the bound project (`commit.rs:754-758`). Every refusal case (unknown, retired,
-uncited, unscoped-only, foreign-only) answers the same `not_found` with
-row counts unchanged, so this check answers the same for another
-project's evidence as for an unknown id (doc comment at
-`commit.rs:745-748`). Holds on every request, so `always`.
+uncited, unscoped-only, cited by other projects' rows alone) answers the
+same `not_found` with row counts unchanged, as an unknown id does. The
+check reads the citers and not the holder: a live citation of another
+project's evidence that an earlier build took lets a dispute name that
+evidence (`crates/daemon/src/kernel_routes/commit.rs#require_visible_evidence`). Holds on every request, so `always`.
 Fault/timing angle: the only citing row retired between a client's read
 and the commit; the read runs in the writer transaction, as in the
 liveness record. The sequential form (preview, citer retired, commit) is

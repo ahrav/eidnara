@@ -660,7 +660,11 @@ impl ProjectScope {
     }
 
     /// [`Self::names_stored`] inside `tx`.
-    fn names_stored_in(&self, tx: &Transaction<'_>, scope_id: &str) -> Result<bool, KernelError> {
+    pub(crate) fn names_stored_in(
+        &self,
+        tx: &Transaction<'_>,
+        scope_id: &str,
+    ) -> Result<bool, KernelError> {
         let own = [Dimension::Project, Dimension::Entity]
             .map(|dimension| (dimension.as_str(), self.context.value(dimension)));
         let another = |dimension: String, value: String| {

@@ -1390,8 +1390,9 @@ fn a_classification_tightened_between_the_verdict_and_the_load_is_not_disclosed(
 
 /// A run is refused bytes that another project alone holds, in each class and behind a purge, as it is refused bytes
 /// that nobody holds, for each destination, with nothing disclosed. The local reader is the settlement's, which holds a
-/// proposal's inputs to it again. A run reads its own project's capture, and its own secret is refused to it. An ingest
-/// takes no capture for `normal`, so each class is laid by hand.
+/// proposal's inputs to it again. A refused capture is refused ahead of the hold: it is neither pinned nor loaded, which
+/// rejects a first check that asks of every holder. A run reads its own project's capture, and its own secret is
+/// refused to it. An ingest takes no capture for `normal`, so each class is laid by hand.
 #[test]
 fn bytes_the_project_does_not_hold_are_bytes_nobody_holds() {
     use kernel::ArtifactDestination::{ConfiguredModel, Local, Remote};
@@ -1424,9 +1425,22 @@ fn bytes_the_project_does_not_hold_are_bytes_nobody_holds() {
                 byte_length: format!("made-up bytes, {key}").len() as u64,
                 retain_until,
             });
+        let loads = fixture.store.verified_object_reads_for_test();
         let read = broker.read(&fixture.store, alias.as_str(), None, fixture.now);
+        let read = read.map(|read| String::from_utf8(read.buffer.bytes().to_vec()).unwrap());
+        let pinned = fixture.store.validate_held_evidence(
+            broker.hold_id(),
+            kernel::MemoryReviewerHoldKind::Execution,
+            &fixture.hold_binding(PROJECT),
+            std::slice::from_ref(&evidence.0),
+            fixture.now,
+        );
+        assert_eq!(pinned.is_ok(), read.is_ok(), "{evidence:?} under the hold");
+        let loads = fixture.store.verified_object_reads_for_test() - loads;
+        assert_eq!(loads > 0, read.is_ok(), "{evidence:?} loaded");
+        assert_eq!(broker.accounting.model_visible_bytes() > 0, read.is_ok());
         let disclosed = broker.ledger.disclosed().count();
-        (read.map(drop).map_err(|refusal| refusal.code), disclosed)
+        (read.map_err(|refusal| refusal.code), disclosed)
     };
     let mut asked = vec![("evidence-nobodys".to_string(), "d".repeat(64))];
     for (key, class) in [
@@ -1437,11 +1451,16 @@ fn bytes_the_project_does_not_hold_are_bytes_nobody_holds() {
     ] {
         asked.push(capture(OTHER_PROJECT, key, class));
     }
+    let (evidence_id, digest) = asked
+        .iter()
+        .find(|(evidence, _)| evidence == "evidence-purged")
+        .unwrap()
+        .clone();
     let purged = fixture
         .store
         .delete_artifact(kernel::ArtifactDeletionRequest {
             intent: intent("purge"),
-            identity: kernel::ArtifactDeletionIdentity::Digest(asked[4].1.clone()),
+            identity: kernel::ArtifactDeletionIdentity::Digest(digest.clone()),
             kind: kernel::ArtifactDeletionKind::Purge,
             operator_id: Some("operator".to_string()),
             target_locator: Some("incident://made-up".to_string()),
@@ -1449,18 +1468,38 @@ fn bytes_the_project_does_not_hold_are_bytes_nobody_holds() {
             deleted_at: fixture.now,
         });
     purged.unwrap();
+    let handle = kernel::ArtifactHandle {
+        digest,
+        evidence_id,
+    };
+    let holder = kernel::ProjectScope::new(OTHER_PROJECT).unwrap();
+    let told = fixture
+        .store
+        .artifact_egress_facts_for(&holder, &handle, Local);
+    let tombstoned =
+        kernel::ArtifactEligibility::Denied(kernel::EligibilityDeniedReason::Tombstoned);
+    assert_eq!(
+        told.unwrap().eligibility,
+        tombstoned,
+        "the project that held them is told"
+    );
     let mut report = String::new();
     for evidence in &asked {
-        for destination in [Local, Remote, ConfiguredModel] {
+        for (destination, code) in [
+            (Local, RefusalCode::ExpectationChanged),
+            (Remote, RefusalCode::PolicyBlocked),
+            (ConfiguredModel, RefusalCode::PolicyBlocked),
+        ] {
             let answer = read(evidence, destination);
-            if answer != (Err(RefusalCode::PolicyBlocked), 0) {
+            if answer != (Err(code), 0) {
                 report += &format!("{}, {destination:?}: {answer:?}\n", evidence.0);
             }
         }
     }
     assert!(report.is_empty(), "{report}");
     for destination in [Local, Remote, ConfiguredModel] {
-        assert_eq!(read(&own, destination), (Ok(()), 1), "{destination:?}");
+        let text = "made-up bytes, own".to_string();
+        assert_eq!(read(&own, destination), (Ok(text), 1), "{destination:?}");
         let refused = (Err(RefusalCode::PolicyBlocked), 0);
         assert_eq!(read(&own_secret, destination), refused, "{destination:?}");
     }

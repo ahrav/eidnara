@@ -27,8 +27,8 @@ or a bias (a framing decision for a human).
 ## Citation sample
 
 About 45 `file:line` citations were checked. Most are exact, or are off
-by a doc-comment line. Examples: `commit.rs:12-63`, `:208-236`,
-`:726-728`, `:732-733`, `:749-764`, `:1066-1081`, `:1137-1151`,
+by a doc-comment line. Examples: `commit.rs:208-236`,
+`:726-728`, `:732-733`, `:749-764`, `:1137-1151`,
 `:1185-1193`; `dispute.rs:49-79`, `:103-143`, `:149-157`, `:216-220`;
 `envelope.rs:548-615` (the read, renamed `evidence_cited_in` since);
 `scope.rs:710-716`;
@@ -150,7 +150,7 @@ consistently.
 
 | Id | Class | Finding and action | Disposition |
 |---|---|---|---|
-| G1 | gap | Visibility check is satisfiable by self-citation through route inserts; insert answers leak evidence existence. Add one record or an open question on visibility (needs human input) | Queued as an open question (needs human input) on `cited-evidence-visible-to-bound-project`. The test `an_insert_citing_evidence_makes_it_citable_later_in_the_same_commit` (`kernel_routes.rs:6524`) shows a dispute citing uncited live evidence alone answers `not_found`, and the same dispute after an `insert_decision` citing that evidence in one envelope lands with the id on the row. Under the resolved OQ4-3 definition, evidence is citable once this project cites it, in the same envelope included. An insert answers an id of another project's evidence as one never written; see the disposition under "Gaps queued" |
+| G1 | gap | Visibility check is satisfiable by self-citation through route inserts; insert answers leak evidence existence. Add one record or an open question on visibility (needs human input) | Queued as an open question (needs human input) on `cited-evidence-visible-to-bound-project`. The test `an_insert_citing_evidence_makes_it_citable_later_in_the_same_commit` shows a dispute citing uncited live evidence alone answers `not_found`, and the same dispute after an `insert_decision` citing that evidence in one envelope lands with the id on the row. Under the resolved OQ4-3 definition, evidence is citable once this project cites it, in the same envelope included. An insert answers an id of another project's evidence as one never written; see the disposition under "Gaps queued" |
 | G2 | gap | No test sends `approval_object_id` on a dispute; add the route case alongside R1 | Closed by `a_dispute_relaxes_a_contradicted_prior_only_with_a_valid_approval` (`kernel_routes.rs:6467`): without the approval the dispute is `denied: true` and the decision stays `contradicted`; with a valid approval it answers `denied: false`, lands `disputed`, and the row reads `outcome = deny` with the evidence id |
 | R1 | refinement | Standing: condition the restrictiveness clause on `approval_object_id IS NULL`, or state the approved-relaxation clause; fix the Guarantee | Applied: the standing Guarantee and Check hold the restrictiveness clause unless the row names a valid approval, matching AC8 "no relaxation without a valid approval" |
 | R2 | refinement | Form: add an open question on whitespace paths in the command, next to the `%XX` one | Applied: open question on the form record; at `511cd6d73` the usage names the limit (`memory-mark-command.ts:70`) |

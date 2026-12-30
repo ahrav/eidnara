@@ -1,4 +1,5 @@
-//! What a route is told of bytes, and which evidence it may cite, by what its own project holds of them.
+//! What a route is told of bytes, and which evidence a new decision, successor or observation of it may cite, by what
+//! its own project holds of them.
 
 use super::*;
 
@@ -31,16 +32,16 @@ fn cite_by_hand(store: &kernel::KernelStore, index: i64, evidence_id: &str) {
 /// as bytes that nobody holds. The answers are written out. Two owners of the route's own that a store of an earlier
 /// build can hold ask for the egress decision as well: one cites the other project's evidence by its events and one by
 /// its own row, so the decision reads the facts of all but the purged bytes, whose evidence row the purge ended. The
-/// project's own
-/// secret is refused for `local` by both, which rejects a reader that answers each question as for bytes that nobody
-/// holds.
+/// project's own secret is refused for `local` by both, which rejects a reader that answers each question as for bytes
+/// that nobody holds. Where the facts cannot be read, an owner that cites nothing is answered as before, so they are
+/// read behind the owner.
 #[tokio::test]
 async fn bytes_the_project_does_not_hold_are_bytes_nobody_holds() {
     use Sensitivity::{Normal, Secret, Sensitive};
     let daemon = Daemon::start().await;
     let store = daemon.store();
     seed_domain(&store);
-    let (their_route, _) = daemon.bind_project("project-b").await;
+    let (their_route, their_root) = daemon.bind_project("project-b").await;
     let (ours, theirs) = (
         digest_of(&daemon, daemon.route),
         digest_of(&daemon, their_route),
@@ -49,18 +50,24 @@ async fn bytes_the_project_does_not_hold_are_bytes_nobody_holds() {
     assert_state(&daemon.commit("own", own, vec![]).await, "available", None);
 
     let allowed = ProviderEgress::RemoteAllowed;
-    // The bytes, their digest, and the owner whose own row cites them.
+    // The bytes, their digest, and the owner whose own row cites them, if one does.
     let mut asked = vec![("nobody's", "a".repeat(64), 1)];
     for (name, sensitivity, egress, owner) in [
         ("normal", Normal, allowed, 10),
         ("local-only", Normal, ProviderEgress::LocalOnly, 11),
         ("sensitive", Sensitive, allowed, 12),
         ("secret", Secret, allowed, 13),
+        ("damaged", Normal, allowed, 2),
         ("purged", Normal, allowed, 14),
     ] {
         let payload = format!("made-up bytes, {name}");
         let class = (name, sensitivity, egress);
         let digest = ingest_for(&daemon, &theirs, name, &payload, class);
+        if name == "damaged" {
+            let cites = vec![citing_decision(20, "evidence-damaged")];
+            let cites = commit_b(&daemon, their_route, &their_root, "cites", cites).await;
+            assert_state(&cites, "available", None);
+        }
         let cited = store.commit(intent(&format!("event-{name}")), |envelope| {
             let event = kernel::DecisionEventSpec {
                 event_kind: "cited".to_string(),
@@ -74,9 +81,27 @@ async fn bytes_the_project_does_not_hold_are_bytes_nobody_holds() {
             Ok(String::new())
         });
         cited.unwrap();
-        cite_by_hand(&store, owner, &format!("evidence-{name}"));
+        if owner > 2 {
+            cite_by_hand(&store, owner, &format!("evidence-{name}"));
+        }
+        if name == "damaged" {
+            let damage = "UPDATE evidence_meta SET sensitivity_class=CAST(x'ff' AS TEXT),provider_egress_class=CAST(x'ff' AS TEXT) WHERE artifact_digest=?1";
+            let damaged = core_connection(&daemon).execute(damage, [&digest]);
+            assert_eq!(damaged.unwrap(), 1);
+        }
         if name == "purged" {
             purge(&daemon, &digest);
+            // The project that held them is told, so the purge stands.
+            let holder = kernel::ProjectScope::new(&theirs).unwrap();
+            let handle = kernel::ArtifactHandle {
+                digest: digest.clone(),
+                evidence_id: "evidence-purged".to_string(),
+            };
+            let local = kernel::ArtifactDestination::Local;
+            let told = store.artifact_egress_facts_for(&holder, &handle, local);
+            let tombstoned = kernel::EligibilityDeniedReason::Tombstoned;
+            let tombstoned = kernel::ArtifactEligibility::Denied(tombstoned);
+            assert_eq!(told.unwrap().eligibility, tombstoned);
         }
         asked.push((name, digest, owner));
     }
@@ -104,9 +129,10 @@ async fn bytes_the_project_does_not_hold_are_bytes_nobody_holds() {
             ("local", "wrong_scope", "ok"),
             ("remote", "unknown_sensitive", "provider_sensitive"),
         ] {
-            // The first cites nothing, the second the other project's evidence by its events. The class of evidence
-            // that an owner's own row cites is the owner's too, so the batch is not asked under the third.
-            for owner in [1, 2, *citer] {
+            // The first cites nothing, the second the other project's evidence by its events, and the third is that
+            // project's own and cites the damaged bytes. The class of evidence that an owner's own row cites is the
+            // owner's too, so the batch is not asked under the fourth.
+            for owner in [1, 2, 20, *citer] {
                 for asserted in ["normal", "sensitive", "secret"] {
                     let object = format!("decision-object-{owner}");
                     let answer = daemon
@@ -141,7 +167,26 @@ async fn bytes_the_project_does_not_hold_are_bytes_nobody_holds() {
     assert_eq!(answer, refused("secret"));
     let answer = verdict(1, &own_secret, "local").await;
     assert_eq!(answer, json!("provider_sensitive"));
-    assert_eq!(recorder.requests(), 0);
+    let hide = "ALTER TABLE artifact_purge_tombstones RENAME TO hidden";
+    core_connection(&daemon).execute_batch(hide).unwrap();
+    for owner in [1, 99] {
+        let object = format!("decision-object-{owner}");
+        let answer = daemon
+            .egress(&recorder, &own_secret, "local", "normal", &object)
+            .await;
+        assert_eq!(answer, refused("wrong_scope"), "{owner}");
+    }
+    let object = "decision-object-3";
+    let citing = egress_request(
+        &daemon.project,
+        SESSION,
+        &own_secret,
+        "local",
+        "normal",
+        object,
+    );
+    let citing = daemon.call(daemon.route, citing).await;
+    assert_state(&citing, "unavailable", Some("store_unavailable"));
     daemon.handler.shutdown().await.unwrap();
 }
 
@@ -149,7 +194,8 @@ async fn bytes_the_project_does_not_hold_are_bytes_nobody_holds() {
 /// cite an id never written, and write nothing: where no row cites it, where the holder's own record cites it, behind
 /// that record's retirement, and where a live record of the project itself cites it, as an earlier build took one. The
 /// project cites its own evidence, and evidence whose row names no holder, as before. It rejects a check of the live
-/// citing rows alone, and one that lets such a row speak ahead of the holder.
+/// citing rows alone, and one that lets such a row speak ahead of the holder. An evidence id that the kernel refuses as
+/// an identity keeps that refusal where another project's row, of a build whose scan passed the id, has it.
 #[tokio::test]
 async fn a_record_cites_a_reference_of_its_own_holder_alone() {
     let daemon = Daemon::start().await;
@@ -166,6 +212,7 @@ async fn a_record_cites_a_reference_of_its_own_holder_alone() {
         (&theirs, "cited"),
         (&theirs, "retired"),
         (&theirs, "cited-here"),
+        (&theirs, "flagged"),
         (&ours, "own"),
     ] {
         let payload = format!("made-up bytes, {key}");
@@ -173,9 +220,9 @@ async fn a_record_cites_a_reference_of_its_own_holder_alone() {
     }
     let unnamed = ingest_request("unnamed", b"made-up bytes, unnamed", Sensitivity::Normal);
     store.ingest_artifact(unnamed).unwrap();
-    // The first seven are superseded below, one for each evidence id. The observations implement the eighth, and the
-    // ninth cites the other project's evidence.
-    let own = (1..=9).map(insert_decision).collect();
+    // The first seven and the tenth are superseded below, one for each evidence id. The observations implement the
+    // eighth, and the ninth cites the other project's evidence.
+    let own = (1..=10).map(insert_decision).collect();
     let own = daemon.commit("own", own, vec![]).await;
     assert_state(&own, "available", None);
     cite_by_hand(&store, 9, "evidence-cited-here");
@@ -183,10 +230,22 @@ async fn a_record_cites_a_reference_of_its_own_holder_alone() {
         citing_decision(20, "evidence-cited"),
         citing_decision(21, "evidence-retired"),
     ];
+    let cited_by = |table: &str, object: &str| {
+        let cited = format!("SELECT evidence_id FROM {table} WHERE object_id=?1");
+        let cited = core_connection(&daemon).query_row(&cited, [object], |row| row.get(0));
+        cited.unwrap()
+    };
     let retire = json!({"op": "retire_decision", "object_id": "decision-object-21"});
     for (key, operations) in [("rows", rows), ("retire", vec![retire])] {
         let answer = commit_b(&daemon, their_route, &their_root, key, operations).await;
         assert_state(&answer, "available", None);
+    }
+    for (object, evidence) in [
+        ("decision-object-20", "evidence-cited"),
+        ("decision-object-21", "evidence-retired"),
+    ] {
+        let cited: Option<String> = cited_by("decisions", object);
+        assert_eq!(cited.as_deref(), Some(evidence));
     }
 
     let citing = |index: i64, evidence: &str| {
@@ -219,12 +278,34 @@ async fn a_record_cites_a_reference_of_its_own_holder_alone() {
         }
     }
     assert!(report.is_empty(), "{report}");
+    let flagged = concat!("AKIA", "Q7RSTUVWXYZ23456");
+    for held in [false, true] {
+        if held {
+            let lay =
+                "UPDATE evidence_meta SET evidence_id=?1 WHERE evidence_id='evidence-flagged'";
+            let laid = core_connection(&daemon).execute(lay, [format!("evidence-{flagged}")]);
+            assert_eq!(laid.unwrap(), 1);
+        }
+        for (form, operation) in citing(10, flagged) {
+            let key = format!("flagged, {held}, {form}");
+            let answer = daemon.commit(&key, vec![operation], vec![]).await;
+            assert_state(&answer, "invalid", Some("invalid_input"));
+        }
+    }
     assert_eq!(write_counts(&daemon), before);
     for (index, evidence) in [(6, "own"), (7, "unnamed")] {
         for (form, operation) in citing(index, evidence) {
             let key = format!("{evidence}, {form}");
             let taken = daemon.commit(&key, vec![operation], vec![]).await;
             assert_state(&taken, "available", None);
+        }
+        for (table, object) in [
+            ("decisions", format!("decision-object-{}", 30 + index)),
+            ("decisions", format!("decision-object-{}", 40 + index)),
+            ("observations", format!("observation-object-{}", 50 + index)),
+        ] {
+            let cited: Option<String> = cited_by(table, &object);
+            assert_eq!(cited, Some(format!("evidence-{evidence}")), "{object}");
         }
     }
     daemon.handler.shutdown().await.unwrap();

@@ -13,12 +13,13 @@ use host_runtime::{ClientRoute, RouteTarget, TargetKind};
 use kernel::{
     ArtifactDeletionIdentity, ArtifactDeletionKind, ArtifactDeletionRequest, KernelStore,
 };
-use portable_contract::ReadRequest;
 use portable_gateway::unmapped_root;
 use serde_json::{Value, json};
 
 use super::find::find_request;
-use super::{Daemon, bind_request, decoded, find, handle_of, insert_decision, start};
+use super::{
+    Daemon, bind_request, decoded, find, handle_of, insert_decision, label, scope_of, start,
+};
 use crate::support::direct_host::request_json;
 
 const SESSION: &str = "asking-session";
@@ -34,8 +35,8 @@ pub(super) struct Workspace<'a> {
 /// Each cell's name and its answer.
 type Cells = Vec<(String, String)>;
 
-/// What stands, and what [`Workspace::reads`] answers then.
-type State = (String, (Cells, Vec<Value>));
+/// The class at which the reading workspace declared the bytes, what stands, and what [`Workspace::reads`] answers then.
+type State = (Class, String, (Cells, Vec<Value>));
 
 /// A sensitivity and a provider permission as an ingest declares them.
 type Class = (&'static str, &'static str);
@@ -79,15 +80,21 @@ impl<'a> Workspace<'a> {
 
     async fn call(&self, request: Value) -> Value {
         let route = self.route().await;
-        let answer = request_json(&self.daemon.client, route, request).await;
+        let answer = self.call_on(route, request).await;
         let closed = self.daemon.client.close_route(route).await;
         closed.expect("route closes");
+        answer
+    }
+
+    async fn call_on(&self, route: ClientRoute, request: Value) -> Value {
+        let answer = request_json(&self.daemon.client, route, request).await;
         assert_eq!(answer["state"]["kind"], "available", "{answer}");
         answer
     }
 
     /// Ingests `bytes` as the evidence `evidence-{record}`, declared at `class`, and returns their digest.
     pub(super) async fn ingest(&self, record: &str, bytes: &[u8], class: Class) -> String {
+        // An upload is its route's.
         let route = self.route().await;
         let mut begin = ingest_begin_request(&self.root, SESSION, record, bytes, 1);
         begin["request"]["domain_id"] = json!("memory");
@@ -98,8 +105,7 @@ impl<'a> Workspace<'a> {
             ingest_page_request(&self.root, SESSION, record, 0, bytes),
             ingest_finish_request(&self.root, SESSION, record),
         ] {
-            let answer = request_json(&self.daemon.client, route, request).await;
-            assert_eq!(answer["state"]["kind"], "available", "{record}: {answer}");
+            self.call_on(route, request).await;
         }
         let closed = self.daemon.client.close_route(route).await;
         closed.expect("route closes");
@@ -141,8 +147,12 @@ impl<'a> Workspace<'a> {
                 json!({"object_id": owner, "source_revision": 1, "artifact_digest": digest});
             let request = eligibility_request(&self.root, SESSION, destination, vec![candidate]);
             let answer = self.call(request).await;
-            let verdict = &answer["verdicts"][0]["verdict"];
-            cells.push((format!("batch {destination}"), verdict.to_string()));
+            let [verdict] = answer["verdicts"].as_array().unwrap().as_slice() else {
+                panic!("one verdict for one candidate: {answer}");
+            };
+            assert_eq!(verdict["object_id"], owner);
+            let verdict = verdict["verdict"].to_string();
+            cells.push((format!("batch {destination}"), verdict));
         }
         cells
     }
@@ -152,17 +162,22 @@ impl<'a> Workspace<'a> {
         let mut request = read_request(&self.root, SESSION, surface, None);
         request["object_ids"] = json!([object_id]);
         let read = self.call(request).await;
-        match read["rows"].as_array().and_then(|rows| rows.first()) {
-            Some(row) => format!(
-                "{} {} labeled={}",
-                row["object"]["sensitivity"], row["visibility"], row["labeled"]
-            ),
-            None => "no row".to_owned(),
+        match read["rows"].as_array().unwrap().as_slice() {
+            [] => "no row".to_owned(),
+            [row] => {
+                assert_eq!(row["object"]["object_id"], object_id);
+                format!(
+                    "{} {} labeled={}",
+                    row["object"]["sensitivity"], row["visibility"], row["labeled"]
+                )
+            }
+            _ => panic!("one row at most for one id: {read}"),
         }
     }
 
     /// The fifteen cells of the memory `record`, which cites the bytes of `digest`, and the whole answers behind the
-    /// last four, the gateway's.
+    /// last four, the gateway's. No page and no Find names a record of another workspace, and each Find is complete,
+    /// whatever the cells read.
     async fn reads(&self, record: &str, digest: &str) -> (Cells, Vec<Value>) {
         let mut answers = Vec::new();
         let mut cells = Cells::new();
@@ -172,6 +187,8 @@ impl<'a> Workspace<'a> {
         let page = read_request(&self.root, SESSION, "explicit_search", None);
         let page = self.call(page).await;
         let rows = page["rows"].as_array().unwrap();
+        let own = scope_of(&self.root);
+        assert!(rows.iter().all(|row| row["scope_id"] == own), "{page}");
         let listed = rows.iter().any(|row| row["object"]["object_id"] == record);
         cells.push(("page".to_owned(), format!("listed={listed}")));
         let evidence = format!("evidence-object-{record}");
@@ -185,24 +202,22 @@ impl<'a> Workspace<'a> {
             let found = find(&gateway, &find_request(&handle, record, 8)).await;
             let found = decoded(&found);
             let results = found["results"].as_array().unwrap();
+            let base = format!("own-{}", self.name);
+            let prefix = format!("{}-", &self.name["ws-".len()..]);
+            for result in results {
+                let key = result["key"].as_str().unwrap();
+                assert!(key.starts_with(&prefix) || key == base, "{found}");
+            }
+            assert_eq!(found["sources"][0]["outcome"], "complete", "{found}");
             let listed = results.iter().any(|result| result["key"] == record);
             cells.push((format!("Find v{version}"), format!("found={listed}")));
             answers.push(found);
-            let request = ReadRequest {
-                request_id: "r-1".to_owned(),
-                handle,
-                source: "memory".to_owned(),
-                key: record.to_owned(),
-                revision: 1,
-                deadline_ms: 5000,
-            };
-            let read = gateway.read(&request, start()).await;
-            let read = serde_json::to_value(&read).unwrap();
+            let request = label::read_request(&handle, record, 1);
+            let read = decoded(&label::read(&gateway, &request).await);
             cells.push((format!("Read v{version}"), read["outcome"].to_string()));
             answers.push(read);
             gateway.close().await;
         }
-        assert_eq!(cells.len(), 15);
         (cells, answers)
     }
 }
@@ -212,29 +227,31 @@ pub(super) fn bytes(tag: &str) -> Vec<u8> {
     format!("Made-up bytes, case {tag}: a heron counts nine reeds at dusk.\n").into_bytes()
 }
 
-/// The cells of each state in which both workspaces hold the bytes, or held them: `w` declares them `normal` and `x`
-/// more strictly, on either axis, with `w` ahead and then with `x` ahead. The cells are `w`'s.
+/// The cells of each state in which both workspaces hold the bytes, or held them: one declares them `normal` and the
+/// other more strictly, `x` on either axis, with `w` ahead and then with `x` ahead. The cells are `w`'s.
 async fn held_by_both(w: &Workspace<'_>, x: &Workspace<'_>) -> Vec<State> {
     let mut states = Vec::new();
-    for (name, class) in [
-        ("sensitive", SENSITIVE),
-        ("secret", SECRET),
-        ("local-only", LOCAL_ONLY),
+    for (name, ours, others) in [
+        ("w-sensitive", SENSITIVE, NORMAL),
+        ("w-secret", SECRET, NORMAL),
+        ("x-sensitive", NORMAL, SENSITIVE),
+        ("x-secret", NORMAL, SECRET),
+        ("x-local-only", NORMAL, LOCAL_ONLY),
     ] {
         for order in ["behind", "ahead"] {
             let tag = format!("{name}-{order}");
             let (record, theirs) = (format!("w-{tag}"), format!("x-{tag}"));
             let shared = bytes(&tag);
             if order == "ahead" {
-                x.hold(&theirs, &shared, class).await;
+                x.hold(&theirs, &shared, others).await;
             }
-            let digest = w.hold(&record, &shared, NORMAL).await;
+            let digest = w.hold(&record, &shared, ours).await;
             if order == "behind" {
-                x.hold(&theirs, &shared, class).await;
+                x.hold(&theirs, &shared, others).await;
             }
             let mut read = async |record: &str, state: &str| {
                 let cells = w.reads(record, &digest).await;
-                states.push((format!("{tag}, {record}: {state}"), cells));
+                states.push((ours, format!("{tag}, {record}: {state}"), cells));
             };
             read(&record, "the other holds them").await;
             let retire = json!({"op": "retire_decision", "object_id": theirs});
@@ -244,15 +261,15 @@ async fn held_by_both(w: &Workspace<'_>, x: &Workspace<'_>) -> Vec<State> {
             x.commit(&format!("erase-{tag}"), erase).await;
             read(&record, "the other erased its record").await;
             let again = format!("w-again-{tag}");
-            w.hold(&again, &shared, NORMAL).await;
-            read(&record, "declared normal again").await;
-            read(&again, "declared normal again").await;
+            w.hold(&again, &shared, ours).await;
+            read(&record, "declared again").await;
+            read(&again, "declared again").await;
         }
     }
     states
 }
 
-/// The digests of bytes that `x` alone holds, by what is held of them. The last are to be purged.
+/// The digests of bytes that `x` alone holds, by what is held of them.
 async fn held_by_one(x: &Workspace<'_>) -> Vec<(&'static str, String)> {
     let mut digests = Vec::new();
     for (tag, class) in [
@@ -318,6 +335,44 @@ const ALONE: [(&str, &str); 15] = [
     ("Read v2", r#""content""#),
 ];
 
+/// The cells of [`ALONE`] that are others where the workspace declared the bytes at a stricter class itself.
+const STRICTER: [(Class, &[(&str, &str)]); 3] = [
+    (NORMAL, &[]),
+    (
+        SENSITIVE,
+        &[
+            (
+                "read explicit_search",
+                r#""sensitive" "labeled" labeled=true"#,
+            ),
+            ("egress local normal", r#"{"refused":"under_declared"}"#),
+            ("egress remote normal", r#"{"refused":"under_declared"}"#),
+            (
+                "egress remote sensitive",
+                r#"{"refused":"sensitive_remote"}"#,
+            ),
+            ("batch remote", r#""provider_sensitive""#),
+        ],
+    ),
+    (
+        SECRET,
+        &[
+            ("read explicit_search", "no row"),
+            ("page", "listed=false"),
+            ("egress local normal", r#"{"refused":"secret"}"#),
+            ("egress local sensitive", r#"{"refused":"secret"}"#),
+            ("batch local", r#""provider_sensitive""#),
+            ("egress remote normal", r#"{"refused":"secret"}"#),
+            ("egress remote sensitive", r#"{"refused":"secret"}"#),
+            ("batch remote", r#""provider_sensitive""#),
+            ("Find v1", "found=false"),
+            ("Read v1", r#""missing""#),
+            ("Find v2", "found=false"),
+            ("Read v2", r#""missing""#),
+        ],
+    ),
+];
+
 /// Writes a record of its own that cites nothing in each of `workspaces`. The first commit of a store makes the domain that
 /// an ingest names.
 pub(super) async fn write_own(workspaces: &[&Workspace<'_>]) {
@@ -329,8 +384,8 @@ pub(super) async fn write_own(workspaces: &[&Workspace<'_>]) {
 }
 
 /// Two workspaces on one data root that both hold the same bytes, or held them, are held against a data root each. What
-/// the other declares of the bytes, on either axis, ahead of this workspace's own ingest or behind it, and what becomes
-/// of the other's record, moves none of the fifteen cells and no word of a Find or a Read. No `classify` change stands
+/// the other declares of the bytes, more strictly on either axis or less, ahead of this workspace's own ingest or behind
+/// it, and what becomes of the other's record, moves none of the fifteen cells and no word of a Find or a Read. No `classify` change stands
 /// on the one data root, since no ingest here is stricter than an earlier one of its own workspace. It rejects a fold by
 /// digest, a fold by workspace whose write is by digest, and the reverse.
 #[tokio::test]
@@ -345,14 +400,19 @@ async fn another_holders_reference_changes_no_answer_and_writes_no_change() {
     let together = held_by_both(&w, &x).await;
     let apart = held_by_both(&control_w, &control_x).await;
     let mut report = String::new();
-    for ((state, (one, answers)), (_, (each, control))) in together.iter().zip(&apart) {
+    for ((class, state, (one, answers)), (.., (each, control))) in together.iter().zip(&apart) {
         let differing: Vec<[&str; 3]> = one
             .iter()
             .zip(each)
             .filter(|(one, each)| one != each)
             .map(|((cell, one), (_, each))| [cell.as_str(), one, each])
             .collect();
-        let alone = ALONE.map(|(cell, answer)| (cell.to_owned(), answer.to_owned()));
+        let (_, stricter) = STRICTER.iter().find(|(of, _)| of == class).unwrap();
+        let alone = ALONE.map(|(cell, answer)| {
+            let own = stricter.iter().find(|(named, _)| *named == cell);
+            let answer = own.map_or(answer, |(_, answer)| *answer);
+            (cell.to_owned(), answer.to_owned())
+        });
         assert_eq!(*each, alone, "the control, {state}");
         if !differing.is_empty() {
             report += &format!("{state}: {} cells: {differing:?}\n", differing.len());
@@ -391,7 +451,20 @@ async fn two_projects_on_one_data_root_are_held_against_a_data_root_each() {
     let mut report = String::new();
 
     let theirs = held_by_one(&x).await;
-    let shared = purged(shared, &theirs[3].1).await;
+    let (_, purge) = theirs.iter().find(|(held, _)| *held == "purged").unwrap();
+    let told = async |x: &Workspace<'_>| {
+        let answers = x.asks("own-ws-x", purge).await;
+        let local = answers.into_iter().find(|(cell, _)| cell == "batch local");
+        local.unwrap().1
+    };
+    assert_eq!(told(&x).await, r#""ok""#);
+    let shared = purged(shared, purge).await;
+    let x = Workspace::new(&shared, "ws-x");
+    assert_eq!(
+        told(&x).await,
+        r#""provider_sensitive""#,
+        "the purge stands"
+    );
     let w = Workspace::new(&shared, "ws-w");
     let nobodys = [
         ("egress local normal", r#"{"refused":"wrong_scope"}"#),

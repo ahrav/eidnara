@@ -4347,7 +4347,7 @@ pub(crate) fn stable_generation(before: u64, after: u64) -> Option<u64> {
     (before == after && before.is_multiple_of(2)).then_some(before)
 }
 
-/// Identifies the state [`KernelStore::egress_candidates`] read. Every write that changes an egress fact (registry state, admission and serving rows, scope terms, artifact classification, the holder of an evidence row, purge tombstones) appends to the commit log or runs inside a classification window, so two equal snapshots of one incarnation describe the same egress facts; eligibility verdict caches and exact final use rely on that.
+/// Identifies the state [`KernelStore::egress_candidates`] read. Every write through the store that holds the writer lease and that changes an egress fact (registry state, admission and serving rows, scope terms, artifact classification, the holder and the address of an evidence row, live or retired, purge tombstones) appends to the commit log or runs inside a classification window, so two equal snapshots of one incarnation describe the same egress facts; eligibility verdict caches and exact final use rely on that.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EgressSnapshot {
     /// The commit-log tip the snapshot observed.

@@ -31,10 +31,11 @@ definition.
   `ScopeFilter` is the same algebra `kernel.read` serves rows with
   (`commit.rs:677-681`).
 - Every refusal case (unknown, retired, uncited, unscoped-only,
-  foreign-only) answers the one name `not_found` (doc comment at
-  `commit.rs:745-748`; header at `:48-49`). Since `511cd6d73` the doc
-  comment states that the check answers the same for another project's
-  evidence as for an unknown id.
+  cited by other projects' rows alone) answers the one name `not_found`, as
+  an unknown id does
+  (`crates/daemon/src/kernel_routes/commit.rs#require_visible_evidence`). The
+  check reads the citers and not the holder, so a live citation of another
+  project's evidence that an earlier build took lets a dispute name it.
 - The walk offers every citing scope until one passes, so neither the
   order scope ids sort in nor the order citers were written in decides the
   answer; the seeded model test checks this over interleaved citers
