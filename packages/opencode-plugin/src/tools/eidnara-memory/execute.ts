@@ -449,7 +449,7 @@ function renderCommit(
     });
 }
 
-/** The answer to a write whose first read failed; `left` is what an earlier delivery of the same call would have left. */
+/** The answer to a write whose first read failed; `left` is what an earlier delivery of the same call would have left, with the check to make of it. */
 function notRead(state: MemoryState, targets: readonly string[], left: string): string {
     return renderEidnaraMemoryStateText(state, targets) + earlierDeliveryText(state, left);
 }
@@ -714,7 +714,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
     const { client, action, actor, sourceKind, signal } = input;
     const { sessionId, toolCallId } = input.identity;
     const identity = { sessionId, toolCallId, projectRoot: client.projectRoot };
-    const itsMemory = () => `its memory is \`${derivedId("mem", identity, 0)}\``;
+    const itsMemory = () => `its memory is \`${derivedId("mem", identity, 0)}\`: read it`;
     // Every action reads at least one optional string field with `.trim()`, and the wrappers pass raw arguments through when schema parsing fails, so the type check runs once here rather than per action; archive has no shape assertion of its own to carry it.
     assertEidnaraMemoryFieldTypes(input.args);
     // A later session's search prints a stored text as it stands, so the agent's own text under one of capture's labels would read as that speaker's words, or as a block that the user pasted. The check takes the content that the call states: a revise that states none keeps its predecessor's text, which can be one that capture wrote. `reason` and `evidence` are not checked, although the search prints them behind the text.
@@ -868,7 +868,9 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         const target = requireTarget(args);
         refuseNamedFiles([target]);
         const read = await readMemoryRows(client, signal, [target]);
-        if (!read.ok) return notRead(read.state, [target], `\`${target}\` is archived`);
+        // No read serves an archived memory, so the words name what a `get` shows of it and ask for no read.
+        const archived = `\`${target}\` is archived, and a \`get\` lists it as missing: check that`;
+        if (!read.ok) return notRead(read.state, [target], archived);
         const archiveMutation = {
             actor,
             operationId,

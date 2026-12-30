@@ -627,10 +627,10 @@ describe("executeEidnaraMemory", () => {
             expect(JSON.parse(await deliver())).toMatchObject({ outcome: "applied" });
             const stored = kernel.liveRows().filter((row) => !/^mem_[ab]$/.test(row.object_id));
             expect(stored).toHaveLength(action === "archive" ? 0 : 1);
-            const left =
+            const word =
                 action === "archive"
-                    ? "`mem_a` is archived"
-                    : `its memory is \`${stored[0]?.object_id}\``;
+                    ? "If an earlier delivery of this call was stored, `mem_a` is archived, and a `get` lists it as missing: check that before you send the call again."
+                    : `If an earlier delivery of this call was stored, its memory is \`${stored[0]?.object_id}\`: read it before you send the call again.`;
             for (const [error, said] of [
                 [
                     Object.assign(new Error("refused"), silent),
@@ -645,10 +645,7 @@ describe("executeEidnaraMemory", () => {
                     if (error instanceof HostCallError) now += 60_000;
                     throw error;
                 };
-                expect([action, await deliver()]).toEqual([
-                    action,
-                    `Error: ${said} If an earlier delivery of this call was stored, ${left}: read it before you send the call again.`,
-                ]);
+                expect([action, await deliver()]).toEqual([action, `Error: ${said} ${word}`]);
             }
             expect(kernel.receipts.size).toBe(1);
         }
