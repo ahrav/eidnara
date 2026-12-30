@@ -6631,7 +6631,22 @@ fn apply_once(
     // When `memory_disable_due` holds and `m0_settled` is false, the response serves a memory-free m0 and, of m1, the
     // notes that are not left out above. `put_back_payloads` restores the stored pair.
     let m0_settled = req.is_subagent || matches!(plan, PassPlan::Hard | PassPlan::MigrateHard);
-    let serves_own_m0 = (memory_disable_due(&loaded.meta, ctx) || project_moved) && !m0_settled;
+    // A stored m0 goes out as it stands only where no memory change is owed to it. A line that the pass's own read no
+    // longer shows, as behind an erase, a delete, a correction or a retirement, and a read that is withheld over an m0
+    // that holds kernel memory, wait for the HARD in the stored m0, and a pass that does not settle m0 serves none of it.
+    let read_withheld = matches!(
+        ctx.injected_memory(),
+        Some(CanonicalMemoryRead::Withheld(_))
+    );
+    // An m0 that another reader's pass disowned holds no block, and a moved project and a disable have their own answer.
+    let owes_memory = !reader_moved
+        && frozen_memory_revision.is_some()
+        && (external_revision_changed
+            || inventory_check_failed
+            || (epoch_pending && !epoch_held)
+            || read_withheld);
+    let serves_own_m0 =
+        (memory_disable_due(&loaded.meta, ctx) || project_moved || owes_memory) && !m0_settled;
     if serves_own_m0 {
         let compose_started_at = Instant::now();
         // The answer serves each message behind `served_from` live, so m0 holds the covered system messages up to it.
