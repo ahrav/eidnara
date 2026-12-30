@@ -439,8 +439,8 @@ wraps after a checkpoint. With no checkpoint policy configured, resets occur on 
 default 1000-page autocheckpoint cadence, so the exposure is routine rather than
 rare. At HEAD, on a later engine,
 `crates/memory-store/src/lib.rs#truncate_log` asks for one too: behind the
-deletion of a session or of a project's memory, behind a write that cleared the text of
-a queued message, and once where the store was opened over a log that was not empty.
+deletion of a session, of a project's memory or of one memory, behind a write that cleared
+the text of a queued message, and once where the store was opened over a log that was not empty.
 Required faults and enabling state: no fault needed to observe the version
 mismatch. To observe a consequence a test would need to drive enough write volume
 to wrap the WAL repeatedly with a concurrent reader.

@@ -78,8 +78,8 @@ confined to whole-commit loss.
   autocheckpoint interval, which at the 1000-page default is a variable amount
   of write volume, not a bounded time. At HEAD
   `crates/memory-store/src/lib.rs#truncate_log` now forces one: behind
-  the deletion of a session or of a project's memory, behind a write that cleared the
-  text of a queued message, and once where the store was opened over a log that was not
+  the deletion of a session, of a project's memory or of one memory, behind a write that
+  cleared the text of a queued message, and once where the store was opened over a log that was not
   empty, as behind a crash, which shortens that window under `NORMAL` for no commit
   behind it.
 - Depends on: the single-writer file lease (`storage:279-282`) holding,
