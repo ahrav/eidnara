@@ -413,7 +413,7 @@ describe.skipIf(!PAYLOAD_DIR)(
         );
 
         it(
-            "deletes what a folder kept under its own path once the folder is a repository of its own, and not before",
+            "reaches and deletes what a folder kept under its own path once the folder is a repository of its own, and not before",
             async () => {
                 const checkout = join(realpathSync(join(oc.env.workdir, "..")), "shop");
                 const folder = join(checkout, "api");
@@ -465,9 +465,44 @@ describe.skipIf(!PAYLOAD_DIR)(
                         () => JSON.stringify(last),
                     );
                 };
+                /** What a gateway bound at the folder finds, and its answer to a Read of the folder's own memory. */
+                const throughGateway = async (workspace: string) => {
+                    gateway = new GatewaySession(oc.host.gateway());
+                    const handle = await gateway.bind({
+                        versions: [1],
+                        workspace,
+                        principal: "p-1",
+                        host_session: "s-1",
+                        sources: ["memory"],
+                        operations: ["find", "read"],
+                        directory: folder,
+                        existing_project: true,
+                    });
+                    const asked = { handle, deadline_ms: 5_000 };
+                    const find = { ...asked, query: "harbour", sources: ["memory"], limit: 8 };
+                    const found = await gateway.exchange("find", { ...find, request_id: "f-1" });
+                    const row = { source: "memory", key: id, revision: 1 };
+                    const read = await gateway.exchange("read", {
+                        ...asked,
+                        ...row,
+                        request_id: "r-1",
+                    });
+                    expect(await gateway.finish()).toBe(0);
+                    const keys = (found.results as { key: string }[]).map(({ key }) => key);
+                    return [keys, read.outcome];
+                };
                 await isFound();
                 git(checkout, ["init", "-q"]);
                 await isMissedIn(checkout);
+                const rootsContent = "The harbour pilot boards at dawn.";
+                const rootsId = createdId(
+                    await call("eidnara_memory", {
+                        action: "create",
+                        content: rootsContent,
+                        category,
+                    }),
+                );
+                expect(await throughGateway("ws-below-a-root")).toEqual([[rootsId], "missing"]);
                 expect(deleteMemory(folder)).toMatchObject({
                     status: 1,
                     stdout: "",
@@ -477,6 +512,7 @@ describe.skipIf(!PAYLOAD_DIR)(
 
                 git(folder, ["init", "-q"]);
                 await isFound();
+                expect(await throughGateway("ws-of-its-own")).toEqual([[id], "content"]);
                 await waitUntilDeleted(folder);
                 await isMissedIn(folder);
             },
