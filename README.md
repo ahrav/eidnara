@@ -56,8 +56,10 @@ sessions, and a long session keeps working inside its context window where the h
   conversation and not out of memory, so its rule can come back too. Mark it as stale to end that.
 - **Scope and lifetime.** Statements are kept per project. Under a name that you set, they are kept for that name
   within the project ([Configuration](#configuration)). A session's project is the Git worktree root of its
-  working directory, or that directory outside a repository, in Pi and in OpenCode. A preference stated in one project,
-  such as "no red or green in charts", reaches the block of that project's sessions only.
+  working directory, or that directory outside a repository, in Pi and in OpenCode. A folder below
+  that root for which Eidnara already holds a memory or a message, as an earlier release of the OpenCode plugin left
+  them, stays a project of its own in OpenCode. A preference stated in one project, such as "no red or green in charts",
+  reaches the block of that project's sessions only.
   A standing rule stated with a time limit, such as
   "for this week, skip the slow e2e suite" or "until Friday, don't push to main", is kept with those words and no
   expiry, and it stays eligible for the block after the limit passes. `/eidnara-memory-mark list` in the harness shows
@@ -123,14 +125,14 @@ sessions, and a long session keeps working inside its context window where the h
   add`), a submodule. No command copies the statements of another one. To take one along, open the old folder in a
   session, find it with `/eidnara-memory-mark list`, which shows how it starts, and state it again in the new folder. A
   folder inside a checkout that has no `.git` of its own goes by the memory of that checkout, a repository put there
-  without its `.git` among them, and both harnesses say so in such a folder. `git init` in it begins a project of its
-  own: what you state in the folder from this release on stays with the checkout, and what OpenCode captured for the
-  folder under an earlier release goes with the new project. A new project at
+  without its `.git` among them, and both harnesses say so in such a folder. In OpenCode a folder for which Eidnara
+  already holds a memory or a message, as an earlier release left them, goes on by that, and says so: its memory stays
+  apart from the checkout's. A folder for which it holds neither has the checkout's, unless its own settings file turns
+  memory or capture off. `git init` in a folder begins a project of its own: what you stated there under the checkout
+  stays with the checkout, and what is kept for the folder itself goes with the new project. A new project at
   the path of an earlier one is given the earlier one's statements. Marking one stale by its id, or erasing it by its
   object id as [Erasing one memory](#erasing-one-memory) says, takes it out of the block. A session that began in
-  another folder can be refused in this one: its messages are then not queued for new memory. That holds too for an
-  OpenCode session that began in a folder of a checkout under an earlier release, which kept such a folder's memory
-  apart: its notes stay with the folder. Eidnara says so. Fork the
+  another folder can be refused in this one: its messages are then not queued for new memory. Eidnara says so. Fork the
   session (Pi) or start a new one (OpenCode) to save memory in this folder. A fork saves what you type in it from then
   on: what you typed in the session before the fork is not read into this folder's memory. Replies of the assistant from
   before the fork can be. If the first session's file can no longer be read, Eidnara tells the fork's own messages from
@@ -148,8 +150,9 @@ sessions, and a long session keeps working inside its context window where the h
   stored rows; the answer to a question of 16 words or fewer says so in a line ahead of its results, and each part of a
   path counts as a word here. A
   statement stored under a name that you set is not in the ranked results, as [Configuration](#configuration) says. The list
-  of named files is not searchable. On Pi and on OpenCode the tool searches the session's project, the one its block and
-  capture use: the Git worktree root that holds the session's directory, or that directory outside a repository. In the
+  of named files is not searchable. On Pi and on OpenCode the tool searches the project of the Git worktree
+  root that holds the session's directory, or of that directory outside a repository. The block and capture use the same
+  one, but in OpenCode in a folder that keeps a memory of its own: there they use the folder. In the
   memories a question of more than 16 words is
   searched by its first 16 different words of two letters or more, and the answer says when it left some out. In the
   summaries each word of three letters or more counts, apart from common ones. A question may have at most 4,096 bytes
@@ -1267,7 +1270,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1],"workspace":
 claude mcp add eidnara --scope local --env XDG_DATA_HOME="<data root>" -- "<eidnara-host>" gateway --tools '<bind>'
 ```
 
-`<data root>` is the absolute path of the data root that your daemon runs under, `<eidnara-host>` is the absolute path of the program from the same build as that daemon, `payload/bin/eidnara-host` in the installed package `@eidnara/host-linux-x64-gnu`, both with a backslash ahead of each `$`, backtick, `"` and `\`, since they stand in double quotes, and `<bind>` is the object of the second launch above, which reads the project's memory. Its `"directory":"<project root>","existing_project":true` reads the memory that Pi and OpenCode keep for this checkout. It does not reach what OpenCode captured for a folder below the checkout's root under an earlier release. Without these two members, the workspace is a memory of its own: in this release only the seeding mode adds a memory to it, and where that mode put none a search in it answers that nothing matched. In a build from this checkout's source, a statement kept under a name that you set as `principal` is read only by a launch that writes the same name as its `principal` and offers version 2, as in `"versions":[1,2]`; under version 1 alone or another name the answer leaves it out and does not say so, since its report can still read `complete`. Under version 2 such a build also says of each result its `scope` and, where the record has them, its `author` and whom it `applies_to`. Give each project a `workspace` of its own: two registrations that name one workspace and map no project share its memory. The command writes the launch into the file `.claude.json` in your home directory, or in `CLAUDE_CONFIG_DIR` where that is set, for this project alone. Do not take `--scope user`: it offers this one workspace's memory in every project you open, and a server named `eidnara` in a repository's `.mcp.json` takes its place. Do not take `--scope project`, and put no such launch into a `.mcp.json`: that file travels with the repository, and `claude -p` connects the servers in it "even in a folder you've never trusted", with no prompt.
+`<data root>` is the absolute path of the data root that your daemon runs under, `<eidnara-host>` is the absolute path of the program from the same build as that daemon, `payload/bin/eidnara-host` in the installed package `@eidnara/host-linux-x64-gnu`, both with a backslash ahead of each `$`, backtick, `"` and `\`, since they stand in double quotes, and `<bind>` is the object of the second launch above, which reads the project's memory. Its `"directory":"<project root>","existing_project":true` reads the memory that Pi and OpenCode keep for this checkout. It does not reach what OpenCode keeps for a folder below the checkout's root that has a memory of its own. Without these two members, the workspace is a memory of its own: in this release only the seeding mode adds a memory to it, and where that mode put none a search in it answers that nothing matched. In a build from this checkout's source, a statement kept under a name that you set as `principal` is read only by a launch that writes the same name as its `principal` and offers version 2, as in `"versions":[1,2]`; under version 1 alone or another name the answer leaves it out and does not say so, since its report can still read `complete`. Under version 2 such a build also says of each result its `scope` and, where the record has them, its `author` and whom it `applies_to`. Give each project a `workspace` of its own: two registrations that name one workspace and map no project share its memory. The command writes the launch into the file `.claude.json` in your home directory, or in `CLAUDE_CONFIG_DIR` where that is set, for this project alone. Do not take `--scope user`: it offers this one workspace's memory in every project you open, and a server named `eidnara` in a repository's `.mcp.json` takes its place. Do not take `--scope project`, and put no such launch into a `.mcp.json`: that file travels with the repository, and `claude -p` connects the servers in it "even in a folder you've never trusted", with no prompt.
 
 Have the daemon run under the `XDG_DATA_HOME` that the registration's `--env` names, started as "Before the first launch" says, check the registration with `claude mcp get eidnara`, and run Claude Code from the same directory:
 
@@ -1442,8 +1445,8 @@ works in, add
 `--directory` with a directory of that project and give any id for `--workspace`: the directory alone then names the
 project, as in a Bind with `existing_project` set to `true`, so a project that has moved is named by a directory at
 its old path. The project is the Git worktree root that holds the directory, or the directory itself outside a
-repository. So the command does not reach what OpenCode captured in a session started below a checkout's root, or
-the memory of a home directory. `--operator` names who ordered the erase, in 1 to 512 bytes; it is stored with the
+repository. So the command does not reach what OpenCode keeps for a folder below a checkout's root that has a memory of
+its own, or the memory of a home directory. `--operator` names who ordered the erase, in 1 to 512 bytes; it is stored with the
 erase, nothing checks it and no erase removes it, so put no text of the memory there. A memory kept for one principal
 needs `--principal` with the name that its host gives in Bind, or that you set as `principal` in the user
 configuration. Without `--principal`, or with another name, the command answers for such a memory as for an id never
@@ -1519,8 +1522,8 @@ that section says, and for the memory of a project that a harness works in add `
 the folder that holds `.git`, or outside a repository the folder itself. The directory alone then says whose memory is
 deleted, and the id is not read, so check the directory before you run it. A folder below such a root is refused, with
 nothing deleted, and the line names both folders. So is a path that has a link with `..` behind it and leads to another
-folder than its spelling says. No command deletes what OpenCode captured for a folder below the root under an earlier
-release, other than [deleting all](#removing-what-eidnara-stored), unless the folder has become a repository of its
+folder than its spelling says. No command deletes what OpenCode keeps for a folder below the root that has a memory of its
+own, other than [deleting all](#removing-what-eidnara-stored), unless the folder has become a repository of its
 own, where `workspace delete-memory --directory <folder>` takes it.
 A second worktree and a folder that was moved are projects of their own, and one for which nothing is stored
 prints `done` as well. The delete also removes the messages that it finds waiting to be read for new memories. Close the
@@ -1700,9 +1703,7 @@ pinned build of the contract's release 1 follows `memory.enabled` alone and give
 
 A no in the file at the root of a checkout, `false` for `memory.enabled` or `memory.auto_capture` in its
 `.eidnara/eidnara.jsonc`, holds for a session that starts anywhere below that root as well, whatever the file of its own
-directory says. A file of such a directory's own is read by neither harness where the user owns the checkout's root, and
-each names it as not read. The next `.git` on the way up ends it: a submodule or a clone inside the checkout goes by its
-own root.
+directory says. The next `.git` on the way up ends it: a submodule or a clone inside the checkout goes by its own root.
 A `true` there turns nothing on below that another file turned off.
 
 A configuration file that is there and gives no JSON object, your own or a project's, turns memory off for every
@@ -1710,9 +1711,10 @@ session that starts before it reads, since nobody can tell whether it says `"ena
 in every project. An earlier version that the running daemon accepted stands in for the file, with its own switches, for
 a gateway and for a directory that an OpenCode server had open before the file broke. It brings back no new memory, no
 new summary and no review where the file is your own: they wait until it is right. A harness that starts beside the
-file, and a new session in Pi, take memory for off, and the search hint unless the project's own file turns it on. Pi,
-and OpenCode where you own the checkout's root, go by the root's own file wherever the session starts; in OpenCode an
-earlier version stands in for that one too. A file that the daemon refuses for another of its settings keeps its own
+file, and a new session in Pi, take memory for off, and the search hint unless the project's own file turns it on. In
+OpenCode none does for the file at the root of a checkout where the session goes by a folder below that root. The memory
+tools in OpenCode go by the root's own file wherever the session starts, so there an earlier version stands in for that
+one too; Pi goes by the root's own file as well. A file that the daemon refuses for another of its settings keeps its own
 `false`
 for `memory.enabled`,
 `memory.auto_promote` and `memory.auto_capture`. Once the file is repaired, start a new session. In OpenCode start the
@@ -1727,13 +1729,12 @@ under it can be read later once the line is out and a session of that time goes 
 again, and in OpenCode with a server that is started anew where it had opened the session under the line: the last 48
 hours of it.
 A project's file can stop capture for that project and, with `memory.enabled` at `false`, its memory block too. With
-memory off `eidnara_memory` refuses, and `eidnara_search` has the summaries alone; in Pi, and in OpenCode where you own
-the checkout's root, a session goes, of a project's files, by the one at that root alone, wherever it starts. Eidnara's
-other tools, its
+memory off `eidnara_memory` refuses, and `eidnara_search` has the summaries alone; in OpenCode these two go, of a
+project's files, by the one at the checkout's root alone, wherever the session starts. Eidnara's other tools, its
 context management and what the session stored stay as they are. One command deletes the memories of one project and
 leaves its sessions' history and its notes, as [Deleting one project's memory](#deleting-one-projects-memory) says.
 Given a directory below a checkout's root it refuses, with nothing deleted; given the root, it does not delete what
-OpenCode captured for a directory below it under an earlier release.
+OpenCode keeps for a directory below it that has a memory of its own.
 
 To turn `memory.auto_capture` off for every project, write the same line into your own file, and into [the
 daemon's](#configuration) where that is another one. If the file has a `memory` already, put

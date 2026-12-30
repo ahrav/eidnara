@@ -44,9 +44,8 @@ describe("README network claim", () => {
     });
 });
 
-// The README states what `eidnara_search` reaches as the code does: on both harnesses each surface of a session binds the
-// Git worktree root that holds its directory (`knownSessionRoot` in
-// `packages/opencode-plugin/src/hooks/context/session-directory.ts` for OpenCode). The plugins' tests hold that. The
+// The README states what `eidnara_search` reaches as the code does: on both harnesses it binds the Git worktree root that
+// holds the session's directory. The plugins' tests hold that, and which root the block and capture have. The
 // wire contract keeps the named-file records out of the search projection. Ranked search permits a rule only
 // while its state is current (`judge_selected_for_surface` in `crates/retrieval/src/claims.rs`), so a stale
 // mark takes a rule out of the ranked results and the block. Long prose and the unavailable-route

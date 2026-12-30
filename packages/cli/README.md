@@ -182,7 +182,9 @@ reports the check as not run. A configuration that does not load is a failure
 of its own; doctor then sees no `host.connection_file` in it and checks the
 managed daemon. One `doctor` run observes the daemon once for every harness.
 It writes nothing. The project is the root of the checkout, or the directory
-itself outside of one. No project is named where a session has none.
+itself outside of one. For a folder below that root a line says that OpenCode
+goes by the folder where Eidnara already holds a memory or a message under it.
+No project is named where a session has none.
 `doctor --force` repairs configuration only, and what it repairs depends on the harness:
 
 - OpenCode: applies the conflict fixes it reports (native compaction, DCP,
