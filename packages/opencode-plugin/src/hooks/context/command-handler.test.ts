@@ -1463,7 +1463,8 @@ describe("createEidnaraCommandHandler", () => {
                     actor: "user:opencode",
                     cause: `/eidnara-memory-mark mark_stale ${RULE}`,
                 });
-                expect(JSON.stringify(transport.calls)).not.toContain("alice");
+                const bodies = transport.calls.map(({ body }) => body);
+                expect(JSON.stringify(bodies)).not.toContain("alice");
             }
             // The session's route named nobody, and the preview opens it anew under the name of now.
             for (const [args, end] of [

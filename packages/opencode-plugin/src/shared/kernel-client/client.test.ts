@@ -705,9 +705,13 @@ describe("KernelClient transport mapping", () => {
             new HostCallError("outcome_unknown", "dropped", "connection_dropped"),
             new ConnectionIdentityChangedError(),
         );
-        const result = await client(transport).create(spec, intent);
+        const operations = [{ op: "insert_decision" as const, spec }];
+        const expectedPerson = { name: undefined };
+        const result = await client(transport).commit({ ...intent, operations, expectedPerson });
         expect(result.state).toEqual({ kind: "unavailable", reason: "outcome_unknown" });
-        expect(transport.calls).toHaveLength(2);
+        // The second send is held to the name of the first.
+        const expected = transport.calls.map((call) => call.expectedPerson);
+        expect(expected).toEqual([expectedPerson, expectedPerson]);
     });
 
     test("a connection identity refusal that races a cancellation still drops the stale tokens", async () => {

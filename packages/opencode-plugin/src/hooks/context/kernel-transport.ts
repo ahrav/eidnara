@@ -92,6 +92,7 @@ export function createKernelTransport(transport: HostModuleTransport): KernelTra
                     body: args.body,
                     generationSensitive: true,
                     expectedGeneration,
+                    expectedPerson: args.expectedPerson,
                     ...(args.signal ? { signal: args.signal } : {}),
                     ...(args.timeoutMs === undefined ? {} : { timeoutMs: args.timeoutMs }),
                 });

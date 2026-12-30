@@ -56,6 +56,8 @@ export interface KernelTransportCall {
     timeoutMs?: number;
     /** The `KernelTransport.connectionIdentity()` the body was built under; a transport whose identity has moved refuses to send it. */
     connectionIdentity?: string;
+    /** Whose name the route has to be opened with, `undefined` for nobody's; a transport refuses to send the body over another route, as for a moved identity. */
+    expectedPerson?: { name: string | undefined };
 }
 
 /** The bounds a rebind runs under: the same signal and remaining budget the failed request carried. */
@@ -69,7 +71,7 @@ export interface KernelTransport {
     connectionIdentity?(): string;
     /** The person whose name the session's route to `projectRoot` was opened with; without a route, the one whom the next route names. */
     personOf?(sessionId: string, projectRoot: string): NamedPerson | undefined;
-    /** Resolves the daemon's raw response. Rejects with `StoreLifecycleError` when the daemon is reachable but its store is not ready to serve, with `ConnectionIdentityChangedError` when the body's `connectionIdentity` no longer matches and nothing was sent, with `LaneFullError` when the call found no place to wait and nothing was sent; any other rejection is a transport failure. */
+    /** Resolves the daemon's raw response. Rejects with `StoreLifecycleError` when the daemon is reachable but its store is not ready to serve, with `ConnectionIdentityChangedError` when the body's `connectionIdentity` or `expectedPerson` does not match and nothing was sent, with `LaneFullError` when the call found no place to wait and nothing was sent; any other rejection is a transport failure. */
     call(args: KernelTransportCall): Promise<unknown>;
     /** Rebinds the session route after the daemon reports `route_unbound`. The transport settles within `timeoutMs` and on `signal` exactly as `call` does, so a stalled rebind cannot hold a read or commit past the caller's deadline. */
     ensureRoute(args: KernelRebind): Promise<void>;
@@ -86,7 +88,7 @@ export class StoreLifecycleError extends Error {
     }
 }
 
-/** Thrown by a transport that refused to send a body built under a previous connection identity. Nothing reached a daemon, so the client treats the outcome as `snapshot_diverged`: its tokens are dropped and the caller's read-then-retry path rebuilds the request against the daemon now behind the transport. */
+/** Thrown by a transport that refused to send a body built under a previous connection identity, or for a route of another person's name. Nothing reached a daemon, so the client treats the outcome as `snapshot_diverged`: its tokens are dropped and the caller's read-then-retry path rebuilds the request against the daemon now behind the transport. */
 export class ConnectionIdentityChangedError extends Error {
     constructor() {
         super("daemon connection changed before the request was sent");
@@ -193,9 +195,11 @@ export interface CommitArgs extends CallOptions, IntentArgs {
     assertedTaintClass?: string;
     /** `false` leaves the tokens of the receipt out of the token cache. */
     cacheTokens?: boolean;
+    /** The name that the commit was previewed under. Over a route of another name nothing is sent, and the answer is `snapshot_diverged`, or `outcome_unknown` where an earlier send of the commit lost its answer. */
+    expectedPerson?: KernelTransportCall["expectedPerson"];
 }
 
-export type MutationArgs = Omit<CommitArgs, "operations" | "tokens">;
+export type MutationArgs = Omit<CommitArgs, "operations" | "tokens" | "expectedPerson">;
 
 /** A preview carries the same intent as the commit it stands in for, so the daemon parses the identity it would later record; tokens are refused, so none are collected. */
 export interface PreviewArgs extends MutationArgs {
@@ -359,6 +363,8 @@ interface InvokeOptions {
     reissuable: boolean;
     /** A mutating call whose exhausted `outcome_unknown` must stay ambiguous: reads answer `daemon_absent` because re-reading is always safe, but a sent write may have committed and a definitive-looking failure invites a retry under a fresh identity. */
     mutating?: boolean;
+    /** {@link KernelTransportCall.expectedPerson} */
+    expectedPerson?: KernelTransportCall["expectedPerson"];
 }
 
 function errorCodeOf(error: unknown): string | undefined {
@@ -507,6 +513,7 @@ export class KernelClient {
                     body: bodyFor(),
                     ...bounds(),
                     ...(connectionIdentity === undefined ? {} : { connectionIdentity }),
+                    expectedPerson: options.expectedPerson,
                 });
                 return {
                     ok: true,
@@ -878,10 +885,11 @@ export class KernelClient {
             ({ tokens, missing } = this.collectTokens(args));
             if (missing.length > 0) return { state: nonAvailable(conflict("retracted")) };
         }
+        const { signal, expectedPerson } = args;
         const { result, connectionIdentity } = await this.call(
             "kernel.commit",
             () => this.commitBody(args, tokens, deadline),
-            { signal: args.signal, deadline, reissuable: true, mutating: true },
+            { signal, deadline, reissuable: true, mutating: true, expectedPerson },
             parseCommitResponse,
         );
         if (isAvailable(result) && args.cacheTokens !== false) {

@@ -47,7 +47,10 @@ import * as hostLifecycle from "../../shared/host-lifecycle";
 import { WIRE_DIGEST } from "../../shared/host-lifecycle/compatibility";
 import { fetchedPiPath, fetchedPiRoots } from "../../shared/host-lifecycle/paths";
 import { HostLifecyclePolicy, WaiterDetachedError } from "../../shared/host-lifecycle/policy";
+import { KernelClient } from "../../shared/kernel-client";
+import { FakeKernel } from "../../shared/kernel-client-testing/fake-kernel";
 import { createMemoryCaptureCheckpoint, flushMemoryCapture } from "../../shared/memory-capture";
+import { runMemoryMarkCommand } from "../../shared/memory-mark-command";
 import { createReviewClassifierPump } from "../../shared/memory-review-classifier";
 import { NOT_TOLD } from "../../shared/moved-address";
 import { type DaemonWay, networkNotice } from "../../shared/network-report";
@@ -55,6 +58,7 @@ import { type AddressSource, sourceFor, watchAddresses } from "../../shared/prov
 import { answerOf } from "../../testing/command-answer";
 import { ALICE } from "../../testing/named-person";
 import { createEidnaraCommandHandler } from "./command-handler";
+import { createKernelTransport } from "./kernel-transport";
 import {
     __moduleTransportTest,
     answersLater,
@@ -626,6 +630,133 @@ describe("the connection of one process", () => {
                 }
             });
         }
+    });
+
+    /** One fake daemon over routes that note their names, and a kernel client of the session "s" on a transport to it. */
+    function kernelOver({ transport, bring }: Pick<OneFile, "transport" | "bring">) {
+        const kernel = new FakeKernel();
+        const id = "mem_served";
+        const root = tmpdir();
+        kernel.seedDecision({
+            object_id: id,
+            decision_kind: "PROJECT_RULES",
+            summary: "served",
+            labeled: false,
+        });
+        const names = new Map<unknown, string | undefined>();
+        /** The name of the route that each commit came over, a preview's aside. */
+        const commits: (string | undefined)[] = [];
+        const previews: (string | undefined)[] = [];
+        const hooks = { atOpen: () => {}, atPreview: () => {} };
+        const { client } = servingClient({
+            routeOpen: async (_target: unknown, { principal }: { principal?: string }) => {
+                const route = new RouteHandle(7 + names.size, 1);
+                names.set(route, principal);
+                await Promise.resolve();
+                hooks.atOpen();
+                return route;
+            },
+            request: async (route: RouteHandle, body: { method: string; preview?: boolean }) => {
+                if (body.method === "session.status") return { ok: true };
+                if (body.method === "kernel.commit")
+                    (body.preview ? previews : commits).push(names.get(route));
+                if (body.preview) hooks.atPreview();
+                return kernel.reply({ ...body, sessionId: "s", projectRoot: root, body });
+            },
+        });
+        bring(asClient(client));
+        const opened = transport(startCheck().demandStart);
+        const memory = new KernelClient({
+            transport: createKernelTransport(opened as unknown as HostModuleTransport),
+            enabled: true,
+            sessionId: "s",
+            projectRoot: root,
+        });
+        return { id, memory, commits, previews, hooks };
+    }
+
+    // Rejects the check ahead of the commit alone, a compare with the configured name in place of the opened route's, a
+    // refusal at every replaced route, and a preview under no name that is taken for one without an expectation.
+    test("a mark's commit goes out under the name of its preview alone, whatever route it finds or opens", async () => {
+        const key = MODEL_EXECUTION_CREDENTIAL_NAMES[0] as string;
+        const previous = process.env[key];
+        const bob = { ...ALICE, name: "bob" };
+        const again = { ...ALICE };
+        for (const { asked, later, isReplaced = true, whileOpening, sent } of [
+            { asked: ALICE, later: bob, sent: [] },
+            { asked: ALICE, later: undefined, sent: [] },
+            { asked: undefined, later: ALICE, sent: [] },
+            { asked: ALICE, later: again, sent: ["alice"] },
+            { asked: undefined, later: undefined, sent: [undefined] },
+            // The name of now is not that of the route, which the commit goes over.
+            { asked: ALICE, later: bob, isReplaced: false, sent: ["alice"] },
+            { asked: ALICE, later: bob, whileOpening: again, sent: [] },
+        ]) {
+            await overOneFile(async (file) => {
+                const { id, memory, commits, hooks } = kernelOver(file);
+                try {
+                    configurePrincipal(asked);
+                    const outcome = await runMemoryMarkCommand({
+                        client: memory,
+                        operationId: "mark",
+                        actor: "user:test",
+                        args: { event: "mark_stale", objectId: id, confirmed: false },
+                        // The mark's own check comes behind the yes, and nothing opens a route between it and the commit.
+                        confirm: async () => {
+                            configurePrincipal(later);
+                            if (isReplaced) process.env[key] = `${previous ?? ""}changed`;
+                            if (whileOpening) hooks.atOpen = () => configurePrincipal(whileOpening);
+                            return true;
+                        },
+                    });
+                    const state = { kind: "unavailable", reason: "snapshot_diverged" };
+                    const which = `${asked?.name} ${later?.name} ${isReplaced}`;
+                    expect(commits, which).toEqual(sent);
+                    if (sent.length > 0) expect(outcome.kind, which).toBe("applied");
+                    else expect(outcome).toMatchObject({ kind: "refused", step: "commit", state });
+                } finally {
+                    configurePrincipal(undefined);
+                    if (previous === undefined) delete process.env[key];
+                    else process.env[key] = previous;
+                }
+            });
+        }
+    });
+
+    // Rejects a mark whose name is read behind the preview's answer: a call of the session that waited there has opened the
+    // route anew by then, and the mark that was judged under one name is committed under the other.
+    test("a mark is judged anew where a call behind its preview opens the route under another name", async () => {
+        const key = MODEL_EXECUTION_CREDENTIAL_NAMES[0] as string;
+        const previous = process.env[key];
+        await overOneFile(async (file) => {
+            const { id, memory, commits, previews, hooks } = kernelOver(file);
+            let waiting: Promise<unknown> | undefined;
+            hooks.atPreview = () => {
+                if (waiting) return;
+                configurePrincipal({ ...ALICE, name: "bob" });
+                process.env[key] = `${previous ?? ""}changed`;
+                waiting = memory.read({ surface: "explicit_search" });
+            };
+            try {
+                configurePrincipal(ALICE);
+                const outcome = await runMemoryMarkCommand({
+                    client: memory,
+                    operationId: "mark",
+                    actor: "user:test",
+                    args: { event: "mark_stale", objectId: id, confirmed: true },
+                });
+                await waiting;
+                expect({ kind: outcome.kind, previews, commits }).toEqual({
+                    kind: "applied",
+                    previews: ["alice", "bob"],
+                    commits: ["bob"],
+                });
+            } finally {
+                configurePrincipal(undefined);
+                if (previous === undefined) delete process.env[key];
+                else process.env[key] = previous;
+            }
+        });
     });
 
     test("is dialed anew within the first call that finds its daemon gone", async () => {
