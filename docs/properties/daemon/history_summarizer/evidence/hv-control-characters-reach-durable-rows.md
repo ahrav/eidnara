@@ -41,40 +41,22 @@ rg -n "sanitiz|is_control|\\\\u\\{2028\\}|escape" crates/daemon/src/history_summ
 
 ### The compensating control exists at render, and is asymmetric
 
-`decay_render.rs:104-121`, for TITLES:
+`crates/daemon/src/decay_render.rs#single_line_title`, for TITLES, puts one blank
+for each run of control characters and of U+2028 and U+2029, "so that no title
+forges a heading", as its comment says. It is called from
+`crates/daemon/src/decay_render.rs#push_sanitized_title`, which
+`crates/daemon/src/decay_render.rs#push_history_segment_heading` calls. So the trust
+boundary IS recognised in this codebase, just located at the renderer.
 
-```rust
-fn sanitize_history_segment_title(title: &str) -> String {
-    // HistorySummarizer-authored titles are untrusted: controls and Unicode line/paragraph
-    // separators must collapse or they can forge a visually multiline heading.
-    ...
-        if ch.is_control() || matches!(ch, '\u{2028}' | '\u{2029}') {
-    ...
-    escape_xml_content(&single_line)
-}
-```
+For BODIES, `crates/daemon/src/decay_render.rs#heading_and_body` appends the tier or
+the legacy text through `crates/daemon/src/decay_render.rs#push_guarded_body`, which
+escapes `&`, `<`, and `>` and puts a blank ahead of each `## ` that opens the
+body or stands behind a character of
+`crates/daemon/src/memory_capture.rs#is_line_break`: `\n`, `\r`, U+000B,
+U+000C, U+0085, U+2028, and U+2029. Until issue #2472 it knew the line feed
+alone.
 
-Called at `decay_render.rs:134` from `history_segment_heading`. Note the comment
-explicitly names history_summarizer-authored titles as untrusted, so the trust boundary IS
-recognised in this codebase, just located at the renderer.
-
-For BODIES, `decay_render.rs:235` and `:245`:
-
-```rust
-let body = guard_history_segment_body(&escape_xml_content(&legacy_body_for_tier(flat, tier)));
-...
-guard_history_segment_body(&escape_xml_content(&body))
-```
-
-`escape_xml_content` (`:80-84`) escapes `&`, `<`, `>` and nothing else.
-`guard_history_segment_body` (`:138-147`) does one thing:
-
-```rust
-let guarded = body.replace("\n## ", "\n ## ");
-if guarded.starts_with("## ") { format!(" {guarded}") } else { guarded }
-```
-
-Only the markdown-heading sequence. No control-character handling for bodies.
+Only the markdown-heading sequence. A body keeps its control characters.
 
 So: titles are control-stripped and XML-escaped; bodies are XML-escaped and
 heading-guarded but NOT control-stripped. That asymmetry is the finding, and the
@@ -107,12 +89,10 @@ history_segment publishes.
 Store: `to_stored_history_segment` (`history_summarizer.rs:52-56`) clones the body verbatim
 into `StoredHistorySegment.p1`. The durable row now holds U+2028 and an ESC byte.
 
-Render into m0: `escape_xml_content` leaves both alone (neither is `&`, `<`, or
-`>`). `guard_history_segment_body` looks for `"\n## "`; the injected heading is
-preceded by U+2028, not `\n`, so the guard does not match and the `##` is not
-indented. Whether that renders as a heading depends on the consumer's newline
-handling, which is why this is a real hazard and not a proven exploit: U+2028 is
-a line terminator in some contexts and not others.
+Render into m0: the escaping leaves both alone (neither is `&`, `<`, or
+`>`). The heading guard takes U+2028 for a line end and indents the `##` behind
+it, so the injected heading opens no summary in m0 or m1. The U+2028 itself
+stays in the shown body.
 
 The ESC byte reaches whatever surface prints m0. The gate is not the control that
 prevents that; nothing in the history_summarizer path is.
@@ -140,9 +120,11 @@ Gate-level unit test:
 
 A second test pins the asymmetry so it cannot silently change: render the stored
 row through `decay_render` and assert the title has no control characters
-(passes today, `decay_render.rs:110`) while asserting the body's treatment
-explicitly, whichever way the project decides it should be. Writing the body
-assertion down is the point, because today it is unspecified.
+(passes today, `crates/daemon/src/decay_render.rs#single_line_title`) and that the
+body keeps them.
+`crates/daemon/src/decay_render.rs#guarded_body_matches_escaping_then_indenting_headings`
+holds the body's treatment: each line end stays, and a `## ` behind it is
+indented.
 
 Property-based form: generate bodies from a char corpus that includes the C0
 range, C1 range, U+2028, U+2029, and the bidi override codepoints, and assert the
@@ -154,9 +136,10 @@ rule rather than a per-character allowlist.
 
 ### Q: Should the gate be the sanitation point, or is renderer-side sanitation the deliberate design?
 
-- Sources examined: `decay_render.rs:104-107` (the comment naming history_summarizer titles
-  untrusted), `decay_render.rs:138-141` (the body guard's comment, which justifies
-  itself only in terms of history_segment-boundary ambiguity), `history_summarizer_validate.rs:1-9`
+- Sources examined: `crates/daemon/src/decay_render.rs#single_line_title` (its comment
+  says that no title forges a heading),
+  `crates/daemon/src/decay_render.rs#push_guarded_body` (the body guard's comment,
+  which justifies itself only in terms of history_segment-boundary ambiguity), `history_summarizer_validate.rs:1-9`
   (the module's four stated concerns, none of them content), `history_summarizer_prompt.rs:21`
   (`HISTORY_SUMMARIZER_TRANSCRIPT_GUARD`, an injection defence at the prompt layer).
 - Findings: The codebase clearly recognises the history_summarizer as untrusted and places

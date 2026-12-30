@@ -39,7 +39,7 @@
 | `zero-claims-render-identical` | claims none superseded, no claims, status lines that all stay open | `rows_without_claims_render_the_bytes_they_rendered_before`, `rows_that_retire_no_line_keep_their_tiers_byte_for_byte`, the pre-existing goldens |
 | `apply-corrections-splice-is-disjoint-and-total` | miss, overlap, identical, nested, repeated, three-way, empty body | the example table and property in `decay_render.rs` |
 | `apply-corrections-is-a-pure-function-of-body-and-corrections` | different hasher seeds | `corrections_render_to_fixed_bytes` (partial: separate processes, not two in one test) |
-| `marker-cannot-forge-markup-or-heading` | hostile values in m0 and m1 | the two hostile-value tests and the render golden case |
+| `marker-cannot-forge-markup-or-heading` | hostile values in m0 and m1; marker forms in a title, a body, a key, and a value; heading lines in a title, a body, and a value | the two hostile-value tests, the render golden case, and the three tests of both messages in `crates/daemon/src/m0_compose.rs` |
 | `m0-bytes-change-only-at-hard` | correcting folds between HARDs, budget pressure | `a_correction_rides_m1_until_the_next_hard_splices_it_into_m0`, `a_hard_under_budget_pressure_renders_one_correction_set_and_replays` |
 | `correction-visible-before-next-hard` | a HARD, a correcting fold, one pass | `a_correction_rides_m1_until_the_next_hard_splices_it_into_m0` |
 | `revert-restores-earlier-value` | revert and recomp with claims | the store truncation test and `revert_restores_the_earlier_value_and_recomp_renders_no_correction` |

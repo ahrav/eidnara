@@ -5181,7 +5181,7 @@ fn is_terminator(ch: char) -> bool {
 
 /// A character that breaks a line: the line feed and carriage return a
 /// paragraph's lines are joined by, and the other vertical separators.
-fn is_line_break(ch: char) -> bool {
+pub(crate) fn is_line_break(ch: char) -> bool {
     matches!(
         ch,
         '\n' | '\r' | '\u{b}' | '\u{c}' | '\u{85}' | '\u{2028}' | '\u{2029}'

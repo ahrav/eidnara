@@ -1329,7 +1329,9 @@ Confidence: high - [evidence](evidence/hv-control-characters-reach-durable-rows.
 `:1-1304`: the only text transform is `unescape_xml` (`:1148-1154`), which decodes
 five entities and strips nothing. Confirmed the compensating control exists
 downstream and is asymmetric: `decay_render.rs:104-121` strips controls from
-TITLES only; `decay_render.rs:138-147` guards only `\n##` in bodies.
+TITLES only; `crates/daemon/src/decay_render.rs#push_guarded_body` guards only
+a `## ` behind one of seven line ends in bodies (`\n` alone until issue #2472),
+and leaves the line ends in place.
 Existing check: `decay_render.rs:104-121` for titles at render time, marked in its
 own comment as "HistorySummarizer-authored titles are untrusted". Bodies have no
 equivalent.

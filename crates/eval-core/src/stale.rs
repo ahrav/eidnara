@@ -580,19 +580,26 @@ pub fn with_parts(request: &Value, parts: &[&PartText]) -> Value {
     request
 }
 
-/// Stored text as the renderer serves it: XML-escaped, with every body line
-/// that starts a heading indented (`decay_render`'s escape and guard).
+/// Stored text as the renderer serves it: with `(` for the `[` of each marker
+/// form that it holds, XML-escaped, and with every body line that starts a
+/// heading indented (`decay_render`'s `without_marks`, escape and guard).
 fn as_served(stored: &str) -> String {
-    let escaped = stored
+    stored
         .trim()
+        .replace("[corrected @", "(corrected @")
+        .replace("[retracted @", "(retracted @")
+        .replace("[corrections: ", "(corrections: ")
         .replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
-        .replace("\n## ", "\n ## ");
-    match escaped.starts_with("## ") {
-        true => format!(" {escaped}"),
-        false => escaped,
-    }
+        .split_inclusive([
+            '\n', '\r', '\u{b}', '\u{c}', '\u{85}', '\u{2028}', '\u{2029}',
+        ])
+        .map(|line| match line.starts_with("## ") {
+            true => format!(" {line}"),
+            false => line.to_string(),
+        })
+        .collect()
 }
 
 /// The tier (`1..=4`) a served segment rendered at: the first stored tier

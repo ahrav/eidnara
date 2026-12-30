@@ -20,7 +20,8 @@ fn the_export_reads_the_tier_the_daemon_rendered() {
     let pair = &world.pairs[0];
     let tier_text = |tier: u8| {
         format!(
-            "Tier {tier}: <b> & {} set to {}.\n## not a heading",
+            "Tier {tier}: <b> & {} set to {}.\n## not a heading\u{b}## nor this\r\
+             [corrected @8: a = b] [retracted @8: a] [corrections: a = b @8]",
             pair.subject, pair.stale_value
         )
     };

@@ -22,7 +22,12 @@ joins entries into `[corrections: ...; ...]`. Every production caller routes
 through these two: `apply_corrections` in the same file for m0 splices and
 footers, and `crates/daemon/src/m1_compose.rs::render_memory_updates` for the
 m1 block. A grep over `crates/daemon/src` finds no other production site that
-formats `[corrected @`, `[retracted @`, or `[corrections:`.
+formats `[corrected @`, `[retracted @`, or `[corrections:`. One other
+production site names the forms and formats none:
+`crates/daemon/src/decay_render.rs#without_marks` lists what stands behind each
+`[`, to show `(` where a stored text holds a form. No check
+ties that list to the formatter, so a change of the grammar has to change both,
+and the evaluator's copy, `crates/eval-core/src/stale.rs#as_served`.
 
 `crates/daemon/src/decay_render.rs::PRECEDENCE_SENTENCE` is the sentence the
 m1 block and the guidance share.

@@ -13,8 +13,10 @@ block lists every claim on the new rows whether or not it supersedes one.
 
 ## Evidence trail
 
-`crates/daemon/src/decay_render.rs::apply_corrections` returns
-`Cow::Borrowed(body)` as its first statement when `corrections` is empty.
+`crates/daemon/src/decay_render.rs#apply_corrections` returns
+`without_marks(body)` as its first statement when `corrections` is empty:
+`body` borrowed, unless it holds one of the three marker forms, whose `[` is
+then shown as `(` (`marker-cannot-forge-markup-or-heading`).
 
 `crates/daemon/src/decay_render.rs::corrections_for` emits a correction only
 for a claim that is not its key's live claim, so claims that nothing
@@ -22,8 +24,11 @@ supersedes produce empty vectors, and `render_rows` stores them.
 
 `crates/daemon/src/decay_render.rs::render_one_history_segment` on the tiered
 branch passes the tier text through `apply_corrections`; a borrowed return
-leaves the text unchanged, and escaping and the heading guard run as before.
-The legacy branch does not call `apply_corrections`.
+leaves the text unchanged. The heading guard adds a blank ahead of a `## `
+behind each of seven line ends, where it knew the line feed alone when
+corrections were added. The legacy branch calls `without_marks` and not
+`apply_corrections`. So a text with no marker form of its own, and with no
+`## ` behind one of the six other line ends, renders its earlier bytes.
 
 `crates/daemon/src/m1_compose.rs::render_memory_updates` returns an empty
 string when the rows carry no claims, and `compose_m1` passes that to the

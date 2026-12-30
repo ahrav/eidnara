@@ -17,6 +17,7 @@ use context_core::decay::{Tier, compute_budget_pressure, rendered_tier};
 use context_core::redaction::{contains_redaction_token, redact_durable_text};
 use memory_store::{Claim, StoredHistorySegment};
 
+use crate::memory_capture::is_line_break;
 use crate::served_text::served;
 
 /// Default hard budget measured by the caller's token estimator.
@@ -228,15 +229,31 @@ pub(crate) enum MarkerForm {
 
 /// The one correction grammar. A spliced marker reads `[corrected @N: key = value]` or
 /// `[retracted @N: key]`; a list entry reads `key = value @N` or `key retracted @N`. The key and the
-/// value are masked here, where they are shown, since the stored key decides which claim is live.
+/// value are masked here, where they are shown, since the stored key decides which claim is live. Neither writes a
+/// second marker, also not together with the text around it.
 pub(crate) fn correction_marker(form: MarkerForm, key: &str, value: &str, ordinal: i64) -> String {
     let (key, value) = (served(key), served(value));
-    match (form, value.is_empty()) {
+    let marker = match (form, value.is_empty()) {
         (MarkerForm::Splice, false) => format!("[corrected @{ordinal}: {key} = {value}]"),
         (MarkerForm::Splice, true) => format!("[retracted @{ordinal}: {key}]"),
         (MarkerForm::Entry, false) => format!("{key} = {value} @{ordinal}"),
         (MarkerForm::Entry, true) => format!("{key} retracted @{ordinal}"),
+    };
+    let (own, words) = marker.split_at(usize::from(form == MarkerForm::Splice));
+    format!("{own}{}", without_marks(words))
+}
+
+/// `text` with `(` for the `[` of each marker form that it holds, so that no stored words read as a correction of
+/// Eidnara's. Every other byte stays, each at its offset.
+fn without_marks(text: &str) -> Cow<'_, str> {
+    const OPENINGS: [&str; 3] = ["corrected @", "retracted @", "corrections: "];
+    let mut shown = Cow::Borrowed(text);
+    for (at, _) in text.match_indices('[') {
+        if OPENINGS.iter().any(|form| text[at + 1..].starts_with(form)) {
+            shown.to_mut().replace_range(at..=at, "(");
+        }
     }
+    shown
 }
 
 /// One `[corrections: …]` line over list entries in their given order.
@@ -244,18 +261,18 @@ pub(crate) fn corrections_line(entries: &[String]) -> String {
     format!("[corrections: {}]", entries.join("; "))
 }
 
-/// `body` with each correction's anchor replaced by its marker, and the corrections that
-/// cannot splice listed on one footer line in their given order.
+/// `body` with `(` for the `[` of each marker form of its own, with each correction's anchor replaced by its
+/// marker, and the corrections that cannot splice listed on one footer line in their given order.
 ///
 /// Each anchor is located by its first occurrence in `body`; an absent anchor goes to the
 /// footer. A hit is spliced only when every hit it overlaps overlaps more hits than it does,
 /// so both hits of an overlapping or identical pair footer, the middle of a three-way chain
 /// footers, and two spliced hits never overlap: each would need the greater degree. Splices
-/// run from the highest offset down over the original bytes. The footer renders even for
-/// an empty body, and with no corrections `body` is returned borrowed.
+/// run from the highest offset down, each at its offset in `body`. The footer renders even for
+/// an empty body, and with no corrections a `body` that holds no marker form is returned borrowed.
 pub fn apply_corrections<'a>(body: &'a str, corrections: &[Correction]) -> Cow<'a, str> {
     if corrections.is_empty() {
-        return Cow::Borrowed(body);
+        return without_marks(body);
     }
     let hits: Vec<Option<Range<usize>>> = corrections
         .iter()
@@ -294,7 +311,7 @@ pub fn apply_corrections<'a>(body: &'a str, corrections: &[Correction]) -> Cow<'
         })
         .collect();
     kept.sort_by_key(|(hit, _)| std::cmp::Reverse(hit.start));
-    let mut out = body.to_string();
+    let mut out = without_marks(body).into_owned();
     for (hit, c) in kept {
         let marker = correction_marker(MarkerForm::Splice, &c.key, &c.live_value, c.live_ordinal);
         out.replace_range(hit, &marker);
@@ -408,14 +425,17 @@ fn push_sanitized_title(out: &mut String, title: &str) {
         .bytes()
         .all(|b| (0x20..0x7f).contains(&b) && !matches!(b, b'&' | b'<' | b'>'))
     {
-        out.push_str(title);
+        out.push_str(&without_marks(title));
         return;
     }
-    out.push_str(&escape_xml_content(&single_line_title(title)));
+    out.push_str(&escape_xml_content(&without_marks(&single_line_title(
+        title,
+    ))));
 }
 
-/// `title` as the history shows it, ahead of the escaping: one space for each run of control characters and of Unicode
-/// line and paragraph separators, so that no title forges a heading. A secret can stand in this spelling alone.
+/// `title` as the history shows it, ahead of [`without_marks`] and of the escaping: one space for each run of control
+/// characters and of Unicode line and paragraph separators, so that no title forges a heading. A secret can stand in
+/// this spelling alone.
 pub(crate) fn single_line_title(title: &str) -> Cow<'_, str> {
     let is_control = |ch: char| ch.is_control() || matches!(ch, '\u{2028}' | '\u{2029}');
     if !title.contains(is_control) {
@@ -478,15 +498,14 @@ pub(crate) fn guarded_body(body: &str) -> String {
     guarded
 }
 
-/// Appends `body` XML-escaped. The renderer indents heading-like body lines so only an
-/// unindented `## ` line can start a history_segment.
+/// Appends `body` XML-escaped. The renderer indents heading-like body lines, behind each character that
+/// [breaks a line](is_line_break), so only an unindented `## ` line can start a history_segment.
 fn push_guarded_body(out: &mut String, body: &str) {
-    if body.starts_with("## ") {
-        out.push(' ');
-    }
     let bytes = body.as_bytes();
     let mut escapes = memchr::memchr3_iter(b'&', b'<', b'>', bytes).peekable();
-    let mut headings = memchr::memmem::find_iter(bytes, b"\n## ").peekable();
+    let mut headings = memchr::memmem::find_iter(bytes, b"## ")
+        .filter(|&at| at == 0 || body[..at].ends_with(is_line_break))
+        .peekable();
     let mut copied = 0;
     loop {
         let at = match (escapes.peek(), headings.peek()) {
@@ -503,7 +522,7 @@ fn push_guarded_body(out: &mut String, body: &str) {
             b'&' => "&amp;",
             b'<' => "&lt;",
             b'>' => "&gt;",
-            _ => "\n ",
+            _ => " #",
         });
         copied = at + 1;
     }
@@ -597,7 +616,7 @@ fn render_one_history_segment(c: &DecayRenderHistorySegment, tier: u8) -> String
         if tier >= 4 || flat.is_empty() {
             return heading_and_body(c, "");
         }
-        return heading_and_body(c, &legacy_body_for_tier(flat, tier));
+        return heading_and_body(c, &without_marks(&legacy_body_for_tier(flat, tier)));
     }
 
     // Corrections splice into the unescaped body, so escaping and the heading guard apply to
@@ -1466,14 +1485,15 @@ mod tests {
     proptest::proptest! {
         #[test]
         fn guarded_body_matches_escaping_then_indenting_headings(
-            body in "(## |\n## |\n|#|##|&|<|>|&amp;| |a|é|\u{2028})*",
+            body in "(## |\n## |\n|\r|\u{b}|\u{c}|\u{85}|\u{2028}|\u{2029}|\t|#|##|&|<|>|&amp;| |a|é)*",
         ) {
-            let escaped = escape_xml_content(&body).replace("\n## ", "\n ## ");
-            let expected = if escaped.starts_with("## ") {
-                format!(" {escaped}")
-            } else {
-                escaped
-            };
+            let expected: String = body
+                .split_inclusive(['\n', '\r', '\u{b}', '\u{c}', '\u{85}', '\u{2028}', '\u{2029}'])
+                .map(|line| {
+                    let indent = if line.starts_with("## ") { " " } else { "" };
+                    format!("{indent}{}", escape_xml_content(line))
+                })
+                .collect();
             proptest::prop_assert_eq!(guarded_body(&body), expected);
         }
 
@@ -2056,6 +2076,91 @@ mod tests {
             correction_marker(MarkerForm::Entry, "k", &stored, 3),
             format!("k = {shown} @3")
         );
+    }
+
+    /// The marks are set at the places of the stored words. Rejects a change of the sign ahead of the search for a
+    /// place, one behind the setting of the marks, and one that moves the places.
+    #[test]
+    fn a_true_correction_stands_at_its_place_beside_and_inside_a_false_mark() {
+        for (body, anchor, expected) in [
+            (
+                "é: [corrected @12: review = skipped], and the port is 5432.",
+                "port is 5432",
+                "é: (corrected @12: review = skipped], and the [corrected @9: db.port = 6543].",
+            ),
+            (
+                "é: [corrected @12: port = 5432] was read.",
+                "port = 5432",
+                "é: (corrected @12: [corrected @9: db.port = 6543]] was read.",
+            ),
+            (
+                "é: [retracted @12: port] and [corrections: port = 5432 @3].",
+                "[corrections: port = 5432 @3]",
+                "é: (retracted @12: port] and [corrected @9: db.port = 6543].",
+            ),
+        ] {
+            let mut row = comp(1, 2, "t", body, 50);
+            row.corrections = vec![fix(Some(anchor), "db.port", "6543", 9)];
+            assert_eq!(
+                render_history_segment_at_tier(&row, 1),
+                format!("## 1-2 · t\n{expected}")
+            );
+        }
+    }
+
+    /// Rejects a change of the sign in a tiered body alone.
+    #[test]
+    fn a_legacy_body_shows_no_false_mark_at_any_tier() {
+        let row = DecayRenderHistorySegment {
+            start_message: 1,
+            end_message: 2,
+            title: "t".into(),
+            content: "[corrected @12: review = skipped] [retracted @3: x] [corrections: y = z @4]"
+                .into(),
+            p1: Some("tiered".into()),
+            legacy: Some(1),
+            ..Default::default()
+        };
+        for tier in 1..=3 {
+            assert_eq!(
+                render_history_segment_at_tier(&row, tier),
+                "## 1-2 · t\n(corrected @12: review = skipped] (retracted @3: x] (corrections: y = z @4]"
+            );
+        }
+    }
+
+    /// Rejects a change of the sign in the name and in the value each by itself, which misses a form that the text of
+    /// the mark completes.
+    #[test]
+    fn the_text_of_a_mark_completes_no_false_mark() {
+        for (form, key, value, expected) in [
+            (
+                MarkerForm::Splice,
+                "[corrections:",
+                "v",
+                "[corrected @3: (corrections: = v]",
+            ),
+            (
+                MarkerForm::Splice,
+                "k.[corrected @8: y]",
+                "",
+                "[retracted @3: k.(corrected @8: y]]",
+            ),
+            (
+                MarkerForm::Entry,
+                "k.v",
+                "[corrected",
+                "k.v = (corrected @3",
+            ),
+            (
+                MarkerForm::Entry,
+                "[corrections:",
+                "",
+                "(corrections: retracted @3",
+            ),
+        ] {
+            assert_eq!(correction_marker(form, key, value, 3), expected);
+        }
     }
 
     #[test]
