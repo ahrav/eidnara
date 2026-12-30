@@ -1965,3 +1965,7 @@ pub(crate) fn is_writer_reserved_id(id: &str) -> bool {
 pub(crate) fn is_daemon_record_domain(domain_id: &str) -> bool {
     domain_id == crate::named_files::DOMAIN_ID || domain_id == crate::block_order::DOMAIN_ID
 }
+
+/// The bound of an erase's waits behind its commit, for the tests that outlast it.
+#[cfg(feature = "test-support")]
+pub const ERASE_READ_WAIT: Duration = erase::READ_WAIT;

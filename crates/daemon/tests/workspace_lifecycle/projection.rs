@@ -369,11 +369,13 @@ async fn one_recovery_of_a_disabled_search_settles_each_erase_ahead_of_it() {
     write(&daemon, "notes", ids.map(|id| insert(id, id)).to_vec()).await;
     materialize(&daemon.store());
     rebuild(&daemon).await;
-    let texts = needles(daemon.data_home(), &ids);
+    let root = daemon.data_home();
+    let texts = ids.map(|id| (id, needles(root, &[id])));
     assert_eq!(disable(&daemon).await["record"]["state"], "disabled");
-    for id in ids {
+    for (id, texts) in &texts {
         let answer = write(&daemon, id, vec![erase(id)]).await;
         assert_eq!(answer["erase"], pending("search_projection"), "{id}");
+        assert!(!places(root, texts).is_empty(), "{id} in no search file");
     }
     let ask = |method, body| daemon.call(envelope(method, daemon.project(), body));
     let refused = ask("search.lifecycle.rebuild", json!({})).await;
@@ -386,10 +388,12 @@ async fn one_recovery_of_a_disabled_search_settles_each_erase_ahead_of_it() {
         move |owner: &SearchLifecycleOwner| current(owner).filter(|it| *it == attempt);
     daemon.hold_slice(is_recovered).await;
     materialize(&daemon.store());
-    for id in ids {
+    for (id, _) in &texts {
         let answer = write(&daemon, id, vec![erase(id)]).await;
         assert_eq!(answer["erase"], done(), "{id}");
     }
-    assert_gone(daemon.data_home(), &texts);
+    for (_, texts) in &texts {
+        assert_gone(root, texts);
+    }
     daemon.shutdown().await;
 }
