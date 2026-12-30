@@ -293,6 +293,7 @@ async function main(): Promise<void> {
         category: "PROJECT_RULES",
     };
     const editorNotes = "Look up what memory holds about editor notes.";
+    const branches = "Look up what memory holds about the names of scratch branches.";
     scriptToolCalls(
         live,
         new Map<string, ToolCall>([
@@ -305,6 +306,7 @@ async function main(): Promise<void> {
             ],
             [LOOK_UP, { name: "eidnara_search", input: { query: "migration check release" } }],
             [editorNotes, { name: "eidnara_search", input: { query: "editor notes folder" } }],
+            [branches, { name: "eidnara_search", input: { query: "scratch branch prefix" } }],
             [REVISE_TOOL, { name: "eidnara_memory", input: reviseTool }],
             [REVISE_TYPED, { name: "eidnara_memory", input: reviseTyped }],
         ]),
@@ -447,6 +449,12 @@ async function main(): Promise<void> {
             toolResults.get(editorNotes) ?? "(no tool result)",
         );
         toolResults.delete(editorNotes);
+        await aun.named.prompt(branches);
+        verbatim(
+            "aun's eidnara_search for the branch rule, which she holds twice",
+            toolResults.get(branches) ?? "(no tool result)",
+        );
+        toolResults.delete(branches);
         notices(aun.named);
         await aun.named.close();
         await bex.named.open();
@@ -456,6 +464,11 @@ async function main(): Promise<void> {
         verbatim(
             "bex's eidnara_search for aun's R4",
             toolResults.get(editorNotes) ?? "(no tool result)",
+        );
+        await bex.named.prompt(branches);
+        verbatim(
+            "bex's eidnara_search for the branch rule",
+            toolResults.get(branches) ?? "(no tool result)",
         );
         notices(bex.named);
         await bex.named.close();
