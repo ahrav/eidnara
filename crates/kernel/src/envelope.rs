@@ -701,6 +701,65 @@ impl Envelope<'_> {
         self.project_decisions(project, true)
     }
 
+    /// How many live decisions of the domain `domain_id` stand under a scope with the exact `project` term, and how many
+    /// of them under one that holds an `entity` term too: the rows of every principal are counted, whatever `project`
+    /// resolves. A decision that a read hides counts, and one that a correction, a retirement or an erase ended does not.
+    /// The join starts at the project's rows: a store without statistics starts a plain one at the domain's, which every
+    /// project of the store fills.
+    ///
+    /// # Errors
+    ///
+    /// [`KernelError::CorruptCanonicalRow`] where one of those scopes does not decode, such as one that names a second
+    /// project, and where one table holds a row of the domain as live and the other as ended, as
+    /// [`Self::remediate_project`] refuses it.
+    pub fn count_project_decisions(
+        &self,
+        project: &ProjectScope,
+        domain_id: &str,
+    ) -> Result<ProjectDecisionCount, KernelError> {
+        self.check_project_scopes(project)?;
+        static SQL: LazyLock<String> = LazyLock::new(|| {
+            format!(
+                "SELECT COUNT(*) FILTER (WHERE o.invalidated_commit_seq IS NULL),
+                        COUNT(*) FILTER (WHERE o.invalidated_commit_seq IS NULL AND EXISTS(
+                     SELECT 1 FROM scope_term t WHERE t.scope_id=d.scope_id AND t.dimension='entity')),
+                        COUNT(*) FILTER (WHERE d.invalidated_commit_seq IS NOT o.invalidated_commit_seq)
+                 FROM decisions d CROSS JOIN object_registry o ON o.object_id=d.object_id
+                 WHERE d.scope_id IN ({PROJECT_SCOPES_SQL}) AND o.domain_id=?2"
+            )
+        });
+        let (count, torn) = self
+            .tx
+            .query_row_cached(SQL.as_str(), [project.digest(), domain_id], |row| {
+                let count = ProjectDecisionCount {
+                    live: row.get(0)?,
+                    kept_for_one_principal: row.get(1)?,
+                };
+                Ok((count, row.get::<_, i64>(2)?))
+            })
+            .map_err(map_sqlite)?;
+        if torn > 0 {
+            return Err(KernelError::CorruptCanonicalRow);
+        }
+        Ok(count)
+    }
+
+    /// One matching term is no proof: a damaged scope can name a second project, whose rows are not this one's.
+    fn check_project_scopes(&self, project: &ProjectScope) -> Result<(), KernelError> {
+        let scopes: Vec<String> = self
+            .tx
+            .prepare_cached(PROJECT_SCOPES_SQL)
+            .and_then(|mut statement| {
+                let scopes = statement.query_map([project.digest()], |row| row.get(0))?;
+                scopes.collect()
+            })
+            .map_err(map_sqlite)?;
+        for scope_id in &scopes {
+            crate::scope::check_scope_at(self.tx, scope_id, i64::MAX, None)?;
+        }
+        Ok(())
+    }
+
     fn project_decisions(
         &self,
         project: &ProjectScope,
@@ -715,26 +774,11 @@ impl Envelope<'_> {
         let sql = format!(
             "SELECT {OBJECT_ROW_COLUMNS},d.invalidated_commit_seq IS o.invalidated_commit_seq
              FROM decisions d JOIN object_registry o ON o.object_id=d.object_id
-             WHERE d.scope_id IN (SELECT scope_id FROM scope_term
-                                  WHERE dimension='project' AND operator='exact' AND exact_value=?1)
+             WHERE d.scope_id IN ({PROJECT_SCOPES_SQL})
                AND (d.invalidated_commit_seq IS NOT NULL AND d.decision_payload=?2)=?3 LIMIT {limit}"
         );
         let marker = operator_marker()?;
-        // One matching term is no proof: a damaged scope can name a second project, whose rows no batch may take.
-        let scopes: Vec<String> = self
-            .tx
-            .prepare_cached(
-                "SELECT DISTINCT scope_id FROM scope_term
-                 WHERE dimension='project' AND operator='exact' AND exact_value=?1",
-            )
-            .and_then(|mut statement| {
-                let scopes = statement.query_map([project.digest()], |row| row.get(0))?;
-                scopes.collect()
-            })
-            .map_err(map_sqlite)?;
-        for scope_id in &scopes {
-            crate::scope::check_scope_at(self.tx, scope_id, i64::MAX, None)?;
-        }
+        self.check_project_scopes(project)?;
         let mut statement = self.tx.prepare_cached(&sql).map_err(map_sqlite)?;
         let mut rows = statement
             .query(params![project.digest(), marker, remediated])
@@ -2516,6 +2560,18 @@ fn insert_domain(
 pub(super) const OBJECT_ROW_COLUMNS: &str = "o.object_id,o.object_kind,o.domain_id,o.source_kind,\
      o.source_id,o.source_revision,o.created_commit_seq,o.invalidated_commit_seq,\
      o.superseded_by,o.sensitivity_class";
+
+/// The scopes that hold the exact `project` term `?1`, whatever terms stand beside it.
+const PROJECT_SCOPES_SQL: &str = "SELECT scope_id FROM scope_term
+     WHERE dimension='project' AND operator='exact' AND exact_value=?1";
+
+/// What [`Envelope::count_project_decisions`] counts of one project and one domain.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProjectDecisionCount {
+    pub live: i64,
+    /// Those of `live` that are kept for one principal, whichever it is.
+    pub kept_for_one_principal: i64,
+}
 
 /// What an operator's rewrite stores in a decision's payload, and what tells a rewritten row from another.
 fn operator_marker() -> Result<Vec<u8>, KernelError> {

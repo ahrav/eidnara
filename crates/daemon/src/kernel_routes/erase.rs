@@ -28,7 +28,9 @@ use crate::memory_capture::{CommitGate, STATEMENT_DOMAIN_ID, approving_statement
 use crate::request_budget::SharedBudget;
 use crate::search_replacement::selection::residue::built_from;
 
-const PRODUCER: &str = "eidnara-daemon/kernel-erase";
+pub(crate) const PRODUCER: &str = "eidnara-daemon/kernel-erase";
+/// The kind of the step that retires a record's claims ([`retire_claims`]), which leads its operation key.
+pub(crate) const CLAIMS: &str = "claims";
 /// How long each read behind the commit waits for a reader, also where the request's deadline has passed: the commit
 /// stands, and its answer needs them.
 const READ_WAIT: Duration = Duration::from_secs(5);
@@ -605,7 +607,7 @@ fn retire_claims(
     let first = (owed || !within.is_empty()).then_some((&descriptors[..], &evidence[..]));
     let further = over.chunks(COMMIT_OBJECTS).map(|ids| (&[][..], ids));
     for (descriptors, evidence) in first.into_iter().chain(further) {
-        let step = ("claims", evidence);
+        let step = (CLAIMS, evidence);
         tip = commit_owed(store, step, (commit_seq, tip), until, |envelope| {
             retire_descriptors(envelope, descriptors)?;
             retire_uncited_evidence(envelope, evidence)?;

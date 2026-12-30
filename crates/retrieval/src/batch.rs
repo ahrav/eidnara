@@ -87,6 +87,7 @@ pub struct BatchOutcome {
     pub rows_replayed: usize,
     pub tombstones_recorded: usize,
     pub pending_created: usize,
+    /// Job rows the batch's tombstones made obsolete: pending, admitted and stopped ones, so it can exceed the fall in pending work.
     pub pending_obsoleted: usize,
     pub associations_inserted: usize,
     pub lexical_rows_inserted: usize,
@@ -295,7 +296,7 @@ pub fn batch_status(
             "SELECT EXISTS(SELECT 1 FROM occurrence_tombstones
              WHERE occurrence_id=?1 AND invalidated_commit_seq=?2 AND reason=?3)
              AND NOT EXISTS(SELECT 1 FROM embedding_jobs
-             WHERE occurrence_id=?1 AND state IN ('pending','admitted'))",
+             WHERE occurrence_id=?1 AND state IN ('pending','admitted','failed'))",
             params![
                 invalidation.occurrence_id,
                 invalidation.tombstone.invalidated_commit_seq,
@@ -721,11 +722,12 @@ fn apply_batch_inner(
         }
     }
     // Work queued for an occurrence that stopped being live is obsolete,
-    // whatever generation queued it.
+    // whatever generation queued it and whether or not it was stopped: a
+    // stopped row left as it is would keep the occurrence from message cleanup.
     for occurrence_id in tombstoned {
         outcome.pending_obsoleted += conn.execute(
             "UPDATE embedding_jobs SET state='obsolete',updated_at=?2
-             WHERE occurrence_id=?1 AND state IN ('pending','admitted')",
+             WHERE occurrence_id=?1 AND state IN ('pending','admitted','failed')",
             params![occurrence_id, now],
         )?;
     }
