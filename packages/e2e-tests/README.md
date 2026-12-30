@@ -199,6 +199,16 @@ session of Pi, and asks its status under whose name it goes on, also at a new se
 and the daemon in the first session and behind the reload. It also asks what a session that names a person is given of the rules stated under no name, and
 what its mark on one of them takes from the others.
 
+`statement-roads-pi` and `statement-roads-opencode` check that memory keeps apart who said a sentence. Made-up
+sentences enter one session by seven roads: typed, printed by a shell command, read from a file, answered by the model,
+standing in `AGENTS.md`, and written by the model with `eidnara_memory`, plain and with `User stated: ` ahead. The
+scripted extractor proposes every made-up sentence in the messages that capture offers it. It names the user as the
+speaker of a user's message, and another for the quotation, so what a real model would name is not judged. A later
+session has to be given the typed sentence as the user's, in its block and by its search, and none of the other six so.
+Three more sentences are typed after the same words came in the model's answer, in its plain write or in a quotation of
+somebody else, and each has to stand in the block and be found as the user's. The shared part is
+`src/statement-roads.ts`. It scripts the Anthropic mock, since the Bedrock peer makes no tool call.
+
 `compare-scripted` lives one invented workflow in OpenCode on a fresh and an aged project, with each memory means,
 against a scripted model (`src/ab-eval/scripted-model.ts`) that answers from what a request shows it. The driver,
 `src/ab-eval/compare.ts`, takes the workflow, the harnesses as parsed harness files (`harnesses/`, in the form of

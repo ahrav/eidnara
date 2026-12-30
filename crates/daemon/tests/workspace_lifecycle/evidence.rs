@@ -8,6 +8,7 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use daemon::claim_sources::ClaimMaterializer;
@@ -30,8 +31,8 @@ use rusqlite::{Connection, OpenFlags};
 use serde_json::{Value, json};
 
 use super::claims::{
-    NOW, OBJECTS, cite, claims_intent, erased_record, erased_under, evidence_of, live, materialize,
-    materialize_within, object, published, spend_claims_key,
+    NOW, OBJECTS, behind, cite, claims_intent, erased_record, erased_under, evidence_of, live,
+    materialize, materialize_within, object, published, spend_claims_key,
 };
 use super::delete::{bind_as, delete};
 use super::projection::{FAMILIES, REPLACEMENT, SEEDS, rebuild, start_as};
@@ -456,6 +457,59 @@ async fn a_pass_behind_a_rebuild_takes_a_deleted_sessions_file() {
     assert_eq!(kept.unwrap(), prose(KEPT, 12).as_bytes());
 }
 
+/// A home whose generations hold a staging temp with a database of an ended text, as a killed stager leaves one: the erase
+/// answers `pending`, and behind one rebuild `done`, with no temp and no file of the generations that holds the text. So it
+/// is for the text of an erased memory, of a deleted session's message and of an expired one. It rejects a rebuild that
+/// leaves the temp, and a cure that hides the temp from the erase's check. The family that stands was built ahead of the end
+/// and is a cause of `pending` too; `a_projection_file_of_unknown_origin_is_pending` shows the temp as the one cause.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_temp_that_holds_an_ended_text_goes_with_one_rebuild() {
+    for end in ["erase", "delete", "expiry"] {
+        let ended = prose("ended", 12);
+        let scene = Scene::with(&ended, async |daemon, at| {
+            let memory = match end {
+                "erase" => ended.clone(),
+                _ => prose("note", 12),
+            };
+            let note = json!({"op": "insert_decision", "spec": spec("note", 1, &memory, "")});
+            write(daemon, "note", vec![note]).await;
+            if end != "erase" {
+                capture(&daemon.store(), daemon.project(), "msg-ended", &ended, at);
+            }
+        });
+        let (scene, ()) = scene.await;
+        let (daemon, past_deadlines) = (scene.daemon, scene.observed_at + PAST_DEADLINES_MS);
+        let root = daemon.data_home();
+        let seed = databases(root).into_iter().find(|it| it.starts_with(SEEDS));
+        let temp = root.join(SEEDS).join("tmp-0123456789abcdef");
+        std::fs::create_dir(&temp).unwrap();
+        std::fs::copy(root.join(seed.unwrap()), temp.join("search.sqlite")).unwrap();
+        let held = || holding(&root.join(SEEDS), &[&ended]).remove(0);
+        assert_eq!(held().len(), 2, "{end}: {:?}", held());
+
+        match end {
+            "delete" => delete_session(&daemon).await,
+            "expiry" => {
+                let swept = daemon.store().expire_harness_captures(past_deadlines);
+                assert_eq!(swept.unwrap().retired, 1);
+            }
+            // The erase itself is asked below, in each case.
+            "erase" => {}
+            other => unreachable!("{other}"),
+        }
+        let first = write(&daemon, "erase", vec![erase("note")]).await;
+        assert_eq!(first["erase"], pending("search_projection"), "{end}");
+        materialize(&daemon.store());
+        rebuild(&daemon).await;
+        materialize(&daemon.store());
+        let answer = write(&daemon, "erase", vec![erase("note")]).await;
+        assert_eq!(answer["erase"], done(), "{end}");
+        assert!(!temp.exists(), "{end}");
+        assert_eq!(held(), Vec::<String>::new(), "{end}");
+        daemon.shutdown().await;
+    }
+}
+
 async fn delete_session(daemon: &KernelDaemon) {
     let request = json!({"method": "session.delete", "session_id": SESSION});
     let deleted = daemon.call(request).await;
@@ -785,8 +839,8 @@ async fn an_erase_ends_a_capture_whose_descriptor_expired_while_a_revision_cited
 /// take 290. Each capture is refused from the first call on. The capture of a session that stands and the one that another
 /// project's memory cites are read behind `done`. The delete comes over a route of another harness and session, as the
 /// command's does. It rejects a delete that ends the captures of its first part alone or of the first commits of a part,
-/// one that ends what a live row cites or the captures of its caller's session alone, and a commit of more than 256
-/// objects.
+/// one that ends what a live row cites or the captures of its caller's session alone, a commit of more than 256
+/// objects, and a part's first commit that ends captures in the room of its descriptors.
 #[tokio::test]
 async fn a_projects_delete_ends_each_capture_that_only_its_records_cite() {
     const RECORDS: usize = 44;
@@ -843,7 +897,21 @@ async fn a_projects_delete_ends_each_capture_that_only_its_records_cite() {
     let mut request = commit_request(daemon.project(), "delete", "delete", vec![delete()]);
     request["deadline_ms"] = json!(30_000);
     request["session_id"] = json!("ses-operator");
+    // The request's commit and one batch. The consumer passes them while the call waits for it, as the daemon's runner
+    // does, so that the retirement behind the wait has the rest of the deadline.
+    let taken = daemon.tip() + 2;
+    let consumer = behind(
+        {
+            let store = Arc::clone(&store);
+            move || store.tip().unwrap() >= taken
+        },
+        {
+            let store = Arc::clone(&store);
+            move || materialize_within(&store, CLAIM_SLICE_BOUNDS.commits)
+        },
+    );
     erased(&daemon.call_on(operator, request.clone()).await);
+    consumer.join().unwrap();
     for (capture, _) in &ended {
         assert_refused(&daemon, capture);
     }
@@ -855,6 +923,14 @@ async fn a_projects_delete_ends_each_capture_that_only_its_records_cite() {
     assert_read(&daemon, &of_standing, &stands);
     assert_read(&daemon, &of_theirs, &foreign);
     assert_bounded_since(&daemon, before);
+    // The consumer's step ended the descriptors ahead of the delete's first commit, and their room in it stays theirs:
+    // it ends the first part's 126 evidence objects and four captures. One capture more is a part's commit past 256.
+    let first = format!(
+        "SELECT COUNT(*) FROM object_registry WHERE object_kind='evidence' AND invalidated_commit_seq=
+         (SELECT MIN(invalidated_commit_seq) FROM object_registry
+          WHERE object_kind='evidence' AND invalidated_commit_seq>{before})"
+    );
+    assert_eq!(count(daemon.data_home(), &first), 126 + 4);
 }
 
 /// Asserts that no commit behind `before` retired more than 256 descriptors and evidence objects.

@@ -498,6 +498,54 @@ describe("executeEidnaraMemory", () => {
         );
     });
 
+    test("a write beside a transient result prints one sentence, whatever it names", async () => {
+        const { kernel, transport, client } = harness();
+        kernel.seedDecision({ object_id: "mem_a", decision_kind: "NAMING", summary: "A." });
+        kernel.seedDecision({ object_id: "mem_b", decision_kind: "NAMING", summary: "B." });
+        const writes: [EidnaraMemoryAction, EidnaraMemoryArgs][] = [
+            ["create", { category: "NAMING", content: "C." }],
+            ["revise", { objectId: "mem_a", content: "D." }],
+            ["merge", { objectIds: ["mem_a", "mem_b"], content: "E." }],
+            ["archive", { objectId: "mem_a" }],
+            ["archive", { objectId: "mem_never" }],
+        ];
+        const refuses = async (action: EidnaraMemoryAction, args: EidnaraMemoryArgs) => {
+            kernel.nextCommitState = {
+                kind: "invalid",
+                reason: "unsupported_retention",
+                path: "memory_write",
+            };
+            expect(await run(client, action, args, `call-${action}`)).toBe(
+                "Error: Nothing was written, because this request holds the result of a tool whose results the user's configuration keeps out of Eidnara; answer first, then make the write in a later turn and leave out everything that this result told you.",
+            );
+            expect(kernel.nextCommitState).toBeNull();
+        };
+        for (const [action, args] of writes) await refuses(action, args);
+        expect(kernel.liveRows()).toHaveLength(2);
+        // One that was applied earlier is refused alike, and the answer does not tell that it was.
+        kernel.seedDecision({ object_id: "mem_c", decision_kind: "NAMING", summary: "C." });
+        for (const [action, args] of [
+            ["revise", { objectId: "mem_c", content: "D." }],
+            ["merge", { objectIds: ["mem_a", "mem_b"], content: "E.", category: "NAMING" }],
+        ] as [EidnaraMemoryAction, EidnaraMemoryArgs][]) {
+            const applied = await run(client, action, args, `call-${action}`);
+            expect(JSON.parse(applied)).toMatchObject({ outcome: "applied" });
+            await refuses(action, args);
+            // Behind a lost first send the client does not know whether that one was applied, and no word of a target follows.
+            const send = transport.call.bind(transport);
+            transport.call = async (call) => {
+                if (call.method !== "kernel.commit") return send(call);
+                transport.call = send;
+                throw new HostCallError("outcome_unknown", "dropped", "connection_dropped");
+            };
+            kernel.nextCommitState = { kind: "invalid", reason: "unsupported_retention" };
+            const unknown = await run(client, action, args, `call-${action}`);
+            expect(unknown).toStartWith("Error: ");
+            expect(unknown).not.toContain("mem_");
+            expect<unknown>([kernel.nextCommitState, transport.call]).toEqual([null, send]);
+        }
+    });
+
     test("a redelivered archive whose receipt check read no receipt says that nothing answered it, and does not ask for a new one", async () => {
         const { kernel, transport } = harness();
         let now = 0;

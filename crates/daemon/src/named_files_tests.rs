@@ -127,6 +127,7 @@ fn write(handler: &Handler, record: named_files::NamedFileRecord) -> usize {
         &handler.kernel,
         &handler.capture_commit_gate,
         &handler.named_files,
+        || true,
     )
 }
 
@@ -400,6 +401,28 @@ async fn a_pass_records_only_named_files_a_read_or_a_command_used() {
     let said = "Show me docs/handover.md.";
     let calls = shell("a1", 2, "cat docs/handover.md");
     assert_eq!(turn(&handler, &project, "s5", said, calls), 0);
+
+    // Named, and read by a call that stands in the answer to a transient result, or by one without a result whose id that
+    // call has again.
+    let mut unanswered = call("a2", 2, "read", json!({ "path": NOTES }));
+    unanswered.mid = "a0".to_owned();
+    for (ahead, path) in [(vec![], NOTES), (vec![unanswered], "README.md")] {
+        let mut messages = vec![ck("u1", 1, &format!("Read {NOTES} first."))];
+        messages.extend(ahead);
+        messages.extend(answered("a1", 3, "vault", json!({})));
+        messages.extend(read("a2", 5, path));
+        let mut shown = window("s6", &messages);
+        let binding = session_binding(&project, "s6");
+        let tools = super::transient_tests::listed(&["vault"]);
+        shown.transient_answers = transient::TransientAnswers::of(
+            &shown.messages,
+            &[],
+            &tools,
+            &BTreeMap::new(),
+            transient::LastWindow::default(),
+        );
+        assert_eq!(pass(&handler, &binding, &shown), 0);
+    }
 
     assert!(stored_records(&handler, &project).is_empty());
     assert!(delivered_lines(&handler, &project, "s9").is_empty());
@@ -1702,6 +1725,47 @@ async fn a_file_that_was_named_while_capture_was_off_is_not_recorded() {
         assert_eq!(served["status"], "ok", "{served}");
         settle(&handler).await;
         assert_eq!(stored_records(&handler, &project).len(), records, "{case}");
+    }
+}
+
+/// In a restored project a file that was named at the restore's time has no record, and one that was named behind it has
+/// one. Rejects a recorder that asks the user's file alone since when it may read.
+#[tokio::test]
+async fn a_file_that_was_named_ahead_of_a_restore_is_not_recorded() {
+    for (named_behind, records) in [(0, 0), (1, 1)] {
+        let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+        handler.bind_route(test_route(WRITER), session_binding(&project, "writer"));
+        let restored_at = memory_off_tests::restore_anew(&handler, &project).await;
+        let mut turn = pi_turn(true);
+        let opener = turn[0].as_object_mut().unwrap();
+        opener.extend([
+            ("type".to_owned(), json!("message")),
+            ("parentId".to_owned(), Value::Null),
+        ]);
+        turn[0]["message"]["timestamp"] = json!(restored_at + named_behind);
+        let served = serve_pi(&handler, WRITER, "writer", &turn).await.unwrap();
+        assert_eq!(served["status"], "ok", "{served}");
+        settle(&handler).await;
+        let stored = stored_records(&handler, &project).len();
+        assert_eq!(stored, records, "named {named_behind} ms behind it");
+    }
+}
+
+/// A record that waits at the capture commit gate while a restore sets its time there is of a file that was named ahead of
+/// that time, and nothing is written. Nothing is under an archive that stands either. Rejects a recorder that takes the
+/// floor ahead of the gate.
+#[tokio::test]
+async fn a_file_that_waits_at_the_gate_goes_by_the_restore_behind_it() {
+    for restored in [true, false] {
+        let (mut handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+        handler.bind_route(test_route(WRITER), session_binding(&project, "writer"));
+        let act = memory_off_tests::acts_at_the_gate(&mut handler, &project, restored);
+        let served = serve_pi(&handler, WRITER, "writer", &pi_turn(true)).await;
+        assert_eq!(served.unwrap()["status"], "ok");
+        settle(&handler).await;
+        act.join().unwrap();
+        let stored = stored_records(&handler, &project).len();
+        assert_eq!(stored, 0, "restored {restored}");
     }
 }
 
