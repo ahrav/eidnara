@@ -92,8 +92,8 @@ repeat whose row another project holds.
 - A check that races two holders' ingests of one digest: none found.
 - A check that reads the rows' classes behind a refused or interrupted write of
   the fold: none found. `crates/kernel/tests/cas_fault_injection.rs` names no
-  holder. Three unit tests of `crates/kernel/src/cas/ingest.rs` refuse the
-  `classify` statement, of ingests that name no holder.
+  holder. Unit tests of `crates/kernel/src/cas/ingest.rs` refuse the `classify`
+  statement, of ingests that name no holder, and read no class behind it.
   `crates/kernel/src/cas/ingest.rs#a_statement_of_the_ingest_keeps_the_class_of_the_engines_error`
   asserts the kind of the error, and the cause and the count of refused intent
   commits.
@@ -102,9 +102,9 @@ repeat whose row another project holds.
   the same ingest stored when it is sent again, and no reservation left or
   owed.
   `crates/kernel/src/cas/ingest.rs#a_replays_classification_commit_refused_for_a_failed_write_is_not_retriable`
-  asserts the kind and that the refusal is not retriable. The two tests that
+  asserts the kind and that the refusal is not retriable. The tests that
   refuse a held write, in the row of a refused write of `fault-map.md`, read
-  that nothing was committed.
+  no class.
 - A TypeScript check of the rule by holder: none found. The plugin's fake
   Kernel holds no artifact and answers no egress question.
 
