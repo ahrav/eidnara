@@ -1,0 +1,19 @@
+{
+  "cell": "opencode-H-w8000",
+  "harness": "opencode",
+  "arm": "H",
+  "window": 8000,
+  "rules": 30,
+  "turns": 100,
+  "done": 5,
+  "answeredTurns": 0,
+  "outputLimit": 1024,
+  "firstUnanswered": 1,
+  "firstRefused": 1,
+  "requests": 9,
+  "refused": 5,
+  "toolCalls": {},
+  "dayBytes": 304343,
+  "base": "/data/tsw/tmp/h301-D3u6hr/t/opencode-e2e-my9f3187k62p",
+  "extraConfig": {}
+}

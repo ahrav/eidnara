@@ -1,0 +1,17 @@
+{
+  "cell": "pi-none-w128000",
+  "harness": "pi",
+  "arm": "none",
+  "window": 128000,
+  "rules": 30,
+  "turns": 100,
+  "done": 100,
+  "answeredTurns": 100,
+  "outputLimit": 8192,
+  "requests": 202,
+  "refused": 0,
+  "toolCalls": {},
+  "dayBytes": 304343,
+  "base": "/data/tsw/tmp/h301-D3u6hr/t/pi-e2e-1798591211252-k9m0vw",
+  "extraConfig": {}
+}

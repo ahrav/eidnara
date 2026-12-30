@@ -1,0 +1,25 @@
+[pi-bare-w8000] 2026-12-30T00:39:52.470Z scripted model at http://127.0.0.1:37691, window 8000, output limit 1024, arm bare, tools left out: eidnara_search,eidnara_memory,eidnara_note,eidnara_reduce
+[pi-bare-w8000] 2026-12-30T00:39:52.577Z 100 files in /data/tsw/tmp/h301-D3u6hr/t/pi-e2e-1798591192470-m0adx5/work/notes, 304343 bytes
+[pi-bare-w8000] 2026-12-30T00:39:53.197Z session 01a2c463-a035-7753-afa1-3a4d10ebefcf; 100 turns
+[pi-bare-w8000] 2026-12-30T00:39:57.367Z turn 11: not answered (0 refused of 5; latest message seen: true; cut: true) 
+[pi-bare-w8000] 2026-12-30T00:39:58.475Z turn 14: not answered (0 refused of 5; latest message seen: true; cut: true) 
+[pi-bare-w8000] 2026-12-30T00:39:59.951Z turn 18: not answered (0 refused of 5; latest message seen: true; cut: true) 
+[pi-bare-w8000] 2026-12-30T00:40:01.427Z turn 22: not answered (0 refused of 5; latest message seen: true; cut: true) 
+[pi-bare-w8000] 2026-12-30T00:40:02.536Z turn 25 done
+[pi-bare-w8000] 2026-12-30T00:40:02.920Z turn 26: not answered (0 refused of 2; latest message seen: true; cut: true) 
+[pi-bare-w8000] 2026-12-30T00:40:04.399Z turn 30: not answered (0 refused of 2; latest message seen: true; cut: true) 
+[pi-bare-w8000] 2026-12-30T00:40:05.876Z turn 34: not answered (0 refused of 2; latest message seen: true; cut: true) 
+[pi-bare-w8000] 2026-12-30T00:40:07.354Z turn 38: not answered (0 refused of 2; latest message seen: true; cut: true) 
+[pi-bare-w8000] 2026-12-30T00:40:08.830Z turn 42: not answered (0 refused of 2; latest message seen: true; cut: true) 
+[pi-bare-w8000] 2026-12-30T00:40:10.306Z turn 46: not answered (0 refused of 2; latest message seen: true; cut: true) 
+[pi-bare-w8000] 2026-12-30T00:40:11.783Z turn 50: not answered (0 refused of 2; latest message seen: true; cut: true) 
+[pi-bare-w8000] 2026-12-30T00:40:11.783Z turn 50 done
+[pi-bare-w8000] 2026-12-30T00:40:13.261Z turn 54: not answered (0 refused of 2; latest message seen: true; cut: true) 
+[pi-bare-w8000] 2026-12-30T00:40:14.738Z turn 58: not answered (0 refused of 2; latest message seen: true; cut: true) 
+[pi-bare-w8000] 2026-12-30T00:40:16.216Z turn 62: not answered (0 refused of 2; latest message seen: true; cut: true) 
+[pi-bare-w8000] 2026-12-30T00:40:17.693Z turn 66: not answered (0 refused of 2; latest message seen: true; cut: true) 
+[pi-bare-w8000] 2026-12-30T00:40:19.171Z turn 70: not answered (0 refused of 2; latest message seen: true; cut: true) 
+[pi-bare-w8000] 2026-12-30T00:40:20.647Z turn 74: not answered (0 refused of 2; latest message seen: true; cut: true) 
+[pi-bare-w8000] 2026-12-30T00:40:21.018Z turn 75 done
+[pi-bare-w8000] 2026-12-30T00:40:22.125Z turn 78: not answered (0 refused of 2; latest message seen: true; cut: true) 
+[pi-bare-w8000] 2026-12-30T00:40:23.619Z done 82 of 100 turns, 31 answered; first unanswered 11; first refused none; first cut 3; 0 refused of 287; calls {}

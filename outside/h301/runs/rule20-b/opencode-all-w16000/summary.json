@@ -1,0 +1,32 @@
+{
+  "cell": "opencode-all-w16000",
+  "harness": "opencode",
+  "arm": "all",
+  "window": 16000,
+  "rules": 30,
+  "turns": 100,
+  "done": 15,
+  "answeredTurns": 7,
+  "outputLimit": 4096,
+  "firstUnanswered": 5,
+  "firstRefused": 5,
+  "requests": 31,
+  "refused": 8,
+  "toolCalls": {
+    "eidnara_memory": 1,
+    "eidnara_note": 1
+  },
+  "dayBytes": 304343,
+  "base": "/data/tsw/tmp/h301-D3u6hr/t/opencode-e2e-my9fouuitkc0",
+  "extraConfig": {
+    "prompt_surface": {
+      "default": "light"
+    },
+    "history_budget_percentage": 0.05,
+    "memory": {
+      "auto_inject": {
+        "enabled": false
+      }
+    }
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "cell": "pi-all-w16000",
+  "harness": "pi",
+  "arm": "all",
+  "window": 16000,
+  "rules": 30,
+  "turns": 100,
+  "done": 100,
+  "answeredTurns": 97,
+  "outputLimit": 4096,
+  "firstUnanswered": 15,
+  "firstCut": 15,
+  "requests": 231,
+  "refused": 0,
+  "toolCalls": {
+    "eidnara_search": 10,
+    "eidnara_memory": 5,
+    "eidnara_note": 5,
+    "eidnara_reduce": 1
+  },
+  "dayBytes": 304343,
+  "base": "/data/tsw/tmp/h301-D3u6hr/t/pi-e2e-1798592587224-rwzmvy",
+  "extraConfig": {
+    "prompt_surface": {
+      "default": "light"
+    },
+    "history_budget_percentage": 0.078,
+    "memory": {
+      "injection_budget_tokens": 607
+    },
+    "execute_threshold_percentage": 77
+  }
+}

@@ -1,0 +1,5 @@
+{"turn":1,"answered":false,"latestSeen":true,"requests":2,"refused":0,"cut":true,"runaway":false,"read":true,"extra":false,"ms":517}
+{"turn":2,"answered":false,"latestSeen":true,"requests":2,"refused":0,"cut":true,"runaway":false,"read":true,"extra":false,"ms":404}
+{"turn":3,"answered":false,"latestSeen":true,"requests":5,"refused":0,"cut":true,"runaway":false,"read":true,"extra":false,"ms":524}
+{"turn":4,"answered":false,"latestSeen":true,"requests":2,"refused":0,"cut":true,"runaway":false,"read":true,"extra":false,"ms":396}
+{"turn":5,"answered":false,"latestSeen":true,"requests":5,"refused":0,"cut":true,"runaway":false,"read":true,"extra":true,"ms":438}

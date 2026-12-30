@@ -1,0 +1,22 @@
+{
+  "cell": "pi-all-w128000",
+  "harness": "pi",
+  "arm": "all",
+  "window": 128000,
+  "rules": 30,
+  "turns": 100,
+  "done": 100,
+  "answeredTurns": 100,
+  "outputLimit": 8192,
+  "requests": 231,
+  "refused": 0,
+  "toolCalls": {
+    "eidnara_search": 10,
+    "eidnara_memory": 5,
+    "eidnara_note": 5,
+    "eidnara_reduce": 9
+  },
+  "dayBytes": 304343,
+  "base": "/data/tsw/tmp/h301-D3u6hr/t/pi-e2e-1798591738594-mx043x",
+  "extraConfig": {}
+}

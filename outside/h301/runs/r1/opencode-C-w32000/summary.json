@@ -1,0 +1,17 @@
+{
+  "cell": "opencode-C-w32000",
+  "harness": "opencode",
+  "arm": "C",
+  "window": 32000,
+  "rules": 30,
+  "turns": 100,
+  "done": 100,
+  "answeredTurns": 100,
+  "outputLimit": 4096,
+  "requests": 221,
+  "refused": 0,
+  "toolCalls": {},
+  "dayBytes": 304343,
+  "base": "/data/tsw/tmp/h301-D3u6hr/t/opencode-e2e-my9et1d7xb9j",
+  "extraConfig": {}
+}

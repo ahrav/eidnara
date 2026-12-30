@@ -1,0 +1,10 @@
+[opencode-all-w128000] 2026-12-30T00:49:47.154Z scripted model at http://127.0.0.1:33081, window 128000, output limit 8192, arm all, tools left out: none
+[opencode-all-w128000] 2026-12-30T00:49:47.260Z 100 files in /data/tsw/tmp/h301-D3u6hr/t/opencode-e2e-my9f40wide2z/work/notes, 304343 bytes
+[opencode-all-w128000] 2026-12-30T00:49:47.427Z daemon up, data root /data/tsw/tmp/h301-D3u6hr/t/opencode-e2e-my9f40wide2z/data (58 bytes)
+[opencode-all-w128000] 2026-12-30T00:49:53.947Z seeded 30 rules in 6520 ms; rule 1 has 92 bytes, 22 tokens
+[opencode-all-w128000] 2026-12-30T00:49:56.915Z session ses_d3b932952ffeM4BCm8lTUydtVn; 100 turns
+[opencode-all-w128000] 2026-12-30T00:50:01.248Z turn 25 done
+[opencode-all-w128000] 2026-12-30T00:50:05.632Z turn 50 done
+[opencode-all-w128000] 2026-12-30T00:50:10.739Z turn 75 done
+[opencode-all-w128000] 2026-12-30T00:50:15.637Z turn 100 done
+[opencode-all-w128000] 2026-12-30T00:50:18.277Z done 100 of 100 turns, 100 answered; first unanswered none; first refused none; first cut none; 0 refused of 233; calls {"eidnara_search":10,"eidnara_memory":5,"eidnara_note":5,"eidnara_reduce":9}

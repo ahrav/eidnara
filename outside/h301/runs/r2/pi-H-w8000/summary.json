@@ -1,0 +1,19 @@
+{
+  "cell": "pi-H-w8000",
+  "harness": "pi",
+  "arm": "H",
+  "window": 8000,
+  "rules": 30,
+  "turns": 100,
+  "done": 6,
+  "answeredTurns": 1,
+  "outputLimit": 1024,
+  "firstUnanswered": 2,
+  "firstCut": 2,
+  "requests": 19,
+  "refused": 0,
+  "toolCalls": {},
+  "dayBytes": 304343,
+  "base": "/data/tsw/tmp/h301-D3u6hr/t/pi-e2e-1798591693573-dbeey3",
+  "extraConfig": {}
+}

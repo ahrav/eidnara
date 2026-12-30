@@ -1,0 +1,17 @@
+{
+  "cell": "opencode-none-w64000",
+  "harness": "opencode",
+  "arm": "none",
+  "window": 64000,
+  "rules": 30,
+  "turns": 100,
+  "done": 100,
+  "answeredTurns": 100,
+  "outputLimit": 8192,
+  "requests": 210,
+  "refused": 0,
+  "toolCalls": {},
+  "dayBytes": 304343,
+  "base": "/data/tsw/tmp/h301-D3u6hr/t/opencode-e2e-my9et52y7lcj",
+  "extraConfig": {}
+}

@@ -1,0 +1,10 @@
+[pi-all-w128000] 2026-12-30T01:08:31.770Z scripted model at http://127.0.0.1:35583, window 128000, output limit 8192, arm all, tools left out: none
+[pi-all-w128000] 2026-12-30T01:08:31.876Z 100 files in /data/tsw/tmp/h301-D3u6hr/t/pi-e2e-1798592911770-cg07mf/work/notes, 304343 bytes
+[pi-all-w128000] 2026-12-30T01:08:32.043Z daemon up, data root /data/tsw/tmp/h301-D3u6hr/t/pi-e2e-1798592911770-cg07mf/host (60 bytes)
+[pi-all-w128000] 2026-12-30T01:08:33.539Z seeded 30 rules in 1496 ms; rule 1 has 92 bytes, 22 tokens
+[pi-all-w128000] 2026-12-30T01:08:34.293Z session 01a2c47d-e2be-7005-a7a7-d9b68335d087; 100 turns
+[pi-all-w128000] 2026-12-30T01:08:45.039Z turn 25 done
+[pi-all-w128000] 2026-12-30T01:08:56.208Z turn 50 done
+[pi-all-w128000] 2026-12-30T01:09:07.886Z turn 75 done
+[pi-all-w128000] 2026-12-30T01:09:19.811Z turn 100 done
+[pi-all-w128000] 2026-12-30T01:09:22.428Z done 100 of 100 turns, 100 answered; first unanswered none; first refused none; first cut none; 0 refused of 231; calls {"eidnara_search":10,"eidnara_memory":5,"eidnara_note":5,"eidnara_reduce":9}

@@ -1,0 +1,21 @@
+{
+  "cell": "opencode-bare-w32000",
+  "harness": "opencode",
+  "arm": "bare",
+  "window": 32000,
+  "rules": 30,
+  "turns": 3,
+  "done": 3,
+  "answeredTurns": 3,
+  "outputLimit": 4096,
+  "requests": 7,
+  "refused": 0,
+  "toolCalls": {},
+  "dayBytes": 11219,
+  "base": "/data/tsw/tmp/h301-D3u6hr/t/opencode-e2e-my9fetigoq1v",
+  "extraConfig": {
+    "prompt_surface": {
+      "default": "light"
+    }
+  }
+}

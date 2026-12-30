@@ -1,0 +1,2 @@
+pi: 39 cells with answered turns in both runs; the day's mean tokens of the person and of Eidnara within 2 percent in 39; largest difference of the person's mean 0.9 percent (pi-H-w32000 10923 against 11022), of Eidnara's 0.9 percent
+opencode: 35 cells with answered turns in both runs; the day's mean tokens of the person and of Eidnara within 2 percent in 31; largest difference of the person's mean 6.0 percent (opencode-H-w64000 16869 against 15863), of Eidnara's 5.7 percent

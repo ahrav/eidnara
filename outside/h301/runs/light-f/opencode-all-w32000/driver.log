@@ -1,0 +1,6 @@
+[opencode-all-w32000] 2026-12-30T00:58:10.793Z scripted model at http://127.0.0.1:40877, window 32000, output limit 4096, arm all, tools left out: none
+[opencode-all-w32000] 2026-12-30T00:58:10.797Z 3 files in /data/tsw/tmp/h301-D3u6hr/t/opencode-e2e-my9fetihybqi/work/notes, 11219 bytes
+[opencode-all-w32000] 2026-12-30T00:58:10.965Z daemon up, data root /data/tsw/tmp/h301-D3u6hr/t/opencode-e2e-my9fetihybqi/data (58 bytes)
+[opencode-all-w32000] 2026-12-30T00:58:17.356Z seeded 30 rules in 6391 ms; rule 1 has 92 bytes, 22 tokens
+[opencode-all-w32000] 2026-12-30T00:58:20.316Z session ses_d3b8b7aeaffeJxR2OeWbvUd7VQ; 3 turns
+[opencode-all-w32000] 2026-12-30T00:58:24.108Z done 3 of 3 turns, 3 answered; first unanswered none; first refused none; first cut none; 0 refused of 10; calls {}

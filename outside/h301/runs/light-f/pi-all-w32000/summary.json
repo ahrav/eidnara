@@ -1,0 +1,21 @@
+{
+  "cell": "pi-all-w32000",
+  "harness": "pi",
+  "arm": "all",
+  "window": 32000,
+  "rules": 30,
+  "turns": 3,
+  "done": 3,
+  "answeredTurns": 3,
+  "outputLimit": 4096,
+  "requests": 8,
+  "refused": 0,
+  "toolCalls": {},
+  "dayBytes": 11219,
+  "base": "/data/tsw/tmp/h301-D3u6hr/t/pi-e2e-1798592290780-dp0u7q",
+  "extraConfig": {
+    "prompt_surface": {
+      "default": "light"
+    }
+  }
+}

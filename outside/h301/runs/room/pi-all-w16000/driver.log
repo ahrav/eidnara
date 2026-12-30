@@ -1,0 +1,18 @@
+[pi-all-w16000] 2026-12-30T01:03:58.127Z scripted model at http://127.0.0.1:43973, window 16000, output limit 4096, arm all, tools left out: none
+[pi-all-w16000] 2026-12-30T01:03:58.232Z 100 files in /data/tsw/tmp/h301-D3u6hr/t/pi-e2e-1798592638127-9012z6/work/notes, 304343 bytes
+[pi-all-w16000] 2026-12-30T01:03:58.398Z daemon up, data root /data/tsw/tmp/h301-D3u6hr/t/pi-e2e-1798592638127-9012z6/host (60 bytes)
+[pi-all-w16000] 2026-12-30T01:03:59.896Z seeded 30 rules in 1498 ms; rule 1 has 92 bytes, 22 tokens
+[pi-all-w16000] 2026-12-30T01:04:00.659Z session 01a2c479-b5d5-734b-afcf-c9e037f292c6; 100 turns
+[pi-all-w16000] 2026-12-30T01:04:08.334Z turn 15: not answered (0 refused of 4; latest message seen: true; cut: true) 
+[pi-all-w16000] 2026-12-30T01:04:12.455Z turn 25 done
+[pi-all-w16000] 2026-12-30T01:04:16.864Z turn 35: not answered (0 refused of 4; latest message seen: true; cut: true) 
+[pi-all-w16000] 2026-12-30T01:04:21.892Z turn 47: not answered (0 refused of 3; latest message seen: true; cut: false) 
+[pi-all-w16000] 2026-12-30T01:04:23.112Z turn 50 done
+[pi-all-w16000] 2026-12-30T01:04:25.420Z turn 55: not answered (0 refused of 4; latest message seen: true; cut: true) 
+[pi-all-w16000] 2026-12-30T01:04:30.473Z turn 67: not answered (0 refused of 4; latest message seen: true; cut: true) 
+[pi-all-w16000] 2026-12-30T01:04:33.925Z turn 75: not answered (0 refused of 4; latest message seen: true; cut: true) 
+[pi-all-w16000] 2026-12-30T01:04:33.925Z turn 75 done
+[pi-all-w16000] 2026-12-30T01:04:38.983Z turn 87: not answered (0 refused of 4; latest message seen: true; cut: true) 
+[pi-all-w16000] 2026-12-30T01:04:42.431Z turn 95: not answered (0 refused of 4; latest message seen: true; cut: true) 
+[pi-all-w16000] 2026-12-30T01:04:44.496Z turn 100 done
+[pi-all-w16000] 2026-12-30T01:04:47.087Z done 100 of 100 turns, 92 answered; first unanswered 15; first refused none; first cut 15; 0 refused of 231; calls {"eidnara_search":10,"eidnara_memory":5,"eidnara_note":5}

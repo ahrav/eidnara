@@ -1,0 +1,20 @@
+{
+  "cell": "pi-W-w64000",
+  "harness": "pi",
+  "arm": "W",
+  "window": 64000,
+  "rules": 30,
+  "turns": 100,
+  "done": 100,
+  "answeredTurns": 100,
+  "outputLimit": 8192,
+  "requests": 217,
+  "refused": 0,
+  "toolCalls": {
+    "eidnara_memory": 5,
+    "eidnara_note": 5
+  },
+  "dayBytes": 304343,
+  "base": "/data/tsw/tmp/h301-D3u6hr/t/pi-e2e-1798591701176-4zg7sk",
+  "extraConfig": {}
+}

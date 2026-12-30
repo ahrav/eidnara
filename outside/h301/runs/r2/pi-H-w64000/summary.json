@@ -1,0 +1,20 @@
+{
+  "cell": "pi-H-w64000",
+  "harness": "pi",
+  "arm": "H",
+  "window": 64000,
+  "rules": 30,
+  "turns": 100,
+  "done": 100,
+  "answeredTurns": 100,
+  "outputLimit": 8192,
+  "firstCut": 55,
+  "requests": 214,
+  "refused": 0,
+  "toolCalls": {
+    "eidnara_reduce": 9
+  },
+  "dayBytes": 304343,
+  "base": "/data/tsw/tmp/h301-D3u6hr/t/pi-e2e-1798591701334-bjw3rv",
+  "extraConfig": {}
+}

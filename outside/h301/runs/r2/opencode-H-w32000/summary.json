@@ -1,0 +1,19 @@
+{
+  "cell": "opencode-H-w32000",
+  "harness": "opencode",
+  "arm": "H",
+  "window": 32000,
+  "rules": 30,
+  "turns": 100,
+  "done": 100,
+  "answeredTurns": 100,
+  "outputLimit": 4096,
+  "requests": 205,
+  "refused": 0,
+  "toolCalls": {
+    "eidnara_reduce": 1
+  },
+  "dayBytes": 304343,
+  "base": "/data/tsw/tmp/h301-D3u6hr/t/opencode-e2e-my9f3inilhe6",
+  "extraConfig": {}
+}

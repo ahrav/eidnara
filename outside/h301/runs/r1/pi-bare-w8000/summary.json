@@ -1,0 +1,19 @@
+{
+  "cell": "pi-bare-w8000",
+  "harness": "pi",
+  "arm": "bare",
+  "window": 8000,
+  "rules": 30,
+  "turns": 100,
+  "done": 82,
+  "answeredTurns": 31,
+  "outputLimit": 1024,
+  "firstUnanswered": 11,
+  "firstCut": 3,
+  "requests": 287,
+  "refused": 0,
+  "toolCalls": {},
+  "dayBytes": 304343,
+  "base": "/data/tsw/tmp/h301-D3u6hr/t/pi-e2e-1798591192470-m0adx5",
+  "extraConfig": {}
+}

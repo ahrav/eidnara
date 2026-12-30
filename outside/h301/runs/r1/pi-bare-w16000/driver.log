@@ -1,0 +1,8 @@
+[pi-bare-w16000] 2026-12-30T00:39:52.500Z scripted model at http://127.0.0.1:43201, window 16000, output limit 4096, arm bare, tools left out: eidnara_search,eidnara_memory,eidnara_note,eidnara_reduce
+[pi-bare-w16000] 2026-12-30T00:39:52.610Z 100 files in /data/tsw/tmp/h301-D3u6hr/t/pi-e2e-1798591192502-xp3tlr/work/notes, 304343 bytes
+[pi-bare-w16000] 2026-12-30T00:39:53.238Z session 01a2c463-a05c-7731-a776-7184828b6ef1; 100 turns
+[pi-bare-w16000] 2026-12-30T00:40:02.608Z turn 25 done
+[pi-bare-w16000] 2026-12-30T00:40:11.872Z turn 50 done
+[pi-bare-w16000] 2026-12-30T00:40:21.129Z turn 75 done
+[pi-bare-w16000] 2026-12-30T00:40:30.390Z turn 100 done
+[pi-bare-w16000] 2026-12-30T00:40:30.406Z done 100 of 100 turns, 100 answered; first unanswered none; first refused none; first cut 23; 0 refused of 234; calls {}

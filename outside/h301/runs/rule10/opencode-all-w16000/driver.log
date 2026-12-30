@@ -1,0 +1,9 @@
+[opencode-all-w16000] 2026-12-30T01:00:36.897Z scripted model at http://127.0.0.1:36269, window 16000, output limit 4096, arm all, tools left out: none
+[opencode-all-w16000] 2026-12-30T01:00:37.002Z 100 files in /data/tsw/tmp/h301-D3u6hr/t/opencode-e2e-my9fhy8ykbw7/work/notes, 304343 bytes
+[opencode-all-w16000] 2026-12-30T01:00:37.170Z daemon up, data root /data/tsw/tmp/h301-D3u6hr/t/opencode-e2e-my9fhy8ykbw7/data (58 bytes)
+[opencode-all-w16000] 2026-12-30T01:00:43.327Z seeded 30 rules in 6156 ms; rule 1 has 92 bytes, 22 tokens
+[opencode-all-w16000] 2026-12-30T01:00:46.289Z session ses_d3b8940b4ffeWW6c5YU6iDIEbl; 100 turns
+[opencode-all-w16000] 2026-12-30T01:00:47.647Z turn 5: not answered (1 refused of 2; latest message seen: true; cut: false) {"name":"ContextOverflowError","data":{"message":"prompt is too long: 16332 tokens > 16000 maximum","responseBody":"{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"prompt is too long: 16332 tokens > 16000 maximum\"}}"}}
+[opencode-all-w16000] 2026-12-30T01:00:48.032Z turn 8: not answered (1 refused of 2; latest message seen: true; cut: false) {"name":"ContextOverflowError","data":{"message":"prompt is too long: 16124 tokens > 16000 maximum","responseBody":"{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"prompt is too long: 16124 tokens > 16000 maximum\"}}"}}
+[opencode-all-w16000] 2026-12-30T01:00:48.373Z turn 11: not answered (1 refused of 2; latest message seen: true; cut: false) {"name":"ContextOverflowError","data":{"message":"prompt is too long: 17796 tokens > 16000 maximum","responseBody":"{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"prompt is too long: 17796 tokens > 16000 maximum\"}}"}}
+[opencode-all-w16000] 2026-12-30T01:00:51.190Z done 15 of 100 turns, 7 answered; first unanswered 5; first refused 5; first cut none; 8 refused of 31; calls {"eidnara_memory":1,"eidnara_note":1}

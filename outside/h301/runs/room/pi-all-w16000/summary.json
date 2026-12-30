@@ -1,0 +1,25 @@
+{
+  "cell": "pi-all-w16000",
+  "harness": "pi",
+  "arm": "all",
+  "window": 16000,
+  "rules": 30,
+  "turns": 100,
+  "done": 100,
+  "answeredTurns": 92,
+  "outputLimit": 4096,
+  "firstUnanswered": 15,
+  "firstCut": 15,
+  "requests": 231,
+  "refused": 0,
+  "toolCalls": {
+    "eidnara_search": 10,
+    "eidnara_memory": 5,
+    "eidnara_note": 5
+  },
+  "dayBytes": 304343,
+  "base": "/data/tsw/tmp/h301-D3u6hr/t/pi-e2e-1798592638127-9012z6",
+  "extraConfig": {
+    "execute_threshold_percentage": 82
+  }
+}

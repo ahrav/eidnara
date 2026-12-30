@@ -1,0 +1,20 @@
+[opencode-W-w16000] 2026-12-30T00:40:49.388Z scripted model at http://127.0.0.1:41255, window 16000, output limit 4096, arm W, tools left out: eidnara_search,eidnara_reduce
+[opencode-W-w16000] 2026-12-30T00:40:49.494Z 100 files in /data/tsw/tmp/h301-D3u6hr/t/opencode-e2e-my9eshykc67c/work/notes, 304343 bytes
+[opencode-W-w16000] 2026-12-30T00:40:49.663Z daemon up, data root /data/tsw/tmp/h301-D3u6hr/t/opencode-e2e-my9eshykc67c/data (58 bytes)
+[opencode-W-w16000] 2026-12-30T00:40:55.978Z seeded 30 rules in 6315 ms; rule 1 has 92 bytes, 22 tokens
+[opencode-W-w16000] 2026-12-30T00:40:58.950Z session ses_d3b9b5ec0ffeoql1sloPmynN88; 100 turns
+[opencode-W-w16000] 2026-12-30T00:41:00.709Z turn 7: not answered (0 refused of 4; latest message seen: true; cut: false) 
+[opencode-W-w16000] 2026-12-30T00:41:00.903Z turn 9: not answered (0 refused of 4; latest message seen: true; cut: false) 
+[opencode-W-w16000] 2026-12-30T00:41:02.785Z turn 25 done
+[opencode-W-w16000] 2026-12-30T00:41:03.069Z turn 27: not answered (0 refused of 4; latest message seen: true; cut: false) 
+[opencode-W-w16000] 2026-12-30T00:41:03.286Z turn 29: not answered (0 refused of 4; latest message seen: true; cut: false) 
+[opencode-W-w16000] 2026-12-30T00:41:05.824Z turn 47: not answered (0 refused of 4; latest message seen: true; cut: false) 
+[opencode-W-w16000] 2026-12-30T00:41:06.099Z turn 49: not answered (0 refused of 4; latest message seen: true; cut: false) 
+[opencode-W-w16000] 2026-12-30T00:41:06.253Z turn 50 done
+[opencode-W-w16000] 2026-12-30T00:41:08.881Z turn 67: not answered (0 refused of 4; latest message seen: true; cut: false) 
+[opencode-W-w16000] 2026-12-30T00:41:09.194Z turn 69: not answered (0 refused of 4; latest message seen: true; cut: false) 
+[opencode-W-w16000] 2026-12-30T00:41:10.241Z turn 75 done
+[opencode-W-w16000] 2026-12-30T00:41:12.622Z turn 87: not answered (0 refused of 4; latest message seen: true; cut: false) 
+[opencode-W-w16000] 2026-12-30T00:41:12.985Z turn 89: not answered (0 refused of 4; latest message seen: true; cut: false) 
+[opencode-W-w16000] 2026-12-30T00:41:15.250Z turn 100 done
+[opencode-W-w16000] 2026-12-30T00:41:17.919Z done 100 of 100 turns, 90 answered; first unanswered 7; first refused none; first cut none; 0 refused of 352; calls {"eidnara_memory":5,"eidnara_note":5}

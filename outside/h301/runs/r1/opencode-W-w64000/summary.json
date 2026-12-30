@@ -1,0 +1,20 @@
+{
+  "cell": "opencode-W-w64000",
+  "harness": "opencode",
+  "arm": "W",
+  "window": 64000,
+  "rules": 30,
+  "turns": 100,
+  "done": 100,
+  "answeredTurns": 100,
+  "outputLimit": 8192,
+  "requests": 220,
+  "refused": 0,
+  "toolCalls": {
+    "eidnara_memory": 5,
+    "eidnara_note": 5
+  },
+  "dayBytes": 304343,
+  "base": "/data/tsw/tmp/h301-D3u6hr/t/opencode-e2e-my9et5snkpgv",
+  "extraConfig": {}
+}

@@ -1,0 +1,8 @@
+[opencode-bare-w64000] 2026-12-30T00:49:30.573Z scripted model at http://127.0.0.1:38989, window 64000, output limit 8192, arm bare, tools left out: eidnara_search,eidnara_memory,eidnara_note,eidnara_reduce
+[opencode-bare-w64000] 2026-12-30T00:49:30.677Z 100 files in /data/tsw/tmp/h301-D3u6hr/t/opencode-e2e-my9f3o3x0kzs/work/notes, 304343 bytes
+[opencode-bare-w64000] 2026-12-30T00:49:33.675Z session ses_d3b938419ffekd9TkEttTwGb1Y; 100 turns
+[opencode-bare-w64000] 2026-12-30T00:49:37.584Z turn 25 done
+[opencode-bare-w64000] 2026-12-30T00:49:39.238Z turn 50 done
+[opencode-bare-w64000] 2026-12-30T00:49:41.163Z turn 75 done
+[opencode-bare-w64000] 2026-12-30T00:49:43.360Z turn 100 done
+[opencode-bare-w64000] 2026-12-30T00:49:43.478Z done 100 of 100 turns, 100 answered; first unanswered none; first refused none; first cut none; 0 refused of 207; calls {}

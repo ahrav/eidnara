@@ -1,0 +1,24 @@
+{
+  "cell": "opencode-all-w200000",
+  "harness": "opencode",
+  "arm": "all",
+  "window": 200000,
+  "rules": 30,
+  "turns": 100,
+  "done": 100,
+  "answeredTurns": 100,
+  "outputLimit": 8192,
+  "requests": 233,
+  "refused": 0,
+  "toolCalls": {
+    "eidnara_search": 10,
+    "eidnara_memory": 5,
+    "eidnara_note": 5,
+    "eidnara_reduce": 9
+  },
+  "dayBytes": 304343,
+  "base": "/data/tsw/tmp/h301-D3u6hr/t/opencode-e2e-my9fm9iicls8",
+  "extraConfig": {
+    "execute_threshold_percentage": 67
+  }
+}

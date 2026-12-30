@@ -1,0 +1,18 @@
+{
+  "cell": "pi-C-w16000",
+  "harness": "pi",
+  "arm": "C",
+  "window": 16000,
+  "rules": 30,
+  "turns": 100,
+  "done": 100,
+  "answeredTurns": 100,
+  "outputLimit": 4096,
+  "firstCut": 23,
+  "requests": 255,
+  "refused": 0,
+  "toolCalls": {},
+  "dayBytes": 304343,
+  "base": "/data/tsw/tmp/h301-D3u6hr/t/pi-e2e-1798591192502-1eb4vk",
+  "extraConfig": {}
+}
