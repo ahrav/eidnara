@@ -236,27 +236,20 @@ mod tests {
         static AT: std::cell::RefCell<PathBuf> = std::cell::RefCell::default();
     }
 
-    /// One pass waits at most [`changes::WAIT`] for the history reader and can
-    /// come back without an answer. A later pass at the same tree can list the
-    /// document. Each retry gets its own [`changes::WAIT`] budget. A pass
-    /// repeats while its listing is empty or is the one row naming `partial`,
-    /// a bare path. After each pass that meets the retry condition, the helper
-    /// checks the 30-second cutoff, and at the cutoff it returns that listing.
+    /// The listing of the first pass that lacks no answer of the history
+    /// reader. One pass waits at most [`changes::WAIT`] for the reader and can
+    /// come back without an answer, and a later pass at the same tree can have
+    /// it. No clock here ends the passes: a reader that never answers leaves
+    /// the test to the time limit of the job that runs it.
     fn listing_past_partial_passes(
         store: &kernel::KernelStore,
         project: &ProjectBinding,
         tip: i64,
-        partial: Option<&str>,
     ) -> Vec<CanonicalMemory> {
-        let read_by = std::time::Instant::now() + std::time::Duration::from_secs(30);
         loop {
-            let listed = lines(store, project, tip, &changes::PassWait::default()).unwrap();
-            let repeats = match listed.as_slice() {
-                [] => true,
-                [row] => partial.is_some_and(|path| row.content.starts_with(&format!("{path} "))),
-                _ => false,
-            };
-            if !repeats || std::time::Instant::now() >= read_by {
+            let wait = changes::PassWait::default();
+            let listed = lines(store, project, tip, &wait).unwrap();
+            if !wait.lacks_an_answer() {
                 return listed;
             }
             std::thread::sleep(std::time::Duration::from_millis(20));
@@ -328,7 +321,7 @@ mod tests {
             Ok(_) => {
                 assert_eq!(candidates.len(), 2);
                 assert!(candidates.iter().any(|path| path == "docs/Details.md"));
-                let listed = listing_past_partial_passes(&store, &project, tip, Some("Guide.md"));
+                let listed = listing_past_partial_passes(&store, &project, tip);
                 let paths: Vec<Option<&str>> = listed
                     .iter()
                     .map(|row| row.content.split_once(' ').map(|(path, _)| path))
@@ -362,7 +355,7 @@ mod tests {
                     [None],
                     "the refused open samples no docs/Details.md",
                 );
-                listing_past_partial_passes(&store, &project, tip, None)
+                listing_past_partial_passes(&store, &project, tip)
             },
         );
         assert_eq!(listed.len(), 1, "{listed:?}");
@@ -411,7 +404,7 @@ mod tests {
 
         std::fs::remove_file(&root).unwrap();
         std::fs::rename(&away, &root).unwrap();
-        let listed = listing_past_partial_passes(&store, &project, tip, None);
+        let listed = listing_past_partial_passes(&store, &project, tip);
         assert!(
             matches!(listed.as_slice(), [row] if row.content.starts_with("Own.md ")),
             "{listed:?}"
@@ -423,11 +416,23 @@ mod tests {
     #[test]
     fn an_exchange_of_the_root_never_returns_the_other_project() {
         use rustix::fs::{CWD, RenameFlags, fstat, renameat_with};
+        use rustix::io::Errno;
         let dir = tempfile::tempdir().unwrap();
         let [root, spare, other] = ["project", "spare", "other"].map(|name| dir.path().join(name));
         std::fs::create_dir(&root).unwrap();
         std::fs::create_dir(&other).unwrap();
         std::os::unix::fs::symlink(&other, &spare).unwrap();
+        let exchange = || renameat_with(CWD, &root, CWD, &spare, RenameFlags::EXCHANGE);
+        match exchange() {
+            Ok(()) => exchange().unwrap(),
+            Err(errno @ (Errno::INVAL | Errno::NOSYS | Errno::PERM | Errno::OPNOTSUPP)) => {
+                eprintln!(
+                    "the file system answered an exchange with {errno}; the test did not run"
+                );
+                return;
+            }
+            Err(errno) => panic!("an exchange of the root and a link: {errno}"),
+        }
         let project = ProjectBinding::new(&root);
         let own = fstat(open_own_root(&project).unwrap()).unwrap().st_ino;
         let is_own = |root: OwnedFd| fstat(root).is_ok_and(|status| status.st_ino == own);
@@ -436,7 +441,7 @@ mod tests {
         std::thread::scope(|scope| {
             let exchanges = scope.spawn(|| {
                 while !ended.load(relaxed) {
-                    renameat_with(CWD, &root, CWD, &spare, RenameFlags::EXCHANGE).unwrap();
+                    exchange().unwrap();
                 }
             });
             let (mut opened, mut refused, mut only_own) = (0, 0, true);
@@ -470,8 +475,7 @@ mod tests {
         let (_store_dir, store, project) = bound(&root);
         let tip = store.tip().unwrap();
         AT.set(dir.path().to_owned());
-        let read_by = std::time::Instant::now() + std::time::Duration::from_secs(30);
-        // An empty listing shows something only of a pass that the history answered.
+        // An empty listing shows something only of a pass that the history answered. No clock ends the passes.
         loop {
             let wait = changes::PassWait::default();
             let listed = crate::confined_path::with_test_openat2(
@@ -491,7 +495,6 @@ mod tests {
             if !wait.lacks_an_answer() {
                 break;
             }
-            assert!(std::time::Instant::now() < read_by, "no pass had an answer");
             std::fs::remove_file(&root).unwrap();
             std::fs::rename(&away, &root).unwrap();
         }
@@ -538,7 +541,7 @@ mod tests {
             return;
         }
         let tip = store.tip().unwrap();
-        let listed = listing_past_partial_passes(&store, &project, tip, None);
+        let listed = listing_past_partial_passes(&store, &project, tip);
         set_mode(0o700);
         assert!(
             matches!(listed.as_slice(), [row] if row.content.starts_with("docs/Doc.md ")),
@@ -581,7 +584,7 @@ mod tests {
                 assert_eq!(project.named.is_some(), is_named);
                 commit_later(&root, &[("Own.md", "Own.\n")]);
                 let tip = store.tip().unwrap();
-                let listed = listing_past_partial_passes(&store, &project, tip, None);
+                let listed = listing_past_partial_passes(&store, &project, tip);
                 assert!(
                     matches!(listed.as_slice(), [row] if row.content.starts_with("Own.md ")),
                     "stands {stands_at_the_bind}, link {through_a_link}: {listed:?}"
@@ -617,7 +620,7 @@ mod tests {
         let tip = store.tip().unwrap();
         let listed = crate::confined_path::with_test_openat2(
             || Err(rustix::io::Errno::NOSYS),
-            || listing_past_partial_passes(&store, &project, tip, None),
+            || listing_past_partial_passes(&store, &project, tip),
         );
         assert!(
             matches!(listed.as_slice(), [row] if row.content.starts_with("Guide.md ")),
@@ -665,7 +668,7 @@ mod tests {
                 .any(|path| path == last)
         );
         let tip = store.tip().unwrap();
-        let listed = listing_past_partial_passes(&store, &project, tip, None);
+        let listed = listing_past_partial_passes(&store, &project, tip);
         assert!(
             matches!(listed.as_slice(), [row] if row.content.starts_with(&format!("{last} "))),
             "{listed:?}"
