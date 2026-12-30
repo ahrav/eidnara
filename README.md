@@ -1549,7 +1549,8 @@ longer listed, and its id still erases it. The erase takes the memory, each corr
 correction replaced out together and brings none of them back. A restatement of the old rule that a correction retired
 beside it is not reached and keeps its text until it is erased by its own id; the same holds for a memory that the agent
 wrote with the memory tool and that a correction replaced. No list shows such a row today; where the key may stand
-in one, [delete the project's memory](#deleting-one-projects-memory). Then set `memory.auto_capture` to `true` again
+in one, [delete the project's memory](#deleting-one-projects-memory). A file that `workspace export` wrote before the
+erase can still hold the value; delete it yourself. Then set `memory.auto_capture` to `true` again
 and, in a new session, state the rule that you keep, without the value.
 
 For a rule that you stated in a project of yours, with its id from the list and the daemon running, from the directory in
