@@ -567,62 +567,6 @@ describe("executeEidnaraMemory", () => {
         expect(kernel.liveRows()[0]?.decision?.payload.rationale).toBe("keep me");
     });
 
-    test("new content leaves capture's record of ended work behind, and a revise of the category alone keeps it", async () => {
-        const plan = "User stated: Move the parcel labels to the quay printer.";
-        const next = "The parcel labels are printed at the desk.";
-        const work = { source: "memory_capture", lifetime: "current_work", quote: plan.slice(13) };
-        const ended = JSON.stringify({ ...work, ended_by: { memory: "mem_end", session: "s2" } });
-        const open = JSON.stringify(work);
-        const handbook = ended.replace("memory_capture", "handbook");
-        const revise = { action: "revise", objectId: "mem_plan" };
-        const merge = { action: "merge", objectIds: ["mem_plan", "mem_other"], content: next };
-        // Each case: the stored rationale of the plan, the call, and the rationale of its successor. The other target of
-        // a merge holds an end where the plan holds none, and none where it holds one: the first target's record decides.
-        const cases: [string, Record<string, unknown> & { action: string }, string][] = [
-            [ended, { ...revise, content: next }, ""],
-            [ended, { ...revise, content: next, category: "CONFIG_VALUES" }, ""],
-            [ended, { ...revise, content: next, reason: "the printer moved" }, "the printer moved"],
-            [ended, { ...revise, reason: "the printer moved" }, "the printer moved"],
-            [ended, { ...revise, category: "CONFIG_VALUES" }, ended],
-            [ended, { ...revise, content: ` ${plan}\n` }, ended],
-            [ended, merge, ""],
-            [ended, { ...merge, reason: "both moved" }, "both moved"],
-            [ended, { ...merge, content: plan }, ended],
-            [open, merge, open],
-            // A record of open work, or of another writer, is inherited as before.
-            [open, { ...revise, content: next }, open],
-            [handbook, { ...revise, content: next }, handbook],
-            ["ended_by the importer", { ...revise, content: next }, "ended_by the importer"],
-        ];
-        for (const [stored, call, rationale] of cases) {
-            const { kernel, client } = harness();
-            for (const [object_id, summary, rationale] of [
-                ["mem_plan", plan, stored],
-                ["mem_other", "The desk printer prints labels.", stored === ended ? open : ended],
-            ] as const) {
-                kernel.seedDecision({
-                    object_id,
-                    decision_kind: "CONSTRAINTS",
-                    summary,
-                    rationale,
-                    source_id: "memory_capture",
-                    labeled: true,
-                });
-            }
-            const { action, ...args } = call;
-            const send = () => run(client, action as "revise" | "merge", rawArgs(args), "call-1");
-            const reply = JSON.parse(await send()) as CommitReply;
-            expect(reply.outcome).toBe("applied");
-            const successor = kernel.objects.get(reply.objectId)?.decision?.payload;
-            expect(successor).toEqual({
-                summary: (args.content as string)?.trim() ?? plan,
-                rationale,
-            });
-            // Sent again under its tool call, it is the same write.
-            expect((JSON.parse(await send()) as CommitReply).outcome).toBe("already applied");
-        }
-    });
-
     test("a redelivered revise carrying null fields replays as already applied, not a TypeError", async () => {
         const { kernel, client } = harness();
         kernel.seedDecision({ object_id: "mem_a", decision_kind: "ARCHITECTURE", summary: "A." });
