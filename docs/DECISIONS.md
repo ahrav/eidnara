@@ -916,7 +916,8 @@ repository.
   it is not confirmed, since a user who sends it again can run the turn twice. Of both OpenCode's toast tells at once
   and in every case, also behind an acknowledgement: another terminal of the session can have given that, while the
   one that asked has cleared its input. The toast points to the prompt history and quotes nothing. Since ticket
-  #2388 a prompt that the user took back gets no toast at once. A prompt that is
+  #2388 this does not hold for a prompt that the user took back: the user asked for that, so its answer has the ordinary
+  toast alone, where no terminal shows it. A prompt that is
   sent takes back the reply that gave the same prompt back before.
 - Reason: OpenCode gives a command hook no way to return a result. A row of the session goes through its prompt,
   which makes an undo that still waits final and discards the undone messages. The request does not say which client

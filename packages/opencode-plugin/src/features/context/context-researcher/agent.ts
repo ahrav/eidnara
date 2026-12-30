@@ -20,7 +20,10 @@ import {
 
 export { CONTEXT_RESEARCHER_SYSTEM_PROMPT };
 
-/** `nothing`: it ran, and found nothing that helps. `failed`: there is no answer, for a cause that the log has. */
+/**
+ * `nothing`: it ran, and found nothing that helps. `failed`: there is no answer, for a cause that the log has, or since
+ * `signal` aborted. A signal that aborts late comes with any of the three, so its owner asks it first.
+ */
 export type ResearcherAnswer =
     | { readonly kind: "found"; readonly text: string }
     | { readonly kind: "nothing" | "failed" };
@@ -37,10 +40,12 @@ export async function runContextResearcher(deps: {
 }): Promise<ResearcherAnswer> {
     const fallbackModels = resolveFallbackChain(deps.config.fallback_models);
     let agentSessionId: string | null = null;
+    let failure: unknown;
     const logFailure = (message: string, error: unknown): void => {
         if (deps.sessionId) sessionLog(deps.sessionId, message, error);
         else log(`[eidnara] ${message}`, error);
     };
+    if (deps.signal?.aborted) return { kind: "failed" };
     try {
         const createResponse = await createChildSession({
             client: deps.client,
@@ -89,6 +94,7 @@ export async function runContextResearcher(deps: {
                     childSessionId,
                     deps.sessionDirectory ?? deps.projectPath,
                     50,
+                    deps.signal,
                 ),
                 validateOutput: (messages) => {
                     const taskResult = extractLatestAssistantText(messages);
@@ -111,7 +117,7 @@ export async function runContextResearcher(deps: {
         }
         return { kind: "found", text: context_researcherRun.validated };
     } catch (error) {
-        if (!deps.signal?.aborted) logFailure("context_researcher failed:", error);
+        failure = error;
         return { kind: "failed" };
     } finally {
         if (agentSessionId && !shouldKeepSubagents()) {
@@ -119,5 +125,7 @@ export async function runContextResearcher(deps: {
                 logFailure("failed to delete context_researcher child session:", error);
             });
         }
+        // Last of all, since the error can quote a prompt that the user takes back while the child is deleted.
+        if (failure && !deps.signal?.aborted) logFailure("context_researcher failed:", failure);
     }
 }

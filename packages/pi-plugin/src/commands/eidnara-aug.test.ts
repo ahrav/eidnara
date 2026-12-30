@@ -31,9 +31,9 @@ const HEARS_ESCAPE =
 const CANCELLED = "/eidnara-aug: cancelled. Prompt not sent.";
 const ESCAPE = "\x1b";
 
-type Listener = (data: string) => { consume?: boolean } | undefined;
+type Listener = (data: string) => { consume?: boolean; data?: string } | undefined;
 
-function typeInTerminal(given: object = {}) {
+function typeInTerminal(given: object = {}, ended?: AbortSignal) {
     const answer = Promise.withResolvers<unknown>();
     const run = mock(({ signal }: { signal: AbortSignal }) => {
         const error = "pi subagent aborted by caller";
@@ -51,17 +51,29 @@ function typeInTerminal(given: object = {}) {
     const ui = { notify, onTerminalInput };
     const ctx = { ...fakeContext("ses-aug"), mode: "tui", isIdle: () => true, ui, ...given };
     const fake = createFakePi();
-    registerCtxAugCommand(fake.pi as never, { model: "test/model" }, noText);
+    const sent = mock((_text: string, _typed: { prompt: string }) => undefined);
+    registerCtxAugCommand(fake.pi as never, { model: "test/model" }, noText, sent, ended);
     const command = fake.commands.get("eidnara-aug") as {
         handler: (args: string, ctx: never) => Promise<void>;
     };
     const done = command.handler("implement feature", ctx as never);
     return {
         done,
+        typeAnother: (its: object = ctx) => command.handler("another", its as never),
+        listening: () => listeners.size,
+        /** What memory capture is told that the user typed. */
+        typedAs: () => sent.mock.calls.map(([, { prompt }]) => prompt),
+        run,
         answer: () => answer.resolve(FOUND),
         isStopped: () => run.mock.calls[0]?.[0].signal.aborted,
-        press: (data: string) =>
-            [...listeners].some((listen) => listen(data)?.consume) ? "taken" : "passed",
+        press: (data: string) => {
+            for (const listen of listeners) {
+                const result = listen(data);
+                if (result?.consume) return "taken";
+                if (result?.data !== undefined) return "changed";
+            }
+            return "passed";
+        },
         said: () => notify.mock.calls.map(([text]) => text),
         sent: fake.sentMessages,
         onTerminalInput,
@@ -339,8 +351,9 @@ describe("registerCtxAugCommand", () => {
 
             expect(typed.isStopped()).toBe(true);
             expect(typed.sent).toEqual([]);
+            expect(typed.typedAs()).toEqual([]);
             expect(typed.said()).toEqual([HEARS_ESCAPE, CANCELLED]);
-            expect(typed.press(key)).toBe("passed");
+            expect([typed.press(key), typed.listening()]).toEqual(["passed", 0]);
             expect(logged.text()).toContain("prompt not sent");
             expect(logged.text()).not.toContain("implement feature");
             logged.restore();
@@ -349,16 +362,70 @@ describe("registerCtxAugCommand", () => {
 
     it("leaves every other key to Pi, and Escape too once the prompt is sent", async () => {
         const typed = typeInTerminal();
-        for (const key of ["x", "\r", "\x1b[A", "\x1bb", "\x03"])
+        // The last two are the release and the repeat of an Escape that was pressed ahead of the command.
+        for (const key of ["x", "\r", "\x1b[A", "\x1bb", "\x03", "\x1b[27;1:3u", "\x1b[27;1:2u"])
             expect(typed.press(key)).toBe("passed");
         expect(typed.isStopped()).toBe(false);
         typed.answer();
         await typed.done;
 
         expect(typed.sent).toEqual([AUGMENTED]);
-        expect(typed.press(ESCAPE)).toBe("passed");
+        expect(typed.typedAs()).toEqual(["implement feature"]);
+        expect([typed.press(ESCAPE), typed.listening()]).toEqual(["passed", 0]);
         expect(typed.isStopped()).toBe(false);
         expect(typed.said()).toEqual([HEARS_ESCAPE]);
+    });
+
+    it("ends every prompt that waits with one Escape, and none that is typed behind it", async () => {
+        const typed = typeInTerminal();
+        const another = typed.typeAnother();
+        expect(typed.press(ESCAPE)).toBe("taken");
+        await Promise.all([typed.done, another]);
+        expect(typed.sent).toEqual([]);
+        expect(typed.said()).toEqual([HEARS_ESCAPE, HEARS_ESCAPE, CANCELLED, CANCELLED]);
+
+        const later = typed.typeAnother();
+        expect(typed.run.mock.calls[2]?.[0].signal.aborted).toBe(false);
+        expect(typed.press(ESCAPE)).toBe("taken");
+        await later;
+        expect(typed.run.mock.calls[2]?.[0].signal.aborted).toBe(true);
+    });
+
+    it("ends every prompt that waits also where the agent has come to rest meanwhile", async () => {
+        let isIdle = false;
+        const typed = typeInTerminal({ isIdle: () => isIdle });
+        const another = typed.typeAnother();
+        isIdle = true;
+        expect(typed.press(ESCAPE)).toBe("taken");
+        await Promise.all([typed.done, another]);
+        expect(typed.sent).toEqual([]);
+        expect(typed.listening()).toBe(0);
+    });
+
+    it("keeps the prompt back where the stop of the agent meets the answer", async () => {
+        const agent = new AbortController();
+        const typed = typeInTerminal({ signal: agent.signal });
+        typed.answer();
+        agent.abort();
+        await typed.done;
+        expect(typed.sent).toEqual([]);
+        expect(typed.said()).toEqual([HEARS_ESCAPE, CANCELLED]);
+    });
+
+    it("does nothing behind the end of its session, whose ctx Pi may have replaced", async () => {
+        const ctx = new Proxy(
+            {},
+            {
+                get: () => {
+                    throw new Error("Pi replaced this context");
+                },
+            },
+        );
+        const typed = typeInTerminal({}, AbortSignal.abort());
+        await typed.done;
+        await typed.typeAnother(ctx);
+        expect(typed.run).not.toHaveBeenCalled();
+        expect([typed.sent, typed.said()]).toEqual([[], []]);
     });
 
     it("hands Escape on to Pi where the agent is at work, so that one press stops both", async () => {

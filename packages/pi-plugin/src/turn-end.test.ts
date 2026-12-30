@@ -792,8 +792,9 @@ it("the_end_of_a_session_ends_its_eidnara_aug_with_no_word_and_sends_nothing", a
     const run = mock(
         ({ signal }: { signal: AbortSignal }) =>
             new Promise((resolve) => {
-                const aborted = { ok: false, reason: "abort", error: "aborted", durationMs: 1 };
-                signal.addEventListener("abort", () => resolve(aborted), { once: true });
+                // The answer comes with the end, so its kind keeps nothing back.
+                const found = { ok: true, assistantText: "It is in src/teapot.ts.", durationMs: 1 };
+                signal.addEventListener("abort", () => resolve(found), { once: true });
             }),
     );
     const runner = spyOn(subagentRunner, "PiSubagentRunner").mockImplementation(
@@ -829,6 +830,8 @@ it("the_end_of_a_session_ends_its_eidnara_aug_with_no_word_and_sends_nothing", a
     await done;
     expect(pi.sendUserMessage).not.toHaveBeenCalled();
     expect(pi.notify.mock.calls).toHaveLength(said);
+    // What the end of the session offers for memory is the session's own message.
+    expect(checkpoints[0]?.texts).toEqual(["Production uses port 4567."]);
     for (const { end } of checkpoints) end.resolve({ state: "accepted" });
     pi.refuseStart();
     await closed;

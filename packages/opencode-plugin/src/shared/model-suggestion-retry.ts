@@ -322,12 +322,12 @@ function isNonRetryable(error: unknown, externalSignal?: AbortSignal): boolean {
     return false;
 }
 
+/**
+ * The kind of `error` alone: its message can quote the prompt, which the user can still take back between two attempts.
+ * The researcher is the one caller, and logs the error whole once it has failed for good.
+ */
 function shortErr(error: unknown): string {
-    const message = extractErrorMessage(error);
-    if (error instanceof Error && error.name && error.name !== "Error") {
-        return `${error.name}: ${message}`;
-    }
-    return message;
+    return errorName(unwrapValidationError(error)) ?? "an error";
 }
 
 /**

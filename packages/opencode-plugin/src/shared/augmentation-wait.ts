@@ -40,7 +40,9 @@ export function beginAugmentationWait(sessionId: string, onUnshown: () => void) 
     };
 }
 
-/** Does nothing for a wait that is over. */
-export function cancelAugmentation(id: unknown): void {
-    if (typeof id === "string") waits.get(id)?.abort();
+/** Answers whether a wait had this `id`. One that is over has none, and nothing is done. */
+export function cancelAugmentation(id: unknown): boolean {
+    const wait = waits.get(String(id));
+    wait?.abort();
+    return wait !== undefined;
 }

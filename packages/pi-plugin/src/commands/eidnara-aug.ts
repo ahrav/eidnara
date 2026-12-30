@@ -15,7 +15,7 @@
  */
 
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
-import { matchesKey } from "@earendil-works/pi-tui";
+import { isKeyRelease, isKeyRepeat, matchesKey } from "@earendil-works/pi-tui";
 import { withContentLanguageDirective } from "@eidnara/opencode/agents/language-directive";
 import {
     CONTEXT_RESEARCHER_SYSTEM_PROMPT,
@@ -72,10 +72,13 @@ export function registerCtxAugCommand(
     ended?: AbortSignal,
 ): void {
     const runner = new PiSubagentRunner();
+    /** Of all the prompts that wait, since the notice of each names the key. */
+    let cancel = new AbortController();
 
     pi.registerCommand("eidnara-aug", {
         description: "Augment your prompt with relevant project context (context_researcher)",
         handler: async (args, ctx) => {
+            if (ended?.aborted) return;
             const prompt = args.trim();
             const typed = { prompt, at: Date.now() };
             const send = (text: string): void => {
@@ -154,13 +157,15 @@ export function registerCtxAugCommand(
             }
             sessionLog(sessionLabel, "/eidnara-aug: project identity", projectIdentity);
 
-            const cancel = new AbortController();
             const stops = [cancel.signal, ended, ctx.signal].filter((stop) => stop !== undefined);
             const signal = AbortSignal.any(stops);
             const unlisten = hearsKeys
                 ? ctx.ui.onTerminalInput((data) => {
+                      // Some terminals report these too. The press came ahead of this prompt, or has done its work.
+                      if (isKeyRelease(data) || isKeyRepeat(data)) return undefined;
                       if (!matchesKey(data, "escape")) return undefined;
                       cancel.abort();
+                      cancel = new AbortController();
                       // Where the agent is at work, the same press stops its turn as well.
                       return { consume: ctx.isIdle() };
                   })

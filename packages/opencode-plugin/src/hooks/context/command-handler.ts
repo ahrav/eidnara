@@ -181,7 +181,7 @@ type ReplyDialog = "text" | "status";
 interface LostPrompt {
     text: string;
     /** What OpenCode's toast says of it. It quotes neither the prompt nor the reply. Left out where the user took the prompt back. */
-    notice?: string;
+    notice: string | undefined;
 }
 
 /**
@@ -434,8 +434,10 @@ async function executeAugmentation(
         client: deps.context_researcher.client,
         sessionId,
         projectPath: deps.context_researcher.projectPath,
-        // The lookup falls back and never rejects, so every way out of here ends the wait.
-        sessionDirectory: await deps.context_researcher.resolveSessionDirectory?.(sessionId),
+        // A lookup that failed must not keep the wait from its end. The researcher then runs in the plugin's directory.
+        sessionDirectory: await Promise.resolve(
+            deps.context_researcher.resolveSessionDirectory?.(sessionId),
+        ).catch(() => undefined),
         userMessage: prompt,
         config: deps.context_researcher.config,
         language: deps.context_researcher.language,
@@ -444,7 +446,7 @@ async function executeAugmentation(
     if (wait.signal.aborted) {
         sessionLog(sessionId, "/eidnara-aug: cancelled, prompt not sent");
         const text = `## /eidnara-aug: Cancelled\n\nYour prompt was not sent. This is what you typed:\n\n${prompt}`;
-        reply(deps, target, text, "text", { text: prompt });
+        reply(deps, target, text, "text", { text: prompt, notice: undefined });
     }
 
     const augmentation =

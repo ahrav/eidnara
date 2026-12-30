@@ -20,6 +20,8 @@ export interface EidnaraRpcClientOptions {
     requestTimeoutMs?: number;
     /** Pause between discovery passes while waiting for a server to appear. */
     retryDelayMs?: number;
+    /** Calls this server alone, and no other one of the directory. */
+    instanceId?: string;
 }
 
 export class EidnaraRpcClient {
@@ -29,12 +31,14 @@ export class EidnaraRpcClient {
     private legacyPortFilePath: string;
     private readonly requestTimeoutMs: number;
     private readonly retryDelayMs: number;
+    private readonly instanceId: string | undefined;
 
     constructor(storageDir: string, directory: string, options: EidnaraRpcClientOptions = {}) {
         this.portDir = rpcPortDir(storageDir, directory);
         this.legacyPortFilePath = legacyRpcPortFilePath(storageDir, directory);
         this.requestTimeoutMs = options.requestTimeoutMs ?? REQUEST_TIMEOUT_MS;
         this.retryDelayMs = options.retryDelayMs ?? RETRY_DELAY_MS;
+        this.instanceId = options.instanceId;
     }
 
     /**
@@ -159,6 +163,7 @@ export class EidnaraRpcClient {
             for (const entry of readdirSync(this.portDir)) {
                 if (!entry.startsWith("port-") || !entry.endsWith(".json")) continue;
                 const record = readPortFileRecord(join(this.portDir, entry));
+                if (this.instanceId && record?.instance_id !== this.instanceId) continue;
                 if (record && isDiscoveryCandidate(record)) records.push(record);
             }
         } catch {

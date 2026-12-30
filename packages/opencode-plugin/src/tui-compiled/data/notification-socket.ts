@@ -17,6 +17,8 @@ export interface SocketNotification {
     type: string;
     payload: Record<string, unknown>;
     sessionId?: string;
+    /** The server that this came from. */
+    instanceId?: string;
 }
 
 interface NotificationSocketOptions {
@@ -362,6 +364,7 @@ async function handleNotification(
     const startedAt = stops;
     let consumed = false;
     try {
+        notification.instanceId = deliveryInstanceId;
         consumed = await Promise.resolve(opts?.onNotification(notification) ?? false);
     } catch {
         consumed = false;

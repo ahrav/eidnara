@@ -1115,10 +1115,7 @@ export function registerRpcHandlers(
         return detail as unknown as Record<string, unknown>;
     });
 
-    rpcServer.handle("cancel-augmentation", async ({ id }) => {
-        cancelAugmentation(id);
-        return {};
-    });
+    rpcServer.handle("cancel-augmentation", async ({ id }) => ({ ended: cancelAugmentation(id) }));
 
     rpcServer.handle("toast-duration", async () => ({
         toastDurationMs: resolveToastDurationMs(rawConfig),

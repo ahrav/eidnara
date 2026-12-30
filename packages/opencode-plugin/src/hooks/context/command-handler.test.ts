@@ -99,11 +99,6 @@ function connectTui(sessionId: string): RpcNotification[] {
     return received;
 }
 
-async function eventually(holds: () => boolean): Promise<void> {
-    for (const end = Date.now() + 5_000; Date.now() < end; await Bun.sleep(5)) if (holds()) return;
-    throw new Error("it does not come to hold");
-}
-
 /** What a terminal that comes to the session next is given. */
 function waitingFor(sessionId: string): unknown[] {
     const waiting = [...drainNotifications(0, sessionId), ...__waitingAnswersForTests(sessionId)];
@@ -2426,6 +2421,7 @@ describe("createEidnaraCommandHandler", () => {
         function researcher(
             promptAsync: (input: { body: { parts: unknown[] } }) => Promise<unknown>,
             found?: string,
+            resolveSessionDirectory: () => string | Promise<string> = () => "/repo/project",
         ) {
             const answer = {
                 info: { role: "assistant", time: { created: Date.now() } },
@@ -2442,7 +2438,7 @@ describe("createEidnaraCommandHandler", () => {
                 context_researcher: {
                     config: { timeout_ms: 5_000 },
                     projectPath: "/repo/project",
-                    resolveSessionDirectory: () => "/repo/project",
+                    resolveSessionDirectory,
                     client: { session } as never,
                 },
             });
@@ -2709,6 +2705,24 @@ describe("createEidnaraCommandHandler", () => {
             });
         }
 
+        it("ends the wait and sends the prompt where the session's directory cannot be read", async () => {
+            const sessionId = "ses-aug-lookup";
+            const received = connectTui(sessionId);
+            const { run, session } = researcher(
+                async () => undefined,
+                undefined,
+                () => Promise.reject(new Error("no directory")),
+            );
+            await expectSentinel(run("eidnara-aug", sessionId, "Ship it."), "eidnara-aug");
+            expect(received.map(({ payload }) => payload.action)).toEqual([
+                "show-wait-dialog",
+                "close-wait-dialog",
+                undefined,
+            ]);
+            expect(session.promptAsync).toHaveBeenCalledTimes(1);
+            expect(waitingFor(sessionId)).toEqual([]);
+        });
+
         it("says that a prompt was taken back where no terminal shows it, until the prompt goes out", async () => {
             const sessionId = "ses-aug-back";
             let isCancelling = true;
@@ -2719,13 +2733,16 @@ describe("createEidnaraCommandHandler", () => {
             });
             __setAnswerWaitForTests(5);
             const { run, session, showToast } = researcher(async () => undefined);
+            const toasted = Promise.withResolvers<void>();
+            showToast.mockImplementation(() => toasted.resolve());
             const text = await answerOf(run("eidnara-aug", sessionId, "Ship it."));
             const title = "/eidnara-aug: Cancelled";
             expect(text).toBe(
                 `${title}\n\nYour prompt was not sent. This is what you typed:\n\nShip it.`,
             );
-            expect(session.prompt).not.toHaveBeenCalled();
-            await eventually(() => showToast.mock.calls.length > 0);
+            for (const call of [session.create, session.prompt])
+                expect(call).not.toHaveBeenCalled();
+            await toasted.promise;
             expect(showToast.mock.calls).toEqual([
                 [expect.objectContaining({ title, variant: "info" })],
             ]);
