@@ -7,8 +7,9 @@
 //! pair must satisfy the kernel's admission rules. Every written row is
 //! stamped with the bound project's scope, or with that of the route's
 //! principal where the row is that principal's alone, and admitted under the
-//! derived classes, so visibility follows the kernel's admission rules rather
-//! than anything the caller asserts. Each target a commit names is judged by
+//! derived classes, or as a model's inference where it is a host's reference,
+//! so visibility follows the kernel's admission rules rather than anything
+//! the caller asserts. Each target a commit names is judged by
 //! the route's scope ahead of any other answer about it, and one outside it
 //! answers as an id never written does in the same request: `not_found`, but
 //! that a new row's evidence and anchor are answered for at the kernel's own
@@ -95,7 +96,8 @@ use serde_json::{Value, json};
 use super::dispute::{self, DisputeReason, EvidenceRef};
 use super::project::{IntentRequest, ProjectBinding, ScopeFilter};
 use super::{
-    ConflictReason, InvalidReason, KernelOutcome, blocking, kernel_response, state_only, write_unit,
+    ConflictReason, InvalidReason, KernelOutcome, blocking, kernel_response, references,
+    state_only, write_unit,
 };
 use crate::HandlerCore;
 use crate::dispatch::PreparedOutcome;
@@ -178,6 +180,8 @@ enum Operation {
     EraseProject {
         operator_id: String,
     },
+    ReferReference(references::Refer),
+    RetireReference(references::Retire),
     /// Archives the bound project, or ends its archive; it stands alone in its commit, which changes no row.
     ArchiveProject {
         operator_id: String,
@@ -244,6 +248,24 @@ impl Operation {
             Self::InsertDecision { .. }
             | Self::SupersedeDecision { .. }
             | Self::RetireDecision { .. }
+            | Self::ReferReference(_)
+            | Self::RetireReference(_)
+            | Self::InsertObservation { .. }
+            | Self::Disposition { .. } => None,
+        }
+    }
+
+    /// Whether the operation is one on a host's reference, and if so whether its members are acceptable.
+    fn reference(&self) -> Option<bool> {
+        match self {
+            Self::ReferReference(refer) => Some(refer.is_acceptable()),
+            Self::RetireReference(retire) => Some(retire.is_acceptable()),
+            Self::InsertDecision { .. }
+            | Self::SupersedeDecision { .. }
+            | Self::RetireDecision { .. }
+            | Self::EraseDecision { .. }
+            | Self::EraseProject { .. }
+            | Self::ArchiveProject { .. }
             | Self::InsertObservation { .. }
             | Self::Disposition { .. } => None,
         }
@@ -541,6 +563,8 @@ pub(crate) enum CommitFailure {
     /// The store holds a scope under this project's reserved id whose terms
     /// name a different project.
     ScopeReserved,
+    /// An operation on a host's reference that changes no row: its commit is rolled back, and this is its answer.
+    Unchanged(references::Answer),
 }
 
 impl From<CommitFailure> for KernelOutcome {
@@ -560,6 +584,7 @@ impl From<CommitFailure> for KernelOutcome {
             CommitFailure::StorageConstraint => Self::invalid(InvalidReason::AlreadyExists),
             CommitFailure::RevisionNotAdvanced => Self::invalid(InvalidReason::RevisionNotAdvanced),
             CommitFailure::ScopeReserved => Self::invalid(InvalidReason::ScopeReserved),
+            CommitFailure::Unchanged(_) => Self::Available,
         }
     }
 }
@@ -576,6 +601,12 @@ struct CommitResult {
     /// One entry per disposition operation, in request order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     dispositions: Vec<DispositionResult>,
+    /// The answer of an operation on a host's reference that changed its row.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reference: Option<references::Answer>,
+    /// Whether that operation overwrote a text, which the write-ahead log can still hold.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    overwrote: bool,
 }
 
 /// What one disposition operation did. `outcome` is the kernel's command
@@ -644,6 +675,10 @@ struct DispositionPreview {
 }
 
 impl CommitResult {
+    fn of(receipt: &CommitReceipt) -> Self {
+        serde_json::from_str(&receipt.result).unwrap_or_default()
+    }
+
     fn normalize(&mut self) {
         self.touched.sort();
         self.touched.dedup();
@@ -780,8 +815,8 @@ fn caller_domain(domain_id: &str) -> Result<&str, KernelError> {
     // Capture alone writes the statement domain: a row there approves a
     // captured memory as the user's statement. The daemon alone writes the
     // named-files domain, where a row says the daemon observed a file's
-    // use, and the block-order domain, where a row is a model's judgement
-    // that orders a block's lasting rows.
+    // use, the block-order domain, where a row is a model's judgement
+    // that orders a block's lasting rows, and that of the hosts' references.
     if domain_id == PROJECT_SCOPES_DOMAIN_ID
         || domain_id == crate::memory_capture::STATEMENT_DOMAIN_ID
         || super::is_daemon_record_domain(domain_id)
@@ -793,8 +828,8 @@ fn caller_domain(domain_id: &str) -> Result<&str, KernelError> {
 
 /// The object of the bound project that a caller's operation replaces,
 /// retires, or marks. An object of another project answers as absent, and a
-/// row of the named-files domain or the block-order domain, which the
-/// daemon alone changes, is refused as invalid input.
+/// row of a domain which the daemon alone changes
+/// ([`super::is_daemon_record_domain`]) is refused as invalid input.
 pub(super) fn caller_target(
     envelope: &Envelope<'_>,
     filter: &mut ScopeFilter,
@@ -1414,6 +1449,15 @@ fn apply(
             }
             // Its rows are taken behind this commit, in commits of their own.
             Operation::EraseProject { .. } => {}
+            Operation::ReferReference(refer) => {
+                let (answer, overwrote) =
+                    references::refer(envelope, &plan.project, refer, refused)?;
+                (result.reference, result.overwrote) = (Some(answer), overwrote);
+            }
+            Operation::RetireReference(retire) => {
+                let answer = references::retire(envelope, &plan.project, retire, refused)?;
+                (result.reference, result.overwrote) = (Some(answer), true);
+            }
             // The state is set behind this commit, in a commit of the daemon's own.
             Operation::ArchiveProject { .. } => {}
             Operation::Disposition { .. } => {
@@ -1514,7 +1558,8 @@ type Settled = Option<(&'static str, Value)>;
 /// Commits the plan. For an erase it also clears what the commit leaves outside the record's rows, and answers the
 /// reply's `erase`: a failure behind the commit answers as the store's, and a repeat replays the commit and clears
 /// again. For the erase of a project it takes the project's rows there too, and for an archive or a restore it sets the
-/// project's state there and answers the reply's `archive`.
+/// project's state there and answers the reply's `archive`. Behind an operation on a host's reference that overwrote a
+/// text it truncates the write-ahead log once; where that is held back, the store's next truncating checkpoint does it.
 fn run_and_settle(
     store: &KernelStore,
     mut plan: CommitPlan,
@@ -1524,7 +1569,13 @@ fn run_and_settle(
     budget: &SharedBudget,
 ) -> Result<(CommitReceipt, Settled), CommitFailure> {
     let Some((order, operator_id)) = plan.operations.first().and_then(Operation::order) else {
-        return Ok((run(store, &plan, budget)?, None));
+        let receipt = run(store, &plan, budget)?;
+        // The overwrite stands, so the wait for the writer is the checkpoint's own: neither the request's deadline, which
+        // bounds the commit's admission, nor a cancel ends it.
+        if CommitResult::of(&receipt).overwrote {
+            let _ = store.checkpoint_truncate(Instant::now() + super::erase::READ_WAIT);
+        }
+        return Ok((receipt, None));
     };
     if budget.is_exhausted() {
         return Err(CommitFailure::Kernel(KernelError::Deadline));
@@ -1647,6 +1698,8 @@ impl HandlerCore {
                     // The state's readers are told the id as it was given, so the Kernel has to store it so.
                     || matches!(order, Order::SetArchived(_))
                         && !kernel::is_clean_identity(operator_id)
+            }) || (operation.reference()).is_some_and(|acceptable| {
+                !lone || !acceptable || scope.project.principal().is_none()
             })
         };
         if parsed.operations.iter().any(refused) {
@@ -1769,6 +1822,9 @@ impl HandlerCore {
             let data_home = data_home.as_deref();
             match run_and_settle(&store, plan, &waiting, data_home, &bindings, &shared) {
                 Ok((receipt, settled)) => commit_response(receipt, settled),
+                Err(CommitFailure::Unchanged(answer)) => {
+                    kernel_response(&KernelOutcome::Available, json!({"reference": answer}))
+                }
                 Err(failure) => state_only(KernelOutcome::from(failure)),
             }
         });
@@ -1781,8 +1837,7 @@ impl HandlerCore {
 }
 
 fn commit_response(receipt: CommitReceipt, settled: Settled) -> PreparedOutcome {
-    let result: CommitResult =
-        serde_json::from_str(&receipt.result).unwrap_or_else(|_| CommitResult::default());
+    let result = CommitResult::of(&receipt);
     let tokens: Vec<Value> = result
         .touched
         .iter()
@@ -1799,6 +1854,9 @@ fn commit_response(receipt: CommitReceipt, settled: Settled) -> PreparedOutcome 
     }
     if let Some((member, value)) = settled {
         body[member] = value;
+    }
+    if let Some(reference) = result.reference {
+        body["reference"] = json!(reference);
     }
     kernel_response(&KernelOutcome::Available, body)
 }
@@ -1928,7 +1986,7 @@ mod tests {
         let mut result = CommitResult {
             touched: vec!["b".to_string(), "a".to_string(), "b".to_string()],
             merged: vec!["c".to_string(), "c".to_string()],
-            dispositions: Vec::new(),
+            ..CommitResult::default()
         };
         result.normalize();
         assert_eq!(result.touched, ["a", "b"]);
@@ -1990,6 +2048,8 @@ impl Operation {
             Self::RetireDecision { .. }
             | Self::EraseDecision { .. }
             | Self::EraseProject { .. }
+            | Self::ReferReference(_)
+            | Self::RetireReference(_)
             | Self::ArchiveProject { .. }
             | Self::Disposition { .. } => false,
         }

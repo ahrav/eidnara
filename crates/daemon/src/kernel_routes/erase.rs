@@ -31,8 +31,8 @@ use crate::search_replacement::selection::residue::built_from;
 pub(crate) const PRODUCER: &str = "eidnara-daemon/kernel-erase";
 /// The kind of the step that retires a record's claims ([`retire_claims`]), which leads its operation key.
 pub(crate) const CLAIMS: &str = "claims";
-/// How long each read behind the commit waits for a reader, also where the request's deadline has passed: the commit
-/// stands, and its answer needs them.
+/// How long each wait behind an erase's or an overwrite's commit lasts, also where the request's deadline has passed: the
+/// commit stands, and its answer needs what is read behind it.
 pub(super) const READ_WAIT: Duration = Duration::from_secs(5);
 /// How long the store's writer is free behind a batch: another commit that waits asks for it once a millisecond.
 const WRITER_TURN: Duration = Duration::from_millis(3);
@@ -422,7 +422,7 @@ pub(super) fn erase_project(
     let Some((found, log_is_truncated)) = abandoned else {
         return answer(Some("records"));
     };
-    let (_, (decisions, newest)) = store.preview(Instant::now() + READ_WAIT, |preview| {
+    let (_, (mut decisions, newest)) = store.preview(Instant::now() + READ_WAIT, |preview| {
         let decisions = preview.remediated_decisions(project.scope())?;
         let newest = preview.newest_commit_under(PRODUCER, &batch_key(project, ""))?;
         Ok((decisions, newest))
@@ -439,6 +439,8 @@ pub(super) fn erase_project(
             .filter_map(|row| row.invalidated_commit_seq);
         retired.chain(newest).fold(commit_seq, i64::max)
     };
+    // Nothing was published of a host's reference, and each hand-in left a row, which can be more than a call has time for.
+    decisions.retain(|row| !super::references::is_reference(row));
     let until: Until = (budget.deadline(), &|| budget.is_exhausted());
     answer(left_outside(
         store,

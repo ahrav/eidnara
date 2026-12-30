@@ -1870,6 +1870,72 @@ async fn a_replayed_batch_ends_the_call() {
     assert_eq!((daemon.tip(), left(root)), (request, 1));
 }
 
+/// A reference that was handed in and retired behind a `done` delete is in no batch, and the same delete sent again is
+/// `pending` until the claim consumer has passed the commit that ended it.
+///
+/// Rejects a delete that leaves the references out ahead of that bound, and not of the claims' step alone.
+#[tokio::test]
+async fn a_retired_reference_makes_a_repeated_delete_wait_for_the_claim_consumer() {
+    let daemon = KernelDaemon::start().await;
+    let store = daemon.store();
+    ClaimMaterializer::register(&store, NOW).unwrap();
+    let alice = bind_as(&daemon, 9, daemon.project(), "test", SESSION, Some("alice")).await;
+    let asked = async |key: &str, operation: Value| {
+        let request = commit_request(daemon.project(), key, key, vec![operation]);
+        let answer = daemon.call_on(alice, request).await;
+        assert_eq!(state_kind(&answer), "available", "{answer}");
+    };
+    let refer = |order: i64| json!({"op": "refer_reference", "key": "vesselthorn/41", "revision": 1, "order": order, "fields": []});
+    asked("first", refer(1)).await;
+    write(&daemon, "delete", vec![delete()]).await;
+    materialize(&store);
+    let answer = write(&daemon, "delete", vec![delete()]).await;
+    assert_eq!(answer["erase"], done());
+    asked("second", refer(2)).await;
+    let retire = json!({"op": "retire_reference", "key": "vesselthorn/41", "revision": 1});
+    asked("retire", retire).await;
+    let answer = write(&daemon, "delete", vec![delete()]).await;
+    assert_eq!(answer["erase"], pending("claim_artifacts"));
+    materialize(&store);
+    let answer = write(&daemon, "delete", vec![delete()]).await;
+    assert_eq!(answer["erase"], done());
+    // The consumer passed the ends of both rows and made no commit of its own for either, since it published nothing.
+    let retired = "SELECT COUNT(*) FROM commit_log WHERE operation_key LIKE '%claim-retire:%'";
+    assert_eq!(count(daemon.data_home(), retired), 0);
+}
+
+/// A decision of another domain that carries the source kind of a host's reference, as a direct writer can lay one, is no
+/// reference: its claims are published and a delete takes them.
+///
+/// Rejects a delete that leaves a row out of the claims' step by its source kind alone.
+#[tokio::test]
+async fn a_delete_takes_the_claims_of_a_row_that_looks_like_a_reference() {
+    let daemon = KernelDaemon::start().await;
+    let store = daemon.store();
+    ClaimMaterializer::register(&store, NOW).unwrap();
+    let text = prose("likeness", 12);
+    let laid = store.commit(intent("laid"), |envelope| {
+        let (_, scope) = ensure_route_scope(envelope, daemon.project())?;
+        ensure_domain(envelope, "memory")?;
+        envelope.insert_decision(DecisionSpec {
+            source_kind: "host_reference".to_owned(),
+            ..memory_decision_spec("likeness", &scope, "DECISION", &text)
+        })?;
+        let model = (SourceClass::ModelInference, TaintClass::AssistantInference);
+        envelope.record_admission(admission("likeness", EventKind::Other, None, model))?;
+        Ok(String::new())
+    });
+    laid.unwrap();
+    materialize(&store);
+    assert!(super::claims::published(&daemon, &text));
+    write(&daemon, "delete", vec![delete()]).await;
+    materialize(&store);
+    let answer = write(&daemon, "delete", vec![delete()]).await;
+    assert_eq!(answer["erase"], done());
+    assert!(!super::claims::published(&daemon, &text));
+    assert_eq!(traces(daemon.data_home(), &[&text]), (0, 0));
+}
+
 /// A key that a `done` delete spent under the resolved root answers for no request that names the link: the refusal
 /// stands ahead of the receipt's look-up, so the link's spelling replays nothing, where the resolved form replays.
 #[tokio::test]
