@@ -124,7 +124,8 @@ if (DISCOVERY_BUDGET_MS <= 0) throw new Error("the transform deadline leaves no 
 const FIRST_DISCOVERY_BUDGET_MS = DISCOVERY_BUDGET_MS + 2_000;
 /**
  * What a walk has whose call could only wait for the daemon's first start under its data root: the time to ask for
- * that start, which goes on by itself.
+ * that start, which goes on by itself. It bounds the wait for the start, and not the copy of the launcher that this
+ * process makes ahead of its own first one.
  */
 const FIRST_START_BUDGET_MS = 100;
 /** Charged on top of the heuristic estimate because the estimator undercounts relative to the provider's tokenizer. */

@@ -5464,10 +5464,20 @@ describe("Pi daemon transport across runtime teardown", () => {
     // was typed ahead of that, and the end waits for this offer. One that did not has the turn's own offer waiting, which
     // the end takes back and makes anew.
     it.each([
-        ["hands in what it leaves, where the daemon's first start still copies", 6_000, true],
-        ["gives a silent daemon six seconds, where its first start still copies", 6_000, false],
-        ["gives a silent daemon three seconds under a root that has served", 3_000, false],
-    ])("the end of a session %s", async (_case, waitsMs, answers) => {
+        [
+            "hands in what it leaves, where the daemon's first start still copies",
+            false,
+            6_000,
+            true,
+        ],
+        [
+            "gives a silent daemon six seconds, where its first start still copies",
+            false,
+            6_000,
+            false,
+        ],
+        ["gives a silent daemon three seconds under a root that has served", true, 3_000, false],
+    ])("the end of a session %s", async (_case, hasServed, waitsMs, answers) => {
         serves.mockReturnValue(false);
         const answer = Promise.withResolvers<{ state: string }>();
         const { asked, call } = silentDaemon("memory.capture", answer.promise);
@@ -5475,9 +5485,12 @@ describe("Pi daemon transport across runtime teardown", () => {
         const sweep = spyOn(owner, "closeProcessHostClients").mockResolvedValue(undefined);
         const branch: unknown[] = [];
         const { registrations } = await typingExtension(branch);
-        if (waitsMs === 3_000) finishFirstStart();
-        const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
-        const reason = answers ? "new" : "quit";
+        if (hasServed) finishFirstStart();
+        const ctx = {
+            ...captureContext({ model: { provider: "openai", id: "test" }, branch }),
+            mode: answers ? "tui" : "print",
+        };
+        const reason = answers ? "reload" : "quit";
         const text = "We ship on Tuesdays from now on.";
         const decision = [{ id: "m1", role: "user", text }];
         const untilAsked = async (times: number) => {
@@ -5506,7 +5519,10 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(first?.aborted).toBe(!answers);
             if (answers) finishFirstStart();
             jest.advanceTimersByTime(waitsMs - 1);
+            for (let turn = 0; turn < 1_000; turn += 1) await Promise.resolve();
             expect(signal?.aborted).toBe(false);
+            expect(end).not.toHaveBeenCalled();
+            expect(sweep).not.toHaveBeenCalled();
             if (answers) answer.resolve({ state: "accepted" });
             else jest.advanceTimersByTime(1);
             expect(signal?.aborted).toBe(!answers);
@@ -5647,11 +5663,19 @@ describe("Pi daemon transport across runtime teardown", () => {
 
     // A first start does not lengthen the last wait of a stopped run.
     it.each([
-        ["what a stopped run has left of it, right behind that run", true, true, 650, 350],
-        ["all of it, a moment later", true, true, 651, 1000],
-        ["all of it, behind a run that nobody stopped", true, false, 400, 1000],
-        ["what a stopped run has left and three seconds, in a first start", false, true, 650, 3350],
-    ])("gives the end of a session %s", async (_case, hasServed, isStopped, endsAt, expected) => {
+        ["what a stopped run has left of it, right behind that run", true, true, 650, 350, "tui"],
+        ["all of it, a moment later", true, true, 651, 1000, "tui"],
+        ["all of it, behind a run that nobody stopped", true, false, 400, 1000, "tui"],
+        [
+            "what a stopped run has left and three seconds, in a first start",
+            false,
+            true,
+            650,
+            3350,
+            "print",
+        ],
+        ["one second more in a first start at the terminal", false, false, 400, 2000, "tui"],
+    ])("gives the end of a session %s", async (_case, hasServed, isStopped, endsAt, expected, mode) => {
         let at = 0;
         const clock = spyOn(performance, "now").mockImplementation(() => at);
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async () => {
@@ -5659,6 +5683,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             return { state: "accepted" };
         });
         const { forMs } = __test.endWait;
+        let timers: ReturnType<typeof spyOn<typeof globalThis, "setTimeout">> | undefined;
         try {
             const branch: unknown[] = [userEntry("m1", "Use tabs.")];
             const { registrations } = await typingExtension(branch);
@@ -5666,11 +5691,12 @@ describe("Pi daemon transport across runtime teardown", () => {
             const ctx = {
                 ...captureContext({ model: { provider: "openai", id: "test" }, branch }),
                 signal: run.signal,
+                mode,
             };
             if (hasServed) finishFirstStart();
             __test.endWait.forMs = 1000;
             if (isStopped) run.abort();
-            const timers = spyOn(globalThis, "setTimeout");
+            timers = spyOn(globalThis, "setTimeout");
             await handlerOf(registrations, "agent_end")({}, ctx);
             const runWaits = timers.mock.calls.map(([, ms]) => ms);
             expect(runWaits.includes(1000)).toBe(isStopped);
@@ -5679,10 +5705,9 @@ describe("Pi daemon transport across runtime teardown", () => {
             at = endsAt;
             timers.mockClear();
             await handlerOf(registrations, "session_shutdown")({ reason: "quit" }, ctx);
-            const waits = timers.mock.calls.map(([, ms]) => ms);
-            timers.mockRestore();
-            expect(waits).toContain(expected);
+            expect(timers.mock.calls.map(([, ms]) => ms)).toContain(expected);
         } finally {
+            timers?.mockRestore();
             __test.endWait.forMs = forMs;
             call.mockRestore();
             clock.mockRestore();

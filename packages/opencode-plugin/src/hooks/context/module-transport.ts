@@ -445,14 +445,18 @@ export function createLazyManagedDemandStart(
             .demandStart({ ...asked, cameAt, startupEnvelope })
             .catch((error: unknown) => {
                 if (onLateRefusal && error instanceof WaiterDetachedError)
-                    void error.start?.then(
-                        (result) => {
-                            if (result.ok) return;
-                            tellRefusal(result, error.start);
-                            onLateRefusal(result);
-                        },
-                        () => {},
-                    );
+                    // The pause comes ahead of the notice, which can fail. No caller is left to hear of either.
+                    void error.start
+                        ?.then(
+                            (result) => {
+                                if (result.ok) return;
+                                onLateRefusal(result);
+                                return tellRefusal(result, error.start);
+                            },
+                            // What the policy says of such a start to a caller that still waits.
+                            () => onLateRefusal({ reason: "startup_timeout" }),
+                        )
+                        .catch(() => log.warn("[managed-start] a refused start was not told"));
                 throw error;
             });
         if (!outcome.result.ok) {

@@ -1629,8 +1629,8 @@ repository.
   the moment the run is stopped it waits three seconds at most, and the capture goes on by itself. As it quits it waits
   three seconds at most, for all that the daemon still has to answer together, and a start of the daemon goes on by
   itself. A quit in the middle of an answer stops the run first, and both waits together take the three seconds. Where
-  that start is the first under its data root and still copies the daemon's files, the quit waits three seconds more,
-  once in the life of a data root.
+  that start is the first under its data root and still copies the daemon's files, the quit waits up to three seconds
+  more, and in a terminal one, since Pi ends its process five seconds behind a lost terminal.
   OpenCode's report of the end of a turn names the session alone, so it counts for a
   prompt only where OpenCode has reported that prompt's message ahead of it. Without a run there is no wait. A request
   waits once, not once for each try, and where the time ran out no request waits again until a fold has moved the
