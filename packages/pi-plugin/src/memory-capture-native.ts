@@ -122,9 +122,10 @@ const isRecord = (value: unknown): value is Payload =>
 
 /**
  * A capture call sends one user message and ends, so the only later request that can read its
- * cache entry is the daemon's retry of a failed capture that sends the same prompt again. A
+ * cache entry is one of the daemon's that sends the same prompt again: behind a failure, but for that of a piece of two
+ * or more sources, and behind a cancel, a lease that ran out, a route that is gone and a restart. A
  * marker on it pays the provider's cache-write premium on every call for an entry only such a
- * retry reads. This removes cache markers from user messages in the two spellings Pi's
+ * request reads. This removes cache markers from user messages in the two spellings Pi's
  * providers emit, a Bedrock Converse `cachePoint` member and an Anthropic `cache_control`
  * member. A block's other members stay, and a block that held only a `cachePoint` is dropped.
  * The system prompt keeps its marker, whether the provider carries it beside `messages` or as
