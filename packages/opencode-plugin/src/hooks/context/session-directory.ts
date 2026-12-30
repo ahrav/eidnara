@@ -29,9 +29,9 @@ const ELSEWHERE = "session_unresolved";
 /** The note tool's answer where no note stands. */
 const NOTE_READ = { name: "eidnara_note", arguments: { action: "read" } };
 const NO_NOTES = "## Notes\n\nNo session notes or conditional notes.";
-/** The open question of each session, by the client that asks it: a session's hooks and a poll of its status share it,
- * and it is asked for as long as the one of them that waits longest. */
-type Question = { until: number; answer?: Promise<boolean> };
+/** The open question of each session, by the client that asks it: a session's hooks and a poll of its status share it.
+ * Its end only moves later, never past five seconds from its first ask, and each caller waits no longer than its own wait. */
+type Question = { from: number; until: number; failure: unknown; answer?: Promise<boolean> };
 const questions = new WeakMap<object, Map<string, Question>>();
 let sessionMetadataRetryDelayMs = SESSION_METADATA_RETRY_DELAY_MS;
 
@@ -56,6 +56,8 @@ export interface SessionDirectoryDeps {
     withHome?: boolean;
     /** Whether `folder` is in use as a project of its own; see {@link folderUse}. */
     isFolderUsed?: (sessionId: string, folder: string, forMs?: number) => Promise<boolean>;
+    /** How long this caller waits for that question at the most, whatever was asked for: a poll has its own second. */
+    waitsFor?: number;
     /** The directory that a record of OpenCode's named; see `recordSession`. */
     namedDirectoryBySession?: Map<string, string>;
     /** The maximum attempt count denotes a completed read; failures carry the earliest retry time. */
@@ -103,14 +105,14 @@ export function answeredSessionRoot(...args: Parameters<typeof knownSessionRoot>
     return knownSessionRoot(...args);
 }
 
-/** Has the next resolution of the session ask a question again that had no answer. */
+/** Has the next resolution of the session ask again a question that had no answer, for the longest time asked for. */
 export function askRootAgain(
     deps: SessionDirectoryDeps,
     sessionId: string,
     forMs = FOLDER_ASK_MS,
 ): void {
     const root = deps.projectRootBySession?.get(sessionId);
-    if (typeof root === "object") root.asksFor = forMs;
+    if (typeof root === "object") root.asksFor = Math.max(root.asksFor ?? 0, forMs);
 }
 
 /** The root of a directory, by which it goes itself in a home directory that is no project. */
@@ -143,13 +145,13 @@ async function firstRootOf(
     const root = rootOf(deps, directory);
     const folder = physicalSpelling(directory);
     if (root === folder || !deps.isFolderUsed) return root;
-    const asksFor = held?.asksFor;
+    const asksFor = deps.waitsFor ?? held?.asksFor;
     try {
         // The parent's note is found by the parent's id alone.
         const asks = isChild ? from : sessionId;
         return (await deps.isFolderUsed(asks, folder, asksFor)) ? folder : root;
     } catch (cause) {
-        // What another caller asked for meanwhile stands: a poll's failure ends no wait of a message that came beside it.
+        // What another caller asked for stands: a poll's failure, or the end of its wait, ends no wait of a message beside it.
         const asksAgain = held?.asksFor === asksFor ? undefined : held?.asksFor;
         return { cause, at: performance.now(), asksFor: asksAgain };
     }
@@ -162,8 +164,9 @@ async function firstRootOf(
  * good. A refusal of another kind, as of an older daemon, counts as use, so a session loses nothing that it had. So does
  * the folder's own settings file where it turns memory or capture off, or cannot be read, since the daemon reads that file
  * on the folder's route alone. The route of an unused folder is closed: the daemon changes who folds a session only where
- * no other one stands. A caller that joins a question which is out has it asked for as long as it would ask by itself, and
- * a try that failed under the shorter time is made again.
+ * no other one stands. A caller that joins a question which is out moves its end to that of its own wait, and no later than
+ * {@link FOLDER_ASK_MS} behind the question's first ask; a try that failed under the shorter time is made again. A caller
+ * whose own wait ends first is told what the question would tell it then, and the question goes on for the others.
  */
 export function folderUse(client: Pick<RustModeModuleClient, "call" | "forgetRoute">) {
     const asked = questions.get(client) ?? new Map<string, Question>();
@@ -186,7 +189,6 @@ export function folderUse(client: Pick<RustModeModuleClient, "call" | "forgetRou
         } catch {
             return true;
         }
-        let failure: unknown = new HostClientError("the store is opening", "storage_starting");
         do {
             const { until } = open;
             try {
@@ -212,19 +214,26 @@ export function folderUse(client: Pick<RustModeModuleClient, "call" | "forgetRou
                 const later = isOpening ? "starting" : answersLater(error);
                 if (isAnswer && later === undefined) return true;
                 if (later !== "starting" && until === open.until) throw error;
-                if (!isOpening) failure = error;
+                if (!isOpening) open.failure = error;
             }
             await delay(FOLDER_ASK_AGAIN_MS);
         } while (Date.now() < open.until);
-        throw failure;
+        throw open.failure;
     };
     return (sessionId: string, folder: string, forMs = FOLDER_ASK_MS): Promise<boolean> => {
         const key = `${sessionId}\n${folder}`;
-        const open = asked.get(key) ?? { until: 0 };
-        open.until = Math.max(open.until, Date.now() + forMs);
-        open.answer ??= ask(sessionId, folder, open).finally(() => asked.delete(key));
+        const now = Date.now();
+        const failure = new HostClientError("the store is opening", "storage_starting");
+        const standing = asked.get(key);
+        // A question whose end has come is joined no more: its callers may be back before its last try is.
+        const isOut = standing && now < standing.until;
+        const open: Question = isOut ? standing : { from: now, until: 0, failure };
+        open.until = Math.min(Math.max(open.until, now + forMs), open.from + FOLDER_ASK_MS);
+        const leave = () => asked.get(key) === open && asked.delete(key);
+        open.answer ??= ask(sessionId, folder, open).finally(leave);
         asked.set(key, open);
-        return open.answer;
+        const ends = delay(forMs, undefined, { ref: false });
+        return Promise.race([open.answer, ends.then(() => Promise.reject(open.failure))]);
     };
 }
 
@@ -333,14 +342,14 @@ function nonEmptyDirectory(value: unknown): string | undefined {
 }
 
 /** The first resolution to reach `pin` wins; later resolutions return its cached directory. A later one brings the root
- * alone, where the question was asked again. */
+ * alone, where the question was asked again or where it brings an answer behind a caller whose wait had ended. */
 function pin(deps: SessionDirectoryDeps, sessionId: string, directory: string, root: SessionRoot) {
     const { sessionDirectoryBySession: cache, projectRootBySession: roots } = deps;
     if (!cache) return directory;
     const installed = cache.get(sessionId);
     const held = roots?.get(sessionId);
+    const isOpen = typeof held === "object" && (held.asksFor || typeof root === "string");
     if (installed === undefined) cache.set(sessionId, directory);
-    if (installed === undefined || (typeof held === "object" && held.asksFor))
-        roots?.set(sessionId, root);
+    if (installed === undefined || isOpen) roots?.set(sessionId, root);
     return installed ?? directory;
 }

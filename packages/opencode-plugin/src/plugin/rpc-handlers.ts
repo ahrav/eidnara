@@ -1013,6 +1013,7 @@ export function registerRpcHandlers(
         const pinned = await resolveSessionDirectory(
             {
                 ...sessionDirectoryDeps,
+                waitsFor: FOLDER_ASK_BRIEFLY_MS,
                 // The TUI sends "" when it has no directory; an empty fallback would pin an empty root for the session.
                 directory:
                     typeof requested === "string" && requested.length > 0 ? requested : directory,

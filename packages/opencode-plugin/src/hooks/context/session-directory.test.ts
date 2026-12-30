@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, mock } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, it, jest, mock } from "bun:test";
 import { checkoutTree } from "../../testing/checkout-tree";
 import { createLiveSessionState, type SessionMetadataReadState } from "./live-session-state";
 import {
@@ -6,8 +6,10 @@ import {
     answeredSessionRoot,
     askRootAgain,
     FOLDER_ASK_BRIEFLY_MS,
+    folderUse,
     knownSessionDirectory,
     resolveSessionDirectory,
+    type SessionDirectoryDeps,
 } from "./session-directory";
 
 afterEach(() => __sessionDirectoryTest.reset());
@@ -422,5 +424,90 @@ describe("resolveSessionDirectory", () => {
     it("uses the launch directory when no client is available", async () => {
         expect(await resolveSessionDirectory({ directory: "/launch" }, "ses-none")).toBe("/launch");
         expect(knownSessionDirectory({}, "ses-none")).toBe(process.cwd());
+    });
+});
+
+describe("the question of its folder that a session's message and a poll of its status share", () => {
+    const ID = "ses-shared";
+    const coded = (code: string) => Object.assign(new Error(code), { code });
+    const tree = checkoutTree();
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+    afterAll(() => tree.remove());
+    /** A session in a folder below a checkout's root, and a daemon that is absent or whose store opens `opensAt` ms from now
+     * and holds a memory of the folder. `ended` names each wait that is over, `deadlines` the end of each call of the daemon. */
+    function shared(opensAt?: number) {
+        const began = Date.now();
+        const daemon = { opensAt, deadlines: [] as number[] };
+        const call = async ({ timeoutMs = 0 }) => {
+            daemon.deadlines.push(Date.now() - began + timeoutMs);
+            if (daemon.opensAt === undefined) throw coded("ECONNREFUSED");
+            if (Date.now() - began < daemon.opensAt) throw coded("storage_starting");
+            return { memories: 1 };
+        };
+        const deps: SessionDirectoryDeps = {
+            directory: tree.below,
+            sessionDirectoryBySession: new Map<string, string>(),
+            projectRootBySession: createLiveSessionState().projectRootBySession,
+            isFolderUsed: folderUse({ call } as never),
+        };
+        const ended: string[] = [];
+        const resolves = (who: string, own = deps) =>
+            void resolveSessionDirectory(own, ID).then(() => ended.push(who));
+        const poll = () => {
+            askRootAgain(deps, ID, FOLDER_ASK_BRIEFLY_MS);
+            resolves("poll", { ...deps, waitsFor: FOLDER_ASK_BRIEFLY_MS });
+        };
+        /** Steps the timers through `ms`, with the turns between that a try of the question takes. */
+        const pass = async (ms: number) => {
+            for (let step = 0; step < ms; step += 50) {
+                jest.advanceTimersByTime(50);
+                for (let turn = 0; turn < 100; turn++) await Promise.resolve();
+            }
+        };
+        return { daemon, deps, ended, resolves, poll, pass };
+    }
+
+    it("asks for the five seconds that a message asked for where a poll asks again behind it", async () => {
+        const { daemon, deps, ended, resolves, poll, pass } = shared();
+        await resolveSessionDirectory(deps, ID);
+        daemon.opensAt = 3_000;
+        askRootAgain(deps, ID);
+        poll();
+        await pass(200);
+        resolves("message");
+        await pass(1_100);
+        expect(ended).toEqual(["poll"]);
+        await pass(2_000);
+        expect(ended).toEqual(["poll", "message"]);
+        expect(answeredSessionRoot(deps, ID)).toBe(tree.below);
+    });
+
+    it("ends a message's wait at its five seconds while polls keep joining, and asks the daemon no longer", async () => {
+        const { daemon, ended, resolves, poll, pass } = shared(Number.POSITIVE_INFINITY);
+        resolves("message");
+        for (let at = 900; at < 5_000; at += 900) {
+            await pass(900);
+            poll();
+        }
+        await pass(450);
+        expect(ended).not.toContain("message");
+        await pass(100);
+        expect(ended).toContain("message");
+        expect(Math.max(...daemon.deadlines)).toBe(5_000);
+    });
+
+    it("ends a poll's wait at its one second while the question goes on for a message, which its answer serves", async () => {
+        const { deps, ended, resolves, poll, pass } = shared(3_000);
+        resolves("message");
+        await pass(200);
+        poll();
+        await pass(950);
+        expect(ended).toEqual([]);
+        await pass(100);
+        expect(ended).toEqual(["poll"]);
+        await pass(2_000);
+        expect(ended).toEqual(["poll", "message"]);
+        expect(answeredSessionRoot(deps, ID)).toBe(tree.below);
     });
 });

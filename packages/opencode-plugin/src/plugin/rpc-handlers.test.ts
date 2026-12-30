@@ -2041,15 +2041,12 @@ describe("buildSidebarSnapshot — kernel memory", () => {
             folder.fails = absent;
             const poll = () => handlers.get("sidebar-snapshot")?.({ sessionId: "ses-not-up" });
             const asked = roots.length;
-            for (const [polls, limit] of [
-                [1, 5_001],
-                [2, 1_001],
-            ] as const) {
+            for (const polls of [1, 2]) {
                 folder.limits.length = 0;
                 expect(await poll()).toHaveProperty("error");
-                // The three questions of one try, and a poll of a daemon that stays away waits briefly.
+                // The three questions of one try, and each poll of a daemon that stays away waits briefly, the first too.
                 expect([polls, folder.limits.length]).toEqual([polls, 3]);
-                for (const waits of folder.limits) expect(waits).toBeWithin(1, limit);
+                for (const waits of folder.limits) expect(waits).toBeWithin(1, 1_001);
             }
             expect(roots).toHaveLength(asked);
             folder.fails = undefined;
