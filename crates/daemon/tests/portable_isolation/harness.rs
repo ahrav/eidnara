@@ -1089,19 +1089,44 @@ impl Table {
 
     /// [`Self::finish`] with the directory of the record.
     fn finish_into(mut self, pinned: &[&str], directory: Option<&Path>) {
-        println!(
-            "\n### Case {}: {} ({})\n\n\
+        println!("{}", self.printed(""));
+        assert_eq!(self.faults(pinned), Vec::<String>::new());
+        if let Some(directory) = directory {
+            self.write_record(directory, &findings());
+        }
+    }
+
+    /// The table as it prints: the case's heading with `state` behind it, and the rows of the probes that reported.
+    fn printed(&self, state: &str) -> String {
+        format!(
+            "\n### Case {}: {} ({}){state}\n\n\
              | row | probe | answered today | isolation requires, or the contract says | verdict | class | unit |\n\
              | --- | --- | --- | --- | --- | --- | --- |\n{}\n",
             self.case,
             self.title,
             daemon_kind(),
             self.lines.join("\n")
-        );
-        assert_eq!(self.faults(pinned), Vec::<String>::new());
-        if let Some(directory) = directory {
-            self.write_record(directory, &findings());
-        }
+        )
+    }
+
+    /// What a case says that stops at a failed assertion ahead of its last step: the rows of the probes that had
+    /// reported, and the name of the last of them. A probe reports once its assertions held, so the assertion that
+    /// failed stands behind that report, in the probe that reports next.
+    fn stopped(&self) -> String {
+        let place = match self.reported.last() {
+            None => "no probe of it had reported: the assertion that failed stands ahead of the case's first report"
+                .to_owned(),
+            Some((name, _)) => format!(
+                "{} of its probes had reported, {name} last: the assertion that failed stands behind that report, in \
+                 the probe that reports next, and no later probe of the case ran",
+                self.reported.len()
+            ),
+        };
+        format!(
+            "{}\ncase {} stopped at a failed assertion; {place}\n",
+            self.printed(", stopped at a failed assertion"),
+            self.case
+        )
     }
 
     /// Writes the case's record as a new file of `directory`, with the class that a registered probe has in `rows`.
@@ -1146,8 +1171,15 @@ fn class_of(word: &str) -> IsolationClass {
 }
 
 impl Drop for Table {
-    /// A table that is dropped without its last step fails its test, unless that test is failing already.
+    /// A table that is dropped without its last step fails its test, unless that test is failing already: then it
+    /// prints what it has and where the case stopped, which the failed assertion's own words do not say. A table of
+    /// the harness's own tests, of a case that is none of the six, prints nothing here: those tests provoke their
+    /// failures.
     fn drop(&mut self) {
+        let of_the_six = matches!(self.case, "1" | "2" | "3" | "4" | "5" | "6");
+        if !self.finished && of_the_six && std::thread::panicking() {
+            println!("{}", self.stopped());
+        }
         assert!(
             self.finished || std::thread::panicking(),
             "case {} ended without the check of its names against its rows",
@@ -1161,6 +1193,28 @@ pub fn failure(step: impl FnOnce() + std::panic::UnwindSafe) -> String {
     let payload = catch_unwind(step).expect_err("the step passed");
     let message = payload.downcast_ref::<String>();
     message.expect("a failure's message").clone()
+}
+
+/// A case that stops at a failed assertion says which rows it has and which probe reported last, so that the engineer
+/// reads where the case stopped without the source. A text with the heading alone, or with no name, fails here.
+#[test]
+fn a_case_that_stops_at_an_assertion_says_where() {
+    let mut table = Table::new("0", "a case that holds no row");
+    let none = table.stopped();
+    assert!(none.contains("no probe of it had reported"), "{none}");
+    table.same("0.1", "a probe", "an answer", "the answer");
+    table.same("0.2", "a second probe", "an answer", "the answer");
+    let stopped = table.stopped();
+    for held in [
+        "### Case 0: a case that holds no row (",
+        "), stopped at a failed assertion\n",
+        "| 0.1 | a probe | an answer | the answer | same | - | - |\n",
+        "| 0.2 | a second probe | an answer | the answer | same | - | - |\n",
+        "case 0 stopped at a failed assertion; 2 of its probes had reported, 0.2 last:",
+    ] {
+        assert!(stopped.contains(held), "{held}: {stopped}");
+    }
+    table.finish(&["0.1", "0.2"]);
 }
 
 /// The check is a part of a case's last step: under a case that holds no row, a table with no name passes, and
