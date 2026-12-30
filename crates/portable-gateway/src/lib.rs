@@ -1073,25 +1073,36 @@ impl<D: Daemon> Gateway<D> {
         }
     }
 
-    /// Whether words that a user typed in the project of the binding `handle` names wait to be read for memory, as far
-    /// as the daemon says so within half a second. A handle that names no binding, a binding that reaches no memory of
-    /// its own, a daemon that does not answer and an answer of another shape all read as no wait: the prototype adds
-    /// a word to an answer and takes none away. A prototype of seat h355.
-    pub async fn typed_words_wait(&self, handle: &str) -> bool {
+    /// Whether words that a user typed in the project of the binding `handle` names wait to be read for memory, and
+    /// whether one of them holds a term of `query` or overlaps one of `texts`, as far as the daemon says so within
+    /// half a second. A handle that names no binding, a binding that reaches no memory of its own, a daemon that does
+    /// not answer and an answer of another shape all read as no wait: the prototype adds a word to an answer and
+    /// takes none away. A prototype of seat h355.
+    pub async fn typed_words_wait(
+        &self,
+        handle: &str,
+        query: Option<&str>,
+        texts: &[&str],
+    ) -> (bool, bool) {
         let Ok(binding) = self.binding(handle) else {
-            return false;
+            return (false, false);
         };
         let source = [Operation::Find, Operation::Read]
             .into_iter()
             .find_map(|operation| binding.source(MEMORY_SOURCE, operation));
         let Some(source) = source else {
-            return false;
+            return (false, false);
         };
         let limit = std::time::Duration::from_millis(500);
-        let Ok(body) = self.daemon.waiting(source.route, limit).await else {
-            return false;
+        let asked = self.daemon.waiting(source.route, query, texts, limit);
+        let Ok(body) = asked.await else {
+            return (false, false);
         };
-        serde_json::from_slice::<serde_json::Value>(&body)
-            .is_ok_and(|answer| answer["state"]["kind"] == "available" && answer["waiting"] == true)
+        match serde_json::from_slice::<serde_json::Value>(&body) {
+            Ok(answer) if answer["state"]["kind"] == "available" => {
+                (answer["waiting"] == true, answer["matches"] == true)
+            }
+            _ => (false, false),
+        }
     }
 }

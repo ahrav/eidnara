@@ -2004,20 +2004,25 @@ impl MemoryStore {
         })
     }
 
-    /// Whether a message that a user typed in `project`, in any harness, still waits to be read for memory: its row holds
-    /// no commit and was not abandoned. The pending index answers it, and no text is read. A prototype of seat h355.
+    /// The texts that a user typed in `project`, in any harness, and that still wait to be read for memory, newest
+    /// first and `most` at most: each row holds no commit and was not abandoned. A caller that asks for none learns
+    /// from an empty answer that nothing waits. A prototype of seat h355.
     ///
     /// # Errors
     ///
     /// Fails where the read does.
-    pub fn typed_words_wait(&self, project: &str) -> Result<bool, MemoryStoreError> {
+    pub fn typed_texts_that_wait(
+        &self,
+        project: &str,
+        most: u32,
+    ) -> Result<Vec<String>, MemoryStoreError> {
         self.inner
             .with_conn(|conn| {
-                conn.query_row(
-                    "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE project=?1 AND role='user' AND commit_seq IS NULL AND abandoned_at_ms IS NULL)",
-                    [project],
-                    |row| row.get(0),
-                )
+                let mut statement = conn.prepare_cached(
+                    "SELECT text FROM memory_capture_jobs WHERE project=?1 AND role='user' AND commit_seq IS NULL AND abandoned_at_ms IS NULL ORDER BY created_at_ms DESC LIMIT ?2",
+                )?;
+                let rows = statement.query_map(params![project, most], |row| row.get(0))?;
+                rows.collect()
             })
             .map_err(Into::into)
     }

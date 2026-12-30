@@ -351,14 +351,17 @@ pub trait Daemon: Sync {
         limit: Duration,
     ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send;
 
-    /// `kernel.waiting`: whether words that a user typed in the route's project wait to be read for memory. The
-    /// default, for an implementation that holds no queue, answers that none waits. A prototype of seat h355.
+    /// `kernel.waiting`: whether words that a user typed in the route's project wait to be read for memory, and
+    /// whether one of them holds a term of `query` or overlaps one of `texts`. The default, for an implementation
+    /// that holds no queue, answers that none waits. A prototype of seat h355.
     fn waiting(
         &self,
         _route: &Self::Route,
+        _query: Option<&str>,
+        _texts: &[&str],
         _limit: Duration,
     ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send {
-        async { Ok(br#"{"state":{"kind":"available"},"waiting":false}"#.to_vec()) }
+        async { Ok(br#"{"state":{"kind":"available"},"waiting":false,"matches":false}"#.to_vec()) }
     }
 }
 
@@ -466,8 +469,21 @@ impl Daemon for Wire {
         route.call(&body, limit).await
     }
 
-    async fn waiting(&self, route: &Route, limit: Duration) -> Result<Vec<u8>, CallFailed> {
-        route.call(&route.body("kernel.waiting"), limit).await
+    async fn waiting(
+        &self,
+        route: &Route,
+        query: Option<&str>,
+        texts: &[&str],
+        limit: Duration,
+    ) -> Result<Vec<u8>, CallFailed> {
+        let mut body = route.body("kernel.waiting");
+        if let Some(query) = query {
+            body["query"] = json!(query);
+        }
+        if !texts.is_empty() {
+            body["texts"] = json!(texts);
+        }
+        route.call(&body, limit).await
     }
 }
 

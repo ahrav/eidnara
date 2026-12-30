@@ -554,7 +554,8 @@ pub(crate) async fn answer<D: Daemon>(
                 FindBody::Found { sources, .. } => (word(&least(sources)), None),
             };
             let answered = Answered::of(&answer, answer.request_id.clone(), outcome)?;
-            told_of_waiting(gateway, &request.handle, Answered { fault, ..answered }).await
+            let marked = Answered { fault, ..answered };
+            told_of_waiting(gateway, &request.handle, Some(&request.query), marked).await
         }
         Ok(Request::Read(request)) => {
             let answer = gateway.read(&request, start(request.deadline_ms).at).await;
@@ -564,32 +565,59 @@ pub(crate) async fn answer<D: Daemon>(
                 ReadBody::Answered(outcome) => word(outcome),
             };
             let answered = Answered::of(&answer, answer.request_id.clone(), outcome)?;
-            told_of_waiting(gateway, &request.handle, answered).await
+            told_of_waiting(gateway, &request.handle, None, answered).await
         }
     }
 }
 
 /// Seat h355's prototype: says in an answer that typed words wait. Where words that a user typed in the project of
-/// the binding `handle` names wait to be read for memory, a Find's report of `memory` that reads `complete` reads
-/// `partial` with the gap `unread`, and a Read's `content` answer holds the member `unread`, `true`. A client of the
-/// contract reads an unknown gap as partial coverage and passes over an unknown member, so no client of release 1
-/// reads either as a fault. No other answer is changed, and the daemon is asked for no other.
+/// the binding `handle` names wait to be read for memory and one of them holds a term of the Find's `query`, the
+/// Find's report of `memory` that reads `complete` reads `partial` with the gap `unread`. Where one of them overlaps
+/// the text that a Read answers, the `content` answer holds the member `unread`, `true`. With `H355_SIGN` set to
+/// `coarse` in the gateway's environment, any waiting typed words set both, whatever they hold: the seat's first
+/// form, kept for its comparison. A client of the contract reads an unknown gap as partial coverage and passes over
+/// an unknown member, so no client of release 1 reads either as a fault. No other answer is changed, and the daemon
+/// is asked for no other.
 async fn told_of_waiting<D: Daemon>(
     gateway: &Gateway<D>,
     handle: &str,
+    query: Option<&str>,
     mut answered: Answered,
 ) -> io::Result<Answered> {
+    /// How much of a record's summary and of its rationale the daemon is sent to judge an overlap by.
+    const JUDGED_BYTES: usize = 4_096;
     let mut answer: serde_json::Value = serde_json::from_slice(&answered.line)?;
     let complete = |report: &serde_json::Value| {
         report["source"] == "memory" && report["outcome"] == "complete"
     };
     let reports = answer["sources"].as_array();
-    let is_asked =
-        answer["outcome"] == "content" || reports.is_some_and(|all| all.iter().any(complete));
-    if !is_asked || !gateway.typed_words_wait(handle).await {
+    let is_content = answer["outcome"] == "content";
+    if !is_content && !reports.is_some_and(|all| all.iter().any(complete)) {
         return Ok(answered);
     }
-    if answer["outcome"] == "content" {
+    let start = |text: &serde_json::Value| {
+        let text = text.as_str().unwrap_or_default();
+        let mut end = text.len().min(JUDGED_BYTES);
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        text[..end].to_owned()
+    };
+    let texts: Vec<String> = if is_content {
+        vec![
+            start(&answer["content"]["summary"]),
+            start(&answer["content"]["rationale"]),
+        ]
+    } else {
+        Vec::new()
+    };
+    let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
+    let (waiting, matches) = gateway.typed_words_wait(handle, query, &texts).await;
+    let is_coarse = std::env::var_os("H355_SIGN").is_some_and(|form| form == "coarse");
+    if !(matches || is_coarse && waiting) {
+        return Ok(answered);
+    }
+    if is_content {
         answer["unread"] = true.into();
     }
     let reports = answer.get_mut("sources");

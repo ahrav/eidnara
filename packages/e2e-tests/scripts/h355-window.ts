@@ -72,6 +72,7 @@ const nameOf = ({ first, place }: Cell): string => `${first} first, ${PLACES[pla
 
 const OUT = process.env.H355_OUT ?? "";
 const BUILD = process.env.H355_BUILD ?? "tip";
+const SIGN = process.env.H355_SIGN;
 const started = performance.now();
 const clock = (): number => Math.round(performance.now() - started);
 
@@ -94,7 +95,8 @@ class Gateway {
 
     static async bind(dataDir: string, directory: string, session: string): Promise<Gateway> {
         const child = spawn(HOST_BIN, ["gateway"], {
-            env: { XDG_DATA_HOME: dataDir },
+            // `H355_SIGN` chooses the form of the prototype's sign, where the gateway is the prototype's.
+            env: { XDG_DATA_HOME: dataDir, ...(SIGN ? { H355_SIGN: SIGN } : {}) },
             stdio: ["pipe", "pipe", "pipe"],
         });
         child.stdin.on("error", () => undefined);
