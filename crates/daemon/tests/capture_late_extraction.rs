@@ -14,6 +14,8 @@
 #![cfg(unix)]
 
 mod support;
+#[path = "capture_late_extraction/typed_time.rs"]
+mod typed_time;
 
 use daemon::kernel_route_fixtures::{
     intent, memory_decision_spec, route_identity, verify_decision,

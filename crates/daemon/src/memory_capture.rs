@@ -51,7 +51,7 @@ use host_runtime::wire::ByteCharge;
 use memory_store::MemoryStore;
 use memory_store::memory_capture::{
     BesideFragment, CAPTURE_HARNESSES, CaptureEnqueue, CaptureJob, CaptureSource, GIVEN_UP_ERRORS,
-    ToldGivenUp,
+    QueuedMessages, ToldGivenUp,
 };
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
@@ -695,7 +695,8 @@ struct ExistingCaptureMemory {
 }
 
 impl ExistingCaptureMemory {
-    /// Whether the user stated the memory in a message that entered the capture queue behind `source`.
+    /// Whether the user stated the memory in a message that is the later one beside `source`
+    /// ([`CaptureWork::place_statements`]).
     fn is_later_statement_for(&self, source: &CaptureMessage) -> bool {
         self.stated_in
             .as_ref()
@@ -703,14 +704,57 @@ impl ExistingCaptureMemory {
     }
 }
 
-/// The message of a stored statement of the user, and its place in the queue beside the batch's sources.
+/// The time that the harness gave the message of `job`, and where the store holds none its arrival, which is no earlier.
+fn said_by(job: &CaptureJob) -> i64 {
+    job.said_at_ms.unwrap_or(job.created_at_ms)
+}
+
+/// The message of a stored statement of the user, and its place beside the batch's sources.
 #[derive(Clone)]
 struct StatedIn {
     /// The session and the message id that the memory's rationale names.
     message: (String, String),
-    /// The batch's sources, by [`CaptureMessage::id`], that entered the queue ahead of the message. Empty where the
-    /// queue holds no row of the message behind one of them.
+    /// The time that the rationale holds for that message.
+    said_at_ms: Option<i64>,
+    /// The batch's sources, by [`CaptureMessage::id`], that the user typed ahead of the message.
     ahead: Vec<String>,
+}
+
+impl StatedIn {
+    /// Whether the message is a later one than that of `job`. `row` is the number and the clock of the message's row,
+    /// and `None` where the queue holds none.
+    ///
+    /// The times that the harnesses gave the two decide where both are held, are of two sessions, and fall in two
+    /// seconds, and no clock was set back between the two rows. In every other case the rows' numbers do. A message
+    /// with no row is the later one where its time is later than that of `job` ([`said_by`]); `was_set_back` then says
+    /// whether a clock was set back ahead of the arrival of `job`, which leaves the message the earlier one.
+    fn is_later_than(
+        &self,
+        job: &CaptureJob,
+        row: Option<&(i64, i64)>,
+        was_set_back: impl FnOnce() -> Result<bool, &'static str>,
+    ) -> Result<bool, &'static str> {
+        let Some(&(rowid, arrived_at_ms)) = row else {
+            let is_later = self.said_at_ms.is_some_and(|said| said_by(job) < said);
+            return Ok(is_later && !was_set_back()?);
+        };
+        let arrived_later = job.rowid < rowid;
+        let clock_stood = match arrived_later {
+            true => job.created_at_ms <= arrived_at_ms,
+            false => arrived_at_ms <= job.created_at_ms,
+        };
+        let second = |ms: i64| ms.div_euclid(1_000);
+        Ok(match (job.said_at_ms, self.said_at_ms) {
+            (Some(source), Some(stated))
+                if clock_stood
+                    && job.session_id != self.message.0
+                    && second(source) != second(stated) =>
+            {
+                source < stated
+            }
+            _ => arrived_later,
+        })
+    }
 }
 
 /// The batch parser's view: whole-document shape is typed once, and each
@@ -2473,6 +2517,7 @@ impl CaptureCheckpoint {
                         text: &fragment.source.text[fragment.range.clone()],
                     },
                     BesideFragment::of(&fragment.source.text, fragment.range.clone()),
+                    fragment.said_at_ms,
                     now_ms(),
                 ) {
                     Ok(CaptureEnqueue::Accepted { .. }) => accepted.push(fragment.digest),
@@ -2788,6 +2833,7 @@ impl HandlerCore {
                         lead: &beside.lead,
                         tail: &beside.tail,
                     },
+                    beside.said_at_ms,
                     now_ms(),
                 ) {
                     Ok(CaptureEnqueue::Accepted { job_id, .. }) => accepted.push(job_id),
@@ -3325,36 +3371,48 @@ impl CaptureWork {
         )
     }
 
-    /// Names on each stored statement of the user the sources of the batch that entered the queue ahead of its
-    /// message. `messages` holds one message for each of `jobs`, in order. The candidates were read before the queue,
-    /// so it holds the row of each statement among them that it has not dropped since. A statement with no row behind
-    /// the earliest source is placed ahead of every source.
+    /// Names on each stored statement of the user, which names none yet, the sources of the batch that the user typed
+    /// ahead of its message ([`StatedIn::is_later_than`]). `messages` holds one message for each of `jobs`, in order.
+    /// The candidates were read before the queue, so it holds the row of each statement among them that it has not
+    /// dropped since. The queue is asked for the rows behind the earliest source, and for every row where a
+    /// statement's time is later than that of a source: in any other case a statement with no row in the answer is
+    /// ahead of every source.
     fn place_statements(
         &self,
         existing: &mut [ExistingCaptureMemory],
         messages: &[CaptureMessage],
         jobs: &[CaptureJob],
     ) -> Result<(), &'static str> {
+        let stated = || existing.iter().filter_map(|row| row.stated_in.as_ref());
         let earliest = jobs.iter().min_by_key(|job| job.rowid);
-        let Some(earliest) =
-            earliest.filter(|_| existing.iter().any(|row| row.stated_in.is_some()))
-        else {
+        let Some(earliest) = earliest.filter(|_| stated().next().is_some()) else {
             return Ok(());
         };
-        let named: HashSet<_> = (existing.iter().filter_map(|row| row.stated_in.as_ref()))
-            .map(|stated| stated.message.clone())
-            .collect();
+        let named: HashSet<_> = stated().map(|stated| stated.message.clone()).collect();
         let named: Vec<_> = named.into_iter().collect();
+        let first_said = jobs.iter().map(said_by);
+        let is_wide = stated().filter_map(|stated| stated.said_at_ms).max() > first_said.min();
+        let behind = if is_wide { 0 } else { earliest.rowid };
         let arrived = self
             .store
-            .memory_captures_queued_behind(&earliest.project, earliest.rowid, &named)
+            .memory_captures_queued_behind(&earliest.project, behind, &named)
             .map_err(|_| "store_failed")?;
-        for stated in existing.iter_mut().filter_map(|row| row.stated_in.as_mut()) {
-            let row = arrived.get(&stated.message);
-            stated.ahead = (messages.iter().zip(jobs))
-                .filter(|(_, job)| row.is_some_and(|&row| job.rowid < row))
-                .map(|(message, _)| message.id.clone())
-                .collect();
+        for (message, job) in messages.iter().zip(jobs) {
+            // Every rule whose row is gone asks the same of a source, which one read of the project's rows answers.
+            let mut set_back = None;
+            let mut was_set_back = || {
+                if set_back.is_none() {
+                    let is_shown = self.store.memory_capture_clock_was_set_back(job);
+                    set_back = Some(is_shown.map_err(|_| "store_failed")?);
+                }
+                Ok(set_back == Some(true))
+            };
+            for stated in existing.iter_mut().filter_map(|row| row.stated_in.as_mut()) {
+                let row = arrived.get(&stated.message);
+                if stated.is_later_than(job, row, &mut was_set_back)? {
+                    stated.ahead.push(message.id.clone());
+                }
+            }
         }
         Ok(())
     }
@@ -6121,10 +6179,12 @@ fn select_existing_memories(
                 .map(|lead| served(&lead).into_owned()),
                 stated_in: (is_capture_memory(&row.object)
                     && after_user_label(&decision.payload.summary).is_some())
-                .then(|| newest_statement(decision))
-                .and_then(|source| {
+                .then(|| newest_record(decision))
+                .and_then(|record| {
+                    let record = record?;
                     Some(StatedIn {
-                        message: source?,
+                        message: named_message(&record)?,
+                        said_at_ms: record.get(SAID_AT_MS).and_then(Value::as_i64),
                         ahead: Vec::new(),
                     })
                 }),
@@ -6416,13 +6476,25 @@ pub(crate) fn capture_source(decision: &kernel::DecisionRow) -> RowSource {
 /// The rationale key under which a user statement names the session and the message that stated it again last.
 const STATED_AGAIN: &str = "stated_again";
 
+/// The rationale key of the time of the user's message, beside its session and its id.
+const SAID_AT_MS: &str = "said_at_ms";
+
 /// The session and the message of the newest statement of the rule that capture row `decision` records: those of
 /// the repeat that a rewrite recorded under [`STATED_AGAIN`], and with none recorded those the row was stored from.
 pub(crate) fn newest_statement(decision: &kernel::DecisionRow) -> Option<(String, String)> {
-    let record: Value = serde_json::from_str(&decision.payload.rationale).ok()?;
+    named_message(&newest_record(decision)?)
+}
+
+/// The object of capture row `decision` that names its newest statement's message.
+fn newest_record(decision: &kernel::DecisionRow) -> Option<Value> {
+    let mut record: Value = serde_json::from_str(&decision.payload.rationale).ok()?;
     (record.get("source")?.as_str()? == CAPTURE_SOURCE_ID).then_some(())?;
-    let named = record.get(STATED_AGAIN).unwrap_or(&record);
-    let field = |name: &str| Some(named.get(name)?.as_str()?.to_owned());
+    let again = record.get_mut(STATED_AGAIN).map(Value::take);
+    Some(again.unwrap_or(record))
+}
+
+fn named_message(record: &Value) -> Option<(String, String)> {
+    let field = |name: &str| Some(record.get(name)?.as_str()?.to_owned());
     Some((field("session")?, field("message")?))
 }
 
@@ -6541,10 +6613,10 @@ const CARRIED_CITATIONS: std::num::NonZeroUsize = std::num::NonZeroUsize::new(25
 /// The record a rewrite leaves on the row that supersedes a statement.
 enum Rewrite {
     Contested(Contest),
-    /// Lifts a contest, where the statement holds one. `Some` is the session and the message of a repeat that is the
-    /// statement's newest: the superseding row names them under [`STATED_AGAIN`] and keeps the commit that first
+    /// Lifts a contest, where the statement holds one. `Some` names the message of a repeat that is the
+    /// statement's newest, as the superseding row does under [`STATED_AGAIN`], which keeps the commit that first
     /// recorded the statement.
-    Settled(Option<(String, String)>),
+    Settled(Option<Value>),
     /// The superseding row records `End` in its `ended_by` rationale field,
     /// is admitted without approval, and the statement record is retired.
     Ended(End),
@@ -6625,9 +6697,8 @@ fn rewrite_statement(
         }
         Rewrite::Settled(again) => {
             uncontest(&mut rationale);
-            if let Some((session, message)) = again {
+            if let Some(repeat) = again {
                 rationale.insert("stated_seq".to_owned(), json!(stated_commit(statement)));
-                let repeat = json!({"session": session, "message": message});
                 rationale.insert(STATED_AGAIN.to_owned(), repeat);
             }
             Some(approval)
@@ -7962,7 +8033,7 @@ fn publish_captured_memories(
     job: &CaptureJob,
     mut output: PreparedCapture,
     frozen: &str,
-    behind: Option<&HashMap<(String, String), i64>>,
+    behind: Option<&QueuedMessages>,
     settlement: SettlementOutcome,
     pasted_text: bool,
     time: PublicationTime,
@@ -8156,7 +8227,7 @@ struct Publication<'a> {
     /// The messages, each by its session and its id, that the capture queue holds behind the last message that waits
     /// ahead of the source, with their rows. `None` where no message queued ahead of the source waits to be read, so
     /// that no repeat is recorded.
-    behind: Option<&'a HashMap<(String, String), i64>>,
+    behind: Option<&'a QueuedMessages>,
     /// See [`recorded_statements`].
     recorded: &'a StatementRecords,
     notes: &'a std::cell::RefCell<CommitNotes>,
@@ -8437,6 +8508,9 @@ fn write_captured_memories(
         .into_iter()
         .map(|(key, value)| (key.to_owned(), value))
         .collect();
+        if let Some(said_at_ms) = job.said_at_ms.filter(|_| user_source) {
+            rationale.insert(SAID_AT_MS.to_owned(), json!(said_at_ms));
+        }
         // A pasted block's stored text holds its quotation, so its
         // rationale does not hold the text a second time.
         if !pasted_block {
@@ -8616,7 +8690,13 @@ fn write_captured_memories(
         let stated = earlier.get(target).and_then(newest_statement);
         let again = (behind.zip(stated))
             .filter(|(behind, stated)| !behind.contains_key(stated))
-            .map(|_| (job.session_id.clone(), job.message_id.clone()));
+            .map(|_| {
+                let mut repeat = json!({"session": job.session_id, "message": job.message_id});
+                if let Some(said_at_ms) = job.said_at_ms {
+                    repeat[SAID_AT_MS] = json!(said_at_ms);
+                }
+                repeat
+            });
         // A queued repeat settles a contest only when the target is still
         // contested, its text equals the repeat's under `statement_text`,
         // and the rewrite succeeds, which needs the target live and served
@@ -8834,6 +8914,8 @@ mod tests {
             attempts: 0,
             failures: 0,
             rowid: 1,
+            created_at_ms: 0,
+            said_at_ms: None,
         };
         let (first, second) = ("a".repeat(64), "b".repeat(64));
         assert_eq!(
@@ -16264,7 +16346,43 @@ mod tests {
             attempts: 1,
             failures: 0,
             rowid: 1,
+            created_at_ms: 0,
+            said_at_ms: None,
         }
+    }
+
+    /// The queue's other rows are read for a clock that was set back only where the row of the rule's message is gone
+    /// and the rule's time is later than that of the source. It rejects a placement that reads them for every
+    /// source.
+    #[test]
+    fn the_other_rows_are_read_only_for_a_rule_whose_row_is_gone() {
+        let source = CaptureJob {
+            rowid: 5,
+            created_at_ms: 50_000,
+            said_at_ms: Some(40_000),
+            ..job("source")
+        };
+        let asked = |said_at_ms, row: Option<(i64, i64)>| {
+            let stated = StatedIn {
+                message: ("other".to_owned(), "rule".to_owned()),
+                said_at_ms,
+                ahead: Vec::new(),
+            };
+            let reads = std::cell::Cell::new(0);
+            let was_set_back = || {
+                reads.set(reads.get() + 1);
+                Ok(false)
+            };
+            let is_later = stated.is_later_than(&source, row.as_ref(), was_set_back);
+            (is_later.unwrap(), reads.get())
+        };
+        let (ahead, behind) = (Some((4, 49_000)), Some((6, 90_000)));
+        assert_eq!(asked(Some(45_000), ahead), (true, 0));
+        assert_eq!(asked(Some(80_000), behind), (true, 0));
+        assert_eq!(asked(None, behind), (true, 0));
+        assert_eq!(asked(None, None), (false, 0));
+        assert_eq!(asked(Some(40_000), None), (false, 0));
+        assert_eq!(asked(Some(40_001), None), (true, 1));
     }
 
     #[test]

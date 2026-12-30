@@ -1,0 +1,558 @@
+//! Which of two statements the user typed later, by the time that the harness gave each message.
+//!
+//! The user types a rule in one harness at five past ten, and an older sentence on the same port, typed in the other
+//! harness at ten, is handed in behind it. Each test plays the model, whose answer names the stored statement under
+//! `replaces`. The daemon's clock stands past both times when a message is handed in, and moves by the test's steps
+//! alone.
+
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use sha2::{Digest, Sha256};
+
+use super::*;
+
+/// A daemon with a Pi session and an OpenCode session, and ten o'clock.
+struct Morning {
+    daemon: KernelDaemon,
+    opencode: (RouteHandle, &'static str),
+    ten: i64,
+}
+
+impl Morning {
+    /// Starts the daemon a minute ahead of ten, whose clock then stands at half past. The daemon reads no message that
+    /// was typed ahead of the last change of the user's file, which the test wrote just now.
+    async fn start() -> Self {
+        let daemon = start().await;
+        let opencode = (bind_opencode(&daemon).await, SECOND);
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+        // The start of a second, so that a case knows which of its times share one.
+        let ten = (now.as_secs() + 60) * 1_000;
+        kernel::test_clock::step(31 * MINUTE_MS);
+        Self {
+            daemon,
+            opencode,
+            ten: ten.try_into().unwrap(),
+        }
+    }
+
+    /// Ends the daemon, and sets the clock back for the next one of the test, which moved it by `step` meanwhile.
+    async fn end(self, step: i64) {
+        self.daemon.shutdown().await;
+        kernel::test_clock::step(-31 * MINUTE_MS - step);
+    }
+
+    /// Hands in one message of the user with the time its harness gives it, in milliseconds behind ten.
+    async fn offer(
+        &self,
+        (route, session): (RouteHandle, &str),
+        (id, text): (&str, &str),
+        behind_ten: Option<i64>,
+    ) {
+        let mut message = json!({"id": id, "role": "user", "text": text});
+        if let Some(behind_ten) = behind_ten {
+            message["created_at_ms"] = json!(self.ten + behind_ten);
+        }
+        let request =
+            json!({"method": "memory.capture", "session_id": session, "messages": [message]});
+        let offered = self.daemon.call_on(route, request).await;
+        let jobs = offered["jobs"].as_array().map(Vec::len);
+        assert_eq!(jobs, Some(1), "{offered}");
+    }
+
+    /// Hands in the rule on `route` with the time `behind_ten` and stores it.
+    async fn store_the_rule(&self, route: (RouteHandle, &str), behind_ten: Option<i64>) {
+        self.offer(route, ("typed-1", CORRECTION), behind_ten).await;
+        extract_on(&self.daemon, route, no_links).await;
+    }
+}
+
+/// The rule was typed at five past ten and the older sentence at ten, and the sentence is handed in behind the rule and
+/// read last. The rule stands alone in the next session's block, and the sentence is kept for search as typed before
+/// it. In the second case the daemon's queue is resumed between the two, as a start does, so the rule's time comes out
+/// of the rule's record.
+///
+/// It rejects a daemon that goes by the order of arrival, one that drops the late sentence, and one that holds a rule's
+/// time in memory alone.
+#[tokio::test]
+async fn a_sentence_handed_in_late_replaces_no_rule_that_was_typed_after_it() {
+    if ran_in_a_child(
+        "typed_time::a_sentence_handed_in_late_replaces_no_rule_that_was_typed_after_it",
+    ) {
+        return;
+    }
+    for resumed in [false, true] {
+        let morning = Morning::start().await;
+        let daemon = &morning.daemon;
+        morning
+            .store_the_rule(PI_SESSION, Some(5 * MINUTE_MS))
+            .await;
+        if resumed {
+            let store = daemon.memory_store().unwrap();
+            store.restart_memory_capture_for_test();
+        }
+        morning
+            .offer(morning.opencode, ("typed-2", FIRST), Some(0))
+            .await;
+        extract_on(daemon, morning.opencode, replaces).await;
+        assert_the_correction_stands(daemon).await;
+        assert_drained(daemon, 2).await;
+        morning.end(0).await;
+    }
+}
+
+/// What became of the queue's row of the rule's message ahead of the reading of the sentence.
+#[derive(Clone, Copy)]
+enum RuleRow {
+    Held,
+    /// The rule's session is deleted.
+    Deleted,
+    /// The prune of the rows that are thirty days old took it.
+    Pruned,
+}
+
+/// The rule `CORRECTION`, stored from one session, and the sentence `FIRST`, read behind it with an answer that
+/// replaces it.
+struct Telling {
+    case: &'static str,
+    /// The times of the two that their harnesses give, in milliseconds behind ten.
+    rule: Option<i64>,
+    sentence: Option<i64>,
+    /// Whether the sentence is handed in ahead of the rule, and waits while the rule is stored.
+    waits: bool,
+    /// Whether the rule is typed in OpenCode, and not in Pi.
+    in_opencode: bool,
+    /// Whether the sentence is typed in the rule's own session, and not in the other harness.
+    in_one_session: bool,
+    /// How far the daemon's clock moves between the two hand-ins.
+    step: i64,
+    row: RuleRow,
+    /// Whether a message of the sentence's session is stored ahead of both.
+    has_an_earlier_row: bool,
+    /// Whether the queue is resumed ahead of the reading of the sentence, as a start of the daemon does.
+    resumed: bool,
+    /// The one of the two that the next session's block holds.
+    stands: &'static str,
+}
+
+/// A rule of five past ten, and a sentence of ten that is handed in behind it from another session and replaces it.
+const REPLACED: Telling = Telling {
+    case: "",
+    rule: Some(5 * MINUTE_MS),
+    sentence: Some(0),
+    waits: false,
+    in_opencode: false,
+    in_one_session: false,
+    step: 0,
+    row: RuleRow::Held,
+    has_an_earlier_row: false,
+    resumed: false,
+    stands: FIRST,
+};
+
+impl Telling {
+    async fn run(self) {
+        let morning = Morning::start().await;
+        let daemon = &morning.daemon;
+        let of_the_rule = match self.in_opencode {
+            true => morning.opencode,
+            false => PI_SESSION,
+        };
+        let of_the_sentence = match self.in_opencode == self.in_one_session {
+            true => morning.opencode,
+            false => PI_SESSION,
+        };
+        let hand_in = || morning.offer(of_the_sentence, ("typed-2", FIRST), self.sentence);
+        if self.has_an_earlier_row {
+            let earlier = morning.offer(of_the_sentence, ("typed-0", OTHER), Some(0));
+            earlier.await;
+            extract_on(daemon, of_the_sentence, no_links).await;
+        }
+        if self.waits {
+            hand_in().await;
+            kernel::test_clock::step(self.step);
+        }
+        morning.store_the_rule(of_the_rule, self.rule).await;
+        if !self.waits {
+            kernel::test_clock::step(self.step);
+            hand_in().await;
+        }
+        let store = daemon.memory_store().unwrap();
+        match self.row {
+            RuleRow::Held => {}
+            RuleRow::Deleted => {
+                let delete = json!({"method": "session.delete", "session_id": of_the_rule.1});
+                let deleted = daemon.call_on(of_the_rule.0, delete).await;
+                assert_eq!(deleted["ok"], true, "{}: {deleted}", self.case);
+            }
+            RuleRow::Pruned => {
+                let later = morning.ten + 32 * 24 * 60 * MINUTE_MS;
+                let pruned = store.prune_terminal_memory_captures(later).unwrap();
+                assert_eq!(pruned, 1, "{}", self.case);
+            }
+        }
+        if self.resumed {
+            store.restart_memory_capture_for_test();
+        }
+        extract_on(
+            daemon,
+            of_the_sentence,
+            |offered| json!({"replaces": offered_id(offered, CORRECTION)}),
+        )
+        .await;
+        self.assert_stands(&morning, of_the_sentence).await;
+        morning.end(self.step).await;
+    }
+
+    /// Checks the next session's block, that the other statement is kept only where it is the sentence, and that the
+    /// queue of the sentence is settled.
+    async fn assert_stands(&self, morning: &Morning, (route, session): (RouteHandle, &str)) {
+        let (daemon, case) = (&morning.daemon, self.case);
+        let (other, kept) = match self.stands == FIRST {
+            true => (CORRECTION, 0),
+            false => (FIRST, 1),
+        };
+        let block = next_block(daemon).await;
+        assert!(
+            block.contains(self.stands) && !block.contains(other),
+            "{case}: {block}"
+        );
+        assert_eq!(stored_of(daemon, other).await, kept, "{case}");
+        let next = json!({"method": "memory.capture.next", "session_id": session, "model": MODEL});
+        let ended = daemon.call_on(route, next).await;
+        assert_eq!(
+            (&ended["state"], &ended["failed"]),
+            (&json!("ready"), &json!(0)),
+            "{case}: {ended}"
+        );
+    }
+}
+
+/// The sentence is the later one by its harness's time, handed in behind the rule or ahead of it, and replaces the
+/// rule. In the last case the harness's clock of the rule runs an hour ahead: the rule was typed no later than the
+/// daemon got it, at half past ten, and the sentence of twenty to eleven, handed in a quarter of an hour later,
+/// corrects it.
+///
+/// It rejects a daemon that keeps out each sentence of another session, one that goes by the order of arrival alone,
+/// and one that takes a time from the future as it is.
+#[tokio::test]
+async fn a_correction_that_was_typed_later_replaces_its_rule() {
+    if ran_in_a_child("typed_time::a_correction_that_was_typed_later_replaces_its_rule") {
+        return;
+    }
+    let cases = [
+        Telling {
+            case: "handed in behind the rule",
+            rule: Some(0),
+            sentence: Some(5 * MINUTE_MS),
+            ..REPLACED
+        },
+        Telling {
+            case: "handed in ahead of the rule",
+            rule: Some(0),
+            sentence: Some(5 * MINUTE_MS),
+            waits: true,
+            ..REPLACED
+        },
+        Telling {
+            case: "behind a rule whose time is ahead of the daemon's clock",
+            rule: Some(90 * MINUTE_MS),
+            sentence: Some(40 * MINUTE_MS),
+            step: 15 * MINUTE_MS,
+            ..REPLACED
+        },
+    ];
+    for case in cases {
+        case.run().await;
+    }
+}
+
+/// The daemon's clock is set back ten minutes between the two hand-ins, so the stamps of the two rows stand in the
+/// other order than their numbers. The typed times name the one that arrived first as the later one, and the order of
+/// arrival decides. It rejects a daemon that compares the typed times alone.
+#[tokio::test]
+async fn a_clock_that_was_set_back_between_two_statements_leaves_the_order_of_arrival() {
+    if ran_in_a_child(
+        "typed_time::a_clock_that_was_set_back_between_two_statements_leaves_the_order_of_arrival",
+    ) {
+        return;
+    }
+    let set_back = Telling {
+        case: "the sentence behind the rule",
+        step: -10 * MINUTE_MS,
+        ..REPLACED
+    };
+    set_back.run().await;
+    let set_back = Telling {
+        case: "the sentence ahead of the rule",
+        rule: Some(0),
+        sentence: Some(5 * MINUTE_MS),
+        waits: true,
+        step: -10 * MINUTE_MS,
+        stands: CORRECTION,
+        ..REPLACED
+    };
+    set_back.run().await;
+}
+
+/// The typed times decide nothing where one of the two is missing, where both fall in one second, where the two are
+/// of one session, and where the queue was resumed while the sentence waited. A rule with no time in its record is a
+/// rule of an earlier build. The order of arrival then decides, for the one that arrived first and for the one that
+/// arrived last. Two times a millisecond apart in two seconds decide.
+///
+/// It rejects a daemon that reads a missing time as 0, one that compares milliseconds, and one that asks for no
+/// session.
+#[tokio::test]
+async fn without_a_time_that_decides_the_order_of_arrival_does() {
+    if ran_in_a_child("typed_time::without_a_time_that_decides_the_order_of_arrival_does") {
+        return;
+    }
+    let cases = [
+        Telling {
+            case: "no time of the rule",
+            rule: None,
+            ..REPLACED
+        },
+        Telling {
+            case: "no time of the rule, which arrived last",
+            rule: None,
+            waits: true,
+            stands: CORRECTION,
+            ..REPLACED
+        },
+        Telling {
+            case: "no time of the sentence",
+            sentence: None,
+            ..REPLACED
+        },
+        Telling {
+            case: "one second",
+            rule: Some(999),
+            ..REPLACED
+        },
+        Telling {
+            case: "two seconds, a millisecond apart",
+            rule: Some(1_000),
+            sentence: Some(999),
+            stands: CORRECTION,
+            ..REPLACED
+        },
+        Telling {
+            case: "one session",
+            in_one_session: true,
+            ..REPLACED
+        },
+        Telling {
+            case: "a sentence queued ahead of a start",
+            resumed: true,
+            ..REPLACED
+        },
+    ];
+    for case in cases {
+        case.run().await;
+    }
+}
+
+/// A rule of twenty to eleven whose row has left the queue, and an older sentence that was handed in ahead of it and
+/// is read last.
+const GONE: Telling = Telling {
+    rule: Some(40 * MINUTE_MS),
+    waits: true,
+    step: 15 * MINUTE_MS,
+    row: RuleRow::Deleted,
+    stands: CORRECTION,
+    ..REPLACED
+};
+
+/// The user corrects a sentence in the second harness and deletes that session, or the prune of old rows takes the
+/// correction's row. The sentence, which waited in the first harness, is read behind that. By its own time, or where the
+/// queue holds none by its arrival, it is older than the time that the correction's record holds, so the correction
+/// stands: in either harness, behind a start of the daemon, which leaves the queue no typed time of the sentence, and
+/// where the sentence was handed in behind the correction.
+///
+/// It rejects a daemon that takes a correction with no row for the older statement, one that asks for the typed time of
+/// the sentence there, and one that goes by its arrival where it holds its time.
+#[tokio::test]
+async fn a_correction_whose_queue_row_is_gone_outlives_the_sentence_that_waited() {
+    if ran_in_a_child(
+        "typed_time::a_correction_whose_queue_row_is_gone_outlives_the_sentence_that_waited",
+    ) {
+        return;
+    }
+    let cases = [
+        Telling {
+            case: "a correction of Pi",
+            ..GONE
+        },
+        Telling {
+            case: "a correction of OpenCode",
+            in_opencode: true,
+            ..GONE
+        },
+        Telling {
+            case: "behind a start",
+            in_opencode: true,
+            resumed: true,
+            ..GONE
+        },
+        Telling {
+            case: "pruned",
+            in_opencode: true,
+            row: RuleRow::Pruned,
+            ..GONE
+        },
+        Telling {
+            case: "handed in behind the correction",
+            rule: Some(5 * MINUTE_MS),
+            waits: false,
+            ..GONE
+        },
+    ];
+    for case in cases {
+        case.run().await;
+    }
+}
+
+/// The rule's row is gone, and the sentence corrects the rule: it was typed behind the time that the rule's record
+/// holds. In the second case the harness's clock of the rule runs an hour ahead, and the rule counts as typed no later
+/// than it arrived. In the last the clock was set back between the rule and the sentence, whose time is then
+/// earlier than the rule's; another row of the project that arrived ahead of the sentence with a later
+/// stamp shows it.
+///
+/// It rejects a daemon that keeps out each sentence behind a rule with no row, one that takes a rule's time from the
+/// future as it is, and one that asks for no other row.
+#[tokio::test]
+async fn a_rule_whose_queue_row_is_gone_is_corrected_by_a_later_sentence() {
+    if ran_in_a_child("typed_time::a_rule_whose_queue_row_is_gone_is_corrected_by_a_later_sentence")
+    {
+        return;
+    }
+    let cases = [
+        Telling {
+            case: "handed in behind the rule",
+            waits: false,
+            sentence: Some(42 * MINUTE_MS),
+            rule: Some(5 * MINUTE_MS),
+            stands: FIRST,
+            ..GONE
+        },
+        Telling {
+            case: "behind a rule whose time is ahead of the daemon's clock",
+            waits: false,
+            sentence: Some(42 * MINUTE_MS),
+            rule: Some(90 * MINUTE_MS),
+            stands: FIRST,
+            ..GONE
+        },
+        Telling {
+            case: "behind a clock set back ahead of the sentence",
+            waits: false,
+            sentence: Some(18 * MINUTE_MS),
+            rule: Some(25 * MINUTE_MS),
+            step: -10 * MINUTE_MS,
+            has_an_earlier_row: true,
+            stands: FIRST,
+            ..GONE
+        },
+    ];
+    for case in cases {
+        case.run().await;
+    }
+}
+
+/// The user states the rule at five past ten and again at twenty past, while a message of OpenCode waits, so the
+/// rule's record names the repeat as its newest statement, with the repeat's own time. A sentence of ten past, handed
+/// in behind both, is older than the repeat and replaces nothing. In the second case the harness gives the repeat no
+/// time: the record holds none for it, and the order of arrival decides for a sentence of ten.
+///
+/// It rejects a daemon that compares the time of the rule's first statement in either case.
+#[tokio::test]
+async fn a_rule_stated_again_goes_by_the_time_of_the_repeat() {
+    if ran_in_a_child("typed_time::a_rule_stated_again_goes_by_the_time_of_the_repeat") {
+        return;
+    }
+    let [five, ten, twenty] = [5, 10, 20].map(|minutes| minutes * MINUTE_MS);
+    for (again, sentence, stands, other) in [
+        (Some(twenty), ten, CORRECTION, FIRST),
+        (None, 0, FIRST, CORRECTION),
+    ] {
+        let morning = Morning::start().await;
+        let (daemon, opencode) = (&morning.daemon, morning.opencode);
+        morning.store_the_rule(PI_SESSION, Some(five)).await;
+        morning.offer(opencode, ("typed-0", OTHER), Some(0)).await;
+        morning
+            .offer(PI_SESSION, ("typed-3", CORRECTION), again)
+            .await;
+        extract_on(
+            daemon,
+            PI_SESSION,
+            |offered| json!({"duplicate_of": offered_id(offered, CORRECTION)}),
+        )
+        .await;
+        let (_, record) = record_of(daemon, CORRECTION).await;
+        let mut repeat = json!({"session": SESSION, "message": "typed-3"});
+        if let Some(again) = again {
+            repeat["said_at_ms"] = json!(morning.ten + again);
+        }
+        assert_eq!(
+            (&record["stated_again"], &record["said_at_ms"]),
+            (&repeat, &json!(morning.ten + five)),
+            "{record}"
+        );
+        extract_on(daemon, opencode, no_links).await;
+        morning
+            .offer(opencode, ("typed-4", FIRST), Some(sentence))
+            .await;
+        extract_on(
+            daemon,
+            opencode,
+            |offered| json!({"replaces": offered_id(offered, CORRECTION)}),
+        )
+        .await;
+        let block = next_block(daemon).await;
+        assert!(
+            block.contains(stands) && !block.contains(other),
+            "{again:?}: {block}"
+        );
+        morning.end(0).await;
+    }
+}
+
+/// The request to the model for a sentence and a rule that both have a time: the members that it had before a message
+/// had one, the prompt byte for byte, and the instructions by their digest, taken with `sha256sum` of the text that the
+/// daemon answered ahead of the change. A change of the instructions on purpose states the digest anew. It rejects a
+/// daemon that tells the model of a time or of a session.
+#[tokio::test]
+async fn the_request_to_the_model_holds_no_time() {
+    if ran_in_a_child("typed_time::the_request_to_the_model_holds_no_time") {
+        return;
+    }
+    let morning = Morning::start().await;
+    morning
+        .store_the_rule(PI_SESSION, Some(5 * MINUTE_MS))
+        .await;
+    let (route, session) = morning.opencode;
+    morning
+        .offer(morning.opencode, ("typed-2", FIRST), Some(0))
+        .await;
+    let next = json!({"method": "memory.capture.next", "session_id": session, "model": MODEL});
+    let mut work = morning.daemon.call_on(route, next).await;
+    assert!(work["lease"].take().is_string(), "{work}");
+    let instructions = work["system"].take();
+    let digest = Sha256::digest(instructions.as_str().unwrap());
+    assert_eq!(
+        format!("{digest:x}"),
+        "a3fc145f3f37e8696d2dbf8a50dc858d0f26af6648890c89a7dbba3e82542738"
+    );
+    let prompt = concat!(
+        r#"{"existing_memories":[{"id":"m1","category":"PROJECT_RULES","#,
+        r#""content":"User stated: Use port 5000 for the staging server, not 4321.","#,
+        r#""can_replace":true,"user_statement":true}],"#,
+        r#""messages":[{"id":"source_1","role":"user","text":"Use port 4321 for the staging server."}]}"#
+    );
+    assert_eq!(
+        work,
+        json!({"state": "work", "lease": null, "system": null, "prompt": prompt, "model": MODEL,
+            "max_output_tokens": 8192, "max_output_bytes": 131_072, "max_duration_ms": 90_000})
+    );
+    morning.end(0).await;
+}

@@ -8485,6 +8485,8 @@ pub struct MemoryStore {
     pub(crate) memory_capture_given_up: Mutex<memory_capture::GivenUpCaptures>,
     /// See [`memory_capture::PlanCounts`].
     pub(crate) memory_capture_plan_counts: Mutex<memory_capture::PlanCounts>,
+    /// See [`memory_capture::SaidTimes`].
+    pub(crate) memory_capture_said_at: Mutex<memory_capture::SaidTimes>,
     /// What left the capture queue, and what it refused, since the store opened.
     pub(crate) memory_capture_since_open: memory_capture::CaptureSinceOpen,
     /// Whether the store's files can hold a queued message's text that a write cleared: one did since the write-ahead log
@@ -8965,6 +8967,7 @@ impl MemoryStore {
             memory_capture_unread: Mutex::default(),
             memory_capture_given_up: Mutex::default(),
             memory_capture_plan_counts: Mutex::default(),
+            memory_capture_said_at: Mutex::default(),
             memory_capture_since_open: memory_capture::CaptureSinceOpen::default(),
             memory_capture_text_cleared: std::sync::atomic::AtomicBool::new(inherits_a_log),
             transform_root_prune: TransformRootPrune::Pruned(0),
@@ -9905,8 +9908,11 @@ impl MemoryStore {
                 )?;
             }
             retire_active_scan_scope(tx, "session", session_id)?;
-            let pending_sources =
-                crate::memory_capture::retire_capture_scans_for_session(tx, session_id)?;
+            let pending_sources = crate::memory_capture::retire_capture_scans_for_session(
+                tx,
+                &self.memory_capture_said_at,
+                session_id,
+            )?;
             let tables = {
                 // Backend infrastructure tables belong to the store crate; the callback scope
                 // refuses to touch them and they hold no session rows.
