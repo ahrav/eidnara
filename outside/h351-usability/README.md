@@ -51,3 +51,4 @@ The seat's findings stand as requests to the campaign's lead (`OUTSIDE-use-aug-u
 | Walk | What it does | Records |
 |---|---|---|
 | `walk-pi10.ts` with `H351_RESEND` unset, `1` and `typed` | Pi: a `Lifted` claim that cites the block of the command's own message, of a resent message, and a typed sentence as the control | `records/pi10-marked/`, `pi10-resent/`, `pi10-typed/` |
+| `walk-oc7.ts` | OpenCode's terminal (`opencode attach`): what it draws of an augmented message, and what `/undo` puts back | `records/oc-screen/` |

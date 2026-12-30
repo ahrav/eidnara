@@ -20,6 +20,8 @@ type Client = any;
 
 export interface OcSitting {
     sessionId: string;
+    /** The address of the OpenCode server of this sitting. */
+    url: string;
     client: Client;
     told: string[];
     prompt(text: string): Promise<void>;
@@ -86,6 +88,7 @@ export function openCodeUser(
                 if (!id) throw new Error("OpenCode began no session");
                 return {
                     sessionId: id,
+                    url: opencode.url,
                     client,
                     told,
                     log,

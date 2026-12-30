@@ -1,0 +1,4 @@
+server: http://127.0.0.1:37179
+{"screenBytes":14777,"showsTypedPrompt":true,"showsTheTag":false,"showsTheBlocksWords":false,"showsTheRuleInTheBlock":1}
+{"afterUndoBytes":1066,"inputShowsTypedPrompt":true,"inputShowsTheTag":false,"inputShowsTheBlocksWords":false}
+exit 0: Daemon stop: stopped (stopped)
