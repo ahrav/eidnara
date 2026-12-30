@@ -1,7 +1,7 @@
 // The frame of the laws: what a case is, how a road is asked, and the store generator.
 import { type Json, openLines, openTools, type Session } from "./gateway";
 import { COMMON, FILLER, RARE, type Rng, SCRIPTS, text } from "./gen";
-import { type Host, projectDir, type Ws } from "./host";
+import { type Host, projectDir, restartHost, type Ws } from "./host";
 import type { PluginRoad, pluginSearch } from "./plugin";
 import { type Op, Store } from "./world";
 
@@ -119,6 +119,11 @@ export class Ctx {
         if (!rec || !store.ws.directory) throw new Error(`no record ${name} of a mapped project to mark`);
         const outcome = await this.plugins.mark(store.ws.directory, rec.head, event);
         if (outcome !== "applied") throw new Error(`the mark ${event} was not applied: ${outcome}`);
+    }
+    /** Ends the daemon and starts it on the same data root; every session of the case is closed first. */
+    async restart(): Promise<void> {
+        await this.close();
+        restartHost(this.host);
     }
     async close(): Promise<void> {
         for (const session of this.sessions.values()) await session.close().catch(() => undefined);

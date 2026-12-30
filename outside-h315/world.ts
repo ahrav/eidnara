@@ -24,6 +24,8 @@ export interface Live extends Rec {
     retired: boolean;
     /** The place of the record's last write among the store's statements. */
     touched: number;
+    /** Every id that the store gave the record, the first one first; the place in the list plus one is that version's revision. */
+    ids: string[];
     born: number;
 }
 
@@ -62,7 +64,7 @@ export class Store {
             if (op.t === "put") {
                 const who = op.rec.author ? { author: op.rec.author, own: op.rec.own } : undefined;
                 const written = seed(this.host, this.ws, { put: { name: op.rec.name, memory: memory(op.rec) } }, who);
-                this.recs.set(op.rec.name, { ...op.rec, key: written.object_id, head: written.object_id, revision: written.revision, retired: false, touched: at, born: at });
+                this.recs.set(op.rec.name, { ...op.rec, key: written.object_id, head: written.object_id, revision: written.revision, retired: false, touched: at, born: at, ids: [written.object_id] });
                 this.names.set(written.object_id, op.rec.name);
                 continue;
             }
@@ -73,6 +75,7 @@ export class Store {
             if (op.t === "correct") {
                 const written = seed(this.host, this.ws, { correct: { predecessor, memory: memory({ cat: rec.cat, summary: op.summary, rationale: op.rationale }) } }, who);
                 Object.assign(rec, { summary: op.summary, rationale: op.rationale, head: written.object_id, revision: written.revision, touched: at });
+                rec.ids.push(written.object_id);
                 this.names.set(written.object_id, op.name);
             } else {
                 seed(this.host, this.ws, { retire: { memory: predecessor } }, who);

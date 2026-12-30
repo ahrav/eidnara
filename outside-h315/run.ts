@@ -10,10 +10,11 @@ import { LAWS_B } from "./laws2";
 import { LAWS_C } from "./laws3";
 import { LAWS_D } from "./laws4";
 import { LAWS_E } from "./laws5";
+import { LAWS_F } from "./laws6";
 import { pluginSearch } from "./plugin";
 import type { Op } from "./world";
 
-export const LAWS: Law[] = [...LAWS_A, ...LAWS_B, ...LAWS_C, ...LAWS_D, ...LAWS_E];
+export const LAWS: Law[] = [...LAWS_A, ...LAWS_B, ...LAWS_C, ...LAWS_D, ...LAWS_E, ...LAWS_F];
 
 const args = new Map<string, string>();
 for (let at = 2; at < process.argv.length; at += 2) args.set((process.argv[at] as string).replace(/^--/, ""), process.argv[at + 1] as string);

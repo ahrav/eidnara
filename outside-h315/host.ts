@@ -8,6 +8,8 @@ export interface Host {
     dir: string;
     bin: string;
     env: Record<string, string>;
+    /** The arguments of the start, for a restart on the same data root. */
+    start: string[];
 }
 
 /** Starts a daemon under `dir/d` from the payload directory `payload` with its manifest digest. */
@@ -21,7 +23,7 @@ export function startHost(dir: string, payload: string, digest: string): Host {
         XDG_CONFIG_HOME: join(dir, "cfg"),
         XDG_DATA_HOME: join(dir, "d"),
     };
-    const host: Host = { dir, bin, env };
+    const host: Host = { dir, bin, env, start: ["start", "--payload-dir", payload, "--payload-manifest-digest", digest] };
     const run = spawnSync(bin, ["start", "--payload-dir", payload, "--payload-manifest-digest", digest], { env, stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" });
     if (run.status !== 0 || !run.stdout.includes('"state":"running"')) throw new Error(`daemon start failed: ${run.stdout} ${run.stderr}`);
     writeFileSync(join(dir, "d/eidnara/portable-seeding.marker"), "");
@@ -75,4 +77,12 @@ export function projectDir(host: Host, name: string): string {
     const dir = join(host.dir, "proj", name);
     mkdirSync(join(dir, ".git"), { recursive: true });
     return dir;
+}
+
+/** Stops the daemon and starts it again on the same data root. */
+export function restartHost(host: Host): void {
+    const stopped = spawnSync(host.bin, ["stop"], { env: host.env, stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" });
+    if (!stopped.stdout.includes('"state":"stopped"')) throw new Error(`daemon stop answered: ${stopped.stdout} ${stopped.stderr}`);
+    const started = spawnSync(host.bin, host.start, { env: host.env, stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" });
+    if (started.status !== 0 || !started.stdout.includes('"state":"running"')) throw new Error(`daemon start failed: ${started.stdout} ${started.stderr}`);
 }
