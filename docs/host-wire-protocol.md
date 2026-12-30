@@ -833,7 +833,7 @@ attempt. The effect counters `attestation_committed`, `attestation_replayed`, `s
 `waiting_messages`, with `count` and `oldest_at_ms`: how many pending
 sources without a frozen plan stand in the capture queue of the session's
 route (Section 7.9), and when the oldest was first queued. A part of a long
-message counts as one. The next session of that queue sends them, under the
+message counts as one. A later session of that queue can send them, under the
 credentials that it has. `in_other_sessions` is how many of them waited when the daemon was
 started and are of other sessions, so that this one does not get them: it shows
 a credential that the daemon has none for (`absent_on_host`, Section 7.2). Their
@@ -2322,12 +2322,15 @@ as it creates the session, as a terminal of Eidnara's plugin names one that is
 opened again, or at the first prompt of an `opencode run` that hosts its own
 server, including one that resumes a session. OpenCode skips the opening drain
 if the session's directory or its Git root is the home directory and the user
-has not set `allow_home_project` to true. It does the same while a deletion of
-one of the project's sessions is still noted, neither confirmed nor given up, for
-the connection file that the plugin uses, by an earlier build, whose notes name
-none, or for a connection file that resolves to no file while the plugin's own
-resolves to none either; a deletion note the plugin cannot read holds back opening drains for every
-project. An opening that a note holds back does not count, so the next time that
+has not set `allow_home_project` to true. It also skips the opening drain while
+a deletion note for the project remains that names the plugin's connection file,
+even by another name, names no connection file, as in an earlier build, or names
+a file the plugin cannot tell from its own because a look found neither file; if
+the plugin cannot tell what notes are there, or a note remains from which it
+cannot read a deletion, it skips opening drains for every project. OpenCode
+starts no drain at the end of a turn either, nor behind a further checkpoint,
+while such a deletion is noted; a note that it cannot read holds back none of
+these. An opening that a note holds back does not count, so the next time that
 a terminal names the session is its opening. Neither the opening nor a prompt
 waits for that drain, and its calls of `memory.capture.next` name no `model`. A
 judging run that a drained `next` started (above) is the daemon's own and can
