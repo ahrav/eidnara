@@ -68,7 +68,7 @@ function harness(kernel = new FakeKernel(), enabled = true, root?: string) {
     ): Promise<string> =>
         definition.execute(
             args as never,
-            { sessionID: SESSION, directory: ROOT, callID, agent } as never,
+            { sessionID: SESSION, ask: async () => {}, directory: ROOT, callID, agent } as never,
         ) as Promise<string>;
     return { definition, execute, transport, kernel, tokens, kernelClient };
 }
@@ -129,7 +129,7 @@ describe("eidnara_memory without a daemon", () => {
         }).eidnara_memory;
 
         const text = (await definition.execute(createArgs("Pinned route."), {
-            sessionID: SESSION,
+            sessionID: SESSION, ask: async () => {},
             directory: "/tmp/divergent-tool-context",
             callID: "call-pinned-route",
             agent: "primary",
@@ -165,7 +165,7 @@ describe("eidnara_memory without a daemon", () => {
         const text = (await tool.definition.execute(
             createArgs("never lands") as never,
             {
-                sessionID: SESSION,
+                sessionID: SESSION, ask: async () => {},
                 directory: ROOT,
                 callID: "call-abort",
                 agent: "primary",
@@ -192,7 +192,7 @@ describe("eidnara_memory without a daemon", () => {
         const text = (await tool.definition.execute(
             { action: "archive", objectId: "mem_a" } as never,
             {
-                sessionID: SESSION,
+                sessionID: SESSION, ask: async () => {},
                 directory: ROOT,
                 callID: "call-abort-late",
                 agent: "primary",
@@ -730,7 +730,7 @@ describe("eidnara_memory lifecycle and merge", () => {
             (await tool.definition.execute(
                 { ...args, content: "A different fact from another session." } as never,
                 {
-                    sessionID: "ses-kernel-opencode-2",
+                    sessionID: "ses-kernel-opencode-2", ask: async () => {},
                     directory: ROOT,
                     callID: "call-shared",
                     agent: "primary",
@@ -1313,7 +1313,7 @@ describe("eidnara_memory action allowlist", () => {
         const execute = (args: Record<string, unknown>, callID: string) =>
             definition.execute(
                 args as never,
-                { sessionID: SESSION, directory: ROOT, callID, agent: "primary" } as never,
+                { sessionID: SESSION, ask: async () => {}, directory: ROOT, callID, agent: "primary" } as never,
             ) as Promise<string>;
         return { execute, transport };
     }
@@ -1461,7 +1461,7 @@ describe("eidnara_memory dispute", () => {
         ) =>
             definition.execute(
                 args as never,
-                { sessionID: SESSION, directory: ROOT, callID, agent } as never,
+                { sessionID: SESSION, ask: async () => {}, directory: ROOT, callID, agent } as never,
             ) as Promise<string>;
         return { definition, execute, transport, kernel };
     }
@@ -1583,7 +1583,7 @@ describe("eidnara_memory dispute", () => {
         return h.definition.execute(
             byId as never,
             {
-                sessionID: SESSION,
+                sessionID: SESSION, ask: async () => {},
                 directory: ROOT,
                 callID,
                 agent: "primary",
@@ -1891,7 +1891,7 @@ describe("eidnara_memory candidates", () => {
             definition.execute(
                 args as never,
                 {
-                    sessionID: SESSION,
+                    sessionID: SESSION, ask: async () => {},
                     directory: ROOT,
                     callID: undefined,
                     agent: "primary",
@@ -2299,7 +2299,7 @@ describe("eidnara_memory create of a finding", () => {
         const execute = (args: object) =>
             definition.execute(
                 args as never,
-                { sessionID: SESSION, directory: ROOT, callID: "call-bare" } as never,
+                { sessionID: SESSION, ask: async () => {}, directory: ROOT, callID: "call-bare" } as never,
             );
         const { evidence: _, ...bare } = finding;
         const refusal =
@@ -2403,7 +2403,7 @@ describe("eidnara_memory on what an archive did", () => {
         const { kernelClient } = tool;
         const projectRoot = resolveProjectRootDirectory(ROOT);
         const deps = { kernelClient, resolveProjectPath: () => PROJECT };
-        const context = { sessionID: SESSION, directory: ROOT, callID: "call-search" };
+        const context = { sessionID: SESSION, ask: async () => {}, directory: ROOT, callID: "call-search" };
         return {
             get: await tool.execute({ action: "get", objectIds }, "call-get"),
             list: await renderMemoryList({
@@ -2715,7 +2715,7 @@ describe("eidnara_memory on an install whose user file names a person", () => {
             definition.execute(
                 args as never,
                 {
-                    sessionID: SESSION,
+                    sessionID: SESSION, ask: async () => {},
                     directory: ROOT,
                     callID: "call-1",
                     agent: "primary",
