@@ -714,21 +714,17 @@ impl BuildProvider {
         answer
     }
 
-    /// Runs the operator's command `workspace` with `act` behind it until it answers `done`: again while it answers
-    /// `pending` within `window`, and in it as a seed is sent again: at a refusal that [wrote nothing](refused_unwritten)
-    /// within `refusals` of the last `pending` or else of the start, and at an unknown outcome up to
-    /// [`MAX_UNKNOWN_RESENDS`] times. Any other end fails with the last answer, and so does the cause `search_projection`
-    /// at once, which asks for a rebuild of the search ahead of a repeat.
-    fn operated(
-        &self,
-        act: &[&str],
-        [window, refusals]: [Duration; 2],
-    ) -> Result<(), ProviderError> {
+    /// Runs the operator's command `workspace` with `act` behind it until it answers `done`. It runs again while it answers
+    /// `pending`, and at an unknown outcome up to [`MAX_UNKNOWN_RESENDS`] times, within [`PENDING_WINDOW`] of `began`; and
+    /// in that window at a refusal that [wrote nothing](refused_unwritten) within [`RESEND_WINDOW`] of the last `pending` or
+    /// unknown outcome, or of `began` where neither came. Any other end fails with the last answer, and so does the cause
+    /// `search_projection` at once, which asks for a rebuild of the search ahead of a repeat.
+    fn operated(&self, act: &[&str], began: Instant) -> Result<(), ProviderError> {
         let mut args = vec!["workspace"];
         args.extend(act);
         args.extend(["--operator", OPERATOR]);
-        let (mut answered, mut unknown_runs) = (Instant::now(), 0);
-        let deadline = answered + window;
+        let (mut answered, mut unknown_runs) = (began, 0);
+        let deadline = began + PENDING_WINDOW;
         loop {
             self.runs_its_own_daemon()?;
             let ran = finish(&mut self.command(&args))?;
@@ -744,15 +740,15 @@ impl BuildProvider {
             let [answer, said] = [&ran.stdout, &ran.stderr]
                 .map(|said| String::from_utf8_lossy(said).trim().to_owned());
             let now = Instant::now();
-            if pending {
-                answered = now;
-            }
             let line = said.lines().next().filter(|_| answer.is_empty());
             let unknown = line.is_some_and(|line| line.contains(" outcome unknown ("));
             unknown_runs += usize::from(unknown);
+            if pending || unknown {
+                answered = now;
+            }
             let again = pending
                 || unknown && unknown_runs <= MAX_UNKNOWN_RESENDS
-                || line.is_some_and(refused_unwritten) && now < answered + refusals;
+                || line.is_some_and(refused_unwritten) && now < answered + RESEND_WINDOW;
             if !again || now >= deadline {
                 let name = act[0];
                 return Err(error(format!(
@@ -909,7 +905,7 @@ impl Provider for BuildProvider {
                 {
                     act.extend(["--directory", directory]);
                 }
-                self.operated(&act, [PENDING_WINDOW, RESEND_WINDOW])?;
+                self.operated(&act, Instant::now())?;
                 self.store.memories.remove(key);
                 return Ok(None);
             }
@@ -919,7 +915,7 @@ impl Provider for BuildProvider {
                     return Err(error(DELETES_NO_PROJECT));
                 }
                 let act = ["delete-memory", "--workspace", workspace];
-                self.operated(&act, [PENDING_WINDOW, RESEND_WINDOW])?;
+                self.operated(&act, Instant::now())?;
                 (self.store.memories).retain(|_, kept| kept.workspace != *workspace);
                 return Ok(None);
             }
@@ -1601,20 +1597,23 @@ mod tests {
         std::fs::remove_dir_all(&dir).expect("the directory goes");
     }
 
-    /// The launcher gives one answer at its first run and `done` at each later one, so a provider that passes over the end
-    /// of a window takes the `done`. The windows are over at the start: that of the repeats for a `pending`, and that of
-    /// the refusals. An unknown outcome, which can come behind the second one, asks for the same command again all the
-    /// same, until the first is over.
+    /// The launcher gives the row's answers one a run and `done` behind them, so a provider that passes over the end of a
+    /// window takes the `done`. Each row states how many seconds ago its runs began: at 60 the window of the act is over,
+    /// and at 30 that of a refusal alone. An unknown outcome asks for the same command again there all the same, and a
+    /// refusal behind it has a window of its own.
     #[test]
-    fn a_window_that_is_over_ends_the_runs_of_a_command_but_at_an_unknown_outcome() {
+    fn a_window_that_is_over_ends_the_runs_of_a_command_but_behind_an_unknown_outcome() {
         let base = std::env::temp_dir().join(format!("window-{}", std::process::id()));
         std::fs::create_dir(&base).expect("a directory");
         let launcher = base.join("launcher");
         let text = r#"#!/bin/sh
-if [ -e "$XDG_DATA_HOME/ran" ]; then echo '{"state":"done"}'; exit 0; fi
-: > "$XDG_DATA_HOME/ran"
-printf '%s' "$ANSWER"
-echo "$SAID" >&2
+echo run >> "$XDG_DATA_HOME/runs"
+line=$(printf '%s\n' "$ANSWERS" | sed -n "$(wc -l < "$XDG_DATA_HOME/runs")p")
+case "$line" in
+  '') echo '{"state":"done"}'; exit 0 ;;
+  '{'*) echo "$line" ;;
+  *) echo "$line" >&2 ;;
+esac
 exit 1
 "#;
         std::fs::write(&launcher, text).expect("the launcher");
@@ -1624,31 +1623,30 @@ exit 1
         let unknown = "delete outcome unknown (deadline_expired: reason_withheld); run it again";
         let busy = "delete refused with daemon_busy; nothing was written";
         let ended = [
-            (pending, "", [Duration::ZERO; 2]),
-            ("", unknown, [PENDING_WINDOW, Duration::ZERO]),
-            ("", unknown, [Duration::ZERO; 2]),
-            ("", busy, [PENDING_WINDOW, Duration::ZERO]),
+            (60, pending.to_owned()),
+            (60, unknown.to_owned()),
+            (30, busy.to_owned()),
+            (30, unknown.to_owned()),
+            (30, format!("{unknown}\n{busy}")),
         ]
-        .map(|(answer, said, windows)| {
+        .map(|(seconds, answers)| {
             let data = base.join("data");
             std::fs::create_dir(&data).expect("the data root");
             let launch = Launch {
                 launcher: launcher.clone(),
-                env: vec![
-                    ("ANSWER".into(), answer.into()),
-                    ("SAID".into(), said.into()),
-                ],
+                env: vec![("ANSWERS".into(), answers.clone().into())],
                 ..Launch::default()
             };
             let mut provider = BuildProvider::new(launch, &data).expect("the provider");
             provider.ready = true;
-            let ended = provider.operated(&["delete-memory"], windows);
+            let began = Instant::now().checked_sub(Duration::from_secs(seconds));
+            let ended = provider.operated(&["delete-memory"], began.expect("an earlier instant"));
             drop(provider);
             std::fs::remove_dir_all(&data).expect("the data root goes");
-            ended.map_err(|error| error.0.contains(answer) && error.0.contains(said))
+            ended.map_err(|error| error.0.contains(&answers))
         });
         std::fs::remove_dir_all(&base).expect("the directory goes");
-        assert_eq!(ended, [Err(true), Ok(()), Err(true), Err(true)]);
+        assert_eq!(ended, [Err(true), Err(true), Err(true), Ok(()), Ok(())]);
     }
 
     /// A child that another thread of the process forks holds a copy of the lease's open file until it replaces its
