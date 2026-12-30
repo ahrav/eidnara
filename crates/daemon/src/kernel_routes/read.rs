@@ -105,6 +105,10 @@ pub(crate) struct ReadRequest {
     /// tip.
     #[serde(default)]
     block_room: bool,
+    /// Whether the user asks for these rows, so that they are served also where memory is off. The handler reads it ahead
+    /// of the body, whose parse refuses a value that is no boolean.
+    #[serde(default, rename = "user_list")]
+    _user_list: bool,
     /// Clock the lag age is measured against, so a test can place a read on
     /// either side of the age threshold; production reads take the wall clock.
     #[cfg(feature = "test-support")]
@@ -1931,11 +1935,17 @@ impl HandlerCore {
         entry: &PassEntry<'_>,
         request: Value,
     ) -> PreparedOutcome {
-        let (scope, parsed) =
-            match self.kernel_memory_request::<ReadRequest>(entry.route, request, OPERATION) {
-                Ok(bound) => bound,
-                Err(outcome) => return outcome,
-            };
+        let bound = if request.get("user_list") == Some(&Value::Bool(true)) {
+            // The list that a user asks for is read on every route as on one whose memory is on.
+            self.kernel_request::<ReadRequest>(entry.route, request, OPERATION)
+                .map(|(scope, parsed)| (Some(scope), parsed))
+        } else {
+            self.kernel_memory_request::<ReadRequest>(entry.route, request, OPERATION)
+        };
+        let (scope, parsed) = match bound {
+            Ok(bound) => bound,
+            Err(outcome) => return outcome,
+        };
         if parsed
             .object_ids
             .as_ref()
@@ -1959,9 +1969,9 @@ impl HandlerCore {
         let Ok(surface) = Surface::try_from(parsed.surface.as_str()) else {
             return state_only(KernelOutcome::invalid(InvalidReason::InvalidInput));
         };
-        // A route whose memory is off answers here, behind the checks that ask nothing of the store and ahead of the
-        // store and its state. No store was read, so the page stands at snapshot 0; `as_of` is held to its floor alone,
-        // since only the store knows the tip.
+        // Any other read of a route whose memory is off is answered here, behind the checks that ask nothing of the store
+        // and ahead of the store and its state. No store was read, so the page stands at snapshot 0; `as_of` is held to
+        // its floor alone, since only the store knows the tip.
         let Some(scope) = scope else {
             if parsed.as_of.is_some_and(|as_of| as_of < 0) {
                 return state_only(KernelOutcome::invalid(InvalidReason::InvalidInput));

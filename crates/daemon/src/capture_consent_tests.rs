@@ -619,6 +619,8 @@ async fn what_was_said_while_capture_was_off_is_not_taken_once_it_is_on_again() 
     handler.capture_changed_ms.store(edited, SeqCst);
     let second = said("second", Some(morning + 22));
     assert_eq!(offer(&handler, &[second]).await, accepted(0));
+    // What is passed over is not named either where the queue holds it.
+    assert_eq!(offer(&handler, &before[..1]).await, accepted(0));
 
     let mut replies = [
         capture_ingress("reply-late", "assistant", "Use port 4321.", 1),

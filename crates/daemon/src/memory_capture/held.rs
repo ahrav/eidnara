@@ -70,6 +70,8 @@ impl Offered {
 /// Whose queue a route's fragments go into, and by which word of the user's.
 pub(super) struct Queue {
     pub(super) project: String,
+    /// [`capture_queues`] of the route: `project`, and behind its directory's removal the queue of the directory's own name.
+    pub(super) queues: Vec<String>,
     pub(super) harness: String,
     pub(super) session: String,
     pub(super) consent: UserConsent<CaptureWord>,
@@ -251,7 +253,8 @@ impl Hold {
 
 impl Queue {
     fn bytes(&self) -> usize {
-        self.project.len() + self.harness.len() + self.session.len() + std::mem::size_of::<Self>()
+        let keys = self.project.len() + self.queues.iter().map(String::len).sum::<usize>();
+        keys + self.harness.len() + self.session.len() + std::mem::size_of::<Self>()
     }
 }
 
@@ -300,6 +303,7 @@ impl HandlerCore {
                 .collect()
         };
         let gate = Arc::clone(&self.capture_commit_gate);
+        let routes = Arc::clone(&self.bindings);
         let _ = self.admission().spawn_blocking(move || {
             let _pins = pins;
             // A look can last, so each stands ahead of the gate that a deletion waits for. A hold is one route's, of one word.
@@ -308,13 +312,21 @@ impl HandlerCore {
                 .map(|(hold, shown)| (shown[0].queue.consent.word(), hold, shown))
                 .collect();
             let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
-            let is_deleted = deleted.contains(&session);
             for (word, hold, shown) in ready {
+                let is_deleted = deleted.contains_in(&session, &shown[0].queue.queues);
                 let read_from = match word {
                     CaptureWord::Yes { read_from, .. } if !is_deleted => Some(read_from),
                     CaptureWord::Yes { .. } | CaptureWord::No { .. } => None,
                     CaptureWord::Unanswered | CaptureWord::Failed => continue,
                 };
+                // Under the gate, as at an offer: what was said ahead of the last restore of the fragments' own project is
+                // passed over. A route of another project can hold them, and the project's digest opens the queue's name.
+                let digest = shown[0].queue.project.split(':').next().unwrap_or_default();
+                let last_restore = switch::LastRestore {
+                    bindings: Arc::clone(&routes),
+                    digest: digest.to_owned(),
+                };
+                let read_from = read_from.and_then(|from| last_restore.floor(from));
                 for fragment in shown {
                     let is_it = |held: &Arc<Offered>| Arc::ptr_eq(held, &fragment);
                     // An end of the route, an erase of the project or a task ahead of this one can have taken it.
