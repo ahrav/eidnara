@@ -1,0 +1,91 @@
+[notify info]  ## Eidnara Memory
+
+1 memory of /data/tsw/tmp/h300.w8J3W5/w/c3/repo, page 1 of 1.
+
+- mem_97e6325030e1fe43488a510279dad074
+  block: User stated: We deploy from the release branch only.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+[notify info]  ## Eidnara Memory
+
+- mem_97e6325030e1fe43488a510279dad074
+  block: User stated: We deploy from the release branch only.
+
+Source, as the stored line names it:
+  who spoke: the user
+  session: 01a2c457-744c-7523-97a0-43ceac4d18d6
+  message: 5d8b2079
+  quoted sentence: "We deploy from the release branch only."
+
+It can enter the block.
+This answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.
+[notify info]  ## Eidnara Memory
+
+1 of 1 memory of /data/tsw/tmp/h300.w8J3W5/w/c3/repo with "deploy".
+
+- mem_97e6325030e1fe43488a510279dad074
+  block: User stated: We deploy from the release branch only.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+[notify info]  ## Eidnara Memory
+
+1 of 1 memory of /data/tsw/tmp/h300.w8J3W5/w/c3/repo with "mem_97e6325030e1fe43488a510279dad074".
+
+- mem_97e6325030e1fe43488a510279dad074
+  block: User stated: We deploy from the release branch only.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+[notify info]  ## Eidnara Memory
+
+No memory of /data/tsw/tmp/h300.w8J3W5/w/c3/repo has "kubernetes". A rejected memory is not listed, and one that a correction replaced can be missing as well.
+[answer /eidnara-memory-mark] ## Eidnara Memory: Invalid Arguments
+
+An id of the form nfu_ or dnf_ and 32 hex characters is a named file's. No mark and no tool takes a named file out: later sessions can be given its path while the file exists, and again when it is back.
+[answer /eidnara-memory-mark] ## Eidnara Memory: Nothing Waits
+
+No message of this project in Pi ("/data/tsw/tmp/h300.w8J3W5/w/c3/repo") waits to be read for memory.
+[answer /eidnara-memory-mark] ## Eidnara Memory: Invalid Arguments
+
+Usage: /eidnara-memory-mark list [<page>|<words>], or /eidnara-memory-mark <mark_stale|mark_disputed|explicit_reject|contradict|quarantine> <object_id> [--evidence <id>] [--path <path>@<oid>] [--yes], or /eidnara-memory-mark show <object_id>
+show: says where the memory came from and what replaced it. It changes nothing.
+Or /eidnara-memory-mark drop-waiting [all] [--yes]: it drops the messages of this project, or of all, that no model has read for memory yet.
+mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.
+mark_disputed: evidence speaks against it. It leaves the block and stays listed, and a search can still find it.
+explicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.
+contradict: evidence shows that it is wrong. No list and no search shows it.
+quarantine: it should not be used at all. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.
+For a memory that no list shows, mark_stale and mark_disputed need a valid approval. With one, they bring it back to the list without a question, but not into the block. After mark_disputed every search can find it again. After mark_stale the plugin's own scan can, and ranked search cannot.
+mark_disputed and contradict cite evidence with --evidence, --path, or both; the other events take neither.
+--evidence names a live evidence id of this project; --path names a relative repository path without spaces and a 40- or 64-character lowercase hex git object id.
+Refusals: invalid_input (missing or malformed evidence), not_found (unknown, retired, or foreign evidence or object), admission_policy (also where the daemon has memory off for this project), class_over_declared, operation_key_reused.
+The preview reports the named memory's visibility only; a dispute on an approval also demotes the memories that rest on it in the same commit.
+[answer /eidnara-memory-mark] ## Eidnara Memory: Invalid Arguments
+
+Usage: /eidnara-memory-mark list [<page>|<words>], or /eidnara-memory-mark <mark_stale|mark_disputed|explicit_reject|contradict|quarantine> <object_id> [--evidence <id>] [--path <path>@<oid>] [--yes], or /eidnara-memory-mark show <object_id>
+show: says where the memory came from and what replaced it. It changes nothing.
+Or /eidnara-memory-mark drop-waiting [all] [--yes]: it drops the messages of this project, or of all, that no model has read for memory yet.
+mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.
+mark_disputed: evidence speaks against it. It leaves the block and stays listed, and a search can still find it.
+explicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.
+contradict: evidence shows that it is wrong. No list and no search shows it.
+quarantine: it should not be used at all. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.
+For a memory that no list shows, mark_stale and mark_disputed need a valid approval. With one, they bring it back to the list without a question, but not into the block. After mark_disputed every search can find it again. After mark_stale the plugin's own scan can, and ranked search cannot.
+mark_disputed and contradict cite evidence with --evidence, --path, or both; the other events take neither.
+--evidence names a live evidence id of this project; --path names a relative repository path without spaces and a 40- or 64-character lowercase hex git object id.
+Refusals: invalid_input (missing or malformed evidence), not_found (unknown, retired, or foreign evidence or object), admission_policy (also where the daemon has memory off for this project), class_over_declared, operation_key_reused.
+The preview reports the named memory's visibility only; a dispute on an approval also demotes the memories that rest on it in the same commit.

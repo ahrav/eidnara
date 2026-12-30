@@ -1,0 +1,8 @@
+=== pi -p "Our tests run on vitest."
+Noted.
+=== pi -p "/eidnara-status"
+=== pi -p "/eidnara-memory-mark drop-waiting"
+## Eidnara Memory: Confirmation Needed
+Drop 1 message of this project in Pi ("/data/tsw/tmp/h300.w8J3W5/w/c11/repo") that waits to be read for memory? It can be a part of a longer one. One that a model gives back before you answer is dropped as well. Capture makes no memory of it, also when its session is opened again within 30 days. A fork that you made of that session can offer it again, and so can the session itself where you delete it and bring it back. The drop keeps a model from reading it for memory, unless it is at a model already. Where Eidnara manages a session's context window, its words also stay in that session's stored history in Eidnara's store until you delete the session and run /eidnara-forget, or the store is removed, as the README says under "Deleting what is stored of one Pi session".
+Nothing was dropped. To drop it, run:
+/eidnara-memory-mark drop-waiting up-to-9-244a5ebd21bbcb88 --yes

@@ -1,0 +1,45 @@
+00:54:16 Pi open in 410 ms; told: [ "[setStatus] eidnara: 0 (0%)" ]
+00:54:16 > From now on always run clippy.
+ Noted.
+00:54:18 > /eidnara-memory-mark list
+ [notify] ## Eidnara Memory
+
+1 memory of /data/tsw/tmp/h300.w8J3W5/hl-c8, page 1 of 1.
+
+- mem_fe1f025931da0ee28ab2d777dcee43b5
+  block: User stated: From now on always run clippy.
+
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+00:54:22 > /eidnara-status
+ [notify] ## Eidnara Status
+
+### Module Cache
+- Usage: 0 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- AWS credentials: environment ready
+- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]
+
+### Tail Hygiene
+- Reclaimable / eligible: 0.0% · 0 / 8 tok
+- Reasoning is excluded from both terms.
+
+### Memory Project
+- /data/tsw/tmp/h300.w8J3W5/hl-c8
+- Memories: 1
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+00:54:26 told: [ "[setStatus] eidnara: 0 (0%)", "[setStatus] eidnara: 0 (0%) · on",
+  "[setStatus] eidnara: 20 (0%) · on", "[notify] ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h300.w8J3W5/hl-c8, page 1 of 1.\n\n- mem_fe1f025931da0ee28ab2d777dcee43b5\n  block: User stated: From now on always run clippy.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+  "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 8 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h300.w8J3W5/hl-c8\n- Memories: 1\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+]
+00:54:16 refused-host "pi.dev"
+00:54:16 refused-host "pi.dev"
+00:54:16 refused-host "pi.dev"
+00:54:16 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"}
+00:54:16 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"From now on always run clippy.\",\"quote\":\"From now on always run clippy.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}

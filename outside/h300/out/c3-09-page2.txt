@@ -1,0 +1,35 @@
+00:59:15 Pi open in 417 ms; told: [ "[setStatus] eidnara: 0 (0%)" ]
+00:59:15 > /eidnara-memory-mark list 2
+ [notify] ## Eidnara Memory
+
+4 memories of /data/tsw/tmp/h300.w8J3W5/w/c3/repo, page 2 of 2.
+
+- mem_97e6325030e1fe43488a510279dad074
+  not in block: User stated: We deploy from the release branch only.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+00:59:19 > /eidnara-memory-mark show mem_97e6325030e1fe43488a510279dad074
+ [notify] ## Eidnara Memory
+
+- mem_97e6325030e1fe43488a510279dad074
+  not in block: User stated: We deploy from the release branch only.
+
+Source, as the stored line names it:
+  who spoke: the user
+  session: 01a2c457-744c-7523-97a0-43ceac4d18d6
+  message: 5d8b2079
+  quoted sentence: "We deploy from the release branch only."
+
+It cannot enter the block: the daemon holds it as disputed.
+This answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.
+00:59:23 told: [ "[setStatus] eidnara: 0 (0%)", "[notify] ## Eidnara Memory\n\n4 memories of /data/tsw/tmp/h300.w8J3W5/w/c3/repo, page 2 of 2.\n\n- mem_97e6325030e1fe43488a510279dad074\n  not in block: User stated: We deploy from the release branch only.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+  "[notify] ## Eidnara Memory\n\n- mem_97e6325030e1fe43488a510279dad074\n  not in block: User stated: We deploy from the release branch only.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c457-744c-7523-97a0-43ceac4d18d6\n  message: 5d8b2079\n  quoted sentence: \"We deploy from the release branch only.\"\n\nIt cannot enter the block: the daemon holds it as disputed.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`."
+]
+00:59:15 refused-host "pi.dev"
+00:59:15 refused-host "pi.dev"
+00:59:15 refused-host "pi.dev"

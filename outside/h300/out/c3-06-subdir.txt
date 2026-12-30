@@ -1,0 +1,61 @@
+00:57:24 Pi open in 417 ms; told: [ "[setStatus] eidnara: 0 (0%)", "[setStatus] A settings file in this directory is not read: see /eidnara-status.",
+  "[notify] Eidnara config warning: /data/tsw/tmp/h300.w8J3W5/w/c3/repo/pkg/.eidnara/eidnara.jsonc is not read: a Pi session takes a project's settings from /data/tsw/tmp/h300.w8J3W5/w/c3/repo/.eidnara/eidnara.jsonc. Put the setting there."
+]
+00:57:24 > /eidnara-memory-mark list
+ [notify] ## Eidnara Memory
+
+3 memories of /data/tsw/tmp/h300.w8J3W5/w/c3/repo, page 1 of 1.
+
+- mem_5b2d443bafbbf0293e133b94c12d3d31
+  not in block (written with the memory tool; a search finds it): Rejected approach: Redis for sessions
+- mem_61ba95d902e12dc6fdb7dcf7c42bcac7
+  not in block (written with the memory tool; a search finds it): Rejected approach: running the e2e tests in parallel
+- mem_97e6325030e1fe43488a510279dad074
+  not in block: User stated: We deploy from the release branch only.
+
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+00:57:29 > /eidnara-status
+ [notify] ## Eidnara Status
+
+### Module Cache
+- Usage: 0 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- AWS credentials: environment ready
+- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]
+
+### Memory Project
+- /data/tsw/tmp/h300.w8J3W5/w/c3/repo
+- Memories: 3 by search alone
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+
+/data/tsw/tmp/h300.w8J3W5/w/c3/repo/pkg/.eidnara/eidnara.jsonc is not read: a Pi session takes a project's settings from /data/tsw/tmp/h300.w8J3W5/w/c3/repo/.eidnara/eidnara.jsonc. Put the setting there.
+00:57:33 $ mkdir -p ../.eidnara && mv .eidnara/eidnara.jsonc ../.eidnara/eidnara.jsonc && ls -a .. 
+ .
+..
+.eidnara
+.git
+README.md
+pkg
+
+00:57:33 rpc new_session {"id":"h300-4","type":"response","command":"new_session","success":true,"data":{"cancelled":false}}
+00:57:34 > /eidnara-memory-mark list
+ [notify] ## Eidnara Memory: Unavailable
+
+Memory is disabled by configuration (memory.enabled = false in the project's file /data/tsw/tmp/h300.w8J3W5/w/c3/repo/.eidnara/eidnara.jsonc). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew. (disabled)
+00:57:38 told: [ "[notify] Eidnara config warning: /data/tsw/tmp/h300.w8J3W5/w/c3/repo/pkg/.eidnara/eidnara.jsonc is not read: a Pi session takes a project's settings from /data/tsw/tmp/h300.w8J3W5/w/c3/repo/.eidnara/eidnara.jsonc. Put the setting there.",
+  "[notify] ## Eidnara Memory\n\n3 memories of /data/tsw/tmp/h300.w8J3W5/w/c3/repo, page 1 of 1.\n\n- mem_5b2d443bafbbf0293e133b94c12d3d31\n  not in block (written with the memory tool; a search finds it): Rejected approach: Redis for sessions\n- mem_61ba95d902e12dc6fdb7dcf7c42bcac7\n  not in block (written with the memory tool; a search finds it): Rejected approach: running the e2e tests in parallel\n- mem_97e6325030e1fe43488a510279dad074\n  not in block: User stated: We deploy from the release branch only.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nA memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+  "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Memory Project\n- /data/tsw/tmp/h300.w8J3W5/w/c3/repo\n- Memories: 3 by search alone\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n/data/tsw/tmp/h300.w8J3W5/w/c3/repo/pkg/.eidnara/eidnara.jsonc is not read: a Pi session takes a project's settings from /data/tsw/tmp/h300.w8J3W5/w/c3/repo/.eidnara/eidnara.jsonc. Put the setting there.",
+  "[setStatus] eidnara: 0 (0%)", "[setStatus] Memory is off (memory.enabled = false in the project's file /data/tsw/tmp/h300.w8J3W5/w/c3/repo/.eidnara/eidnara.jsonc), and nothing you say in this session is stored as a memory while it is off.",
+  "[notify] ## Eidnara Memory: Unavailable\n\nMemory is disabled by configuration (memory.enabled = false in the project's file /data/tsw/tmp/h300.w8J3W5/w/c3/repo/.eidnara/eidnara.jsonc). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew. (disabled)"
+]
+00:57:24 refused-host "pi.dev"
+00:57:24 refused-host "pi.dev"
+00:57:24 refused-host "pi.dev"

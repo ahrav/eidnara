@@ -1,0 +1,26 @@
+00:39:10 Pi open in 423 ms; told: [ "[setStatus] eidnara: 0 (0%)" ]
+00:39:10 > /eidnara-memory-mark explicit_reject mem_c5f067586dbddf5f9eb087048e450b15
+ [confirm] Apply explicit_reject to mem_c5f067586dbddf5f9eb087048e450b15 :: The memory, as the list shows it:
+- mem_c5f067586dbddf5f9eb087048e450b15
+  block: User stated: We deploy from the release branch only.
+
+explicit_reject on mem_c5f067586dbddf5f9eb087048e450b15 changes what is served (active -> rejected):
+- auto_inject: visible -> hidden
+- auto_search: visible -> hidden
+- explicit_search: visible -> hidden
+00:39:14 > We deploy from the release branch only.
+ Noted.
+00:39:16 > /eidnara-memory-mark list
+ [notify] ## Eidnara Memory
+
+/data/tsw/tmp/h300.w8J3W5/w/c6/repo has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.
+To store a rule, state it as a plain sentence in a message of its own, such as "From now on always run clippy." With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.
+00:39:20 told: [ "[setStatus] eidnara: 0 (0%)", "[confirm] Apply explicit_reject to mem_c5f067586dbddf5f9eb087048e450b15 :: The memory, as the list shows it:\n- mem_c5f067586dbddf5f9eb087048e450b15\n  block: User stated: We deploy from the release branch only.\n\nexplicit_reject on mem_c5f067586dbddf5f9eb087048e450b15 changes what is served (active -> rejected):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> hidden",
+  "[setStatus] eidnara: 0 (0%) · on", "[setStatus] eidnara: 20 (0%) · on",
+  "[notify] You took this rule out of memory before, so it stays out: \"We deploy from the release branch only.…\". To bring it back, try this and then state it again:\n/eidnara-memory-mark mark_stale mem_c5f067586dbddf5f9eb087048e450b15",
+  "[notify] ## Eidnara Memory\n\n/data/tsw/tmp/h300.w8J3W5/w/c6/repo has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here."
+]
+00:39:10 refused-host "pi.dev"
+00:39:10 refused-host "pi.dev"
+00:39:10 refused-host "pi.dev"
+00:39:14 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"We deploy from the release branch only.\",\"quote\":\"We deploy from the release branch only.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}

@@ -1,0 +1,1 @@
+"text":"## Eidnara Memory\n\nWhat show answered is not kept in the session, whose exports and shares would carry what it quotes. The terminal, print mode and RPC mode show it when the command runs, and JSON mode does not. To see it, run /eidnara-memory-mark show with the memory's id.

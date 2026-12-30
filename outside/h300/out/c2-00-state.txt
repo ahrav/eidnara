@@ -1,0 +1,21 @@
+00:26:35 Pi open in 420 ms; told: [ "[setStatus] eidnara: 0 (0%)" ]
+00:26:35 > We deploy from the release branch only.
+ Noted.
+00:27:00 > /eidnara-memory-mark list
+ [notify] ## Eidnara Memory
+
+1 memory of /data/tsw/tmp/h300.w8J3W5/w/c2/repo, page 1 of 1.
+
+- mem_75439624b03b4dd5a69de419ac3644f5
+  block: User stated: We deploy from the release branch only.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+00:27:05 told: [ "[setStatus] eidnara: 0 (0%)", "[setStatus] eidnara: 0 (0%) · off",
+  "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet.",
+  "[setStatus] eidnara: 20 (0%) · off", "[notify] ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h300.w8J3W5/w/c2/repo, page 1 of 1.\n\n- mem_75439624b03b4dd5a69de419ac3644f5\n  block: User stated: We deploy from the release branch only.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+]

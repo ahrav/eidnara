@@ -1,0 +1,14 @@
+## Eidnara Memory: Confirmation Needed
+
+Nothing was written. To apply it, run:
+/eidnara-memory-mark mark_stale mem_a13d8ceda545f2f3e6b50af3bc62f5ff --yes
+
+The memory, as the list shows it:
+- mem_a13d8ceda545f2f3e6b50af3bc62f5ff
+  block: User stated: We deploy from the release branch only.
+
+mark_stale on mem_a13d8ceda545f2f3e6b50af3bc62f5ff changes what is served (active -> stale):
+- auto_inject: visible -> hidden
+- auto_search: visible -> hidden
+- explicit_search: visible -> labeled
+(exit 0)

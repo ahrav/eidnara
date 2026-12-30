@@ -1,0 +1,13 @@
+01:12:13 Pi open in 419 ms; told: [ "[setStatus] eidnara: 0 (0%)" ]
+01:12:13 > hello
+ Noted.
+01:12:16 > CALL eidnara_memory {"action":"candidates","objectId":"mem_0ec04b9566b5cc13705f4642c679126e"}
+ TOOL SAID:  Contradiction candidates are off in the daemon for this project. It has them only while memory is on, and where contradiction_candidates.enabled or memory_reviewer.enabled is true in the user's own configuration file, most likely /data/tsw/tmp/h300.w8J3W5/hl-c11/.config/eidnara/eidnara.jsonc, or the file of the daemon that host.connection_file names. Only the user turns them on, and a session opened after that has them. Where the settings are on already, the daemon likely does not serve this project's memories: tell the user so and go on without candidates.
+01:12:16 told: [ "[setStatus] eidnara: 0 (0%)", "[setStatus] eidnara: 0 (0%) · on",
+  "[setStatus] eidnara: 20 (0%) · on"
+]
+01:12:13 refused-host "pi.dev"
+01:12:13 refused-host "pi.dev"
+01:12:13 refused-host "pi.dev"
+01:12:14 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}
+01:12:16 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}

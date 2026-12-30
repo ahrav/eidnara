@@ -1,0 +1,31 @@
+
+                                                                                                                                  New session - 2026-12-30T01:22:42.
+                                                                                                                                  205Z
+
+                                                                                                                                  Context
+                                                                                                                                  0 tokens
+                                                                                                                                  0% used
+                                                                                                                                  $0.00 spent
+
+                                                                                                                                    ▼ Eidnara                   v0.1.0
+
+                                                                                                                                   HistorySummarizer              idle
+                                                                                                                                   HistorySegments                   0
+
+                                                                                                                                   Memory
+                                                                                                                                   Memories         4 (1 marked stale)
+                                                                                                                                   Count of  …p/h300.w8J3W5/w/c12/repo
+
+                                                                                                                                   Stats
+                                                                                                                                   Total tokens                      0
+
+                                                                                                                                  LSP
+                                                                                                                                  LSPs are disabled
+
+  ┃
+  ┃
+  ┃                                                                                                                               /data/tsw/tmp/h300.w8J3W5/w/c12/repo:
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                                                 main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h300.w8J3W5/w/c12/repo                                                            tab agents  ctrl+p commands    • OpenCode 1.19.6
+

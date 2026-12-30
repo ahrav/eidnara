@@ -1,0 +1,14 @@
+00:37:42 Pi open in 420 ms; told: [ "[setStatus] eidnara: 0 (0%)" ]
+00:37:42 > CALL eidnara_memory {"action":"create","category":"ARCHITECTURE","content":"The billing service owns invoices."}
+ TOOL SAID:  {"action":"create","outcome":"applied","commitSeq":9,"knownAsOf":9,"objectId":"mem_c8f2d094dd170fecd7e7d9132874effc","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_c8f2d094dd170fecd7e7d9132874effc"]}
+00:37:43 > CALL eidnara_memory {"action":"get"}
+ TOOL SAID:  Error: 'objectIds' is required when action is 'get'.
+00:37:43 told: [ "[setStatus] eidnara: 0 (0%)", "[setStatus] eidnara: 0 (0%) · on",
+  "[setStatus] eidnara: 20 (0%) · on"
+]
+00:37:42 refused-host "pi.dev"
+00:37:42 refused-host "pi.dev"
+00:37:42 refused-host "pi.dev"
+00:37:43 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}
+00:37:43 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"}
+00:37:43 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"}

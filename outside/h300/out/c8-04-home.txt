@@ -1,0 +1,30 @@
+00:53:33 Pi open in 409 ms; told: [ "[setStatus] eidnara: 0 (0%)", "[notify] Eidnara has no project for this session, since its project root is your home directory. To give it one, set \"allow_home_project\": true in /data/tsw/tmp/h300.w8J3W5/hl-c8/.config/eidnara/eidnara.jsonc, then restart Pi. To end this notice, set it to false. Until then Pi skips its own turn checkpoint and memory extraction here, and the eidnara_search, eidnara_memory and eidnara_note tools refuse to run. When Eidnara compaction is on, its passes still reach the daemon." ]
+00:53:33 > From now on always run clippy.
+ Noted.
+00:53:55 > /eidnara-memory-mark list
+ 
+00:53:59 > CALL eidnara_memory {"action":"create","category":"ARCHITECTURE","content":"The billing service owns invoices."}
+ TOOL SAID:  Error: Could not resolve project identity for memory action.
+00:53:59 > /eidnara-status
+ [notify] ## Eidnara Status
+
+### Module Cache
+- Usage: 10 / 150,000 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- AWS credentials: environment ready
+- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]
+
+### Tail Hygiene
+- Reclaimable / eligible: 0.0% · 0 / 8 tok
+- Reasoning is excluded from both terms.
+
+**Memory:** 1 message waits to be read for memory, the oldest since Dec 30, 2026, 12:53 AM. It can be a part of a longer one. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.
+00:54:03 told: [ "[setStatus] eidnara: 0 (0%)", "[notify] Eidnara has no project for this session, since its project root is your home directory. To give it one, set \"allow_home_project\": true in /data/tsw/tmp/h300.w8J3W5/hl-c8/.config/eidnara/eidnara.jsonc, then restart Pi. To end this notice, set it to false. Until then Pi skips its own turn checkpoint and memory extraction here, and the eidnara_search, eidnara_memory and eidnara_note tools refuse to run. When Eidnara compaction is on, its passes still reach the daemon.",
+  "[setStatus] eidnara: 0 (0%) · on", "[setStatus] eidnara: 20 (0%) · on",
+  "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 8 tok\n- Reasoning is excluded from both terms.\n\n**Memory:** 1 message waits to be read for memory, the oldest since Dec 30, 2026, 12:53 AM. It can be a part of a longer one. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour."
+]
+00:53:33 refused-host "pi.dev"
+00:53:33 refused-host "pi.dev"
+00:53:33 refused-host "pi.dev"

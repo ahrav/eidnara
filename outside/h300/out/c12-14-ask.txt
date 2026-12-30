@@ -1,0 +1,20 @@
+01:20:10 Pi open in 417 ms; told: [ "[setStatus] eidnara: 0 (0%)" ]
+01:20:10 > Which branch do we deploy from?
+ TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 2 results for "Which branch do we deploy from?":
+
+[1] [memory] score=0.17 id=mem_d5e7b73c5473255abf88b09679b57ded category=PROJECT_RULES match=lexical
+User stated: We indent with tabs.
+{"anchor":"anchored","citation":"cited","citation_block":"block","citation_blocks":[0],"citation_evidence":["srcev:d4d3ca88e6f57028aac646d691749ea9ceba1a08c54f776d27d4dbb402ed118f"],"lifetime":"lasting","message":"msg_2c484e5c9001fhYoRCoaJWMZJ1","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"We indent with tabs.","session":"ses_d3b7b1c3fffey9q5w96RP4vHx8","source":"memory_capture","speaker":"user"}
+
+[2] [memory] score=0.67 id=mem_26a47e164d36dbebac4a60755bc8ba7b category=PROJECT_RULES match=lexical trust=[stale] (marked stale: it no longer holds)
+User stated: No: we deploy from the main branch only.
+{"anchor":"anchored","citation":"source_capture_off","lifetime":"lasting","message":"97633f99","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"No: we deploy from the main branch only.","session":"01a2c487-bb69-70a0-87a2-eef1d8e83a22","source":"memory_capture","speaker":"user"}
+01:20:13 told: [ "[setStatus] eidnara: 0 (0%)", "[setStatus] eidnara: 0 (0%) · on",
+  "[setStatus] eidnara: 20 (0%) · on"
+]
+01:20:10 refused-host "pi.dev"
+01:20:10 refused-host "pi.dev"
+01:20:10 refused-host "pi.dev"
+01:20:11 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}

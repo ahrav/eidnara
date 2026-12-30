@@ -1,0 +1,67 @@
+01:25:27 Pi open in 419 ms; told: [ "[setStatus] eidnara: 0 (0%)" ]
+01:25:27 > From now on always run clippy.
+ Noted.
+01:25:29 > /eidnara-memory-mark list
+ [notify] ## Eidnara Memory
+
+3 memories of /data/tsw/tmp/h300.w8J3W5/w/c13/repo, page 1 of 1.
+
+- mem_02567a4f0acdbec6fc746d154c7da8c2
+  block: User stated: From now on always run clippy.
+- mem_76f7fba327f221bda90144eb3deb336f
+  not in block (written with the memory tool; a search finds it): The cache layer uses Valkey for sessions.
+- mem_d254c09bc3ecdeb8a7d6de12546d5985
+  stale, not in block: User stated: We deploy from the release branch only.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.
+Whether each of these finds room in the block cannot be told now.
+"stale": you marked it so. To have it back, state the rule again.
+A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+01:25:33 > /eidnara-memory-mark show mem_d254c09bc3ecdeb8a7d6de12546d5985
+ [notify] ## Eidnara Memory
+
+- mem_d254c09bc3ecdeb8a7d6de12546d5985
+  stale, not in block: User stated: We deploy from the release branch only.
+
+Source, as the stored line names it:
+  who spoke: the user
+  session: 01a2c48c-9573-76c4-b35b-1027021d3a08
+  message: 6675fd57
+  quoted sentence: "We deploy from the release branch only."
+
+It cannot enter the block: you marked it stale.
+This answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.
+01:25:37 > /eidnara-status
+ [notify] ## Eidnara Status
+
+### Module Cache
+- Usage: 0 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- AWS credentials: environment ready
+- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]
+
+### Tail Hygiene
+- Reclaimable / eligible: 0.0% · 0 / 8 tok
+- Reasoning is excluded from both terms.
+
+### Memory Project
+- /data/tsw/tmp/h300.w8J3W5/w/c13/repo
+- Memories: 3, 2 by search alone (1 marked stale)
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+01:25:41 told: [ "[setStatus] eidnara: 0 (0%)", "[setStatus] eidnara: 0 (0%) · on",
+  "[setStatus] eidnara: 20 (0%) · on", "[notify] ## Eidnara Memory\n\n3 memories of /data/tsw/tmp/h300.w8J3W5/w/c13/repo, page 1 of 1.\n\n- mem_02567a4f0acdbec6fc746d154c7da8c2\n  block: User stated: From now on always run clippy.\n- mem_76f7fba327f221bda90144eb3deb336f\n  not in block (written with the memory tool; a search finds it): The cache layer uses Valkey for sessions.\n- mem_d254c09bc3ecdeb8a7d6de12546d5985\n  stale, not in block: User stated: We deploy from the release branch only.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.\nWhether each of these finds room in the block cannot be told now.\n\"stale\": you marked it so. To have it back, state the rule again.\nA memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+  "[notify] ## Eidnara Memory\n\n- mem_d254c09bc3ecdeb8a7d6de12546d5985\n  stale, not in block: User stated: We deploy from the release branch only.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c48c-9573-76c4-b35b-1027021d3a08\n  message: 6675fd57\n  quoted sentence: \"We deploy from the release branch only.\"\n\nIt cannot enter the block: you marked it stale.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.",
+  "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 8 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h300.w8J3W5/w/c13/repo\n- Memories: 3, 2 by search alone (1 marked stale)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+]
+01:25:27 refused-host "pi.dev"
+01:25:27 refused-host "pi.dev"
+01:25:27 refused-host "pi.dev"
+01:25:27 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"From now on always run clippy.\",\"quote\":\"From now on always run clippy.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}

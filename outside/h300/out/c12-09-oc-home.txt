@@ -1,0 +1,17 @@
+01:18:13 OpenCode open in 851 ms
+01:18:13 > From now on always run clippy.
+ Noted.
+01:18:36 > /eidnara-memory-mark list
+ ⚠️ Eidnara is off in this directory
+
+/eidnara-memory-mark did not run. To use Eidnara here, set "allow_home_project": true in /data/tsw/tmp/h300.w8J3W5/hl-c12/.config/eidnara/eidnara.jsonc and restart OpenCode. This is your home directory, or its Git repository starts there, and the home directory is a project only when your user config allows it. Without a project Eidnara keeps no memory here and manages no context, and its tools refuse to run.
+01:18:36 > /eidnara-status
+ ⚠️ Eidnara is off in this directory
+
+/eidnara-status did not run. To use Eidnara here, set "allow_home_project": true in /data/tsw/tmp/h300.w8J3W5/hl-c12/.config/eidnara/eidnara.jsonc and restart OpenCode. This is your home directory, or its Git repository starts there, and the home directory is a project only when your user config allows it. Without a project Eidnara keeps no memory here and manages no context, and its tools refuse to run.
+01:18:36 > CALL eidnara_memory {"action":"create","category":"ARCHITECTURE","content":"x y z"}
+ TOOL SAID: Error: Could not resolve project identity for memory action.
+01:18:36 told: [ "[toast warning] ⚠️ Eidnara is off in this directory: To use Eidnara here, set \"allow_home_project\": true in /data/tsw/tmp/h300.w8J3W5/hl-c12/.config/eidnara/eidnara.jsonc and restart OpenCode. To end this notice, set it to false. This is your home directory, or its Git repository starts there, and the home directory is a project only when your user config allows it. Without a project Eidnara keeps no memory here and manages no context, and its tools refuse to run.",
+  "[toast warning] ⚠️ Eidnara is off in this directory: /eidnara-memory-mark did not run. To use Eidnara here, set \"allow_home_project\": true in /data/tsw/tmp/h300.w8J3W5/hl-c12/.config/eidnara/eidnara.jsonc and restart OpenCode. This is your home directory, or its Git repository starts there, and the home directory is a project only when your user config allows it. Without a project Eidnara keeps no memory here and manages no context, and its tools refuse to run.",
+  "[toast warning] ⚠️ Eidnara is off in this directory: /eidnara-status did not run. To use Eidnara here, set \"allow_home_project\": true in /data/tsw/tmp/h300.w8J3W5/hl-c12/.config/eidnara/eidnara.jsonc and restart OpenCode. This is your home directory, or its Git repository starts there, and the home directory is a project only when your user config allows it. Without a project Eidnara keeps no memory here and manages no context, and its tools refuse to run."
+]

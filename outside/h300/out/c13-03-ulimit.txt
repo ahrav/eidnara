@@ -1,0 +1,12 @@
+200
+Daemon start: running (started)
+--- status
+Daemon status: running (healthy)
+AWS credentials: environment ready
+The daemon may open 200 files at once and needs 864 to serve every session that it admits, so it can refuse one before that. Raise the hard limit on open files (`ulimit -Hn`) for the shell that starts it, then run `eidnara daemon restart`.
+Capture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+--- follow in the same shell: ulimit -Hn 4096
+bash: line 1: ulimit: open files: cannot modify limit: Operation not permitted
+exit 1
+200

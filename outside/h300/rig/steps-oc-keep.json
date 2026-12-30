@@ -1,0 +1,3 @@
+[{"after": "Keep the existing summarizer", "send": "<ENTER>"},
+ {"after": "Enable context_researcher?", "send": "<ENTER>"},
+ {"after": "Apply automatic conflict fixes", "send": "<ENTER>"}]

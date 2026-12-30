@@ -1,0 +1,57 @@
+│
+◇  Running doctor for OpenCode…
+┌  Eidnara Doctor
+│
+◆  PASS OpenCode 1.19.6 installed
+│
+◆  PASS OpenCode version meets minimum 1.15.0 requirement
+│
+◆  PASS OpenCode reports version 1.19.6, the release the daemon's harness closure pins
+│
+●  Eidnara CLI v0.1.0 (eidnara-host SHA-256 2532921dbd92ad430c8689cb23ad21b080fd7c7e563e2ab00f35f2e01b031c2b)
+│
+◆  PASS OpenCode config: /data/tsw/tmp/h300.w8J3W5/hl-c7/.config/opencode/opencode.jsonc
+│
+◆  PASS Eidnara user config: /data/tsw/tmp/h300.w8J3W5/hl-c7/.config/eidnara/eidnara.jsonc
+│
+◆  PASS Eidnara user eidnara.jsonc parses as valid JSONC
+│
+◆  PASS Eidnara config loads successfully
+│
+■  FAIL Plugin @eidnara/opencode is not registered in opencode.jsonc
+│
+●    Run 'setup' to register the Plugin
+│
+●  Project: /data/tsw/tmp/h300.w8J3W5/w/c7/repo. Memory is kept under this path; another worktree or clone has its own.
+│
+●  Fold authority: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)
+│
+●  A running Eidnara daemon applies a changed fold authority at a session's next quiescent bind; while another OpenCode instance holds the session, restart other OpenCode instances. If an OpenCode instance started the daemon from a different configuration root, run `eidnara daemon restart`.
+│
+●  Compaction check: file-based; the running server's resolved config may differ — `opencode debug config` is authoritative
+│
+■  FAIL Conflict: OpenCode auto-compaction is enabled (compaction.auto=true)
+│
+■  FAIL Conflict: OpenCode prune is enabled (compaction.prune=true)
+│
+■  FAIL Leaving conflicts in place: doctor found no local @eidnara/opencode entry in the loaded OpenCode config, so nothing would replace native compaction. Run 'setup' first.
+│
+▲  WARN Still unresolved after repair: OpenCode auto-compaction is enabled (compaction.auto=true)
+│
+▲  WARN Still unresolved after repair: OpenCode prune is enabled (compaction.prune=true)
+│
+●  Pasted blocks, by the files that doctor reads: no new one is kept. memory.pasted_text.enabled is not true in your user configuration, and new messages would give none: doctor found no entry in OpenCode's configuration that loads Eidnara. One that was kept before stays.
+│
+■  FAIL TUI sidebar plugin @eidnara/opencode is not registered (no tui.json at /data/tsw/tmp/h300.w8J3W5/hl-c7/.config/opencode/tui.jsonc)
+│
+●    Run 'setup' to register the TUI sidebar plugin
+│
+●  Log file: /data/tsw/tmp/h300.w8J3W5/t/a/eidnara-1001/opencode/eidnara.log (15 KB)
+│
+●  Daemon stopped (not_running). A harness starts it when a session needs it. Where one said that it did not start, its notice names the reason.
+
+│
+│  Summary: PASS 7 / WARN 2 / FAIL 5
+│
+└  Found 5 issue(s) that need manual attention.
+

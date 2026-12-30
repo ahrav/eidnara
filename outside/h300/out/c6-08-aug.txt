@@ -1,0 +1,28 @@
+00:43:26 Pi open in 418 ms; told: [ "[setStatus] eidnara: 0 (0%)" ]
+00:43:26 > /eidnara-aug which branch do we deploy from
+ [notify] /eidnara-aug: ContextResearcher is off, since no `context_researcher.model` is set in the settings it was started with. To use /eidnara-aug, change that in eidnara.jsonc and restart your harness.
+00:43:30 > Our tests run on vitest.
+ Noted.
+00:43:32 > /eidnara-memory-mark list vitest
+ [notify] ## Eidnara Memory
+
+1 of 4 memories of /data/tsw/tmp/h300.w8J3W5/w/c6/repo with "vitest".
+
+- mem_7c36cfdd2d5eeddd4981b4b54b6f9a66
+  block: User stated: Our tests run on vitest.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+00:43:36 told: [ "[setStatus] eidnara: 0 (0%)", "[notify] /eidnara-aug: ContextResearcher is off, since no `context_researcher.model` is set in the settings it was started with. To use /eidnara-aug, change that in eidnara.jsonc and restart your harness.",
+  "[notify] Eidnara takes what you say into memory again. It was off, and your configuration file (most likely /data/tsw/tmp/h300.w8J3W5/hl-c6/.config/eidnara/eidnara.jsonc) turns it off no longer. Capture passes over what you said while it was off. If you want it off, set memory.auto_capture to false in that file.",
+  "[setStatus] eidnara: 0 (0%) · on", "[setStatus] eidnara: 20 (0%) · on",
+  "[notify] ## Eidnara Memory\n\n1 of 4 memories of /data/tsw/tmp/h300.w8J3W5/w/c6/repo with \"vitest\".\n\n- mem_7c36cfdd2d5eeddd4981b4b54b6f9a66\n  block: User stated: Our tests run on vitest.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+]
+00:43:26 refused-host "pi.dev"
+00:43:26 refused-host "pi.dev"
+00:43:26 refused-host "pi.dev"
+00:43:30 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Our tests run on vitest.\",\"quote\":\"Our tests run on vitest.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}

@@ -1,0 +1,32 @@
+01:24:37 Pi open in 424 ms; told: [ "[setStatus] eidnara: 0 (0%)" ]
+01:24:37 > We deploy from the release branch only.
+ Noted.
+01:24:42 > CALL eidnara_memory {"action":"create","category":"ARCHITECTURE","content":"The cache layer uses Redis for sessions."}
+ TOOL SAID:  {"action":"create","outcome":"applied","commitSeq":5,"knownAsOf":5,"objectId":"mem_37f6c3a7332dfa4590363df20d1beae6","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_37f6c3a7332dfa4590363df20d1beae6"]}
+01:24:43 > /eidnara-memory-mark list
+ [notify] ## Eidnara Memory
+
+2 memories of /data/tsw/tmp/h300.w8J3W5/w/c13/repo, page 1 of 1.
+
+- mem_d254c09bc3ecdeb8a7d6de12546d5985
+  block: User stated: We deploy from the release branch only.
+- mem_37f6c3a7332dfa4590363df20d1beae6
+  not in block (written with the memory tool; a search finds it): The cache layer uses Redis for sessions.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+01:24:47 told: [ "[setStatus] eidnara: 0 (0%)", "[setStatus] eidnara: 0 (0%) · off",
+  "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet.",
+  "[setStatus] eidnara: 20 (0%) · off", "[setStatus] eidnara: 20 (0%) · on",
+  "[notify] ## Eidnara Memory\n\n2 memories of /data/tsw/tmp/h300.w8J3W5/w/c13/repo, page 1 of 1.\n\n- mem_d254c09bc3ecdeb8a7d6de12546d5985\n  block: User stated: We deploy from the release branch only.\n- mem_37f6c3a7332dfa4590363df20d1beae6\n  not in block (written with the memory tool; a search finds it): The cache layer uses Redis for sessions.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nA memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+]
+01:24:37 refused-host "pi.dev"
+01:24:37 refused-host "pi.dev"
+01:24:37 refused-host "pi.dev"
+01:24:40 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"We deploy from the release branch only.\",\"quote\":\"We deploy from the release branch only.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}
+01:24:43 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}

@@ -1,0 +1,11 @@
+00:53:00 Pi open in 424 ms; told: [ "[setStatus] eidnara: 0 (0%)" ]
+00:53:00 > /eidnara-memory-mark list
+ [notify] ## Eidnara Memory
+
+/data/tsw/tmp/h300.w8J3W5/w/c8/repo has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.
+The daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.
+To store a rule, state it as a plain sentence in a message of its own, such as "From now on always run clippy." With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.
+00:53:04 told: [ "[setStatus] eidnara: 0 (0%)", "[notify] ## Eidnara Memory\n\n/data/tsw/tmp/h300.w8J3W5/w/c8/repo has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here." ]
+00:53:00 refused-host "pi.dev"
+00:53:00 refused-host "pi.dev"
+00:53:00 refused-host "pi.dev"

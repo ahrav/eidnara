@@ -1,0 +1,16 @@
+01:15:50 OpenCode open in 881 ms
+01:15:50 > /eidnara-memory-mark show mem_c6656e6e7dc4cd1b1cc4b0325439ed02
+ Eidnara Memory
+
+- mem_c6656e6e7dc4cd1b1cc4b0325439ed02
+  block: User stated: The billing service owns payouts, and never refunds.
+
+Source, as the stored line names it:
+  who spoke: the user
+  session: 01a2c481-c930-73c0-94d2-819ecf7492eb
+  message: 3552b9c8
+  quoted sentence: "The billing service owns payouts, and never refunds."
+
+It can enter the block.
+This answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.
+01:15:51 told: []

@@ -1,0 +1,20 @@
+00:50:45 Pi open in 421 ms; told: [ "[setStatus] eidnara: 0 (0%)" ]
+00:50:45 > We deploy from the release branch only.
+ Noted.
+00:51:08 > /eidnara-status
+ [notify] ## Eidnara Status: Unavailable
+
+Eidnara's daemon is not up yet: it is still starting. Memory is off in this session until then.
+00:51:12 > /eidnara-memory-mark list
+ [notify] ## Eidnara Memory: Unavailable
+
+Memory is unavailable because the daemon is not running. (unavailable:daemon_absent)
+00:51:16 told: [ "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet.",
+  "[setStatus] eidnara: 20 (0%) · off", "[setStatus] Memory capture: daemon still starting",
+  "[setStatus] Memory capture: daemon still starting",
+  "[notify] ## Eidnara Status: Unavailable\n\nEidnara's daemon is not up yet: it is still starting. Memory is off in this session until then.",
+  "[notify] ## Eidnara Memory: Unavailable\n\nMemory is unavailable because the daemon is not running. (unavailable:daemon_absent)"
+]
+00:50:45 refused-host "pi.dev"
+00:50:45 refused-host "pi.dev"
+00:50:45 refused-host "pi.dev"

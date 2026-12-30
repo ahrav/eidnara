@@ -1,0 +1,32 @@
+01:20:02 Pi open in 415 ms; told: [ "[setStatus] eidnara: 0 (0%)" ]
+01:20:02 > /eidnara-memory-mark mark_stale mem_26a47e164d36dbebac4a60755bc8ba7b
+ [confirm] Apply mark_stale to mem_26a47e164d36dbebac4a60755bc8ba7b :: The memory, as the list shows it:
+- mem_26a47e164d36dbebac4a60755bc8ba7b
+  block: User stated: No: we deploy from the main branch only.
+
+mark_stale on mem_26a47e164d36dbebac4a60755bc8ba7b changes what is served (active -> stale):
+- auto_inject: visible -> hidden
+- auto_search: visible -> hidden
+- explicit_search: visible -> labeled
+01:20:06 > /eidnara-memory-mark list deploy
+ [notify] ## Eidnara Memory
+
+1 of 3 memories of /data/tsw/tmp/h300.w8J3W5/w/c12/repo with "deploy".
+
+- mem_26a47e164d36dbebac4a60755bc8ba7b
+  stale, not in block: User stated: No: we deploy from the main branch only.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+"stale": you marked it so. To have it back, state the rule again.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+01:20:10 told: [ "[setStatus] eidnara: 0 (0%)", "[confirm] Apply mark_stale to mem_26a47e164d36dbebac4a60755bc8ba7b :: The memory, as the list shows it:\n- mem_26a47e164d36dbebac4a60755bc8ba7b\n  block: User stated: No: we deploy from the main branch only.\n\nmark_stale on mem_26a47e164d36dbebac4a60755bc8ba7b changes what is served (active -> stale):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> labeled",
+  "[notify] ## Eidnara Memory\n\n1 of 3 memories of /data/tsw/tmp/h300.w8J3W5/w/c12/repo with \"deploy\".\n\n- mem_26a47e164d36dbebac4a60755bc8ba7b\n  stale, not in block: User stated: No: we deploy from the main branch only.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\n\"stale\": you marked it so. To have it back, state the rule again.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+]
+01:20:02 refused-host "pi.dev"
+01:20:02 refused-host "pi.dev"
+01:20:02 refused-host "pi.dev"
+01:20:02 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}

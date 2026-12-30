@@ -1,0 +1,19 @@
+01:10:42 Pi open in 419 ms; told: [ "[setStatus] eidnara: 0 (0%)" ]
+01:10:42 > CALL eidnara_memory {"action":"candidates","objectId":"mem_0ec04b9566b5cc13705f4642c679126e"}
+ TOOL SAID:  Contradiction candidates are off in the daemon for this project. It has them only while memory is on, and where contradiction_candidates.enabled or memory_reviewer.enabled is true in the user's own configuration file, most likely /data/tsw/tmp/h300.w8J3W5/hl-c11/.config/eidnara/eidnara.jsonc, or the file of the daemon that host.connection_file names. Only the user turns them on, and a session opened after that has them. Where the settings are on already, the daemon likely does not serve this project's memories: tell the user so and go on without candidates.
+01:10:43 > /eidnara-memory-mark mark_disputed mem_0ec04b9566b5cc13705f4642c679126e --evidence srcev:50eebadba10487f877484d2b67acb1622ee1c4a89a5119dfa2aa29426f84efaf
+ [confirm] Apply mark_disputed to mem_0ec04b9566b5cc13705f4642c679126e :: The memory, as the list shows it:
+- mem_0ec04b9566b5cc13705f4642c679126e
+  block: User stated: The billing service owns invoices and refunds.
+
+mark_disputed on mem_0ec04b9566b5cc13705f4642c679126e changes what is served (active -> disputed):
+- auto_inject: visible -> hidden
+- auto_search: visible -> hidden
+- explicit_search: visible -> labeled
+01:10:47 told: [ "[setStatus] eidnara: 0 (0%)", "[setStatus] eidnara: 0 (0%) · on",
+  "[setStatus] eidnara: 20 (0%) · on", "[confirm] Apply mark_disputed to mem_0ec04b9566b5cc13705f4642c679126e :: The memory, as the list shows it:\n- mem_0ec04b9566b5cc13705f4642c679126e\n  block: User stated: The billing service owns invoices and refunds.\n\nmark_disputed on mem_0ec04b9566b5cc13705f4642c679126e changes what is served (active -> disputed):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> labeled"
+]
+01:10:42 refused-host "pi.dev"
+01:10:42 refused-host "pi.dev"
+01:10:42 refused-host "pi.dev"
+01:10:43 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}

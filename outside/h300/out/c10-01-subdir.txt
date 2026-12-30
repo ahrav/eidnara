@@ -1,0 +1,72 @@
+01:00:56 OpenCode open in 881 ms
+01:00:56 > CALL eidnara_memory {"action":"archive","objectId":"mem_6e2e8c082148f0da5a0d1e4cb51232ab"}
+ TOOL SAID:  Error: This memory rests on the user's own statement or on an approval, and this tool does not change or archive it; nothing was written. Tell the user the two ways, in a session opened at the root of this project: /eidnara-memory-mark mark_stale mem_6e2e8c082148f0da5a0d1e4cb51232ab takes it out of the <project-memory> block, and /eidnara-memory-mark explicit_reject mem_6e2e8c082148f0da5a0d1e4cb51232ab hides it from every list and search. Its text stays in the store either way. If memory was switched off for this session since this call read the memory, that is the cause instead.
+01:00:57 > /eidnara-memory-mark mark_stale mem_6e2e8c082148f0da5a0d1e4cb51232ab
+ Eidnara Memory: Preview Refused
+
+The named object does not exist, is not live, or is not scoped to this project. (invalid:not_found)
+01:00:57 > /eidnara-memory-mark list
+ Eidnara Memory
+
+/data/tsw/tmp/h300.w8J3W5/w/c10/repo/pkg has no memory to list yet: 2 messages wait to be read for memory, the oldest since Dec 30, 2026, 1:00 AM. /eidnara-status says why. A rejected memory is not listed, and files that a session named are no part of this list.
+To store a rule, state it as a plain sentence in a message of its own, such as "From now on always run clippy." With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.
+01:00:57 > /eidnara-status
+ Eidnara Status
+
+### Module Cache
+- Usage: 10 / 150,000 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- Pending: 0 drops, 2 tags, m1 delta none
+- Wrapup: idle
+- HistorySummarizer publish health: ok (0 consecutive publish failures)
+- AWS credentials: environment ready
+- Search admission: refused (no_manifest)
+- Passes: 2 received, 0 rejected
+- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h300.w8J3W5/hl-c10/.config/eidnara/eidnara.jsonc; session ses_d3b8919b (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 2 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~29k,ctx_limit=150000}, publish failures: 0, surface active
+
+### Fold Authority
+- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `
+- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)
+- Daemon applied (session.status): Eidnara folds
+- User config: daemon /data/tsw/tmp/h300.w8J3W5/hl-c10/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h300.w8J3W5/hl-c10/.config/eidnara/eidnara.jsonc
+- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]
+
+### Compaction Timing
+- Firings 0, published 0, superseded before activation 0
+- Best effort: validation rejected 0, invalidated 0, connect failed 0
+- Pass reasons: HARD epoch_change ×1, HARD first_render ×1
+
+### Tail Hygiene
+- Reclaimable / eligible: 0.0% · 0 / 241 tok
+- Reasoning is excluded from both terms.
+
+### Memory Project
+- Block, capture and list: /data/tsw/tmp/h300.w8J3W5/w/c10/repo/pkg
+- Memory search, memory tool and the count: /data/tsw/tmp/h300.w8J3W5/w/c10/repo
+An id that the agent's memory search or memory tool gives cannot be marked by /eidnara-memory-mark in this session. Start OpenCode at /data/tsw/tmp/h300.w8J3W5/w/c10/repo to list and change its memories.
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 2 messages wait to be read for memory, the oldest since Dec 30, 2026, 1:00 AM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.
+01:00:57 > CALL eidnara_search {"query":"deploy branch"}
+ TOOL SAID:  Memory search and the memory tool go by the memories of /data/tsw/tmp/h300.w8J3W5/w/c10/repo; this session's block, capture and list go by /data/tsw/tmp/h300.w8J3W5/w/c10/repo/pkg.
+An id that the agent's memory search or memory tool gives cannot be marked by /eidnara-memory-mark in this session. Start OpenCode at /data/tsw/tmp/h300.w8J3W5/w/c10/repo to list and change its memories.
+
+Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 1 result for "deploy branch":
+
+[1] [memory] score=1.00 id=mem_6e2e8c082148f0da5a0d1e4cb51232ab category=PROJECT_RULES match=lexical
+User stated: We deploy from the release branch only.
+{"anchor":"anchored","citation":"source_capture_off","lifetime":"lasting","message":"msg_2c476c696001OQtr0NCiU75oiN","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"We deploy from the release branch only.","session":"ses_d3b893b64ffe241VKGvKlkBq8A","source":"memory_capture","speaker":"user"}
+01:00:58 > CALL eidnara_memory {"action":"dispute","objectId":"mem_6e2e8c082148f0da5a0d1e4cb51232ab","event":"mark_disputed","path":"README.md","gitObjectId":"310f3980a081a8b4db0c21b53c3994c75fb2e367"}
+ TOOL SAID:  Error: Action 'dispute' is not allowed in this context.
+01:00:58 > CALL eidnara_memory {"action":"candidates","objectId":"mem_6e2e8c082148f0da5a0d1e4cb51232ab"}
+ TOOL SAID:  Error: Action 'candidates' is not allowed in this context.
+01:00:58 told: [ "[toast info] Eidnara Memory: Preview Refused: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
+  "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
+  "[toast info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+]
+01:00:58 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}
+01:00:58 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}"}
+01:00:58 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}

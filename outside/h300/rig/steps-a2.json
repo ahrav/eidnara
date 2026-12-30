@@ -1,0 +1,3 @@
+[{"after": "which one to setup?", "send": "<ENTER>"},
+ {"after": "Keep the existing summarizer settings", "send": "<DOWN>"},
+ {"after": "Choose a summarizer model", "send": "<ENTER>"}]

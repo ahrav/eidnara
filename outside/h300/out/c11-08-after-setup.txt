@@ -1,0 +1,45 @@
+01:09:31 Pi open in 415 ms; told: [ "[setStatus] eidnara: 0 (0%)" ]
+01:09:31 > /eidnara-status
+ [notify] ## Eidnara Status
+
+### Module Cache
+- Usage: 0 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- AWS credentials: environment ready
+- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]
+
+### Memory Project
+- /data/tsw/tmp/h300.w8J3W5/w/c11/repo
+- Memories: 2 (2 marked stale)
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 2 messages wait to be read for memory, the oldest since Dec 30, 2026, 1:08 AM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.
+01:09:41 $ sleep 6
+ 
+01:09:41 > /eidnara-memory-mark list
+ [notify] ## Eidnara Memory
+
+3 memories of /data/tsw/tmp/h300.w8J3W5/w/c11/repo, page 1 of 1.
+
+- mem_db34a962ee1681e2c24bfce89f37d05c
+  block: User stated: Our tests run on vitest.
+- mem_1aa2f3d98ca490d0f9a6d79352cf6631
+  stale, not in block: User stated: We indent with tabs.
+- mem_a13d8ceda545f2f3e6b50af3bc62f5ff
+  stale, not in block: User stated: We deploy from the release branch only.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+"stale": you marked it so. To have it back, state the rule again.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+01:09:45 told: [ "[setStatus] eidnara: 0 (0%)", "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Memory Project\n- /data/tsw/tmp/h300.w8J3W5/w/c11/repo\n- Memories: 2 (2 marked stale)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 2 messages wait to be read for memory, the oldest since Dec 30, 2026, 1:08 AM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.",
+  "[notify] ## Eidnara Memory\n\n3 memories of /data/tsw/tmp/h300.w8J3W5/w/c11/repo, page 1 of 1.\n\n- mem_db34a962ee1681e2c24bfce89f37d05c\n  block: User stated: Our tests run on vitest.\n- mem_1aa2f3d98ca490d0f9a6d79352cf6631\n  stale, not in block: User stated: We indent with tabs.\n- mem_a13d8ceda545f2f3e6b50af3bc62f5ff\n  stale, not in block: User stated: We deploy from the release branch only.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\n\"stale\": you marked it so. To have it back, state the rule again.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+]
+01:09:31 refused-host "pi.dev"
+01:09:31 refused-host "pi.dev"
+01:09:31 refused-host "pi.dev"
+01:09:31 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Our tests run on vitest.\",\"quote\":\"Our tests run on vitest.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}

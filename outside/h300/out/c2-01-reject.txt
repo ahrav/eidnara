@@ -1,0 +1,38 @@
+00:28:11 Pi open in 420 ms; told: [ "[setStatus] eidnara: 0 (0%)" ]
+00:28:11 > /eidnara-memory-mark explicit_reject mem_75439624b03b4dd5a69de419ac3644f5
+ [confirm] Apply explicit_reject to mem_75439624b03b4dd5a69de419ac3644f5 :: The memory, as the list shows it:
+- mem_75439624b03b4dd5a69de419ac3644f5
+  block: User stated: We deploy from the release branch only.
+
+explicit_reject on mem_75439624b03b4dd5a69de419ac3644f5 changes what is served (active -> rejected):
+- auto_inject: visible -> hidden
+- auto_search: visible -> hidden
+- explicit_search: visible -> hidden
+00:28:16 > /eidnara-memory-mark list
+ [notify] ## Eidnara Memory
+
+/data/tsw/tmp/h300.w8J3W5/w/c2/repo has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.
+To store a rule, state it as a plain sentence in a message of its own, such as "From now on always run clippy." With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.
+00:28:20 > /eidnara-memory-mark mark_stale mem_75439624b03b4dd5a69de419ac3644f5
+ 
+00:28:24 > /eidnara-memory-mark list
+ [notify] ## Eidnara Memory
+
+1 memory of /data/tsw/tmp/h300.w8J3W5/w/c2/repo, page 1 of 1.
+
+- mem_75439624b03b4dd5a69de419ac3644f5
+  stale, not in block: User stated: We deploy from the release branch only.
+
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+"stale": you marked it so. To have it back, state the rule again.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+00:28:28 told: [ "[setStatus] eidnara: 0 (0%)", "[confirm] Apply explicit_reject to mem_75439624b03b4dd5a69de419ac3644f5 :: The memory, as the list shows it:\n- mem_75439624b03b4dd5a69de419ac3644f5\n  block: User stated: We deploy from the release branch only.\n\nexplicit_reject on mem_75439624b03b4dd5a69de419ac3644f5 changes what is served (active -> rejected):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> hidden",
+  "[notify] ## Eidnara Memory\n\n/data/tsw/tmp/h300.w8J3W5/w/c2/repo has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.",
+  "[notify] ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h300.w8J3W5/w/c2/repo, page 1 of 1.\n\n- mem_75439624b03b4dd5a69de419ac3644f5\n  stale, not in block: User stated: We deploy from the release branch only.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\n\"stale\": you marked it so. To have it back, state the rule again.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+]
+00:28:11 refused-host "pi.dev"
+00:28:12 refused-host "pi.dev"
+00:28:12 refused-host "pi.dev"

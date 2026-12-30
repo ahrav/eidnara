@@ -1,0 +1,19 @@
+00:33:10 OpenCode open in 68188 ms
+00:33:10 > We deploy from the release branch only.
+ Noted.
+00:33:18 > /eidnara-memory-mark list
+ Eidnara Memory
+
+1 memory of /data/tsw/tmp/h300.w8J3W5/w/c4/repo, page 1 of 1.
+
+- mem_0267b207c003e997fb2208b9c30a703b
+  block: User stated: We deploy from the release branch only.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+00:33:18 told: [ "[toast warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet." ]
+00:33:15 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"We deploy from the release branch only.\",\"quote\":\"We deploy from the release branch only.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}

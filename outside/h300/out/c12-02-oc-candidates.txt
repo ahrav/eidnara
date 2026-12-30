@@ -1,0 +1,21 @@
+01:14:09 OpenCode open in 67523 ms
+01:14:09 > hello there
+ Noted.
+01:14:14 > CALL eidnara_memory {"action":"candidates","objectId":"mem_c2e59a0e94e3be89e1f09b5ee609ff84"}
+ TOOL SAID:  Contradiction candidates are off in the daemon for this project. It has them only while memory is on, and where contradiction_candidates.enabled or memory_reviewer.enabled is true in the user's own configuration file, most likely /data/tsw/tmp/h300.w8J3W5/hl-c12/.config/eidnara/eidnara.jsonc, or the file of the daemon that host.connection_file names. Only the user turns them on, and a session opened after that has them. Where the settings are on already, the daemon likely does not serve this project's memories: tell the user so and go on without candidates.
+01:14:14 > /eidnara-memory-mark list
+ Eidnara Memory
+
+1 memory of /data/tsw/tmp/h300.w8J3W5/w/c12/repo, page 1 of 1.
+
+- mem_c6656e6e7dc4cd1b1cc4b0325439ed02
+  block: User stated: The billing service owns payouts, and never refunds.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+01:14:14 told: []
+01:14:11 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}

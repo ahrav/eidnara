@@ -1,0 +1,69 @@
+01:24:47 Pi open in 420 ms; told: [ "[setStatus] eidnara: 0 (0%)" ]
+01:24:47 > /eidnara-memory-mark list
+ [notify] ## Eidnara Memory
+
+2 memories of /data/tsw/tmp/h300.w8J3W5/w/c13/repo, page 1 of 1.
+
+- mem_d254c09bc3ecdeb8a7d6de12546d5985
+  block: User stated: We deploy from the release branch only.
+- mem_37f6c3a7332dfa4590363df20d1beae6
+  not in block (written with the memory tool; a search finds it): The cache layer uses Redis for sessions.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+01:24:51 > CALL eidnara_memory {"action":"revise","objectId":"mem_37f6c3a7332dfa4590363df20d1beae6","category":"ARCHITECTURE","content":"The cache layer uses Valkey for sessions."}
+ TOOL SAID:  {"action":"revise","outcome":"applied","commitSeq":10,"knownAsOf":10,"objectId":"mem_76f7fba327f221bda90144eb3deb336f","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_37f6c3a7332dfa4590363df20d1beae6","mem_76f7fba327f221bda90144eb3deb336f"]}
+01:24:52 > CALL eidnara_memory {"action":"archive","objectId":"mem_37f6c3a7332dfa4590363df20d1beae6"}
+ TOOL SAID:  Error: memory not found or not visible from this project: mem_37f6c3a7332dfa4590363df20d1beae6
+01:24:52 > /eidnara-memory-mark mark_stale mem_37f6c3a7332dfa4590363df20d1beae6
+ [notify] ## Eidnara Memory: Not Applied
+
+mem_37f6c3a7332dfa4590363df20d1beae6 is an earlier version of mem_76f7fba327f221bda90144eb3deb336f; this answer is for the newest.
+- mem_76f7fba327f221bda90144eb3deb336f
+  not in block (written with the memory tool; a search finds it): The cache layer uses Valkey for sessions.
+
+Nothing was written. To mark the newest version, run:
+/eidnara-memory-mark mark_stale mem_76f7fba327f221bda90144eb3deb336f
+01:24:56 > /eidnara-memory-mark mark_stale mem_d254c09bc3ecdeb8a7d6de12546d5985
+ [confirm] Apply mark_stale to mem_d254c09bc3ecdeb8a7d6de12546d5985 :: The memory, as the list shows it:
+- mem_d254c09bc3ecdeb8a7d6de12546d5985
+  block: User stated: We deploy from the release branch only.
+
+mark_stale on mem_d254c09bc3ecdeb8a7d6de12546d5985 changes what is served (active -> stale):
+- auto_inject: visible -> hidden
+- auto_search: visible -> hidden
+- explicit_search: visible -> labeled
+01:25:00 > /eidnara-memory-mark list
+ [notify] ## Eidnara Memory
+
+2 memories of /data/tsw/tmp/h300.w8J3W5/w/c13/repo, page 1 of 1.
+
+- mem_76f7fba327f221bda90144eb3deb336f
+  not in block (written with the memory tool; a search finds it): The cache layer uses Valkey for sessions.
+- mem_d254c09bc3ecdeb8a7d6de12546d5985
+  stale, not in block: User stated: We deploy from the release branch only.
+
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+"stale": you marked it so. To have it back, state the rule again.
+A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+01:25:04 told: [ "[notify] ## Eidnara Memory\n\n2 memories of /data/tsw/tmp/h300.w8J3W5/w/c13/repo, page 1 of 1.\n\n- mem_d254c09bc3ecdeb8a7d6de12546d5985\n  block: User stated: We deploy from the release branch only.\n- mem_37f6c3a7332dfa4590363df20d1beae6\n  not in block (written with the memory tool; a search finds it): The cache layer uses Redis for sessions.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nA memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+  "[setStatus] eidnara: 0 (0%) · on", "[setStatus] eidnara: 20 (0%) · on",
+  "[notify] ## Eidnara Memory: Not Applied\n\nmem_37f6c3a7332dfa4590363df20d1beae6 is an earlier version of mem_76f7fba327f221bda90144eb3deb336f; this answer is for the newest.\n- mem_76f7fba327f221bda90144eb3deb336f\n  not in block (written with the memory tool; a search finds it): The cache layer uses Valkey for sessions.\n\nNothing was written. To mark the newest version, run:\n/eidnara-memory-mark mark_stale mem_76f7fba327f221bda90144eb3deb336f",
+  "[confirm] Apply mark_stale to mem_d254c09bc3ecdeb8a7d6de12546d5985 :: The memory, as the list shows it:\n- mem_d254c09bc3ecdeb8a7d6de12546d5985\n  block: User stated: We deploy from the release branch only.\n\nmark_stale on mem_d254c09bc3ecdeb8a7d6de12546d5985 changes what is served (active -> stale):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> labeled",
+  "[notify] ## Eidnara Memory\n\n2 memories of /data/tsw/tmp/h300.w8J3W5/w/c13/repo, page 1 of 1.\n\n- mem_76f7fba327f221bda90144eb3deb336f\n  not in block (written with the memory tool; a search finds it): The cache layer uses Valkey for sessions.\n- mem_d254c09bc3ecdeb8a7d6de12546d5985\n  stale, not in block: User stated: We deploy from the release branch only.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\n\"stale\": you marked it so. To have it back, state the rule again.\nA memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+]
+01:24:47 refused-host "pi.dev"
+01:24:47 refused-host "pi.dev"
+01:24:47 refused-host "pi.dev"
+01:24:52 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}
+01:24:52 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"}
+01:24:52 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"}

@@ -1,0 +1,33 @@
+00:56:46 Pi open in 420 ms; told: [ "[setStatus] eidnara: 0 (0%)" ]
+00:56:46 > CALL eidnara_memory {"action":"create","category":"ARCHITECTURE","content":"The cache layer uses Redis for sessions."}
+ TOOL SAID:  {"action":"create","outcome":"applied","commitSeq":10,"knownAsOf":10,"objectId":"mem_c56ad927c6171abd1f7c04742cf12e2f","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_c56ad927c6171abd1f7c04742cf12e2f"]}
+00:56:47 > CALL eidnara_memory {"action":"create","antiMemory":{"trigger":"speeding up the test suite","rejectedStrategy":"running the e2e tests in parallel","rejectionReason":"the fixtures share one database"}}
+ TOOL SAID:  Error: create anti-memory requires category REJECTED_APPROACH, antiMemory payload, and no content
+00:56:47 > CALL eidnara_note {"action":"write","content":"check the flaky login test","surface_condition":"when CI is green"}
+ TOOL SAID:  Error: Conditional-note evaluation is unavailable for this Rust-authority project; the note was not written.
+00:56:47 > CALL eidnara_note {"action":"update","note_id":1}
+ TOOL SAID:  Error: Provide 'content' and/or 'surface_condition' to update.
+00:56:47 > CALL eidnara_search {"query":"one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen deploy branch"}
+ TOOL SAID:  Memory: searched 16 of 20 words; ask again with fewer words for the rest.
+
+No results found for "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen deploy branch" in the memories of /data/tsw/tmp/h300.w8J3W5/w/c3/repo.
+00:56:47 > CALL eidnara_search {"query":""}
+ TOOL SAID:  Error: 'query' is required.
+00:56:48 > CALL eidnara_reduce {"ids":["x"]}
+ TOOL SAID:  Error: 'drop' must be provided.
+00:56:48 told: [ "[setStatus] eidnara: 0 (0%)", "[setStatus] eidnara: 0 (0%) · on",
+  "[setStatus] eidnara: 20 (0%) · on"
+]
+00:56:46 refused-host "pi.dev"
+00:56:47 refused-host "pi.dev"
+00:56:47 refused-host "pi.dev"
+00:56:47 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}
+00:56:47 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}
+00:56:47 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"}
+00:56:47 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"}
+00:56:47 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"}
+00:56:47 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"}
+00:56:47 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}
+00:56:47 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"}
+00:56:47 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"}
+00:56:48 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}

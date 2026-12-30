@@ -1,0 +1,8 @@
+01:25:57 OpenCode open in 883 ms
+01:25:57 > /eidnara-memory-mark list
+ Eidnara Memory: Unavailable
+
+Memory is disabled by configuration (memory.enabled = false in your own file /data/tsw/tmp/h300.w8J3W5/hl-c12/.config/eidnara/eidnara.jsonc). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew. (disabled)
+01:25:58 > CALL eidnara_memory {"action":"get","objectIds":["mem_d5e7b73c5473255abf88b09679b57ded"]}
+ TOOL SAID:  Error: Memory is disabled by configuration (memory.enabled = false in your own file /data/tsw/tmp/h300.w8J3W5/hl-c12/.config/eidnara/eidnara.jsonc). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew.
+01:25:59 told: [ "[toast error] Eidnara Memory: Unavailable: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor" ]

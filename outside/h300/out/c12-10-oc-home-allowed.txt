@@ -1,0 +1,18 @@
+01:18:46 OpenCode open in 863 ms
+01:18:46 > From now on always run clippy.
+ Noted.
+01:18:50 > /eidnara-memory-mark list
+ Eidnara Memory
+
+1 memory of /data/tsw/tmp/h300.w8J3W5/hl-c12, page 1 of 1.
+
+- mem_520f8acd53861a1e03f28c6a4448e2ec
+  block: User stated: From now on always run clippy.
+
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+01:18:50 told: []
+01:18:48 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"From now on always run clippy.\",\"quote\":\"From now on always run clippy.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}

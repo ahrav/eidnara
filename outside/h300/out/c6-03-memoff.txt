@@ -1,0 +1,40 @@
+00:40:11 Pi open in 426 ms; told: [ "[setStatus] eidnara: 0 (0%)", "[setStatus] Memory is off (memory.enabled = false in your own file /data/tsw/tmp/h300.w8J3W5/hl-c6/.config/eidnara/eidnara.jsonc), and nothing you say in this session is stored as a memory while it is off." ]
+00:40:11 > /eidnara-memory-mark list
+ [notify] ## Eidnara Memory: Unavailable
+
+Memory is disabled by configuration (memory.enabled = false in your own file /data/tsw/tmp/h300.w8J3W5/hl-c6/.config/eidnara/eidnara.jsonc). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew. (disabled)
+00:40:15 > /eidnara-memory-mark mark_stale mem_cd7fb3bbfbc341f8d542619b29b2cff0
+ 
+00:40:19 > CALL eidnara_memory {"action":"get","objectIds":["mem_cd7fb3bbfbc341f8d542619b29b2cff0"]}
+ TOOL SAID:  Error: Memory is disabled by configuration (memory.enabled = false in your own file /data/tsw/tmp/h300.w8J3W5/hl-c6/.config/eidnara/eidnara.jsonc). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew.
+00:40:19 > CALL eidnara_search {"query":"clippy"}
+ TOOL SAID:  Error: Memory is disabled by configuration (memory.enabled = false in your own file /data/tsw/tmp/h300.w8J3W5/hl-c6/.config/eidnara/eidnara.jsonc). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew.
+00:40:20 > /eidnara-status
+ [notify] ## Eidnara Status
+
+### Module Cache
+- Usage: 10 / 150,000 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- AWS credentials: environment ready
+- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]
+
+### Tail Hygiene
+- Reclaimable / eligible: 0.0% · 0 / 37 tok
+- Reasoning is excluded from both terms.
+
+### Memory Project
+- /data/tsw/tmp/h300.w8J3W5/w/c6/repo
+- Memories: disabled
+
+**Memory:** Memory is off (memory.enabled = false in your own file eidnara.jsonc), and nothing you say in this session is stored as a memory while it is off. Automatic capture is off: it takes nothing from what you say in this session now.
+00:40:24 told: [ "[setStatus] eidnara: 0 (0%) · on",
+  "[setStatus] eidnara: 20 (0%) · on", "[setStatus] Memory is off (memory.enabled = false in your own file /data/tsw/tmp/h300.w8J3W5/hl-c6/.config/eidnara/eidnara.jsonc), and nothing you say in this session is stored as a memory while it is off.",
+  "[setStatus] Memory is off (memory.enabled = false in your own file /data/tsw/tmp/h300.w8J3W5/hl-c6/.config/eidnara/eidnara.jsonc), and nothing you say in this session is stored as a memory while it is off.",
+  "[setStatus] Memory is off (memory.enabled = false in your own file /data/tsw/tmp/h300.w8J3W5/hl-c6/.config/eidnara/eidnara.jsonc), and nothing you say in this session is stored as a memory while it is off.",
+  "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 37 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h300.w8J3W5/w/c6/repo\n- Memories: disabled\n\n**Memory:** Memory is off (memory.enabled = false in your own file eidnara.jsonc), and nothing you say in this session is stored as a memory while it is off. Automatic capture is off: it takes nothing from what you say in this session now."
+]
+00:40:11 refused-host "pi.dev"
+00:40:11 refused-host "pi.dev"
+00:40:11 refused-host "pi.dev"

@@ -1,0 +1,31 @@
+[answer /eidnara-memory-mark] ## Eidnara Memory: Preview Refused
+
+The named object does not exist, is not live, or is not scoped to this project. (invalid:not_found)
+[answer /eidnara-memory-mark] ## Eidnara Memory: Preview Refused
+
+The named object does not exist, is not live, or is not scoped to this project. (invalid:not_found)
+[confirm] Apply mark_disputed to mem_97e6325030e1fe43488a510279dad074 The memory, as the list shows it:
+- mem_97e6325030e1fe43488a510279dad074
+  block: User stated: We deploy from the release branch only.
+
+mark_disputed on mem_97e6325030e1fe43488a510279dad074 changes what is served (active -> disputed):
+- auto_inject: visible -> hidden
+- auto_search: visible -> hidden
+- explicit_search: visible -> labeled
+[answer /eidnara-memory-mark] ## Eidnara Memory: Applied
+
+mark_disputed: evidence speaks against it. It leaves the block and stays listed, and a search can still find it.
+Disposition active -> disputed, by mark_disputed on mem_97e6325030e1fe43488a510279dad074
+Receipt #5.
+[notify info]  ## Eidnara Memory
+
+1 memory of /data/tsw/tmp/h300.w8J3W5/w/c3/repo, page 1 of 1.
+
+- mem_97e6325030e1fe43488a510279dad074
+  not in block: User stated: We deploy from the release branch only.
+
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID

@@ -1,0 +1,50 @@
+00:37:53 Pi open in 421 ms; told: [ "[setStatus] eidnara: 0 (0%)" ]
+00:37:53 > CALL eidnara_memory {"action":"revise","objectId":"mem_c8f2d094dd170fecd7e7d9132874effc","category":"ARCHITECTURE","content":"The billing service owns invoices and refunds."}
+ TOOL SAID:  {"action":"revise","outcome":"applied","commitSeq":16,"knownAsOf":16,"objectId":"mem_44b1eaa7b03c86e829e46f6b5059eb60","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_44b1eaa7b03c86e829e46f6b5059eb60","mem_c8f2d094dd170fecd7e7d9132874effc"]}
+00:37:53 > CALL eidnara_memory {"action":"revise","objectId":"mem_c8f2d094dd170fecd7e7d9132874effc","category":"ARCHITECTURE","content":"The billing service owns invoices, refunds and credits."}
+ TOOL SAID:  Error: memory not found or not visible from this project: mem_c8f2d094dd170fecd7e7d9132874effc
+00:37:54 > CALL eidnara_memory {"action":"get","objectIds":["mem_c8f2d094dd170fecd7e7d9132874effc"]}
+ TOOL SAID:  {"action":"get","knownAsOf":20,"memories":[{"objectId":"mem_44b1eaa7b03c86e829e46f6b5059eb60","category":"ARCHITECTURE","content":"The billing service owns invoices and refunds.","labeled":true,"sensitivity":"normal","knownAsOf":20}],"notes":["mem_c8f2d094dd170fecd7e7d9132874effc is an earlier version of mem_44b1eaa7b03c86e829e46f6b5059eb60; this answer is for the newest."],"missingObjectIds":[]}
+00:37:54 > CALL eidnara_memory {"action":"revise","objectId":"mem_c8f2d094dd170fecd7e7d9132874effc","category":"ARCHITECTURE","content":"The billing service owns invoices, refunds and credits."}
+ TOOL SAID:  Error: memory not found or not visible from this project: mem_c8f2d094dd170fecd7e7d9132874effc
+00:37:54 > /eidnara-memory-mark mark_stale mem_c8f2d094dd170fecd7e7d9132874effc
+ [notify] ## Eidnara Memory: Not Applied
+
+mem_c8f2d094dd170fecd7e7d9132874effc is an earlier version of mem_44b1eaa7b03c86e829e46f6b5059eb60; this answer is for the newest.
+- mem_44b1eaa7b03c86e829e46f6b5059eb60
+  not in block (written with the memory tool; a search finds it): The billing service owns invoices and refunds.
+
+Nothing was written. To mark the newest version, run:
+/eidnara-memory-mark mark_stale mem_44b1eaa7b03c86e829e46f6b5059eb60
+00:37:58 > /eidnara-memory-mark list
+ [notify] ## Eidnara Memory
+
+3 memories of /data/tsw/tmp/h300.w8J3W5/w/c5/repo, page 1 of 1.
+
+- mem_4bbb5c946ab61d8016b85792b353d014
+  block: User stated: We deploy from the main branch only.
+- mem_59223e110d5e4734ff58ec99290d2f86
+  block: User stated: We deploy from the release branch only.
+- mem_44b1eaa7b03c86e829e46f6b5059eb60
+  not in block (written with the memory tool; a search finds it): The billing service owns invoices and refunds.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+00:38:02 told: [ "[setStatus] eidnara: 0 (0%)", "[setStatus] eidnara: 0 (0%) · on",
+  "[setStatus] eidnara: 20 (0%) · on", "[notify] ## Eidnara Memory: Not Applied\n\nmem_c8f2d094dd170fecd7e7d9132874effc is an earlier version of mem_44b1eaa7b03c86e829e46f6b5059eb60; this answer is for the newest.\n- mem_44b1eaa7b03c86e829e46f6b5059eb60\n  not in block (written with the memory tool; a search finds it): The billing service owns invoices and refunds.\n\nNothing was written. To mark the newest version, run:\n/eidnara-memory-mark mark_stale mem_44b1eaa7b03c86e829e46f6b5059eb60",
+  "[notify] ## Eidnara Memory\n\n3 memories of /data/tsw/tmp/h300.w8J3W5/w/c5/repo, page 1 of 1.\n\n- mem_4bbb5c946ab61d8016b85792b353d014\n  block: User stated: We deploy from the main branch only.\n- mem_59223e110d5e4734ff58ec99290d2f86\n  block: User stated: We deploy from the release branch only.\n- mem_44b1eaa7b03c86e829e46f6b5059eb60\n  not in block (written with the memory tool; a search finds it): The billing service owns invoices and refunds.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nA memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+]
+00:37:53 refused-host "pi.dev"
+00:37:53 refused-host "pi.dev"
+00:37:53 refused-host "pi.dev"
+00:37:53 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}
+00:37:54 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}
+00:37:54 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"}
+00:37:54 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"}
+00:37:54 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"}
+00:37:54 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"}

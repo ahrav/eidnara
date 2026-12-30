@@ -1,0 +1,53 @@
+=== $ eidnara daemon status
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+(exit 1)
+=== $ eidnara review list
+Review list failed: the daemon connection file is absent; start the daemon first.
+(exit 1)
+=== $ eidnara review status
+Review status failed: the daemon connection file is absent; start the daemon first.
+(exit 1)
+=== $ eidnara daemon stop
+Daemon stop: stopped (already_stopped)
+(exit 0)
+=== $ eidnara daemon restart
+Daemon restart: running (started)
+Effects: stop_committed=false start_committed=true
+(exit 0)
+=== $ eidnara daemon doctor
+Daemon doctor: running (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Proxy and certificate settings of the daemon's model calls: HTTPS_PROXY, NODE_EXTRA_CA_CERTS
+(exit 0)
+=== $ eidnara daemon start
+Daemon start: running (already_running)
+(exit 0)
+=== $ eidnara daemon status
+Daemon status: running (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+(exit 0)
+=== $ eidnara review list
+Review access is disabled: no review store is installed, or this bound root has no active MODULE memories authority, including no authority-route binding, or memory is off for this project. The daemon does not identify which cause applies.
+(exit 1)
+=== $ eidnara review show x
+review show requires one lower-hex sha256 causal identity
+(exit 2)
+=== $ eidnara review outcome mem_00000000000000000000000000000000
+Project: /data/tsw/tmp/h300.w8J3W5/w/c8/repo
+Decision: mem_00000000000000000000000000000000
+Unretired serves: 0
+Disputed after serve: 0
+Counts cover the project's unretired serves; a serve is counted disputed when a dispute or contradiction committed after it. Where memory is off for the project both are 0.
+(exit 0)
+=== $ eidnara daemon start
+Daemon start: running (already_running)
+(exit 0)
+=== $ eidnara daemon restart
+Daemon restart: running (started)
+Effects: stop_committed=true start_committed=true
+(exit 0)

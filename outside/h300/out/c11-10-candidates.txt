@@ -1,0 +1,23 @@
+01:10:10 Pi open in 418 ms; told: [ "[setStatus] eidnara: 0 (0%)" ]
+01:10:10 > /eidnara-memory-mark show mem_0ec04b9566b5cc13705f4642c679126e
+ [notify] ## Eidnara Memory
+
+- mem_0ec04b9566b5cc13705f4642c679126e
+  block: User stated: The billing service owns invoices and refunds.
+
+Source, as the stored line names it:
+  who spoke: the user
+  session: 01a2c47f-2b25-744d-939e-957566730484
+  message: 2f28ad69
+  quoted sentence: "The billing service owns invoices and refunds."
+
+It can enter the block.
+This answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.
+01:10:14 > CALL eidnara_memory {"action":"candidates","objectId":"mem_0ec04b9566b5cc13705f4642c679126e"}
+ TOOL SAID:  Contradiction candidates are off in the daemon for this project. It has them only while memory is on, and where contradiction_candidates.enabled or memory_reviewer.enabled is true in the user's own configuration file, most likely /data/tsw/tmp/h300.w8J3W5/hl-c11/.config/eidnara/eidnara.jsonc, or the file of the daemon that host.connection_file names. Only the user turns them on, and a session opened after that has them. Where the settings are on already, the daemon likely does not serve this project's memories: tell the user so and go on without candidates.
+01:10:15 told: [ "[setStatus] eidnara: 0 (0%)", "[notify] ## Eidnara Memory\n\n- mem_0ec04b9566b5cc13705f4642c679126e\n  block: User stated: The billing service owns invoices and refunds.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c47f-2b25-744d-939e-957566730484\n  message: 2f28ad69\n  quoted sentence: \"The billing service owns invoices and refunds.\"\n\nIt can enter the block.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.",
+  "[setStatus] eidnara: 0 (0%) · on", "[setStatus] eidnara: 20 (0%) · on"
+]
+01:10:10 refused-host "pi.dev"
+01:10:10 refused-host "pi.dev"
+01:10:10 refused-host "pi.dev"

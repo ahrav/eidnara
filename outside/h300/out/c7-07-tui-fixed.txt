@@ -1,0 +1,21 @@
+
+                                                    ✅ Configuration Fixed                               esc
+
+                                                    • Disabled auto-compaction
+                                                    • Disabled prune
+
+                                                    Please restart OpenCode for changes to take effect.
+
+                                                                                                       ok
+
+                                           ┃
+                                           ┃  Ask anything… "Fix a TODO in the codebase"
+                                           ┃
+                                           ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock
+                                           ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+                                                                                           tab agents  ctrl+p commands
+
+                                                ● Tip Start a message with ! to run shell commands (e.g., !ls -la)
+
+  /data/tsw/tmp/h300.w8J3W5/w/c7/repo:main                                                                                                              1.19.6
+

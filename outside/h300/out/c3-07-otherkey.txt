@@ -1,0 +1,62 @@
+00:57:55 Pi open in 418 ms; told: [ "[setStatus] eidnara: 0 (0%)" ]
+00:57:55 > From now on always run clippy.
+ Noted.
+00:58:18 > /eidnara-memory-mark show mem_97e6325030e1fe43488a510279dad074
+ [notify] ## Eidnara Memory
+
+- mem_97e6325030e1fe43488a510279dad074
+  not in block: User stated: We deploy from the release branch only.
+
+Source, as the stored line names it:
+  who spoke: the user
+  session: 01a2c457-744c-7523-97a0-43ceac4d18d6
+  message: 5d8b2079
+  quoted sentence: "We deploy from the release branch only."
+
+It cannot enter the block: the daemon holds it as disputed.
+This answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.
+00:58:22 > /eidnara-status
+ [notify] ## Eidnara Status
+
+### Module Cache
+- Usage: 0 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- AWS credentials: environment ready
+- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]
+
+### Tail Hygiene
+- Reclaimable / eligible: 0.0% · 0 / 8 tok
+- Reasoning is excluded from both terms.
+
+### Memory Project
+- /data/tsw/tmp/h300.w8J3W5/w/c3/repo
+- Memories: 3 by search alone
+00:58:26 > /eidnara-memory-mark list
+ [notify] ## Eidnara Memory
+
+3 memories of /data/tsw/tmp/h300.w8J3W5/w/c3/repo, page 1 of 1.
+
+- mem_5b2d443bafbbf0293e133b94c12d3d31
+  not in block (written with the memory tool; a search finds it): Rejected approach: Redis for sessions
+- mem_61ba95d902e12dc6fdb7dcf7c42bcac7
+  not in block (written with the memory tool; a search finds it): Rejected approach: running the e2e tests in parallel
+- mem_97e6325030e1fe43488a510279dad074
+  not in block: User stated: We deploy from the release branch only.
+
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+00:58:30 told: [ "[notify] Eidnara's daemon works with other credentials than the AWS credentials of this session, so amazon-bedrock models cannot fold history for it, and this session saves no memories by itself. Close every harness, run `eidnara daemon stop`, and start again.",
+  "[setStatus] eidnara: 0 (0%) · on", "[setStatus] eidnara: 20 (0%) · on",
+  "[notify] ## Eidnara Memory\n\n- mem_97e6325030e1fe43488a510279dad074\n  not in block: User stated: We deploy from the release branch only.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c457-744c-7523-97a0-43ceac4d18d6\n  message: 5d8b2079\n  quoted sentence: \"We deploy from the release branch only.\"\n\nIt cannot enter the block: the daemon holds it as disputed.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.",
+  "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 8 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h300.w8J3W5/w/c3/repo\n- Memories: 3 by search alone",
+  "[notify] ## Eidnara Memory\n\n3 memories of /data/tsw/tmp/h300.w8J3W5/w/c3/repo, page 1 of 1.\n\n- mem_5b2d443bafbbf0293e133b94c12d3d31\n  not in block (written with the memory tool; a search finds it): Rejected approach: Redis for sessions\n- mem_61ba95d902e12dc6fdb7dcf7c42bcac7\n  not in block (written with the memory tool; a search finds it): Rejected approach: running the e2e tests in parallel\n- mem_97e6325030e1fe43488a510279dad074\n  not in block: User stated: We deploy from the release branch only.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nA memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+]
+00:57:55 refused-host "pi.dev"
+00:57:55 refused-host "pi.dev"
+00:57:55 refused-host "pi.dev"

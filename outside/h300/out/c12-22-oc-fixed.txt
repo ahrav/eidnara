@@ -1,0 +1,17 @@
+01:26:02 OpenCode open in 882 ms
+01:26:02 > /eidnara-memory-mark list 2
+ Eidnara Memory
+
+4 memories of /data/tsw/tmp/h300.w8J3W5/w/c12/repo, page 2 of 2.
+
+- mem_26a47e164d36dbebac4a60755bc8ba7b
+  stale, not in block: User stated: No: we deploy from the main branch only.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+"stale": you marked it so. To have it back, state the rule again.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+01:26:02 told: []

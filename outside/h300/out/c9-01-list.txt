@@ -1,0 +1,26 @@
+00:55:10 Pi open in 422 ms; told: [ "[setStatus] eidnara: 0 (0%)" ]
+00:55:10 > /eidnara-memory-mark list
+ [notify] ## Eidnara Memory
+
+5 memories of /data/tsw/tmp/h300.w8J3W5/w/c9/repo, page 1 of 2. 3 of the 5 find no room in the block.
+
+- mem_412972c49b3372690d4ab39da32d4747
+  block: User stated: Our tests run on vitest alone, and this holds for every service of the shop, …
+- mem_0c57c6350b5a3dce9cc8c230773630af
+  block: User stated: The billing service owns invoices and refunds, and this holds for every servi…
+- mem_3cfeda407d8120da327b328eae5c319e
+  no room in block: User stated: We indent with tabs in every file, and this holds for every service of the sh…
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+Next page:
+/eidnara-memory-mark list 2
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+"no room in block": it can enter the block and finds no room there, so your next session here starts without it and the agent has to search for it. Open work has a quarter of the block at most. To make room, mark one stale that you no longer need, or set a larger memory.injection_budget_tokens, 20000 at most, in your own configuration file. To shorten a long rule, mark it stale first and then state it in fewer words: what memory still holds is not stored a second time.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+00:55:14 told: [ "[setStatus] eidnara: 0 (0%)", "[notify] ## Eidnara Memory\n\n5 memories of /data/tsw/tmp/h300.w8J3W5/w/c9/repo, page 1 of 2. 3 of the 5 find no room in the block.\n\n- mem_412972c49b3372690d4ab39da32d4747\n  block: User stated: Our tests run on vitest alone, and this holds for every service of the shop, …\n- mem_0c57c6350b5a3dce9cc8c230773630af\n  block: User stated: The billing service owns invoices and refunds, and this holds for every servi…\n- mem_3cfeda407d8120da327b328eae5c319e\n  no room in block: User stated: We indent with tabs in every file, and this holds for every service of the sh…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 2\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\n\"no room in block\": it can enter the block and finds no room there, so your next session here starts without it and the agent has to search for it. Open work has a quarter of the block at most. To make room, mark one stale that you no longer need, or set a larger memory.injection_budget_tokens, 20000 at most, in your own configuration file. To shorten a long rule, mark it stale first and then state it in fewer words: what memory still holds is not stored a second time.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID" ]
+00:55:10 refused-host "pi.dev"
+00:55:10 refused-host "pi.dev"
+00:55:10 refused-host "pi.dev"

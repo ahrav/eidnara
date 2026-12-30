@@ -1,0 +1,36 @@
+01:01:37 Pi open in 420 ms; told: [ "[setStatus] eidnara: 0 (0%)" ]
+01:01:37 > We indent with tabs.
+ Noted.
+01:02:00 > /eidnara-status
+ [notify] ## Eidnara Status
+
+### Module Cache
+- Usage: 0 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- AWS credentials: environment ready
+- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]
+
+### Tail Hygiene
+- Reclaimable / eligible: 0.0% · 0 / 5 tok
+- Reasoning is excluded from both terms.
+
+### Memory Project
+- /data/tsw/tmp/h300.w8J3W5/w/c8/repo
+- Memories: 0
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 2 messages wait to be read for memory, the oldest since Dec 30, 2026, 1:01 AM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.
+01:02:04 > /eidnara-memory-mark list
+ [notify] ## Eidnara Memory
+
+/data/tsw/tmp/h300.w8J3W5/w/c8/repo has no memory to list yet: 2 messages wait to be read for memory, the oldest since Dec 30, 2026, 1:01 AM. /eidnara-status says why. A rejected memory is not listed, and files that a session named are no part of this list.
+To store a rule, state it as a plain sentence in a message of its own, such as "From now on always run clippy." With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.
+01:02:08 told: [ "[setStatus] eidnara: 0 (0%)", "[setStatus] eidnara: 0 (0%) · on",
+  "[setStatus] eidnara: 20 (0%) · on", "[setStatus] Memory capture: pending",
+  "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 5 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h300.w8J3W5/w/c8/repo\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 2 messages wait to be read for memory, the oldest since Dec 30, 2026, 1:01 AM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.",
+  "[notify] ## Eidnara Memory\n\n/data/tsw/tmp/h300.w8J3W5/w/c8/repo has no memory to list yet: 2 messages wait to be read for memory, the oldest since Dec 30, 2026, 1:01 AM. /eidnara-status says why. A rejected memory is not listed, and files that a session named are no part of this list.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here."
+]
+01:01:37 refused-host "pi.dev"
+01:01:38 refused-host "pi.dev"
+01:01:38 refused-host "pi.dev"

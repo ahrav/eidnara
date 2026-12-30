@@ -1,0 +1,67 @@
+01:33:46 Pi open in 420 ms; told: [ "[setStatus] eidnara: 0 (0%)" ]
+01:33:46 > hello one
+ Noted.
+01:33:49 > hello two
+ Noted.
+01:33:51 > hello three
+ Noted.
+01:33:53 > /eidnara-flush
+ 
+01:34:03 $ sleep 6
+ 
+01:34:03 > /eidnara-status
+ [notify] ## Eidnara Status
+
+### Module Cache
+- Usage: 10 / 150,000 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- AWS credentials: environment ready
+- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]
+
+### Tail Hygiene
+- Reclaimable / eligible: 0.0% · 0 / 2 tok
+- Reasoning is excluded from both terms.
+
+### Memory Project
+- /data/tsw/tmp/h300.w8J3W5/w/c12/repo
+- Memories: 5 (2 marked stale)
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+01:34:07 > /eidnara-wrapup
+ [setStatus] eidnara: 20 (0%) · wrapup
+[setStatus] eidnara: 20 (0%) · on
+01:34:16 $ sleep 5
+ 
+01:34:16 > /eidnara-status
+ [notify] ## Eidnara Status
+
+### Module Cache
+- Usage: 10 / 150,000 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- AWS credentials: environment ready
+- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]
+
+### Tail Hygiene
+- Reclaimable / eligible: 0.0% · 0 / 2 tok
+- Reasoning is excluded from both terms.
+
+### Memory Project
+- /data/tsw/tmp/h300.w8J3W5/w/c12/repo
+- Memories: 5 (2 marked stale)
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+01:34:20 told: [ "[setStatus] eidnara: 0 (0%) · on",
+  "[setStatus] eidnara: 20 (0%) · on", "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 2 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h300.w8J3W5/w/c12/repo\n- Memories: 5 (2 marked stale)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+  "[setStatus] eidnara: 20 (0%) · wrapup", "[setStatus] eidnara: 20 (0%) · on",
+  "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 2 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h300.w8J3W5/w/c12/repo\n- Memories: 5 (2 marked stale)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+]
+01:33:46 refused-host "pi.dev"
+01:33:46 refused-host "pi.dev"
+01:33:46 refused-host "pi.dev"
+01:33:47 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}
+01:33:49 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}
+01:33:51 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}

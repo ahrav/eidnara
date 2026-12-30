@@ -1,0 +1,22 @@
+01:31:43 Pi open in 420 ms; told: [ "[setStatus] eidnara: 0 (0%)" ]
+01:31:43 > We indent with tabs.
+ Noted.
+01:32:05 > /eidnara-status
+ [notify] ## Eidnara Status
+
+Session status is unavailable: managed daemon demand failed: data_dir_insecure
+
+### Memory Project
+- /data/tsw/tmp/h300.w8J3W5/w/c14/repo
+01:32:09 > /eidnara-memory-mark list
+ [notify] ## Eidnara Memory: Unavailable
+
+Memory hit an internal error; see the plugin log. (invalid:internal)
+01:32:13 told: [ "[setStatus] eidnara: 0 (0%) · off",
+  "[setStatus] eidnara: 20 (0%) · off", "[setStatus] Memory capture: unconfirmed",
+  "[setStatus] Memory capture: unconfirmed", "[notify] ## Eidnara Status\n\nSession status is unavailable: managed daemon demand failed: data_dir_insecure\n\n### Memory Project\n- /data/tsw/tmp/h300.w8J3W5/w/c14/repo",
+  "[notify] ## Eidnara Memory: Unavailable\n\nMemory hit an internal error; see the plugin log. (invalid:internal)"
+]
+01:31:43 refused-host "pi.dev"
+01:31:43 refused-host "pi.dev"
+01:31:43 refused-host "pi.dev"

@@ -1,0 +1,25 @@
+01:19:12 Pi open in 418 ms; told: [ "[setStatus] eidnara: 0 (0%)" ]
+01:19:12 > We deploy from the release branch only.
+ Noted.
+01:19:15 > /eidnara-memory-mark list deploy
+ [notify] ## Eidnara Memory
+
+1 of 3 memories of /data/tsw/tmp/h300.w8J3W5/w/c12/repo with "deploy".
+
+- mem_d8c0a284acde9baa58a42ae0c04fabb9
+  block: User stated: We deploy from the release branch only.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+01:19:19 told: [ "[setStatus] eidnara: 0 (0%)", "[setStatus] eidnara: 0 (0%) · on",
+  "[setStatus] eidnara: 20 (0%) · on", "[notify] ## Eidnara Memory\n\n1 of 3 memories of /data/tsw/tmp/h300.w8J3W5/w/c12/repo with \"deploy\".\n\n- mem_d8c0a284acde9baa58a42ae0c04fabb9\n  block: User stated: We deploy from the release branch only.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+]
+01:19:12 refused-host "pi.dev"
+01:19:12 refused-host "pi.dev"
+01:19:12 refused-host "pi.dev"
+01:19:12 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}
+01:19:12 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"We deploy from the release branch only.\",\"quote\":\"We deploy from the release branch only.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}

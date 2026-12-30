@@ -1,0 +1,136 @@
+{
+  "info": {
+    "id": "ses_d3b7b1c3fffey9q5w96RP4vHx8",
+    "slug": "kind-otter",
+    "projectID": "c149476d02fc94f41aceaa02f5e4f50603a8b923",
+    "directory": "/data/tsw/tmp/h300.w8J3W5/w/c12/repo",
+    "path": "",
+    "title": "Deploy branch",
+    "agent": "build",
+    "model": {
+      "id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+      "providerID": "amazon-bedrock",
+      "variant": "default"
+    },
+    "version": "1.19.6",
+    "summary": {
+      "additions": 0,
+      "deletions": 0,
+      "files": 0
+    },
+    "cost": 0.000066,
+    "tokens": {
+      "input": 10,
+      "output": 10,
+      "reasoning": 0,
+      "cache": {
+        "read": 0,
+        "write": 0
+      }
+    },
+    "time": {
+      "created": 1798593373120,
+      "updated": 1798593374969
+    }
+  },
+  "messages": [
+    {
+      "info": {
+        "role": "user",
+        "time": {
+          "created": 1798593373641
+        },
+        "agent": "build",
+        "model": {
+          "providerID": "amazon-bedrock",
+          "modelID": "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+        },
+        "summary": {
+          "diffs": []
+        },
+        "id": "msg_2c484e5c9001fhYoRCoaJWMZJ1",
+        "sessionID": "ses_d3b7b1c3fffey9q5w96RP4vHx8"
+      },
+      "parts": [
+        {
+          "type": "text",
+          "text": "We indent with tabs.",
+          "id": "prt_2c484e5ce001wxKQINirTmmOxy",
+          "sessionID": "ses_d3b7b1c3fffey9q5w96RP4vHx8",
+          "messageID": "msg_2c484e5c9001fhYoRCoaJWMZJ1"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_2c484e5c9001fhYoRCoaJWMZJ1",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/data/tsw/tmp/h300.w8J3W5/w/c12/repo",
+          "root": "/data/tsw/tmp/h300.w8J3W5/w/c12/repo"
+        },
+        "cost": 0.000066,
+        "tokens": {
+          "total": 20,
+          "input": 10,
+          "output": 10,
+          "reasoning": 0,
+          "cache": {
+            "write": 0,
+            "read": 0
+          }
+        },
+        "modelID": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "providerID": "amazon-bedrock",
+        "time": {
+          "created": 1798593373676,
+          "completed": 1798593374964
+        },
+        "finish": "stop",
+        "id": "msg_2c484e5ec0013kFeJzzYMj5JlS",
+        "sessionID": "ses_d3b7b1c3fffey9q5w96RP4vHx8"
+      },
+      "parts": [
+        {
+          "snapshot": "d13387246fd10217f8f14d9a27cb09c37dcce693",
+          "type": "step-start",
+          "id": "prt_2c484ea370018yigMgmf1HnCqW",
+          "sessionID": "ses_d3b7b1c3fffey9q5w96RP4vHx8",
+          "messageID": "msg_2c484e5ec0013kFeJzzYMj5JlS"
+        },
+        {
+          "type": "text",
+          "text": "Noted.",
+          "time": {
+            "start": 1798593374777,
+            "end": 1798593374779
+          },
+          "id": "prt_2c484ea39001W9alSRZb1qsYi5",
+          "sessionID": "ses_d3b7b1c3fffey9q5w96RP4vHx8",
+          "messageID": "msg_2c484e5ec0013kFeJzzYMj5JlS"
+        },
+        {
+          "reason": "stop",
+          "snapshot": "d13387246fd10217f8f14d9a27cb09c37dcce693",
+          "type": "step-finish",
+          "tokens": {
+            "total": 20,
+            "input": 10,
+            "output": 10,
+            "reasoning": 0,
+            "cache": {
+              "write": 0,
+              "read": 0
+            }
+          },
+          "cost": 0.000066,
+          "id": "prt_2c484ead300174nDhjT4HPx43y",
+          "sessionID": "ses_d3b7b1c3fffey9q5w96RP4vHx8",
+          "messageID": "msg_2c484e5ec0013kFeJzzYMj5JlS"
+        }
+      ]
+    }
+  ]
+}

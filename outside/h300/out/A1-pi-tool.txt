@@ -1,0 +1,47 @@
+00:25:54 Pi open in 422 ms; told: [ "[setStatus] eidnara: 0 (0%)" ]
+00:25:54 > CALL eidnara_memory {"action":"revise","objectId":"mem_dca243bdb48854accc4fb89ef0c9fe03","category":"PROJECT_RULES","content":"We deploy from the main branch only."}
+ TOOL SAID:  Error: This memory rests on the user's own statement or on an approval, and this tool does not change or archive it; nothing was written. Tell the user the two ways, in a session opened at the root of this project: state the new rule in a message as a plain sentence, which normally replaces it while memory capture is on, or run /eidnara-memory-mark mark_stale mem_dca243bdb48854accc4fb89ef0c9fe03 to take it out. If memory was switched off for this session since this call read the memory, that is the cause instead.
+00:25:55 > CALL eidnara_memory {"action":"archive","objectId":"mem_dca243bdb48854accc4fb89ef0c9fe03"}
+ TOOL SAID:  Error: This memory rests on the user's own statement or on an approval, and this tool does not change or archive it; nothing was written. Tell the user the two ways, in a session opened at the root of this project: /eidnara-memory-mark mark_stale mem_dca243bdb48854accc4fb89ef0c9fe03 takes it out of the <project-memory> block, and /eidnara-memory-mark explicit_reject mem_dca243bdb48854accc4fb89ef0c9fe03 hides it from every list and search. Its text stays in the store either way. If memory was switched off for this session since this call read the memory, that is the cause instead.
+00:25:55 > CALL eidnara_memory {"action":"create","category":"ARCHITECTURE","content":"The billing service owns invoices."}
+ TOOL SAID:  {"action":"create","outcome":"applied","commitSeq":11,"knownAsOf":11,"objectId":"mem_b24f13ecdbe5e5f5b04fe8c40317530f","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_b24f13ecdbe5e5f5b04fe8c40317530f"]}
+00:25:55 > CALL eidnara_memory {"action":"get","objectIds":["mem_00000000000000000000000000000000"]}
+ TOOL SAID:  {"action":"get","knownAsOf":13,"memories":[],"missingObjectIds":["mem_00000000000000000000000000000000"]}
+00:25:55 > CALL eidnara_memory {"action":"dispute","objectId":"mem_dca243bdb48854accc4fb89ef0c9fe03","event":"mark_stale","evidenceId":"x"}
+ TOOL SAID:  Validation failed for tool "eidnara_memory":
+  - action: expected one of ["create","get","revise","archive","merge"]
+
+Received arguments:
+{
+  "action": "dispute",
+  "objectId": "mem_dca243bdb48854accc4fb89ef0c9fe03",
+  "event": "mark_stale",
+  "evidenceId": "x"
+}
+00:25:55 > CALL eidnara_memory {"action":"candidates","objectId":"mem_dca243bdb48854accc4fb89ef0c9fe03"}
+ TOOL SAID:  Validation failed for tool "eidnara_memory":
+  - action: expected one of ["create","get","revise","archive","merge"]
+
+Received arguments:
+{
+  "action": "candidates",
+  "objectId": "mem_dca243bdb48854accc4fb89ef0c9fe03"
+}
+00:25:55 > CALL eidnara_memory {"action":"create","category":"RULES","content":"x"}
+ TOOL SAID:  unknown claim category: RULES (expected one of PROJECT_RULES, ARCHITECTURE, CONSTRAINTS, CONFIG_VALUES, NAMING, FINDING, REJECTED_APPROACH)
+00:25:56 told: [ "[setStatus] eidnara: 0 (0%)", "[setStatus] eidnara: 0 (0%) · on",
+  "[setStatus] eidnara: 20 (0%) · on"
+]
+00:25:54 refused-host "pi.dev"
+00:25:55 refused-host "pi.dev"
+00:25:55 refused-host "pi.dev"
+00:25:55 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"CALL eidnara_memory {\\\"action\\\":\\\"revise\\\",\\\"objectId\\\":\\\"mem_dca243bdb48854accc4fb89ef0c9fe03\\\",\\\"category\\\":\\\"PROJECT_RULES\\\",\\\"content\\\":\\\"We deploy from the main branch only.\",\"quote\":\"CALL eidnara_memory {\\\"action\\\":\\\"revise\\\",\\\"objectId\\\":\\\"mem_dca243bdb48854accc4fb89ef0c9fe03\\\",\\\"category\\\":\\\"PROJECT_RULES\\\",\\\"content\\\":\\\"We deploy from the main branch only.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"mem_dca243bdb48854accc4fb89ef0c9fe03\"}]},{\"message_id\":\"sou
+00:25:55 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}
+00:25:55 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"}
+00:25:55 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"}
+00:25:55 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"}
+00:25:55 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"}
+00:25:55 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"}
+00:25:55 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"}
+00:25:55 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}
+00:25:55 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}

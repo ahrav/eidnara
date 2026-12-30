@@ -1,0 +1,16 @@
+01:16:18 OpenCode open in 881 ms
+01:16:18 > /eidnara-memory-mark show mem_d5e7b73c5473255abf88b09679b57ded
+ Eidnara Memory
+
+- mem_d5e7b73c5473255abf88b09679b57ded
+  block: User stated: We indent with tabs.
+
+Source, as the stored line names it:
+  who spoke: the user
+  session: ses_d3b7b1c3fffey9q5w96RP4vHx8
+  message: msg_2c484e5c9001fhYoRCoaJWMZJ1
+  quoted sentence: "We indent with tabs."
+
+It can enter the block.
+This answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.
+01:16:19 told: []

@@ -1,0 +1,46 @@
+00:42:43 Pi open in 421 ms; told: [ "[setStatus] eidnara: 0 (0%)" ]
+00:42:43 > /eidnara-status
+ [notify] ## Eidnara Status
+
+**Compaction:** disabled (history_summarizer.disable is true). Pi's own compaction, if it is on, owns the context window.
+
+### Module Cache
+- Usage: 0 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- AWS credentials: environment ready
+- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]
+
+### Memory Project
+- /data/tsw/tmp/h300.w8J3W5/w/c6/repo
+- Memories: 3 (1 marked stale)
+
+**Memory:** Automatic capture is off: it takes nothing from what you say in this session now. 2 earlier messages are still stored for it, the oldest since Dec 30, 2026, 12:41 AM. A long one counts as several. This session gives them to no model for it while it is off. To drop them, run: /eidnara-memory-mark drop-waiting
+00:42:47 > /eidnara-memory-mark drop-waiting
+ [confirm] Drop 2 messages :: Drop 2 messages of this project in Pi ("/data/tsw/tmp/h300.w8J3W5/w/c6/repo") that wait to be read for memory? A long one counts as several. One that a model gives back before you answer is dropped as well. Capture makes no memory of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again, and so can the session itself where you delete it and bring it back. The drop keeps a model from reading them for memory, but for one that is at a model already. Where Eidnara manages a session's context window, their words also stay in that session's stored history in Eidnara's store until you delete the session and run /eidnara-forget, or the store is removed, as the README says under "Deleting what is stored of one Pi session".
+00:42:51 > /eidnara-status
+ [notify] ## Eidnara Status
+
+**Compaction:** disabled (history_summarizer.disable is true). Pi's own compaction, if it is on, owns the context window.
+
+### Module Cache
+- Usage: 0 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- AWS credentials: environment ready
+- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]
+
+### Memory Project
+- /data/tsw/tmp/h300.w8J3W5/w/c6/repo
+- Memories: 3 (1 marked stale)
+
+**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.
+00:42:55 told: [ "[setStatus] eidnara: 0 (0%)", "[notify] ## Eidnara Status\n\n**Compaction:** disabled (history_summarizer.disable is true). Pi's own compaction, if it is on, owns the context window.\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Memory Project\n- /data/tsw/tmp/h300.w8J3W5/w/c6/repo\n- Memories: 3 (1 marked stale)\n\n**Memory:** Automatic capture is off: it takes nothing from what you say in this session now. 2 earlier messages are still stored for it, the oldest since Dec 30, 2026, 12:41 AM. A long one counts as several. This session gives them to no model for it while it is off. To drop them, run: /eidnara-memory-mark drop-waiting",
+  "[confirm] Drop 2 messages :: Drop 2 messages of this project in Pi (\"/data/tsw/tmp/h300.w8J3W5/w/c6/repo\") that wait to be read for memory? A long one counts as several. One that a model gives back before you answer is dropped as well. Capture makes no memory of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again, and so can the session itself where you delete it and bring it back. The drop keeps a model from reading them for memory, but for one that is at a model already. Where Eidnara manages a session's context window, their words also stay in that session's stored history in Eidnara's store until you delete the session and run /eidnara-forget, or the store is removed, as the README says under \"Deleting what is stored of one Pi session\".",
+  "[notify] ## Eidnara Status\n\n**Compaction:** disabled (history_summarizer.disable is true). Pi's own compaction, if it is on, owns the context window.\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Memory Project\n- /data/tsw/tmp/h300.w8J3W5/w/c6/repo\n- Memories: 3 (1 marked stale)\n\n**Memory:** Automatic capture is off: it takes nothing from what you say in this session now."
+]
+00:42:43 refused-host "pi.dev"
+00:42:43 refused-host "pi.dev"
+00:42:43 refused-host "pi.dev"

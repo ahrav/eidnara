@@ -1,0 +1,6 @@
+01:26:00 OpenCode open in 852 ms
+01:26:00 > /eidnara-memory-mark list
+ {"name":"UnknownError","data":{"message":"Unexpected server error. Check server logs for details.","ref":"err_2626a92a"}}
+01:26:00 > /eidnara-status
+ {"name":"UnknownError","data":{"message":"Unexpected server error. Check server logs for details.","ref":"err_11d0ee39"}}
+01:26:00 told: []

@@ -1,0 +1,19 @@
+01:00:47 OpenCode open in 66910 ms
+01:00:47 > We deploy from the release branch only.
+ Noted.
+01:00:54 > /eidnara-memory-mark list
+ Eidnara Memory
+
+1 memory of /data/tsw/tmp/h300.w8J3W5/w/c10/repo, page 1 of 1.
+
+- mem_6e2e8c082148f0da5a0d1e4cb51232ab
+  block: User stated: We deploy from the release branch only.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+01:00:54 told: []
+01:00:52 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"We deploy from the release branch only.\",\"quote\":\"We deploy from the release branch only.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}

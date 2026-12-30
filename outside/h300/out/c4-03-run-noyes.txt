@@ -1,0 +1,15 @@
+Error: Eidnara Memory: Confirmation Needed
+
+Nothing was written. To apply it, run:
+/eidnara-memory-mark mark_stale mem_981abe908eb72dc04233051a90b4397c --yes
+Or, from a shell in this project's directory:
+opencode run --command eidnara-memory-mark -- mark_stale mem_981abe908eb72dc04233051a90b4397c --yes
+
+The memory, as the list shows it:
+- mem_981abe908eb72dc04233051a90b4397c
+  block: User stated: From now on always run clippy.
+
+mark_stale on mem_981abe908eb72dc04233051a90b4397c changes what is served (active -> stale):
+- auto_inject: visible -> hidden
+- auto_search: visible -> hidden
+- explicit_search: visible -> labeled

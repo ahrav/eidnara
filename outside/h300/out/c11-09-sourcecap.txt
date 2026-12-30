@@ -1,0 +1,35 @@
+01:09:58 Pi open in 420 ms; told: [ "[setStatus] eidnara: 0 (0%)" ]
+01:09:58 > The billing service owns invoices and refunds.
+ Noted.
+01:10:06 $ sleep 5
+ 
+01:10:06 > /eidnara-memory-mark list billing
+ [notify] ## Eidnara Memory
+
+1 of 4 memories of /data/tsw/tmp/h300.w8J3W5/w/c11/repo with "billing".
+
+- mem_0ec04b9566b5cc13705f4642c679126e
+  block: User stated: The billing service owns invoices and refunds.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+01:10:10 > CALL eidnara_search {"query":"billing invoices"}
+ TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 1 result for "billing invoices":
+
+[1] [memory] score=1.00 id=mem_0ec04b9566b5cc13705f4642c679126e category=PROJECT_RULES match=lexical
+User stated: The billing service owns invoices and refunds.
+{"anchor":"anchored","citation":"cited","citation_block":"block","citation_blocks":[0],"citation_evidence":["srcev:50eebadba10487f877484d2b67acb1622ee1c4a89a5119dfa2aa29426f84efaf"],"lifetime":"lasting","message":"2f28ad69","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"The billing service owns invoices and refunds.","session":"01a2c47f-2b25-744d-939e-957566730484","source":"memory_capture","speaker":"user"}
+01:10:10 told: [ "[setStatus] eidnara: 0 (0%)", "[setStatus] eidnara: 0 (0%) · on",
+  "[setStatus] eidnara: 20 (0%) · on", "[notify] ## Eidnara Memory\n\n1 of 4 memories of /data/tsw/tmp/h300.w8J3W5/w/c11/repo with \"billing\".\n\n- mem_0ec04b9566b5cc13705f4642c679126e\n  block: User stated: The billing service owns invoices and refunds.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+]
+01:09:58 refused-host "pi.dev"
+01:09:58 refused-host "pi.dev"
+01:09:58 refused-host "pi.dev"
+01:09:58 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"The billing service owns invoices and refunds.\",\"quote\":\"The billing service owns invoices and refunds.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}
+01:10:10 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}

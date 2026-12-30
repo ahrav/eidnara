@@ -1,0 +1,11 @@
+00:36:51 Pi open in 425 ms; told: [ "[setStatus] eidnara: 0 (0%)" ]
+00:36:51 > We deploy from the release branch only.
+ Noted.
+00:36:57 told: [ "[setStatus] eidnara: 0 (0%)", "[setStatus] eidnara: 0 (0%) · off",
+  "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet.",
+  "[setStatus] eidnara: 20 (0%) · off"
+]
+00:36:51 refused-host "pi.dev"
+00:36:52 refused-host "pi.dev"
+00:36:52 refused-host "pi.dev"
+00:36:55 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"We deploy from the release branch only.\",\"quote\":\"We deploy from the release branch only.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}

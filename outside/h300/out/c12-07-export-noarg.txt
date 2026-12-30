@@ -1,0 +1,13 @@
+Exporting session: latest
+[0m
+┌  Export session
+[?25l│
+◆  Select session to export
+
+│  Search: _
+│  ● New session - 2026-12-30T01:16:18.697Z (12/30/2026, 1:16:18 AM • U2SXhqcR)
+│  ○ Deploy branch
+│  ○ New session - 2026-12-30T01:15:50.522Z
+│  ○ Deploy branch
+│  ↑/↓ to select • Enter: confirm • Type: to search
+└

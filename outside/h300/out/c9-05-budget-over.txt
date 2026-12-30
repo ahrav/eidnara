@@ -1,0 +1,25 @@
+00:56:14 Pi open in 420 ms; told: [ "[setStatus] eidnara: 0 (0%)" ]
+00:56:14 > /eidnara-memory-mark list
+ [notify] ## Eidnara Memory
+
+6 memories of /data/tsw/tmp/h300.w8J3W5/w/c9/repo, page 1 of 2.
+
+- mem_614f91f4b27fb48165ed1a220b25d609
+  block: User stated: We deploy from the release branch only.
+- mem_0c57c6350b5a3dce9cc8c230773630af
+  block: User stated: The billing service owns invoices and refunds, and this holds for every servi…
+- mem_3cfeda407d8120da327b328eae5c319e
+  block: User stated: We indent with tabs in every file, and this holds for every service of the sh…
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+Next page:
+/eidnara-memory-mark list 2
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+00:56:19 told: [ "[setStatus] eidnara: 0 (0%)", "[notify] ## Eidnara Memory\n\n6 memories of /data/tsw/tmp/h300.w8J3W5/w/c9/repo, page 1 of 2.\n\n- mem_614f91f4b27fb48165ed1a220b25d609\n  block: User stated: We deploy from the release branch only.\n- mem_0c57c6350b5a3dce9cc8c230773630af\n  block: User stated: The billing service owns invoices and refunds, and this holds for every servi…\n- mem_3cfeda407d8120da327b328eae5c319e\n  block: User stated: We indent with tabs in every file, and this holds for every service of the sh…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 2\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID" ]
+00:56:14 refused-host "pi.dev"
+00:56:14 refused-host "pi.dev"
+00:56:14 refused-host "pi.dev"

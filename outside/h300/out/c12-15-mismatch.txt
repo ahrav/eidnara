@@ -1,0 +1,53 @@
+01:22:09 Pi open in 420 ms; told: [ "[setStatus] eidnara: 0 (0%)" ]
+01:22:09 rpc switch_session {"id":"h300-2","type":"response","command":"switch_session","success":true,"data":{"cancelled":false}}
+01:22:11 > Our tests run on vitest.
+ Noted.
+01:22:13 > /eidnara-status
+ [notify] ## Eidnara Status
+
+### Module Cache
+- Usage: 10 / 150,000 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- AWS credentials: environment ready
+- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]
+
+### Tail Hygiene
+- Reclaimable / eligible: 0.0% · 0 / 7 tok · held until baseline refresh
+- Reasoning is excluded from both terms.
+
+### Memory Project
+- /data/tsw/tmp/h300.w8J3W5/w/c12/repo
+- Memories: 4 (1 marked stale)
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+01:22:17 rpc get_fork_messages {"id":"h300-5","type":"response","command":"get_fork_messages","success":true,"data":{"messages":[{"entryId":"73e2f262","text":"Which branch do we deploy from?"},{"entryId":"4b45a96d","text":"Our tests run on vitest."}]}}
+01:22:18 > /eidnara-memory-mark list
+ [notify] ## Eidnara Memory
+
+4 memories of /data/tsw/tmp/h300.w8J3W5/w/c12/repo, page 1 of 2.
+
+- mem_6e3f6ef058b890919a671fa73b8db056
+  block: User stated: Our tests run on vitest.
+- mem_d5e7b73c5473255abf88b09679b57ded
+  block: User stated: We indent with tabs.
+- mem_c6656e6e7dc4cd1b1cc4b0325439ed02
+  block: User stated: The billing service owns payouts, and never refunds.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+Next page:
+/eidnara-memory-mark list 2
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+01:22:22 told: [ "[setStatus] eidnara: 0 (0%)", "[setStatus] eidnara: 20 (0%)", "[setStatus] eidnara: 20 (0%) · on",
+  "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 7 tok · held until baseline refresh\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h300.w8J3W5/w/c12/repo\n- Memories: 4 (1 marked stale)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+  "[notify] ## Eidnara Memory\n\n4 memories of /data/tsw/tmp/h300.w8J3W5/w/c12/repo, page 1 of 2.\n\n- mem_6e3f6ef058b890919a671fa73b8db056\n  block: User stated: Our tests run on vitest.\n- mem_d5e7b73c5473255abf88b09679b57ded\n  block: User stated: We indent with tabs.\n- mem_c6656e6e7dc4cd1b1cc4b0325439ed02\n  block: User stated: The billing service owns payouts, and never refunds.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 2\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+]
+01:22:09 refused-host "pi.dev"
+01:22:09 refused-host "pi.dev"
+01:22:09 refused-host "pi.dev"
+01:22:11 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Our tests run on vitest.\",\"quote\":\"Our tests run on vitest.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}

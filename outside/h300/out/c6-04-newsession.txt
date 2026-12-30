@@ -1,0 +1,35 @@
+00:40:58 Pi open in 422 ms; told: [ "[setStatus] eidnara: 0 (0%)", "[setStatus] Memory is off (memory.enabled = false in your own file /data/tsw/tmp/h300.w8J3W5/hl-c6/.config/eidnara/eidnara.jsonc), and nothing you say in this session is stored as a memory while it is off." ]
+00:40:58 > /eidnara-memory-mark list
+ [notify] ## Eidnara Memory: Unavailable
+
+Memory is disabled by configuration (memory.enabled = false in your own file /data/tsw/tmp/h300.w8J3W5/hl-c6/.config/eidnara/eidnara.jsonc). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew. (disabled)
+00:41:02 $ sed -i 's/"enabled": false, "pasted_text"/"enabled": true, "pasted_text"/' /data/tsw/tmp/h300.w8J3W5/hl-c6/.config/eidnara/eidnara.jsonc; grep enabled /data/tsw/tmp/h300.w8J3W5/hl-c6/.config/eidnara/eidnara.jsonc
+   "memory": { "enabled": true, "pasted_text": { "enabled": false } },
+
+00:41:02 rpc new_session {"id":"h300-3","type":"response","command":"new_session","success":true,"data":{"cancelled":false}}
+00:41:03 > /eidnara-memory-mark list
+ [notify] ## Eidnara Memory
+
+3 memories of /data/tsw/tmp/h300.w8J3W5/w/c6/repo, page 1 of 1.
+
+- mem_cd7fb3bbfbc341f8d542619b29b2cff0
+  block: User stated: From now on always run clippy.
+- mem_cef3a27e2bb140cbe55876c55376d83d
+  block: User stated: We deploy from the release branch only.
+- mem_c5f067586dbddf5f9eb087048e450b15
+  stale, not in block: User stated: We deploy from the release branch only.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+"stale": you marked it so. To have it back, state the rule again.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+00:41:07 told: [ "[setStatus] eidnara: 0 (0%)", "[setStatus] Memory is off (memory.enabled = false in your own file /data/tsw/tmp/h300.w8J3W5/hl-c6/.config/eidnara/eidnara.jsonc), and nothing you say in this session is stored as a memory while it is off.",
+  "[notify] ## Eidnara Memory: Unavailable\n\nMemory is disabled by configuration (memory.enabled = false in your own file /data/tsw/tmp/h300.w8J3W5/hl-c6/.config/eidnara/eidnara.jsonc). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew. (disabled)",
+  "[setStatus] eidnara: 0 (0%)", "[notify] ## Eidnara Memory\n\n3 memories of /data/tsw/tmp/h300.w8J3W5/w/c6/repo, page 1 of 1.\n\n- mem_cd7fb3bbfbc341f8d542619b29b2cff0\n  block: User stated: From now on always run clippy.\n- mem_cef3a27e2bb140cbe55876c55376d83d\n  block: User stated: We deploy from the release branch only.\n- mem_c5f067586dbddf5f9eb087048e450b15\n  stale, not in block: User stated: We deploy from the release branch only.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\n\"stale\": you marked it so. To have it back, state the rule again.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+]
+00:40:58 refused-host "pi.dev"
+00:40:58 refused-host "pi.dev"
+00:40:58 refused-host "pi.dev"

@@ -1,0 +1,41 @@
+00:57:07 Pi open in 415 ms; told: [ "[setStatus] eidnara: 0 (0%)" ]
+00:57:07 > CALL eidnara_memory {"action":"create","category":"REJECTED_APPROACH","antiMemory":{"trigger":"speeding up the test suite","rejectedStrategy":"running the e2e tests in parallel","rejectionReason":"the fixtures share one database"}}
+ TOOL SAID:  {"action":"create","outcome":"applied","commitSeq":27,"knownAsOf":27,"objectId":"mem_61ba95d902e12dc6fdb7dcf7c42bcac7","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_61ba95d902e12dc6fdb7dcf7c42bcac7"]}
+00:57:08 > CALL eidnara_memory {"action":"revise","objectId":"mem_c56ad927c6171abd1f7c04742cf12e2f","category":"REJECTED_APPROACH","antiMemory":{"trigger":"caching sessions","rejectedStrategy":"Redis for sessions","rejectionReason":"it lost sessions on restart"}}
+ TOOL SAID:  Error: revise cannot convert a positive memory into a REJECTED_APPROACH memory; archive it and create the anti-memory instead
+00:57:08 > CALL eidnara_memory {"action":"archive","objectId":"mem_c56ad927c6171abd1f7c04742cf12e2f"}
+ TOOL SAID:  {"action":"archive","outcome":"applied","commitSeq":33,"knownAsOf":33,"objects":["mem_c56ad927c6171abd1f7c04742cf12e2f"]}
+00:57:08 > CALL eidnara_memory {"action":"create","category":"REJECTED_APPROACH","antiMemory":{"trigger":"caching sessions","rejectedStrategy":"Redis for sessions","rejectionReason":"it lost sessions on restart"}}
+ TOOL SAID:  {"action":"create","outcome":"applied","commitSeq":36,"knownAsOf":36,"objectId":"mem_5b2d443bafbbf0293e133b94c12d3d31","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_5b2d443bafbbf0293e133b94c12d3d31"]}
+00:57:08 > CALL eidnara_memory {"action":"merge","objectIds":["mem_c56ad927c6171abd1f7c04742cf12e2f","mem_97e6325030e1fe43488a510279dad074"],"category":"ARCHITECTURE","content":"merged"}
+ TOOL SAID:  Error: memory not found or not visible from this project: mem_c56ad927c6171abd1f7c04742cf12e2f
+00:57:08 > CALL eidnara_note {"action":"write","content":"check the flaky login test"}
+ TOOL SAID:  Saved session note #1.
+00:57:08 > CALL eidnara_note {"action":"update","note_id":1,"surface_condition":"when CI is green"}
+ TOOL SAID:  Error: Conditional-note evaluation is unavailable for this Rust-authority project; the note was not updated.
+00:57:08 > CALL eidnara_search {"query":"seventeen eighteen deploy branch"}
+ TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 1 result for "seventeen eighteen deploy branch":
+
+[1] [memory] score=0.50 id=mem_97e6325030e1fe43488a510279dad074 category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+User stated: We deploy from the release branch only.
+{"anchor":"anchored","citation":"source_capture_off","lifetime":"lasting","message":"5d8b2079","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"We deploy from the release branch only.","session":"01a2c457-744c-7523-97a0-43ceac4d18d6","source":"memory_capture","speaker":"user"}
+00:57:08 told: [ "[setStatus] eidnara: 0 (0%)", "[setStatus] eidnara: 0 (0%) · on",
+  "[setStatus] eidnara: 20 (0%) · on"
+]
+00:57:07 refused-host "pi.dev"
+00:57:07 refused-host "pi.dev"
+00:57:07 refused-host "pi.dev"
+00:57:07 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}
+00:57:08 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}
+00:57:08 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"}
+00:57:08 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"}
+00:57:08 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"}
+00:57:08 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"}
+00:57:08 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}
+00:57:08 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}
+00:57:08 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"}
+00:57:08 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"}
+00:57:08 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"}
+00:57:08 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"}

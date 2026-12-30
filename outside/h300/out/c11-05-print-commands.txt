@@ -1,0 +1,7 @@
+== pi -p "/eidnara-status": exit 0 stdout 0 bytes, stderr 0 bytes: 
+== pi -p "/eidnara-flush": exit 0 stdout 0 bytes, stderr 0 bytes: 
+== pi -p "/eidnara-wrapup": exit 0 stdout 0 bytes, stderr 0 bytes: 
+== pi -p "/eidnara-recomp": exit 0 stdout 0 bytes, stderr 0 bytes: 
+== pi -p "/eidnara-aug hello": exit 0 stdout 0 bytes, stderr 0 bytes: 
+== pi -p "/eidnara-forget": exit 0 stdout 0 bytes, stderr 289 bytes: ## Eidnara: Deleted Session  Eidnara knows no session of this project whose file is gone. It cannot show one that you deleted before the release that brought this command, nor one that ran with --no-s
+== pi -p "/todos": exit 0 stdout 0 bytes, stderr 0 bytes: 

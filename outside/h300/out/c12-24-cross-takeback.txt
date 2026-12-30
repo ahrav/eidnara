@@ -1,0 +1,37 @@
+01:33:21 OpenCode open in 885 ms
+01:33:21 > Our tests run on vitest.
+ Noted.
+01:33:25 > /eidnara-memory-mark mark_stale mem_6e3f6ef058b890919a671fa73b8db056
+ Eidnara Memory: Applied
+
+mark_stale: no list showed this memory, and the mark brings it back to the list, but not into the block. The plugin's own scan can find it again, and ranked search cannot.
+Disposition rejected -> stale, by mark_stale on mem_6e3f6ef058b890919a671fa73b8db056
+To have it back, state the rule again. A rule stored again has a new id.
+Receipt #56.
+01:33:25 > Our tests run on vitest.
+ Noted.
+01:33:28 > /eidnara-memory-mark list vitest
+ Eidnara Memory
+
+You stated again in this session what you had taken out of memory, and that repeat was kept out:
+- mem_6e3f6ef058b890919a671fa73b8db056
+To bring one back, if you have not yet, mark it stale and state the rule once more:
+/eidnara-memory-mark mark_stale ID
+
+2 of 5 memories of /data/tsw/tmp/h300.w8J3W5/w/c12/repo with "vitest".
+
+- mem_5f439296f155f54c3b274975526643ca
+  block: User stated: Our tests run on vitest.
+- mem_6e3f6ef058b890919a671fa73b8db056
+  stale, not in block: User stated: Our tests run on vitest.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+"stale": you marked it so. To have it back, state the rule again.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+01:33:28 told: [ "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor" ]
+01:33:23 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Our tests run on vitest.\",\"quote\":\"Our tests run on vitest.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}
+01:33:25 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Our tests run on vitest.\",\"quote\":\"Our tests run on vitest.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"duplicate_of\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}

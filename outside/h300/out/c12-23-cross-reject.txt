@@ -1,0 +1,20 @@
+01:33:12 Pi open in 422 ms; told: [ "[setStatus] eidnara: 0 (0%)" ]
+01:33:12 > /eidnara-memory-mark explicit_reject mem_6e3f6ef058b890919a671fa73b8db056
+ [confirm] Apply explicit_reject to mem_6e3f6ef058b890919a671fa73b8db056 :: The memory, as the list shows it:
+- mem_6e3f6ef058b890919a671fa73b8db056
+  block: User stated: Our tests run on vitest.
+
+explicit_reject on mem_6e3f6ef058b890919a671fa73b8db056 changes what is served (active -> rejected):
+- auto_inject: visible -> hidden
+- auto_search: visible -> hidden
+- explicit_search: visible -> hidden
+01:33:16 > /eidnara-memory-mark list vitest
+ [notify] ## Eidnara Memory
+
+No memory of /data/tsw/tmp/h300.w8J3W5/w/c12/repo has "vitest". A rejected memory is not listed, and one that a correction replaced can be missing as well.
+01:33:20 told: [ "[setStatus] eidnara: 0 (0%)", "[confirm] Apply explicit_reject to mem_6e3f6ef058b890919a671fa73b8db056 :: The memory, as the list shows it:\n- mem_6e3f6ef058b890919a671fa73b8db056\n  block: User stated: Our tests run on vitest.\n\nexplicit_reject on mem_6e3f6ef058b890919a671fa73b8db056 changes what is served (active -> rejected):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> hidden",
+  "[notify] ## Eidnara Memory\n\nNo memory of /data/tsw/tmp/h300.w8J3W5/w/c12/repo has \"vitest\". A rejected memory is not listed, and one that a correction replaced can be missing as well."
+]
+01:33:12 refused-host "pi.dev"
+01:33:12 refused-host "pi.dev"
+01:33:12 refused-host "pi.dev"

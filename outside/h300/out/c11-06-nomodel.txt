@@ -1,0 +1,51 @@
+01:08:28 Pi open in 414 ms; told: [ "[setStatus] eidnara: 0 (0%)", "[setStatus] Memory waits for a model: run eidnara setup" ]
+01:08:28 > Our tests run on vitest.
+ Noted.
+01:08:51 > /eidnara-status
+ [notify] ## Eidnara Status
+
+**Compaction:** disabled (no summarizer model is configured; run `eidnara setup`, answer `Choose a summarizer model`, and restart). Pi's own compaction, if it is on, owns the context window.
+
+### Module Cache
+- Usage: 0 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- AWS credentials: environment ready
+- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]
+
+### Memory Project
+- /data/tsw/tmp/h300.w8J3W5/w/c11/repo
+- Memories: 2 (2 marked stale)
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 2 messages wait to be read for memory, the oldest since Dec 30, 2026, 1:08 AM. A long one counts as several. Memory extraction waits for a summarizer model. Run `eidnara setup` and answer `Choose a summarizer model`. Restart for a new session. A message that waits can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case; memories already saved are unaffected.
+01:08:55 > /eidnara-flush
+ 
+01:08:59 > /eidnara-wrapup
+ 
+01:09:03 > /eidnara-recomp
+ 
+01:09:07 > /eidnara-memory-mark list
+ [notify] ## Eidnara Memory
+
+2 memories of /data/tsw/tmp/h300.w8J3W5/w/c11/repo, page 1 of 1.
+
+- mem_1aa2f3d98ca490d0f9a6d79352cf6631
+  stale, not in block: User stated: We indent with tabs.
+- mem_a13d8ceda545f2f3e6b50af3bc62f5ff
+  stale, not in block: User stated: We deploy from the release branch only.
+
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+"stale": you marked it so. To have it back, state the rule again.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+01:09:11 told: [ "[setStatus] eidnara: 0 (0%) · on",
+  "[setStatus] eidnara: 20 (0%) · on", "[setStatus] Memory waits for a model: run eidnara setup",
+  "[setStatus] Memory capture: pending", "[notify] ## Eidnara Status\n\n**Compaction:** disabled (no summarizer model is configured; run `eidnara setup`, answer `Choose a summarizer model`, and restart). Pi's own compaction, if it is on, owns the context window.\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Memory Project\n- /data/tsw/tmp/h300.w8J3W5/w/c11/repo\n- Memories: 2 (2 marked stale)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 2 messages wait to be read for memory, the oldest since Dec 30, 2026, 1:08 AM. A long one counts as several. Memory extraction waits for a summarizer model. Run `eidnara setup` and answer `Choose a summarizer model`. Restart for a new session. A message that waits can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case; memories already saved are unaffected.",
+  "[notify] ## Eidnara Memory\n\n2 memories of /data/tsw/tmp/h300.w8J3W5/w/c11/repo, page 1 of 1.\n\n- mem_1aa2f3d98ca490d0f9a6d79352cf6631\n  stale, not in block: User stated: We indent with tabs.\n- mem_a13d8ceda545f2f3e6b50af3bc62f5ff\n  stale, not in block: User stated: We deploy from the release branch only.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\n\"stale\": you marked it so. To have it back, state the rule again.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+]
+01:08:28 refused-host "pi.dev"
+01:08:28 refused-host "pi.dev"
+01:08:28 refused-host "pi.dev"

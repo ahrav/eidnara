@@ -1,0 +1,10 @@
+Eidnara Disabled                                   esc
+
+Type yes to fix these, and any other conflict found
+then. That edits OpenCode's settings and those of the
+plugins named below. Enter alone changes nothing.
+
+OpenCode auto-compaction is enabled (compaction.
+auto=true) (resolved config)
+OpenCode prune is enabled (compaction.prune=true) (
+resolved config)

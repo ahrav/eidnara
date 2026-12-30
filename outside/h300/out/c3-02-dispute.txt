@@ -1,0 +1,33 @@
+00:30:13 Pi open in 420 ms; told: [ "[setStatus] eidnara: 0 (0%)" ]
+00:30:13 > /eidnara-memory-mark mark_disputed mem_97e6325030e1fe43488a510279dad074 --evidence 5d8b2079
+ 
+00:30:17 > /eidnara-memory-mark mark_disputed mem_97e6325030e1fe43488a510279dad074 --evidence 01a2c457-744c-7523-97a0-43ceac4d18d6
+ 
+00:30:21 > /eidnara-memory-mark mark_disputed mem_97e6325030e1fe43488a510279dad074 --path README.md@310f3980a081a8b4db0c21b53c3994c75fb2e367
+ [confirm] Apply mark_disputed to mem_97e6325030e1fe43488a510279dad074 :: The memory, as the list shows it:
+- mem_97e6325030e1fe43488a510279dad074
+  block: User stated: We deploy from the release branch only.
+
+mark_disputed on mem_97e6325030e1fe43488a510279dad074 changes what is served (active -> disputed):
+- auto_inject: visible -> hidden
+- auto_search: visible -> hidden
+- explicit_search: visible -> labeled
+00:30:25 > /eidnara-memory-mark list
+ [notify] ## Eidnara Memory
+
+1 memory of /data/tsw/tmp/h300.w8J3W5/w/c3/repo, page 1 of 1.
+
+- mem_97e6325030e1fe43488a510279dad074
+  not in block: User stated: We deploy from the release branch only.
+
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+00:30:29 told: [ "[setStatus] eidnara: 0 (0%)", "[confirm] Apply mark_disputed to mem_97e6325030e1fe43488a510279dad074 :: The memory, as the list shows it:\n- mem_97e6325030e1fe43488a510279dad074\n  block: User stated: We deploy from the release branch only.\n\nmark_disputed on mem_97e6325030e1fe43488a510279dad074 changes what is served (active -> disputed):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> labeled",
+  "[notify] ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h300.w8J3W5/w/c3/repo, page 1 of 1.\n\n- mem_97e6325030e1fe43488a510279dad074\n  not in block: User stated: We deploy from the release branch only.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+]
+00:30:13 refused-host "pi.dev"
+00:30:13 refused-host "pi.dev"
+00:30:13 refused-host "pi.dev"
