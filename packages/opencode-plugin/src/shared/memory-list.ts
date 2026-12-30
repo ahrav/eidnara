@@ -426,6 +426,7 @@ export async function memoryMarkAnswer({
 interface MemoryListInput {
     client: KernelClient;
     projectRoot: string;
+    /** The session's directory. Where it lies below a checkout's root, the list says ahead of all else whose memory it is. */
     directory?: string;
     request: MemoryListRequest;
     /** Says why no message is being read for memories, when none is. */

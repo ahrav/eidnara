@@ -1,8 +1,9 @@
 /**
- * The words by which each surface names the project whose memory it read. Memory is kept under a root: a session of
- * Pi reads all of it under the root of the checkout. One of OpenCode has its block, capture and list under its own
- * directory, and the agent's memory search, its memory tool and the count under the root of the checkout. The two
- * differ below that root alone. So a caller of Pi gives the root, and one of OpenCode the directory of the session.
+ * The words by which each surface names the project whose memory it read. Memory is kept under a root. A session has that
+ * of the checkout which holds its directory, or the directory itself outside of one. One of OpenCode in a folder that has
+ * been in use as a project of its own has its block, capture and list under the folder, and the agent's memory search, its
+ * memory tool and the count under the root of the checkout. So a caller of Pi gives the root, and one of OpenCode the root
+ * that the session is held to.
  */
 
 import { resolve } from "node:path";
@@ -60,22 +61,30 @@ export function memoryRoots(
     return root === session ? { session } : { session, checkout: root };
 }
 
-export function folderNotice(directory: string, root: string): string | undefined {
-    const { session, checkout } = memoryRoots(directory);
-    const lies = "This folder lies in the checkout";
-    if (session !== root) return `${lies} ${shownFilePath(root)} and shares its memory.`;
-    if (checkout === undefined || goesByHome(session)) return undefined;
-    return `${lies} ${shownFilePath(checkout)} and keeps a memory of its own, apart from it.`;
+/** That a session's `directory` shares the memory of the checkout at `root`, or `undefined` where it is that root itself. */
+export function sharedFolderNotice(directory: string, root: string): string | undefined {
+    if (memoryRoots(directory).session === root) return undefined;
+    return `This folder lies in the checkout ${shownFilePath(root)} and shares its memory.`;
 }
 
+/** Which memory a session of OpenCode in `directory` has where that lies below a checkout's root; it is held to `root`. */
+export function folderNotice(directory: string, root: string): string | undefined {
+    const { session, checkout } = memoryRoots(directory);
+    if (session !== root || !checkout || goesByHome(session))
+        return sharedFolderNotice(directory, root);
+    return `This folder lies in the checkout ${shownFilePath(checkout)} and keeps a memory of its own, apart from it.`;
+}
+
+/** What stands under the root of a session in `directory` that has one root for all of its memory. */
 export function sessionProjectLines(directory: string, root: string, blockMemories = 0): string[] {
-    return [folderNotice(directory, root) ?? [], ownProjectLines(root, blockMemories)].flat();
+    return [sharedFolderNotice(directory, root) ?? [], ownProjectLines(root, blockMemories)].flat();
 }
 
 function unmarkable(checkout: string): string {
     return `An id that the agent's memory search or memory tool gives cannot be marked by /eidnara-memory-mark in this session. Start OpenCode at ${shownFilePath(checkout)} to list and change its memories.`;
 }
 
+/** `folder` is the directory of the session, where it can lie below the root that `directory` stands for. */
 export function statusProjectLines(directory: string, root?: string, folder = directory): string[] {
     const { session, checkout } = memoryRoots(directory, root);
     return [
@@ -125,7 +134,7 @@ export function doctorProjectLines(directory: string, allowsHome?: boolean): str
         ...(checkout === undefined
             ? ownProjectLines(session)
             : [
-                  `Where Eidnara already keeps memory under ${shownFilePath(session)}, OpenCode's block, capture and list go by that there.`,
+                  `Where Eidnara already holds a memory or a message under ${shownFilePath(session)}, OpenCode's block, capture and list go by that there.`,
               ]),
     ];
 }

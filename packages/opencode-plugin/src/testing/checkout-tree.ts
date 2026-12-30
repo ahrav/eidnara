@@ -20,10 +20,10 @@ export function folderCounts(method: string, held: Record<string, unknown> = {})
     const counts = method === "kernel.project.show" ? { memories: 0 } : queue;
     const known = Object.keys(held).filter((name) => name === "state" || name in counts);
     const own = Object.fromEntries(known.map((name) => [name, held[name]]));
-    return { state: "available", ...counts, ...own };
+    return { state: { kind: "available" }, ...counts, ...own };
 }
 
-/** Whether `method` with `body` is one of the two questions whether a folder is used. */
+/** Whether `method` is one of the two questions whether a folder is used. */
 export const asksOfFolder = (method: string) =>
     method === "kernel.project.show" || method === "memory.capture.status";
 

@@ -1583,7 +1583,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const told = inTurn(deps.client, { isAhead: false, holds }, show);
         void told.then((isTold) => isTold && memoryNoticed.set(sessionId, message));
     };
-    /** Says once in a session that its folder shares the memory of the checkout which holds it, as soon as OpenCode has named
+    /** Says once in a session which memory it has where its folder lies below a checkout's root, as soon as OpenCode has named
      * the folder. It reads nothing ahead of that: a read that fails would choose the session's root. */
     const noticeFolder = async (sessionId: string): Promise<void> => {
         if (folderNoticed.get(sessionId) || isUnattended()) return;

@@ -238,7 +238,7 @@ export interface StatusDetail extends SidebarSnapshot {
     captureStatus?: string;
     /** What `personLine` says of the person whose name the session's route was opened with. */
     personLine?: string;
-    /** What `youngCheckoutNotice` says of the session's checkout. Absent where it says nothing, for a session of two roots, and where OpenCode has not named the session's directory. */
+    /** What `folderNotice` says of the session's directory, and behind it what `youngCheckoutNotice` says of its checkout, which it does not of a session of two roots. Absent where neither says anything, and where OpenCode has not named the directory. */
     checkoutNotice?: string;
 }
 

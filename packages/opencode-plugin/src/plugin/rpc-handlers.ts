@@ -132,6 +132,7 @@ let registrations = 0;
 
 interface DaemonAnswers {
     moduleStatus?: RustSessionStatus;
+    /** The root that the session is held to: that of its block, capture and list. The memory below can be of the root around it. */
     root: string;
     memory: KernelMemorySnapshot;
     /** The person whose name the session's route was opened with, for a user who asks. */
@@ -923,6 +924,8 @@ export function registerRpcHandlers(
         async (sessionId: string, dir: string, looks: boolean): Promise<DaemonAnswers> => {
             // The status surface reports what an explicit search would see, lag included,
             // so the sidebar shows `stale` when the projector is behind.
+            // Another instance can ask ahead of the session's own hooks, and which root it has takes a question.
+            await resolveSessionDirectory(sessionDirectoryDeps, sessionId, dir);
             const root = knownSessionRoot(sessionDirectoryDeps, sessionId, dir);
             const projectRoot = resolveProjectRootDirectory(root);
             const readMemory = async (): Promise<KernelMemorySnapshot> => {
@@ -995,8 +998,8 @@ export function registerRpcHandlers(
         deletedSessions: liveSessionState.deletedSessions,
     };
     /**
-     * Who runs the session, and the root under which its hooks write to the daemon, which keys its state by session
-     * and root. Only a directory that OpenCode named picks an owner. Without one the poll shows what the daemon and
+     * Who runs the session, and its directory, from which the root follows that its hooks write to the daemon under. Only a
+     * directory that OpenCode named picks an owner. Without one the poll shows what the daemon and
      * OpenCode's database know, and none of this terminal's own settings.
      */
     const locate = async (

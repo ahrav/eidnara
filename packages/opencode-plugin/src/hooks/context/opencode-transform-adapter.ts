@@ -58,6 +58,7 @@ import {
     knownSessionDirectory,
     knownSessionRoot,
     resolveSessionDirectory,
+    rootOf,
     type SessionDirectoryDeps,
 } from "./session-directory";
 import type { MessageLike } from "./tag-content-primitives";
@@ -1190,7 +1191,7 @@ export function createRustModeTransform(
             shown.set(sessionId, [messageId, ...others].slice(0, PROMPTS_KEPT));
         },
         clearSession(sessionId: string): void {
-            // The root that `run` used or would have used.
+            // The root that `run` used. Where none did, or another process went by the other one, the roots below take in both.
             const projectRoot =
                 client.clear(sessionId) ?? options.projectRoot ?? knownSessionRoot(deps, sessionId);
             const named = deps.namedDirectoryBySession?.get(sessionId);
@@ -1206,7 +1207,8 @@ export function createRustModeTransform(
             const { moduleClient } = options;
             moduleClient.closeSession?.(sessionId);
             let earlier: Promise<void> | undefined;
-            for (const root of new Set([named ?? at, at, projectRoot].map(physicalSpelling))) {
+            const roots = [named ?? at, at, projectRoot, rootOf(deps, named ?? at)];
+            for (const root of new Set(roots.map(physicalSpelling))) {
                 earlier = deleteDaemonSession(moduleClient, sessionId, root, earlier);
                 earlier.catch((error) => {
                     sessionLog.warn(sessionId, "rust module session deletion failed:", error);

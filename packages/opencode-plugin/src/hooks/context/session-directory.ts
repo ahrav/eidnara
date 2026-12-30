@@ -1,8 +1,8 @@
-import { inspectPluginConfig, sessionConfigRoot, sessionOwnFile } from "../../config";
+import { setTimeout as delay } from "node:timers/promises";
+import { inspectPluginConfig, sessionOwnFile } from "../../config";
 import { goesByHome, resolveProjectRootDirectory } from "../../features/context/project-identity";
 import type { PluginContext } from "../../plugin/types";
 import { isHostCallError } from "../../shared/host-client/errors";
-import { projectCaptureOffText } from "../../shared/memory-capture";
 import { physicalSpelling } from "../../shared/session-deletions";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../../shared/with-timeout";
 import {
@@ -10,13 +10,17 @@ import {
     recordSession,
     type SessionMetadataReadState,
 } from "./live-session-state";
+import { answersLater } from "./module-transport";
 import type { RustModeModuleClient } from "./transform-session-client";
 
 const MAX_SESSION_METADATA_READ_ATTEMPTS = 2;
 const SESSION_METADATA_RETRY_DELAY_MS = 1_000;
+/** How long the two questions of {@link folderUse} are asked of a daemon whose store opens, and the time between two tries. */
 const FOLDER_ASK_MS = 5_000;
 const FOLDER_ASK_AGAIN_MS = 250;
-const STORE_OPENS = /:store_(starting|unavailable|busy)$/;
+const STORE_OPENS = ["store_starting", "store_busy"];
+/** The open question of each session, by the client that asks it: a session's hooks and a poll of its status share it. */
+const questions = new WeakMap<object, Map<string, Promise<boolean>>>();
 let sessionMetadataRetryDelayMs = SESSION_METADATA_RETRY_DELAY_MS;
 
 export const __sessionDirectoryTest = {
@@ -38,6 +42,7 @@ export interface SessionDirectoryDeps {
     projectRootBySession?: Map<string, string>;
     /** Whether a home directory that is a checkout is a project. */
     withHome?: boolean;
+    /** Whether `folder` is in use as a project of its own; see {@link folderUse}. */
     isFolderUsed?: (sessionId: string, folder: string) => Promise<boolean>;
     /** The directory that a record of OpenCode's named; see `recordSession`. */
     namedDirectoryBySession?: Map<string, string>;
@@ -64,10 +69,10 @@ export function knownSessionDirectory(deps: SessionDirectoryDeps, sessionId: str
 }
 
 /**
- * The root under which the daemon keeps the session: that of the checkout which holds its directory, as Pi binds it. The
- * daemon keys session state by `(session, project_root)`, so the first root of a pinned directory stays the session's,
- * also where a `.git` comes to stand in the directory or a worktree is removed under it. A session that is not pinned has
- * the root that its directory gives now.
+ * The root under which the daemon keeps the session: that of the checkout which holds its directory, as Pi binds it, or the
+ * directory itself where that is in use as a project of its own. The daemon keys session state by `(session, project_root)`,
+ * so the first root of a pinned directory stays the session's, also where a `.git` comes to stand in the directory or a
+ * worktree is removed under it. A session that is not pinned has the root that its directory gives now, unasked.
  */
 export function knownSessionRoot(
     deps: SessionDirectoryDeps,
@@ -78,11 +83,16 @@ export function knownSessionRoot(
 }
 
 /** The root of a directory, by which it goes itself in a home directory that is no project. */
-function rootOf({ withHome }: SessionDirectoryDeps, directory: string): string {
+export function rootOf({ withHome }: SessionDirectoryDeps, directory: string): string {
     if (goesByHome(directory) && !withHome) return physicalSpelling(directory);
     return resolveProjectRootDirectory(directory);
 }
 
+/**
+ * The root that a session is held to from its first resolution on. A folder below a checkout's root goes on by its own key
+ * where it is in use, since no session at the root is given what is kept there. A subagent in its parent's directory has the
+ * parent's root.
+ */
 async function firstRootOf(
     deps: SessionDirectoryDeps,
     sessionId: string,
@@ -99,8 +109,15 @@ async function firstRootOf(
     return (await deps.isFolderUsed(sessionId, folder)) ? folder : root;
 }
 
-export function folderUse(client: Pick<RustModeModuleClient, "call">) {
-    const asked = new Map<string, Promise<boolean>>();
+/**
+ * Asks whether the daemon keeps a live memory under the key of a folder, for whomever and shown or not, or has a message
+ * of its queue. Without an answer the folder counts as used, so a session loses nothing that it had. So does one whose own
+ * settings file turns memory or capture off, or cannot be read, since the daemon reads that file on the folder's route
+ * alone. The route of an unused folder is closed: the daemon changes who folds a session only where no other one stands.
+ */
+export function folderUse(client: Pick<RustModeModuleClient, "call" | "forgetRoute">) {
+    const asked = questions.get(client) ?? new Map<string, Promise<boolean>>();
+    questions.set(client, asked);
     const ask = async (sessionId: string, folder: string): Promise<boolean> => {
         const until = Date.now() + FOLDER_ASK_MS;
         const read = async (method: "kernel.project.show" | "memory.capture.status") => {
@@ -110,21 +127,31 @@ export function folderUse(client: Pick<RustModeModuleClient, "call">) {
             const answer = (await client.call(call)) as Record<string, unknown>;
             return (answer.result ?? answer) as Record<string, unknown>;
         };
-        const isOff = () => projectCaptureOffText(inspectPluginConfig(folder).config) !== undefined;
-        if (sessionOwnFile(folder, sessionConfigRoot(folder)) && isOff()) return true;
+        const isOff = () => {
+            const { memoryOffSources = [], captureOffSources = [] } =
+                inspectPluginConfig(folder).config;
+            return [...memoryOffSources, ...captureOffSources].some((no) => no.tier === "project");
+        };
         do {
             try {
+                if (sessionOwnFile(folder, resolveProjectRootDirectory(folder)) && isOff())
+                    return true;
                 const [memories, queue] = await Promise.all([
                     read("kernel.project.show"),
                     read("memory.capture.status"),
                 ]);
                 const counts = [memories.memories, queue.pending, queue.completed, queue.failed];
-                if (!STORE_OPENS.test(String(memories.state)))
-                    return counts.some((count) => count !== 0);
+                const { reason } = Object(memories.state) as { reason?: string };
+                if (!STORE_OPENS.includes(String(reason))) {
+                    if (counts.some((count) => count !== 0)) return true;
+                    await client.forgetRoute?.(sessionId, folder);
+                    return false;
+                }
             } catch (error) {
-                if (!isHostCallError(error) || error.code !== "store_unavailable") return true;
+                const isOpening = isHostCallError(error) && error.code === "store_unavailable";
+                if (!isOpening && answersLater(error) !== "starting") return true;
             }
-            await Bun.sleep(FOLDER_ASK_AGAIN_MS);
+            await delay(FOLDER_ASK_AGAIN_MS);
         } while (Date.now() < until);
         return true;
     };

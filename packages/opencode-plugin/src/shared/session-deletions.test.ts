@@ -264,6 +264,21 @@ describe("deletions the daemon has not confirmed", () => {
         expect(noteFiles()).toEqual([]);
     });
 
+    it("notes each root of a session at once, and asks the second behind the answer of the first", async () => {
+        const { promise, resolve } = Promise.withResolvers<void>();
+        const client = daemon(() => promise);
+        const roots = [project, join(project, "below")];
+        const first = deleteDaemonSession(client, "gone", project);
+        const second = deleteDaemonSession(client, "gone", join(project, "below"), first);
+        await Bun.sleep(0);
+        expect(noteFiles()).toHaveLength(2);
+        expect(client.deleteSession.mock.calls).toEqual([["gone", project]]);
+        resolve();
+        await Promise.all([first, second]);
+        expect(client.deleteSession.mock.calls.map(([, root]) => root)).toEqual(roots);
+        expect(noteFiles()).toEqual([]);
+    });
+
     it("goes on in one round behind each deletion that it gives up", async () => {
         const client = daemon(async (sessionId) => {
             const code = { another: "session_unresolved", old: "source_retirement_failed" }[

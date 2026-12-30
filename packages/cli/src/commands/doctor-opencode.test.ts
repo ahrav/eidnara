@@ -846,8 +846,8 @@ describe("doctor OpenCode conflict repair", () => {
             expect(project).toBe(line(tree.first));
             expect(next).not.toMatch(/of its own|A session's memory/);
             expect(await named(tree.below)).toEqual([
-                line(tree.below),
-                `A session's memory search, memory tool and count go by ${tree.first}.`,
+                line(tree.first),
+                `Where Eidnara already holds a memory or a message under ${tree.below}, OpenCode's block, capture and list go by that there.`,
             ]);
             expect(await named(tree.linked)).toEqual([line(tree.linked), OWN_PROJECT_SENTENCE]);
             // A session in the home directory has no project until the user's file allows one.
@@ -2393,7 +2393,7 @@ describe("doctor OpenCode below a checkout's root", () => {
         try {
             expect(await switches(sub)).toEqual([line]);
             expect(warnings[0]).toStartWith(
-                `[config] ${file} is not the project's file: the plugin goes by the checkout's root, ${repo}. Eidnara's daemon still goes by this one, and by what the root's turns off,`,
+                `[config] ${file} is not the project's file: the plugin goes by the checkout's root, ${repo}. Where the folder keeps a memory of its own, or this file turns memory or capture off, Eidnara's daemon still goes by this one,`,
             );
             // At the root the file is no session's own, and with no user file beside it the line stands as well.
             expect(await switches(repo)).toEqual([]);

@@ -1772,8 +1772,8 @@ export class HostModuleTransport {
         return this.connectionOrigin === "managed-default" && this.demandStart !== undefined;
     }
 
-    /** Evicts and closes the cached route for one `(session, root)` after the daemon answers `route_unbound`. The daemon has no session binding for the channel but the host still owns it; dropping only the cached handle would leave that host route allocated until the connection generation changes, and every recovery would consume another one. The close is not awaited: `HostClient.closeRoute` flushes under its own shutdown deadline, and the caller's deadline does not reach here, so waiting could hold a cancelled kernel call open for seconds. */
-    forgetRoute(sessionId: string, rawProjectRoot: string): void {
+    /** Evicts and closes the cached route for one `(session, root)` after the daemon answers `route_unbound`. The daemon has no session binding for the channel but the host still owns it; dropping only the cached handle would leave that host route allocated until the connection generation changes, and every recovery would consume another one. A caller that binds the session under another root behind this waits for the close as {@link closedSoon} does; the others do not wait, since `HostClient.closeRoute` flushes under its own shutdown deadline and could hold a cancelled kernel call open for seconds. */
+    async forgetRoute(sessionId: string, rawProjectRoot: string): Promise<void> {
         const routeKey = `${sessionId}\0${this.canonicalRoot(rawProjectRoot)}`;
         const existing = this.routes.get(routeKey);
         this.routes.delete(routeKey);
@@ -1783,7 +1783,8 @@ export class HostModuleTransport {
         if (opening) opening.state.closed = true;
         this.routeOpenings.delete(routeKey);
         if (existing && this.client) {
-            this.closeRouteOf(this.connectionOver(this.client), existing.route);
+            const connection = this.connectionOver(this.client);
+            await closedSoon(Promise.resolve(this.closeRouteOf(connection, existing.route)));
         }
     }
 
@@ -2357,6 +2358,7 @@ export function createHostModuleClient(
         call: (args) => transport.call(args),
         deleteSession: (...args) => transport.deleteSession(...args),
         closeSession: (sessionId) => transport.closeSession(sessionId),
+        forgetRoute: (...args) => transport.forgetRoute(...args),
         hasSessionRoute: (sessionId) => transport.hasSessionRoute(sessionId),
         personOf: (sessionId, projectRoot) => transport.personOf(sessionId, projectRoot),
         endStarts: () => transport.endStarts(),
@@ -2375,6 +2377,7 @@ export interface HostModuleClient extends RustModeModuleClient {
      */
     deleteSession(sessionId: string, projectRoot: string, mayGo?: () => boolean): Promise<void>;
     closeSession(sessionId: string): void;
+    forgetRoute(sessionId: string, projectRoot: string): Promise<void>;
     disconnect(): void;
     /** Ends the client with its instance. No later call begins. */
     end(): void;

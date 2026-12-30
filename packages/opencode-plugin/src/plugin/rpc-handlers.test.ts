@@ -2006,6 +2006,22 @@ describe("buildSidebarSnapshot — kernel memory", () => {
                 folder.isUsed = false;
             }
             expect(new Set(roots)).toEqual(new Set([tree.below]));
+            // Another instance asks for a session whose own instance has not run it yet.
+            const elsewhere = [undefined, undefined, tree.first, () => tree.below] as const;
+            const asks = register(CONFIG, DAEMON_STATUS, undefined, ...elsewhere);
+            folder.isUsed = true;
+            const detail = asks.handlers.get("status-detail");
+            expect(await detail?.({ sessionId: "ses-elsewhere" })).toMatchObject({
+                checkoutNotice: ownFolderSentence(tree.first),
+            });
+            // The session's own instance cannot read its record yet: it takes the folder that the other one was given.
+            let reads = 0;
+            const fails = () => (reads++ === 0 ? null : tree.below);
+            const own = [undefined, undefined, tree.below, fails] as const;
+            const { roots: ownRoots } = register(CONFIG, DAEMON_STATUS, undefined, ...own);
+            await detail?.({ sessionId: "ses-unread-elsewhere" });
+            expect(reads).toBe(1);
+            expect(new Set(ownRoots)).toEqual(new Set([tree.below]));
         } finally {
             folder.isUsed = false;
             call.mockRestore();

@@ -894,13 +894,13 @@ export type ModuleMethod =
     | "retrieval.apply"
     | "retrieval.confirm"
     | "guidance.get"
+    | "kernel.project.show"
     | KernelMethod;
 
 /** The daemon methods `createKernelTransport` admits: the `kernel.*` routes, `retrieval.query`, and `review.candidates`. */
 export type KernelMethod =
     | "kernel.read"
     | "kernel.chain"
-    | "kernel.project.show"
     | "kernel.commit"
     | "kernel.eligibility.batch"
     | "kernel.egress.decide"
