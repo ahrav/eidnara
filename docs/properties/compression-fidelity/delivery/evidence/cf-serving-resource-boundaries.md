@@ -40,11 +40,13 @@ details do not authorize a weaker acceptance threshold.
   checks empty-hint query reuse; the
   [SOFT/replay test](../../../../../crates/daemon/src/transform.rs#L21111-L21216)
   checks frozen m0/m1 bytes. Both are unaudited component checks.
-- [transform-session-client.ts:77,1271-1303](../../../../../packages/opencode-plugin/src/hooks/context/transform-session-client.ts#L77) with the [adapter profile](../../../../../packages/opencode-plugin/src/hooks/context/opencode-transform-adapter.ts#L412)
+- [transform-session-client.ts](../../../../../packages/opencode-plugin/src/hooks/context/transform-session-client.ts#INVOCATION_HEADROOM_PERMILLE) with the [adapter profile](../../../../../packages/opencode-plugin/src/hooks/context/opencode-transform-adapter.ts#L816)
   sets headroom to 250 permille; the
-  [final application check](../../../../../packages/opencode-plugin/src/hooks/context/transform-session-client.ts#L1889-L1894)
-  passes it to [charge/validate](../../../../../packages/opencode-plugin/src/hooks/context/invocation-budget.ts#L53-L130).
+  [final application check](../../../../../packages/opencode-plugin/src/hooks/context/transform-session-client.ts#judge)
+  passes it to [charge/validate](../../../../../packages/opencode-plugin/src/hooks/context/invocation-budget.ts#validateInvocation).
   The heuristic sums entry bytes, estimates once, and rounds the 25% uplift up.
+  The gate compares it with the limit only where the provider has no count of an
+  answered request to go by, with the text added since, or while a hold stands.
   A known-limit candidate declines only when it is over the limit, grows in bytes,
   and is no `small_growth`, whose terms the
   [catalog](../catalog.md#cf-serving-resource-boundaries) gives.
@@ -93,8 +95,9 @@ once and does not create a second cost model or performance threshold.
 4. Exercise query suppression/reuse, existing candidate/result/fragment limits,
    pinned memory admission/exclusion, and cold/warm cache behavior with fixed
    inputs. Reuse the delivery situation markers rather than create a new harness.
-5. Retain the plugin's 25%-headroom charge and known-limit over-limit/growth
-   rejection, including `limit_unknown`, `shrinks`, and `small_growth` acceptance. Capture the
+5. Retain the plugin's gate, by the provider's count or the 25%-headroom charge, with
+   both on different sides of the limit and behind a hold, and its known-limit
+   over-limit/growth rejection, including `limit_unknown`, `shrinks`, and `small_growth` acceptance. Capture the
    measured full provider invocation and raw-fallback outcome separately;
    neither a fitting body nor an accepted array proves complete-context size.
 
@@ -107,7 +110,7 @@ All exercise remains **not yet**; existing checks remain **unaudited**.
 - Sources examined: body guard, wrapper construction, and retry loop above.
 - Findings: the body uses its effective hard budget. The wrapper has a separate
   105% trigger and bounded retries, with no guaranteed 105% postcondition. The
-  OpenCode array gate has separate heuristic and exception rules.
+  OpenCode array gate has a provider's count, a heuristic and exceptions of its own.
 - Missing evidence: matched execution and full-invocation measurements, not a
   static budget-scope decision.
 - Conclusion: resolved with answer: preserve the hard unwrapped-body budget and

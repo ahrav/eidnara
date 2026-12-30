@@ -1,15 +1,16 @@
 //! What decoding an answer asks of the allocator: the bytes the answer keeps, the growth of its lists, and
-//! nothing for what it passes over, compares or reads on a line that is no answer; and that a Read the client
-//! refuses asks for nothing for its key. The fixtures are the cases
+//! nothing for what it passes over, compares or reads on a line that is no answer; and that a Read or an `end` the
+//! client refuses asks for nothing for its key or its source. The fixtures are the cases
 //! named in each test; a figure here is a count of bytes asked, not of bytes live at one time.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
 use portable_contract::{
-    BindAnswer, BindBody, Client, EndAnswer, FindAnswer, FindBody, FindResult, MAX_LINE_BYTES,
-    MAX_TEXT_FIELD_BYTES, MemoryContent, ReachAnswer, ReadAnswer, ReadBody, ReadOutcome,
-    ReadRequest, Refusal, Reply, Retention, SourceReport, WriteAnswer, decode_answer,
+    BindAnswer, BindBody, CaptureAnswer, Client, EndAnswer, EndBody, EndRequest, FindAnswer,
+    FindBody, FindResult, MAX_LINE_BYTES, MAX_TEXT_FIELD_BYTES, MemoryContent, ReachAnswer,
+    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Reply, Retention, SourceReport,
+    WriteAnswer, decode_answer,
 };
 
 /// Counts the bytes each thread asks for; a `realloc` counts its new size, since it may be a new block.
@@ -67,9 +68,9 @@ fn grown<T>(entries: Vec<T>) -> usize {
     .1
 }
 
-/// Whether the line decodes as Bind, as Find, as Read, as `reach`, as `end` and as `write`, each with the bytes it asked
-/// for.
-fn as_each(line: &[u8]) -> [(bool, usize); 6] {
+/// Whether the line decodes as Bind, as Find, as Read, as `reach`, as `end`, as `write` and as `capture`, each with the
+/// bytes it asked for.
+fn as_each(line: &[u8]) -> [(bool, usize); 7] {
     [
         asked(|| decode_answer::<BindAnswer>(line).is_some()),
         asked(|| decode_answer::<FindAnswer>(line).is_some()),
@@ -77,6 +78,7 @@ fn as_each(line: &[u8]) -> [(bool, usize); 6] {
         asked(|| decode_answer::<ReachAnswer>(line).is_some()),
         asked(|| decode_answer::<EndAnswer>(line).is_some()),
         asked(|| decode_answer::<WriteAnswer>(line).is_some()),
+        asked(|| decode_answer::<CaptureAnswer>(line).is_some()),
     ]
 }
 
@@ -188,7 +190,7 @@ fn a_line_that_is_no_answer_costs_nothing_where_it_holds_no_list() {
         format!(r#"{{"request_id":"{id}","outcome":"reached"}} x"#),
     ];
     for line in late {
-        assert_eq!(as_each(line.as_bytes()), [(false, 0); 6], "{line}");
+        assert_eq!(as_each(line.as_bytes()), [(false, 0); 7], "{line}");
     }
 }
 
@@ -198,7 +200,7 @@ fn a_line_whose_root_is_no_object_costs_nothing() {
     let deep = "[".repeat(8_300_000) + &"]".repeat(8_300_000);
     let long = format!("[{}1]", "1,".repeat(8_000_000));
     for line in [deep, long] {
-        assert_eq!(as_each(line.as_bytes()), [(false, 0); 6]);
+        assert_eq!(as_each(line.as_bytes()), [(false, 0); 7]);
     }
 }
 
@@ -208,7 +210,7 @@ fn a_find_answer_costs_nothing_behind_a_result_that_is_none() {
     let small = vec![result("k"); 100_000].join(",");
     for results in [result(&"k".repeat(512)), small] {
         let line = format!(r#"{{"request_id":"r-1","results":[null,{results}],"sources":[]}}"#);
-        assert_eq!(as_each(line.as_bytes()), [(false, 0); 6]);
+        assert_eq!(as_each(line.as_bytes()), [(false, 0); 7]);
     }
 }
 
@@ -245,6 +247,8 @@ fn a_refusal_costs_its_request_id_and_bind_alone_keeps_its_versions() {
             assert_eq!((end, bytes), (true, 3), "nor does an `end`'s");
             let (write, bytes) = asked(|| decode_answer::<WriteAnswer>(line.as_bytes()).is_some());
             assert_eq!((write, bytes), (true, 3), "nor does a `write`'s");
+            let (capture, bytes) = asked(|| decode_answer::<CaptureAnswer>(line.as_bytes()));
+            assert_eq!((capture.is_some(), bytes), (true, 3), "nor a `capture`'s");
             let (bind, bytes) = asked(|| decode_answer::<BindAnswer>(line.as_bytes()));
             let refused = BindBody::Refused {
                 refusal: Refusal::MalformedRequest,
@@ -257,8 +261,8 @@ fn a_refusal_costs_its_request_id_and_bind_alone_keeps_its_versions() {
 }
 
 #[test]
-fn an_outcome_of_a_reach_or_an_end_costs_its_request_id_alone() {
-    // Beside a member that neither defines, and one of a Read's.
+fn an_outcome_of_a_reach_an_end_or_a_capture_costs_its_request_id_alone() {
+    // Beside a member that none defines, and one of a Read's.
     let line = |outcome: &str| {
         format!(r#"{{"request_id":"r-1","outcome":"{outcome}","later":[1],"key":"a key"}}"#)
     };
@@ -270,6 +274,11 @@ fn an_outcome_of_a_reach_or_an_end_costs_its_request_id_alone() {
     for outcome in ["ended", "denied"] {
         let line = line(outcome);
         let (answer, bytes) = asked(|| decode_answer::<EndAnswer>(line.as_bytes()));
+        assert_eq!((answer.is_some(), bytes), (true, 3), "{outcome}");
+    }
+    for outcome in ["accepted", "denied", "unavailable", "idle"] {
+        let line = line(outcome);
+        let (answer, bytes) = asked(|| decode_answer::<CaptureAnswer>(line.as_bytes()));
         assert_eq!((answer.is_some(), bytes), (true, 3), "{outcome}");
     }
 }
@@ -448,6 +457,41 @@ fn a_read_the_client_refuses_costs_nothing_for_its_key() {
             ),
             "{reply:?}"
         );
+        asked
+    });
+    assert_eq!(short, long);
+}
+
+/// An `end` that the client refuses itself asks for the same bytes whatever the length of its source: a client that
+/// keeps the name as an ended one ahead of the check of its bound asks for more with the longer one.
+#[test]
+fn an_end_the_client_refuses_costs_nothing_for_its_source() {
+    let [short, long] = [65, 1 << 20].map(|bytes| {
+        let (requests, to_peer) = std::io::pipe().unwrap();
+        let (from_peer, _answers) = std::io::pipe().unwrap();
+        let mut client = Client::new(std::io::BufReader::new(from_peer), to_peer).unwrap();
+        let request = EndRequest {
+            request_id: String::new(),
+            handle: "h-1".to_owned(),
+            source: Some("s".repeat(bytes)),
+        };
+        let (reply, asked) = asked(|| client.end(request, std::time::Duration::from_secs(5)));
+        assert!(
+            matches!(
+                reply,
+                Reply::Answer(EndAnswer {
+                    body: EndBody::Refused {
+                        refusal: Refusal::MalformedRequest
+                    },
+                    ..
+                })
+            ),
+            "{reply:?}"
+        );
+        assert!(client.take_end(), "the gateway is ended");
+        drop(client);
+        let written = std::io::read_to_string(requests).unwrap();
+        assert_eq!(written, "", "no line is written");
         asked
     });
     assert_eq!(short, long);

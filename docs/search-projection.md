@@ -304,6 +304,16 @@ home back to an older binary requires removing
 registers projections then records a fresh build from the installed admission
 records.
 
+An erase or a delete overwrites the address of the erased evidence in the Kernel
+store, and the family that stands keeps the address as it was in its receipt of
+the family ahead of it. A build that predates the overwrite compares the two
+exactly and refuses that receipt as a corrupt row, so `search disable` and the
+recovery of a retirement that was cut fail there. Before going back, let a
+retirement that was cut end, run `eidnara-host search rebuild` and wait until the
+record is `current`: the new family's receipt holds the overwritten value. The
+older binary can run that rebuild itself where the record is `current` there,
+which clears the way for `search disable`, and cannot help a cut retirement.
+
 ## Readers and exact-lookup certificates
 
 `SearchLifecycleOwner::pin` returns a `SearchReader` for the selected family

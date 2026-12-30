@@ -3,7 +3,9 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
+import { NOT_UP_STATUS } from "@eidnara/opencode/hooks/context/not-up";
 import type { RustModeModuleClient } from "@eidnara/opencode/hooks/context/transform-session-client";
+import { WaiterDetachedError } from "@eidnara/opencode/shared/host-lifecycle/policy";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
 import { plain } from "@eidnara/opencode/testing/plain";
@@ -11,7 +13,7 @@ import { createFakePi, fakeContext, fakeKernelResolver } from "../__tests__/test
 import { registerCtxFlushCommand } from "./eidnara-flush";
 import { registerCtxRecompCommand } from "./eidnara-recomp";
 import { registerCtxStatusCommand } from "./eidnara-status";
-import type { CtxStatusEntryData } from "./pi-command-utils";
+import { type CtxStatusEntryData, shownEntryText } from "./pi-command-utils";
 
 /** The harness cwd is not a git checkout, so the route root is its canonical spelling. */
 const CWD = "/tmp/pi";
@@ -225,6 +227,129 @@ describe("Pi /eidnara-status", () => {
         }
     });
 
+    // Rejects a line that names a tool Pi's registry leaves out, or that stands where none of the four is off.
+    it("says in the text which of Eidnara's four tools are off, and how to have one on again", async () => {
+        const NOTE_OFF = "Tools of Eidnara's that are off in this session: eidnara_note.";
+        const on = ["read", "eidnara_search", "eidnara_memory"];
+        const listed = ["read", "eidnara_note", "eidnara_memory", "eidnara_search", "todowrite"];
+        const FILE = "/s/--work--/a.jsonl";
+        for (const [all, active, file, said] of [
+            [listed, [...on, "eidnara_note"], FILE, undefined],
+            // Of the tools that are not Eidnara's four, and of one that Pi's registry leaves out, it says nothing.
+            [
+                listed,
+                on,
+                FILE,
+                `${NOTE_OFF} To have one on again, open the session once with \`pi --session ${FILE} --tools +eidnara_note\`.`,
+            ],
+            [
+                listed,
+                ["read", "eidnara_memory"],
+                FILE,
+                `Tools of Eidnara's that are off in this session: eidnara_search, eidnara_note. To have one on again, open the session once with \`pi --session ${FILE} --tools +eidnara_search\`.`,
+            ],
+            [listed, on, undefined, NOTE_OFF],
+            // The shell takes the path as it stands, or in its quotes; a path that would draw on the terminal gets no command.
+            [
+                listed,
+                on,
+                "/s/--my project--/a.jsonl",
+                `${NOTE_OFF} To have one on again, open the session once with \`pi --session '/s/--my project--/a.jsonl' --tools +eidnara_note\`.`,
+            ],
+            [
+                listed,
+                on,
+                "/s/--a$(b)'c--/a.jsonl",
+                `${NOTE_OFF} To have one on again, open the session once with \`pi --session '/s/--a$(b)'\\''c--/a.jsonl' --tools +eidnara_note\`.`,
+            ],
+            [listed, on, "/s/--a\u001b[2Jb--/a.jsonl", NOTE_OFF],
+            [[], [], FILE, undefined],
+        ] as const) {
+            const { pi, run } = harness();
+            const withTools = Object.assign(pi, {
+                getAllTools: () => all.map((name) => ({ name })),
+                getActiveTools: () => [...active],
+            });
+            const module = fakeModuleClient(() => ({ result: DAEMON_STATUS }));
+            registerCtxStatusCommand(withTools, statusDeps(module.client));
+            const { sessionManager } = fakeContext("ses-1", CWD);
+            const [entry] = await run("eidnara-status", "", {
+                mode: "tui",
+                sessionManager: { ...sessionManager, getSessionFile: () => file },
+            });
+            const lines = entry ? shownEntryText(entry).split("\n") : [];
+            expect(lines[0]).toBe("## Eidnara Status");
+            expect(lines.filter((line) => line.startsWith("Tools of "))).toEqual(
+                said === undefined ? [] : [said],
+            );
+        }
+    });
+
+    // Rejects a stored entry or a log line that holds the path of the session's file, and a line that nobody is shown.
+    it.each([
+        ["tui", true],
+        ["rpc", true],
+        ["json", false],
+        ["print", false],
+    ])("keeps the session's file out of the session and of the log: %s", async (mode, isShown) => {
+        const { pi, run } = harness();
+        const withTools = Object.assign(pi, {
+            getAllTools: () => [{ name: "eidnara_note" }],
+            getActiveTools: () => [],
+        });
+        const module = fakeModuleClient(() => ({ result: DAEMON_STATUS }));
+        registerCtxStatusCommand(withTools, statusDeps(module.client));
+        const { sessionManager } = fakeContext("ses-1", CWD);
+        const notified: string[] = [];
+        const log = spyOn(loggerModule, "sessionLog").mockImplementation(() => {});
+        try {
+            // A terminal with too few rows, or none, takes the text.
+            const entries = await run("eidnara-status", "", {
+                mode,
+                hasUI: mode === "rpc",
+                ui: { notify: (text: string) => notified.push(text) },
+                sessionManager: { ...sessionManager, getSessionFile: () => "/s/canary.jsonl" },
+            });
+            const shown = [...notified, ...entries.map(shownEntryText)];
+            expect(shown).toHaveLength(1);
+            expect(shown[0]?.includes("`pi --session /s/canary.jsonl --tools")).toBe(isShown);
+            const kept = [JSON.stringify(entries), JSON.stringify(log.mock.calls)];
+            expect(entries).toHaveLength(mode === "rpc" ? 0 : 1);
+            const named = "Tools of Eidnara's that are off in this session: eidnara_note.";
+            for (const text of mode === "rpc" ? kept.slice(1) : kept) expect(text).toContain(named);
+            expect(kept.join()).not.toContain("canary");
+        } finally {
+            log.mockRestore();
+        }
+    });
+
+    // Rejects a line that asks for the daemon's answer or for compaction, and one beside the answer of a daemon not up.
+    it("names a tool that is off without the daemon's answer and with compaction off, and not while no daemon is up", async () => {
+        const line = "Tools of Eidnara's that are off in this session: eidnara_note.";
+        const failsWith = (error: Error) => () => {
+            throw error;
+        };
+        for (const [respond, compactionOff, isNamed] of [
+            [() => ({ result: DAEMON_STATUS }), "a cause", true],
+            [failsWith(new Error("socket closed")), undefined, true],
+            [failsWith(new WaiterDetachedError("deadline")), undefined, false],
+        ] as const) {
+            const { pi, run } = harness();
+            const withTools = Object.assign(pi, {
+                getAllTools: () => [{ name: "eidnara_note" }],
+                getActiveTools: () => [],
+            });
+            const client = { ...fakeModuleClient(respond).client, hasSessionRoute: () => isNamed };
+            registerCtxStatusCommand(withTools, statusDeps(client, compactionOff));
+            const { sessionManager } = fakeContext("ses-1", CWD);
+            const [entry] = await run("eidnara-status", "", {
+                sessionManager: { ...sessionManager, getSessionFile: () => undefined },
+            });
+            if (isNamed) expect(entry?.text.split("\n")).toContain(line);
+            else expect(entry?.text).toBe(NOT_UP_STATUS);
+        }
+    });
+
     it("says in the text why there are no summaries", async () => {
         const { pi, run } = harness();
         const model_failures = [{ model: "openai/gpt-6", cause: "refused" }];
@@ -433,6 +558,30 @@ describe("Pi /eidnara-status", () => {
         );
     });
 
+    it("names what capture gave up on, in its dialog also behind a refresh, over RPC and in the text", async () => {
+        const module = fakeModuleClient(() => ({ result: { ...DAEMON_STATUS, given_up: 2 } }));
+        const loss = "Eidnara gave up on 2 messages";
+        const shown: boolean[] = [];
+        const { ui } = dialogUi(async (dialog) => {
+            const says = () => dialog.render(200).join("\n").includes(loss);
+            shown.push(says());
+            await dialog.refresh();
+            shown.push(says());
+        });
+        const inText = (text = "") => shown.push(text.includes(`**Memory:** ${loss}`));
+        const { pi, run } = harness();
+        registerCtxStatusCommand(pi, statusDeps(module.client));
+        await run("eidnara-status", "", { hasUI: true, ui });
+        await run("eidnara-status", "", {
+            hasUI: true,
+            mode: "rpc",
+            ui: { ...ui, notify: inText },
+        });
+        const [entry] = await run("eidnara-status", "", { hasUI: false, mode: "print" });
+        inText(entry?.text);
+        expect(shown).toEqual([true, true, true, true]);
+    });
+
     it("asks for the project's settings again at each refresh of the dialog", async () => {
         const off = "Memory is off, by a file.";
         let memoryOff: string | undefined = off;
@@ -602,6 +751,28 @@ describe("Pi /eidnara-status", () => {
         const [, , noLimit] = await run("eidnara-status", "", reservedModel);
         expect(noLimit?.text).toContain("- Usage: 42,000 tokens");
         expect(noLimit?.text).toContain("42k / 80k usable (52.5%)");
+    });
+
+    it("says that the model has no window here only where it states one under 16,000 tokens", async () => {
+        const { pi, run } = harness();
+        const module = fakeModuleClient(() => ({ result: DAEMON_STATUS }));
+        registerCtxStatusCommand(pi, statusDeps(module.client));
+        // Pi's count of the usage names a window of its own, as behind a virtual model: that of the last answer.
+        const counted =
+            "- Context: 42k / 100k usable (42.0%) — window 100k − 0 reserve [shared_upfront]";
+        for (const [contextWindow, line] of [
+            [
+                12_000,
+                "- Context: no window for this model (12,000 tokens stated; Eidnara reads one from 16,000 on)",
+            ],
+            [16_000, counted],
+            [0, counted],
+        ] as const) {
+            const model = { provider: "local", id: "small", contextWindow };
+            const entry = (await run("eidnara-status", "", { model })).at(-1);
+            const said = entry?.text.split("\n").filter((line) => line.startsWith("- Context:"));
+            expect([contextWindow, said]).toEqual([contextWindow, [line]]);
+        }
     });
 
     it("resolves project settings and the daemon route from the same invoking cwd", async () => {

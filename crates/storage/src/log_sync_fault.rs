@@ -5,8 +5,10 @@
 //! and installs the layer's `xSync` and `xWrite` in the copy. The layer wraps the built-in `unix` VFS alone:
 //! that VFS lives for the process, its callbacks other than `xOpen` ignore the VFS they are
 //! handed, and its methods tables are static. The layer's `xSync` fails with
-//! `SQLITE_IOERR_FSYNC` while a [`LogSyncFault`] armed for a directory that holds the log has
-//! failures left, and otherwise calls the default sync; its `xWrite` fails with `SQLITE_FULL`, and
+//! `SQLITE_IOERR_FSYNC` where the first [`LogSyncFault`] of syncs, in arming order, that is armed for a directory that
+//! holds the log and has failures left has no sync left to pass ([`fail_log_syncs_behind`]), and otherwise calls the
+//! default sync; its
+//! `xWrite` fails with `SQLITE_FULL`, and
 //! writes nothing, as a full device does, or with `SQLITE_CORRUPT` for [`corrupt_log_writes`], the
 //! class of a corrupt page, which models no device. The layer keeps every frame written
 //! before a failed sync for recovery on reopen: it models a powered device whose cache keeps
@@ -58,6 +60,8 @@ struct Armed {
     /// What a failed call answers.
     code: c_int,
     directory: PathBuf,
+    /// Calls that pass ahead of the first failure.
+    passing: usize,
     remaining: usize,
     failed: usize,
 }
@@ -172,7 +176,26 @@ pub unsafe fn install_log_sync_faults() {
 /// Panics when `directory` cannot be resolved.
 #[must_use = "the fault is cleared when the guard drops"]
 pub fn fail_log_syncs(directory: &Path, count: usize) -> LogSyncFault {
-    arm(Call::Sync, ffi::SQLITE_IOERR_FSYNC, directory, count)
+    fail_log_syncs_behind(directory, 0, count)
+}
+
+/// Fails syncs as [`fail_log_syncs`] does, behind the next `passing` syncs of those logs that reach this guard, which it
+/// hands to the default sync. A commit that restarts the log syncs its header first and its frames last: where the
+/// first passes, the frames stand under a synced header.
+///
+/// A sync reaches the first armed guard of syncs, in arming order, that holds the log and has a failure left, whether
+/// that guard fails it or passes it. So an earlier guard takes a sync ahead of this one and leaves `passing` as it is,
+/// and while this guard has syncs left to pass, a later one fails none. A guard armed with a `count` of 0 is reached by
+/// no sync and passes none. A guard holds a log by the path that `directory` resolved to when it was armed: a test
+/// leaves that directory in its place while the guard stands.
+///
+/// # Panics
+///
+/// Panics when `directory` cannot be resolved.
+#[must_use = "the fault is cleared when the guard drops"]
+pub fn fail_log_syncs_behind(directory: &Path, passing: usize, count: usize) -> LogSyncFault {
+    let code = ffi::SQLITE_IOERR_FSYNC;
+    arm(Call::Sync, code, directory, passing, count)
 }
 
 /// Fails the next `count` writes of the logs under `directory` with `SQLITE_FULL`, until the guard drops, counted
@@ -184,7 +207,7 @@ pub fn fail_log_syncs(directory: &Path, count: usize) -> LogSyncFault {
 /// Panics when `directory` cannot be resolved.
 #[must_use = "the fault is cleared when the guard drops"]
 pub fn fail_log_writes(directory: &Path, count: usize) -> LogSyncFault {
-    arm(Call::Write, ffi::SQLITE_FULL, directory, count)
+    arm(Call::Write, ffi::SQLITE_FULL, directory, 0, count)
 }
 
 /// Fails writes as [`fail_log_writes`] does, each with `SQLITE_CORRUPT`: the commit that writes the frame answers
@@ -195,10 +218,10 @@ pub fn fail_log_writes(directory: &Path, count: usize) -> LogSyncFault {
 /// Panics when `directory` cannot be resolved.
 #[must_use = "the fault is cleared when the guard drops"]
 pub fn corrupt_log_writes(directory: &Path, count: usize) -> LogSyncFault {
-    arm(Call::Write, ffi::SQLITE_CORRUPT, directory, count)
+    arm(Call::Write, ffi::SQLITE_CORRUPT, directory, 0, count)
 }
 
-fn arm(call: Call, code: c_int, directory: &Path, count: usize) -> LogSyncFault {
+fn arm(call: Call, code: c_int, directory: &Path, passing: usize, count: usize) -> LogSyncFault {
     let directory = std::fs::canonicalize(directory).expect("a directory the test owns");
     let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
     armed().push(Armed {
@@ -206,6 +229,7 @@ fn arm(call: Call, code: c_int, directory: &Path, count: usize) -> LogSyncFault 
         call,
         code,
         directory,
+        passing,
         remaining: count,
         failed: 0,
     });
@@ -236,13 +260,17 @@ impl Drop for LogSyncFault {
 }
 
 /// Takes one failure of `call` from the first armed directory that holds the log `name`, if any has one left, and
-/// answers its code.
+/// answers its code. A call that such a directory still lets pass takes none.
 fn take_failure(call: Call, name: &CStr) -> Option<c_int> {
     let path = Path::new(OsStr::from_bytes(name.to_bytes()));
     let mut armed = armed();
     let entry = armed.iter_mut().find(|entry| {
         entry.call == call && entry.remaining > 0 && path.starts_with(&entry.directory)
     })?;
+    if entry.passing > 0 {
+        entry.passing -= 1;
+        return None;
+    }
     entry.remaining -= 1;
     entry.failed += 1;
     Some(entry.code)

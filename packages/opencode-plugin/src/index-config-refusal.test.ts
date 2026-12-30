@@ -120,12 +120,12 @@ describe("plugin factory with a config file that holds an unknown key", () => {
         try {
             writeConfig(join(directory, ".eidnara", "eidnara.jsonc"), { principal: "mallory" });
             const server = await freshPluginServer();
-            for (const user of [{ principal: "alice" }, {}]) {
+            for (const user of [{ principal: "Jos\u{e9} Jose\u{301} " }, {}]) {
                 writeConfig(join(configHome, "eidnara", "eidnara.jsonc"), user);
                 const hooks = await server({ directory, client: fakeClient().client });
                 await disposeInstance(hooks, directory);
             }
-            expect(principalSpy.mock.calls).toEqual([["alice"], [undefined]]);
+            expect(principalSpy.mock.calls).toEqual([["Jos\u{e9} Jose\u{301} "], [undefined]]);
 
             // An instance leaves the name of those that run as it is over a user file that is there and cannot be read.
             const userFile = join(configHome, "eidnara", "eidnara.jsonc");
@@ -154,6 +154,36 @@ describe("plugin factory with a config file that holds an unknown key", () => {
             principalSpy.mockRestore();
             moduleTransport.configurePrincipal(undefined);
         }
+    });
+
+    // Rejects a notice that names this cause for any lost token of the name, for the file of another member or for any read
+    // that failed, and a refusal that starts the client or a daemon all the same.
+    test("a name file that is not UTF-8 is named as the cause of the refusal, and no other cause is", async () => {
+        const server = await freshPluginServer();
+        const file = join(configHome, "eidnara", "eidnara.jsonc");
+        const today =
+            "cannot be read as a name of 1 to 256 bytes, or a {env:} or {file:} in it gave no value, or the file does not parse.";
+        for (const [user, cause] of [
+            [
+                { principal: "{file:./name}" },
+                "names a file that is not UTF-8, so its name cannot be read.",
+            ],
+            // A directory, which is no file to read either, beside another member whose file is not UTF-8.
+            [{ principal: "{file:.}", language: "{file:./name}" }, today],
+        ] as const) {
+            logErrorSpy.mockClear();
+            const configPath = writeConfig(file, user);
+            const name = Buffer.from("Jos\u{e9}", "latin1");
+            writeFileSync(join(configHome, "eidnara", "name"), name);
+            expect(await server({ directory, client: fakeClient().client })).toEqual({});
+            expect(refusalLogLines()).toEqual([
+                `[eidnara] Eidnara is off: The "principal" in ${configPath} ${cause} ` +
+                    "Without the name, your statements would be stored as the project's. " +
+                    "Correct the file, or take the name out. Restart OpenCode after fixing the file.",
+            ]);
+        }
+        expect(rpcStartSpy).not.toHaveBeenCalled();
+        expect(demandStartSpy).not.toHaveBeenCalled();
     });
 
     test("a user config key gives empty hooks and an error log line, and the same server activates after repair", async () => {

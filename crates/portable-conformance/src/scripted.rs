@@ -3,7 +3,8 @@
 //! [`ScriptedProvider::both_versions`] makes it, version 2 with its `reach`, its `end` and its records of one principal as
 //! well. Under version 2 it answers each `write` `denied`, but serves those that a binding allows where
 //! [`ScriptedProvider::with_write`] built it. [`ScriptedProvider::optional_operations`] makes the one that lists
-//! `capture`, `select`, `summarize` and `edit` too.
+//! `capture`, `select`, `summarize` and `edit` too, and takes the `offer` of a `capture` where the binding allows it: it
+//! keeps the parts in memory, and no Find, Read or answer tells of one.
 //!
 //! It serves every case of the release, the `stale` cases among them: beside the workspace's memory it lists
 //! [`DERIVED_SOURCE`], a copy of that memory served from derived state, which a case puts behind its records,
@@ -18,7 +19,7 @@
 //! where the gateway answers `complete` for results it can vouch for at the bound. And it answers and matches a
 //! rationale as the case states it, where the gateway answers and matches what was said in one that has the form of
 //! the product's capture's own record; no case of the release states one. It holds no request to its deadline. It
-//! keeps no `write_id`, so it judges a `write` sent again as a first one, where the contract gives it the first answer.
+//! keeps what each `write` that took effect sent, and answers it, sent again, as the first time.
 //! `seed` is its test path, and nothing it holds outlives the process.
 
 use std::cmp::Reverse;
@@ -27,22 +28,23 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
     Attribution, BindAnswer, BindBody, BindRequest, BindingScope, CONTRACT_VERSION,
-    CONTRACT_VERSION_2, Candidate, Capability, CorrectForm, Coverage, EndAnswer, EndBody,
-    EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness, Gap,
-    HOST_RECORDS_SOURCE, Label, MAX_LINEAGE_BYTES, MAX_REVISION, MAX_SOURCE_KIND_BYTES,
-    MAX_TEXT_FIELD_BYTES, Malformed, NAME_BYTES, Operation, Provenance, PutForm, RankEntry,
-    ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReadAnswer, ReadBody, ReadOutcome,
-    ReadRequest, Refusal, Retention, RetireForm, Scope, SourceReport, WriteAnswer, WriteBody,
-    WriteForm, WriteOutcome, WriteRequest, choose_version, decode_request, expired, query_terms,
-    rank,
+    CONTRACT_VERSION_2, Candidate, Capability, CaptureAnswer, CaptureBody, CaptureForm,
+    CaptureOutcome, CaptureRequest, CorrectForm, Coverage, EndAnswer, EndBody, EndOutcome,
+    EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness, Gap, HOST_RECORDS_SOURCE,
+    Label, MAX_LINEAGE_BYTES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Malformed,
+    NAME_BYTES, OfferForm, Operation, Part, Provenance, PutForm, RankEntry, ReachAnswer, ReachBody,
+    ReachOutcome, ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request,
+    Retention, RetireForm, Scope, SourceReport, WriteAnswer, WriteBody, WriteForm, WriteOutcome,
+    WriteRequest, choose_version, decode_request, expired, query_terms, rank,
 };
 
 use crate::case::{
-    CAUTIONED_SOURCE, END_WORD, MEMORY_SOURCE, REACH_WORD, lacking_inference, of_contract,
+    CAUTIONED_SOURCE, END_WORD, MEMORY_SOURCE, REACH_WORD, lacking_inference, lacks_inference,
+    of_contract,
 };
 use crate::provider::{
-    Caution, Memory, OWN_WITHOUT_AUTHOR, Opened, Provider, ProviderError, Sent, Statement,
-    StoreState, Stored,
+    Caution, Memory, OWN_WITHOUT_AUTHOR, Opened, Provider, ProviderError, Sent, SentCapture,
+    Statement, StoreState, Stored,
 };
 
 /// A source served from derived state: a copy of the memory the binding reaches, which Find searches. While a case
@@ -80,7 +82,7 @@ pub struct ScriptedProvider {
 }
 
 /// The memory a workspace reaches: its own, or the memory of the existing project at a directory.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 enum Owner {
     Workspace(String),
     Project(String),
@@ -124,11 +126,16 @@ struct Store {
     rows: Vec<Row>,
     /// How many puts and corrections the store has applied.
     writes: u64,
+    /// What each `write` that took effect sent and was answered, by the memory, the principal and the `write_id`.
+    receipts: HashMap<(Owner, String, String), (WriteForm, Stored)>,
     /// The binding of each bound gateway, `None` once an `end` has ended it: the gateway then takes no other.
     gateways: HashMap<String, Option<Binding>>,
     unavailable: bool,
     /// The rows as the derived state holds them while it is behind.
     behind: Option<Vec<Row>>,
+    /// The parts handed in under a workspace's id, a principal and a host session, each once and in their order. They
+    /// outlive the gateway that took them and a restart.
+    parts: HashMap<[String; 3], Vec<Part>>,
 }
 
 impl ScriptedProvider {
@@ -182,9 +189,10 @@ impl ScriptedProvider {
     }
 
     /// The same provider with version 2 and with `write`, over a fresh store: it lists `write` of `memory` for every binding,
-    /// behind what it listed there, and serves it on one of version 2 whose Bind listed `write` and `memory`. It keeps no
-    /// `write_id`, so it tells no `write` sent again: it judges each as a first one, and a client's retry of a `put` stores a
-    /// second record.
+    /// behind what it listed there, and serves it on one of version 2 whose Bind listed `write` and `memory`. A `write` that
+    /// took effect leaves a receipt under the memory it wrote to, the binding's principal and its `write_id`, which stands for
+    /// as long as the store. The same form, pair and content under them are answered as the first time and write nothing, on
+    /// any gateway and behind a restart, and others are refused with `write_id_reused`.
     #[must_use]
     pub fn with_write(self) -> Self {
         let mut listed = Self::listing(self.capabilities).with_version_2();
@@ -203,7 +211,7 @@ impl ScriptedProvider {
 
     /// The provider of [`both_versions`](Self::both_versions), which lists `capture`, `select`, `summarize` and `edit`
     /// among the operations of `memory` too, for every binding, and names under `unsupported` what a binding of version 2
-    /// lacks. It serves no request of any of the four, since the contract defines none.
+    /// lacks. Of the four it serves the request of `capture` alone, since the contract defines none of the others.
     #[must_use]
     pub fn optional_operations() -> Self {
         let mut provider = Self::both_versions();
@@ -257,6 +265,17 @@ impl ScriptedProvider {
         binding.request.allows(operation)
             && binding.names(source)
             && self.lists(binding.version, listed, operation)
+    }
+
+    /// The binding that allows the `capture`, or `None`, which is decided ahead of every part.
+    fn capturing(&self, gateway: &str, request: &CaptureRequest) -> Option<&Binding> {
+        let allowed = |binding: &&Binding| {
+            let operation = Operation::Capture;
+            binding.version == CONTRACT_VERSION_2
+                && self.serves(binding, MEMORY_SOURCE, operation)
+                && !lacks_inference(&binding.request.operations, operation)
+        };
+        self.binding(gateway, &request.handle).filter(allowed)
     }
 
     /// Whether the binding serves a `write` of the source. The provider lists it for `memory` alone, so no alias passes,
@@ -640,6 +659,7 @@ impl Provider for ScriptedProvider {
                 directory,
                 existing_project,
                 resolves,
+                has_repository: _,
             } => {
                 let owner = Owner::of(workspace, directory.as_ref(), *existing_project);
                 if *resolves {
@@ -840,10 +860,25 @@ impl Provider for ScriptedProvider {
         let binding = self
             .binding(gateway, &request.handle)
             .filter(|binding| self.serves_write(binding, &request.source));
+        let request_id = Some(request.request_id.clone());
         let outcome = match binding {
             None => WriteOutcome::Denied,
             Some(_) if self.store.unavailable => WriteOutcome::Unavailable,
             Some(binding) => {
+                let owner = binding.owner.clone();
+                let author = binding.request.principal.clone();
+                let identity = (owner, author, request.write_id.clone());
+                // The first effect answers for its `write_id`, ahead of every judgment of the pair.
+                if let Some((form, written)) = self.store.receipts.get(&identity) {
+                    let body = if *form == request.form {
+                        let Stored { key, revision } = written.clone();
+                        WriteBody::Answered(WriteOutcome::Written { key, revision })
+                    } else {
+                        let refusal = Refusal::WriteIdReused;
+                        WriteBody::Refused { refusal }
+                    };
+                    return Ok(WriteAnswer { request_id, body });
+                }
                 let pair = match &request.form {
                     WriteForm::Put(_) => None,
                     WriteForm::Correct(form) => Some((&form.key, form.revision)),
@@ -860,21 +895,59 @@ impl Provider for ScriptedProvider {
                             }),
                         },
                     );
-                let author = Some(binding.request.principal.clone());
-                let owner = binding.owner.clone();
                 match unmet {
                     Some(outcome) => outcome,
                     None => {
-                        let written = self.apply(owner, author, request.form.clone())?;
+                        let (owner, author, _) = identity.clone();
+                        let written = self.apply(owner, Some(author), request.form.clone())?;
+                        let receipt = (request.form.clone(), written.clone());
+                        self.store.receipts.insert(identity, receipt);
                         let Stored { key, revision } = written;
                         WriteOutcome::Written { key, revision }
                     }
                 }
             }
         };
-        let request_id = Some(request.request_id.clone());
         let body = WriteBody::Answered(outcome);
         Ok(WriteAnswer { request_id, body })
+    }
+
+    fn capture(
+        &mut self,
+        gateway: &str,
+        sent: &SentCapture,
+    ) -> Result<CaptureAnswer, ProviderError> {
+        let served = self.versions.contains(&CONTRACT_VERSION_2);
+        let request = match decode_request(&sent.line()) {
+            Ok(Request::Capture(request)) if served => request,
+            other => {
+                let own = |request: Request| Some(request.request_id().to_owned());
+                let request_id = other.map_or_else(|refused| refused.request_id, own);
+                let refusal = Refusal::MalformedRequest;
+                let body = CaptureBody::Refused { refusal };
+                return Ok(CaptureAnswer { request_id, body });
+            }
+        };
+        let outcome = match self.capturing(gateway, &request) {
+            None => CaptureOutcome::Denied,
+            Some(_) if self.store.unavailable => CaptureOutcome::Unavailable,
+            Some(binding) => {
+                let bind = &binding.request;
+                let of = [&bind.workspace, &bind.principal, &bind.host_session].map(String::clone);
+                let held = self.store.parts.entry(of).or_default();
+                let CaptureForm::Offer(OfferForm { parts }) = request.form;
+                for part in parts {
+                    if !held.contains(&part) {
+                        held.push(part);
+                    }
+                }
+                CaptureOutcome::Accepted
+            }
+        };
+        Ok(CaptureAnswer {
+            request_id: Some(request.request_id),
+            body: CaptureBody::Answered { outcome },
+        })
     }
 
     fn find(
@@ -1031,5 +1104,322 @@ impl Provider for ScriptedProvider {
     fn close(&mut self, gateway: &str) -> Result<(), ProviderError> {
         self.store.gateways.remove(gateway);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    use portable_contract::{Author, MemoryContent, PutForm, WriteForm};
+    use serde_json::{Map, Value, json};
+
+    use super::*;
+    use crate::case::CaptureCallForm;
+    use crate::suite::NO_BINDING;
+
+    /// A Bind of version 2 on the gateway for this workspace, principal and host session, with these words. It maps the
+    /// workspace to the store's one directory, where there is one.
+    fn bound(
+        provider: &mut ScriptedProvider,
+        gateway: &str,
+        [workspace, principal, session]: [&str; 3],
+        operations: &str,
+    ) -> String {
+        let directory = provider.store.directories.iter().next().cloned();
+        let request = BindRequest {
+            request_id: "b".into(),
+            versions: vec![CONTRACT_VERSION_2],
+            workspace: workspace.into(),
+            principal: principal.into(),
+            host_session: session.into(),
+            sources: vec![MEMORY_SOURCE.into()],
+            operations: operations.split(' ').map(str::to_owned).collect(),
+            existing_project: directory.is_some(),
+            directory,
+        };
+        let extra = Map::new();
+        let answer = provider.bind(gateway, &Sent { request, extra });
+        match answer.expect("the call completes").body {
+            BindBody::Bound { handle, .. } => handle,
+            refused => panic!("{refused:?}"),
+        }
+    }
+
+    /// The answer to an `offer` of parts, each an id, an author and a text, under a request id of its own.
+    fn offered(
+        provider: &mut ScriptedProvider,
+        gateway: &str,
+        handle: &str,
+        parts: &[[&str; 3]],
+    ) -> CaptureBody {
+        let part = |[id, by, text]: &[&str; 3]| {
+            let part = json!({"id": id, "by": by, "text": text});
+            part.as_object().expect("an object").clone()
+        };
+        static SENT: AtomicU32 = AtomicU32::new(0);
+        let request_id = format!("c-{}", SENT.fetch_add(1, Ordering::Relaxed));
+        let sent = SentCapture {
+            request_id: request_id.clone(),
+            handle: handle.into(),
+            deadline_ms: 1000,
+            form: CaptureCallForm::Offer {
+                parts: parts.iter().map(part).collect(),
+            },
+        };
+        let answer = provider.capture(gateway, &sent).expect("it completes");
+        assert_eq!(answer.request_id, Some(request_id));
+        answer.body
+    }
+
+    /// Every part the store holds, each as its workspace, its principal, its session, its id, its author and its text.
+    fn held(provider: &ScriptedProvider) -> HashSet<String> {
+        let mut held = HashSet::new();
+        for ([workspace, principal, session], parts) in &provider.store.parts {
+            for Part { id, by, text } in parts {
+                let by = match by {
+                    Author::User => "user",
+                    Author::Assistant => "assistant",
+                    Author::Tool => "tool",
+                };
+                let part = [workspace, principal, session, id, by, text].join(" ");
+                assert!(held.insert(part), "a part is held twice");
+            }
+        }
+        held
+    }
+
+    const ACCEPTED: CaptureBody = CaptureBody::Answered {
+        outcome: CaptureOutcome::Accepted,
+    };
+    const DENIED: CaptureBody = CaptureBody::Answered {
+        outcome: CaptureOutcome::Denied,
+    };
+
+    /// Rejects a store that tells a part by less than its id, its author and its text or by the request that held it, that
+    /// takes two parts for one where their letters differ in case, where white space ends one or where their members run
+    /// together to one text, that weighs an `offer` as a whole, that loses the order of the parts, that keeps the parts of two
+    /// sessions under one, also where their names run together to one text, that tells a workspace by the project its Bind
+    /// maps it to, that drops a part of a full `offer` or cuts a text, or that forgets a session's parts with its gateway, at
+    /// a restart or at an `end` of its binding.
+    #[test]
+    fn a_part_is_held_once_for_its_three_names_and_its_three_members() {
+        let mut provider = ScriptedProvider::optional_operations();
+        let own = ["w", "p", "s"];
+        let words = "capture infer";
+        let handle = bound(&mut provider, "g", own, words);
+        let kite = ["k", "user", "kite"];
+        for parts in [
+            &[["m", "tool", "kite"]][..],
+            &[kite],
+            &[["l", "user", "kite"], kite],
+            &[kite],
+        ] {
+            assert_eq!(offered(&mut provider, "g", &handle, parts), ACCEPTED);
+        }
+        let [parts] = provider.store.parts.values().collect::<Vec<_>>()[..] else {
+            panic!("one session's parts");
+        };
+        let ids: Vec<&str> = parts.iter().map(|part| part.id.as_str()).collect();
+        assert_eq!(ids, ["m", "k", "l"]);
+        provider.close("g").expect("it closes");
+        let restarted = provider.set_store(&StoreState::Restarted);
+        restarted.expect("a state");
+        let handle = bound(&mut provider, "h", own, words);
+        assert_eq!(offered(&mut provider, "h", &handle, &[kite]), ACCEPTED);
+        let mut expected = HashSet::from(
+            [
+                "w p s k user kite",
+                "w p s l user kite",
+                "w p s m tool kite",
+            ]
+            .map(str::to_owned),
+        );
+        assert_eq!(held(&provider), expected);
+        for part in [
+            ["k", "assistant", "kite"],
+            ["k", "user", "kites"],
+            ["K", "user", "kite"],
+            ["k", "user", "Kite"],
+            ["k", "user", "kite "],
+            ["kuser", "user", "kite"],
+            ["k", "user", "userkite"],
+        ] {
+            assert_eq!(offered(&mut provider, "h", &handle, &[part]), ACCEPTED);
+            expected.insert(format!("w p s {}", part.join(" ")));
+            assert_eq!(held(&provider), expected);
+        }
+        provider.store.directories.insert("/one-project".into());
+        for of in [
+            ["v", "p", "s"],
+            ["u", "p", "s"],
+            ["w", "q", "s"],
+            ["w", "p", "t"],
+            ["wp", "s", "x"],
+            ["w", "ps", "x"],
+        ] {
+            let gateway = of.join(" ");
+            let handle = bound(&mut provider, &gateway, of, words);
+            assert_eq!(offered(&mut provider, &gateway, &handle, &[kite]), ACCEPTED);
+            expected.insert(format!("{} k user kite", of.join(" ")));
+            assert_eq!(held(&provider), expected);
+        }
+        // The most parts of one `offer`, whose texts fill its bound of 65,536 bytes: 31 of one byte and one of the rest.
+        let handle = bound(&mut provider, "full", own, "end capture infer");
+        let ids: Vec<String> = (0..32).map(|n| format!("f{n}")).collect();
+        let long = "x".repeat(65_505);
+        let text = |id: &String| if *id == ids[31] { long.as_str() } else { "x" };
+        let full: Vec<[&str; 3]> = ids
+            .iter()
+            .map(|id| [id.as_str(), "tool", text(id)])
+            .collect();
+        assert_eq!(offered(&mut provider, "full", &handle, &full), ACCEPTED);
+        expected.extend(full.iter().map(|part| format!("w p s {}", part.join(" "))));
+        assert_eq!(held(&provider), expected);
+        let (request_id, source, extra) = ("e".into(), None, Map::new());
+        let request = EndRequest {
+            request_id,
+            handle,
+            source,
+        };
+        let ended = provider.end("full", &Sent { request, extra });
+        let outcome = EndOutcome::Ended;
+        assert_eq!(ended.unwrap().body, EndBody::Answered { outcome });
+        assert_eq!(held(&provider), expected);
+    }
+
+    /// Rejects a store that tells a part by the gateway or the handle it came on while both stand.
+    #[test]
+    fn a_part_offered_on_two_standing_gateways_of_the_same_names_is_held_once() {
+        let mut provider = ScriptedProvider::optional_operations();
+        let [first, second] = ["g", "h"]
+            .map(|gateway| bound(&mut provider, gateway, ["w", "p", "s"], "capture infer"));
+        let kite = [["k", "user", "kite"]];
+        for (gateway, handle) in [("g", &first), ("h", &second), ("g", &first)] {
+            assert_eq!(offered(&mut provider, gateway, handle, &kite), ACCEPTED);
+            let expected = HashSet::from(["w p s k user kite".to_owned()]);
+            assert_eq!(held(&provider), expected);
+        }
+    }
+
+    /// Rejects parts that two providers share: another store of the same three names takes the part anew, and the first one's
+    /// parts stay as they were.
+    #[test]
+    fn a_part_offered_to_two_stores_is_held_once_in_each() {
+        let mut providers = [(); 2].map(|()| ScriptedProvider::optional_operations());
+        let kite = [["k", "user", "kite"]];
+        let expected = HashSet::from(["w p s k user kite".to_owned()]);
+        for (at, holds) in [(0, [1, 0]), (1, [1, 1])] {
+            let handle = bound(&mut providers[at], "g", ["w", "p", "s"], "capture infer");
+            assert_eq!(offered(&mut providers[at], "g", &handle, &kite), ACCEPTED);
+            for (provider, holds) in providers.iter().zip(holds) {
+                let expected = expected.iter().take(holds).cloned().collect();
+                assert_eq!(held(provider), expected);
+            }
+        }
+    }
+
+    /// No `offer` that is denied, refused or unavailable leaves a part or takes away an earlier one, and no other request
+    /// hands one in: each of these is sent on a provider that serves `capture`, and the last `offer` is the control that a
+    /// part taken is seen. The answer under a handle that no gateway issued is the one of an `offer` ahead of Bind.
+    #[test]
+    fn an_offer_that_is_not_accepted_and_one_in_another_request_leave_no_part() {
+        let mut provider = ScriptedProvider::optional_operations();
+        let own = ["w", "p", "s"];
+        let kite = [["k", "user", "kite"]];
+        let ahead = offered(&mut provider, "g", NO_BINDING, &kite);
+        let handle = bound(&mut provider, "g", own, "find read write capture infer");
+        let earlier = [["e", "user", "lamp"]];
+        assert_eq!(offered(&mut provider, "g", &handle, &earlier), ACCEPTED);
+        let kept = held(&provider);
+        assert_eq!(kept, HashSet::from(["w p s e user lamp".to_owned()]));
+        let unissued = offered(&mut provider, "g", "a-handle-no-gateway-issued", &kite);
+        assert_eq!([ahead, unissued], [DENIED, DENIED]);
+        for (gateway, words) in [("none", "find infer"), ("lacking", "capture")] {
+            let handle = bound(&mut provider, gateway, own, words);
+            assert_eq!(offered(&mut provider, gateway, &handle, &kite), DENIED);
+            // Nor is it taken on `g`, whose binding allows one, under the handle of another gateway's binding.
+            assert_eq!(offered(&mut provider, "g", &handle, &kite), DENIED);
+        }
+        // This provider's capability lists no `capture`, whatever the Bind lists.
+        let mut unlisting = ScriptedProvider::both_versions();
+        let of_it = bound(&mut unlisting, "g", own, "capture infer");
+        assert_eq!(offered(&mut unlisting, "g", &of_it, &kite), DENIED);
+        assert_eq!(held(&unlisting), HashSet::new());
+
+        let refusal = Refusal::MalformedRequest;
+        let refused = offered(
+            &mut provider,
+            "g",
+            &handle,
+            &[kite[0], ["l", "host", "kite"]],
+        );
+        assert_eq!(refused, CaptureBody::Refused { refusal });
+
+        let parts = json!({"parts": [{"id": "k", "by": "user", "text": "kite"}]});
+        let extra: Map<String, Value> = [("offer".to_owned(), parts)].into_iter().collect();
+        let request = FindRequest {
+            request_id: "f".into(),
+            handle: handle.clone(),
+            query: "kite".into(),
+            sources: vec![MEMORY_SOURCE.into()],
+            limit: 1,
+            deadline_ms: 1000,
+            candidates: None,
+        };
+        let sent = Sent {
+            request,
+            extra: extra.clone(),
+        };
+        let found = provider.find("g", &sent).expect("it completes").body;
+        assert_eq!(found, FindBody::Refused { refusal });
+        let request = ReadRequest {
+            request_id: "r".into(),
+            handle: handle.clone(),
+            source: MEMORY_SOURCE.into(),
+            key: "k".into(),
+            revision: 0,
+            deadline_ms: 1000,
+        };
+        let sent = Sent {
+            request,
+            extra: extra.clone(),
+        };
+        let read = provider.read("g", &sent).expect("it completes").body;
+        assert_eq!(read, ReadBody::Refused { refusal });
+        let content = MemoryContent {
+            category: "DECISION".into(),
+            summary: "kite".into(),
+            rationale: String::new(),
+        };
+        let request = WriteRequest {
+            request_id: "w".into(),
+            handle: handle.clone(),
+            source: MEMORY_SOURCE.into(),
+            write_id: "a-lamp".into(),
+            deadline_ms: 1000,
+            form: WriteForm::Put(PutForm { content }),
+        };
+        let written = provider.write("g", &Sent { request, extra });
+        let written = written.expect("it completes").body;
+        assert_eq!(written, WriteBody::Refused { refusal });
+
+        provider
+            .set_store(&StoreState::Unavailable)
+            .expect("a state");
+        let lost = offered(&mut provider, "g", &handle, &kite);
+        assert_eq!(
+            lost,
+            CaptureBody::Answered {
+                outcome: CaptureOutcome::Unavailable
+            }
+        );
+        assert_eq!(held(&provider), kept);
+        provider.store.unavailable = false;
+        assert_eq!(offered(&mut provider, "g", &handle, &kite), ACCEPTED);
+        assert_eq!(
+            held(&provider),
+            HashSet::from(["w p s e user lamp", "w p s k user kite"].map(str::to_owned))
+        );
     }
 }
