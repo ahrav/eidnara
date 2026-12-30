@@ -113,7 +113,8 @@ fn nothing_found(request_id: &str, report: Value) -> Value {
 /// standard error nor the session's holds the handle, the query, the memory text, the key, the workspace id or the
 /// daemon key, though the session's names each request id with its outcome word. With the default scan bound a Find
 /// reads past one matching row. ID5: the store's tip, as an ungated `kernel.read` reports it, is the same after the
-/// session as before it, so the session committed nothing.
+/// session as before it, so the session committed nothing. An `offer` and a `result` on the session are denied in one line
+/// each, and the id and the text of the part, the `work_id` and the `output` reach neither standard error.
 #[tokio::test]
 async fn a_session_answers_each_line_once_with_its_id_and_logs_no_key_handle_or_text() {
     let daemon = Daemon::start().await;
@@ -173,6 +174,20 @@ async fn a_session_answers_each_line_once_with_its_id_and_logs_no_key_handle_or_
     let provenance = &content["provenance"];
     assert_eq!(provenance["source_kind"], "assistant", "{content}");
     assert_eq!(provenance["lineage"], "eidnara_memory", "{content}");
+    let (part, said) = ("a-wren-kite", "the wren sleeps in the east gable");
+    let (lease, output) = ("a-wren-lease", "the wren was quoted");
+    for (id, word, form) in [
+        (
+            "c-1",
+            "offer",
+            json!({"parts": [{"id": part, "by": "user", "text": said}]}),
+        ),
+        ("c-2", "result", json!({"work_id": lease, "output": output})),
+    ] {
+        let sent = json!({"capture": {"request_id": id, "handle": handle, "deadline_ms": 5000, word: form}});
+        let denied = json!({"request_id": id, "outcome": "denied"});
+        assert_eq!(process.exchange(&sent), denied);
+    }
     let (status, left, stderr) = process.finish();
     assert_eq!((status, left), (0, Vec::<String>::new()));
     daemon.await_live_connections(1).await;
@@ -195,6 +210,8 @@ async fn a_session_answers_each_line_once_with_its_id_and_logs_no_key_handle_or_
             ["answered", "b-1", "bound"],
             ["answered", "f-1", "complete"],
             ["answered", "r-1", "content"],
+            ["answered", "c-1", "denied"],
+            ["answered", "c-2", "denied"],
             ["input_ended", "", ""],
         ]
     );
@@ -215,6 +232,10 @@ async fn a_session_answers_each_line_once_with_its_id_and_logs_no_key_handle_or_
                 &key,
                 other,
                 workspace,
+                part,
+                said,
+                lease,
+                output,
             ])
             .enumerate()
         {
@@ -372,6 +393,30 @@ async fn a_handle_of_one_process_is_denied_by_another() {
         ((first.0, first.1), (second.0, second.1)),
         ((0, Vec::<String>::new()), (0, Vec::<String>::new()))
     );
+}
+
+/// ID3: names are compared as decoded values. A Bind whose line escapes a letter reaches the workspace whose note was
+/// written under the letter itself, under version 1 and under version 2, and its scope holds the decoded names. Rejects a
+/// gateway that compares the text of the line.
+#[tokio::test]
+async fn a_name_whose_line_escapes_a_letter_is_the_decoded_name() {
+    let daemon = Daemon::start().await;
+    place_marker(&daemon);
+    let note = seeded(&daemon, &put("Jos\u{e9}", "lamp", "the lamp is lit")).await;
+    let key = note["object_id"].as_str().expect("an object id");
+    for version in [1, 2] {
+        let line = r#"{"bind":{"request_id":"b-1","versions":[V],"workspace":"Jos\u00e9","principal":"Zo\u00eb","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}"#;
+        let mut process = started(&daemon, &[]).await;
+        process.send(line.replace('V', &version.to_string()).as_bytes());
+        let bound = process.answer();
+        assert_eq!(bound["version"], version, "{bound}");
+        let scope = [&bound["scope"]["workspace"], &bound["scope"]["principal"]];
+        assert_eq!(scope, ["Jos\u{e9}", "Zo\u{eb}"], "{bound}");
+        let found = process.exchange(&find("f-1", &handle_of(&bound, "b-1"), "lamp"));
+        assert_eq!(found["results"][0]["key"], key, "{found}");
+        let (status, left, _) = process.finish();
+        assert_eq!((status, left), (0, Vec::<String>::new()));
+    }
 }
 
 /// CF3 and K12: a statement without the seed flag is a usage error, status 2, and the flag without the marker file,
@@ -1083,8 +1128,9 @@ fn help_exits_0_with_the_usage_in_lines() {
     }
     assert!(usage.lines().count() >= 8, "{usage}");
     let erase = "
-  workspace erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id>
+  workspace erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>]
       (erases one memory's text; --directory names an existing project, which is then meant)
+      (--principal also reaches the memories kept for that principal, by its name in Bind or the user file)
       (prints a line only where the erase is applied, and exits 0 only where that line says done)
 ";
     assert!(usage.contains(erase), "{usage}");
@@ -1094,6 +1140,13 @@ fn help_exits_0_with_the_usage_in_lines() {
       (prints a line only where the delete has begun, and exits 0 only where that line says done)
 ";
     assert!(usage.contains(delete), "{usage}");
+    let archive = "
+  workspace archive --workspace <id> [--directory <dir>] --operator <id>
+      (takes one workspace's memory out of use and keeps it; its people are served as with memory off)
+  workspace restore --workspace <id> [--directory <dir>] --operator <id>
+      (ends the archive; the workspace is served the memory that it holds)
+";
+    assert!(usage.contains(archive), "{usage}");
     assert!(usage.lines().all(|line| line.len() <= 110), "{usage}");
     let named = |command: &str| {
         let starts = |line: &&str| {
@@ -1143,7 +1196,7 @@ fn help_exits_0_with_the_usage_in_lines() {
         ),
         (
             &["workspace", "--help"],
-            "workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id>, or delete-memory --workspace <id> [--directory <dir>] --operator <id>",
+            "workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, or restore --workspace <id> [--directory <dir>] --operator <id>",
         ),
     ] {
         let refused = format!("eidnara-host: {reason}\n{usage}");

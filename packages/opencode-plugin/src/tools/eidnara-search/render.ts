@@ -1,7 +1,8 @@
 /**
  * This module renders explicit `eidnara_search` output under a token budget.
  *
- * The renderer bounds each dynamic result field to `MAX_DYNAMIC_FIELD_BYTES` of valid UTF-8 before tokenization.
+ * The renderer bounds each dynamic result field to `MAX_RENDER_FIELD_BYTES` of valid UTF-8 before tokenization, and
+ * indents the further lines of a stored text behind that cut, outside the bound.
  * Packing retains a ranked prefix of complete result blocks under `MAX_RENDERED_RESULT_TOKENS`.
  */
 
@@ -10,11 +11,12 @@ import { estimateTokens } from "../../shared/token-estimator";
 import {
     binarySearchLargestFit,
     boundDynamicField,
+    continueLines,
     isWellFormed,
     MAX_RENDERED_RESULT_TOKENS,
     renderAntiMemoryWarningLine,
 } from "./bounds";
-import { LABELED_ROW_NOTE } from "./constants";
+import { LABELED_ROW_NOTE, STALE_ROW_NOTE } from "./constants";
 import {
     type AntiMemorySearchResult,
     contestMemoryId,
@@ -27,8 +29,9 @@ export function renderAntiMemoryWarning(result: AntiMemorySearchResult): string 
         rejectedStrategy: result.rejectedStrategy,
         rejectionReason: result.rejectionReason,
         saferAlternative: result.saferAlternative,
-        boundField: boundDynamicField,
-        citation: result.objectId,
+        boundField: (text) => continueLines(boundDynamicField(text)),
+        citation: contestMemoryId(result.objectId),
+        isStale: result.policyLabel === "stale",
     });
 }
 
@@ -40,24 +43,27 @@ function routeFieldsOf(result: KernelMemorySearchResult): string {
 }
 
 function formatResult(result: KernelMemorySearchResult, index: number): string {
+    const note = result.policyLabel === "stale" ? STALE_ROW_NOTE : LABELED_ROW_NOTE;
     // The ranked route's rows have the tag alone.
-    const labeled =
-        result.policyLabel && result.matchType !== "fused" ? ` ${LABELED_ROW_NOTE}` : "";
+    const labeled = result.policyLabel && result.matchType !== "fused" ? ` ${note}` : "";
     if (result.source === "anti_memory") {
         const policy = result.policyLabel
             ? ` status=${boundDynamicField(result.policyLabel)}`
             : " status=active";
         // The rationale renders only in this full-result view; the compact auto-search hint keeps the warning-line field set.
         const rationale = result.rationale
-            ? `\nRationale: ${boundDynamicField(result.rationale)}`
+            ? `\nRationale: ${continueLines(boundDynamicField(result.rationale))}`
             : "";
-        return `[${index}] [anti-memory warning] score=${result.score.toFixed(2)} id=${result.objectId} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}\n${renderAntiMemoryWarning(result)}${rationale}`;
+        return `[${index}] [anti-memory warning] score=${result.score.toFixed(2)} id=${contestMemoryId(result.objectId)} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}\n${renderAntiMemoryWarning(result)}${rationale}`;
     }
     const source = result.sourceName ? ` source=${boundDynamicField(result.sourceName)}` : "";
     const policy = result.policyLabel ? ` trust=[${boundDynamicField(result.policyLabel)}]` : "";
     // The contest renders on its own line, so a long statement keeps the contesting memory's id and excerpt. The excerpt is bounded and quoted where it is made, so it renders whole with its closing quotation mark.
     const contest = result.contestedBy
         ? `\nContested by ${contestMemoryId(result.contestedBy.memory)}${result.contestedBy.excerpt === undefined ? "" : `: ${result.contestedBy.excerpt}`}`
+        : "";
+    const evidence = result.evidence
+        ? `\nEvidence: ${continueLines(boundDynamicField(result.evidence))}`
         : "";
     const state = result.work?.state ? ` state=${result.work.state}` : "";
     const work = result.work ? ` lifetime=current_work${state}` : "";
@@ -70,7 +76,7 @@ function formatResult(result: KernelMemorySearchResult, index: number): string {
         result.changedBy === undefined
             ? ""
             : `\nChanged (${result.changedBy.effect})${result.changedBy.memory === undefined ? "" : ` by ${contestMemoryId(result.changedBy.memory)}`}`;
-    return `[${index}] [memory] score=${result.score.toFixed(2)} id=${result.objectId} category=${boundDynamicField(result.category)}${source} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}${work}\n${boundDynamicField(result.content)}${contest}${ended}${changed}`;
+    return `[${index}] [memory] score=${result.score.toFixed(2)} id=${contestMemoryId(result.objectId)} category=${contestMemoryId(result.category)}${source} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}${work}\n  ${continueLines(boundDynamicField(result.content))}${evidence}${contest}${ended}${changed}`;
 }
 
 const SECTION_SEPARATOR = "\n\n";
@@ -228,7 +234,7 @@ export function packSearchResults(
     preamble?: string,
     budget = MAX_RENDERED_RESULT_TOKENS,
 ): PackedSearchResults {
-    const boundedQuery = boundDynamicField(query);
+    const boundedQuery = continueLines(boundDynamicField(query), " ");
     const lead = preamble ? [preamble] : [];
     if (results.length === 0) {
         const text = assemble([

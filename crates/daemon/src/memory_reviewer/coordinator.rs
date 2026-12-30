@@ -29,6 +29,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::history_summarizer_chunk::blank_controls;
 use crate::kernel_routes::STORE_JOBS;
+use crate::model_usage::Call;
 
 use super::broker::{
     Alias, EvidenceBroker, QuestionTemplate, ReferenceExpectation, Refusal, RefusalCode,
@@ -156,6 +157,8 @@ pub struct Coordinator {
     pub inspection_limit: usize,
     /// Who decides stage 1 of a memory review. `None` on the owner-activated route, which has no host route to a decider; there the review model decides each review it is sent.
     pub stage_one: Option<StageOne>,
+    /// [`Disclosure::admits`] of the owner-activated route. `None` on the host route, where the host checks each call by the route it is made on.
+    pub admits: Option<Arc<super::disclosure::Admits>>,
 }
 
 /// Stage 1 of one project's memory reviews: who answers it, where its records and failures are kept, and how long a run pauses after a failed request.
@@ -255,6 +258,12 @@ pub enum InvestigationError {
     Capacity,
     #[error("cancelled")]
     Cancelled,
+    /// [`Coordinator::admits`] refused the next request, and the run leaves its receipt in progress. The worker gives the claim back, so a later pass takes the receipt over at the next generation and runs the job again, until the earlier of the run's execution cutoff and the job's queue deadline.
+    #[error("withdrawn")]
+    Withdrawn,
+    /// The job's own root is archived, or its archive could not be read, and the log says which. Nothing was sent, and the worker gives the claim back as for [`Self::Withdrawn`].
+    #[error("archive")]
+    Archive,
     /// No startup approval covers the sender; nothing was sent.
     #[error("unavailable")]
     Unavailable,
@@ -279,7 +288,7 @@ pub enum InvestigationError {
 
 /// What one supervised attempt yielded.
 enum Attempt {
-    Text(String),
+    Text(String, Option<Call>),
     /// The provider reported the model refused to answer; the run settles as the model declining.
     Declined,
     /// The request failed or was refused after being charged; the round is spent.
@@ -677,8 +686,8 @@ impl Run<'_> {
             if cancel.is_cancelled() {
                 return Err(InvestigationError::Cancelled);
             }
-            let text = match attempt {
-                Attempt::Text(text) => text,
+            let (text, credit) = match attempt {
+                Attempt::Text(text, credit) => (text, credit),
                 Attempt::Spent => continue,
                 Attempt::Declined => return self.settle_now(RunResult::Declined).await,
                 Attempt::Exhausted => return self.settle_now(RunResult::Exhausted).await,
@@ -690,6 +699,9 @@ impl Run<'_> {
             let step = match Step::parse(&text, &broker, targets_memory) {
                 Ok(step) => step,
                 Err(code) => {
+                    if let Some(credit) = credit {
+                        credit.refuse();
+                    }
                     push_notice(&broker, &mut self.transcript, None, code);
                     continue;
                 }
@@ -991,6 +1003,7 @@ impl Run<'_> {
             approval,
             claim_id: &self.context.claim.claim_id,
             now_ms: &now_ms,
+            admits: None,
         };
         let by_classifier = classifier.is_some();
         // Each arm yields the decision, the answers as the log names them, and the request's digest.
@@ -1292,6 +1305,7 @@ impl Run<'_> {
                 approval: coordinator.approval.as_ref(),
                 claim_id: &self.context.claim.claim_id,
                 now_ms: &|| (coordinator.now_ms)(),
+                admits: None,
             };
             let disclosed = disclosure.disclose(&prepared, cancel, deadline).await;
             let settled = match &disclosed {
@@ -1313,6 +1327,7 @@ impl Run<'_> {
                 let now_ms = Arc::clone(&coordinator.now_ms);
                 let claim_id = self.context.claim.claim_id.clone();
                 let project = self.context.job.project.clone();
+                let admits = coordinator.admits.clone();
                 let outcome = Arc::clone(&outcome);
                 move |sink: EventSink, token: CancellationToken| {
                     Box::pin(async move {
@@ -1326,6 +1341,7 @@ impl Run<'_> {
                             approval: approval.as_ref(),
                             claim_id: &claim_id,
                             now_ms: &move || now_ms(),
+                            admits: admits.as_ref(),
                         };
                         let disclosed = disclosure.disclose(&prepared, &token, deadline).await;
                         let terminal = match &disclosed {
@@ -1391,6 +1407,13 @@ impl Run<'_> {
             (_, Some(Err(refusal))) if let Some(rejection) = Rejection::of(&refusal) => {
                 Err(InvestigationError::Rejected(rejection))
             }
+            // A refused request was not sent, so the budget that ran out beside it settles nothing.
+            (InternalOutcome::Cutoff, Some(Err(DisclosureRefusal::Withdrawn))) => {
+                Err(InvestigationError::Withdrawn)
+            }
+            (InternalOutcome::Cutoff, Some(Err(DisclosureRefusal::Archive))) => {
+                Err(InvestigationError::Archive)
+            }
             (InternalOutcome::Cutoff, _) => Ok(Attempt::Exhausted),
             (InternalOutcome::Shutdown | InternalOutcome::Cancelled, _) => {
                 Err(InvestigationError::Cancelled)
@@ -1401,10 +1424,13 @@ impl Run<'_> {
             // Only an affirmative completion admits the text as a step. A cut answer or an unknown stop is not one even when the text parses: the model is told and the budget decides whether another is made. A provider refusal is the model declining.
             (_, Some(Ok(disclosed))) => match disclosed.text.stop_reason {
                 Some(StopReason::EndTurn | StopReason::StopSequence) => {
-                    Ok(Attempt::Text(disclosed.text.text))
+                    Ok(Attempt::Text(disclosed.text.text, disclosed.credit))
                 }
                 Some(StopReason::Refusal) => Ok(Attempt::Declined),
                 Some(StopReason::MaxTokens) => {
+                    if let Some(credit) = disclosed.credit {
+                        credit.refuse();
+                    }
                     let broker = self.broker.lock().await;
                     push_notice(&broker, &mut self.transcript, None, RefusalCode::TooLarge);
                     Ok(Attempt::Spent)
@@ -1423,6 +1449,8 @@ impl Run<'_> {
             (_, Some(Err(refusal))) => Ok(match refusal {
                 DisclosureRefusal::Unavailable => return Err(InvestigationError::Unavailable),
                 DisclosureRefusal::Cancelled => return Err(InvestigationError::Cancelled),
+                DisclosureRefusal::Withdrawn => return Err(InvestigationError::Withdrawn),
+                DisclosureRefusal::Archive => return Err(InvestigationError::Archive),
                 // A disclosed input no longer stands, or the hold is gone: another request would refuse the same way.
                 DisclosureRefusal::Revalidation(refusal) => Attempt::Refused(refusal.code),
                 DisclosureRefusal::Hold(code) => Attempt::Refused(code),

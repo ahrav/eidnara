@@ -93,12 +93,53 @@ already, and shows it; where `memory` or `memory.pasted_text` is there and is no
 object, which it names and leaves as it is; where the plugins refuse that file, as
 with a key that they do not know, or where it is above 1 MiB, and it says nothing
 of that at this point; or where no block would be kept, as with memory or capture turned
-off. It leaves the key as it is then. Without a terminal on its standard
-input setup does not run: it says so, asks nothing, writes nothing and ends with status 1.
+off. It leaves the key as it is then.
+
+For Pi, setup then asks whether to fetch the Pi and the Node.js that the daemon
+makes its own Pi calls with. It names the releases, the sizes, and the registry of
+your npm as the source. Enter means no. The fetch writes nothing ahead of a yes;
+what setup had saved of your other answers by then stays, whatever you answer here.
+A yes runs one `npm ci` without scripts beside a `package.json` and a
+`package-lock.json` of Eidnara, which name each package by its version and its
+SHA-512. The registry, the proxy and the certificates are those of your npm. Below
+another npm, as under `npx`, or below another package manager, no `npm_config_`
+variable in small letters counts, since that one can have written it, but for where
+your own settings and the cache lie (`userconfig`, `globalconfig`, `cache`): these
+three are taken as they come, whoever named them. One in capitals counts, as
+`NPM_CONFIG_REGISTRY` from your shell. Then setup compares each
+file with the size and the digest that the daemon has for it, and only a whole one
+gets its place, `eidnara/pi-runner` in the data root. A no and a fetch that fails
+end setup as well as before, with what is missing, and leave what was there. What a
+fetch left that was killed is removed by the next one, but for an earlier Pi that it
+had moved aside and put no other in the place of: that one gets its place back. If
+setup itself is killed by `kill -9`, the npm that it had started goes on to its end
+and fills such a part.
+
+Your Pi can be of a release that Eidnara names and still have another file than that
+release, as with a Node.js that your distribution built. A session cannot see that,
+and the daemon refuses the file. So setup writes beside what it fetched which file of
+which Pi that is (`in-place-of.json`), and a session on that Pi gives the daemon what
+was fetched, for as long as the file is another one. Each later setup brings this
+note up to date without a question.
+
+Setup does not ask where each file of the Pi that you have, and of the Node.js that
+runs it, is one that the daemon takes; where a session on your Pi gives the daemon
+what an earlier run fetched, and that is whole and of the newest release that Eidnara
+names; where the daemon's own copy is that; where
+the daemon would have nothing to do, as without a summarizer model; where
+`host.connection_file` names a daemon; or on another platform than x64 Linux. It
+says why it does not ask where the daemon could not take the files, as where the
+`eidnara` directory in the data root is a link or open to others, or where the disk
+has too little room.
+
+Without a terminal on its standard input setup does not run: it says so, asks
+nothing, writes nothing and ends with status 1.
 
 Setup takes the user configuration once, ahead of its first question, and stops
 there if it could not write the file back as it is, as with a property that stands
-twice, or with a comment that holds U+2028 or U+2029 and JSON behind it. It looks at
+twice, or with a comment that holds U+2028 or U+2029 and JSON behind it. Under a
+configuration home that nobody reads (the main README's section Configuration) it
+stops there too. It looks at
 the file again ahead of its first write, and once more right before it writes this
 file, since it registers the plugin in between. If the text of the file has changed,
 or a file of another name is your user configuration now, it stops, keeps your edit,
@@ -148,7 +189,8 @@ the directory itself. No project is named where a session has none.
   OMO hooks). A missing plugin entry in `opencode.jsonc` or `tui.jsonc`, a
   plugin entry by package name, and a missing `eidnara.jsonc` are reported;
   run `setup` to write them (with `OPENCODE_CONFIG_DIR` set, see [Setup](#setup)
-  for a file in your own configuration directory). A reported OpenCode version
+  for a file in your own configuration directory). Under such a home it says why
+  no file is read. A reported OpenCode version
   other than the release the harness closure pins
   ([Supported harnesses](../../README.md#supported-harnesses-and-platform))
   fails, unless the daemon has its copy of the pinned release from before.
@@ -161,7 +203,9 @@ the directory itself. No project is named where a session has none.
   and `--force` changes none of these settings.
 - Pi: registers the installed `@eidnara/pi` package as setup does, where no
   entry loads it or an entry cannot be loaded, and writes a missing
-  `eidnara.jsonc`, which names no setting. It does not set a summarizer. Run
+  `eidnara.jsonc`, which names no setting, but none under a configuration
+  home that nobody reads (the main README's section Configuration). It does
+  not set a summarizer. Run
   `eidnara setup --harness pi` before the first session and choose a summarizer
   model there, or that session stores no memory.
 
@@ -228,9 +272,11 @@ eidnara daemon status --json
 `status` and `doctor` are read-only. They do not start, stage, repair, or stop
 the daemon. Right behind a start `status` can say `running (kernel_starting)`
 with `wait_and_retry` and end with status 1: the daemon runs, and its memory
-store is still opening, so a script asks again. `restart` is one serialized
-lifecycle transaction, not separate CLI stop and start calls. `stop` uses
-authenticated lifecycle control and does not signal a publication PID.
+store is still opening, so a script asks again. A `warn` with
+`no_required_consumer` is no fault and no sign of an update, and by itself it
+leaves the exit status at 0. `restart` is one serialized lifecycle transaction,
+not separate CLI stop and start calls. `stop` uses authenticated lifecycle control
+and does not signal a publication PID.
 
 Run `restart` while no agent is at work. It ends the calls that the daemon makes.
 Requests that a harness sends in the meantime go out without memory and
@@ -285,7 +331,11 @@ A managed plugin names its Eidnara payload. A different payload from the running
 daemon's is refused with `native_payload_invalid`, or with `incompatible_daemon`
 where the session's build finds that the running daemon was built from another
 wire document than its own, before any runner can be added.
-That session runs with Eidnara off. Install the same Eidnara release for both
+That session runs with Eidnara off. In an open OpenCode session whose own start is
+refused, each request that meets the refusal goes out without the project's
+rules, and can still have the summaries that it was last sent, until the
+OpenCode that serves it is closed; with `opencode attach` that is the server.
+Close every OpenCode and Pi, install the same Eidnara release for both
 harnesses, run `eidnara daemon stop`, and open the harness again. For an otherwise
 admissible native `start` that names no payload digest, a different production
 inputs lock prevents a runner from being added but does not refuse the join.

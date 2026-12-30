@@ -1181,6 +1181,19 @@ impl Envelope<'_> {
             .map(|stored| (stored.decision, stored.approval_object_id)))
     }
 
+    /// Whether the commit that created `object_id` rejected it as well, as a writer does that stores a row to be hidden.
+    pub fn is_rejected_at_birth(&self, object_id: &str) -> Result<bool, KernelError> {
+        self.tx
+            .query_row_cached(
+                "SELECT EXISTS(SELECT 1 FROM object_registry o JOIN admission_decisions a
+                   ON a.subject_object_id=o.object_id AND a.commit_seq=o.created_commit_seq
+                 WHERE o.object_id=?1 AND a.disposition=?2)",
+                [object_id, Disposition::Rejected.as_str()],
+                |row| row.get(0),
+            )
+            .map_err(map_sqlite)
+    }
+
     /// Reads the seed and ancestors with the policy's own-row and lineage traversal.
     /// Rejects chains above the authority bound instead of returning a partial list.
     pub fn approval_chain_members(
@@ -3289,16 +3302,19 @@ impl KernelStore {
     }
 
     /// Which named objects have a governing stale or disputed mark at `requested`.
-    /// The caller selects and authorizes the objects separately; this reads only their dispositions.
+    /// The caller selects and authorizes the objects separately; this reads only their dispositions. The read ends at the
+    /// deadline or interrupt of `budget` with [`KernelError::Deadline`].
     pub fn contest_marked_ids_as_of(
         &self,
         requested: i64,
         ids: &[String],
+        budget: Option<&crate::applicability::EvalBudget>,
     ) -> Result<Vec<String>, KernelError> {
         if ids.is_empty() {
             return Ok(Vec::new());
         }
-        self.read_snapshot(requested, |tx, _| {
+        let reader = budget.map_or(SnapshotReader::Pooled, SnapshotReader::Limited);
+        self.read_snapshot_with(requested, reader, |tx, _| {
             Self::contest_marked_at(tx, requested, ids)
         })
         .map(|(_, marked)| marked)

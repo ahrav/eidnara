@@ -508,7 +508,7 @@ it("a first status that the daemon answers inside the bound opens the dialog, wh
                 bold: (text: string) => text,
             };
             const dialog = build(
-                { requestRender: () => undefined },
+                { requestRender: () => undefined, terminal: { columns: 160, rows: 200 } },
                 theme,
                 undefined,
                 () => undefined,
@@ -516,7 +516,7 @@ it("a first status that the daemon answers inside the bound opens the dialog, wh
             opened += 1;
             await dialog.refresh();
             dialog.dispose?.();
-            return undefined;
+            return true;
         }) as ExtensionUIContext["custom"];
         const folds = { history_summarizer: { model: "fixture/deterministic" } };
         const { session, sessionManager } = await openSession(folds, custom);

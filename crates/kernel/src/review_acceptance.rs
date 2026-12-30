@@ -13,6 +13,7 @@ use super::admission::SUPPORT_EVENT_KIND;
 use super::eligibility::judge_with_states_in_tx;
 use super::envelope::{
     CommitIntent, Envelope, PreparedIntent, commit_intent_with_writer, recorded_receipt,
+    wrote_remediated_decision,
 };
 use super::memory_reviewer_hold::validate_review_evidence_in;
 use super::review_staging::bound_review_row_in;
@@ -191,7 +192,7 @@ impl From<KernelError> for AcceptanceError {
 impl KernelStore {
     /// The settlement already recorded for the proposal `run` and `proposal` name, or `None`. It takes no writer, so a caller can answer a settled proposal before it touches any expirable state.
     ///
-    /// A settlement proves its commit, so the tip is recorded as acknowledged ahead of that answer: a write of the record of acknowledged commits, behind a wait of a quarter of a second at most for its lock. Where the record cannot take that write, also where its lock is not released in time, the answer is [`AcceptanceError::Store`] of [`KernelError::Io`], and a repeat answers once it does. `None` writes nothing.
+    /// A settlement proves its commit, so the tip is recorded as acknowledged ahead of that answer: a write of the record of acknowledged commits, behind a wait of a quarter of a second at most for its lock. Where the record cannot take that write, also where its lock is not released in time, the answer is [`AcceptanceError::Store`] of [`KernelError::Io`], and a repeat answers once it does. `None` writes nothing. Behind an erase of the memory it wrote, a settlement is still answered; [`Self::settled_memory_remediated`] tells that.
     pub fn review_settlement(
         &self,
         run: &MemoryReviewerHoldBinding,
@@ -211,7 +212,35 @@ impl KernelStore {
             .transpose()
     }
 
-    /// Applies the proposal `acceptance` names in one envelope, or replays the settlement an earlier acceptance of it recorded. A caller key that committed an acceptance is bound to it; a key that only received a replay is not recorded.
+    /// Whether the memory that the settlement of the proposal `run` and `proposal` name wrote was erased since: a later commit remediated the decision its commit inserted or corrected. No settlement, or one that wrote no memory, answers `false`. [`Self::accept_review_proposal`] and [`Self::review_settlement`] do not ask it and answer such a settlement, so a caller whose answer must not confirm a guess of the erased text asks here first, for the proposal that the job's receipt selects and not for one its own caller names. `false` holds for this read's snapshot: an erase can commit ahead of the caller's next read.
+    ///
+    /// `true` rests on the settlement's commit and records the tip as acknowledged; `false` writes nothing. `budget` bounds the wait for a reader and nothing behind it.
+    ///
+    /// # Errors
+    ///
+    /// [`AcceptanceRefusal::Invalid`], ahead of any look-up, for a malformed `run` or a `proposal` that is not the run's; [`AcceptanceError::Store`] where the store cannot be read or `true` cannot be recorded, as [`Self::review_settlement`] states.
+    pub fn settled_memory_remediated(
+        &self,
+        budget: &crate::applicability::EvalBudget,
+        run: &MemoryReviewerHoldBinding,
+        proposal: &ReviewStagedReference,
+    ) -> Result<bool, AcceptanceError> {
+        let intent = PreparedIntent::new(settlement_intent(run, proposal)?)?;
+        let mut reader = self.lock_reader_within(&budget.acquire_limit())?;
+        let tx = reader
+            .transaction_with_behavior(TransactionBehavior::Deferred)
+            .map_err(map_sqlite)?;
+        let erased = match recorded_receipt(&tx, &intent)? {
+            Some(receipt) => wrote_remediated_decision(&tx, receipt.commit_seq)?,
+            None => false,
+        };
+        if erased {
+            self.record_acknowledged_tip(&tx)?;
+        }
+        Ok(erased)
+    }
+
+    /// Applies the proposal `acceptance` names in one envelope, or replays the settlement an earlier acceptance of it recorded, also behind an erase of the memory it wrote. A caller key that committed an acceptance is bound to it; a key that only received a replay is not recorded. `admits` is asked in the envelope ahead of the first write, and its error is the store's.
     ///
     /// # Errors
     ///
@@ -219,6 +248,7 @@ impl KernelStore {
     pub fn accept_review_proposal(
         &self,
         acceptance: &ProposalAcceptance,
+        admits: impl FnOnce(&Envelope<'_>) -> Result<(), KernelError>,
     ) -> Result<AcceptanceOutcome, AcceptanceError> {
         acceptance
             .intent
@@ -270,6 +300,7 @@ impl KernelStore {
             self,
             caller,
             |envelope| {
+                admits(envelope)?;
                 let (recorded, encoded) = apply(envelope, acceptance, &settlement_key, &settlement)
                     .map_err(|error| {
                         // Every refusal is classified inside `apply`; a store conflict there is a moved row, never the caller's key.

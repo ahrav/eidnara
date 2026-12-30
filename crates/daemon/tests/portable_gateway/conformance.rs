@@ -1,7 +1,8 @@
 //! The conformance case files through the gateway library, in process, over the fixture daemon: a provider of
-//! the conformance crate's interface whose Bind, `reach`, `end`, Find and Read are the library's own, which seeds through the
-//! library's seeding function and opens a fresh daemon for each case. Its Bind lists what the library lists, so
-//! the `stale` cases, the cautions file and the two files that hide a memory alone go unserved. The lane of draws (`draws.rs`) and the
+//! the conformance crate's interface whose Bind, `reach`, `end`, `write`, `capture`, Find and Read are the library's own, which seeds through the
+//! library's seeding function and opens a fresh daemon for each case. Its Bind lists what the library lists, so of the
+//! release's files the `stale` cases, the cautions file and the three files that hide a memory alone go unserved, and of
+//! version 2's those that `version_2.rs` lists. The lane of draws (`draws.rs`) and the
 //! race (`race.rs`) drive the same provider: they state a caution, end the daemon and start another on its state,
 //! call from a second set of gateways beside the writes, and end a call's budget at a reading of the gateways' clock.
 
@@ -13,23 +14,29 @@ use std::time::{Duration, Instant};
 
 use portable_conformance::{
     CAUTIONED_SOURCE, CaseResult, Caution, Memory, Needed, NotServed, Opened, Provider,
-    ProviderError, Sent, Statement, StoreState, Stored, fixtures_dir, fixtures_version_2_dir,
-    load_cases, run, run_dir,
+    ProviderError, Sent, SentCapture, Statement, StoreState, Stored, fixtures_dir, load_cases,
+    make_directory, run,
 };
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, DEADLINE_MS, EndAnswer, EndBody,
-    EndRequest, FindAnswer, FindBody, FindRequest, Malformed, MemoryContent, Operation,
-    ReachAnswer, ReachBody, ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
-    Request, decode_request,
+    BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, CaptureAnswer, CaptureBody, DEADLINE_MS,
+    EndAnswer, EndBody, EndRequest, FindAnswer, FindBody, FindRequest, Malformed, MemoryContent,
+    Operation, ReachAnswer, ReachBody, ReachRequest, ReadAnswer, ReadBody, ReadOutcome,
+    ReadRequest, Refusal, Request, WriteAnswer, WriteBody, WriteRequest, decode_request,
 };
 use portable_gateway::{
     Gateway, GatewayConfig, Received, SeedError, SeedMemory, SeedStanding, SeedStatement, Written,
     seed_as, unmapped_root,
 };
+use serde_json::json;
 
 use super::label::disposition;
 use super::sequences::{Rng, sent};
 use super::support::direct_host::FixtureProcess;
+use super::version_2::{
+    makes_a_repository_entry_but_where_none_is_stated,
+    passes_but_for_the_operations_it_does_not_list,
+};
+use super::writes::writes;
 use super::{Daemon, bind_request, commit_answer, open_stores, route_on};
 
 /// The principal and host session of a seeded statement that names no author; one that names its author binds as it. Every
@@ -247,7 +254,8 @@ impl Library {
             }
             let ended = held.fixture.kill();
             assert_eq!(ended.signal(), Some(9), "the daemon ended by itself");
-            held.fixture = open_stores(held.state.path(), held.scratch.path()).await.0;
+            let config_home = held.scratch.path().join("config-home");
+            held.fixture = open_stores(held.state.path(), &config_home).await.0;
         });
     }
 
@@ -370,10 +378,10 @@ impl Provider for Library {
                 directory,
                 existing_project,
                 resolves,
+                has_repository,
             } => {
                 if let Some(directory) = directory.as_deref().filter(|_| *resolves) {
-                    std::fs::create_dir_all(format!("{directory}/.git"))
-                        .map_err(|error| failed("a project directory", error))?;
+                    make_directory(directory, *has_repository)?;
                 }
                 let stated = Workspace {
                     directory: directory.clone(),
@@ -617,6 +625,58 @@ impl Provider for Library {
         Ok(answer)
     }
 
+    fn write(
+        &mut self,
+        gateway: &str,
+        request: &Sent<WriteRequest>,
+    ) -> Result<WriteAnswer, ProviderError> {
+        let request = match decode_request(&request.line()) {
+            Ok(Request::Write(request)) => request,
+            Ok(_) => {
+                return Err(ProviderError(
+                    "a `write` line decoded as another operation".to_owned(),
+                ));
+            }
+            Err(Malformed { request_id }) => {
+                let refusal = Refusal::MalformedRequest;
+                let body = WriteBody::Refused { refusal };
+                return Ok(WriteAnswer { request_id, body });
+            }
+        };
+        let (_, store) = self.parts()?;
+        let gateway = store.gateway(gateway);
+        if gateway.lost() {
+            return Err(ProviderError("the gateway takes no further line".into()));
+        }
+        Ok(gateway.write(&request))
+    }
+
+    fn capture(
+        &mut self,
+        gateway: &str,
+        request: &SentCapture,
+    ) -> Result<CaptureAnswer, ProviderError> {
+        let request = match decode_request(&request.line()) {
+            Ok(Request::Capture(request)) => request,
+            Ok(_) => {
+                return Err(ProviderError(
+                    "a `capture` line decoded as another operation".to_owned(),
+                ));
+            }
+            Err(Malformed { request_id }) => {
+                let refusal = Refusal::MalformedRequest;
+                let body = CaptureBody::Refused { refusal };
+                return Ok(CaptureAnswer { request_id, body });
+            }
+        };
+        let (_, store) = self.parts()?;
+        let gateway = store.gateway(gateway);
+        if gateway.lost() {
+            return Err(ProviderError("the gateway takes no further line".into()));
+        }
+        Ok(gateway.capture(&request))
+    }
+
     fn find(
         &mut self,
         gateway: &str,
@@ -698,7 +758,7 @@ impl Provider for Library {
 }
 
 /// CF1: every case file of the conformance crate runs through the library. Every case passes but the `stale`
-/// cases, which need the derived source the library does not list, and the cautions file and the two files that hide a
+/// cases, which need the derived source the library does not list, and the cautions file and the three files that hide a
 /// memory, which need Find on the cautioned source it does not list; they are reported as not served, and the run
 /// passes.
 #[test]
@@ -732,12 +792,18 @@ fn every_case_file_runs_through_the_library() {
         "find-stale-corrected",
         "find-stale-retired",
         "find-stale-scan-bound",
+        "shared-case-2-delayed-search",
     ]);
     assert_eq!(
         unserved, stale_names,
         "the stale cases need the derived source"
     );
-    let marked = named(&["label-cautioned", "hide", "host-records-beside-hidden"]);
+    let marked = named(&[
+        "label-cautioned",
+        "hide",
+        "host-records-beside-hidden",
+        "shared-case-3-fresh-run-behind-a-hide",
+    ]);
     let lacking = |name: &String| {
         (unserved.contains(name).then(|| stale.clone()))
             .or_else(|| marked.contains(name).then(|| cautioned.clone()))
@@ -773,15 +839,22 @@ fn every_case_file_runs_through_the_library() {
     assert!(report.passed);
 }
 
-/// Version 2's cases pass through the library.
+/// Version 2's cases pass through the library, but for those that need a word this build lists for no binding, `write`
+/// among them, each of which is reported as not served with the word that the case names.
 #[test]
-fn every_case_of_version_2_passes_through_the_library() {
-    let dir = fixtures_version_2_dir();
-    let report = run_dir(&mut Library::new(), &dir, "gateway-library").expect("the cases load");
-    assert_eq!(report.cases.len(), 20);
-    for case in &report.cases {
-        assert_eq!(case.result, CaseResult::Pass, "{}", case.name);
-    }
+fn every_case_of_version_2_that_the_library_serves_passes_through_it() {
+    passes_but_for_the_operations_it_does_not_list(&mut Library::new(), "gateway-library");
+}
+
+#[test]
+fn the_library_makes_a_repository_entry_but_where_none_is_stated() {
+    makes_a_repository_entry_but_where_none_is_stated(&mut Library::new());
+}
+
+/// One Find answers each of three people what her host granted of the six scopes, through the library.
+#[test]
+fn one_find_over_the_six_scopes_passes_through_the_library() {
+    super::six_scopes::passes_one_find_over_the_six_scopes(&mut Library::new(), HOST_REVISION);
 }
 
 /// A case's restart of the store starts another daemon in place of the first. Rejects a provider that takes the step and
@@ -802,12 +875,7 @@ fn a_restart_of_the_store_starts_another_daemon() {
 fn a_store_stated_unavailable_twice_stays_unavailable() {
     let mut library = Library::new();
     library.open(None).expect("a store opens");
-    let workspace = Statement::Workspace {
-        workspace: "w".to_owned(),
-        directory: None,
-        existing_project: false,
-        resolves: true,
-    };
+    let workspace = Statement::workspace("w");
     library.seed(&workspace).expect("a workspace");
     let memory = Memory {
         content: MemoryContent {
@@ -875,5 +943,19 @@ fn a_store_stated_unavailable_twice_stays_unavailable() {
         source: None,
     };
     let refused = library.end("g", &sent(request)).expect_err("no answer");
+    assert!(refused.0.contains("no further line"), "{refused:?}");
+    let [Request::Write(put), ..] = writes(&handle, "memory", "k") else {
+        panic!("a `put` decodes as a `write`");
+    };
+    let refused = library.write("g", &sent(put)).expect_err("no answer");
+    assert!(refused.0.contains("no further line"), "{refused:?}");
+    let form = json!({"offer": {"parts": [{"id": "a-kite", "by": "user", "text": "delta"}]}});
+    let offer = SentCapture {
+        request_id: "c-1".to_owned(),
+        handle,
+        deadline_ms: 1000,
+        form: serde_json::from_value(form).expect("a form"),
+    };
+    let refused = library.capture("g", &offer).expect_err("no answer");
     assert!(refused.0.contains("no further line"), "{refused:?}");
 }

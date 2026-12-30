@@ -12,13 +12,18 @@ import {
     type KernelClientResolver,
     type KernelTransport,
     type KernelTransportCall,
+    LaneFullError,
     StoreLifecycleError,
     type StoreLifecycleReason,
     TokenCache,
     type TokenStore,
 } from "../../shared/kernel-client";
 import { isRecord } from "../../shared/record-type-guard";
-import { HostModuleTransport, isModuleTransportGenerationChangedResult } from "./module-transport";
+import {
+    HostModuleTransport,
+    isLaneFull,
+    isModuleTransportGenerationChangedResult,
+} from "./module-transport";
 import type { KernelMethod } from "./module-wire";
 
 const KERNEL_METHODS: ReadonlySet<string> = new Set<KernelMethod>([
@@ -61,6 +66,7 @@ export function createKernelTransport(transport: HostModuleTransport): KernelTra
             return file !== null && lstatConnectionPublication(file) !== null;
         },
         connectionIdentity,
+        personOf: (...session) => transport.personOf(...session),
         async call(args: KernelTransportCall): Promise<unknown> {
             if (!isKernelMethod(args.method)) {
                 throw new Error(`kernel transport refuses non-kernel method ${args.method}`);
@@ -92,6 +98,7 @@ export function createKernelTransport(transport: HostModuleTransport): KernelTra
             } catch (error) {
                 const reason = storeLifecycleReason(error);
                 if (reason !== undefined) throw new StoreLifecycleError(reason);
+                if (isLaneFull(error)) throw new LaneFullError();
                 throw error;
             }
             if (isModuleTransportGenerationChangedResult(result)) {
@@ -192,6 +199,7 @@ function liveTransport(connectionFile: string | undefined): KernelTransport {
     return {
         connectionFileExists: () => liveState(connectionFile).adapter.connectionFileExists(),
         connectionIdentity: () => viewIdentity(liveState(connectionFile)),
+        personOf: (...session) => liveState(connectionFile).adapter.personOf?.(...session),
         async call(args) {
             // The view's identity wraps the adapter's; the adapter compares against its own, so the wrapper is checked here and stripped before delegation.
             const state = liveState(connectionFile);
@@ -358,6 +366,7 @@ function within(lifetime: AbortSignal, transport: KernelTransport): KernelTransp
     return {
         connectionFileExists: () => !lifetime.aborted && transport.connectionFileExists(),
         ...(connectionIdentity && { connectionIdentity }),
+        personOf: (...session) => transport.personOf?.(...session),
         call: (args) => run((bounded) => transport.call(bounded), args),
         ensureRoute: (args) => run((bounded) => transport.ensureRoute(bounded), args),
     };

@@ -34,14 +34,14 @@ use tokio_util::sync::CancellationToken;
 
 use super::broker::{check_render, check_whole_artifact};
 use super::coordinator::{MAX_REPORTED_MODEL_CHARS, Rejection};
-use super::host_execution::{CHILD_SESSION_PREFIX, HostExecution};
+use super::host_execution::{CHILD_SESSION_PREFIX, HostAnswer, HostExecution};
 use super::model_request::{ResponseAccounting, SendError};
 use super::model_response::StopReason;
 use super::steps::unfenced;
 use crate::canonical_memory::{CanonicalMemory, delivered_rows, session_row_handle};
 use crate::config::ReviewReads;
 use crate::harness_sources::MAX_SOURCE_UNIT_BYTES;
-use crate::kernel_routes::ProjectBinding;
+use crate::kernel_routes::{ProjectBinding, archive};
 use crate::memory_capture::switch::CaptureWord;
 use crate::memory_capture::{self, Change, ReviewedSentence, ReviewedTexts, UserConsent};
 use crate::memory_render::{CURRENT_WORK_SECTION, RowHandle};
@@ -482,6 +482,11 @@ impl Finding {
     fn by_user(&self) -> bool {
         self.speaker == Speaker::User
     }
+
+    /// The text of the row that a pass records of the sentence.
+    fn reviewed_text(&self) -> String {
+        memory_capture::reviewed_text(self.speaker.recorded(), &self.sentence)
+    }
 }
 
 impl Speaker {
@@ -689,7 +694,7 @@ pub fn parse_answer(text: &str, chunk: &[usize], messages: usize) -> Option<Vec<
     )
 }
 
-/// Whether `finding` holds against the stores: the words stand in the message, no earlier pass covered the message, the message is not the one the statement was taken from and is later than the statement, and the effect fits the statement (only work in progress ends). A message is later by its own time: written after the message the statement was taken from, when the scan found when that message was written, and otherwise written after the commit that first recorded the statement, whose time `recorded_ms` holds by commit. A message published late, as one of a session resumed after the statement was recorded, is ordered by when the user wrote it. Publication order decides only for a statement whose commit time the store did not give.
+/// Whether `finding` holds against the stores: the words stand in the message, no earlier pass covered the message, the message is not the one the statement was taken from and is later than the statement, and the effect fits the statement (only work in progress ends). A message is later by its own time: written after the message the statement was taken from, or after the message that stated it again where capture recorded one on the statement's row (`memory_capture::newest_statement`), when the scan found when that message was written, and otherwise written after the commit that first recorded the statement, whose time `recorded_ms` holds by commit. A message published late, as one of a session resumed after the statement was recorded, is ordered by when the user wrote it. Publication order decides only for a statement whose commit time the store did not give.
 pub fn grounded(
     finding: &Finding,
     statements: &[DeliveredStatement],
@@ -701,9 +706,8 @@ pub fn grounded(
     let source = memory_capture::capture_source(&statement.decision);
     let own = source.session.as_deref() == Some(read.session.as_str())
         && source.message.as_deref() == Some(message.message_id.as_str());
-    let source_written = source
-        .session
-        .zip(source.message)
+    let source_written = memory_capture::newest_statement(&statement.decision)
+        .or(source.session.zip(source.message))
         .and_then(|key| read.written.get(&key).copied());
     let stated_ms = source_written.or_else(|| recorded_ms.get(&statement.stated_seq).copied());
     let later = match stated_ms {
@@ -1465,26 +1469,35 @@ pub struct Writes {
     pub record_sentences: bool,
 }
 
-/// The row a finding names as what changed its statement: a delivered row of the same session and message whose quotation holds the whole sentence, or whose text does where the record masks a part of the quotation, else a row the pass records for the sentence, approved when `approve`. `None` when no row of the message holds the sentence and the user's consent leaves capture off. `renamed` maps each statement this pass rewrote to the row that superseded it, so a finding names the statement's live row: the delivered row of a statement the pass contested, and the labeled row of one it replaced, retired or ended, which explicit search serves with what changed it.
+/// The row a finding names as what changed its statement: a delivered row of the same session and message whose quotation holds the finding's words, or whose text does where the record masks a part of the quotation, else a row the pass records for them, approved for a replacement. Every action but a contest needs them as whole sentences of that row: `MySQL is optional.` holds the letters of `SQL is optional.` and does not say it. `None` when no row of the message holds the sentence and the user's consent leaves capture off. `renamed` maps each statement this pass rewrote to the row that superseded it, so a finding names the statement's live row: the delivered row of a statement the pass contested, and the labeled row of one it replaced, retired or ended, which explicit search serves with what changed it.
 fn later_row(
     envelope: &mut kernel::Envelope<'_>,
     project: &ProjectBinding,
     (statements, renamed): (&[DeliveredStatement], &HashMap<String, String>),
     read: &SessionRead,
     finding: &Finding,
-    approve: bool,
+    action: Action,
     writes: Writes,
 ) -> Result<Option<String>, KernelError> {
+    let approve = action == Action::Replace;
     let target = &statements[finding.statement];
     let message = &read.messages[finding.message];
+    let holds = |text: &str| {
+        if action == Action::Contest {
+            return text.contains(&finding.sentence);
+        }
+        // Alone, a stored sentence that opens as a list item does is no prose, so the text is read behind a sentence as well, as it stood in its message. That one is in lowercase, which leaves it to the text whether its sentences open with a capital.
+        [text, &format!("said. {text}")]
+            .into_iter()
+            .any(|text| memory_capture::states_whole_sentences(text, &finding.sentence))
+    };
     let reuse = statements.iter().find(|statement| {
         source_message(statement, &read.session).as_deref() == Some(message.message_id.as_str())
             && memory_capture::capture_source(&statement.decision)
                 .quote
                 .is_some_and(|quote| {
                     let said = memory_capture::unattributed(&statement.decision.payload.summary);
-                    quote.contains(&finding.sentence)
-                        || contains_redaction_token(&quote) && said.contains(&finding.sentence)
+                    holds(&quote) || contains_redaction_token(&quote) && holds(said)
                 })
             && statement.decision.object_id != target.decision.object_id
     });
@@ -1646,7 +1659,8 @@ fn apply(
             }
             // Asked inside the commit, since the user can reject a memory between the read and the write.
             let work = states_work(target, finding);
-            if texts.may_be_rejected(envelope, store, project, &finding.sentence, work)? {
+            let said = finding.reviewed_text();
+            if texts.may_be_rejected(envelope, store, project, &said, work)? {
                 left = Some(Applied::Rejected);
                 return Err(KernelError::Conflict);
             }
@@ -1656,7 +1670,7 @@ fn apply(
                 (statements, renamed),
                 read,
                 finding,
-                action == Action::Replace,
+                action,
                 writes,
             )?
             else {
@@ -1717,7 +1731,8 @@ pub struct PassSettings<'a> {
     pub moment: Moment,
     /// The user's consent to capture, asked ahead of each request and of what the pass writes.
     pub(crate) consent: &'a UserConsent<CaptureWord>,
-    /// The user's switch of the review, asked behind `consent` each time.
+    /// The user's switch of the review, asked ahead of `consent` each time. A `consent` that is still the one that the
+    /// messages were chosen by shows that the file has not changed since, so this word is of the same file.
     pub(crate) review_reads: &'a UserConsent<ReviewReads>,
     pub memory_budget_tokens: f64,
     /// `DaemonConfig::memory_numbered_block`: with it, a Pi or OpenCode session's statements are those its numbered block delivers under `memory_budget_tokens`.
@@ -1836,9 +1851,11 @@ pub async fn pass(
             return outcome;
         }
     };
-    // The session's messages come from source capture, which has a switch of its own. What the user said while capture was off is sent to no model and changes no statement, and the pass covers it. Where nobody knows what may be sent, nothing is, and the session stays to be read.
+    // The session's messages come from source capture, which has a switch of its own. What the user said while capture was off, or ahead of the last change of their file, is sent to no model and changes no statement, and the pass covers it. Where nobody knows what may be sent, nothing is, and the session stays to be read.
     // A project's file can turn capture off for its own root beside the user's. It leaves no mark, and that the pass covers these messages is what keeps them from a later one.
     let consents = || {
+        archive::refuse(store, project.digest())
+            .map_err(|_| "the project is archived, or the store does not say")?;
         if !settings.writes.record_sentences {
             return Ok(None);
         }
@@ -1859,7 +1876,7 @@ pub async fn pass(
         }
     };
     let consent_holds =
-        || consents() == Ok(read_from) && settings.review_reads.word() == ReviewReads::Sessions;
+        || settings.review_reads.word() == ReviewReads::Sessions && consents() == Ok(read_from);
     read.messages.retain(|message| {
         read_from.is_some_and(|read_from| read_from.takes(Some(message.written_ms)))
     });
@@ -1939,7 +1956,9 @@ pub async fn pass(
             let gate = || {
                 let recheck = tokio::task::block_in_place(|| {
                     if !consent_holds() {
-                        return Recheck::Refused("the user's consent to capture or to this review");
+                        return Recheck::Refused(
+                            "the project's archive, or the user's consent to capture or to this review",
+                        );
                     }
                     still_allowed(
                         store,
@@ -1970,27 +1989,32 @@ pub async fn pass(
                     &gate,
                 ) => answered,
             };
-            let text = match answered {
+            let (text, credit) = match answered {
                 // A response the provider stopped carries no answer and no model id: the request is settled with no change.
-                Ok(text) if text.stop_reason == Some(StopReason::Refusal) => {
+                Ok(answer) if answer.text.stop_reason == Some(StopReason::Refusal) => {
                     sent_any = true;
                     continue;
                 }
-                Ok(text) if !host.answered_by_requested(text.model.as_deref()) => {
-                    outcome.rejection = Some(Rejection::ModelMismatch {
-                        reported: text
-                            .model
-                            .as_deref()
-                            .map(|model| model.chars().take(MAX_REPORTED_MODEL_CHARS).collect()),
-                        expected: host.expected_model().to_string(),
-                    });
+                Ok(answer) if !host.answered_by_requested(answer.text.model.as_deref()) => {
+                    outcome.rejection =
+                        Some(Rejection::ModelMismatch {
+                            reported: answer.text.model.as_deref().map(|model| {
+                                model.chars().take(MAX_REPORTED_MODEL_CHARS).collect()
+                            }),
+                            expected: host.expected_model().to_string(),
+                        });
                     break;
                 }
-                Ok(text) if text.stop_reason == Some(StopReason::EndTurn) => {
+                Ok(HostAnswer { text, usage }) if text.stop_reason == Some(StopReason::EndTurn) => {
                     sent_any = true;
-                    text.text
+                    (text.text, usage)
                 }
-                Ok(_) => {
+                Ok(answer) => {
+                    if answer.text.stop_reason == Some(StopReason::MaxTokens)
+                        && let Some(usage) = answer.usage
+                    {
+                        usage.refuse();
+                    }
                     sent_any = true;
                     reportln!(
                         "daemon: memory_reviewer change detection answer ended before its end"
@@ -2026,6 +2050,9 @@ pub async fn pass(
                 }
             };
             let Some(answered) = parse_answer(&text, &chunk, read.messages.len()) else {
+                if let Some(credit) = credit {
+                    credit.refuse();
+                }
                 reportln!("daemon: memory_reviewer change detection answer is not the closed form");
                 complete = false;
                 break;
@@ -2037,7 +2064,7 @@ pub async fn pass(
     // The model can have taken its time, and nothing of its answer is kept behind a no.
     if complete && !findings.is_empty() && !tokio::task::block_in_place(consent_holds) {
         reportln!(
-            "daemon: memory_reviewer change detection dropped an answer: the user's consent to capture or to this review changed since the read"
+            "daemon: memory_reviewer change detection dropped an answer: the project's archive, or the user's consent to capture or to this review, changed since the read"
         );
         complete = false;
     }
@@ -2057,11 +2084,12 @@ pub async fn pass(
         // Each statement this pass rewrote, by the id the pass read, with the row that superseded it, so a finding of an earlier message that names the statement as what changed another names the live row.
         let mut renamed: HashMap<String, String> = HashMap::new();
         // One lookup for all of them. Each commit looks at what came since.
-        let sentences = findings.iter().map(|finding| finding.sentence.as_str());
+        let said: Vec<String> = findings.iter().map(Finding::reviewed_text).collect();
+        let sentences = said.iter().map(String::as_str);
         let texts = tokio::task::block_in_place(|| ReviewedTexts::read(store, project, sentences))
             .unwrap_or_else(|error| {
                 reportln!(
-                    "daemon: memory_reviewer change detection could not look up its sentences among the statement records: {error}"
+                    "daemon: memory_reviewer change detection could not look up its sentences: {error}"
                 );
                 complete = false;
                 ReviewedTexts::default()
@@ -2116,7 +2144,9 @@ pub async fn pass(
     }
     let settled = outcome.rejection.is_none() && !cancel.is_cancelled();
     let mut gave_up = false;
-    if settled && !complete && !exhausted && !answered_before {
+    let is_open = || archive::refuse(store, project.digest()).is_ok();
+    let failed = settled && !complete && !exhausted && !answered_before;
+    if failed && tokio::task::block_in_place(is_open) {
         // A failure counts toward the bound when a request reached the model or a verdict or the delivered block could not be read; a request held back because the Kernel now refuses its text, or one the host proves unsent, waits without counting.
         let counted = memory.note_failure(&frontier, sent_any || unjudged, crate::now_ms());
         gave_up = counted >= MAX_ATTEMPTS;
@@ -3183,6 +3213,46 @@ mod tests {
         );
     }
 
+    /// The case of a rule stated again, for the session review. The rule was stored from a message of another session and stated again in a third one, and capture recorded the repeat on the rule's row. The pass reads the session in which the user typed another value between the two. That message was written before the repeat, so it grounds no change of the rule; a message written behind the repeat grounds one, and so does the message between where no repeat is recorded. A pass that orders each message against the rule's first message retires the rule that the user stated last.
+    #[test]
+    fn a_message_written_before_a_recorded_repeat_grounds_no_change() {
+        let rule = "User stated: Use port 5000 for the staging server.";
+        let stated = |again: &str| {
+            let record = format!(
+                r#"{{"source":"memory_capture","session":"pi","message":"m10","quote":"Use port 5000 for the staging server."{again}}}"#
+            );
+            let mut stated = statement("mem_a", rule, "PROJECT_RULES", 10);
+            stated.decision = decision("mem_a", rule, &record, 10);
+            vec![stated]
+        };
+        let (other, newer) = (
+            "Use port 4321 for the staging server.",
+            "Use port 6000 for the staging server.",
+        );
+        let mut session_read = read(vec![message("n20", other, 20), message("n40", newer, 40)]);
+        for (message, written) in [("m10", 10), ("m30", 30)] {
+            let session = if message == "m10" { "pi" } else { "other" };
+            let key = (session.to_string(), message.to_string());
+            session_read
+                .written
+                .insert(key, 1_700_000_000_000 + written);
+        }
+        let between = finding(0, Effect::Replaced, 0, other);
+        let behind = finding(0, Effect::Replaced, 1, newer);
+        let again = r#","stated_again":{"session":"other","message":"m30"}"#;
+        let holds =
+            |finding, again| grounded(finding, &stated(again), &session_read, &HashMap::new());
+        assert!(
+            !holds(&between, again),
+            "typed between the rule and its repeat"
+        );
+        assert!(holds(&behind, again), "typed behind the repeat");
+        assert!(
+            holds(&between, ""),
+            "typed behind a rule that no message stated again"
+        );
+    }
+
     /// The instructions tell the model to leave out a change whose sentence holds what capture's instructions exclude, in capture's words, so the two writers of capture rows state one exclusion.
     #[test]
     fn the_instructions_exclude_what_captures_instructions_exclude() {
@@ -3993,11 +4063,13 @@ mod tests {
             assert_eq!(reviewed(1_000_000.0, numbered_block, "pi").len(), RULES);
         }
 
-        let numbered = reviewed(400.0, true, "pi");
-        let by_id = reviewed(400.0, true, "claude-code");
-        assert_eq!(ids(&reviewed(400.0, true, "opencode")), ids(&numbered));
-        assert_eq!(ids(&reviewed(400.0, false, "pi")), ids(&by_id));
-        assert_eq!(ids(&reviewed(400.0, false, "opencode")), ids(&by_id));
+        let frame = crate::memory_render::delivered_memory_frame();
+        let tight = crate::token_cache::cached_estimate_tokens(frame) as f64 + 353.0;
+        let numbered = reviewed(tight, true, "pi");
+        let by_id = reviewed(tight, true, "claude-code");
+        assert_eq!(ids(&reviewed(tight, true, "opencode")), ids(&numbered));
+        assert_eq!(ids(&reviewed(tight, false, "pi")), ids(&by_id));
+        assert_eq!(ids(&reviewed(tight, false, "opencode")), ids(&by_id));
         assert!(
             by_id.len() < numbered.len() && numbered.len() < RULES,
             "{} by id, {} numbered, of {RULES}",

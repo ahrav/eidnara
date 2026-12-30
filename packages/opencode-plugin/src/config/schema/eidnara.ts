@@ -16,6 +16,9 @@ export const MIN_EXECUTE_THRESHOLD_PERCENTAGE = 20;
 export const MAX_EXECUTE_THRESHOLD_PERCENTAGE = 90;
 export const MIN_EXECUTE_THRESHOLD_TOKENS = 5_000;
 export const MAX_EXECUTE_THRESHOLD_TOKENS = 2_000_000;
+/** The bounds of `retention.transient_tools`, for the schema and for the loaders' own reading of the list. */
+export const MAX_TRANSIENT_TOOLS = 64;
+export const MAX_TRANSIENT_TOOL_BYTES = 256;
 /** The largest `terse_text_compression.min_chars`, for the schema and for what a project may raise it to. */
 export const MAX_TEXT_COMPRESSION_MIN_CHARS = 10_000;
 // The 95% emergency wall remains above the 90% execute-threshold cap.
@@ -361,6 +364,11 @@ export interface EidnaraConfig {
      */
     contradiction_candidates?: { enabled: boolean };
     /**
+     * User-only list of the tools whose results Eidnara does not keep. The daemon reads and validates this key itself;
+     * a project value is ignored.
+     */
+    retention?: { transient_tools?: string[] };
+    /**
      * User-only consent for the daemon to run the attestation verifier's bounded background pass
      * over the project's live memory decisions. The daemon reads this key itself. Defaults to off.
      */
@@ -462,7 +470,7 @@ export const EidnaraConfigSchema = z
             "Your name for the statements captured from your sessions, 1 to 256 bytes. Eidnara keeps them under this " +
                 "name and serves them to sessions of the same project that set the same one. It is no password. " +
                 "USER-LEVEL ONLY: project config is ignored. Unset = captured statements belong to the project. " +
-                "OpenCode reads this key when its server starts: restart the server after you change it.",
+                "OpenCode reads this key each time its server starts Eidnara for a directory: restart the server after you change it.",
         ),
         history_summarizer: HistorySummarizerConfigSchema.describe(
             "The models of the history summarizer, which the Eidnara daemon runs, their context window, and disable, which turns it off. The other settings of this block are accepted without effect.",
@@ -659,13 +667,25 @@ export const EidnaraConfigSchema = z
                     .boolean()
                     .default(false)
                     .describe(
-                        "User-only: retain the exact bytes of user message text, tool outputs, tool errors, and the configured repository documents a pass reads for its prompt block, as Kernel source descriptors for later authorized reading (default: false). Requires memory.enabled; subagent sessions never capture. With memory.auto_promote and memory.auto_capture it also lets the daemon write failed-command facts from Pi tool results, which later sessions find through eidnara_search; such a fact is a project memory fact, which session deletion leaves in place and which has no retention deadline. Project values are ignored with a warning. A session that names its person is left out.",
+                        "User-only: retain the exact bytes of user message text, tool outputs, tool errors, and the configured repository documents a pass reads for its prompt block, as Kernel source descriptors for later authorized reading (default: false). Requires memory.enabled; subagent sessions never capture. With memory.auto_promote and memory.auto_capture it also lets the daemon write failed-command facts from Pi tool results, which later sessions find through eidnara_search; such a fact is a project memory fact, which session deletion leaves in place and which has no retention deadline. The results of a tool that retention.transient_tools names are left out. Project values are ignored with a warning. A session that names its person is left out.",
                     ),
             })
             .default({ enabled: false })
             .describe(
-                "User-only exact source capture of message text and tool results, and the consent for failed-command facts.",
+                "User-only exact source capture of message text and tool results, and the consent for failed-command facts; neither reaches a tool that retention.transient_tools names.",
             ),
+        retention: z
+            .strictObject({
+                transient_tools: z
+                    .array(z.string().min(1).max(MAX_TRANSIENT_TOOL_BYTES))
+                    .max(MAX_TRANSIENT_TOOLS)
+                    .optional()
+                    .describe(
+                        "User-only: tools whose results Eidnara does not keep, each by the name the harness reports or by the beginning of one with a * behind it, at most 64 (default: []). No text and no digest of such a result is stored, summarized or captured; the harness's own transcript still holds it. A session takes the list as it stands when it starts. A value that is no such list, or a user file that cannot be read, makes every tool's result transient. Project values are ignored with a warning.",
+                    ),
+            })
+            .optional()
+            .describe("User-only retention of tool results."),
         contradiction_candidates: z
             .strictObject({
                 enabled: z
@@ -1004,6 +1024,8 @@ export interface ConfigKeySource {
     writtenText: string;
     /** `true` when the tier's loader replaces `{env:}` and `{file:}` tokens, keys included, before it parses. */
     tokensSubstituted: boolean;
+    /** The file's tokens that gave no value. */
+    substitutionFailures?: SubstituteFailure[];
 }
 
 /** The message names at most this many unknown key paths and counts the rest. */
@@ -1020,9 +1042,13 @@ export class RefusedConfigError extends Error {}
 
 /** The user file sets a `principal` that no route takes. With the name left out, the statements would be the project's. */
 export class UnusablePrincipalError extends RefusedConfigError {
-    constructor(configPath: string) {
+    constructor({ path, substitutionFailures: failures = [] }: ConfigKeySource) {
+        const isNotUtf8 = failures.some((it) => it.isNotUtf8);
+        const cause = isNotUtf8
+            ? "names a file that is not UTF-8, so its name cannot be read"
+            : "cannot be read as a name of 1 to 256 bytes, or a {env:} or {file:} in it gave no value, or the file does not parse";
         super(
-            `The "principal" in ${shownFilePath(configPath)} cannot be read as a name of 1 to 256 bytes, or a {env:} or {file:} in it gave no value, or the file does not parse. ` +
+            `The "principal" in ${shownFilePath(path)} ${cause}. ` +
                 "Without the name, your statements would be stored as the project's. " +
                 "Correct the file, or take the name out.",
         );
@@ -1039,9 +1065,19 @@ export function writesPrincipal(text: string): boolean {
     return /["']principal["']|\bprincipal\b["'“”‘’]?\s*[:=]/.test(written);
 }
 
-/** Whether the value of a user file's `principal` lost a token that was to be replaced. It is then set to `null` as well. */
-export function lostPrincipalToken(failures: readonly SubstituteFailure[]): boolean {
-    return failures.some(({ path }) => path?.[0] === "principal");
+/**
+ * Whether the `principal` of a user file lost a token that was to be replaced or, in a file that is not UTF-8, holds a U+FFFD:
+ * a lost byte reads so. It is then set to `null` as well. `refusals` are those of `readTierFile`, which refuses a user's file for
+ * its encoding alone.
+ */
+export function lostPrincipal(
+    principal: unknown,
+    failures: readonly SubstituteFailure[],
+    refusals: readonly string[],
+): boolean {
+    const lostByte =
+        refusals.length > 0 && typeof principal === "string" && principal.includes("\uFFFD");
+    return lostByte || failures.some(({ path }) => path?.[0] === "principal");
 }
 
 /** Keeps the name of `raw` in the defaults that stand for it, since without one the statements would be the project's. */
@@ -1049,10 +1085,10 @@ export function keepPrincipal(defaults: EidnaraConfig, raw: Record<string, unkno
     if (typeof raw.principal === "string") defaults.principal = raw.principal;
 }
 
-/** Throws where `parse`, of the user file at `configPath`, holds a `principal` that no route takes. */
-export function refuseUnusablePrincipal(parse: EidnaraConfigParse, configPath: string): void {
+/** Throws where `parse`, of the user file `source`, holds a `principal` that no route takes. */
+export function refuseUnusablePrincipal(parse: EidnaraConfigParse, source: ConfigKeySource): void {
     if (!parse.success && parse.error.issues.some(({ path }) => path[0] === "principal"))
-        throw new UnusablePrincipalError(configPath);
+        throw new UnusablePrincipalError(source);
 }
 
 /**

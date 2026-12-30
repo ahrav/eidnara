@@ -8,6 +8,7 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet};
 use std::hash::{BuildHasher, RandomState};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use context_core::redaction::{Findings, find_windowed_durable_text};
 use kernel::applicability::EvalBudget;
@@ -27,6 +28,7 @@ use super::project::{ProjectBinding, ScopeFilter, stored_terms};
 use super::serving;
 use super::{InvalidReason, KernelOutcome, read_unit, state_only};
 use crate::HandlerCore;
+use crate::canonical_memory;
 use crate::dispatch::{PreparedOutcome, PreparedOutput, PreparedOutputError};
 use crate::edit_recipe::MAX_SAFE_INTEGER;
 use crate::json_string::{escape, json_string_len, push_json_string};
@@ -35,14 +37,21 @@ use crate::transform_unit::PassEntry;
 
 const OPERATION: &str = "kernel.read";
 
+/// How long the Kernel's reads for what finds no room in the block of the next session go on. What comes later is not told.
+const FIT_TIME: Duration = Duration::from_secs(2);
+
 /// Rows served per read. A row's fixed JSON structure (registry fields, token, visibility, scope) encodes to ~500 bytes before payload text, so this cap keeps a payload-light response in the low tens of mebibytes and bounds client-side parse and ranking work; memory surfaces render at most ~100 rows per query, so the newest rows this cap keeps dominate every surface's candidate set.
 pub const MAX_READ_ROWS: usize = 8192;
 
 /// Byte budget for the serialized `rows` array: one eighth of the 64 MiB wire cap. A page keeps its first row whatever it weighs and cuts at the first later row that brings the rows past the budget, so every row the kernel admits is served and a rows array holds at most this budget and one row. The store admits each text's input within 512 KiB, the redaction scan's ceiling (redaction can lengthen a decision's kind, summary or rationale, putting a placeholder for each secret it finds; the figures below are for texts without placeholders), and a row encodes at most ten such texts beside fixed words and two names of 256 bytes (a decision's kind, summary and rationale, the object id twice, the object kind, domain, source kind, lineage and scope), each escaped at most six bytes to one, so a row encodes to under 31 MiB and a rows array with the fixed envelope of under 200 bytes stays under 40 MiB, within the cap that would fail the whole response. The assertion below holds the looser sum of this budget, ten such texts and 4 KiB of envelope and names under the cap. A decision the kernel commits now has an object id within 512 bytes and a lineage within 8 KiB, so its row encodes to under 19 MiB; the ten texts are for rows earlier builds stored. Typical memory rows run ~1 KiB, so thousands fit before [`MAX_READ_ROWS`] binds first.
 pub const MAX_READ_ROW_BYTES: usize = crate::dispatch::MAX_WIRE_BODY_BYTES / 8;
 
+// The last term is `block_left_out` with as many ids as a page has rows, each of the length that a commit takes.
 const _: () = assert!(
-    MAX_READ_ROW_BYTES + 10 * 6 * context_core::redaction::MAX_REDACTABLE_BYTES + 4096
+    MAX_READ_ROW_BYTES
+        + 10 * 6 * context_core::redaction::MAX_REDACTABLE_BYTES
+        + 4096
+        + (6 * 512 + 3) * MAX_READ_ROWS
         < crate::dispatch::MAX_WIRE_BODY_BYTES
 );
 
@@ -91,6 +100,11 @@ pub(crate) struct ReadRequest {
     /// page whose walk kept no more decisions answers their number in the place of the count, which it does not take.
     #[serde(default)]
     room: Option<u64>,
+    /// Whether the answer names in `block_left_out` the memories that the block of a new session of the project has no
+    /// room for, fitted for this answer and kept nowhere, where the configuration gives one a block. It stands with the first plain page of `explicit_search` at the
+    /// tip.
+    #[serde(default)]
+    block_room: bool,
     /// Clock the lag age is measured against, so a test can place a read on
     /// either side of the age threshold; production reads take the wall clock.
     #[cfg(feature = "test-support")]
@@ -150,6 +164,16 @@ impl ReadRequest {
         Ok(Some(matching))
     }
 
+    /// Whether `block_room` stands beside a member that it does not go with.
+    fn misplaces_block_room(&self) -> bool {
+        self.block_room
+            && (self.surface != Surface::ExplicitSearch.as_str()
+                || self.as_of.is_some()
+                || self.object_ids.is_some()
+                || self.before.is_some()
+                || self.matching.is_some())
+    }
+
     #[cfg(feature = "test-support")]
     fn clock_ms(&self) -> i64 {
         self.now_ms.unwrap_or_else(crate::now_ms)
@@ -186,6 +210,7 @@ impl ReadCursor {
     }
 }
 
+#[derive(Default)]
 pub(crate) struct ReadResponse {
     pub(crate) known_as_of: i64,
     pub(crate) tip: i64,
@@ -655,7 +680,7 @@ const MAX_MATCHING_BYTES: usize = portable_contract::MAX_QUERY_BYTES;
 
 /// The stored payload bytes behind which the walk of a matching page goes on to no further commit: at two texts of
 /// 512 KiB each a walk of [`MAX_READ_ROWS`] decisions would test gigabytes.
-const MAX_WALK_BYTES: u64 = 64 * 1024 * 1024;
+pub(crate) const MAX_WALK_BYTES: u64 = 64 * 1024 * 1024;
 
 /// The candidates a matching page with no count reads by id at once where it has fewer rows left to fill, so it reads past
 /// candidates its surface does not serve in few reads; their text can make a read smaller. The least number of
@@ -1696,7 +1721,7 @@ fn write_row(
 /// budget retains a contiguous prefix of the most recent rows. `truncated` reports rows the read or the budget left
 /// out.
 fn encode_page(page: &Page, gated: bool) -> Result<Vec<u8>, EncodeError> {
-    encode(page, Pager::Plain { gated }, &|| false)
+    encode(page, Pager::plain(gated), &|| false)
 }
 
 /// Why a page has no body.
@@ -1715,8 +1740,11 @@ impl From<serde_json::Error> for EncodeError {
 
 /// What a page's body carries beside its rows.
 enum Pager<'a> {
-    /// A plain page, judged by the serving policy or not.
-    Plain { gated: bool },
+    /// A plain page, judged by the serving policy or not, with the ids of its `block_left_out`.
+    Plain {
+        gated: bool,
+        left_out: Option<Vec<String>>,
+    },
     /// A matching page, with the position its pager sends as `before` where the page leaves rows unread; where the
     /// byte budget cuts the page's rows, `next` is the last row the body holds. A page that ranked its rows carries
     /// its count, where that budget does not cut it.
@@ -1724,6 +1752,16 @@ enum Pager<'a> {
         next: Option<ServingPosition<'a>>,
         count: Option<RankedCount>,
     },
+}
+
+impl Pager<'_> {
+    /// A plain page that says nothing of the room of a block.
+    fn plain(gated: bool) -> Self {
+        Self::Plain {
+            gated,
+            left_out: None,
+        }
+    }
 }
 
 /// The body of [`encode_page`], with the members `next`, where a matching page leaves rows out, and `ranked` or
@@ -1741,8 +1779,21 @@ fn encode(
     let capacity = MAX_READ_ROW_BYTES.min(page.rows.len().saturating_mul(1024));
     let matching = matches!(pager, Pager::Matching { .. });
     let mut body = Vec::with_capacity(if matching { 256 } else { capacity + 256 });
-    body.extend_from_slice(b"{\"gated\":");
-    serde_json::to_writer(&mut body, &matches!(pager, Pager::Plain { gated: true }))?;
+    body.push(b'{');
+    if let Pager::Plain {
+        left_out: Some(ids),
+        ..
+    } = &pager
+    {
+        body.extend_from_slice(b"\"block_left_out\":");
+        serde_json::to_writer(&mut body, ids)?;
+        body.push(b',');
+    }
+    body.extend_from_slice(b"\"gated\":");
+    serde_json::to_writer(
+        &mut body,
+        &matches!(pager, Pager::Plain { gated: true, .. }),
+    )?;
     body.extend_from_slice(b",\"known_as_of\":");
     serde_json::to_writer(&mut body, &page.known_as_of)?;
     let truncated = match pager {
@@ -1800,6 +1851,11 @@ fn encode(
     serde_json::to_writer(&mut body, &truncated)?;
     body.push(b'}');
     Ok(body)
+}
+
+/// The ids of `fitted` for the page at `known_as_of`. Of another snapshot they can say what is not so of this page.
+fn of_page((at, ids): (i64, Vec<String>), known_as_of: i64) -> Option<Vec<String>> {
+    (at == known_as_of).then_some(ids)
 }
 
 /// Writes into `body` the longest prefix of the page's rows whose encoding, from where `body` ends now, fits
@@ -1873,6 +1929,11 @@ impl HandlerCore {
                 return crate::invalid_params_error(format!("{OPERATION} {refusal}"));
             }
         };
+        if parsed.misplaces_block_room() {
+            return crate::invalid_params_error(format!(
+                "{OPERATION} block_room stands with the first plain page of explicit_search at the tip"
+            ));
+        }
         let Ok(surface) = Surface::try_from(parsed.surface.as_str()) else {
             return state_only(KernelOutcome::invalid(InvalidReason::InvalidInput));
         };
@@ -1899,6 +1960,21 @@ impl HandlerCore {
         let store = scope.store;
         let project = scope.project;
         let lists = scope.scope_lists;
+        let fit = parsed.block_room.then(|| {
+            let (kernel, load) = (Arc::clone(&self.kernel), self.config_loader());
+            let harness = scope.harness;
+            move |project: &ProjectBinding| {
+                // As the next session finds it, and not as this route was opened with.
+                let config = load(project.root());
+                if !(config.memory_enabled && config.memory_auto_inject) {
+                    return None;
+                }
+                let numbered = config.memory_numbered_block;
+                let handle = canonical_memory::session_row_handle(numbered, &harness);
+                let tokens = config.memory_budget_tokens;
+                canonical_memory::without_room(&kernel, project, tokens, handle)
+            }
+        });
         let object_ids = parsed.object_ids;
         let before = parsed.before;
         let gated = parsed.gated;
@@ -1942,7 +2018,7 @@ impl HandlerCore {
                         Some(budget),
                         Some(&lists),
                     )
-                    .map(|response| encode(&Page::from(response), Pager::Plain { gated }, &stopped))
+                    .map(|response| encode(&Page::from(response), Pager::plain(gated), &stopped))
                 }
                 (None, Some(matching)) => matching_page(
                     &store, &project, surface, as_of, before, matching, &lists, budget,
@@ -1951,8 +2027,20 @@ impl HandlerCore {
                     let next = next.as_ref().map(ReadCursor::position);
                     encode(&page, Pager::Matching { next, count }, &stopped)
                 }),
-                (None, None) => newest_page(&store, &project, surface, as_of, before, budget)
-                    .map(|page| encode(&page, Pager::Plain { gated }, &stopped)),
+                (None, None) => {
+                    let page = newest_page(&store, &project, surface, as_of, before, budget);
+                    page.map(|page| {
+                        // A pass's own read, of functions that take no budget. Its own end is not the page's.
+                        let time = budget.linked().bounded_by(Instant::now() + FIT_TIME);
+                        let fit = fit.filter(|_| !time.is_exhausted());
+                        let fitted =
+                            fit.and_then(|fit| kernel::reads_within(&time, || fit(&project)));
+                        let left_out = fitted
+                            .filter(|_| !time.is_exhausted())
+                            .and_then(|fitted| of_page(fitted, page.known_as_of));
+                        encode(&page, Pager::Plain { gated, left_out }, &stopped)
+                    })
+                }
             };
             match body {
                 Ok(body) => page_outcome(body),
@@ -2024,6 +2112,40 @@ mod tests {
 
     fn content(decision: &DecisionRow) -> PageDecision {
         PageDecision::from_row(decision.clone())
+    }
+
+    #[test]
+    fn a_fit_of_another_snapshot_says_nothing_of_a_page() {
+        let fitted = || (4, vec!["mem-a".to_owned()]);
+        assert_eq!(of_page(fitted(), 4), Some(vec!["mem-a".to_owned()]));
+        assert_eq!([3, 5].map(|page| of_page(fitted(), page)), [None, None]);
+    }
+
+    #[test]
+    fn block_room_stands_with_the_first_plain_page_of_explicit_search_at_the_tip() {
+        let misplaced = |beside: Value| {
+            let mut body = json!({ "surface": "explicit_search", "block_room": true });
+            (body.as_object_mut().unwrap()).extend(beside.as_object().unwrap().clone());
+            let request: ReadRequest = serde_json::from_value(body).unwrap();
+            request.misplaces_block_room()
+        };
+        for beside in [
+            json!({}),
+            json!({ "gated": true }),
+            json!({ "as_of": null, "object_ids": null, "before": null }),
+            json!({ "surface": "auto_inject", "block_room": false }),
+        ] {
+            assert!(!misplaced(beside.clone()), "{beside}");
+        }
+        for beside in [
+            json!({ "surface": "auto_inject" }),
+            json!({ "as_of": 3 }),
+            json!({ "object_ids": [] }),
+            json!({ "before": { "created_commit_seq": 1, "object_id": "a" } }),
+            json!({ "matching": "clippy", "decisions_of": "memory" }),
+        ] {
+            assert!(misplaced(beside.clone()), "{beside}");
+        }
     }
 
     /// The payload a page decision's tokens decode to.
@@ -2161,7 +2283,7 @@ mod tests {
             truncated: false,
         };
         for pager in [
-            Pager::Plain { gated: true },
+            Pager::plain(true),
             Pager::Matching {
                 next: None,
                 count: Some(RankedCount::Ranked(3)),

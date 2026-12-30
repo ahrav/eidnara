@@ -15,6 +15,7 @@ import {
     UNSTATED_ADDRESS,
     type UnservedAddresses,
 } from "./moved-address";
+import { isRecord } from "./record-type-guard";
 import { CHOOSE_MODEL_ANSWER } from "./setup-answers";
 
 export type SummarizerHost = "OpenCode" | "Pi";
@@ -194,6 +195,19 @@ const OVER_HOST_BOUND: Words = {
     otherModel: false,
 };
 
+/**
+ * Shown once in a session of which eight runs of the summarizer in a row gave no summary, whatever the cause was. The
+ * status names it.
+ */
+export const KEEPS_FAILING_NOTICE =
+    "Eidnara got no summary of this session in its last eight tries. It tries again by itself. Without a summary the " +
+    "conversation grows up to the model's limit. /eidnara-status says why the last try failed and what helps.";
+
+/** The same in a terminal of OpenCode that can show another session. */
+export const KEEPS_FAILING_ELSEWHERE_NOTICE =
+    "Eidnara got no summary of one of your sessions in its last eight tries. It tries again by itself. Without a summary " +
+    "the conversation grows up to the model's limit. /eidnara-status in that session says why the last try failed and what helps.";
+
 /** A model that Pi calls on a ChatGPT login. The daemon's calls run apart from the user's logins, so no key and no login helps it under this name. */
 const CODEX: Pick<Words, "short" | "fact" | "otherModel"> = {
     short: (model) => `no ChatGPT login for ${model}`,
@@ -237,6 +251,20 @@ function parseFailures(failures: unknown): Failure[] {
               ]
             : [],
     );
+}
+
+/**
+ * What keeps the session of `status`, a whole `session.status`, without summaries, by the models of its last failed
+ * run: a provider that refused the key, else one that gave no answer. `undefined` where neither did.
+ */
+export function summaryOutage(
+    status: Record<string, unknown> | undefined,
+): "key_refused" | "no_answer" | undefined {
+    const summarizer = status?.history_summarizer;
+    const failures = parseFailures(isRecord(summarizer) ? summarizer.model_failures : undefined);
+    const has = (cause: string) => failures.some((failure) => failure.cause === cause);
+    if (has("credential_refused")) return "key_refused";
+    return has("unavailable") ? "no_answer" : undefined;
 }
 
 /** Whether `value` is an object with the members `keys` and no other. */

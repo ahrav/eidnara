@@ -69,7 +69,8 @@ pub enum ConflictReason {
 pub enum InvalidReason {
     /// A request named a project or root other than the route binding's.
     ProjectMismatch,
-    /// An `operation_key` was reused with a different `request_digest`.
+    /// An `operation_key` was reused with a different `request_digest`, or is
+    /// that of a `kernel.commit` that wrote a decision whose text was erased.
     OperationKeyReused,
     /// A plugin route asserted a source or sensitivity class above the one
     /// the daemon derives.
@@ -77,7 +78,8 @@ pub enum InvalidReason {
     /// Kernel input validation rejected the request.
     InvalidInput,
     /// The Kernel's admission policy or a check of the daemon's own refused the content, or, on a route whose
-    /// memory is off, an artifact's upload came, or `kernel.commit` from another harness than `cli`. It does not tell which.
+    /// memory is off, an artifact's upload came, or `kernel.commit` from another harness than `cli`, or the project is
+    /// archived and `kernel.commit` holds no operator's order. It does not tell which.
     AdmissionPolicy,
     /// The named object does not exist, is not live, or is not scoped to the
     /// bound project.

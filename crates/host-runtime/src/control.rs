@@ -773,7 +773,7 @@ const MAX_COUNTER: u64 = 1 << 53;
 
 pub(crate) const SOURCE_CAPTURE_KEY: &str = "source_capture";
 /// `SOURCE_CAPTURE_COUNTERS` defines the counter allowlist for `metrics.source_capture` in `docs/host-wire-protocol.md`.
-const SOURCE_CAPTURE_COUNTERS: [&str; 45] = [
+const SOURCE_CAPTURE_COUNTERS: [&str; 47] = [
     "admitted",
     "refused_queue_full",
     "refused_resident_short",
@@ -787,6 +787,8 @@ const SOURCE_CAPTURE_COUNTERS: [&str; 45] = [
     "kernel_error",
     "worker_panicked",
     "adapter_refused",
+    "transient_source_capture",
+    "transient_failed_command",
     "units_published",
     "units_replayed",
     "units_memo_skipped",
@@ -1562,6 +1564,14 @@ mod tests {
     fn relative_project_root_is_rejected() {
         let mut request = minimal_route_open();
         request["identity"]["project_root"] = serde_json::Value::String("relative/path".to_owned());
+        assert_eq!(reject_code(parse(&request)), CODE_INVALID_CONTROL_REQUEST);
+    }
+
+    #[test]
+    fn a_project_root_with_a_nul_is_rejected() {
+        let mut request = minimal_route_open();
+        let marked = "/workspace/project\0principal:00".to_owned();
+        request["identity"]["project_root"] = serde_json::Value::String(marked);
         assert_eq!(reject_code(parse(&request)), CODE_INVALID_CONTROL_REQUEST);
     }
 

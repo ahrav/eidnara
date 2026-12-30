@@ -420,6 +420,7 @@ impl Provider for Stub {
                 directory,
                 existing_project,
                 resolves,
+                has_repository: _,
             } => {
                 self.called("workspace")?;
                 if !resolves {
@@ -609,6 +610,7 @@ impl Provider for Stub {
             version: version + u32::from(self.is(Fault::UnofferedVersion)),
             handle,
             capabilities: listed,
+            unsupported: Vec::new(),
             scope: BindingScope {
                 workspace: pick(
                     self.is(Fault::WrongWorkspace),

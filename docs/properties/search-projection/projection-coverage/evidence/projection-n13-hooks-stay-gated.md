@@ -30,11 +30,16 @@ No enablement, deployment or runtime tests ran in this pass.
 - [Scheduler task][scheduler] names review-user-memories, not the RP2.1 slices.
   [Bridge][bridge] requires a bound project and Rust-owned task inputs.
 
-The [config] and [keys] links name the test and the `ConfigKey` enum through
-`pointer()` in the current tree; #1308 resolved them by symbol from lines 2023
-to 2071 and 592 to 686, which no longer held them.
+The code links below point into the current tree and were resolved by symbol.
+There the search lifecycle owner runs message cleanup behind this gate where an
+operator has installed the admission records, and
+`message_cleanup_waits_for_its_hook_and_the_other_work_goes_on`
+(`crates/daemon/tests/search_lifecycle_owner.rs`) covers it with its hook left
+out, with no manifest, and with the hook enabled. The catalog's record is
+`explicit-config-only` and `partial` for that hook. The rest of this file is
+the assessment of the dated HEAD.
 
-Reachability: `test-only`. No production RP2.9 evidence gate evaluates class,
+Reachability at that HEAD: `test-only`. No production RP2.9 evidence gate evaluates class,
 freshness, resource and harness acceptance for N1.3 hook activation. Incoming
 requests do reach existing absent-route rejection and configuration omits the
 absent keys, but those are adjacent behaviors, not this proposed gate. The
@@ -99,12 +104,12 @@ scheduler record rather than duplicating lease/receipt rules.
 
 [n1]: ../../../../../../commons/docs/plans/2026-09-08-1614-feat-eidnara-rust-product-state-ownership-plan.md#L156-L169
 [plan]: ../../../../../../commons/docs/plans/2026-09-10-feat-eidnara-rp2-1-projection-coverage-plan.md#L54-L59
-[handler]: ../../../../../crates/daemon/src/lib.rs#L11945-L11963
-[dispatch]: ../../../../../crates/daemon/src/lib.rs#L12633-L12704
-[config]: ../../../../../crates/daemon/src/config.rs#L3649-L3704
-[keys]: ../../../../../crates/daemon/src/config.rs#L1177-L1323
-[facade]: ../../../../../crates/daemon/src/lib.rs#L10303-L10315
-[routes]: ../../../../../crates/daemon/src/lib.rs#L34108-L34148
-[scheduler]: ../../../../../crates/daemon/src/memory_classifier_scheduler.rs#L25-L36
-[bridge]: ../../../../../crates/daemon/src/lib.rs#L14081-L14146
+[handler]: ../../../../../crates/daemon/src/lib.rs#L15460-L15501
+[dispatch]: ../../../../../crates/daemon/src/lib.rs#L16533-L16711
+[config]: ../../../../../crates/daemon/src/config.rs#L5400-L5455
+[keys]: ../../../../../crates/daemon/src/config.rs#L2553-L2680
+[facade]: ../../../../../crates/daemon/src/lib.rs#L13974-L13989
+[routes]: ../../../../../crates/daemon/src/lib.rs#L51976-L52016
+[scheduler]: ../../../../../crates/daemon/src/memory_classifier_scheduler.rs#L30-L33
+[bridge]: ../../../../../crates/daemon/src/lib.rs#L17590-L17685
 [acceptance]: ../catalog.md#projection-acceptance-situations-witnessed

@@ -2,12 +2,14 @@ import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { validateToolArguments } from "@earendil-works/pi-ai";
+import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import { renderToolStateText } from "@eidnara/opencode/shared/kernel-client";
 import { FakeKernel } from "@eidnara/opencode/shared/kernel-client-testing/fake-kernel";
 import {
     MEMORY_STATE_TABLE,
     stubKernelClient,
 } from "@eidnara/opencode/shared/kernel-client-testing/state-table";
+import { renderMemoryList } from "@eidnara/opencode/shared/memory-list";
 import { WRITABLE_MEMORY_CATEGORIES } from "@eidnara/opencode/tools/eidnara-memory/constants";
 import { createEidnaraMemoryTools } from "@eidnara/opencode/tools/eidnara-memory/tools";
 import {
@@ -17,10 +19,13 @@ import {
 } from "@eidnara/opencode/tools/eidnara-memory/types";
 import { fakeKernelResolver } from "../__tests__/test-utils";
 import { createEidnaraMemoryTool, PI_EIDNARA_MEMORY_ACTOR } from "./eidnara-memory";
+import { createEidnaraSearchTool } from "./eidnara-search";
 
 const PROJECT = "git:kernel-pi";
 const CWD = "/tmp/kernel-pi";
 const SESSION = "ses-kernel-pi";
+const ARCHIVE_NOTE =
+    "The memory is hidden from every list, search and read. No action of this tool brings it back. Its text stays stored until the user erases it.";
 
 interface CommitJson {
     action: string;
@@ -66,6 +71,7 @@ function textOf(result: ExecuteResult): string {
 
 function parseResult<T>(result: ExecuteResult): T {
     expect(result.isError).toBeUndefined();
+    expect(result.content).toHaveLength(1);
     return JSON.parse(textOf(result)) as T;
 }
 
@@ -612,6 +618,73 @@ describe("Pi eidnara_memory candidates", () => {
     });
 });
 
+describe("Pi eidnara_memory create of a finding", () => {
+    const finding = {
+        action: "create",
+        category: "FINDING",
+        content: "The nightly import stops at the staging queue.",
+        evidence: "src/queue.rs:41 returns AttemptsExhausted",
+    };
+
+    it("says in its schema what the evidence is", () => {
+        const { tool } = harness();
+        expect(tool.parameters.properties.evidence).toMatchObject({
+            type: "string",
+            description:
+                "What showed this finding: a command and its output, a file and its line, or a test. Required for category FINDING.",
+        });
+    });
+
+    it("stores a finding sent twice under one tool call once, with its evidence as the rationale", async () => {
+        const tool = harness();
+        // The evidence stands ahead of the reason, and a reduced call carries it as well.
+        const args = { ...finding, reason: "kept for later" };
+        const first = parseResult<CommitJson>(await tool.execute(args, "call-finding"));
+        const second = parseResult<CommitJson>(await tool.execute(reduced(args), "call-finding"));
+        expect(first.outcome).toBe("applied");
+        expect(second).toMatchObject({ outcome: "already applied", objects: first.objects });
+        expect(tool.kernel.liveRows().map((row) => row.decision)).toEqual([
+            {
+                decision_kind: "FINDING",
+                payload: { summary: finding.content, rationale: finding.evidence },
+            },
+        ]);
+    });
+
+    it("refuses a finding without evidence by what is missing ahead of every lookup", async () => {
+        const looked: string[] = [];
+        const look = (name: string) => () => {
+            looked.push(name);
+            throw new Error(name);
+        };
+        const tool = createEidnaraMemoryTool({
+            kernelClient: look("client"),
+            resolveProjectPath: look("project"),
+        });
+        const execute = (args: object) =>
+            tool.execute("call-bare", args as never, undefined, undefined, {
+                cwd: CWD,
+                sessionManager: { getSessionId: look("session") },
+            } as never);
+        const { evidence: _, ...bare } = finding;
+        for (const args of [
+            bare,
+            { ...bare, evidence: " \n" },
+            { ...bare, reason: "kept" },
+            reduced({ ...bare, evidence: null }),
+        ]) {
+            const result = await execute(args);
+            expect(result.isError).toBe(true);
+            expect(textOf(result)).toBe(
+                "Error: a FINDING needs 'evidence'. Say what showed it: a command and its output, a file and its line, or a test.",
+            );
+        }
+        // No client was asked for, so nothing was sent; a finding with evidence reaches a lookup, whichever the wrapper makes first.
+        expect(looked).toEqual([]);
+        await expect(execute(finding)).rejects.toThrow(/^(project|session|client)$/);
+    });
+});
+
 describe("Pi eidnara_memory on what serves a write", () => {
     it("a_write_says_that_it_is_stored_for_search_and_enters_no_block", async () => {
         const kernel = new FakeKernel();
@@ -664,9 +737,156 @@ describe("Pi eidnara_memory on what serves a write", () => {
             "applied",
             "already applied",
         ]);
-        for (const said of others) {
-            expect(said).not.toHaveProperty("served");
-            expect(said).not.toHaveProperty("note");
+        for (const said of others) expect(said).not.toHaveProperty("served");
+        expect(others[0]).not.toHaveProperty("note");
+        expect(others.slice(1).map((said) => said.note)).toEqual([ARCHIVE_NOTE, ARCHIVE_NOTE]);
+    });
+});
+
+describe("Pi eidnara_memory on what an archive did", () => {
+    /** The whole answers of the `get` of `objectIds`, the memory list and the search. */
+    async function readersOf(tool: ReturnType<typeof harness>, objectIds: string[]) {
+        const { kernelClient } = tool;
+        const projectRoot = resolveProjectRootDirectory(CWD);
+        const search = createEidnaraSearchTool({ kernelClient, resolveProjectPath: () => PROJECT });
+        const query = { query: "indent" } as never;
+        const ctx = { cwd: CWD, sessionManager: { getSessionId: () => SESSION } } as never;
+        return {
+            get: await tool.execute({ action: "get", objectIds }, "call-get"),
+            list: await renderMemoryList({
+                client: kernelClient({ sessionId: SESSION, projectRoot }),
+                projectRoot,
+                request: { page: 1, words: [] },
+            }),
+            search: await search.execute("call-search", query, undefined, undefined, ctx),
+        };
+    }
+
+    it.each([
+        ["beside one that stays", ["Indent YAML with spaces."]],
+        ["as the last one", []],
+    ])("an_applied_archive_says_what_it_did: %s", async (_case, staying) => {
+        // `other` is the same project, had it never held the archived memory.
+        const [tool, other] = [harness(), harness()];
+        const create = async (into: typeof tool, content: string, callId: string) =>
+            parseResult<CommitJson & { objectId: string }>(
+                await into.execute(createArgs(content), callId),
+            ).objectId;
+        const archived = await create(tool, "Indent Go with tabs.", "call-1");
+        const ids = [archived];
+        for (const content of staying) {
+            const kept = await create(tool, content, content);
+            expect(await create(other, content, content)).toBe(kept);
+            ids.push(kept);
         }
+        const retiredAt = tool.kernel.tip + 1;
+        // `never` and `after` are read behind one more commit than the archive's, so its number does not pass for the snapshot's.
+        const readAt = retiredAt + 1;
+        other.kernel.tip = readAt;
+        const never = await readersOf(other, ids);
+        const before = await readersOf(tool, ids);
+        for (const [said, texts] of [
+            [never, staying],
+            [before, ["Indent Go with tabs.", ...staying]],
+        ] as const)
+            for (const answer of Object.values(said))
+                for (const text of texts) expect(JSON.stringify(answer)).toContain(text);
+
+        const archive = () => tool.execute({ action: "archive", objectId: archived }, "call-3");
+        const answer = (outcome: string) => ({
+            action: "archive",
+            outcome,
+            commitSeq: retiredAt,
+            knownAsOf: retiredAt,
+            objects: [archived],
+            note: ARCHIVE_NOTE,
+        });
+        expect(parseResult<unknown>(await archive())).toEqual(answer("applied"));
+        for (const said of Object.values(await readersOf(tool, ids)))
+            expect(JSON.stringify(said)).not.toContain("Indent Go with tabs.");
+        tool.kernel.tip = readAt;
+        expect(parseResult<unknown>(await archive())).toEqual(answer("already applied"));
+
+        // None of the three serves the archived record. No other record names it here, and the search is the one over the stored rows.
+        const after = await readersOf(tool, ids);
+        expect(after).toEqual(never);
+        expect(parseResult<unknown>(after.get)).toEqual({
+            action: "get",
+            knownAsOf: readAt,
+            memories: ids
+                .slice(1)
+                .map((objectId) => expect.objectContaining({ objectId, knownAsOf: readAt })),
+            missingObjectIds: [archived],
+        });
+    });
+});
+
+describe("Pi eidnara_memory on a refused rewrite of the user's own rule", () => {
+    const written = { category: "PROJECT_RULES", content: "Use tabs in Go." };
+    const ONE_RULE =
+        "Error: This memory rests on the user's own statement or on an approval, and this tool does not change or archive it; nothing was written. Tell the user the two ways, in a session opened at the root of this project: state the new rule in a message as a plain sentence, which normally replaces it while memory capture is on, or run /eidnara-memory-mark mark_stale mem_a to take it out. If memory was switched off for this session since this call read the memory, that is the cause instead.";
+    const TWO_RULES =
+        "Error: mem_a and mem_b rest on the user's own statement or on an approval, and this tool does not change or archive them; nothing was written. Tell the user the two ways, in a session opened at the root of this project: state the new rule in a message as a plain sentence, which normally replaces it while memory capture is on, or run /eidnara-memory-mark mark_stale with the id to take out. If memory was switched off for this session since this call read the memory, that is the cause instead.";
+    // An archive asks for no new rule, so its two ways are the user's marks.
+    const ARCHIVED_RULE =
+        "Error: This memory rests on the user's own statement or on an approval, and this tool does not change or archive it; nothing was written. Tell the user the two ways, in a session opened at the root of this project: /eidnara-memory-mark mark_stale mem_a takes it out of the <project-memory> block, and /eidnara-memory-mark explicit_reject mem_a hides it from every list and search. Its text stays in the store either way. If memory was switched off for this session since this call read the memory, that is the cause instead.";
+
+    it.each([
+        ["revise", { objectId: "mem_a", ...written }, ONE_RULE],
+        ["archive", { objectId: "mem_a" }, ARCHIVED_RULE],
+        ["merge", { objectIds: ["mem_a", "mem_b"], ...written }, TWO_RULES],
+    ])("a_refused_rewrite_of_the_users_rule_names_that_cause_first_and_the_two_ways: %s", async (action, args, answer) => {
+        const kernel = new FakeKernel();
+        for (const object_id of ["mem_a", "mem_b"])
+            kernel.seedDecision({
+                object_id,
+                decision_kind: "PROJECT_RULES",
+                summary: `Rule ${object_id}.`,
+                source_id: "memory_capture",
+                labeled: false,
+            });
+        const tool = harness(kernel);
+        const tip = kernel.tip;
+        kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
+        const refused = await tool.execute({ action, ...args }, "call-refused");
+        expect([textOf(refused), refused.isError]).toEqual([answer, true]);
+        expect(kernel.nextCommitState).toBeNull();
+        expect([kernel.tip, kernel.receipts.size]).toEqual([tip, 0]);
+        parseResult<CommitJson>(await tool.execute({ action, ...args }, "call-admitted"));
+        expect([kernel.tip, kernel.receipts.size]).toEqual([tip + 1, 1]);
+    });
+
+    it("a_refused_archive_answers_as_before_with_no_note", async () => {
+        const kernel = new FakeKernel();
+        kernel.seedDecision({
+            object_id: "mem_a",
+            decision_kind: "PROJECT_RULES",
+            summary: "A rule.",
+            source_id: "memory_capture",
+            labeled: false,
+        });
+        const tool = harness(kernel);
+        const refused = async (objectId: string) => {
+            const result = await tool.execute({ action: "archive", objectId }, "call-archive");
+            expect([result.content.length, result.isError]).toEqual([1, true]);
+            return textOf(result);
+        };
+        kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
+        expect(await refused("mem_a")).toBe(ARCHIVED_RULE);
+        kernel.beforeCommit = () => kernel.touch("mem_a");
+        expect(await refused("mem_a")).toBe(
+            "Error: The object changed since it was read; read it again before writing. Re-read mem_a with eidnara_memory get, then retry.",
+        );
+        expect(await refused("mem_never")).toBe(
+            "Error: memory not found or not visible from this project: mem_never",
+        );
+        expect(kernel.receipts.size).toBe(0);
+    });
+
+    it("the description says that such a memory takes no revise, archive or merge", () => {
+        // A Pi session is given no guidance (`docs/DECISIONS.md`, D9), so the description alone says it ahead of a call.
+        expect(harness().tool.description.split("\n")).toContain(
+            "A memory that rests on the user's own statement or approval takes no revise, archive or merge from this tool: the daemon refuses it and writes nothing.",
+        );
     });
 });

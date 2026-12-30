@@ -735,6 +735,7 @@ async fn a_block_past_the_durable_text_bound_commits_nothing_and_hands_off_no_se
     }
     assert!(counts(&handler).is_empty(), "{:?}", counts(&handler));
     assert!(served(&handler, &project).is_empty());
+    assert!(handler.block_lines.lock().unwrap().is_empty());
 }
 
 /// A numbered block writes no id, so the Memory Store commit no longer bounds the served ids; the numbered trim does: a
@@ -906,6 +907,9 @@ async fn the_real_failure_paths_count_their_outcomes_and_bound_the_wait() {
         "a read at sequence 0 names no commit, so no write is attempted"
     );
     assert!(served(&fresh, &fresh_project).is_empty());
+    let line = "daemon: project memory block of session \"ses\": entries served: 0; left out for room: 0; \
+                left out as the session's own statements: 0";
+    assert_eq!(*fresh.block_lines.lock().unwrap(), [line]);
 }
 
 /// A recorded served set replays from a reader while another writer holds the Kernel writer.
@@ -1055,7 +1059,7 @@ fn every_kernel_error_maps_to_a_closed_outcome() {
     }
 }
 
-/// An emergency pass that reruns after its HARD first run records one serve: every attempt of the pass freezes the same pinned read, and the first settled write covers the rerun.
+/// An emergency pass that reruns after its HARD first run records one serve: that of the block that the answer has.
 #[tokio::test(flavor = "current_thread")]
 async fn an_emergency_pass_that_reruns_records_one_serve() {
     let producer = Arc::new(ProducerState::default());
@@ -1087,11 +1091,110 @@ async fn an_emergency_pass_that_reruns_records_one_serve() {
     assert_eq!(counts(&handler), [("written", 1)]);
 }
 
-/// Within one rerunning pass, a write that met a Kernel that was not Ready is retried by the rerun, while any commit outcome settles the pass, including a lost fence after the writer wait: one writer wait per pass at most.
+/// Stores `rule` as the statement `mem-own` that capture took from message `m1` of the session `ses`.
+fn state_own_rule(kernel: &kernel::KernelStore, project: &Path, rule: &str) {
+    let scope = bound(project).kernel_project.scope_id();
+    let stated = kernel.commit(intent("own-rule"), |envelope| {
+        let mut own = super::pi_native_serving_tests::statement(&scope, "mem-own", 1);
+        own.payload.summary = format!("User stated: {rule}");
+        own.payload.rationale = json!({ "session": "ses", "message": "m1" }).to_string();
+        envelope.insert_decision(own)?;
+        let of = ("assistant", "memory_capture", 1);
+        super::pi_native_serving_tests::verify_on(envelope, "mem-own", of)?;
+        Ok(String::new())
+    });
+    stated.unwrap();
+}
+
+/// The first run of an emergency pass is a HARD while a rule of the session's own stands in the tail. The summary that it
+/// waits for takes the message away, so the block of the rerun has the rule. That one is served, and it alone is on record.
 #[tokio::test(flavor = "current_thread")]
-async fn only_an_unready_kernel_leaves_the_pass_to_retry_its_serve() {
+async fn an_emergency_pass_records_the_set_that_its_answer_has_and_no_other() {
+    let producer = Arc::new(ProducerState::default());
+    let (handler, _store, _dir, project) =
+        handler_with_store_and_kernel(Arc::clone(&producer), default_test_config()).await;
+    let kernel = handler.kernel.kernel_store().unwrap();
+    canonical_memory::untime_looks_for_test(&kernel_routes::ProjectBinding::new(&project));
+    seed_memories(&kernel, &project, &[("mem-a", "Rule a.")]);
+    const RULE: &str = "Tag each release from the main branch alone.";
+    let mut messages = big_messages();
+    messages[0] = ck("m1", 1, &format!("{RULE} {}", "word ".repeat(800)));
+    state_own_rule(&kernel, &project, RULE);
+    // No clock ends a step that this test needs. The serve's write has a minute, and the wait for the summary is on the
+    // runtime's clock, which stands while a task of the pass can go on.
+    let minute = std::time::Duration::from_secs(60);
+    handler.use_outcome_writes.set_write_budget(minute);
+    tokio::time::pause();
+    let emergency = call_transform_with_usage(&handler, messages, 48_000, 50_000).await;
+    assert_eq!(
+        emergency["history_summarizer"]["fired"], true,
+        "{emergency}"
+    );
+    let text = emergency.to_string();
+    assert!(text.contains(&format!("User stated: {RULE}")), "{text}");
+    let records = served(&handler, &project);
+    let sets: Vec<_> = (records.iter())
+        .map(|record| record.decision_object_ids.join(" "))
+        .collect();
+    assert_eq!(sets, ["mem-a mem-own"]);
+    // The first run's block was stored as well, so the log has both.
+    let line = |counts: &str| {
+        format!("daemon: project memory block of session \"ses\": entries served: {counts}")
+    };
+    let lines = [
+        line("1; left out for room: 0; left out as the session's own statements: 1 (mem-own)"),
+        line("2; left out for room: 0; left out as the session's own statements: 0"),
+    ];
+    assert_eq!(*handler.block_lines.lock().unwrap(), lines);
+    assert_eq!(counts(&handler), [("written", 1)]);
+}
+
+/// The first run of an emergency pass composes a block with a rule of the session's own. While the pass waits for its summary
+/// the store loses what the rule says, so the rerun cannot tell that it stands and composes m0 without a memory. The answer has
+/// no block, and none is on record.
+#[tokio::test(flavor = "current_thread")]
+async fn an_emergency_pass_whose_rerun_has_no_block_records_none() {
+    let producer = Arc::new(ProducerState::default());
+    let (handler, store, dir, project) =
+        handler_with_store_and_kernel(Arc::clone(&producer), default_test_config()).await;
+    let kernel = handler.kernel.kernel_store().unwrap();
+    seed_memories(&kernel, &project, &[("mem-a", "Rule a.")]);
+    state_own_rule(
+        &kernel,
+        &project,
+        "Tag each release from the main branch alone.",
+    );
+    let first = stored_comp(1, 1, 2, "m2", "The release was tagged.");
+    store.append_history_segments("ses", &[first]).unwrap();
+    let served_first = Arc::new(Mutex::new(None));
+    let (seen, reads) = (Arc::clone(&served_first), Arc::clone(&store));
+    let path = dir.path().join("kernel").join("kernel.sqlite");
+    *producer.on_start.lock().unwrap() = Some(Box::new(move || {
+        *seen.lock().unwrap() =
+            Some(serde_json::to_string(&reads.load("ses").unwrap().core).unwrap());
+        let lose = "UPDATE decisions SET decision_payload=x'7b' WHERE object_id='mem-own'";
+        let lost = rusqlite::Connection::open(path).unwrap().execute(lose, []);
+        assert_eq!(lost, Ok(1));
+    }));
+    let emergency = call_transform_with_usage(&handler, big_messages(), 48_000, 50_000).await;
+    assert_eq!(
+        emergency["history_summarizer"]["fired"], true,
+        "{emergency}"
+    );
+    let first = served_first.lock().unwrap().take().unwrap();
+    assert!(first.contains("Tag each release") && first.contains("Rule a."));
+    let text = emergency.to_string();
+    assert!(!text.contains("<project-memory>"), "{text}");
+    assert_eq!(emergency["project_memory"]["kind"], "withheld", "{text}");
+    assert_eq!(served(&handler, &project), []);
+    assert_eq!(counts(&handler), []);
+}
+
+/// A pass hands its serve to the Kernel once, however often it runs, and counts what came of that: one writer wait per pass at most.
+#[tokio::test(flavor = "current_thread")]
+async fn a_pass_that_reruns_hands_its_serve_to_the_kernel_once() {
     for (fault, expected, records) in [
-        (None, vec![("written", 1), ("kernel_unavailable", 1)], 1),
+        (None, vec![("kernel_unavailable", 1)], 0),
         (Some(KernelError::Deadline), vec![("deadline", 1)], 0),
         (Some(KernelError::Conflict), vec![("conflict", 1)], 0),
         (

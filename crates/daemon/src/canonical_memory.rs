@@ -6,19 +6,26 @@
 //! exactly the rows the `<project-memory>` block renders.
 
 use std::collections::hash_map::DefaultHasher;
-use std::hash::{Hash, Hasher};
+use std::hash::{BuildHasher, Hash, Hasher};
+use std::sync::Arc;
 
+use kernel::applicability::EvalBudget;
 use kernel::{Surface, SurfaceVisibility};
 use memory_store::ProjectMemoryComposition;
 
-use crate::kernel_routes::read::{MAX_READ_ROW_BYTES, MAX_READ_ROWS, ReadResponse};
+use crate::kernel_routes::read::{
+    MAX_READ_OBJECT_IDS, MAX_READ_ROW_BYTES, MAX_READ_ROWS, MAX_WALK_BYTES, ReadResponse,
+    RowSelection, read_visible_page,
+};
 use crate::kernel_routes::{KernelOpenCoordinator, KernelOutcome, ProjectBinding};
 use crate::m0_compose::trim_block_charging;
+use crate::memory_capture::{USER_STATED, after_label, is_current_work, stated_commit};
 use crate::memory_render::{
     ALSO_IN_MEMORY_SECTION, CURRENT_WORK_SECTION, RowHandle, SECTIONS_AFTER_FACTS,
     SECTIONS_BEFORE_FACTS, also_in_memory_rows, delivers_an_object, is_positive_memory_category,
     keeps_supplied_order, render_memory_line,
 };
+use crate::named_files::changes::PassWait;
 use crate::served_text::{serve, served};
 
 pub(crate) const MEMORY_DOMAIN_ID: &str = "memory";
@@ -26,9 +33,12 @@ pub(crate) const MEMORY_DOMAIN_ID: &str = "memory";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CanonicalMemory {
     pub object_id: String,
-    /// The decision kind, which memory writers use as the category.
+    /// The decision kind of a fact, which memory writers use as the category; for every other line,
+    /// work in progress among them, the section it stands in.
     pub category: String,
-    /// The decision summary.
+    /// The line's text behind its handle. For a fact and for work in progress it is the decision
+    /// summary as served, behind the principal's mark where the stored `applies_to` names one. Every
+    /// other line, such as a file's, has no handle and holds a text of the daemon's.
     pub content: String,
 }
 
@@ -44,6 +54,9 @@ pub struct MemoryInventory {
     #[serde(default)]
     pub oversized: bool,
     pub lines: Vec<u64>,
+    /// The ids of those lines that stand for statements of the block's own session.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub own: Vec<String>,
 }
 
 impl MemoryInventory {
@@ -94,14 +107,16 @@ fn file_digest(path: &str) -> u64 {
 
 /// The content a line's digest covers: the line as the read hands it to the trim, with every mark
 /// and date in it, less each trailing ` [<minute>]` of a user statement. A statement's recorded
-/// minute is outside the proof: the mark is there only while the same read lists a file, and its
+/// minute is outside the proof: the minute is there only while the same read lists a file, and its
 /// value moves only with a restore. A statement whose own text ends in a minute therefore has one
-/// digest dated and undated, and a restore that changes only that minute keeps its digest.
+/// digest dated and undated, and a restore that changes only that minute keeps its digest. A
+/// statement behind [`PRINCIPAL_MARK`] is a statement still, and the digest covers that mark. A
+/// project's text that itself opens with the mark and then the label reads as one too: capture never
+/// writes one, and a note can copy such a line. A restore that changes only its minute leaves a held
+/// first message with the old minute until the next rebuild.
 fn proven_content(content: &str) -> &str {
-    let statement = content
-        .strip_prefix(crate::memory_capture::USER_STATED)
-        .is_some_and(|rest| rest.starts_with(": "));
-    if !statement {
+    let unmarked = content.strip_prefix(PRINCIPAL_MARK).unwrap_or(content);
+    if after_label(unmarked, USER_STATED).is_none() {
         return content;
     }
     let mut line = content;
@@ -141,6 +156,56 @@ pub struct CanonicalMemorySnapshot {
     /// The digest of each line the read handed to the trim that chose `rows`, and of each other
     /// file the read could list; empty for a snapshot built from rows alone.
     shown: std::collections::HashSet<u64>,
+    /// The Kernel's history that the rows were read from; `None` for a snapshot built from rows alone.
+    incarnation: Option<kernel::CommitReadIncarnation>,
+    /// What the block was chosen from. No two snapshots are compared by it.
+    candidates: Arc<Candidates>,
+}
+
+/// The entries that the reads of a block came to, by their ids and in the block's order. What the caps of the common read
+/// left out is in neither list. A block is compared by what it holds, so each value is equal to every other.
+#[derive(Debug, Clone, Default)]
+struct Candidates {
+    /// Those taken up for the block. One that the block does not hold was left out for room.
+    taken_up: Vec<String>,
+    /// Those that the common read passed over as statements of its own session, and that were not taken up behind it.
+    own: Vec<String>,
+}
+
+impl PartialEq for Candidates {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for Candidates {}
+
+impl Candidates {
+    /// These, with the session's own entries that `own` took up behind the common read. They stand first in a block.
+    fn with_own(&self, own: &Self) -> Arc<Self> {
+        let asked: std::collections::HashSet<_> = own.taken_up.iter().collect();
+        let passed_over = self.own.iter().filter(|id| !asked.contains(id));
+        Arc::new(Self {
+            taken_up: own.taken_up.iter().chain(&self.taken_up).cloned().collect(),
+            own: passed_over.cloned().collect(),
+        })
+    }
+
+    /// The count of `ids` and the first of them, for the log.
+    fn told(ids: &[String]) -> String {
+        const NAMED: usize = 24;
+        if ids.is_empty() {
+            return "0".to_owned();
+        }
+        // A host can choose an id, so one that is not plain is quoted.
+        let named = ids.iter().take(NAMED);
+        let named = named.map(|id| contest_id(&served(id)).into_owned());
+        let named = named.collect::<Vec<_>>().join(", ");
+        match ids.len().saturating_sub(NAMED) {
+            0 => format!("{} ({named})", ids.len()),
+            more => format!("{} ({named} and {more} more)", ids.len()),
+        }
+    }
 }
 
 impl CanonicalMemorySnapshot {
@@ -225,7 +290,38 @@ impl CanonicalMemorySnapshot {
             served_set_digest,
             inventory: MemoryInventory::default(),
             shown: std::collections::HashSet::new(),
+            incarnation: None,
+            candidates: Arc::default(),
         }
+    }
+
+    /// The ids of the entries that were taken up and that the block has no room for, all of them, in the block's order.
+    fn left_for_room(&self) -> Vec<String> {
+        let held = self.served_ids();
+        let is_left = |id: &&String| held.binary_search(&id.as_str()).is_err();
+        let left = self.candidates.taken_up.iter().filter(is_left);
+        left.cloned().collect()
+    }
+
+    /// What the daemon's log tells of this composition: how many stored entries the block holds, and which it leaves out
+    /// and why. It has counts and ids, and no text of an entry. What the caps of the common read left out is in no count,
+    /// and the text says so where a memory was: a cut of the files' records alone does not count.
+    pub(crate) fn report(&self) -> BlockReport {
+        let mut entries = object_rows(&self.rows);
+        entries.retain(|row| row.category != crate::memory_render::NAMED_FILES_SECTION);
+        let mut entries: Vec<_> = entries.iter().map(|row| row.object_id.clone()).collect();
+        entries.dedup();
+        let bound = match self.lacks_memories {
+            true => "; the read stopped at its bound",
+            false => "",
+        };
+        let text = format!(
+            "entries served: {}; left out for room: {}; left out as the session's own statements: {}{bound}",
+            entries.len(),
+            Candidates::told(&self.left_for_room()),
+            Candidates::told(&self.candidates.own),
+        );
+        BlockReport { entries, text }
     }
 
     /// The ids of the stored objects the block renders, ascending and
@@ -309,6 +405,7 @@ impl CanonicalMemorySnapshot {
     pub(crate) fn rendering_as(mut self, other: &Self) -> Self {
         self.inventory = other.inventory.clone();
         self.shown = other.shown.clone();
+        self.incarnation = other.incarnation;
         self
     }
 
@@ -326,6 +423,40 @@ impl CanonicalMemorySnapshot {
         self.shown
             .extend(paths.iter().map(|path| file_digest(path)));
         self
+    }
+
+    /// The snapshot with the statements of `own` ahead of its lasting rows, trimmed to `budget` once more: work in
+    /// progress gives way to them first, and then the last lasting rows.
+    pub(crate) fn with_own(&self, own: Self, budget: f64) -> Self {
+        let of = |section: &str| -> Vec<_> {
+            let rows = self.rows.iter().filter(|row| row.category == section);
+            rows.cloned().collect()
+        };
+        let is_lasting = |row: &&CanonicalMemory| is_positive_memory_category(&row.category);
+        let stated = own.rows.iter().filter(is_lasting);
+        let lasting = stated.clone().chain(self.rows.iter().filter(is_lasting));
+        let mut block = fitted(
+            (self.known_as_of, self.truncated),
+            [
+                of(crate::memory_render::UNREAD_DOCS_SECTION),
+                of(crate::memory_render::NAMED_FILES_SECTION),
+                lasting.cloned().collect(),
+                of(CURRENT_WORK_SECTION),
+                of(ALSO_IN_MEMORY_SECTION),
+            ],
+            budget,
+            self.row_handle,
+        );
+        block.inventory.own = stated.map(|row| row.object_id.clone()).collect();
+        block.shown.extend(self.shown.iter().chain(&own.shown));
+        block.lacks_memories = self.lacks_memories;
+        block.candidates = self.candidates.with_own(&own.candidates);
+        block
+    }
+
+    /// Lets this block stand in the place of `other`, which was too long: it was chosen from what that one was.
+    pub(crate) fn stand_in_for(&mut self, other: &Self) {
+        self.candidates = Arc::clone(&other.candidates);
     }
 
     /// What a use-outcome serve records of this snapshot, owned, so a write can outlive the pass without its rows.
@@ -376,6 +507,7 @@ fn object_rows(rows: &[CanonicalMemory]) -> Vec<&CanonicalMemory> {
 }
 
 /// The outcome of one canonical read for a pass.
+#[allow(clippy::large_enum_variant)] // A pass holds a few of these, and nearly every one is `Available`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CanonicalMemoryRead {
     Available(CanonicalMemorySnapshot),
@@ -499,7 +631,7 @@ pub(crate) fn read_project_memory_with(
             project,
             session_id,
             memory_budget_tokens,
-            true,
+            Some(&PassWait::default()),
             row_handle,
         ),
     )
@@ -528,7 +660,7 @@ pub(crate) fn read_project_facts(
             project,
             session_id,
             memory_budget_tokens,
-            false,
+            None,
             row_handle,
         ),
     )
@@ -565,6 +697,18 @@ thread_local! {
 pub(crate) enum Capped {
     Facts,
     NamedFiles,
+}
+
+/// The digests of the projects in which a test lets the look for a session's own statements go on for as long as it takes.
+#[cfg(test)]
+static UNTIMED_LOOKS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// Takes the time off each later look for own statements in `project`, for a test that needs what the look finds: a host that
+/// is held up past [`OWN_STATEMENTS_TIME`] gives another block than the test is about.
+#[cfg(test)]
+pub(crate) fn untime_looks_for_test(project: &ProjectBinding) {
+    let digest = project.digest().to_owned();
+    UNTIMED_LOOKS.lock().unwrap().push(digest);
 }
 
 /// The row and byte caps a test set for a part of each memory read of a project, behind the
@@ -621,12 +765,14 @@ fn run_read_cut(point: &'static str) {
     }
 }
 
+/// Reads the memory of a pass at the tip, with the files and the documents where `history_wait` is given: the asks of the
+/// history of both share it, and the second waits only for what the first left.
 fn read_at_tip(
     kernel: &KernelOpenCoordinator,
     project: &ProjectBinding,
     session_id: &str,
     memory_budget_tokens: f64,
-    named_files: bool,
+    history_wait: Option<&PassWait>,
     row_handle: RowHandle,
 ) -> CanonicalMemoryRead {
     let store = match kernel.kernel_store() {
@@ -641,12 +787,26 @@ fn read_at_tip(
     };
     let tip = target.through_commit;
     let read = || -> Result<CanonicalMemorySnapshot, kernel::KernelError> {
-        let mut response = read_other_sessions(
+        let mut own = ReadResponse::default();
+        let mut response = read_other_sessions_noting(
             &store,
             project,
             &[Some(session_id)],
             tip,
             read_caps(Capped::Facts, project),
+            |row, mut decision| {
+                // Its id and its place are told. Of its texts there stays whether it is open work, so what the read holds
+                // of them is a page at most.
+                let lifetime = match is_current_work(&row.object, &decision) {
+                    true => r#"{"lifetime":"current_work"}"#,
+                    false => "",
+                };
+                decision.created_commit_seq = stated_commit(&decision);
+                decision.payload.summary = String::new();
+                decision.payload.rationale = lifetime.to_owned();
+                own.decisions.insert(row.object.object_id.clone(), decision);
+                own.rows.push(row);
+            },
         )?;
         #[cfg(test)]
         run_read_cut("facts");
@@ -656,18 +816,15 @@ fn read_at_tip(
         let mut files = Vec::new();
         let mut unlisted = Vec::new();
         let mut statements = Vec::new();
+        let mut unread = Vec::new();
         let lacks_memories = response.truncated;
-        // One history wait for the pass: the named-file ask and the
-        // document listing's ask share it, and the second waits only for
-        // what the first left.
-        let history_wait = crate::named_files::changes::PassWait::default();
-        if named_files {
+        if let Some(history_wait) = history_wait {
             let (lines, others, cut_short) = crate::named_files::delivered(
                 &store,
                 project,
                 session_id,
                 response.known_as_of,
-                &history_wait,
+                history_wait,
             )?;
             // The flag covers both reads the composition selects from.
             response.truncated |= cut_short;
@@ -679,13 +836,10 @@ fn read_at_tip(
             }
             files = lines;
             unlisted = others;
+            unread =
+                crate::unread_docs::lines(&store, project, response.known_as_of, history_wait)?;
         }
-        let unread = if named_files {
-            crate::unread_docs::lines(&store, project, response.known_as_of, &history_wait)?
-        } else {
-            Vec::new()
-        };
-        show_contests(&store, project, &mut response)?;
+        show_contests(&store, project, &mut response, None)?;
         crate::named_files::date_statements(&store, &mut response, &statements)?;
         let marks = crate::block_order::marks(&store, project, response.known_as_of)?;
         #[cfg(test)]
@@ -700,6 +854,10 @@ fn read_at_tip(
         )
         .showing_files(&unlisted);
         snapshot.lacks_memories = lacks_memories;
+        // They are put in the order of a block, and with no room for them the trim ends at once.
+        let own = injectable_snapshot_with(own, vec![], vec![], &marks, 0.0, row_handle);
+        Arc::make_mut(&mut snapshot.candidates).own = own.candidates.taken_up.clone();
+        snapshot.incarnation = Some(target.incarnation);
         // The marks are the read's last kernel query, so the check covers every component.
         store.require_incarnation(target.incarnation)?;
         Ok(snapshot)
@@ -708,6 +866,172 @@ fn read_at_tip(
         Ok(snapshot) => CanonicalMemoryRead::Available(snapshot),
         Err(error) => CanonicalMemoryRead::Withheld(KernelOutcome::from(error)),
     }
+}
+
+/// Whether a statement of a block's own session may have a line there: whether it had one already, and the id of the
+/// message that it comes from.
+pub(crate) type MayJoin<'a> = dyn Fn(bool, &str) -> bool + 'a;
+
+/// The part of a block's budget that the statements of its own session take at most. Beside the files that a block names
+/// and the lines that tell of more, each of them has room.
+const OWN_STATEMENTS_SHARE: f64 = 0.25;
+
+/// What the first fit of a session's own statements may take. That fit charges the frame to their share; the frame's
+/// sentence on a disagreement comes on top, so it takes none of their room.
+fn own_statements_budget(budget: f64) -> f64 {
+    let sentence = crate::memory_render::DISAGREEMENT_SENTENCE;
+    budget * OWN_STATEMENTS_SHARE + crate::token_cache::cached_estimate_tokens(sentence) as f64
+}
+
+/// How long the look for a session's own statements goes on, with the reads of what it finds. Where the look fails, those
+/// that stood are read for as long once more.
+const OWN_STATEMENTS_TIME: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// `common`, the read of a pass, with lasting statements that its session `session_id` recorded itself, read at the same
+/// commit. Without `joins` those are the ones that `stood` in the stored block, read by their ids. With it, the project's
+/// decisions are asked as well, and each one that it admits has a line while there is room, the newest first. One that was
+/// withdrawn is served by neither. Where the decisions cannot be asked, `joins` judges those that stood alone. Any other
+/// failure proves nothing of any of them.
+pub(crate) fn with_own_statements(
+    kernel: &KernelOpenCoordinator,
+    project: &ProjectBinding,
+    session_id: &str,
+    budget: f64,
+    common: &CanonicalMemorySnapshot,
+    stood: &[String],
+    joins: Option<&MayJoin<'_>>,
+) -> Result<CanonicalMemorySnapshot, KernelOutcome> {
+    let store = kernel.kernel_store()?;
+    let as_of = common.known_as_of;
+    let admits = |id: &str, rationale: &str| {
+        let is_standing = stood.iter().any(|own| own == id);
+        own_message(rationale, session_id)
+            .is_some_and(|message| joins.is_none_or(|joins| joins(is_standing, &message)))
+    };
+    let limit =
+        || EvalBudget::unbounded().bounded_by(std::time::Instant::now() + OWN_STATEMENTS_TIME);
+    #[cfg(test)]
+    let limit = || {
+        let untimed = UNTIMED_LOOKS.lock().unwrap();
+        let is_untimed = untimed.iter().any(|digest| digest == project.digest());
+        is_untimed.then(EvalBudget::unbounded).unwrap_or_else(limit)
+    };
+    // Without `joins` the reads wait as the common read does.
+    let mut time = joins.map(|_| limit());
+    let lists = kernel::ScopeListSlot::default();
+    let mut ids: Vec<String> = Vec::new();
+    if let Some(time_of_walk) = &time {
+        let bounds = kernel::WalkBounds {
+            decisions: MAX_READ_ROWS,
+            payload_bytes: MAX_WALK_BYTES,
+            largest_payload: MAX_READ_ROW_BYTES as u64,
+        };
+        let found = store.matching_decisions_within_budget(
+            as_of,
+            None,
+            project.scope_term(),
+            project.scope(),
+            Some(&project.scope_id()),
+            &lists,
+            bounds,
+            &mut |id, payload| {
+                kernel::StoredDecision::decode(payload)
+                    .is_ok_and(|texts| admits(id, &texts.rationale))
+            },
+            time_of_walk,
+        );
+        #[cfg(test)]
+        run_read_cut("walked");
+        match found {
+            Ok(found) => ids.extend(found.candidates.into_iter().map(|found| found.object_id)),
+            Err(_) if !stood.is_empty() => time = Some(limit()),
+            Err(error) => return Err(error.into()),
+        }
+    }
+    // What the walk did not come to stands by its id.
+    let unmet = stood.iter().filter(|id| !ids.contains(id));
+    let unmet: Vec<String> = unmet.cloned().collect();
+    ids.extend(unmet);
+    let mut own = ReadResponse {
+        known_as_of: as_of,
+        tip: as_of,
+        rows: Vec::new(),
+        truncated: false,
+        decisions: std::collections::HashMap::new(),
+    };
+    // The walk tests no visibility and no category: one that is for search alone takes no place here.
+    for ids in ids.chunks(MAX_READ_OBJECT_IDS) {
+        let mut read = read_visible_page(
+            &store,
+            project,
+            Surface::AutoInject,
+            Some(as_of),
+            RowSelection::Objects(ids),
+            None,
+            (MAX_READ_ROWS, MAX_READ_ROW_BYTES),
+            false,
+            time.as_ref(),
+            Some(&lists),
+        )?;
+        // The walk hands on a payload that is too long to be tested, so each is asked again.
+        read.rows.retain(|row| {
+            let decision = read.decisions.get(&row.object.object_id);
+            crate::memory_capture::is_capture_memory(&row.object)
+                && decision.is_some_and(|own| {
+                    is_positive_memory_category(&own.decision_kind)
+                        && admits(&own.object_id, &own.payload.rationale)
+                })
+        });
+        read.rows.truncate(MAX_READ_OBJECT_IDS - own.rows.len());
+        for row in read.rows {
+            let id = &row.object.object_id;
+            own.decisions.extend(read.decisions.remove_entry(id));
+            own.rows.push(row);
+        }
+        if own.rows.len() == MAX_READ_OBJECT_IDS {
+            break;
+        }
+    }
+    show_leads(&mut own);
+    #[cfg(test)]
+    run_read_cut("own rows");
+    show_contests(&store, project, &mut own, time.as_ref())?;
+    let own = injectable_snapshot_with(
+        own,
+        Vec::new(),
+        Vec::new(),
+        &std::collections::HashMap::new(),
+        own_statements_budget(budget),
+        common.row_handle,
+    );
+    if let Some(incarnation) = common.incarnation {
+        store.require_incarnation(incarnation)?;
+    }
+    if own.inventory.lines.is_empty() {
+        let mut block = common.clone();
+        // None of them stands in the block, and each that was found found no room.
+        block.candidates = common.candidates.with_own(&own.candidates);
+        return Ok(block);
+    }
+    Ok(common.with_own(own, budget))
+}
+
+/// The message that a lasting statement of session `session_id` comes from, by its capture `rationale`. `None` for a
+/// statement of another session, for work in progress, and for one that a whole message does not stand for: the answer
+/// to a question, a comment on a line, the line of a command, and a piece of a long text.
+fn own_message(rationale: &str, session_id: &str) -> Option<String> {
+    #[derive(serde::Deserialize)]
+    struct Source {
+        session: String,
+        message: String,
+        lifetime: Option<String>,
+    }
+    let source: Source = serde_json::from_str(rationale).ok()?;
+    let is_whole = !source.message.is_empty()
+        && !source.message.starts_with("opencode-")
+        && !crate::memory_capture::cite::is_hashed_source_id(&source.message);
+    let is_lasting = source.lifetime.as_deref() != Some("current_work");
+    (is_whole && is_lasting && source.session == session_id).then_some(source.message)
 }
 
 /// The rows a new session of the project receives in a block whose lines open with `handle`,
@@ -731,7 +1055,7 @@ pub(crate) fn delivered_rows(
     )?;
     let stored = response.decisions.clone();
     show_leads(&mut response);
-    show_contests(store, project, &mut response)?;
+    show_contests(store, project, &mut response, None)?;
     // The block orders its rows by the project's marks, so the rows the budget keeps are the ones a session's read keeps.
     let marks = crate::block_order::marks(store, project, response.known_as_of)?;
     let snapshot = injectable_snapshot_with(
@@ -749,6 +1073,37 @@ pub(crate) fn delivered_rows(
         .collect())
 }
 
+/// The ids of the memories that the block of a new session of the project has no room for, in the order in which the block takes them, behind
+/// the snapshot that was read. The read is a pass's own, so the files that the block names take their share, for a session
+/// that has stated none of them: what a session states itself its block leaves out, and the block of the next one does not.
+/// `None` where the store gives no read, where the caps of the read cut its memories or the records of its files short,
+/// where the history of a file or a document gave no answer in time, and where there are more ids than a page has rows.
+pub(crate) fn without_room(
+    kernel: &KernelOpenCoordinator,
+    project: &ProjectBinding,
+    memory_budget_tokens: f64,
+    row_handle: RowHandle,
+) -> Option<(i64, Vec<String>)> {
+    const NO_SESSION: &str = "";
+    let wait = PassWait::default();
+    // The read has ids as handles, which keeps each memory: a numbered block passes over those whose ids go past its bytes.
+    let every = RowHandle::ObjectId;
+    let read = read_at_tip(kernel, project, NO_SESSION, f64::MAX, Some(&wait), every);
+    let CanonicalMemoryRead::Available(mut whole) = read else {
+        return None;
+    };
+    if whole.truncated || wait.lacks_an_answer() {
+        return None;
+    }
+    // The fit has the handle of the block.
+    whole.row_handle = row_handle;
+    let none = CanonicalMemorySnapshot::new(whole.known_as_of, false, Vec::new());
+    let block = whole.with_own(none, memory_budget_tokens);
+    let ids = block.left_for_room();
+    let (page_rows, _) = read_caps(Capped::Facts, project);
+    (ids.len() <= page_rows).then_some((whole.known_as_of, ids))
+}
+
 /// Every lasting row a new session of the project can receive, with no budget over them, each in the longest form that a
 /// block prints: a block that lists a file dates the user's statements and pays for the dates.
 pub(crate) fn lasting_rows(
@@ -764,7 +1119,7 @@ pub(crate) fn lasting_rows(
     )?;
     show_leads(&mut response);
     let statements = crate::named_files::user_statements(&response);
-    show_contests(store, project, &mut response)?;
+    show_contests(store, project, &mut response, None)?;
     crate::named_files::date_statements(store, &mut response, &statements)?;
     let snapshot = injectable_snapshot_with(
         response,
@@ -825,7 +1180,20 @@ pub(crate) fn read_other_sessions(
     project: &ProjectBinding,
     sessions: &[Option<&str>],
     tip: i64,
+    caps: (usize, usize),
+) -> Result<ReadResponse, kernel::KernelError> {
+    read_other_sessions_noting(store, project, sessions, tip, caps, |_, _| ())
+}
+
+/// [`read_other_sessions`], which hands `passed_over` each row that a delivery left out as a statement of its own session
+/// and that no other one took.
+fn read_other_sessions_noting(
+    store: &kernel::KernelStore,
+    project: &ProjectBinding,
+    sessions: &[Option<&str>],
+    tip: i64,
     (max_rows, max_row_bytes): (usize, usize),
+    mut passed_over: impl FnMut(kernel::VisibleRow, kernel::DecisionRow),
 ) -> Result<ReadResponse, kernel::KernelError> {
     #[derive(Default)]
     struct Allowance {
@@ -921,11 +1289,13 @@ pub(crate) fn read_other_sessions(
             let work = row.visibility == SurfaceVisibility::Visible
                 && crate::memory_capture::is_current_work(&row.object, &decision);
             let mut delivered = false;
+            let mut is_own = false;
             for delivery in deliveries
                 .iter_mut()
                 .filter(|delivery| !delivery.facts.full)
             {
                 if owner.is_some() && owner.as_deref() == delivery.session {
+                    is_own = true;
                     continue;
                 }
                 let (allowance, (rows, bytes)) = if work {
@@ -950,6 +1320,8 @@ pub(crate) fn read_other_sessions(
                     .decisions
                     .insert(row.object.object_id.clone(), decision);
                 response.rows.push(row);
+            } else if is_own {
+                passed_over(row, decision);
             }
         }
     }
@@ -1015,7 +1387,7 @@ fn contest_id(id: &str) -> std::borrow::Cow<'_, str> {
 }
 
 /// The contested line: the statement, the day it was first recorded, the day
-/// of its newest contest, and the contesting memory with its excerpt, both cut
+/// of the commit that wrote its row, and the contesting memory with its excerpt, both cut
 /// from the id and the text as this build gives them out. A day
 /// the commit log cannot supply reads `unknown date`.
 fn contested_line(
@@ -1181,11 +1553,12 @@ fn marked_line(
 /// search at the response's snapshot, so a contest shows the text of a
 /// memory that is live, belongs to the project, is not hidden, stale or disputed,
 /// and has normal sensitivity there. An active labeled observation, such as an
-/// assistant's report, can still be quoted. A failed read fails the pass.
+/// assistant's report, can still be quoted. A failed read fails the pass, and so does one that `budget` ends.
 fn show_contests(
     store: &kernel::KernelStore,
     project: &ProjectBinding,
     response: &mut ReadResponse,
+    budget: Option<&EvalBudget>,
 ) -> Result<(), kernel::KernelError> {
     let marked = marked_statements(response);
     let mut ids: Vec<String> = marked
@@ -1194,7 +1567,7 @@ fn show_contests(
         .collect();
     ids.sort_unstable();
     ids.dedup();
-    let observations = quotable_observations(store, project, response.known_as_of, &ids)?;
+    let observations = quotable_observations(store, project, response.known_as_of, &ids, budget)?;
     let observation = |mark: &Marked| {
         let contest = mark.contest.as_ref()?;
         observations.get(&contest.memory).map(String::as_str)
@@ -1204,7 +1577,10 @@ fn show_contests(
         .filter_map(|mark| dated_commits(mark, observation(mark).is_some()))
         .flat_map(|(stated_seq, other_seq)| [stated_seq, other_seq])
         .collect();
-    let times = store.commits_recorded_at(&seqs)?;
+    let times = match budget {
+        Some(budget) => store.commits_recorded_at_within_budget(&seqs, budget)?,
+        None => store.commits_recorded_at(&seqs)?,
+    };
     for mark in marked {
         let Some(decision) = response.decisions.get_mut(&mark.statement) else {
             continue;
@@ -1224,10 +1600,13 @@ fn quotable_observations(
     project: &ProjectBinding,
     as_of: i64,
     ids: &[String],
+    budget: Option<&EvalBudget>,
 ) -> Result<std::collections::HashMap<String, String>, kernel::KernelError> {
     let mut observations = std::collections::HashMap::new();
     let mut labeled = Vec::new();
-    for (row, decision) in served_objects(store, project, Surface::ExplicitSearch, as_of, ids)? {
+    for (row, decision) in
+        served_objects(store, project, Surface::ExplicitSearch, as_of, ids, budget)?
+    {
         if row.visibility != SurfaceVisibility::Hidden
             && row.object.sensitivity == kernel::Sensitivity::Normal
             && crate::memory_capture::is_memory_decision(&row.object)
@@ -1242,7 +1621,7 @@ fn quotable_observations(
     }
     // Explicit search can still serve a marked observation. Withhold its quote using the same
     // historical cut as the visibility read.
-    for marked in store.contest_marked_ids_as_of(as_of, &labeled)? {
+    for marked in store.contest_marked_ids_as_of(as_of, &labeled, budget)? {
         observations.remove(&marked);
     }
     Ok(observations)
@@ -1258,19 +1637,24 @@ fn served_objects(
     surface: Surface,
     as_of: i64,
     ids: &[String],
+    budget: Option<&EvalBudget>,
 ) -> Result<Vec<(kernel::VisibleRow, Option<kernel::DecisionRow>)>, kernel::KernelError> {
     let mut served = Vec::new();
     let mut pending: Vec<&[String]> = ids
         .chunks(crate::kernel_routes::read::MAX_READ_OBJECT_IDS)
         .collect();
     while let Some(chunk) = pending.pop() {
-        let mut read = crate::kernel_routes::read::read_visible_within(
+        let mut read = read_visible_page(
             store,
             project,
             surface,
             Some(as_of),
-            crate::kernel_routes::read::RowSelection::Objects(chunk),
+            RowSelection::Objects(chunk),
+            None,
             (MAX_READ_ROWS, MAX_READ_ROW_BYTES),
+            false,
+            budget,
+            None,
         )?;
         if read.truncated {
             if chunk.len() > 1 {
@@ -1384,6 +1768,66 @@ impl ReadReport {
     }
 }
 
+/// What the log tells of a composition, and the ids of the entries that the block serves. Two compositions with one text
+/// are told apart by those.
+#[derive(Hash)]
+pub(crate) struct BlockReport {
+    entries: Vec<String>,
+    text: String,
+}
+
+/// The composition of each session's block that was handed to the log last, by a fingerprint of its [`BlockReport`]. A line
+/// that the log drops is not handed to it again. It stands under the reader that it was read for: sessions of two projects
+/// or principals can have one id. Where one more session comes than [`BLOCK_REPORT_SESSIONS`], the others are forgotten and
+/// can be told once more.
+#[derive(Default)]
+pub(crate) struct BlockReports(std::sync::Mutex<std::collections::HashMap<(String, String), u64>>);
+
+const BLOCK_REPORT_SESSIONS: usize = 1_024;
+
+/// The bucket estimate assumes a 7/8 load factor with power-of-two sizing, one control byte
+/// per bucket, and a 16-byte trailing control group. No session id is longer than a request's can be: a pass is refused
+/// with a longer one ahead of its read.
+pub(crate) const BLOCK_REPORT_RETAINED_BYTES_BOUND: usize = {
+    let bucket_bytes = std::mem::size_of::<((String, String), u64)>() + 1;
+    let key_bytes = crate::kernel_routes::project::READER_ID_BYTES_MAX
+        + crate::transform::MAX_REQUEST_IDENTITY_BYTES;
+    std::mem::size_of::<BlockReports>()
+        + BLOCK_REPORT_SESSIONS * (2 * bucket_bytes + key_bytes)
+        + 16
+};
+
+impl BlockReports {
+    /// The line that tells `reader`'s composition `report` of the block of `session_id`. `None` where it is the one that
+    /// was told last. The caller logs the line, outside the lock. It masks what an id can hold as each text that is given
+    /// out.
+    pub(crate) fn line(
+        &self,
+        reader: &ProjectBinding,
+        session_id: &str,
+        report: &BlockReport,
+    ) -> Option<String> {
+        let session = (reader.reader_id(), session_id.to_owned());
+        let mut told = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if told.len() == BLOCK_REPORT_SESSIONS && !told.contains_key(&session) {
+            told.clear();
+        }
+        let composition = told.hasher().hash_one(report);
+        let is_told = told.insert(session, composition) == Some(composition);
+        drop(told);
+        (!is_told).then(|| {
+            format!(
+                "daemon: project memory block of session \"{}\": {}",
+                served(session_id).escape_debug(),
+                report.text
+            )
+        })
+    }
+}
+
 /// [`injectable_snapshot_with`] for a block whose lines open with object ids.
 #[cfg(test)]
 fn injectable_snapshot(
@@ -1400,6 +1844,20 @@ fn injectable_snapshot(
         memory_budget_tokens,
         RowHandle::ObjectId,
     )
+}
+
+/// What opens the text of a block's line whose record is kept for one principal alone. The daemon
+/// serves such a record on that principal's route alone, so the line is its reader's own.
+const PRINCIPAL_MARK: &str = "(for this user alone) ";
+
+/// The text of the block's line for `decision`: the summary as served, behind [`PRINCIPAL_MARK`]
+/// where the record names the principal it applies to.
+fn principal_marked(decision: &kernel::DecisionRow) -> String {
+    let summary = served(&decision.payload.summary);
+    match decision.attribution.applies_to {
+        Some(_) => format!("{PRINCIPAL_MARK}{summary}"),
+        None => summary.into_owned(),
+    }
 }
 
 /// The domain filter the injectable memory surface applies to canonical rows:
@@ -1458,7 +1916,7 @@ fn injectable_snapshot_with(
                 decision.decision_kind.clone()
             },
             // Ahead of the budget, of the cap of a line and of its escaping.
-            content: served(&decision.payload.summary).into_owned(),
+            content: principal_marked(decision),
         };
         if work {
             current_work.push((crate::memory_capture::stated_commit(decision), memory));
@@ -1474,7 +1932,24 @@ fn injectable_snapshot_with(
     let current_work: Vec<CanonicalMemory> =
         current_work.into_iter().map(|(_, memory)| memory).collect();
     let lasting = crate::block_order::order(lasting, marks);
+    fitted(
+        (known_as_of, truncated),
+        [unread_docs, named_files, lasting, current_work, Vec::new()],
+        memory_budget_tokens,
+        row_handle,
+    )
+}
+
+/// The snapshot of the rows that [`injectable_snapshot_with`] trims, each kind in its order. `told` has the lines of an
+/// earlier trim of them that tell what it left out, and the block tells of that still.
+fn fitted(
+    (known_as_of, truncated): (i64, bool),
+    [unread_docs, named_files, lasting, current_work, told]: [Vec<CanonicalMemory>; 5],
+    memory_budget_tokens: f64,
+    row_handle: RowHandle,
+) -> CanonicalMemorySnapshot {
     let estimate = crate::token_cache::cached_estimate_tokens;
+    let also = also_in_memory_rows(true, true);
     /// The kinds of row a trim left out of the block.
     struct LeftOut {
         statements: bool,
@@ -1499,8 +1974,8 @@ fn injectable_snapshot_with(
             .filter(|row| is_positive_memory_category(&row.category))
             .count();
         let left_out = LeftOut {
-            statements: kept_statements < lasting.len(),
-            work: kept_work < current_work.len(),
+            statements: kept_statements < lasting.len() || told.contains(&also[0]),
+            work: kept_work < current_work.len() || told.contains(&also[1]),
         };
         (rows, left_out)
     };
@@ -1510,11 +1985,7 @@ fn injectable_snapshot_with(
     // element's charge with both of its lines, so the element is paid for
     // inside the budget whichever lines it then holds.
     if whole_left_out.statements || whole_left_out.work {
-        let charge = crate::m0_compose::section_cost(
-            &also_in_memory_rows(true, true),
-            ALSO_IN_MEMORY_SECTION,
-            estimate,
-        );
+        let charge = crate::m0_compose::section_cost(&also, ALSO_IN_MEMORY_SECTION, estimate);
         let (narrowed, narrowed_left_out) = trim(memory_budget_tokens - charge as f64);
         // A narrowed trim that admits a row replaces the first trim, and
         // the element's lines say what it leaves out. The smaller budget
@@ -1544,6 +2015,11 @@ fn injectable_snapshot_with(
         CanonicalMemorySnapshot::with_row_handle(known_as_of, truncated, rows, row_handle)
             .with_inventory(inventory);
     snapshot.shown = shown;
+    let entries = lasting.into_iter().chain(current_work);
+    snapshot.candidates = Arc::new(Candidates {
+        taken_up: entries.map(|entry| entry.object_id).collect(),
+        own: Vec::new(),
+    });
     snapshot
 }
 
@@ -2042,8 +2518,10 @@ mod tests {
             injectable_snapshot(response(rows(), decisions()), UNBOUNDED)
         );
 
-        let tight_by_id = read(400.0, RowHandle::ObjectId);
-        let tight_numbered = read(400.0, RowHandle::Number);
+        let frame = crate::memory_render::delivered_memory_frame();
+        let tight = crate::token_cache::cached_estimate_tokens(frame) as f64 + 353.0;
+        let tight_by_id = read(tight, RowHandle::ObjectId);
+        let tight_numbered = read(tight, RowHandle::Number);
         assert!(
             tight_numbered.served_ids().len() > tight_by_id.served_ids().len(),
             "{} numbered against {} by id",
@@ -2066,7 +2544,7 @@ mod tests {
             "{block}"
         );
         assert!(
-            crate::token_cache::cached_estimate_tokens(&block) <= 400,
+            crate::token_cache::cached_estimate_tokens(&block) as f64 <= tight,
             "{block}"
         );
     }
@@ -2310,7 +2788,7 @@ mod tests {
         .unzip();
         let mut read = response(rows, decisions);
         let project = project("/work/app");
-        show_contests(&store, &project, &mut read).unwrap();
+        show_contests(&store, &project, &mut read, None).unwrap();
         let shown = |object_id: &str| read.decisions[object_id].payload.summary.as_str();
         assert_eq!(
             shown("stated-held"),
@@ -2336,7 +2814,7 @@ mod tests {
         let returned = std::thread::scope(|scope| {
             store.with_readers_held_for_test(|| {
                 scope.spawn(|| {
-                    done.send(show_contests(&store, &project, &mut unmarked).is_ok())
+                    done.send(show_contests(&store, &project, &mut unmarked, None).is_ok())
                         .unwrap()
                 });
                 wait.recv_timeout(std::time::Duration::from_secs(3))
@@ -2408,7 +2886,7 @@ mod tests {
                 .unzip();
             let mut read = response(rows, decisions);
             let statements = crate::named_files::user_statements(&read);
-            show_contests(&store, &project, &mut read).unwrap();
+            show_contests(&store, &project, &mut read, None).unwrap();
             crate::named_files::date_statements(&store, &mut read, &statements).unwrap();
             read.decisions
                 .into_iter()
@@ -2463,7 +2941,7 @@ mod tests {
         log.execute_batch("ALTER TABLE commit_log RENAME TO commit_log_unavailable")
             .unwrap();
         assert!(matches!(
-            show_contests(&store, &project, &mut read),
+            show_contests(&store, &project, &mut read, None),
             Err(kernel::KernelError::Io)
         ));
         assert_eq!(
@@ -2472,7 +2950,7 @@ mod tests {
         );
         log.execute_batch("ALTER TABLE commit_log_unavailable RENAME TO commit_log")
             .unwrap();
-        show_contests(&store, &project, &mut read).unwrap();
+        show_contests(&store, &project, &mut read, None).unwrap();
         assert_eq!(
             read.decisions["replaced"].payload.summary,
             replaced_line("User stated: S.", None, None)
@@ -2655,6 +3133,7 @@ mod tests {
             ],
         );
         assert_eq!(first.served_ids(), ["a", "b"]);
+        assert!(first.report().text.starts_with("entries served: 2;"));
         assert_eq!(
             first.served_set_digest(),
             kernel::served_set_digest(["a", "b"])
@@ -3346,6 +3825,287 @@ mod tests {
         )
     }
 
+    /// `stored` as a record that the daemon keeps for the person `ana` alone.
+    fn kept_for_ana((row, mut decision): (VisibleRow, DecisionRow)) -> (VisibleRow, DecisionRow) {
+        let name = Some("ana".to_owned());
+        decision.attribution = kernel::DecisionAttribution {
+            author: name.clone(),
+            applies_to: name,
+        };
+        (row, decision)
+    }
+
+    /// The line of a record that is kept for its reader alone says so, whatever its first words are, one of work in
+    /// progress as well. A record of the project says nothing, also where it names the same person as its author. The
+    /// mark moves the block's revision.
+    #[test]
+    fn the_line_of_a_record_kept_for_one_principal_says_whom_it_is_for() {
+        let mut authored = rule("mem_project", "User stated: We ship on Thursdays.");
+        authored.1.attribution.author = Some("ana".to_owned());
+        let own = rule("mem_own", "Ana prefers tabs.");
+        let mut unauthored = kept_for_ana(own.clone());
+        unauthored.1.attribution.author = None;
+        let work = open_work("mem_work", 3, "User stated: I am moving the parser.");
+        let snapshot = snapshot_of(
+            &[unauthored, authored.clone(), kept_for_ana(work)],
+            UNBOUNDED,
+        );
+        let mut lines: Vec<String> = snapshot.rows().iter().map(render_memory_line).collect();
+        lines.sort();
+        assert_eq!(
+            lines,
+            [
+                "mem_own: (for this user alone) Ana prefers tabs.",
+                "mem_project: User stated: We ship on Thursdays.",
+                "mem_work: (for this user alone) User stated: I am moving the parser.",
+            ]
+        );
+        assert_ne!(
+            snapshot_of(&[kept_for_ana(own.clone()), authored.clone()], UNBOUNDED).revision(),
+            snapshot_of(&[own, authored], UNBOUNDED).revision()
+        );
+    }
+
+    /// The mark stands behind the handle in both forms of the block: behind the number and behind the id.
+    #[test]
+    fn a_line_opens_with_its_handle_and_then_says_whom_it_is_for() {
+        for (handle, own, shared) in [
+            (
+                RowHandle::Number,
+                "1: (for this user alone) User stated: I prefer tabs.",
+                "2: User stated: Ship it.",
+            ),
+            (
+                RowHandle::ObjectId,
+                "mem_a: (for this user alone) User stated: I prefer tabs.",
+                "mem_b: User stated: Ship it.",
+            ),
+        ] {
+            let (rows, decisions) = [
+                kept_for_ana(rule("mem_a", "User stated: I prefer tabs.")),
+                rule("mem_b", "User stated: Ship it."),
+            ]
+            .into_iter()
+            .unzip();
+            let snapshot = injectable_snapshot_with(
+                response(rows, decisions),
+                Vec::new(),
+                Vec::new(),
+                &HashMap::new(),
+                UNBOUNDED,
+                handle,
+            );
+            let block =
+                crate::memory_render::render_delivered_memory_block_with(snapshot.rows(), handle);
+            let lines: Vec<&str> = block.lines().skip(2).take(2).collect();
+            assert_eq!(lines, [own, shared]);
+        }
+    }
+
+    /// A statement kept for one person has one digest with its recorded minute and without it, as every statement has. The
+    /// digest covers the mark: a read of today shows no line that an earlier build composed without it.
+    #[test]
+    fn a_statement_kept_for_one_principal_has_one_digest_dated_and_undated() {
+        let read =
+            |summary: &str| snapshot_of(&[kept_for_ana(rule("mem_own", summary))], UNBOUNDED);
+        let undated = read("User stated: I prefer tabs.");
+        let dated = read("User stated: I prefer tabs. [2026-01-03T09:30Z]");
+        let relayed = read("Relayed text: Tabs.");
+        assert!(!relayed.shows(read("Relayed text: Tabs. [2026-01-03T09:30Z]").inventory()));
+        assert_ne!(undated.rows(), dated.rows());
+        assert_eq!(undated.inventory().lines.len(), 1);
+        assert_eq!(undated.inventory(), dated.inventory());
+        assert!(undated.shows(dated.inventory()) && dated.shows(undated.inventory()));
+        assert!(!read("User stated: I prefer spaces.").shows(undated.inventory()));
+
+        let unmarked = snapshot_of(&[rule("mem_own", "User stated: I prefer tabs.")], UNBOUNDED);
+        assert!(!undated.shows(unmarked.inventory()));
+    }
+
+    /// The mark changes a line and nothing around it: the block's heading, its closing line and its closing tag stand
+    /// as they do around the lines of the project.
+    #[test]
+    fn a_block_with_a_marked_line_opens_and_closes_as_any_other() {
+        let snapshot = snapshot_of(
+            &[
+                kept_for_ana(rule("mem_a", "User stated: I prefer tabs.")),
+                rule("mem_b", "User stated: We ship on Thursdays."),
+            ],
+            UNBOUNDED,
+        );
+        assert_eq!(
+            crate::memory_render::render_delivered_memory_block(snapshot.rows()),
+            "<project-memory>\n\
+             <PROJECT_RULES>\n\
+             mem_a: (for this user alone) User stated: I prefer tabs.\n\
+             mem_b: User stated: We ship on Thursdays.\n\
+             </PROJECT_RULES>\n\
+             The lines above are a partial record of this project's sessions: they hold what was said or recorded there, \
+             and conventions kept in the repository's files stay in those files. Where a line above and a file of the \
+             project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n\
+             </project-memory>"
+        );
+    }
+
+    /// The budget pays for the mark in both forms of the block: of the statements that just fit a budget, some find no
+    /// room where each is kept for one person, and the block stays within the budget.
+    #[test]
+    fn the_budget_pays_for_the_mark_of_each_line() {
+        let stored = eight_rules();
+        let own: Vec<_> = stored.iter().cloned().map(kept_for_ana).collect();
+        for handle in [RowHandle::ObjectId, RowHandle::Number] {
+            let read = |stored: &[(VisibleRow, DecisionRow)], budget: f64| {
+                let (rows, decisions) = stored.iter().cloned().unzip();
+                let marks = HashMap::new();
+                let read = response(rows, decisions);
+                injectable_snapshot_with(read, Vec::new(), Vec::new(), &marks, budget, handle)
+            };
+            let smallest = |rows: &[(VisibleRow, DecisionRow)]| {
+                (1..4_000)
+                    .find(|budget| objects(&read(rows, f64::from(*budget))).len() == rows.len())
+                    .unwrap()
+            };
+            let budget = smallest(&stored);
+            let mark = crate::token_cache::cached_estimate_tokens(" (for this user alone)");
+            let charged = (smallest(&own) - budget) as usize;
+            assert_eq!(charged, mark * stored.len(), "{handle:?}");
+            let budget = f64::from(budget);
+            let marked = read(&own, budget);
+            let kept = objects(&marked).len();
+            assert!(0 < kept && kept < stored.len(), "{handle:?}: {kept}");
+            assert_eq!(element_lines(&marked), [STATEMENTS_LINE], "{handle:?}");
+            let block =
+                crate::memory_render::render_delivered_memory_block_with(marked.rows(), handle);
+            let tokens = crate::token_cache::cached_estimate_tokens(&block);
+            assert!(tokens as f64 <= budget, "{handle:?}: {tokens} of {budget}");
+        }
+    }
+
+    /// What a session's own statements take in a block that others fill, at the two budgets to which a change that admits
+    /// more is held: a quarter at most, from the work first and then from the last statements. The block stays in its
+    /// budget and tells what it leaves out. A later read of those that stand, by their ids, gives the same block.
+    #[test]
+    fn a_sessions_own_statements_take_the_place_of_work_and_then_of_the_last_statements() {
+        let own: Vec<_> = (0..200)
+            .map(|n| {
+                let text = format!("User stated: Own module {n:03} logs to a file of its own.");
+                rule(&format!("own-{n:03}"), &text)
+            })
+            .collect();
+        for budget in [1_350.0, 4_000.0] {
+            let [mut untouched, mut work_gone, mut statements_gone] = [0; 3];
+            // At 4,000 tokens the first statement gives way where there are some 200 others.
+            for others in (0..=240).step_by(6) {
+                let mut stored: Vec<_> = (0..others)
+                    .map(|n| {
+                        let text = format!("User stated: Module {n:03} keeps its settings apart.");
+                        rule(&format!("other-{n:03}"), &text)
+                    })
+                    .collect();
+                stored.extend((0..60).map(|n| {
+                    let text = format!("User stated: Page {n:02} still needs its error states.");
+                    open_work(&format!("work-{n:02}"), 100 - n, &text)
+                }));
+                let common = snapshot_of(&stored, budget);
+                let asked = snapshot_of(&own, own_statements_budget(budget));
+                let block = common.with_own(asked, budget);
+                let case = format!("{budget} {others}");
+                let of = |snapshot: &CanonicalMemorySnapshot, prefix: &str| -> Vec<String> {
+                    let ids = snapshot.rows().iter().map(|row| row.object_id.clone());
+                    ids.filter(|id| id.starts_with(prefix)).collect()
+                };
+
+                let joined = of(&block, "own-");
+                assert!(!joined.is_empty() && joined.len() < own.len(), "{case}");
+                assert_eq!(joined, block.inventory().own, "{case}");
+                assert!(
+                    joined.iter().eq(own
+                        .iter()
+                        .take(joined.len())
+                        .map(|(row, _)| &row.object.object_id)),
+                    "{case}"
+                );
+                assert!(block_tokens(&block) as f64 <= budget, "{case}");
+
+                let [statements, work] = ["other-", "work-"].map(|of_kind| {
+                    let (before, after) = (of(&common, of_kind), of(&block, of_kind));
+                    assert!(before.starts_with(&after), "{case} {of_kind}");
+                    assert!(
+                        after.len() == before.len() || !element_lines(&block).is_empty(),
+                        "{case}"
+                    );
+                    (before.len() - after.len(), after.len())
+                });
+                assert!(statements.0 == 0 || work.1 == 0, "{case}");
+                let told = element_lines(&block);
+                assert!(
+                    element_lines(&common)
+                        .iter()
+                        .all(|line| told.contains(line)),
+                    "{case}"
+                );
+                untouched += usize::from(statements.0 + work.0 == 0);
+                work_gone += work.0;
+                statements_gone += statements.0;
+
+                let standing: Vec<_> = own.iter().take(joined.len()).cloned().collect();
+                let again = common.with_own(
+                    snapshot_of(&standing, own_statements_budget(budget)),
+                    budget,
+                );
+                assert_eq!(again.revision(), block.revision(), "{case}");
+                assert!(again.shows(block.inventory()), "{case}");
+            }
+            assert!(
+                untouched > 0 && work_gone > 0 && statements_gone > 0,
+                "{budget}"
+            );
+        }
+    }
+
+    /// Three trims make a block with statements of its own session. Each entry that was taken up for it stands in it or is
+    /// left out for room, once, and in the block's order: the common trim passed over a long statement that stands ahead of
+    /// those that the last one drops. What was not taken up stays the session's own.
+    #[test]
+    fn what_each_of_three_trims_leaves_out_is_left_out_for_room_once() {
+        let entries = |kind: &str, count: usize, long: usize| -> Vec<_> {
+            let text = |n| format!("User stated: The {kind} module {n:03} logs to a file.");
+            let mut entries: Vec<_> = (0..count)
+                .map(|n| rule(&format!("{kind}-{n:03}"), &text(n)))
+                .collect();
+            entries[long] = rule(&format!("{kind}-{long:03}"), &text(long).repeat(60));
+            entries
+        };
+        let ids = |stored: &[(VisibleRow, DecisionRow)]| -> Vec<String> {
+            let rows = stored.iter().map(|(row, _)| row.object.object_id.clone());
+            rows.collect()
+        };
+        let (own, others) = (entries("own", 60, 8), entries("other", 120, 40));
+        let budget = 1_350.0;
+        let mut common = snapshot_of(&others, budget);
+        let passed_over = [ids(&own), vec!["own-not-asked".to_owned()]].concat();
+        Arc::make_mut(&mut common.candidates).own = passed_over;
+        let asked = snapshot_of(&own, budget * OWN_STATEMENTS_SHARE);
+        let before = [&asked, &common].map(CanonicalMemorySnapshot::left_for_room);
+        assert!(before.iter().all(|left_out| left_out.len() > 1));
+        assert_eq!([&before[0][0], &before[1][0]], ["own-008", "other-040"]);
+        // Behind `other-066` the room is 17 tokens. Each line from there to `other-099` costs 18 and each one from
+        // `other-100` costs 17, so the trim kept that one alone behind it.
+        let kept = common.served_ids();
+        assert_eq!(kept[kept.len() - 2..], ["other-066", "other-100"]);
+        let last_kept = kept[kept.len() - 1].to_string();
+        let work = open_work("work", 1, "User stated: Port the importer.");
+        assert_eq!(snapshot_of(&[work], 1.0).left_for_room(), ["work"]);
+
+        let block = common.with_own(asked, budget);
+        let mut every = [ids(&own), ids(&others)].concat();
+        let held = block.served_ids();
+        every.retain(|id| !held.contains(&id.as_str()));
+        assert_eq!(block.left_for_room(), every);
+        assert!(every.contains(&last_kept));
+        assert_eq!(block.candidates.own, ["own-not-asked"]);
+    }
+
     #[test]
     fn a_block_that_leaves_no_row_out_is_the_trimmed_rows_with_no_element() {
         let stored = rules_and_work();
@@ -3428,6 +4188,11 @@ mod tests {
                 assert!(rows.len() < whole.len(), "budget {budget} leaves a row out");
                 assert_eq!(objects(&snapshot), rows, "budget {budget}");
                 assert_eq!(element_lines(&snapshot), lines, "budget {budget}");
+                // What is left out for room is what the model does not keep, in the order of the whole delivery, also
+                // where the second trim leaves out more than the first.
+                let left_out = whole.iter().filter(|row| !rows.contains(row));
+                let left_out: Vec<_> = left_out.map(|row| row.object_id.clone()).collect();
+                assert_eq!(snapshot.left_for_room(), left_out, "budget {budget}");
                 let block = crate::memory_render::render_delivered_memory_block(snapshot.rows());
                 if lines.is_empty() {
                     assert_eq!(
@@ -3736,6 +4501,9 @@ mod tests {
                 }
                 let lines = element_lines(&snapshot);
                 assert_eq!(lines, left_out, "rules {rules}, budget {budget}");
+                // A file that the budget leaves out is no entry left out for room.
+                let kept = kept_rules + kept_work;
+                assert_eq!(snapshot.left_for_room().len(), whole.len() - kept);
                 let mut ids: Vec<&str> =
                     delivered.iter().map(|row| row.object_id.as_str()).collect();
                 ids.sort_unstable();
@@ -3994,6 +4762,11 @@ mod tests {
             line("PROJECT_RULES", "mem_out", &quoting("Out", "300.")),
             line(
                 "PROJECT_RULES",
+                "mem_out",
+                &format!("{out} [2026-01-03T09:30Z]"),
+            ),
+            line(
+                "PROJECT_RULES",
                 "mem_kept",
                 &format!("{statement} [own words]"),
             ),
@@ -4072,5 +4845,111 @@ mod tests {
         assert!(snapshot.shows(snapshot.inventory()));
         let document = line_digest(&document);
         assert!(!listed.contains(&document) && !snapshot.shown.contains(&document));
+        assert!(snapshot.report().text.starts_with("entries served: 5;"));
+    }
+
+    /// A block of no entry with no room for the entries `mem-1` to `mem-<count>`.
+    fn without_room_for(count: usize) -> CanonicalMemorySnapshot {
+        let mut snapshot = CanonicalMemorySnapshot::new(7, false, Vec::new());
+        Arc::make_mut(&mut snapshot.candidates).taken_up =
+            (1..=count).map(|n| format!("mem-{n}")).collect();
+        snapshot
+    }
+
+    #[test]
+    fn the_log_names_24_entries_of_a_reason_and_counts_them_all() {
+        let first_24 = "mem-1, mem-2, mem-3, mem-4, mem-5, mem-6, mem-7, mem-8, mem-9, mem-10, mem-11, mem-12, \
+                        mem-13, mem-14, mem-15, mem-16, mem-17, mem-18, mem-19, mem-20, mem-21, mem-22, mem-23, mem-24";
+        for (count, told) in [
+            (0, "0".to_owned()),
+            (1, "1 (mem-1)".to_owned()),
+            (24, format!("24 ({first_24})")),
+            (30, format!("30 ({first_24} and 6 more)")),
+        ] {
+            let line = format!(
+                "entries served: 0; left out for room: {told}; left out as the session's own statements: {told}"
+            );
+            let mut snapshot = without_room_for(count);
+            let candidates = Arc::make_mut(&mut snapshot.candidates);
+            candidates.own = candidates.taken_up.clone();
+            assert_eq!(snapshot.report().text, line);
+        }
+        // An id is told as this build gives out each stored text, and that of a session as well.
+        let (stored, given) = crate::served_text::tests::older("mem");
+        let told = Candidates::told(std::slice::from_ref(&stored));
+        assert_eq!(told, format!("1 (\"{given}\")"));
+        let (reports, reader) = (BlockReports::default(), project("/projects/one"));
+        let report = without_room_for(0).report();
+        let line = reports.line(&reader, &format!("{stored}\"\n"), &report);
+        let head = format!(r#"daemon: project memory block of session "{given}\"\n": entries"#);
+        assert!(line.as_ref().unwrap().starts_with(&head), "{line:?}");
+    }
+
+    /// One entry in the place of another is another composition, though every count is as before, and also where an earlier
+    /// build stored it under an id that is kept for files today. A file that another session used is not: its line has
+    /// another record then, and the block has the same entries.
+    #[test]
+    fn a_composition_is_known_by_its_entries_and_not_by_the_records_of_its_files() {
+        let reports = BlockReports::default();
+        let reader = project("/projects/one");
+        let is_told = |entry: &str, file: &str| {
+            let row = |id: &str, category: &str| CanonicalMemory {
+                object_id: id.to_owned(),
+                category: category.to_owned(),
+                content: "docs/notes.md".to_owned(),
+            };
+            let file = row(file, crate::memory_render::NAMED_FILES_SECTION);
+            let rows = vec![file, row(entry, "PROJECT_RULES")];
+            let block = CanonicalMemorySnapshot::new(7, false, rows);
+            reports.line(&reader, "ses", &block.report()).is_some()
+        };
+        assert!(is_told("mem-a", "nfu_1"));
+        assert!(!is_told("mem-a", "nfu_2"));
+        assert!(is_told("mem-b", "nfu_2"));
+        assert!(is_told("nfd_0", "nfu_2"));
+        assert!(is_told("nfd_1", "nfu_2"));
+    }
+
+    /// What a block left out is told and is no part of it.
+    #[test]
+    fn two_snapshots_that_differ_in_what_they_left_out_are_equal() {
+        let (one, mut other) = (without_room_for(1), without_room_for(2));
+        for _ in 0..2 {
+            assert_ne!(one.report().text, other.report().text);
+            assert_eq!(one, other);
+            assert_eq!(one.revision(), other.revision());
+            assert_eq!(one.served_set(), other.served_set());
+            other = without_room_for(1);
+            Arc::make_mut(&mut other.candidates).own = vec!["mem-own".to_owned()];
+        }
+    }
+
+    #[test]
+    fn the_record_of_told_compositions_stays_in_its_declared_bytes() {
+        let reports = BlockReports::default();
+        let reader = project("/projects/one").read_by(Some("alice"));
+        let report = without_room_for(0).report();
+        let (mut most_sessions, mut most_bytes) = (0, 0);
+        for session in 0..3_000 {
+            let session = format!("{session:0>256}");
+            assert!(reports.line(&reader, &session, &report).is_some());
+            assert_eq!(reports.line(&reader, &session, &report), None);
+            let told = reports.0.lock().unwrap();
+            let keys: usize = told
+                .keys()
+                .map(|(of, id)| of.capacity() + id.capacity())
+                .sum();
+            // As the bound has it: a 7/8 load factor, a control byte for each bucket, and a group of 16 behind them.
+            let buckets = (told.capacity() * 8).div_ceil(7);
+            let table = buckets * (std::mem::size_of::<((String, String), u64)>() + 1) + 16;
+            most_sessions = most_sessions.max(told.len());
+            most_bytes = most_bytes.max(std::mem::size_of_val(&reports) + keys + table);
+        }
+        assert_eq!(most_sessions, 1_024);
+        assert!(most_bytes > 1_024 * (256 + reader.reader_id().len()));
+        assert!(
+            most_bytes <= BLOCK_REPORT_RETAINED_BYTES_BOUND,
+            "{most_bytes}"
+        );
     }
 }

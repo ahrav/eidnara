@@ -3573,3 +3573,130 @@ fn the_evidence_keyed_read_follows_document_supersession() {
         }
     }
 }
+
+/// The listing by which a session's deletion finds its evidence, and the read of a digest's live evidence that an erase makes. The harness captures left without a live descriptor are those alone whose retired descriptor names the session and whose evidence is of the harness capture class and live, and the live evidence of a digest leaves an ended row out. It rejects a listing that takes evidence of another class, of another session or beside a live descriptor along.
+#[test]
+fn a_sessions_captures_without_a_live_descriptor_are_listed_and_ended_evidence_is_not() {
+    let fixture = Fixture::open();
+    let mut digest = String::new();
+    let shared = "text of two captures";
+    for (key, text, identity, class) in [
+        (
+            "ended",
+            shared,
+            MSG_A,
+            kernel::HARNESS_CAPTURE_RETENTION_CLASS,
+        ),
+        (
+            "current",
+            shared,
+            MSG_B,
+            kernel::HARNESS_CAPTURE_RETENTION_CLASS,
+        ),
+        ("canonical", "text of record", MSG_A, "canonical"),
+    ] {
+        let handle = fixture.store.ingest_exact_artifact(ArtifactIngestRequest {
+            intent: intent(&format!("artifact-{key}")),
+            payload: text.as_bytes().to_vec(),
+            evidence_id: format!("evidence-{key}"),
+            object_id: format!("evidence-object-{key}"),
+            object_kind: "evidence".to_string(),
+            domain_id: DOMAIN.to_string(),
+            source_kind: "tool_output".to_string(),
+            source_id: format!("native/{key}"),
+            source_revision: 1,
+            media_type: "text/plain".to_string(),
+            retention_class: class.to_string(),
+            retain_until: Some(4_000_000_000_000),
+            asserted_sensitivity: Sensitivity::Normal,
+            provider_egress: ProviderEgress::RemoteAllowed,
+            provenance: None,
+        });
+        let handle = handle.unwrap();
+        let evidence = (handle.evidence_id, handle.digest);
+        let revision = if key == "canonical" { "2" } else { "1" };
+        let wanted = request(message(identity, revision), &evidence, text);
+        let (descriptor, _, _) = fixture.publish(key, &wanted).unwrap();
+        if key != "current" {
+            let retire = |envelope: &mut kernel::Envelope<'_>| {
+                envelope.retire_observation(&descriptor.object_id)?;
+                Ok(String::new())
+            };
+            let retired = intent(&format!("retire-{key}"));
+            fixture.store.commit(retired, retire).unwrap();
+        }
+        if text == shared {
+            digest = evidence.1;
+        }
+    }
+    let read = |session: [&str; 3]| {
+        let wait = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let read = fixture.store.preview(wait, |preview| {
+            let page = std::num::NonZeroUsize::new(8).unwrap();
+            let listed = preview.captures_without_live_descriptor(&session, page)?;
+            Ok((listed, preview.live_evidence_of(&digest)?))
+        });
+        read.unwrap().1
+    };
+    let session = [MSG_A[0].1, MSG_A[1].1, MSG_A[2].1];
+    let (listed, mut live) = read(session);
+    assert_eq!(
+        listed,
+        [("evidence-object-ended".to_string(), digest.clone())]
+    );
+    live.sort();
+    assert_eq!(live, ["evidence-object-current", "evidence-object-ended"]);
+    assert_eq!(read([session[0], session[1], "another"]).0, []);
+
+    let retire = |envelope: &mut kernel::Envelope<'_>| {
+        envelope.retire_evidence("evidence-object-ended")?;
+        Ok(String::new())
+    };
+    fixture.store.commit(intent("retire"), retire).unwrap();
+    let left = (Vec::new(), vec!["evidence-object-current".to_string()]);
+    assert_eq!(read(session), left);
+}
+
+/// `retire_evidence` takes objects of the kind `evidence` alone, and an ingest stores a row under any kind. It rejects a
+/// standing that calls such a row retirable, which fails the whole commit that then retires it.
+#[test]
+fn evidence_whose_object_is_of_another_kind_is_not_retirable() {
+    let fixture = Fixture::open();
+    let (_, digest) = fixture.retain("plain", "text of an evidence object");
+    let filed = fixture
+        .store
+        .ingest_exact_artifact(ArtifactIngestRequest {
+            intent: intent("artifact-filed"),
+            payload: b"text of a document".to_vec(),
+            evidence_id: "evidence-filed".to_string(),
+            object_id: "document-filed".to_string(),
+            object_kind: "document".to_string(),
+            domain_id: DOMAIN.to_string(),
+            source_kind: "tool_output".to_string(),
+            source_id: "native/filed".to_string(),
+            source_revision: 1,
+            media_type: "text/plain".to_string(),
+            retention_class: kernel::HARNESS_CAPTURE_RETENTION_CLASS.to_string(),
+            retain_until: Some(i64::MAX),
+            asserted_sensitivity: Sensitivity::Normal,
+            provider_egress: ProviderEgress::RemoteAllowed,
+            provenance: None,
+        })
+        .unwrap();
+    let standing = |object: &str| {
+        let wait = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let read = fixture
+            .store
+            .preview(wait, |preview| preview.evidence_standing(object));
+        read.unwrap()
+            .1
+            .map(|standing| (standing.artifact_digest, standing.retirable))
+    };
+    assert_eq!(standing("evidence-object-plain"), Some((digest, true)));
+    assert_eq!(standing("document-filed"), Some((filed.digest, false)));
+    let refused = fixture.store.commit(intent("retire-filed"), |envelope| {
+        envelope.retire_evidence("document-filed")?;
+        Ok(String::new())
+    });
+    assert_eq!(refused.unwrap_err(), KernelError::NotFound);
+}

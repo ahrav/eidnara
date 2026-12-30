@@ -34,6 +34,7 @@ import {
     type MemoryListRequest,
     memoryMarkAnswer,
     parseMemoryListArgs,
+    projectMemoryReach,
     renderMemoryList,
 } from "../../shared/memory-list";
 import {
@@ -44,22 +45,26 @@ import {
     MEMORY_MARK_USAGE,
     memoryMarkOperationId,
     parseMemoryMarkArgs,
+    parseMemoryShowArgs,
     runMemoryMarkCommand,
 } from "../../shared/memory-mark-command";
 import { statusProjectLines } from "../../shared/memory-project";
-import type { ModelLimits } from "../../shared/models-dev-cache";
+import { renderMemoryShow } from "../../shared/memory-show";
+import { modelUsageLines } from "../../shared/model-usage";
+import { getSdkWindowUnderFloor, type ModelLimits } from "../../shared/models-dev-cache";
 import type { UnservedAddresses } from "../../shared/moved-address";
+import { personLine } from "../../shared/named-person";
 import { RECOMP_OFF } from "../../shared/recomp-command";
 import { answerSession, dropGivenBackPrompt, notifySession } from "../../shared/rpc-notifications";
 import { shellQuote } from "../../shared/shell-quote";
 import { awsCredentialsHealth, formatAwsCredentialsHealth } from "../../shared/source-health";
-import { summarizerNotice } from "../../shared/summarizer-failure";
+import { summarizerNotice, summaryOutage } from "../../shared/summarizer-failure";
 import {
     formatTailHygiene,
     resolveTailHygieneStatus,
     type WireTailHygieneBaseline,
 } from "../../shared/tail-hygiene-status";
-import { formatWindowDerivationLine } from "../../shared/window-geometry";
+import { formatWindowDerivationLine, noWindowLine } from "../../shared/window-geometry";
 import { resolveContextWindowGeometry } from "./event-resolvers";
 import { MAX_WRAPUP_REQUEST_BUDGET_MS } from "./module-transport";
 import { isStatusNotUp, NOT_UP_STATUS, STAYS_OFF_STATUS, statusTimeoutMs } from "./not-up";
@@ -252,7 +257,7 @@ function rethrowDeletedCommand(error: unknown, command: string): void {
     if (error instanceof SessionDeletedDuringCommandError) throwSentinel(command);
 }
 
-function moduleResponseValue(response: unknown): Record<string, unknown> {
+export function moduleResponseValue(response: unknown): Record<string, unknown> {
     if (response && typeof response === "object") {
         const value = response as Record<string, unknown>;
         if (value.result && typeof value.result === "object") {
@@ -533,7 +538,9 @@ async function executeMemoryMark(
     /** Ends when the session is deleted. */
     signal: AbortSignal,
 ): Promise<string> {
-    const parsed = parseMemoryMarkArgs(rawArguments);
+    // A line of the show form with its one id is answered ahead of this.
+    const show = parseMemoryShowArgs(rawArguments);
+    const parsed = show?.ok === false ? show : parseMemoryMarkArgs(rawArguments);
     if (!parsed.ok) {
         const answer = formatMemoryMarkUsage(parsed);
         // The answer to a named file's id has no usage: no form of a mark takes such an id.
@@ -556,6 +563,7 @@ async function executeMemoryMark(
         actor: MEMORY_MARK_ACTOR,
         args: parsed.args,
         readListed: () => listedMemory(client, parsed.args.objectId, signal),
+        readReach: () => projectMemoryReach(client, parsed.args.objectId, signal),
         isCancelled: isSessionDeleted,
         signal,
     });
@@ -578,10 +586,11 @@ function memoryListReply({ title, text }: MemoryList): string {
     return `## ${title}\n\n${text}`;
 }
 
+/** A page of the list, or for an `objectId` what is known of that one memory. */
 async function executeMemoryList(
     deps: CommandHandlerDeps,
     sessionId: string,
-    request: MemoryListRequest,
+    request: MemoryListRequest | { objectId: string },
     signal: AbortSignal,
 ): Promise<MemoryList> {
     if (!deps.kernelClient) {
@@ -592,11 +601,20 @@ async function executeMemoryList(
     const isSessionDeleted = () => signal.aborted || deps.isSessionDeleted?.(sessionId) === true;
     if (isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
     if (projectRoot === undefined) return NO_PROJECT;
+    if ("objectId" in request) {
+        const client = deps.kernelClient({ sessionId, projectRoot });
+        const { objectId } = request;
+        const said = await renderMemoryShow(client, projectRoot, objectId, signal, deps.autoInject);
+        return said === undefined || isSessionDeleted() ? throwSentinel(MEMORY_MARK_COMMAND) : said;
+    }
+    const isSubagent = await deps.isSubagentSession(sessionId);
+    // As the status asks it, a subagent's session aside.
+    const offers = isSubagent ? undefined : deps.offersCapture?.(sessionId);
     const list = await renderMemoryList({
         client: deps.kernelClient({ sessionId, projectRoot }),
         projectRoot,
         request,
-        memoryNotice: deps.memoryNotice,
+        memoryNotice: offers === false ? undefined : deps.memoryNotice,
         readStatus: async () => {
             const method = "session.status";
             const body = { method, session_id: sessionId };
@@ -640,8 +658,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     standingNotice?: (sessionId: string) => string | undefined;
     /** Whether the session's requests are refused and go out with the block of memories that was served last. */
     keepsOldBlock?: (sessionId: string) => boolean;
-    /** Whether this instance hands in what is said in its sessions, its subagents aside. */
-    offersCapture?: () => boolean;
+    /** Whether this instance hands in what is said in the session, its subagents aside. */
+    offersCapture?: (sessionId: string) => boolean;
     /** The rejected memories whose rules the session's user stated again. */
     rejectedRepeats?: (sessionId: string) => readonly string[] | undefined;
     /** The `session.wrapup` request carries no subagent flag, so the handler gates `/eidnara-wrapup` on this predicate. */
@@ -758,7 +776,8 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
             }
 
             if (isMemoryMark) {
-                const listed = parseMemoryListArgs(input.arguments);
+                const show = parseMemoryShowArgs(input.arguments);
+                const listed = show?.ok ? show : parseMemoryListArgs(input.arguments);
                 const drops = parseDropWaitingArgs(input.arguments);
                 const answer = await lifetimes.run(sessionId, async (signal) => {
                     if (listed) {
@@ -812,10 +831,15 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     rethrowDeletedCommand(error, input.command);
                     result = `## Eidnara Flush: Failed\n\nError: Failed to flush context operations. ${error instanceof Error ? error.message : String(error)}`;
                 }
-                if (deps.refusedForLength?.(sessionId))
-                    result += deps.foldsNothing?.(sessionId)
-                        ? '\n\nThe model refused a recent request as too long, and Eidnara can make no summary in this session. Type /compact, and OpenCode makes one. Your message is still in the session: send a short one behind that, such as "go on".'
-                        : '\n\nThe model refused a recent request as too long. Your message is still in the session, so send a short one, such as "go on": Eidnara tries to make room ahead of it. If that is refused as well, send another. If none helps, /eidnara-status says whether summaries fail here, and why.';
+                if (deps.refusedForLength?.(sessionId)) {
+                    const outage = summaryOutage(status);
+                    result +=
+                        deps.foldsNothing?.(sessionId) || outage === "key_refused"
+                            ? '\n\nThe model refused a recent request as too long, and Eidnara can make no summary in this session. Type /compact, and OpenCode makes one, in place of any that Eidnara made. Your message is still in the session: send a short one behind that, such as "go on".'
+                            : outage === "no_answer"
+                              ? '\n\nThe model refused a recent request as too long, and the last try to summarize gave no answer from its provider. Send a short message, such as "go on", once the provider answers again. Or try /compact: where it succeeds, OpenCode\'s own summary takes the place of those that Eidnara made of this session.'
+                              : '\n\nThe model refused a recent request as too long. Your message is still in the session, so send a short one, such as "go on": Eidnara tries to make room ahead of it. If that is refused as well, send another. If none helps, /eidnara-status says whether summaries fail here, and why.';
+                }
                 deps.onFlush?.(sessionId);
             }
 
@@ -847,14 +871,19 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 statusRead = rustStatus !== undefined;
                 const liveModelKey = deps.getLiveModelKey?.(sessionId);
                 const modelSlash = liveModelKey?.indexOf("/") ?? -1;
-                const windowGeometry =
+                const liveModel =
                     liveModelKey && modelSlash > 0
-                        ? resolveContextWindowGeometry(
-                              liveModelKey.slice(0, modelSlash),
-                              liveModelKey.slice(modelSlash + 1),
-                              deps.modelLimits,
-                          )
+                        ? {
+                              providerID: liveModelKey.slice(0, modelSlash),
+                              modelID: liveModelKey.slice(modelSlash + 1),
+                          }
                         : undefined;
+                const windowGeometry = resolveContextWindowGeometry(
+                    liveModel?.providerID,
+                    liveModel?.modelID,
+                    deps.modelLimits,
+                );
+                const statedWindow = getSdkWindowUnderFloor(deps.modelLimits, liveModel);
                 const rustTailHygiene = rustStatus?.tail_hygiene;
                 const tailHygiene = resolveTailHygieneStatus(
                     rustTailHygiene && typeof rustTailHygiene === "object"
@@ -891,6 +920,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                             `- ${formatWindowDerivationLine(statusInputTokens(rustStatus), windowGeometry)}`,
                         );
                     }
+                    if (statedWindow !== undefined) lines.push(`- ${noWindowLine(statedWindow)}`);
                     const timing = formatCompactionTimingLines(
                         summarizeCompactionTiming(sessionId, projectRoot, rustStatus),
                     );
@@ -909,18 +939,22 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                         "- Reasoning is excluded from both terms.",
                     );
                 }
+                lines.push("", personLine(deps.moduleClient.personOf?.(sessionId, projectRoot)));
                 lines.push("", ...statusProjectLines(projectRoot));
                 const isSubagent = await deps.isSubagentSession(sessionId);
-                const offers = deps.offersCapture?.() === true && !isSubagent;
+                const offers = isSubagent ? undefined : deps.offersCapture?.(sessionId);
                 // What is said in a subagent's session is never taken, whatever a file says.
                 const projectOff = isSubagent ? undefined : deps.projectCaptureOff?.(sessionId);
                 const memory = [
                     deps.memoryOffUnread,
                     deps.standingNotice?.(sessionId),
-                    captureStatusText(rustStatus, offers),
-                    memoryStatusText(rustStatus, deps.memoryNotice, projectOff),
+                    captureStatusText(rustStatus, offers === true),
+                    memoryStatusText(rustStatus, deps.memoryNotice, projectOff, offers),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
+                const named = await deps.namedProjectRoot?.(sessionId);
+                const usage = modelUsageLines(rustStatus, named === projectRoot);
+                if (usage.length > 0) lines.push("", ...usage);
                 const combinedStatus = lines.join("\n");
                 result += result ? `\n\n${combinedStatus}` : combinedStatus;
             }
