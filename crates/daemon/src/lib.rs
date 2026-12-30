@@ -4060,6 +4060,7 @@ impl AfterPass {
 struct PassTimings {
     entry: EntryTimings,
     side_channel_drain_ms: f64,
+    project_memory_read_ms: f64,
     trace_received_ms: f64,
 }
 
@@ -11473,11 +11474,16 @@ impl HandlerCore {
         // every attempt the transform makes, composes from the same pinned
         // snapshot. With `memory_auto_inject` false, or on a route that names a
         // principal, a history_summarizer firing reads its own snapshot for its prompt.
+        let project_memory_read_started_at = Instant::now();
         let project_memory = binding
             .config
             .memory_auto_inject
             .then(|| self.project_memory_read(&binding, &binding.config, &parsed.session_id))
             .flatten();
+        // Exactly 0 where the statement made no read.
+        let project_memory_read_ms = project_memory.as_ref().map_or(0.0, |_| {
+            project_memory_read_started_at.elapsed().as_secs_f64() * 1_000.0
+        });
         let env = PassEnv {
             store,
             parsed,
@@ -11497,6 +11503,7 @@ impl HandlerCore {
             timings: PassTimings {
                 entry,
                 side_channel_drain_ms,
+                project_memory_read_ms,
                 trace_received_ms,
             },
             _held: held,
@@ -12258,6 +12265,7 @@ impl HandlerCore {
                 timings.entry.request_observed_to_handler;
             response_timings.pass_state_load = timings.entry.pass_state_load_ms;
             response_timings.side_channel_drain = timings.side_channel_drain_ms;
+            response_timings.project_memory_read = timings.project_memory_read_ms;
             response_timings.trace_received = timings.trace_received_ms;
             response_timings.native_attach = native_attach_ms;
             response_timings.trace_complete = trace_complete_ms;
@@ -36929,6 +36937,82 @@ mod tests {
         );
     }
 
+    /// A handler whose route runs under `config` in a project that holds one memory.
+    async fn handler_beside_a_memory(
+        state: Arc<ProducerState>,
+        config: DaemonConfig,
+    ) -> (Handler, tempfile::TempDir, kernel_routes::ProjectBinding) {
+        let (handler, _store, dir, project) =
+            handler_with_store_and_kernel(state, default_test_config()).await;
+        use_outcome_writer_tests::seed_memories(
+            &handler.kernel.kernel_store().unwrap(),
+            &project,
+            &[("mem-rule", "Keep the public contract.")],
+        );
+        let session = binding(project.to_str().unwrap(), "ses");
+        let memory_project = session.kernel_project.clone();
+        handler.bind_route(test_route(7), SessionBinding { config, ..session });
+        (handler, dir, memory_project)
+    }
+
+    /// The answer of one pass that fires no summarizer, and whether the pass read the project's memory.
+    async fn answer_beside_a_memory(config: DaemonConfig) -> (Value, bool) {
+        let (handler, _dir, project) = handler_beside_a_memory(Arc::default(), config).await;
+        memory_off_tests::read_since_mark(&handler, &project);
+        let response = call_transform(&handler, vec![ck("m1", 1, "turn 1")]).await;
+        assert_eq!(response["status"], "ok", "{response}");
+        (
+            response,
+            memory_off_tests::read_since_mark(&handler, &project),
+        )
+    }
+
+    fn delivers_the_memory(response: &Value) -> bool {
+        response["messages"]
+            .to_string()
+            .contains("Keep the public contract.")
+    }
+
+    /// A pass that delivers memory says what its one read of the project's memory cost.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_read_of_memory_has_its_own_timing_bucket() {
+        let (response, reads) = answer_beside_a_memory(default_test_config()).await;
+        assert!(reads && delivers_the_memory(&response), "{response}");
+        let timings = &response["timings"];
+        let read = timings["project_memory_read"]
+            .as_f64()
+            .unwrap_or_else(|| panic!("the read of memory is timed: {timings}"));
+        assert!(read > 0.0, "the bucket wraps the read: {read}");
+        let handler_total = timings["handler_total"].as_f64().unwrap();
+        assert!(
+            read < handler_total,
+            "a part of the handler's milliseconds: {read} of {handler_total}"
+        );
+    }
+
+    /// Exactly 0, which a clock read on both sides of a skipped read does not give.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_pass_that_reads_no_memory_times_its_read_at_zero() {
+        let injection_off = DaemonConfig {
+            memory_auto_inject: false,
+            ..default_test_config()
+        };
+        let memory_off = DaemonConfig {
+            memory_enabled: false,
+            ..default_test_config()
+        };
+        for (case, config) in [("injection off", injection_off), ("memory off", memory_off)] {
+            let (response, reads) = answer_beside_a_memory(config).await;
+            assert!(!reads, "{case}: the store");
+            assert!(!delivers_the_memory(&response), "{case}: {response}");
+            assert_eq!(
+                response["timings"]["project_memory_read"], 0.0,
+                "{case}: {}",
+                response["timings"]
+            );
+        }
+    }
+
     fn unsupported_sessions(report: &HealthReport) -> u64 {
         report.metrics.as_ref().unwrap()["session_state_unsupported_sessions"]
             .as_u64()
@@ -52848,39 +52932,21 @@ mod tests {
     #[tokio::test(flavor = "current_thread")]
     async fn a_history_summarizer_firing_reads_project_memory_with_auto_inject_off() {
         let producer = Arc::new(ProducerState::default());
-        let (handler, _store, _dir, project) =
-            handler_with_store_and_kernel(Arc::clone(&producer), default_test_config()).await;
-        let kernel = handler.kernel.kernel_store().unwrap();
-        let session = binding(project.to_str().unwrap(), "ses");
-        kernel
-            .commit(kernel_route_fixtures::intent("scope"), |envelope| {
-                kernel_route_fixtures::ensure_route_scope(envelope, &project)?;
-                Ok(String::new())
-            })
-            .unwrap();
-        kernel_route_fixtures::commit_verified_memory(
-            &kernel,
-            "rule",
-            "mem-rule",
-            &session.kernel_project.scope_id(),
-            "PROJECT_RULES",
-            "Keep the public contract.",
-        );
-        handler.bind_route(
-            test_route(7),
-            SessionBinding {
-                config: DaemonConfig {
-                    memory_auto_inject: false,
-                    ..default_test_config()
-                },
-                ..session
-            },
-        );
+        let config = DaemonConfig {
+            memory_auto_inject: false,
+            ..default_test_config()
+        };
+        let (handler, _dir, _project) =
+            handler_beside_a_memory(Arc::clone(&producer), config).await;
         let response = call_transform(&handler, big_messages()).await;
         assert_eq!(response["history_summarizer"]["fired"], true, "{response}");
         assert_eq!(
             response["history_summarizer"]["project_memory"]["kind"], "canonical",
             "{response}"
+        );
+        assert_eq!(
+            response["timings"]["project_memory_read"], 0.0,
+            "the firing's own read is not the pass's: {response}"
         );
         assert!(
             !serde_json::to_string(&response["messages"])
@@ -52962,6 +53028,10 @@ mod tests {
             withheld["history_summarizer"]["project_memory"],
             empty["history_summarizer"]["project_memory"]
         );
+        for response in [&withheld, &empty] {
+            let read = response["timings"]["project_memory_read"].as_f64();
+            assert!(read > Some(0.0), "a read that gives no row: {response}");
+        }
 
         wait_for_count(&withheld_producer.starts, 1).await;
         wait_for_count(&empty_producer.starts, 1).await;
