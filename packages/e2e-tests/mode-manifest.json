@@ -133,6 +133,12 @@
             "contract_refs": ["U5-PORT"]
         },
         {
+            "path": "tests/folder-use-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "an OpenCode session in a folder of a checkout goes by the folder's own key where the daemon holds a live rule there, shown or not and for whomever, or a message of its queue, and by the checkout's root where it holds nothing, a retired rule alone or another person's waiting message alone (#2384)",
+            "contract_refs": ["U5-PORT"]
+        },
+        {
             "path": "tests/gateway-opencode.test.ts",
             "tier": "rust-only",
             "rationale": "a provider that the user's OpenCode calls at a gateway: at a daemon with the session's own key and the product's answer to a claim, no summary leaves for the provider's address, nothing typed is queued, and /eidnara-status names the gateway, beside a session at the provider's own address whose summary the same daemon makes, and beside the same session at a daemon that takes its claim, where what is typed is queued and read at the gateway",

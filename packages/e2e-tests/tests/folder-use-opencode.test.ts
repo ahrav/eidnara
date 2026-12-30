@@ -1,0 +1,230 @@
+/**
+ * Which root an OpenCode session in a folder of a checkout goes by, against the real daemon: the folder's own where the
+ * daemon keeps anything for it there that a session could miss, else the checkout's (#2384). Each folder is given its state
+ * while no `.git` stands above it, when it is a project of its own, as every folder was under an earlier release. No
+ * summarizer model is named, so a message waits. A plugin that always goes by one of the two roots fails, and so does one
+ * that asks by what a read shows.
+ */
+import { Database } from "bun:sqlite";
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { mkdirSync, realpathSync } from "node:fs";
+import { join } from "node:path";
+import { KernelClient, TokenCache } from "@eidnara/opencode/shared/kernel-client";
+import { sharedFolderNotice } from "@eidnara/opencode/shared/memory-project";
+import {
+    EIDNARA_MEMORY_ACTOR,
+    executeEidnaraMemory,
+} from "@eidnara/opencode/tools/eidnara-memory/execute";
+import { waitFor } from "../src/harness-primitives";
+import { createdId } from "../src/memory-tool-results";
+import { MOCK_MODEL_ID } from "../src/opencode-runner/spawn";
+import { RustTestHarness } from "../src/rust-harness";
+import { captureJobs } from "../src/rust-runner/capture-jobs";
+import { buildDirectHostFixture, HermeticHostStack } from "../src/rust-runner/hermetic-host";
+
+const prereqs = RustTestHarness.detectPrereqs();
+const TYPED = "Name every temporary file with the prefix zq17.";
+const CONTENT = "The harbour crane is serviced on Fridays.";
+
+interface CommandCall {
+    command: (opts: {
+        path: { id: string };
+        body: { command: string; arguments: string; model: string };
+    }) => Promise<{ error?: unknown }>;
+}
+
+describe.skipIf(!prereqs.ok)("an OpenCode session in a folder of a checkout", () => {
+    let h: RustTestHarness<HermeticHostStack>;
+
+    beforeAll(async () => {
+        const memory = { auto_capture: true };
+        h = await RustTestHarness.createWithHost({ eidnaraConfig: { memory } }, async (env) =>
+            HermeticHostStack.start({
+                dataDir: env.dataDir,
+                fixtureBin: await buildDirectHostFixture(),
+                startTimeoutMs: 120_000,
+                daemonConfig: { memory },
+            }),
+        );
+    }, 600_000);
+
+    afterAll(async () => {
+        await h?.dispose();
+    });
+
+    /** Sends a request on a route at `folder`, as a session of `principal` or of nobody. */
+    const requestAt =
+        (folder: string, principal?: string) =>
+        (body: unknown): Promise<Record<string, unknown>> => {
+            const named = principal === undefined ? {} : { principal };
+            const session = `at-${principal ?? "nobody"}`;
+            const identity = { project_root: folder, harness: "opencode", session, ...named };
+            const own = { ...(body as object), session_id: session };
+            return h.host.contextRequest(identity, own);
+        };
+
+    /** The memory tool's answer for a session at `folder`. What a named person creates by it is kept for that person alone. */
+    const useTool = async (folder: string, args: object, principal?: string): Promise<string> => {
+        const request = requestAt(folder, principal);
+        const kept = (body: unknown) => {
+            const { operations, ...rest } = body as { operations?: { spec?: object }[] };
+            if (principal === undefined || !operations) return body;
+            const spec = (own?: object) => own && { ...own, principal_only: true };
+            const hers = operations.map((op) => ({ ...op, spec: spec(op.spec) }));
+            return { ...rest, operations: hers };
+        };
+        const client = new KernelClient({
+            transport: {
+                connectionFileExists: () => true,
+                call: ({ body }) => request(kept(body)),
+                ensureRoute: async () => undefined,
+            },
+            tokens: new TokenCache(),
+            enabled: true,
+            sessionId: `at-${principal ?? "nobody"}`,
+            projectRoot: folder,
+        });
+        const { action } = args as { action: "create" | "archive" };
+        return executeEidnaraMemory({
+            client,
+            action,
+            args,
+            identity: { sessionId: "tool", toolCallId: `${action}-${folder}` },
+            actor: EIDNARA_MEMORY_ACTOR,
+            disputeAdmitted: false,
+        });
+    };
+    const create = async (folder: string, principal?: string): Promise<string> =>
+        createdId(
+            await useTool(
+                folder,
+                { action: "create", content: CONTENT, category: "PROJECT_RULES" },
+                principal,
+            ),
+        );
+    const offer = async (folder: string, principal?: string) => {
+        const messages = [{ id: "m-1", role: "user", text: TYPED }];
+        const request = { method: "memory.capture", project_root: folder, messages };
+        const answer = await requestAt(folder, principal)(request);
+        expect(answer).toMatchObject({ state: "accepted" });
+    };
+    const rowsFor = async (folder: string, principal?: string) => {
+        const read = { method: "kernel.read", project_root: folder, surface: "explicit_search" };
+        return (await requestAt(folder, principal)({ ...read, gated: false })).rows;
+    };
+
+    const command = async (sessionId: string, args: string): Promise<string> => {
+        const session = h.client.session as typeof h.client.session & CommandCall;
+        const model = `mock-anthropic/${MOCK_MODEL_ID}`;
+        const body = { command: "eidnara-memory-mark", arguments: args, model };
+        return String((await session.command({ path: { id: sessionId }, body })).error);
+    };
+
+    /** The roots under which the daemon has accepted a pass of the session. */
+    const rootsOf = (sessionId: string): string[] => {
+        const store = join(h.env.dataDir, "eidnara", "context", "store.db");
+        const db = new Database(store, { readonly: true });
+        try {
+            return db
+                .query<{ project_root: string }, [string]>(
+                    "SELECT project_root FROM transform_session_roots WHERE session_id = ?",
+                )
+                .all(sessionId)
+                .map(({ project_root }) => project_root);
+        } finally {
+            db.close();
+        }
+    };
+
+    type State = (folder: string) => Promise<unknown>;
+    const rejected: State = async (folder) => {
+        const id = await create(folder);
+        const said = await command(await h.createSession(folder), `explicit_reject ${id} --yes`);
+        expect(said).toContain(id);
+        expect(await rowsFor(folder)).toEqual([]);
+    };
+    const keptForAlice: State = async (folder) => {
+        await create(folder, "alice");
+        expect(await rowsFor(folder, "alice")).toHaveLength(1);
+        expect(await rowsFor(folder)).toEqual([]);
+    };
+    const archived: State = async (folder) => {
+        const id = await create(folder);
+        await useTool(folder, { action: "archive", objectId: id, reason: "It is done." });
+    };
+
+    it.each<[string, "folder" | "root", State]>([
+        ["nothing", "root", async () => undefined],
+        ["a live rule", "folder", (folder) => create(folder)],
+        ["a rejected rule alone, which no read shows", "folder", rejected],
+        ["a rule kept for another person alone", "folder", keptForAlice],
+        ["a message that waits", "folder", (folder) => offer(folder)],
+        ["a retired rule alone, which nobody would be given", "root", archived],
+        [
+            "another person's waiting message alone, a stated limit",
+            "root",
+            (at) => offer(at, "bob"),
+        ],
+    ])(
+        "goes by the right root where the folder's own key holds %s: the %s",
+        async (name, goesBy, make) => {
+            const checkout = join(realpathSync(h.env.workdir), "..", name.replaceAll(/\W+/g, "-"));
+            const folder = join(checkout, "services", "api");
+            mkdirSync(folder, { recursive: true });
+            const [root = "", own = ""] = [checkout, folder].map((at) => realpathSync(at));
+            await make(own);
+            mkdirSync(join(root, ".git"));
+
+            const sessionId = await h.createSession(own);
+            await h.sendPrompt(sessionId, TYPED);
+            const at = goesBy === "folder" ? own : root;
+            expect(rootsOf(sessionId)).toEqual([at]);
+            const list = await command(sessionId, "list");
+            const notice = sharedFolderNotice(own, root) ?? "";
+            expect(list.includes(notice)).toBe(goesBy === "root");
+            const isQueued = () =>
+                captureJobs(h.env.dataDir).some((job) => job.session_id === sessionId);
+            await waitFor(
+                "the typed message in the queue",
+                () => isQueued() || undefined,
+                60_000,
+                () => h.diagnosticLog().slice(-4_000),
+            );
+        },
+        300_000,
+    );
+
+    it("captures what is typed in a resumed session: under the folder that is in use, and under the checkout where nothing was captured before", async () => {
+        const root = join(realpathSync(h.env.workdir), "..", "resumed");
+        const [used = "", unused = ""] = ["used", "unused"].map((name) => join(root, name));
+        for (const folder of [used, unused]) mkdirSync(folder, { recursive: true });
+        const begin = async (folder: string, auto_capture: boolean) => {
+            await h.restart({ eidnaraConfig: { memory: { auto_capture } } });
+            const sessionId = await h.createSession(folder);
+            await h.sendPrompt(sessionId, TYPED);
+            expect(rootsOf(sessionId)).toEqual([folder]);
+            return sessionId;
+        };
+        const inUnused = await begin(unused, false);
+        const inUsed = await begin(used, true);
+        mkdirSync(join(root, ".git"));
+        await h.restart({ eidnaraConfig: { memory: { auto_capture: true } } });
+        const later = "Name every branch with the prefix kd42.";
+        for (const sessionId of [inUnused, inUsed]) await h.sendPrompt(sessionId, later);
+        expect(rootsOf(inUsed)).toEqual([used]);
+        expect(rootsOf(inUnused).sort()).toEqual([root, unused]);
+        const waiting = async (folder: string) =>
+            (await requestAt(folder)({ method: "memory.capture.status", project_root: folder }))
+                .pending;
+        await waitFor(
+            "both later messages in the queue",
+            () => captureJobs(h.env.dataDir).filter(({ text }) => text === later).length === 2,
+            60_000,
+            () => h.diagnosticLog().slice(-4_000),
+        );
+        const [byUsed, byUnused, byRoot] = await Promise.all([used, unused, root].map(waiting));
+        expect(byUsed).toBeGreaterThanOrEqual(2);
+        expect(byUnused).toBe(0);
+        expect(byRoot).toBeGreaterThanOrEqual(1);
+    }, 600_000);
+});

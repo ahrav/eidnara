@@ -2,7 +2,7 @@
  * The deletion of an OpenCode session that began in a folder of a checkout under an earlier release, which kept it under
  * the folder's own key (#2384). A folder is such a root of its own until its checkout gets a `.git`, so each session here
  * begins ahead of `git init` and is deleted behind it. The daemon deletes a session only at a root that keeps it, so a
- * plugin that sends the deletion to the checkout's root alone fails both tests.
+ * plugin that sends the deletion to the checkout's root alone fails each test.
  */
 import { Database } from "bun:sqlite";
 import { describe, expect, it } from "bun:test";
