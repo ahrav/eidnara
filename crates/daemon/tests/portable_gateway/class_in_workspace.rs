@@ -38,18 +38,20 @@ impl Bound {
         };
         let answer = decoded(&find(&self.gateway, &request).await);
         let text = |value: &Value| value.as_str().unwrap().to_owned();
-        let reports = answer["sources"].as_array().unwrap().iter();
-        let reports: Vec<_> = reports
-            .map(|report| (text(&report["source"]), text(&report["outcome"])))
-            .collect();
+        let pairs = |list: &str, with: &str| -> Vec<_> {
+            let list = answer[list].as_array().unwrap().iter();
+            list.map(|one| (text(&one["source"]), text(&one[with])))
+                .collect()
+        };
         let whole = sources
             .iter()
-            .map(|source| (source.to_string(), "complete".to_owned()));
-        assert_eq!(reports, Vec::from_iter(whole), "{answer}");
-        let results = answer["results"].as_array().unwrap().iter();
-        results
-            .map(|result| (text(&result["source"]), text(&result["key"])))
-            .collect()
+            .map(|of| (of.to_string(), "complete".to_owned()));
+        assert_eq!(
+            pairs("sources", "outcome"),
+            Vec::from_iter(whole),
+            "{answer}"
+        );
+        pairs("results", "key")
     }
 
     /// The answer of a Read of `key` in `source`, whose request id is the same for every key.

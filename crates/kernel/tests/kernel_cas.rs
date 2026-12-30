@@ -909,17 +909,17 @@ fn a_repeat_tightens_the_rows_it_is_asked_about() {
     let repeat = declared(&w, "w", bytes, SECRET_CLASS);
     let tip = store.tip().unwrap();
     let of_another = store.ingest_artifact_held_by(repeat.clone(), &x);
-    assert_eq!(
-        of_another.unwrap_err().kind(),
-        ArtifactErrorKind::ReferenceCommit
-    );
+    let refused = of_another.unwrap_err().kind();
+    assert_eq!(refused, ArtifactErrorKind::ReferenceCommit);
     assert_eq!(store.tip().unwrap(), tip);
     store.ingest_artifact_held_by(repeat.clone(), &w).unwrap();
-    let classes =
-        |keys: &[&str]| -> Vec<_> { keys.iter().map(|key| class_of(root.path(), key)).collect() };
-    assert_eq!(classes(&["w", "x"]), [stored(SECRET_CLASS), stored(OPEN)]);
+    let class = |key| class_of(root.path(), key);
+    assert_eq!(
+        (class("w"), class("x")),
+        (stored(SECRET_CLASS), stored(OPEN))
+    );
     store.ingest_artifact(repeat.clone()).unwrap();
-    assert_eq!(classes(&["w", "x"]), vec![stored(SECRET_CLASS); 2]);
+    assert_eq!(class("x"), stored(SECRET_CLASS));
     hold(&store, &y, "y", bytes, OPEN);
     assert_eq!(class_of(root.path(), "y"), stored(OPEN));
     store.ingest_artifact(repeat).unwrap();
@@ -1304,10 +1304,8 @@ fn only_a_secret_found_in_stored_bytes_crosses_holders() {
     assert_eq!(again.digest, digest);
     let tip = store.tip().unwrap();
     let of_another = store.ingest_artifact_held_by(replayed.clone(), &w);
-    assert_eq!(
-        of_another.unwrap_err().kind(),
-        ArtifactErrorKind::ReferenceCommit
-    );
+    let refused = of_another.unwrap_err().kind();
+    assert_eq!(refused, ArtifactErrorKind::ReferenceCommit);
     assert_eq!(store.tip().unwrap(), tip);
     let both = (Sensitivity::Secret, ProviderEgress::LocalOnly);
     let expected = [

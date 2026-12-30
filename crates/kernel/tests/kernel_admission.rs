@@ -6593,9 +6593,7 @@ fn a_projects_class_restricts_what_its_record_rests_on_today() {
                 Ok(String::new())
             })
             .unwrap();
-        Connection::open(directory.path().join("kernel.sqlite"))
-            .unwrap()
-            .execute("UPDATE observations SET evidence_id='backing-evidence'", [])
+        db.execute("UPDATE observations SET evidence_id='backing-evidence'", [])
             .unwrap();
         if road == "source's trigger" {
             for id in ["theirs", "ours"] {

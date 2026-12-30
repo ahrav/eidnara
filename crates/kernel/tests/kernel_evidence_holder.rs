@@ -616,7 +616,6 @@ fn a_descriptor_folds_its_row_by_the_holder_that_the_commit_leaves() {
         asserted_sensitivity: class,
         ..request(key, id)
     };
-    // Each batch: the rows it brings with the holder named for each, and the rows it describes with their scopes.
     let batch = |fixture: &Fixture,
                  brings: Vec<(&str, Option<&str>, Sensitivity)>,
                  describes: &[(&str, &str)]| {
@@ -646,42 +645,43 @@ fn a_descriptor_folds_its_row_by_the_holder_that_the_commit_leaves() {
 
     let fixture = Fixture::open();
     retained(&fixture);
-    let theirs = fixture.theirs.clone();
     batch(
         &fixture,
-        vec![("new", Some(&theirs), Sensitivity::Secret)],
+        vec![("new", Some(fixture.theirs.as_str()), Sensitivity::Secret)],
         &[("retained", "ours"), ("new", "theirs")],
     );
     assert_eq!(fixture.holder("retained"), Some(fixture.ours.clone()));
     assert_eq!(stored(&fixture, "retained"), "sensitive");
     assert_eq!(stored(&fixture, "new"), "secret");
 
-    for scopes in [["ours", "theirs"], ["theirs", "ours"]] {
+    for (scopes, class) in [
+        (vec!["ours", "theirs"], "sensitive"),
+        (vec!["theirs", "ours"], "sensitive"),
+        (vec!["ours"], "secret"),
+    ] {
         let fixture = Fixture::open();
         retained(&fixture);
         let ours = ProjectScope::new(&fixture.ours).unwrap();
         let key = format!("{}:artifact_ingest:strict", fixture.ours);
         let strict = classed(&key, "strict", Sensitivity::Secret);
-        fixture
-            .store
-            .ingest_artifact_held_by(strict, &ours)
-            .unwrap();
-        batch(&fixture, vec![], &scopes.map(|scope| ("retained", scope)));
-        assert_eq!(fixture.holder("retained"), None);
-        assert_eq!(stored(&fixture, "retained"), "sensitive", "{scopes:?}");
+        let held = fixture.store.ingest_artifact_held_by(strict, &ours);
+        held.unwrap();
+        let described = Vec::from_iter(scopes.iter().map(|scope| ("retained", *scope)));
+        batch(&fixture, vec![], &described);
+        assert_eq!(fixture.holder("retained").is_some(), scopes.len() == 1);
+        assert_eq!(stored(&fixture, "retained"), class, "{scopes:?}");
     }
 
     let fixture = Fixture::open();
-    let ours = fixture.ours.clone();
     batch(
         &fixture,
         vec![
             ("unnamed", None, Sensitivity::Normal),
-            ("named", Some(&ours), Sensitivity::Secret),
+            ("named", Some(fixture.ours.as_str()), Sensitivity::Secret),
         ],
         &[("unnamed", "ours"), ("named", "ours")],
     );
-    assert_eq!(fixture.holder("unnamed"), Some(ours));
+    assert_eq!(fixture.holder("unnamed"), Some(fixture.ours.clone()));
     assert_eq!(stored(&fixture, "unnamed"), "secret");
 }
 
@@ -696,7 +696,6 @@ fn a_batch_folds_its_own_rows_by_the_holders_its_writer_named() {
     let fixture = Fixture::open();
     let [ours, theirs] =
         [&fixture.ours, &fixture.theirs].map(|digest| ProjectScope::new(digest).unwrap());
-    // A principal is no holder of its own.
     let hers = ours.clone().with_entity("principal:hers");
     let declared = [
         ("one", &ours, "ours", Sensitivity::Secret, RemoteAllowed),
@@ -745,6 +744,9 @@ fn a_batch_folds_its_own_rows_by_the_holders_its_writer_named() {
     };
     holds(&["one", "three"], "secret", "local_only");
     holds(&["two"], "sensitive", "remote_allowed");
+    // Each is born at its class but the first, which the third tightened.
+    let told = "SELECT COUNT(*) FROM change_event WHERE change_kind='classify'";
+    assert_eq!(db.query_row(told, [], |row| row.get(0)), Ok(1));
     // With no provenance its `Normal` is stored as `Sensitive`, beside the `LocalOnly` that it declares.
     let late = format!("{}:artifact_ingest:late", fixture.theirs);
     let late = (fixture.store).ingest_artifact_held_by(request(&late, "late"), &theirs);
