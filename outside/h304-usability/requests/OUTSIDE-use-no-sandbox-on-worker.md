@@ -30,6 +30,8 @@ unshare: unshare failed: No space left on device
 
 The refusal names `sudo`; it does not say why `sudo` failed here. The probe (`sandboxAvailable` in `packages/e2e-tests/src/ab-eval/sandbox.ts`) runs `sudo -n --preserve-env unshare --mount --pid --fork --mount-proc --propagation private /bin/sh -c ...` and keeps the status alone, so the two lines of `sudo` above, which hold the cause, are not shown.
 
+**Why, on this worker.** The seat's session is itself a sandboxed process: process 1 of its namespace is `bwrap --die-with-parent --unshare-user ...` under `tsw-chain.service`, `NoNewPrivs` reads 1 for it and for every process below it, and `/usr/bin/sudo` shows as owned by `nobody` (`ls -la /usr/bin/sudo`: `---s--x--x. 1 nobody nobody`). So the stop is not of this seat alone: each session that the campaign starts in that way meets it, and the campaign's run of record has to be made by a process outside that sandbox. I looked no further into the harness than these three lines.
+
 **How I went on.** To see the rest of the path I put stand-ins for `sudo`, `mount`, `umount` and `setpriv` on the launcher's path, as the repository's own test does (`withoutNamespaces` in `src/ab-eval/invented-harness.ts`), and gave `isSandboxed: () => true` in code. The run then went through and left a gate object (table part 2, row 29). That run is no run of record: no namespace stood, and its report says "sandbox: on" for each arm all the same, because a record's `run.sandbox` states how the arm was launched and nothing looks from inside the arm.
 
 **Where it stands.** `checkRecord` in `packages/e2e-tests/scripts/eval-compare.ts` (the first of its refusals); `sandboxAvailable` and `sandboxScript` in `packages/e2e-tests/src/ab-eval/sandbox.ts`.
@@ -40,3 +42,5 @@ The refusal names `sudo`; it does not say why `sudo` failed here. The probe (`sa
 2. In the README's "A comparison of record": that one line as the first prerequisite, with the sentence that a container or an agent's session with `no_new_privs` cannot make a run of record.
 3. In the refusal: the probe's own standard error behind the sentence, so that the operator reads "no new privileges" and not only "passwordless sudo".
 4. A way to ask for every refusal of a run of record without starting one (`--plan` with `--kind` answers the plan and checks nothing of the host today): on this walk the needs came one a start, six refused starts in all (the sandbox, the payload manifest, `--out`, then the workflow, the labels and the thresholds one after another; table part 2, rows 21 to 28). `--plan --kind development` printed the plan and ended with 0 on this worker, where four of the six stood unmet (log c13-plan-with-kind).
+
+**Seen again at the pull request's newer head `323874e21`** (log r08): the same sentence in the first second. At that head the refusal stands ahead of every other check of a run of record.

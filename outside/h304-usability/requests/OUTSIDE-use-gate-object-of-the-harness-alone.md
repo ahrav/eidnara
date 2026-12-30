@@ -46,3 +46,5 @@ The two reports differ, and the report of the short run says under "What ran" th
 **Seen again at the pull request's newer head `323874e21`** (logs r11 and r12): `--means none`, 38 s, and the whole run, 432 s, both status 0 and both with the gate object of sha256 `4904933d...`.
 
 **One thing the smaller change meets.** The ticket's own tests make their runs of record without Eidnara: `inventedArguments` in `packages/e2e-tests/src/ab-eval/invented-harness.ts` gives `--means none,keyed` (its invented harness can run no other), and `tests/compare-record.test.ts` and `scripts/eval-compare.test.ts` add `--kind` to it. A refusal by the means would need those runs changed; the object that states its means would not.
+
+**The count.** In all, ten runs with `--kind development --means none` (logs c05, c06, c12, c14, c17, c19, c20, g01, r11, r19) and the two whole runs (b25 at `bd29b007b`, r12 at `323874e21`) wrote that one object, sha256 `4904933d...`; the run of two harnesses (f01) wrote another, `88a6d368...`, which names two combinations.

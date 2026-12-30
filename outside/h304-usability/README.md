@@ -8,7 +8,7 @@ went to the lead as requests; `requests/` holds a copy of each as it stood when 
 
 | File | What it is |
 | --- | --- |
-| `requests/` | The bet, the table of step by outcome in four parts, the page for a first-time operator, and eight findings. |
+| `requests/` | The bet, the table of step by outcome in four parts, the page for a first-time operator, eight findings and the result. |
 | `table-1.md` to `table-4.md`, `first-run-page.md` | The table and the page again, as files of their own. |
 | `patches/` | Three patches against `323874e21`, each of which applies alone with `git apply`, and 0003 behind 0001 with `git apply -3`: 0001 ends an arm's processes where a signal ends the command (prototype of the finding `stopped-command-leaves-processes`); 0002 adds the page to `packages/e2e-tests/README.md`; 0003 gives the command a flag `--scripted` for a trial with the scripted model (prototype of the finding `no-model-but-the-providers`). With 0001 and 0003 applied `bunx biome check`, `bunx tsc --noEmit -p tsconfig.json` and `bun test scripts/eval-compare.test.ts` (33 pass) are clean. None carries a test of its own. |
 | `workflow.json`, `labels.json`, `thresholds.json` | A workflow of the seat's own invention, `tide-gauge` (four tasks on a fresh and an aged project), with its labels and three bounds. |

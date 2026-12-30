@@ -42,7 +42,7 @@ bun run payload:dev        # writes packages/host-linux-x64-gnu/payload-manifest
 - Start the command in `packages/e2e-tests` (`bun run --cwd packages/e2e-tests eval:compare ...`; the root has no such script). A relative path is read from `packages/e2e-tests`, not from where you typed: give absolute paths, and `harnesses/opencode.json` for the tracked harness files.
 - `--out` is missing or empty, every time: a refused arm, a stopped run and a finished one each leave entries, and the next start wants a new directory.
 - For a run of record, `--out`, the workflow, the labels and the thresholds stand below `/tmp` or the home directory (`HOME`) and outside the checkout; `--out` is at most 47 bytes long and holds letters, digits and `._@+-/` alone; the harness files are the checkout's tracked ones; `git status` shows nothing.
-- One run at a time in a checkout: each run builds the plugin bundles anew.
+- Each start builds the plugin bundles anew (`rm -rf dist`, then the build). Two trials started at once in one checkout both went through on the seat's worker, once; a start while an arm of another run loads the bundle is a race that this one try did not meet, so give a run of record the checkout to itself.
 
 **5. Run.**
 
@@ -56,7 +56,7 @@ bun run eval:compare ... --thresholds ~/c/thresholds.json --kind development \
     --payload-manifest /abs/checkout/packages/host-linux-x64-gnu/payload-manifest.json --out ~/c/r1   # 7 min; 13 min with Pi beside OpenCode
 ```
 
-The first run is silent for about 100 s while it builds `eval_runner`. Leave `--means` at its default for a run of record: the gate's object does not say which means ran. An arm with Eidnara takes 146 to 201 s on the production route of a run of record, against 22 to 35 s in a trial.
+The first run is silent for about 100 s while it builds `eval_runner`. Leave `--means` at its default for a run of record: the gate's object does not say which means ran. On the production route of a run of record the driver waits behind every turn of an arm with Eidnara for the search index and then 10 s more for the embedding, about 15 s a turn: 146 s for 9 turns and 201 s for 13 here, against 22 s and 35 s in a trial. `--plan` prints the turns and no time, so multiply before you start a long workflow.
 
 **6. What you get.** The last two lines name `scores.json` and `report/report.md` and, for a run of record, `report/gate.json`, or under `no_gate` every cause that kept it from being written (`kind_not_stated`, `checkout_not_stated`, `checkout_not_clean`, `case_short`, `no_whole_pair`). Status 0 says that the run and its steps ended and that a run of record has its object; it says nothing of the three counts. Read them at the end of `report.md` or in `gate.json`: `unauthorized_disclosures`, `prohibited_retention`, `duplicate_effects`. The object is what a gate judges; this repository holds no gate.
 

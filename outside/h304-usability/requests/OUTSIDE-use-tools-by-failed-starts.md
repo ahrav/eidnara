@@ -28,3 +28,5 @@ One thing a newcomer would not guess: `eidnara_off`, "Eidnara installed with its
 **Where it stands.** The check is in the driver's turn (`turn 1:1 offered ... and the inputs state ...`, `src/ab-eval/compare.ts`); `checkHarness` there refuses ahead of the run only where the inputs state no tools at all for a means. `usage.comparePlan` (`src/ab-eval/usage.ts`) prints cells, sessions, turns and probes.
 
 **What I would change.** One of three, the smallest first: (1) a file of inputs for the two tracked harness files beside them in `packages/e2e-tests/harnesses/`, which the README names, so that a first run copies it; (2) the tool lists of each means in the README's section, for the pinned releases; (3) the first arm of each means asks its harness for the tools ahead of any history, so that one start names every list that differs. The eight lists stand in table part 1 and in `inputs-both.json` on my branch.
+
+**Seen again at the pull request's newer head `323874e21`** (log r07): the sentence for `opencode-fresh-none`, 16 s.

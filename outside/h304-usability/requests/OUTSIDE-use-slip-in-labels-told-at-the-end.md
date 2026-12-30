@@ -34,3 +34,5 @@ By contrast the two ends that the README foresees speak plainly, with the report
 **Where it stands.** `run` in `packages/e2e-tests/scripts/eval-compare.ts` checks that the two files exist (`${path} is absent`) and starts `compare-score` behind the arms; the refusals are printed by `crates/daemon/examples/eval_runner/compare.rs` from `ComparisonRefused` and `ScoreRefused::Labels` of `crates/eval-core/src/compare.rs`, whose printed text is the Rust form of the value.
 
 **What I would change.** (1) Ahead of the first arm the command starts `eval_runner` once over the labels, the thresholds and the workflow's ids alone (a verb of its own, or `compare-score` with a flag that reads no record), so that the driver still reads no label and a slip costs a second. (2) The scoring step prints a sentence for a person: the file, the task or the key, the member and the rule that it broke. (3) Where the scoring step refuses behind a run, the command's last line says that the records stand and names the two commands that finish the run by hand.
+
+**Seen again at the pull request's newer head `323874e21`** (logs r09, r10): the same two sentences, status 2, 48 s each.
