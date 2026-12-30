@@ -5,7 +5,7 @@
 //! volume mounted there. The path cannot tell the two apart. The file system can: a directory keeps its inode number
 //! and its creation time for as long as it lives, whatever is written inside it and wherever it is moved on its
 //! volume. The first bind of a project pins the two beside the Kernel root, and a later bind whose root shows another
-//! pair is of another directory.
+//! pair is of another directory, which is bound as a project of its own (`ProjectBinding::of_place`).
 //!
 //! This is an outside seat's prototype. The pin is a file here; a state of the project that every reader must agree on
 //! is the daemon's own commit in the Kernel log, as the archive's is (`archive.rs`).
@@ -33,22 +33,19 @@ impl Pins {
         }
     }
 
-    /// Whether `root`, the resolved root of the project `digest`, is another directory than the one pinned for it. The
-    /// first bind pins what it finds and is of that directory. A root that cannot be read, a volume that gives no
-    /// inode number, and a pin that cannot be read or written say nothing, and the bind goes on as it did before
-    /// there were pins.
-    pub(crate) fn names_another(&self, digest: &str, root: &Path) -> bool {
-        let Some(found) = place_of(root) else {
-            return false;
-        };
+    /// The place of `root`, the resolved root of the project `digest`, where it is another directory than the one
+    /// pinned for the project; `None` where it is that one. The first bind pins what it finds and is of that
+    /// directory. A root that cannot be read, a volume that gives no inode number, and a pin that cannot be read or
+    /// written say nothing, and the bind goes on as it did before there were pins.
+    pub(crate) fn other_place(&self, digest: &str, root: &Path) -> Option<String> {
+        let found = place_of(root)?;
         let pin = self.directory.join(digest);
-        match fs::read_to_string(&pin) {
-            Ok(pinned) => pinned != found,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                self.pin(&pin, &found).is_some_and(|pinned| pinned != found)
-            }
-            Err(_) => false,
-        }
+        let pinned = match fs::read_to_string(&pin) {
+            Ok(pinned) => pinned,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => self.pin(&pin, &found)?,
+            Err(_) => return None,
+        };
+        (pinned != found).then_some(found)
     }
 
     /// Writes `found` as the pin at `pin` unless one stands, and returns the pin that stands then: of two first binds
@@ -100,7 +97,7 @@ mod tests {
         let root = home.path().join("project");
         let aside = home.path().join("aside");
         fs::create_dir(&root).unwrap();
-        let another = |digest: &str| pins.names_another(digest, &root);
+        let another = |digest: &str| pins.other_place(digest, &root).is_some();
 
         assert!(!another("first"), "the first bind pins the directory");
         fs::write(root.join("README.md"), "changed inside").unwrap();

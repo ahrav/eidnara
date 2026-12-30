@@ -6195,19 +6195,20 @@ impl HandlerCore {
             let load = || {
                 // Resolved once for the load, so that the configuration and the pin are of one project also where a link moves meanwhile.
                 let root = memory_store::canonical_root(&root);
-                let mut config = load_config(&root);
-                let project = kernel_routes::ProjectBinding::new(&root);
-                // A root that has come to name another directory than the one its memory was first bound in is served as with memory off: what was stated in that one is not given to this one, and nothing typed here is filed under it.
+                let config = load_config(&root);
+                let mut project = kernel_routes::ProjectBinding::new(&root);
+                // A root that has come to name another directory than the one its memory was first bound in is a project of its own: what was stated in that one is not given to this one, and what is stated here is filed under neither that one nor a third.
                 let place_pins = place_pins.get();
-                if place_pins.is_some_and(|pins| pins.names_another(project.digest(), &root)) {
+                if let Some(place) =
+                    place_pins.and_then(|pins| pins.other_place(project.digest(), &root))
+                {
+                    let first = project.digest().to_owned();
+                    project = kernel_routes::ProjectBinding::of_place(&root, &place);
                     // No directory: the log keeps a line past the binding.
                     reportln!(
-                        "daemon: the root of project {:.12} names another directory than the one its memory was first bound in; this route is served as with memory off",
+                        "daemon: the root of project {first:.12} names another directory than the one its memory was first bound in; this route is bound to that directory's own project {:.12}",
                         project.digest()
                     );
-                    let held = Arc::make_mut(&mut config);
-                    held.memory_enabled = false;
-                    held.other_directory = true;
                 }
                 (config, project)
             };
@@ -33076,7 +33077,6 @@ mod tests {
             memory_auto_capture: false,
             capture_keeps_to_session: false,
             memory_before_archive: None,
-            other_directory: false,
             session_keys: config::SessionKeys::default(),
             memory_pasted_text: false,
             source_capture_enabled: false,

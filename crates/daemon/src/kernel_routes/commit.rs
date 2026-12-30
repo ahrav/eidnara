@@ -1603,9 +1603,8 @@ impl HandlerCore {
             |binding| {
                 // A `cli` route commits also here: the gateway's seeding mode binds with it and writes into a project
                 // whose memory may be off. `harness` is a claim and no authority, so this is no boundary. An archived
-                // project's route takes the operator's operations alone, which only the body tells. A route whose root
-                // names another directory than the project's first commits nothing: its words are not that project's.
-                (!binding.is_observational() || binding.config.other_directory)
+                // project's route takes the operator's operations alone, which only the body tells.
+                (!binding.is_observational())
                     .then(|| state_only(KernelOutcome::invalid(InvalidReason::AdmissionPolicy)))
             },
         ) {

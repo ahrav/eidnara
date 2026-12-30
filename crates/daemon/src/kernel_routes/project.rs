@@ -52,8 +52,25 @@ struct Principal {
 
 impl ProjectBinding {
     pub(crate) fn new(root: &Path) -> Self {
+        Self::of(root, None)
+    }
+
+    /// The project of a directory that holds the path `root` in the place of the directory that was first bound there
+    /// ([`super::place`]): a project of its own, with `root` as its root and a digest over the path and `place`, the
+    /// text that tells that directory. A path holds no NUL, so no root's own digest is this one.
+    pub(crate) fn of_place(root: &Path, place: &str) -> Self {
+        Self::of(root, Some(place))
+    }
+
+    fn of(root: &Path, place: Option<&str>) -> Self {
         let root = canonical_root(root);
-        let digest = format!("{:x}", Sha256::digest(identity_bytes(&root)));
+        let mut hashed = Sha256::new();
+        hashed.update(identity_bytes(&root));
+        if let Some(place) = place {
+            hashed.update([0]);
+            hashed.update(place);
+        }
+        let digest = format!("{:x}", hashed.finalize());
         let scope = ProjectScope::new(&digest).expect("a sha256 hex digest is a project term");
         let named = memory_store::lineage_root(&root);
         Self {
@@ -433,6 +450,42 @@ pub(crate) mod tests {
                 "no_declaration",
             ),
         }
+    }
+
+    /// A directory that holds a path in another's place reads none of the other's rows and is itself on each bind: its
+    /// scope is its own, the path's project keeps the scope it had, and the root that requests name is the path.
+    /// Rejects a digest over the path alone, and one that leaves the place out of the scope's term.
+    #[test]
+    fn a_second_directory_at_a_path_is_a_project_of_its_own() {
+        let dir = tempfile::tempdir().unwrap();
+        let kernel = KernelStore::open(dir.path().join("kernel")).unwrap();
+        let first = ProjectBinding::new(dir.path());
+        let second = ProjectBinding::of_place(dir.path(), "7 1\n");
+        lay(
+            &kernel,
+            &first,
+            &[("object-first", None, "Keep the public contract.")],
+        );
+        lay(
+            &kernel,
+            &second,
+            &[("object-second", None, "Break the public contract.")],
+        );
+        let walked = |project: &ProjectBinding| {
+            let read = read_statements(&kernel, project, 1e6, RowHandle::ObjectId).unwrap();
+            read.into_iter()
+                .map(|read| read.row.object_id)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(walked(&first), ["object-first"]);
+        assert_eq!(walked(&second), ["object-second"]);
+        assert_eq!(
+            walked(&ProjectBinding::of_place(dir.path(), "7 1\n")),
+            ["object-second"]
+        );
+        assert!(walked(&ProjectBinding::of_place(dir.path(), "8 1\n")).is_empty());
+        assert_eq!(walked(&ProjectBinding::new(dir.path())), ["object-first"]);
+        assert_eq!(second.root(), first.root());
     }
 
     /// A route of alice's gives background work her project and not her: the roster's scope, the reviewer's walk and
