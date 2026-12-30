@@ -1,0 +1,23 @@
+kill3 seed=297080 calls=82 tried=196 -> NO ORDER
+ shortest cut found (3 calls); the answer behind which no order is left is #33 (get: a live memory answered as missing under an earlier id, the daemon lost during the call):
+  #0 PI1 create {"call":"PI1-1","content":"zqqxme tac","category":"PROJECT_RULES"} from 0.00 ms to 11.20 ms -> {"k":"applied","id":"mem_9e039f","seq":1272}
+  #14 PI1 revise {"call":"PI1-3","objectId":"mem_9e039f","content":"zqqxme tae","category":"PROJECT_RULES"} from 11.24 ms to 24.26 ms -> {"k":"applied","id":"mem_26690f","seq":1275}
+  #33 OC1 get {"call":"OC1-3","objectIds":["mem_9e039f"]} from 34.24 ms to 59.65 ms -> {"k":"got","map":{"mem_9e039f":null},"asOf":1277}
+kill3 seed=297129 calls=83 tried=118 -> NO ORDER
+ shortest cut found (3 calls); the answer behind which no order is left is #30 (get: a live memory answered as missing under an earlier id, the daemon lost during the call):
+  #1 OC1 create {"call":"OC1-1","content":"zqqxob tbc","category":"PROJECT_RULES"} from 0.00 ms to 8.30 ms -> {"k":"applied","id":"mem_396e06","seq":2064}
+  #15 OC1 revise {"call":"OC1-4","objectId":"mem_396e06","content":"zqqxob tbf","category":"PROJECT_RULES"} from 11.91 ms to 23.04 ms -> {"k":"applied","id":"mem_88e794","seq":2067}
+  #30 OC1 get {"call":"OC1-6","objectIds":["mem_396e06"]} from 23.05 ms to 37.66 ms -> {"k":"got","map":{"mem_396e06":null},"asOf":2067}
+kill3 seed=297146 calls=81 tried=221 -> NO ORDER
+ shortest cut found (4 calls); the answer behind which no order is left is #38 (get: a live memory answered as missing under an earlier id):
+  #5 OP2 put {"name":"OP2-1","text":"zqqxos tfc"} from 0.00 ms to 12.51 ms -> {"k":"printed","id":"mem_8e4970","rev":1}
+  #17 OP2 correct {"id":"mem_8e4970","rev":1,"text":"zqqxos tfd"} from 12.55 ms to 27.62 ms -> {"k":"printed","id":"mem_008c87","rev":2}
+  #33 OC1 revise {"call":"OC1-4","objectId":"mem_008c87","content":"zqqxos tbf","category":"PROJECT_RULES"} from 29.29 ms to 36.00 ms -> {"k":"applied","id":"mem_1e5825","seq":2350}
+  #38 PI1 get {"call":"PI1-9","objectIds":["mem_8e4970","mem_008c87"]} from 34.02 ms to 37.29 ms -> {"k":"got","map":{"mem_8e4970":null,"mem_008c87":{"head":"mem_008c87","text":"zqqxos tfd"}},"asOf":2349}
+kind	histories	one order	no order	gave up	calls	finds that vouch for less
+kill3	200	197	3	0	16338	191
+nokill3	200	200	0	0	15596	183
+repeat3	200	200	0	0	15422	136
+kind	what the first answer without an order was	histories
+kill3	get: a live memory answered as missing under an earlier id, the daemon lost during the call	2
+kill3	get: a live memory answered as missing under an earlier id	1
