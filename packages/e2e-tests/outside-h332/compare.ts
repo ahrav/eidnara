@@ -9,10 +9,16 @@ import { join } from "node:path";
 import { type Json, readEvents } from "./lib";
 
 const [first, second] = process.argv.slice(2) as [string, string];
+/**
+ * The daemon's state as the driver read it. The boundary's anchor names a stored entry by its id; an entry that a
+ * second harness process wrote has an id that Pi drew at random, so only the driver's own ids (`m72`) are compared.
+ */
+const daemonDigest = ({ sha: _sha, rendered, ...rest }: Json): string =>
+    JSON.stringify({ ...rest, rendered: String(rendered ?? "").replace(/@(?!m\d+$).*$/, "@an id of Pi's own") });
 const digests = (events: Json[]): [string[], string[], string[]] => [
     events.filter((event) => event.ev === "request").map((event) => `t${event.turn}:${(event.view as { sha: string }).sha}`),
     events.filter((event) => event.ev === "turn").map((event) => `t${event.turn}:${(event.file as { sha: string }).sha}`),
-    events.filter((event) => event.ev === "turn").map((event) => `t${event.turn}:${(event.daemon as { sha: string }).sha}`),
+    events.filter((event) => event.ev === "turn").map((event) => `t${event.turn}:${daemonDigest(event.daemon as Json)}`),
 ];
 const names = readdirSync(join(first, "cases")).sort();
 const apart: string[] = [];

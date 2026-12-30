@@ -63,6 +63,8 @@ export interface RequestView {
     unpaired: string[];
     /** Where asked for: the role and the first characters of each message. */
     heads?: string[];
+    /** For each message the first letter of its role (`t` for a tool's result), its number where it has one, and `!` where the marked tool output stands in it outside a tool's result. */
+    roles: string[];
 }
 
 export const PI_COMPACTED =
@@ -88,7 +90,12 @@ export function unpairedResults(messages: readonly unknown[]): string[] {
     return unpaired;
 }
 
-export function requestView(messages: readonly unknown[], withHeads = false): RequestView {
+export function requestView(
+    messages: readonly unknown[],
+    withHeads = false,
+    /** For a harness that keeps a tool's output inside the assistant's message: whether the mark stands in a text of each message. */
+    strays?: readonly boolean[],
+): RequestView {
     const texts = messages.map(textOf);
     const first = texts[0] ?? "";
     return {
@@ -105,6 +112,11 @@ export function requestView(messages: readonly unknown[], withHeads = false): Re
         bytes: texts.reduce((sum, text) => sum + Buffer.byteLength(text), 0),
         marks: texts.filter((text) => text.includes(MARK)).length,
         unpaired: unpairedResults(messages),
+        roles: messages.map((message, at) => {
+            const role = String((message as { role?: string }).role ?? "?");
+            const stray = strays ? strays[at] : role !== "toolResult" && (texts[at] ?? "").includes(MARK);
+            return `${role === "toolResult" ? "t" : role[0]}${numberOf(message) ?? ""}${stray ? "!" : ""}`;
+        }),
         parts: messages.map((message, at) => [
             sha([(message as { role?: string }).role, texts[at]]).slice(0, 8),
             Buffer.byteLength(texts[at] ?? ""),
@@ -121,12 +133,25 @@ export function requestView(messages: readonly unknown[], withHeads = false): Re
 }
 
 /** Of the numbers that the session holds ahead of a request, those that the request tells neither themselves nor under a summary it shows, and those it tells twice. */
-export function accounts(view: RequestView, held: readonly number[]): { lost: number[]; twice: number[] } {
+/**
+ * A summary's range names places: the daemon counts the messages of the conversation as it stands, so behind a step
+ * back the message at place 81 can be the one with the number 83. With `byPlace`, `held` is every message of the
+ * branch in order and a range is read as places in it. Without it a range is read as the numbers themselves, which is
+ * right only while no message without a number and no step back stands ahead of the range.
+ */
+export function accounts(
+    view: RequestView,
+    held: readonly number[],
+    byPlace = false,
+): { lost: number[]; twice: number[] } {
     const raw = new Set(view.raw);
     const under = new Set<number>();
     for (const range of view.ranges) {
         const [low = 0, high = -1] = range.split("-").map(Number);
-        for (let n = low; n <= high; n += 1) under.add(n);
+        for (let n = low; n <= high; n += 1) {
+            const told = byPlace ? held[n - 1] : n;
+            if (told !== undefined) under.add(told);
+        }
     }
     const lost: number[] = [];
     const twice: number[] = [];

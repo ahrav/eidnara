@@ -25,6 +25,8 @@ export interface Spec {
     startTurn: number;
     endTurn: number;
     cut?: Cut;
+    /** A walk's cuts, one a turn at most, in the place of `cut`. */
+    cuts?: Cut[];
     /** From this turn on the answers say that the window is nearly empty, so no further summary begins. */
     quietFrom: number;
     count: number;
@@ -57,10 +59,14 @@ const usageOf = (input: number) => ({
     totalTokens: input,
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
 });
+const cuts: Cut[] = spec.cuts ?? (spec.cut ? [spec.cut] : []);
 const state = {
     turn: 0,
-    fired: false,
+    /** The turns whose cut has fallen in this process. */
+    fired: new Set<number>(),
     resume: false,
+    /** Whether a call to the daemon threw in the turn before. */
+    threw: false,
     down: false,
     input: spec.pressure,
     /** How many calls of each kind the turn has made. */
@@ -69,15 +75,16 @@ const state = {
     busy: Promise.resolve() as Promise<unknown>,
 };
 const cutAt = (point: string): string | undefined =>
-    spec.cut &&
-    !state.fired &&
-    spec.cut.turn === state.turn &&
-    spec.cut.point === point &&
-    (spec.cut.nth ?? 1) === (state.calls[point.replace("+", "")] ?? 1)
-        ? spec.cut.fault
-        : undefined;
+    // One cut a turn at most, so the turn's cut is the only one that can fall.
+    cuts.find(
+        (cut) =>
+            !state.fired.has(cut.turn) &&
+            cut.turn === state.turn &&
+            cut.point === point &&
+            (cut.nth ?? 1) === (state.calls[point.replace("+", "")] ?? 1),
+    )?.fault;
 const fire = (point: string, fault: string) => {
-    state.fired = true;
+    state.fired.add(state.turn);
     out({ ev: "fault", turn: state.turn, point, fault });
 };
 function die(): never {
@@ -140,6 +147,7 @@ transport.HostModuleTransport.prototype.call = async function faulted(
             return answer;
         } catch (error) {
             if (logged) out({ ev: "thrown", turn: state.turn, method: args.method, error: String(error).slice(0, 300) });
+            state.threw = true;
             throw error;
         }
     };
@@ -290,6 +298,11 @@ try {
     for (let turn = spec.startTurn; turn <= spec.endTurn; turn += 1) {
         state.turn = turn;
         state.calls = {};
+        if (state.threw && spec.cuts) {
+            // The plugin's client pauses for a second behind a daemon that it did not reach. A person's next prompt comes later than that.
+            await Bun.sleep(1_300);
+        }
+        state.threw = false;
         state.input = spec.inputs?.[turn - 1] ?? (turn < spec.quietFrom ? spec.pressure : 20_000);
         if (spec.fork?.turn === turn && !spec.forkedFrom) {
             // Pi writes the branch into a new session file, and a new process goes on there.
@@ -336,9 +349,9 @@ try {
         await state.busy;
         if (!state.down) await rpc(spec.rpc, "settled");
         await Bun.sleep(100);
-        const reduced = session.messages.findLast(
-            (message) => message.role === "toolResult" && String(message.toolCallId).startsWith("call-reduce-"),
-        );
+        const reduced = session.messages
+            .filter((message) => message.role === "toolResult" && String(message.toolCallId).startsWith("call-reduce-"))
+            .at(-1);
         out({
             ev: "turn",
             turn,
@@ -351,7 +364,8 @@ try {
                 String(
                     entries
                         .getBranch()
-                        .findLast((entry) => entry.type === "compaction")?.summary ?? "",
+                        .filter((entry) => entry.type === "compaction")
+                        .at(-1)?.summary ?? "",
                 ),
             ),
             file: piFileView(spec.file),

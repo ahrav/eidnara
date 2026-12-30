@@ -24,6 +24,8 @@ interface Case {
     name: string;
     scenario: Spec["scenario"];
     cut?: Cut;
+    /** A walk's cuts, one a turn at most. */
+    cuts?: Cut[];
     quietFrom: number;
     actTurn?: number;
     back?: Spec["back"];
@@ -179,7 +181,7 @@ async function runCase(test: Case): Promise<Json[]> {
         writeFileSync(join(project, "out-1.txt"), `${MARK} ${SENTENCE.repeat(60)}\n`.repeat(4));
         let startTurn = 1;
         const turns = test.turns ?? TURNS;
-        for (let phase = 1; phase <= 4 && startTurn <= turns; phase += 1) {
+        for (let phase = 1; phase <= 6 && startTurn <= turns; phase += 1) {
             const spec: Spec = {
                 rpc: `http://127.0.0.1:${server.port}/`,
                 events,
@@ -190,6 +192,8 @@ async function runCase(test: Case): Promise<Json[]> {
                 startTurn,
                 endTurn: turns,
                 ...(test.cut && !readEvents(events).some((event) => event.ev === "fault") ? { cut: test.cut } : {}),
+                // A cut of a turn that a process has begun has fallen or was passed by.
+                ...(test.cuts ? { cuts: test.cuts.filter(({ turn }) => turn >= startTurn) } : {}),
                 ...(test.fork ? { fork: test.fork } : {}),
                 ...(forkedFrom ? { forkedFrom } : {}),
                 quietFrom: test.quietFrom,
@@ -213,7 +217,7 @@ async function runCase(test: Case): Promise<Json[]> {
             clearTimeout(timer);
             const seen = readEvents(events);
             if (seen.some((event) => event.ev === "end" || event.ev === "failed")) break;
-            const forked = seen.findLast((event) => event.ev === "forked");
+            const forked = seen.filter((event) => event.ev === "forked").at(-1);
             if (forked && forkedFrom === undefined) {
                 // The session goes on under another id in the file that Pi made, and the daemon is asked for that one.
                 forkedFrom = current;
@@ -223,7 +227,7 @@ async function runCase(test: Case): Promise<Json[]> {
                 continue;
             }
             // The process ended itself, or was ended: the next one opens the same file and goes on with the next turn.
-            const last = seen.findLast((event) => typeof event.turn === "number")?.turn as number | undefined;
+            const last = seen.filter((event) => typeof event.turn === "number").at(-1)?.turn as number | undefined;
             startTurn = (last ?? 0) + 1;
             seen.length = 0;
         }
@@ -369,7 +373,61 @@ const PI_DROP: Omit<Case, "name"> = {
     inputs: [20_000, 60_000, 20_000, 20_000, 20_000, 20_000],
     config: { protected_tags: 1, execute_threshold_percentage: 25 },
 };
+/** A generator of the same numbers at each run, so that a walk can be made again by its seed. */
+function dealer(seed: number): (below: number) => number {
+    let state = Math.imul(seed, 2654435761) >>> 0;
+    const next = (): number => {
+        state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+        return state;
+    };
+    for (let warm = 0; warm < 4; warm += 1) next();
+    // The high bits of such a generator are the ones that vary well.
+    return (below) => Math.floor((next() / 2 ** 32) * below);
+}
+const POINT_FAULTS: [string, string[]][] = [
+    ["T", ["R-notsent", "R-terminal", "L", "2x", "D", "down"]],
+    ["T+", ["Kh", "Kd"]],
+    ["P", ["Kh", "Kd"]],
+    ["E-", ["Kh"]],
+    ["E+", ["Kh", "Kd"]],
+];
+/**
+ * A walk: ten turns with a fold in each, one to three cuts at turns 2 to 8 with any point and fault, and in half of
+ * them a step back at a turn of its own, ahead of or behind the folded messages. Turns 9 and 10 are left alone.
+ */
+function walk(prefix: string, seed: number, isOpenCode: boolean): Case {
+    const deal = dealer(seed);
+    const turns = [2, 3, 4, 5, 6, 7, 8];
+    const cuts: Cut[] = [];
+    for (let left = 1 + deal(3); left > 0; left -= 1) {
+        const [turn] = turns.splice(deal(turns.length), 1) as [number];
+        const points = POINT_FAULTS.filter(([point]) => !(isOpenCode && point.startsWith("E")));
+        const [point, faults] = points[deal(points.length)] as [string, string[]];
+        cuts.push(cut(turn, point, faults[deal(faults.length)] as string));
+    }
+    cuts.sort((a, b) => a.turn - b.turn);
+    const steps = deal(2) === 0 || turns.length === 0 ? undefined : { turn: turns[deal(turns.length)] as number, to: deal(2) === 0 ? ("pre" as const) : ("post" as const) };
+    return {
+        name: `${prefix}.s${seed}_${cuts.map(label).join("_")}${steps ? `_back${steps.turn}${steps.to}` : ""}`,
+        scenario: "fold",
+        quietFrom: 99,
+        turns: 10,
+        cuts,
+        ...(steps ? { back: steps } : {}),
+        ...(isOpenCode ? { child: "child-oc.ts" } : {}),
+    };
+}
+const WALKS = Number(process.env.H332_WALKS ?? 0);
+const WALK_CASES: Case[] = [
+    { name: "pi-walk.control", scenario: "fold", quietFrom: 99, turns: 10 },
+    { name: "pi-walk.control-again", scenario: "fold", quietFrom: 99, turns: 10 },
+    ...Array.from({ length: WALKS }, (_, index) => walk("pi-walk", index + 1, false)),
+    { name: "oc-walk.control", scenario: "fold", quietFrom: 99, turns: 10, child: "child-oc.ts" },
+    { name: "oc-walk.control-again", scenario: "fold", quietFrom: 99, turns: 10, child: "child-oc.ts" },
+    ...Array.from({ length: WALKS }, (_, index) => walk("oc-walk", index + 1, true)),
+];
 const CASES: Case[] = [
+    ...(WALKS > 0 ? WALK_CASES : []),
     ...family("pi-fold", { scenario: "fold", quietFrom: 2 }, foldCuts),
     ...family("pi-fold-on", { scenario: "fold", quietFrom: 99 }, foldCuts),
     ...family("pi-drop", { scenario: "drop", quietFrom: 1, pressure: 20_000, actTurn: 2, inputs: [20_000, 60_000, 20_000, 20_000, 20_000, 20_000], config: { protected_tags: 1, execute_threshold_percentage: 25 } }, dropCuts),

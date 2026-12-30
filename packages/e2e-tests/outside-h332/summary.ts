@@ -12,7 +12,7 @@ import { accounts, type DaemonView, type Json, readEvents, spans } from "./lib";
 
 const OUT = process.argv[2] as string;
 const FAMILY = process.argv[3];
-type View = { ranges: string[]; raw: number[]; head: string; bytes: number; marks: number; unpaired?: string[] };
+type View = { ranges: string[]; raw: number[]; head: string; bytes: number; marks: number; unpaired?: string[]; roles?: string[] };
 type Boundary = { mid: string; sequence: number } | null | undefined;
 
 interface Verdict {
@@ -30,9 +30,11 @@ interface Verdict {
     marks: string;
     bytes: string;
     failed: string;
+    /** Requests with their roles on record, numbered messages in them, those of another role than the session gives them, and marked outputs outside a tool's result. */
+    roles: [number, number, number, number];
 }
 
-function verdict(events: Json[], control: Json[]): Verdict {
+function verdict(events: Json[], control: Json[], byPlace: boolean): Verdict {
     const unconfirmed: string[] = [];
     let rendered: number | undefined;
     let declared: Boundary;
@@ -53,6 +55,27 @@ function verdict(events: Json[], control: Json[]): Verdict {
     let agreesAtEnd = false;
     const marks: string[] = [];
     const bytes: string[] = [];
+    const roles: [number, number, number, number] = [0, 0, 0, 0];
+    /** The role of each number in the run without a fault: a family can store a tool's call under a number. */
+    const given = new Map<string, string>();
+    for (const event of control)
+        for (const each of (event.ev === "request" ? (event.view as View).roles : undefined) ?? []) {
+            const [, role, number] = /^(.)(\d+)!?$/.exec(each) ?? [];
+            if (number && role && !given.has(number)) given.set(number, role);
+        }
+    for (const event of events) {
+        const told = event.ev === "request" ? (event.view as View).roles : undefined;
+        if (!told) continue;
+        roles[0] += 1;
+        for (const each of told) {
+            const [, role, number, stray] = /^(.)(\d*)(!?)$/.exec(each) ?? [];
+            if (stray) roles[3] += 1;
+            if (!number || role === "t") continue;
+            roles[1] += 1;
+            // Beyond the run without a fault, a prompt has an odd number and an answer an even one.
+            if (role !== (given.get(number) ?? (Number(number) % 2 === 1 ? "u" : "a"))) roles[2] += 1;
+        }
+    }
     const turns = events.filter((event) => event.ev === "turn");
     for (const turn of turns) {
         const t = turn.turn as number;
@@ -61,7 +84,7 @@ function verdict(events: Json[], control: Json[]): Verdict {
         const daemon = turn.daemon as DaemonView;
         const before = ((turn.branch ?? []) as number[]).filter((n) => n <= (turn.prompt as number));
         for (const each of views) {
-            const gone = accounts(each as never, before).lost;
+            const gone = accounts(each as never, before, byPlace).lost;
             if (gone.length > 0) lost.push(`t${t}:${spans(gone)}`);
             if (each.unpaired?.length) lost.push(`t${t}:a result without its call (${each.unpaired.join(",")})`);
         }
@@ -98,6 +121,7 @@ function verdict(events: Json[], control: Json[]): Verdict {
         agreesAtEnd,
         marks: marks.join(" "),
         bytes: bytes.join(" "),
+        roles,
         failed: events.filter((event) => event.ev === "failed" || event.ev === "driver-failed").map((event) => String(event.error).slice(0, 80)).join(";"),
     };
 }
@@ -107,6 +131,7 @@ const families = [...new Set(names.map((name) => name.split(".")[0] as string))]
     (family) => !FAMILY || (FAMILY.startsWith("^") ? new RegExp(FAMILY).test(family) : family.startsWith(FAMILY)),
 );
 const totals: string[] = [];
+const roleTotals: [number, number, number, number] = [0, 0, 0, 0];
 for (const family of families) {
     const read = (name: string) => readEvents(join(OUT, "cases", name, "events.jsonl"));
     const control = read(`${family}.control`);
@@ -120,7 +145,9 @@ for (const family of families) {
                     : `${(event.file as { sha: string }).sha}/${(event.daemon as { sha: string }).sha}`,
             )
             .join(" ");
-    const base = verdict(control, control);
+    // In the drop families a tool's call and result have no number, so their ranges are read as numbers.
+    const byPlace = !family.includes("drop");
+    const base = verdict(control, control, byPlace);
     console.log(`\n### ${family}`);
     console.log(
         `The run without a fault, made twice: ${digest(control) === digest(again) ? "every digest equal" : "DIGESTS DIFFER"} (${control.filter((event) => event.ev === "request").length} requests, ${control.filter((event) => event.ev === "turn").length} turns). In it: moved on unconfirmed ${base.unconfirmed.length}, daemon ahead in turns [${base.daemonAhead}], harness ahead in turns [${base.harnessAhead}], lost ${base.lost.join(" ") || "none"}, agreement at the last turn ${base.agreesAtEnd ? "yes" : "no"}.`,
@@ -131,7 +158,10 @@ for (const family of families) {
     let cuts = 0;
     const count = { unconfirmed: 0, daemonAhead: 0, harnessAhead: 0, lost: 0, disagree: 0, failed: 0 };
     for (const name of names.filter((each) => each.startsWith(`${family}.`) && !each.includes("control"))) {
-        const result = verdict(read(name), control);
+        const result = verdict(read(name), control, byPlace);
+        result.roles.forEach((value, at) => {
+            roleTotals[at] = (roleTotals[at] as number) + value;
+        });
         cuts += 1;
         if (result.unconfirmed.length > 0) count.unconfirmed += 1;
         if (result.daemonAhead.length > 0) count.daemonAhead += 1;
@@ -152,3 +182,7 @@ console.log("");
 console.log("| family | cuts | with the boundary moved on, unconfirmed | with the daemon ahead in some turn | with the harness ahead in some turn | with a lost message | in agreement at t6 | case failed |");
 console.log("|---|---|---|---|---|---|---|---|");
 for (const line of totals) console.log(line);
+if (roleTotals[0] > 0)
+    console.log(
+        `\nRoles, over the cuts above: ${roleTotals[0]} requests with ${roleTotals[1]} numbered messages; ${roleTotals[2]} of them in another role than the session gives them; ${roleTotals[3]} messages with the marked tool output outside a tool's result.`,
+    );

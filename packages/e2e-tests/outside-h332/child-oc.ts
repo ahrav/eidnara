@@ -11,23 +11,28 @@ import { emit, type Json, MARK, numberOf, requestView, rpc, SENTENCE, sha, textF
 
 const spec = JSON.parse(process.env.H332_SPEC as string) as Spec & { connection: string };
 const out = (event: Json) => emit(spec.events, event);
+const cuts = spec.cuts ?? (spec.cut ? [spec.cut] : []);
 const state = {
     turn: 0,
-    fired: false,
+    /** The turns whose cut has fallen in this process. */
+    fired: new Set<number>(),
     resume: false,
+    /** Whether a call to the daemon threw in the turn before. */
+    threw: false,
     down: false,
     calls: {} as Record<string, number>,
 };
 const cutAt = (point: string): string | undefined =>
-    spec.cut &&
-    !state.fired &&
-    spec.cut.turn === state.turn &&
-    spec.cut.point === point &&
-    (spec.cut.nth ?? 1) === (state.calls[point.replace("+", "")] ?? 1)
-        ? spec.cut.fault
-        : undefined;
+    // One cut a turn at most, so the turn's cut is the only one that can fall.
+    cuts.find(
+        (cut) =>
+            !state.fired.has(cut.turn) &&
+            cut.turn === state.turn &&
+            cut.point === point &&
+            (cut.nth ?? 1) === (state.calls[point.replace("+", "")] ?? 1),
+    )?.fault;
 const fire = (point: string, fault: string) => {
-    state.fired = true;
+    state.fired.add(state.turn);
     out({ ev: "fault", turn: state.turn, point, fault });
 };
 function die(): never {
@@ -79,6 +84,7 @@ const moduleClient = {
                 return answer;
             } catch (error) {
                 if (logged) out({ ev: "thrown", turn: state.turn, method: args.method, error: String(error).slice(0, 300) });
+            state.threw = true;
                 throw error;
             }
         };
@@ -213,7 +219,13 @@ async function asks(): Promise<unknown[]> {
         ev: "request",
         turn: state.turn,
         applied: (applied as { kind?: string } | undefined)?.kind,
-        view: requestView(output.messages.map(flat), spec.scenario === "drop"),
+        view: requestView(
+            output.messages.map(flat),
+            spec.scenario === "drop",
+            (output.messages as { parts?: Json[] }[]).map(({ parts = [] }) =>
+                parts.some((part) => part.type === "text" && String(part.text ?? "").includes(MARK)),
+            ),
+        ),
     });
     if (state.resume) {
         state.resume = false;
@@ -234,6 +246,11 @@ try {
     for (let turn = spec.startTurn; turn <= spec.endTurn; turn += 1) {
         state.turn = turn;
         state.calls = {};
+        if (state.threw && spec.cuts) {
+            // The plugin's client pauses for a second behind a daemon that it did not reach. A person's next prompt comes later than that.
+            await Bun.sleep(1_300);
+        }
+        state.threw = false;
         if (state.down) {
             await rpc(spec.rpc, "restart");
             state.down = false;
