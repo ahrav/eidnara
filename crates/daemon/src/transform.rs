@@ -26108,11 +26108,13 @@ pub(crate) mod tests {
         s.append_history_segments("ses", &[comp(3, 2, 2, "t4", "S2")])
             .unwrap();
         s.arm_soft_refresh("ses").unwrap();
-        let folded_again = run(&s, &req("ses", "cfg0", live_reverted), &spine());
+        let mut typed_later = live_reverted;
+        typed_later.push(item("t5", 3, "typed later"));
+        let folded_again = run(&s, &req("ses", "cfg0", typed_later), &spine());
         assert_eq!(folded_again.action, "SOFT");
         assert_eq!(folded_again.boundary_id, "t4#0");
         assert_eq!(s.load("ses").unwrap().meta.coverage_ordinal, Some(2));
-        assert_eq!(tail_ids(&folded_again), Vec::<&str>::new());
+        assert_eq!(tail_ids(&folded_again), ["t5"]);
     }
 
     #[test]
@@ -26916,8 +26918,9 @@ pub(crate) mod tests {
             if let Some(p) = &prev_m1 {
                 assert_eq!(m1_bytes(&r), p, "m1 changed on defer");
             }
-            // The tail contains verbatim live items after coverage_ordinal 1; build_output trims covered m1msg.
-            let expected: Vec<String> = (2..=n).map(|k| format!("t{k}")).collect();
+            // Behind the covered m1msg, the message typed last when the summary took it, the tail contains verbatim live items.
+            let mut expected = vec!["m1msg".to_string()];
+            expected.extend((2..=n).map(|k| format!("t{k}")));
             assert_eq!(
                 tail_ids(&r),
                 expected.iter().map(|s| s.as_str()).collect::<Vec<_>>()
@@ -27430,7 +27433,11 @@ pub(crate) mod tests {
             .unwrap();
         run(
             &s,
-            &req("ses", "cfg0", vec![item("m1msg", 1, "raw")]),
+            &req(
+                "ses",
+                "cfg0",
+                vec![item("m1msg", 1, "raw"), item("t2", 2, "tail2")],
+            ),
             &spine(),
         );
         let mut stale = item(M0_ID, 0, "STALE");
@@ -27462,7 +27469,7 @@ pub(crate) mod tests {
         );
 
         assert_eq!(r.action, "SOFT+");
-        assert_eq!(tail_ids(&r), vec!["empty"]);
+        assert_eq!(tail_ids(&r), vec!["a", "empty"]);
         let emitted = r
             .messages()
             .iter()
@@ -32718,8 +32725,8 @@ pub(crate) mod tests {
         );
         assert_eq!(
             tail_ids(&soft),
-            vec!["t2"],
-            "covered 'a' trimmed, only t2 in tail"
+            vec!["a", "t2"],
+            "the summary ends on 'a', the message typed last then, so it stays ahead of t2"
         );
 
         for _ in 0..3 {
@@ -32832,7 +32839,11 @@ pub(crate) mod tests {
             &req(
                 "ses",
                 "cfg1",
-                vec![item("a", 1, "raw"), item("t2", 2, "HUGE")],
+                vec![
+                    item("a", 1, "raw"),
+                    item("t2", 2, "HUGE"),
+                    item("t3", 3, "typed later"),
+                ],
             ),
             &d,
         );
@@ -32859,7 +32870,11 @@ pub(crate) mod tests {
                 .any(|u| u.key == "red:t2#0"),
             "covered reduction GC'd"
         );
-        assert!(tail_ids(&r).is_empty(), "both items covered, tail empty");
+        assert_eq!(
+            tail_ids(&r),
+            ["t3"],
+            "both items covered, the later one alone in the tail"
+        );
     }
 
     #[test]
@@ -32939,7 +32954,7 @@ pub(crate) mod tests {
         assert_eq!(soft.action, "SOFT");
         assert_eq!(
             tail_ids(&soft),
-            vec!["t2", "t3", "t4"],
+            vec!["a", "t2", "t3", "t4"],
             "order + ids preserved"
         );
         assert_eq!(tail_bytes(&soft, "t2"), "before");

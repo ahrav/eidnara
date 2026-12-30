@@ -1350,8 +1350,11 @@ mod request_loop {
         let (handler, store, _dir, _project) =
             handler_with_store(Arc::new(ProducerState::default()), default_test_config());
         let mut long = user_row();
+        // Some 21,000 tokens: over the 13,000 up to which the answers keep a message beside its summary in this window, and
+        // within the 32,000 that a run is given.
+        let rule = "Keep the pears dry. ".repeat(3);
         long["message"]["content"] = (0..WINDOW_CAP_BLOCKS)
-            .map(|part| json!({ "type": "text", "text": format!("Rule {part} of the user.") }))
+            .map(|part| json!({ "type": "text", "text": format!("Rule {part} of the user. {rule}") }))
             .collect();
         let rows = [
             long,
@@ -1365,14 +1368,20 @@ mod request_loop {
                 .filter(|id| rows.iter().any(|row| row["id"] == *id))
                 .collect()
         };
-        let first = pass_over(&handler, &store, &rows[..1], &Value::Null, true).await;
+        let small_window = async |rows: &[Value], boundary: &Value, more_behind: bool| {
+            let mut sent = request(rows, boundary);
+            sent["usage"]["context_limit_tokens"] = json!(50_000);
+            sent["suffix_follows"] = json!(more_behind);
+            send(&handler, &store, sent).await
+        };
+        let first = small_window(&rows[..1], &Value::Null, true).await;
         assert_eq!(first["history_summarizer"]["fired"], true, "{first}");
         assert_eq!(ids_in(&first), ["user-row"]);
-        let folded = pass_over(&handler, &store, &rows[..1], &Value::Null, true).await;
+        let folded = small_window(&rows[..1], &Value::Null, true).await;
         assert_eq!(folded["boundary"]["mid"], "user-row", "{folded}");
         assert!(ids_in(&folded).is_empty(), "{folded}");
 
-        let next = pass(&handler, &store, &rows, &folded["boundary"]).await;
+        let next = small_window(&rows, &folded["boundary"], false).await;
         assert_eq!(ids_in(&next), ["call-row-0", "result-row-0"], "{next}");
     }
 
