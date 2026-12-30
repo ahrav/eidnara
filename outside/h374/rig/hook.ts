@@ -225,9 +225,18 @@ async function select(text: string): Promise<string> {
         note.find = { refusal: found.refusal, results: results.length, sources: found.sources };
         const budget = Number(process.env.H374_SELECT_BYTES ?? 6000);
         let used = 0;
+        // H374_SELECT_ONCE=1: a record that this session was given already, at the same revision, is not printed again;
+        // it stands in the session's history, and behind a fold `again` gives it anew.
+        const givenFile = join(S, "hookstate", `${session}.given.jsonl`);
+        const had = new Set(process.env.H374_SELECT_ONCE === "1" && existsSync(givenFile) ? readFileSync(givenFile, "utf8").split("\n").filter(Boolean).map((l) => { const g = JSON.parse(l) as { key: string; revision: number }; return `${g.key}@${g.revision}`; }) : []);
+        let again_skipped = 0;
         for (const r of results) {
             const got = await lineOf(gw, r.key, r.revision);
             if (!got) continue;
+            if (had.has(`${got.key}@${got.revision}`)) {
+                again_skipped++;
+                continue;
+            }
             const line = got.line;
             if (used + Buffer.byteLength(line) > budget) {
                 note.cut = true;
@@ -235,8 +244,9 @@ async function select(text: string): Promise<string> {
             }
             used += Buffer.byteLength(line);
             lines.push(line);
-            appendFileSync(join(S, "hookstate", `${session}.given.jsonl`), `${JSON.stringify({ key: got.key, revision: got.revision })}\n`);
+            appendFileSync(givenFile, `${JSON.stringify({ key: got.key, revision: got.revision })}\n`);
         }
+        if (process.env.H374_SELECT_ONCE === "1") note.given_before = again_skipped;
         note.lines = lines.length;
         note.bytes = used;
     }
