@@ -1526,6 +1526,25 @@ describe("renderMemoryList", () => {
         );
     });
 
+    // Rejects a joiner kept for the quotation mark or the ellipsis behind it.
+    test("escapes a joiner at the end of the words that a contested row quotes", async () => {
+        // The 240th character of the second report is the first joiner of the emoji.
+        const letters = "a".repeat(218);
+        for (const [report, own, quoted] of [
+            ["Ship it.\u200D", "Ship it.\\u200d", "Ship it.\\u200d"],
+            [`${letters}${FAMILY}`, `${letters.slice(0, 70)}…`, `${letters}\u{1F468}\\u200d…`],
+        ] as const) {
+            const h = harness();
+            h.capture(1, `Assistant reported: ${report}`, true);
+            h.capture(2, "User stated: Ship on Monday.", false, {
+                contested_by: { memory: id(1), stated_seq: 1 },
+            });
+            const page = await h.list();
+            expect(page).toContain(`  not in block: Assistant reported: ${own}\n`);
+            expect(page).toContain(`  contested by ${id(1)}: "Assistant reported: ${quoted}"\n`);
+        }
+    });
+
     // Rejects a cut between code points, and one inside an escape.
     test("cuts a long text between clusters, and never behind a kept joiner", async () => {
         const letters = (count: number) => "a".repeat(count);

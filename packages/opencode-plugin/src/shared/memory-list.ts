@@ -253,7 +253,10 @@ function withContest({ listed, result }: Pick<ListedMemory, "listed" | "result">
 function contestLine(result: KernelMemorySearchResult): string | undefined {
     const contest = result.source === "memory" ? result.contestedBy : undefined;
     if (contest?.excerpt === undefined) return undefined;
-    const quote = shownSentence(contest.excerpt, Number.POSITIVE_INFINITY);
+    // The excerpt is a JSON string, cut at 240 code points. Its quotation marks and the ellipsis of the cut are no neighbours that a joiner could join.
+    const text = (JSON.parse(contest.excerpt) as string).replace(/["\\]/g, "\\$&");
+    const [head = "", cut = ""] = text.split(/(?=…$)/);
+    const quote = `"${shownSentence(head, Number.POSITIVE_INFINITY)}${cut}"`;
     return `  contested by ${markableId(contest.memory)}: ${quote}`;
 }
 
