@@ -4222,7 +4222,7 @@ Errors, each an application `Error` (Section 10.2) with a stable `code` and a hu
 | `unknown_serializer_profile` | a missing or unknown profile |
 | `transform_base_revision_missing` | no `base_revision` |
 | `route_unbound`, `session_mismatch`, `store_unavailable` | route and store preconditions |
-| `session_unresolved` | Section 7.2 refuses the pass on this route; the refusal is decided before the pass reaches its checkpoints, ahead of the pass's admission and again when the pass has its turn in its session's lane, and the route's root gains no lineage |
+| `session_unresolved` | Section 7.2 refuses the pass on this route; the refusal is decided before the pass reaches its checkpoints, ahead of the pass's admission and again when the pass has its turn in its session's lane, and for the prior conversations of a descent once more where a first accepted transform of a principal overtakes the copy; the route's root gains no lineage |
 | `authority_transform_page_in_progress` | an unpaged pass while a page series of its session is applying, another bound route has a live collection, or a different collection is present when the waiting pass activates |
 | `transform_failed` | the pass itself failed; the message names the failure |
 | `session_state_unsupported` | the session's stored frozen set has a shape that this build does not know, as a newer build can write it; the pass is refused and leaves the session's stored state as it is, and so is each later pass while this build serves the session |
