@@ -26,7 +26,8 @@ pub(super) fn writes(handle: &str, source: &str, key: &str) -> [Request; 3] {
 }
 
 /// A binding of version 2 whose Bind listed no `write`, for a stored key and one that was never written, one of version 1
-/// whose Bind did, one that lists an alias and no `memory`, and one that lists all three, for a mapped alias and under
+/// whose Bind did, one that lists an alias and no `memory`, one that lists `host_records` alone, and one that lists all
+/// three, for a mapped alias and under
 /// another handle: every `write` is `denied`, with no call. The Read
 /// behind them is the control of the calls. The log holds the outcome and nothing else of a `write`.
 #[tokio::test]
@@ -47,15 +48,19 @@ async fn a_write_that_no_binding_allows_makes_no_call_and_its_text_reaches_no_lo
             sources: vec!["a".to_owned()],
             ..bind.clone()
         },
+        BindRequest {
+            sources: vec!["host_records".to_owned()],
+            ..bind.clone()
+        },
     ] {
         let mut bound = Bound::new(&double, &refused).await;
         let before = double.store().seam_calls;
-        let (_, answers, _) = bound
-            .serve(&writes(&bound.handle.clone(), "memory", "own"))
-            .await;
+        let handle = bound.handle.clone();
+        let sent = ["memory", "host_records"].map(|source| writes(&handle, source, "own"));
+        let (_, answers, _) = bound.serve(&sent.concat()).await;
         assert_eq!(
             answers,
-            vec![json!({"request_id": "w-1", "outcome": "denied"}); 3]
+            vec![json!({"request_id": "w-1", "outcome": "denied"}); 6]
         );
         assert_eq!(double.store().seam_calls, before, "{refused:?}");
     }
