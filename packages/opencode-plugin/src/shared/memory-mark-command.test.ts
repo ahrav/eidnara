@@ -1565,6 +1565,7 @@ describe("runMemoryMarkCommand", () => {
         let commits = 0;
         const stub = (previews: unknown[], dispositions: unknown[]) =>
             ({
+                person: () => undefined,
                 previewDispositions: async () => ({ state: available, known_as_of: 1, previews }),
                 commit: async () => {
                     commits += 1;
@@ -2321,6 +2322,68 @@ test("a_stale_mark_says_what_the_rule_now_is_and_how_it_comes_back", async () =>
         "To have it back, state the rule again. A rule stored again has a new id.",
     ]);
     expect(h.kernel.receipts.size).toBe(1);
+});
+
+import { ALICE, ALICE_BACK, ALICE_REACH } from "../testing/named-person";
+
+test("an applied mark says under its reach that it holds back no rule that a person states again, where it took the rule out", async () => {
+    for (const [event, back] of [
+        [
+            "mark_stale",
+            ["To have it back, state the rule again. A rule stored again has a new id."],
+        ],
+        ["explicit_reject", wayBackLines("rejected").split("\n")],
+        ["quarantine", wayBackLines("quarantined").split("\n")],
+        ["mark_disputed", []],
+    ] as const) {
+        const mark = args(event, "mem_labeled", true);
+        // The harness's memory has no approval, so the daemon would deny the way back of a hidden one.
+        const { noWayBack, ...open } = await run(harness(), mark);
+        expect(noWayBack, event).toBe(back.length > 1 ? true : undefined);
+        const plain = formatMemoryMarkOutcome(open, mark);
+        expect(plain.split("\n").slice(4), event).toEqual([...back, "Receipt #3."]);
+        // The usage's line says of a rejecting mark that it keeps the same words out, which is not so of hers.
+        const keptOut =
+            ", and the same words of a rule that was approved for the block are normally kept out when you state them again";
+        expect(plain.includes(keptOut), event).toBe(back.length > 1);
+        const reached = (outcome: typeof open & { noWayBack?: true }) =>
+            formatMemoryMarkOutcome({ ...outcome, reach: ALICE_REACH }, mark);
+        const lines = [plain.replace(keptOut, ""), ALICE_REACH];
+        expect(reached(open)).toBe([...lines, ...(back.length ? [ALICE_BACK] : [])].join("\n"));
+        if (!noWayBack) continue;
+        const closed = { ...open, noWayBack };
+        const plainly = formatMemoryMarkOutcome(closed, mark).replace(keptOut, "");
+        expect(reached(closed)).toBe(`${plainly}\n${ALICE_REACH}\n${ALICE_BACK}`);
+    }
+});
+
+test("a mark is not sent under another name than the one that its question was asked under", async () => {
+    const mark = args("mark_stale", "mem_verified");
+    const bob = { ...ALICE, name: "bob" };
+    // A name that comes to a session of none is another name too, and no name stays the same.
+    for (const [asked, later] of [
+        [ALICE, undefined],
+        [ALICE, bob],
+        [ALICE, ALICE],
+        [undefined, ALICE],
+        [undefined, undefined],
+    ] as const) {
+        const h = harness();
+        h.transport.person = asked;
+        const outcome = await runMemoryMarkCommand({
+            client: h.client,
+            operationId: memoryMarkOperationId(SESSION, mark),
+            actor: "user:test",
+            args: mark,
+            confirm: async () => {
+                h.transport.person = later;
+                return true;
+            },
+        });
+        const isSame = later === asked;
+        expect(outcome.kind).toBe(isSame ? "applied" : "refused");
+        expect(h.kernel.receipts.size).toBe(isSame ? 1 : 0);
+    }
 });
 
 test("the answer to any applied mark says what that mark did, in the usage's own line", async () => {

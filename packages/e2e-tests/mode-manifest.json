@@ -541,6 +541,14 @@
             ]
         },
         {
+            "path": "tests/named-session-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "a Pi session keeps the name that its extension was loaded with, in its status and for what it captures, while the user file names another person; a new session in the same process, a reload and a resumed session take the name of the file; what was stated under no name reaches a named session, whose mark on it holds for the others",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/standing-rules-pi.test.ts",
             "tier": "pi-rust",
             "rationale": "a rule that the user stated once holds in a later Pi session: typed over the RPC process, read for memory by a scripted extractor behind Pi's own Bedrock sign-in, approved, and shown in the <project-memory> block of the first request and of two requests behind a published fold; so does a Japanese rule with its exception, and a sentence behind a question stays for the search",
