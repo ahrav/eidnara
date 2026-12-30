@@ -627,7 +627,8 @@ describe("Pi daemon transport across runtime teardown", () => {
 
     // Rejects memory on under no name at a root that the run sees once the file names a person, also for a tool or the review's
     // classifier alone, a cure that sets the name read last, memory off at every later root, also under a file that names
-    // nobody, a first later root that decides for the next, and a classifier that is stopped where the start read the file.
+    // nobody or behind a start that gave its person from a file that is no JSONC as written, a first later root that decides
+    // for the next, and a classifier that is stopped where the start read the file.
     it("a run whose start could not read the user's file has memory off at each later root whose file names a person, until the extension runs anew", async () => {
         const asked: string[] = [];
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
@@ -665,8 +666,9 @@ describe("Pi daemon transport across runtime teardown", () => {
             hasConfiguredAuth: () => true,
             classify: async () => ({}),
         };
-        const start = async (isUnread = false) => {
+        const start = async (isUnread = false, text?: string) => {
             write("alice");
+            if (text !== undefined) writeFileSync(userFile, text);
             isUnreadable = isUnread;
             const registrations = createCountingPi();
             await eidnaraPiExtension(registrations.pi);
@@ -762,7 +764,17 @@ describe("Pi daemon transport across runtime teardown", () => {
                 "memory.review.classify.next",
             ]);
             expect(await end(reading)).toEqual(["alice"]);
+            // The file parses once its token is replaced: memory is off at the start's root, and the routes name alice.
+            process.env.EIDNARA_TEST_TOAST_MS = "4000";
+            const written =
+                '{ "principal": "alice", "toast_duration_ms": {env:EIDNARA_TEST_TOAST_MS} }';
+            const replaced = await start(false, written);
+            const { footer } = await visit(replaced, atStart, "alice");
+            expect(footer).toStartWith(cause(userFile));
+            expect(await visit(replaced, projectDirectory(), "alice")).toEqual(on);
+            expect(await end(replaced)).toEqual(["alice"]);
         } finally {
+            delete process.env.EIDNARA_TEST_TOAST_MS;
             reads.mockRestore();
             names.mockRestore();
             call.mockRestore();

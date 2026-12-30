@@ -71,7 +71,7 @@ export type { LoadOutcome } from "@eidnara/opencode/config/load-outcome";
 
 export interface LoadPiConfigOptions {
     cwd?: string;
-    /** {@link LoadPiConfigResult.unreadUserFile} of the start of the run, whose routes name nobody for it: memory stays off where the file names a person by now. */
+    /** {@link LoadPiConfigResult.unreadUserFile} of the start of the run, where the start gave the run's routes no person: memory stays off where the file names one by now. */
     unreadAtStart?: string;
 }
 
@@ -83,7 +83,7 @@ export interface LoadPiConfigResult {
     isHomeDeclined: boolean;
     /** The person that the user's file names. */
     person: NamedPerson | undefined;
-    /** The user's file, where memory is off since it was not read. */
+    /** The user's file, where memory is off since it was not read and it gave no {@link person}. One that parses behind the replacement of its tokens alone counts as unread and can give one. */
     unreadUserFile?: string;
     warnings: string[];
     loadedFromPaths: string[];
@@ -562,7 +562,7 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
     const userTier = optOutTiers.find(({ tier }) => tier === "user");
     const userLoaded = mergeFiles.find((f) => f.scope === "user");
     const userRaw = userLoaded?.config;
-    // The run's routes name nobody, which is right for a file that names nobody.
+    // The start gave the run's routes no person, which is right for a file that names nobody.
     if (userTier && opts.unreadAtStart && userRaw?.principal !== undefined)
         Object.assign(userTier, { unread: true, unreadPath: opts.unreadAtStart });
     if (userLoaded) {
@@ -657,7 +657,10 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         registrationPromptSurface: trustedBaseConfig.prompt_surface,
         isHomeDeclined: userRaw?.allow_home_project === false,
         person: userLoaded ? namedPerson(parsed.config.principal, userLoaded.path) : undefined,
-        unreadUserFile: userTier?.unread ? (userTier.unreadPath ?? userTier.path) : undefined,
+        unreadUserFile:
+            userTier?.unread && parsed.config.principal === undefined
+                ? (userTier.unreadPath ?? userTier.path)
+                : undefined,
         warnings,
         // No user's file was looked for under a fault.
         loadedFromPaths: loadedFiles.map(({ path }) => path).filter((path) => path !== fault?.file),

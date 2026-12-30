@@ -1180,10 +1180,9 @@ describe("loadPiConfig", () => {
         rmSync(file);
         const gone = loads();
         writeConfig(file.slice(0, -1), named);
-        for (const { config, unreadUserFile } of [unrepaired, repaired, loads()]) {
+        for (const { config } of [unrepaired, repaired, loads()]) {
             expect(config.memory).toEqual(MEMORY_OFF);
             expect(config.memoryOffSources).toEqual([user, project] as never);
-            expect(unreadUserFile).toBe(file);
         }
         // The project's file alone says no then, to memory and not to what is captured beside it.
         for (const { config } of [unnamed, gone]) {
@@ -1197,6 +1196,12 @@ describe("loadPiConfig", () => {
         writeUserConfig(home, off);
         expect(start()).toBeUndefined();
         writeProjectConfig(cwd, "{");
+        expect(start()).toBeUndefined();
+        // A file that parses once its token is replaced counts as unread, and gives the start its person where it names one.
+        writeConfig(join(home, ".config", "eidnara", "ms"), "4000");
+        writeUserConfig(home, '{ "toast_duration_ms": {file:./ms} }');
+        expect(start()).toBe(file);
+        writeUserConfig(home, '{ "principal": "alice", "toast_duration_ms": {file:./ms} }');
         expect(start()).toBeUndefined();
         // A home that no path leads to is one whose file is not read.
         process.env.XDG_CONFIG_HOME = `${home}/gone/../.config`;

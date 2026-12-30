@@ -74,7 +74,7 @@ export default function eidnaraSubagentExtension(pi: ExtensionAPI): void {
 
             registerEidnaraTools(pi, {
                 kernelClient: createPiKernelClientResolver(
-                    // The resolver loads configuration from `projectRoot`; a `/cd` into another project dials with that project's `memory.enabled` and connection file, not the startup ones. Where the start could not read the user's file, its own configuration, with memory off, holds at its root, and memory stays off at each other one while the file names a person.
+                    // The resolver loads configuration from `projectRoot`; a `/cd` into another project dials with that project's `memory.enabled` and connection file, not the startup ones. Where the start could not read the user's file and so named nobody, its own configuration, with memory off, holds at its root, and memory stays off at each other one while the file names a person.
                     (projectRoot) =>
                         unreadAtStart !== undefined && projectRoot === startRoot
                             ? cfg
