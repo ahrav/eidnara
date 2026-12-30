@@ -1620,7 +1620,9 @@ gets, of what waited when the daemon was started, its own sources alone
 `pending` beside `ready` counts what is left to the others. It does not count
 saved memories. Retry backoff, exhausted failures,
 another claimant, missing model selection, or unavailable preparation can
-produce `pending`. A lease that expired or was replaced while its work was
+produce `pending`. A call that finds queued work while the Kernel store is still
+opening gives its reservation back, waits up to three seconds for the end of the
+open, and reads the queue once more where the store is open then. A lease that expired or was replaced while its work was
 being prepared produces `stale`. Clients treat `pending` and `stale` as work
 left for a later drain, not as failures; a bound in a `work` response above
 the documented ceiling is refused by releasing the lease with `cancelled`.
