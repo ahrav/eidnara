@@ -18907,11 +18907,12 @@ async fn repeat_behind_a_waiting_correction(
     let work = body(handler.handle_native_capture_next(route, &next).await);
     assert_eq!(work["state"], "work", "{work}");
     let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+    let offered = prompt["existing_memories"].as_array().unwrap();
     let decisions: Vec<Value> = (prompt["messages"].as_array().unwrap().iter())
         .map(|message| {
             let corrects = message["text"] == YARN;
             let correction = json!({"category": "PROJECT_RULES", "content": YARN, "quote": YARN,
-                "speaker": "user", "replaces": manager});
+                "speaker": "user", "replaces": ids_of(offered, &[&stated(PNPM)])[0]});
             let memories: Vec<Value> = corrects.then_some(correction).into_iter().collect();
             json!({"message_id": message["id"], "memories": memories})
         })
@@ -19031,6 +19032,75 @@ async fn the_contests_of_a_fact_are_kept_along_a_chain_and_through_a_settlement(
             true => assert!(by.get("contested_by").is_none(), "{by}"),
             false => assert_eq!(by["contested_by"]["memory"], row(WEDNESDAY).0, "{by}"),
         }
+    }
+}
+
+/// A repeat whose words share a stretch with words settled as another speaker's is no statement of the user. The
+/// release day stands, a correction of another rule waits, and the user sends the release day again. In the first
+/// case the answer names the day as its copy, and the repeat is recorded. In the other two the source is on its last
+/// attempt, whose request offers no memory, and the answer gives the day's words as a plain statement: the daemon
+/// links it to the day by its words, and the repeat is recorded. Where that answer holds a second memory, which names
+/// another speaker and quotes the day's last words with a space behind them, that memory misquotes the source and is
+/// dropped, and its words stay among the proposals while speakers are settled: the repeat shares them, is the user's
+/// no longer, and nothing is recorded on the release day, by the extractor's memory or by the daemon. A capture
+/// that forgets the dropped words records the repeat.
+#[tokio::test]
+async fn a_repeat_over_words_settled_as_anothers_is_not_recorded() {
+    for (last, dropped) in [(false, false), (true, false), (true, true)] {
+        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        let stored = [("m0", "user", THURSDAY), ("m1", "user", PNPM)];
+        capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+        let day = memory_id(&handler, &project, &stated(THURSDAY));
+        let manager = memory_id(&handler, &project, &stated(PNPM));
+        let messages = [("m2", "user", YARN), ("m3", "user", THURSDAY)];
+        let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+        occupy_derived_id(&handler, &project, &jobs[0], &manager, Occupant::Capture);
+        if last {
+            let sql = "UPDATE memory_capture_jobs SET attempts=8,failures=8 WHERE message_id='m3'";
+            store.execute_tag_sql_for_test(sql).unwrap();
+        }
+        let memory = |quote: &str, speaker: &str, link: Option<(&str, String)>| {
+            let content = format!("A project fact: {quote}");
+            let mut memory = json!({"category": "PROJECT_RULES", "content": content, "quote": quote,
+                "speaker": speaker});
+            if let Some((name, target)) = link {
+                memory[name] = json!(target);
+            }
+            memory
+        };
+        let mut answered = false;
+        while !answered {
+            let (work, prompt) = issue(&handler, SECOND, "s2").await;
+            let offered = prompt["existing_memories"].as_array().unwrap();
+            let id = |text: &str| ids_containing(offered, &stated(text)).into_iter().next();
+            let decisions: Vec<Value> = (prompt["messages"].as_array().unwrap().iter())
+                .map(|message| {
+                    let replaces = id(PNPM).map(|id| ("replaces", id));
+                    let mut memories = vec![memory(YARN, "user", replaces)];
+                    if message["text"] == THURSDAY {
+                        answered = true;
+                        let copy = id(THURSDAY).map(|id| ("duplicate_of", id));
+                        assert_eq!(copy.is_none(), last, "the last attempt offers no memory");
+                        memories = vec![memory(THURSDAY, "user", copy)];
+                        memories.extend(dropped.then(|| memory("every Thursday. ", "other", None)));
+                    }
+                    json!({"message_id": message["id"], "memories": memories})
+                })
+                .collect();
+            let output = json!({"version": 1, "decisions": decisions}).to_string();
+            submit_capture(&handler, SECOND, "s2", &work, output).await;
+        }
+        let (row, _, record) = stored_row(&handler, &project, &stated(THURSDAY));
+        let recorded = record
+            .get("stated_again")
+            .map(|again| again["message"].clone());
+        let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
+        assert_eq!(
+            (recorded, row == day),
+            ((!dropped).then(|| json!("m3")), dropped),
+            "last: {last}, dropped: {dropped}: {record} {outcomes:?}"
+        );
+        assert!(outcomes[1].0, "the repeat's source completes: {outcomes:?}");
     }
 }
 
