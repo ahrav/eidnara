@@ -32,14 +32,26 @@ fn leave_at(handler: &HandlerCore, step: &str, hook: impl FnOnce() + Send + 'sta
 /// Alice's first accepted pass on `ses`, whole, on a thread and a runtime of its own, which ends with the jobs that the pass
 /// starts. It can stand in a hook.
 fn her_first_pass(handler: &Arc<Handler>) -> impl Fn() + Send + Sync + 'static {
+    her_first_pass_behind(handler, None)
+}
+
+/// `her_first_pass`, on the same thread behind the request `ahead` of its route, which is answered `ok`.
+fn her_first_pass_behind(
+    handler: &Arc<Handler>,
+    ahead: Option<(u16, Value)>,
+) -> impl Fn() + Send + Sync + 'static {
     let handler = Arc::clone(handler);
     move || {
-        let handler = Arc::clone(&handler);
+        let (handler, ahead) = (Arc::clone(&handler), ahead.clone());
         let passed = std::thread::spawn(move || {
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()
                 .unwrap();
+            if let Some((channel, request)) = ahead {
+                let answer = runtime.block_on(answer_on(&handler, channel, request));
+                assert!(answer.contains("\"ok\":true"), "{answer}");
+            }
             let pass = call_transform_request_on_channel(&handler, HERS, stored_window());
             runtime.block_on(pass)
         });
@@ -393,6 +405,23 @@ async fn a_descent_copies_nothing_of_a_conversation_marked_behind_its_question()
     }
 }
 
+/// This process holds bob's mark on the prior conversation when his descent asks. Ahead of the copy the prior is deleted and
+/// alice's first pass makes it anew: nothing of hers is copied, and he is refused. It rejects a copy that compares nothing
+/// where the person's mark stood at the question.
+#[tokio::test(flavor = "current_thread")]
+async fn a_descent_copies_nothing_of_a_conversation_deleted_and_made_anew_ahead_of_the_copy() {
+    let (handler, store, _dir, root) = session_of_nobody().await;
+    accepted_pass(&handler, HIS, stored_window()).await;
+    let marks = store.first_marks();
+    let deleted_and_made_anew = her_first_pass_behind(&handler, Some((HIS, delete_ses())));
+    leave_at(&handler, AHEAD_OF_THE_COPY, deleted_and_made_anew);
+    let answer = answer_on(&handler, HIS_FORK, descent_from_ses()).await;
+    assert_eq!(answer, ANOTHER_ROOTS_SESSION);
+    assert_eq!(store.first_marks(), marks + 1, "the hook ran");
+    assert_eq!(rows_of(&store, "fork"), (None, 0, Vec::new()));
+    assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[ALICES_TERM]));
+}
+
 /// A delete asks its second question with no hold of the gate that other deletes and captures wait for, each on a thread of
 /// the pool that the question needs one of, and from no such thread. It rejects a second question under the gate, and one
 /// that a thread of the pool waits for.
@@ -449,9 +478,10 @@ async fn bobs_pass_on_a_second_prior(handler: &Handler, root: &Path) {
 /// A first mark on another session sends the copy to another attempt, which copies. Where one overtakes every attempt, the
 /// pass asks as often as a lineage lookup that deletes overtake, answers `store_unavailable` and has copied nothing. The
 /// clock stands still but for the hook, which moves it by the lookup's wait, by two fifths of it or not at all: behind an
-/// attempt that began within the wait another follows. A descent of nobody, and one of a person who holds a mark of the prior in this process, compare nothing and copy
-/// at the first attempt. It rejects a loop with no end, a pass that gives up behind one attempt, behind three within the
-/// wait or behind the third that ends past it, and a compare for either of the two. The marks are bounded, so that a loop with no end copies and fails here.
+/// attempt that began within the wait another follows. A person who holds a mark of the prior in this process is tried again
+/// as well. A descent of nobody compares nothing and copies at the first attempt. It rejects a loop with no end, a pass that
+/// gives up behind one attempt, behind three within the wait or behind the third that ends past it, and a compare for
+/// nobody. The marks are bounded, so that a loop with no end copies and fails here.
 #[tokio::test(flavor = "current_thread")]
 async fn a_descent_that_first_marks_overtake_is_tried_again_and_ends() {
     let fork_of_nobody = 21;
@@ -472,7 +502,7 @@ async fn a_descent_that_first_marks_overtake_is_tried_again_and_ends() {
         ),
         (HIS_FORK, no_end, two_fifths, LINEAGE_QUESTIONS + 1),
         (fork_of_nobody, 2, LINEAGE_WAIT, 1),
-        (HER_FORK, 2, LINEAGE_WAIT, 1),
+        (HER_FORK, 2, LINEAGE_WAIT, 2),
     ] {
         let (handler, store, _dir, root) = session_of_nobody().await;
         let fork = binding_with_harness(root.to_str().unwrap(), OPENCODE_HARNESS, "fork");

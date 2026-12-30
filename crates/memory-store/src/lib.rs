@@ -2014,7 +2014,7 @@ pub struct LineageDescentRequest<'a> {
     /// decides from its argument alone and calls no store.
     pub knows_shape: &'a dyn Fn(&FrozenSetOutline) -> bool,
     /// [`MemoryStore::first_marks`] as it stood ahead of the caller's question whether it may copy the prior conversations,
-    /// or `None` where no first mark can change that answer. Where the count has moved, the descent writes nothing and ends as
+    /// or `None` for a caller that names no person, whose answer no first mark changes. Where the count has moved, the descent writes nothing and ends as
     /// [`MemoryStoreError::DescentOvertaken`]. A replay copies nothing and compares nothing.
     pub first_marks: Option<u64>,
 }

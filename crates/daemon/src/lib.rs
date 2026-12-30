@@ -8386,19 +8386,19 @@ impl HandlerCore {
     }
 
     /// The plain rule for each conversation that the pass's descent can copy from, and what the copy compares inside its
-    /// transaction: the count of first marks ahead of the questions, or `None` where no mark of another person can refuse
-    /// the route any of them.
+    /// transaction: the count of first marks ahead of the questions, or `None` on a route that names nobody, which no person's
+    /// mark refuses. The count is given also where this process holds the person's mark on each of them: a delete takes that
+    /// mark, and another person's first pass can make the conversation anew ahead of the copy.
     async fn ask_priors(
         &self,
         binding: &SessionBinding,
         request: &TransformRequest,
     ) -> Result<Option<u64>, PreparedOutcome> {
-        let (asked, mut compares) = (self.first_marks(), false);
+        let asked = self.first_marks();
         for prior in request.descent_sources() {
             self.ask_lineage(prior, binding).await?;
-            compares |= self.can_lose_session(prior, &binding.reader());
         }
-        Ok(asked.filter(|_| compares))
+        Ok(asked.filter(|_| binding.reader().principal_term().is_some()))
     }
 
     /// `transform.boundary` (Section 7.10.2 of the wire protocol): one read-only anchor page.
