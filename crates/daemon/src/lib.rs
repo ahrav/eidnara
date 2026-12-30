@@ -298,7 +298,7 @@ impl SessionBinding {
             .read_by(self.principal.as_deref())
     }
 
-    /// An observational binding authorizes and resolves its project like any route and is excluded from every background view; see [`RouteBindings::participating`]. `kernel.commit` commits on it also where its memory is off. Its capture work names no model, waits for no summarizer chain and is made as [`Self::capture_keeps_to`] says, and its drained queue starts no judging.
+    /// An observational binding authorizes and resolves its project like any route and is excluded from every background view; see [`RouteBindings::participating`]. `kernel.commit` commits on it also where a file turns its memory off, and takes the operator's orders alone where its project is archived. Its capture work names no model, waits for no summarizer chain and is made as [`Self::capture_keeps_to`] says, and its drained queue starts no judging.
     pub(crate) fn is_observational(&self) -> bool {
         self.harness == OBSERVATIONAL_HARNESS
     }
@@ -309,7 +309,7 @@ impl SessionBinding {
             .then_some(self.session.as_str())
     }
 
-    /// The memory switch as the configuration this route was opened with has it. The copy that a pass takes for itself holds it joined with the pass's `memory_enabled`.
+    /// The memory switch as the configuration this route was opened with has it, off as well while the route's project is archived. The copy that a pass takes for itself holds it joined with the pass's `memory_enabled`.
     pub(crate) fn memory_on(&self) -> bool {
         self.config.memory_enabled
     }
@@ -322,7 +322,7 @@ impl SessionBinding {
     }
 }
 
-/// The harness whose bindings are observational. `harness` is scoping metadata the client claims on `route.open`, never authority: the value selects observation, and that `kernel.commit` commits on a route whose memory is off, where it refuses every other harness. `SessionBinding::is_observational` says what capture does on such a route.
+/// The harness whose bindings are observational. `harness` is scoping metadata the client claims on `route.open`, never authority: the value selects observation, and that `kernel.commit` commits on a route whose memory a file turns off, where it refuses every other harness; on an archived project's route it takes the operator's orders alone. `SessionBinding::is_observational` says what capture does on such a route.
 pub const OBSERVATIONAL_HARNESS: &str = memory_store::memory_capture::OBSERVATIONAL_CAPTURE_HARNESS;
 
 #[derive(Default)]
@@ -331,6 +331,8 @@ pub(crate) struct RouteBindings {
     next_bind_seq: u64,
     /// The newest participating binding of each root that set the review switch, kept after its route closes: the switch is the user's consent, and a review of a session's memories starts when a worker pass next runs, which can be after the session's route is gone. A later bind of the root with the switch off drops the entry.
     reviewed: HashMap<PathBuf, (u64, SessionBinding)>,
+    /// What the Kernel store says of each project that an operator archived or restored, held here so that no `kernel.read` or other read of memories asks the store for it.
+    archives: kernel_routes::archive::Archives,
 }
 
 struct BoundRoute {
@@ -397,6 +399,27 @@ impl fold_authority::SiblingFence for BindingFence<'_> {
 }
 
 impl RouteBindings {
+    /// Holds `archive` as the state of the project `digest` and sets it on each binding of the project. A state that a later commit has replaced here changes nothing.
+    pub(crate) fn set_archive(&mut self, digest: &str, archive: kernel_routes::archive::Archive) {
+        let held = self.archives.get(digest).and_then(|held| held.newest());
+        if held > archive.newest() || archive.newest().is_none() {
+            return;
+        }
+        let archived = archive.is_archived();
+        self.archives.insert(digest.to_owned(), archive);
+        let routes = self.by_route.values_mut().map(|route| &mut route.binding);
+        let kept = self.reviewed.values_mut().map(|(_, binding)| binding);
+        for binding in routes.chain(kept) {
+            if binding.kernel_project.digest() == digest {
+                binding.config.set_archived(archived);
+            }
+        }
+    }
+
+    fn is_archived(&self, digest: &str) -> bool {
+        (self.archives.get(digest)).is_some_and(kernel_routes::archive::Archive::is_archived)
+    }
+
     /// Binds `channel`, returning the binding it replaced. A rebind counts as
     /// the newest bind on its root.
     fn insert(&mut self, channel: RouteHandle, binding: SessionBinding) -> Option<SessionBinding> {
@@ -4768,7 +4791,17 @@ impl HandlerCore {
                             let _ = memory_reviewer_home.set(home);
                         }
                         kernel
-                            .open(kernel_routes::kernel_root_for(path), policy, cancel.clone())
+                            .open_with(
+                                kernel_routes::kernel_root_for(path),
+                                policy,
+                                cancel.clone(),
+                                |archives| {
+                                    let mut bindings = bindings.lock().expect("bindings mutex");
+                                    for (digest, archive) in archives {
+                                        bindings.set_archive(&digest, archive);
+                                    }
+                                },
+                            )
                             .await;
                         // `kernel.open` returns on cancellation too; an owner bound then would read records during shutdown for a gate nothing can consult.
                         if !cancel.is_cancelled()
@@ -5334,7 +5367,7 @@ impl HandlerCore {
     fn bind_route_by(
         &self,
         channel: RouteHandle,
-        binding: SessionBinding,
+        mut binding: SessionBinding,
         place: fn(&mut RouteBindings, RouteHandle, SessionBinding) -> Option<SessionBinding>,
     ) {
         self.remove_note_evaluator_registrations_for_channel(channel);
@@ -5344,6 +5377,8 @@ impl HandlerCore {
             .remove(&channel);
         let replacement = {
             let mut bindings = self.bindings.lock().expect("bindings mutex");
+            let archived = bindings.is_archived(binding.kernel_project.digest());
+            binding.config.set_archived(archived);
             let previous = place(&mut bindings, channel, binding);
             previous.and_then(|previous| {
                 let still_bound = bindings
@@ -6118,9 +6153,14 @@ impl HandlerCore {
         })
     }
 
-    /// The configuration of a bound route behind its open. It takes the binding, so the project's tier is read through the root the bind pinned and not through the spelling, whose link may have moved. The load looks that root up once more ([`ConfigCache::effective_for_project`]), so a link in its place, or in the place of a directory above it, is followed.
+    /// The configuration of a bound route behind its open. It takes the binding, so the project's tier is read through the root the bind pinned and not through the spelling, whose link may have moved. The load looks that root up once more ([`ConfigCache::effective_for_project`]), so a link in its place, or in the place of a directory above it, is followed. An archive that stands now is an off too, also one that came behind the binding's copy.
     fn effective_config(&self, binding: &SessionBinding) -> Arc<DaemonConfig> {
-        self.config_loader()(binding.kernel_project.root())
+        let mut config = self.config_loader()(binding.kernel_project.root());
+        let bindings = self.bindings.lock().expect("bindings mutex");
+        if bindings.is_archived(binding.kernel_project.digest()) {
+            Arc::make_mut(&mut config).set_archived(true);
+        }
+        config
     }
 
     /// Loads the effective config of a project with no reference to the handler, so a load that a file system holds keeps no store open.
@@ -14557,7 +14597,7 @@ impl HandlerCore {
         };
         if !binding.memory_on() {
             return tool_error_result(
-                "Error: memory is off for this project: a configuration file turns it off, or the daemon could not read one whole (its log names the file)."
+                "Error: memory is off for this project: a configuration file turns it off, or the daemon could not read one whole (its log names the file), or the operator archived it."
                     .to_string(),
             );
         }
@@ -33104,6 +33144,7 @@ mod tests {
             memory_numbered_block: false,
             memory_auto_capture: false,
             capture_keeps_to_session: false,
+            memory_before_archive: None,
             session_keys: config::SessionKeys::default(),
             memory_pasted_text: false,
             source_capture_enabled: false,
@@ -40642,6 +40683,157 @@ mod tests {
         );
     }
 
+    /// The messages of an answered call of the tool `name`, as `harness` sends them: OpenCode one, Pi the call and its
+    /// result.
+    fn answered_call(
+        harness: &str,
+        mid: &str,
+        ordinal: u64,
+        name: &str,
+        input: Value,
+    ) -> Vec<IngressMessage> {
+        let [mut call, result] = named_files_tests::answered(mid, ordinal, name, input);
+        if harness == PI_HARNESS {
+            return vec![call, result];
+        }
+        let done = result.ck.content().to_vec();
+        call.ck.content_mut().extend(done);
+        vec![call]
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_second_session_of_a_project_is_given_no_list_and_no_note_of_the_first() {
+        // The daemon hears of a fork as of any new session, under a session id of its own, so what this holds of the notes
+        // goes for a fork too. A fork's list comes with the messages that it copies.
+        for harness in [OPENCODE_HARNESS, PI_HARNESS] {
+            let (handler, _store, _dir, project) =
+                handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+            let bind = |channel, session: &str| {
+                let binding = binding_with_harness(project.to_str().unwrap(), harness, session);
+                handler.bind_route(test_route(channel), binding);
+            };
+            let pass = async |channel, session: &str, messages| {
+                let mut pass = request(messages);
+                pass["session_id"] = json!(session);
+                pass["todo_tool_present"] = json!(true);
+                call_transform_request_on_channel(&handler, channel, pass)
+                    .await
+                    .to_string()
+            };
+            let note = async |channel, arguments| {
+                tool_text(
+                    call_facade_on_channel(&handler, channel, "eidnara_note", arguments).await,
+                )
+            };
+
+            bind(7, "first");
+            let todos = json!([
+                { "content": "Paint the fence", "status": "pending", "priority": "high" }
+            ]);
+            let mut messages = vec![ck("m1", 1, "Plan the work.")];
+            let todos = json!({ "todos": todos });
+            messages.extend(answered_call(harness, "m2", 2, "todowrite", todos));
+            let first = pass(7, "first", messages).await;
+            assert!(first.contains("synthetic_todo_"), "{first}");
+            let write = json!({ "action": "write", "content": "Ask for the colour." });
+            assert_eq!(note(7, write).await, "Saved session note #1.");
+
+            bind(8, "second");
+            let second = pass(8, "second", vec![ck("n1", 1, "Go on with the work.")]).await;
+            assert!(second.contains("Go on with the work."), "{second}");
+            for of_the_first in ["synthetic_todo_", "Paint the fence", "Ask for the colour."] {
+                assert!(!second.contains(of_the_first), "{second}");
+            }
+            for read in [
+                json!({ "action": "read" }),
+                json!({ "action": "read", "filter": "all" }),
+            ] {
+                let none = "## Notes\n\nNo session notes or conditional notes.";
+                assert_eq!(note(8, read).await, none);
+            }
+            // The refused call leaves the note, and the same call changes it where the first session sends it.
+            for (before, change, refused, done) in [
+                (
+                    "Ask for the colour.",
+                    json!({ "action": "update", "note_id": 1, "content": "Take red." }),
+                    "Error: Note #1 not found in your session/project or has no compatible fields to update.",
+                    "Updated note #1: Take red.",
+                ),
+                (
+                    "Take red.",
+                    json!({ "action": "dismiss", "note_id": 1 }),
+                    "Error: Note #1 not found in your session/project or already dismissed.",
+                    "Note #1 dismissed.",
+                ),
+            ] {
+                assert_eq!(note(8, change.clone()).await, refused);
+                let kept = note(7, json!({ "action": "read" })).await;
+                assert!(kept.contains(before), "{kept}");
+                assert_eq!(note(7, change).await, done);
+            }
+        }
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_note_of_a_folded_turn_is_read_back_as_written_with_memory_on_and_off() {
+        for memory_enabled in [true, false] {
+            // Capture is off in both.
+            let config = DaemonConfig {
+                memory_enabled,
+                ..default_test_config()
+            };
+            let producer = Arc::new(ProducerState::default());
+            let (handler, store, _dir, project) =
+                handler_with_store(Arc::clone(&producer), config.clone());
+            let project = project.to_str().unwrap();
+            let mut binding = binding_with_harness(project, PI_HARNESS, "ses");
+            binding.config = config;
+            handler.bind_route(test_route(7), binding);
+            let pass = async |messages: &[IngressMessage]| {
+                let pass = request_with_usage(messages.to_vec(), 1, 200_000);
+                call_transform_request(&handler, pass).await.to_string()
+            };
+
+            let content = "The rule is: \"Paint each fence red.\"\nAsk again in May.";
+            let write = json!({ "action": "write", "content": content });
+            let mut messages = wrapup_messages(20, 400);
+            let noted = answered_call(PI_HARNESS, "m2", 2, "eidnara_note", write.clone());
+            messages.splice(1..3, noted);
+            messages[4] = ck("m5", 5, "From now on paint each fence blue.");
+            messages.push(ck("m21", 21, "Go on."));
+            // The note is written behind the pass that sends the prompt of its turn, and names that prompt.
+            pass(&messages[..1]).await;
+            let written = call_facade(&handler, "eidnara_note", write).await;
+            assert_eq!(tool_text(written), "Saved session note #1.");
+            let note = store.get_note_by_id(project, "ses", 1).unwrap().unwrap();
+            assert_eq!(note.anchor_block_id.as_deref(), Some("m1#0"));
+            assert!(pass(&messages).await.contains("Paint each fence red."));
+
+            let wrapup = json!({ "method": "session.wrapup", "session_id": "ses", "keep": 5 });
+            let folded = call_dispatch_request(&handler, wrapup).await;
+            assert_eq!(folded["disposition"], "completed", "{folded}");
+            let segments = store.load_history_segments("ses").unwrap();
+            assert_eq!(segments[0].start_message, 1);
+            assert!(segments.last().unwrap().end_message >= 5, "{segments:?}");
+            // The summarizer is shown a plain write without the note's text.
+            let shown = producer.prompts.lock().unwrap().concat();
+            assert!(shown.contains("TC: eidnara_note"), "{shown}");
+            assert!(shown.contains("paint each fence blue"), "{shown}");
+            messages.push(wire_with_role("m22", 22, "assistant", "Done."));
+            messages.push(ck("m23", 23, "And the next fence?"));
+            let next = pass(&messages).await;
+            assert!(next.contains("And the next fence?"), "{next}");
+            for of_the_note in ["Paint each fence red.", "Ask again in May."] {
+                assert!(!shown.contains(of_the_note), "{shown}");
+                assert!(!next.contains(of_the_note), "{next}");
+            }
+            let read = call_facade(&handler, "eidnara_note", json!({ "action": "read" })).await;
+            let hint = "To dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)";
+            let whole = format!("## Session Notes\n\n- **#1**: {content}\n\n{hint}");
+            assert_eq!(tool_text(read), whole);
+        }
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn opencode_cache_provenance_cannot_rebind_a_second_project_root() {
         let resolver = FakeSessionResolver::with(&[("ses", FakeResolve::None)]);
@@ -47777,6 +47969,19 @@ mod tests {
             .handler
             .bind_session(test_route(17), held, Some(&differs), loaded);
         assert_eq!(said(PROJECT), Some(vec![13, 14, 15, 16, 17]));
+        let archives = |archived: bool| {
+            let mut bindings = harness.handler.bindings.lock().unwrap();
+            for bound in bindings.by_route.values_mut() {
+                bound.binding.config.set_archived(archived);
+            }
+        };
+        archives(true);
+        assert_eq!(
+            said(PROJECT),
+            Some(vec![]),
+            "no route of an archived project"
+        );
+        archives(false);
         [14, 17].into_iter().for_each(close);
         assert_eq!(said(PROJECT), Some(vec![13, 15, 16]));
         // The last sessions on the root's own spelling close, and the one on the other spelling still has its say.

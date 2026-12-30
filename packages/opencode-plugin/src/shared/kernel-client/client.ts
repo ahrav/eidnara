@@ -7,11 +7,11 @@
 import { createHash } from "node:crypto";
 import type { MemoryOffSource } from "../../config/project-security";
 import { clip } from "../error-message";
+import { caughtField } from "../guarded-read";
 import { Deadline, isConnectTransient, isHostCallError, type MonotonicClock } from "../host-client";
-import { unconfirmedDaemonOf } from "../host-lifecycle/unconfirmed-daemon";
+import { startRefusalOf } from "../host-lifecycle/unconfirmed-daemon";
 import { sessionLog } from "../logger";
 import type { NamedPerson } from "../named-person";
-import { isRecord } from "../record-type-guard";
 import { stableStringify } from "../stable-json";
 import {
     cancelled,
@@ -362,13 +362,19 @@ interface InvokeOptions {
 }
 
 function errorCodeOf(error: unknown): string | undefined {
-    return isRecord(error) && typeof error.code === "string" ? error.code : undefined;
+    const code = caughtField(error, "code");
+    return typeof code === "string" ? code : undefined;
 }
 
 /** host-client owns which connect-time failures are transient; a terminal `ConnectionFileError` falls through to `invalid(internal)` rather than reading as an absent daemon. */
 function isDaemonAbsent(error: unknown): boolean {
     return isConnectTransient(error) || errorCodeOf(error) === "EIDNARA_HOST_CONNECTION_BACKOFF";
 }
+
+/** The code of a call that the transport ended with its time over while it waited, ahead of any send, for a place in its lane, a connection or a route. */
+const WAIT_EXPIRED_CODE = "ETIMEDOUT";
+/** How far ahead of the call's deadline such a wait can end: the lane turns a call away that has less than this left (`SERIAL_LANE_MIN_REMAINING_MS` of the module transport). With more left, the code is of another wait. */
+const WAIT_EXPIRED_EARLY_MS = 25;
 
 /** The host ends a cancelled request with this code. A commit that was under way can have gone through behind it (host wire protocol §9.2). */
 const CANCELLED_CODE = "cancelled";
@@ -485,13 +491,15 @@ export class KernelClient {
         const absent = (): Invoked => failed(unavailable("daemon_absent"));
         // The identity is read once, so every attempt — the first send, a reissue, a rebound route — carries the identity the call began under; a transport whose connection moved refuses it instead of delivering another daemon's tokens.
         const connectionIdentity = this.transport.connectionIdentity?.();
-        // The caller's signal or the deadline ended the attempt. After a reissued unknown outcome on a write, or when the interrupted attempt itself threw one, the request may still be applied; a plain cancellation would invite a retry under a fresh identity.
+        // The caller's signal or the deadline ended the attempt. After a reissued unknown outcome on a write, or when the interrupted attempt itself threw one, the request may still be applied; a definitive cancellation or a passed deadline would invite a retry under a fresh identity. The signal is asked first, so an abort reads as one with the deadline over too.
         const interrupted = (unknownOutcome = false): Invoked => ({
             ok: false,
             state:
                 (unknownOutcome || reissued) && options.mutating
                     ? nonAvailable(unavailable("outcome_unknown"))
-                    : nonAvailable(cancelled()),
+                    : nonAvailable(
+                          options.signal?.aborted ? cancelled() : unavailable("deadline_passed"),
+                      ),
         });
         const bounds = (): Pick<KernelTransportCall, "signal" | "timeoutMs"> => ({
             ...(options.signal ? { signal: options.signal } : {}),
@@ -527,8 +535,20 @@ export class KernelClient {
                 const unknownOutcome =
                     isWriteEndedByHost ||
                     (isHostCallError(error) && error.kind === "outcome_unknown");
-                if (options.signal?.aborted || options.deadline.isExpired()) {
-                    return interrupted(unknownOutcome);
+                // What the daemon said, or the check of it ahead of the send, holds also where it came as the time ended.
+                const refusal = startRefusalOf(error);
+                const isConclusive =
+                    refusal !== undefined ||
+                    error instanceof StoreLifecycleError ||
+                    (isHostCallError(error) && error.kind === "terminal");
+                if (options.signal?.aborted) return interrupted(unknownOutcome);
+                // The transport's timer can end a wait ahead of the send a moment before this clock reads the end.
+                const code = errorCodeOf(error);
+                const earlyMs = code === WAIT_EXPIRED_CODE ? WAIT_EXPIRED_EARLY_MS : 0;
+                if (options.deadline.remainingMs() <= earlyMs && !isConclusive) {
+                    // The transport says `session_closed` in the place of the host's `cancelled`, so a write that ends so can have been sent.
+                    const isClosed = code === "session_closed" && !isHostCallError(error);
+                    return interrupted(unknownOutcome || isClosed);
                 }
                 if (identityChanged) return failed(unavailable("snapshot_diverged"));
                 // Whoever cancelled it wants no second send.
@@ -546,6 +566,7 @@ export class KernelClient {
                     }
                     if (error.code === "route_unbound") {
                         if (rebound) return absent();
+                        if (options.deadline.isExpired()) return interrupted();
                         rebound = true;
                         try {
                             await this.transport.ensureRoute({
@@ -554,7 +575,7 @@ export class KernelClient {
                                 ...bounds(),
                             });
                         } catch {
-                            // A rebind cut short by the caller or the budget is a cancellation; any other failure leaves the route unbound and the daemon unreachable.
+                            // A rebind cut short by the caller or the budget is an interruption; any other failure leaves the route unbound and the daemon unreachable.
                             if (options.signal?.aborted || options.deadline.isExpired()) {
                                 return interrupted();
                             }
@@ -570,7 +591,7 @@ export class KernelClient {
                     }
                     return failed(this.internal(method, error));
                 }
-                if (unconfirmedDaemonOf(error)) return failed(unavailable("daemon_unconfirmed"));
+                if (refusal) return failed({ kind: "unavailable", ...refusal });
                 if (isDaemonAbsent(error)) return absent();
                 if (error instanceof StoreLifecycleError) return failed(unavailable(error.reason));
                 if (error instanceof LaneFullError) {

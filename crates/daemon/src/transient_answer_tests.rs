@@ -2222,6 +2222,12 @@ async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it
                 json!({ "op": "disposition", "object_id": "mem-kept", "event": "mark_disputed",
                 "evidence_ref": { "path": VALUE, "git_object_id": "a".repeat(40) } }),
             ),
+            // An operator's order that is no erase is refused as a write is.
+            (
+                "seven",
+                "user",
+                json!({ "op": "archive_project", "operator_id": "made", "archived": true }),
+            ),
         ] {
             for _ in 0..2 {
                 assert_eq!(commit(key, kind, operation.clone()).await, refusal, "{key}");

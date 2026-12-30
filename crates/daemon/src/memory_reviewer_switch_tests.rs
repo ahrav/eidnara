@@ -11,8 +11,10 @@ use memory_store::memory_reviewer_ledger::{
     MEMORY_REVIEWER_MAX_ATTEMPTS, MemoryReviewerAttemptTerminal,
 };
 
+use super::memory_off_tests::set_archive;
 use super::*;
 use crate::config::{MemoryReviewerConfig, ReviewApply, ReviewReads};
+use crate::kernel_routes::archive::tests::log_archive;
 use crate::memory_reviewer::classifier::CLASSIFY_WAIT;
 use crate::memory_reviewer::classifier_wire::{NEXT, SUBMIT};
 use crate::memory_reviewer::coordinator::InvestigationPermits;
@@ -4684,6 +4686,38 @@ async fn an_automatic_dispute_keeps_a_restrictive_mark_written_after_its_read() 
                 crate::now_ms(),
             )
         };
+        if mark.is_none() {
+            // A review that was under way as the operator archived the project writes nothing: neither a rewrite of a
+            // statement, which is rolled back here, nor what either mode makes of the proposal.
+            let linter = memory_id(&rig, &stated(LINTER)).await;
+            let rewrite = |key: &str| {
+                let tip = kernel.tip().unwrap();
+                let ids = std::slice::from_ref(&id);
+                let rows = kernel.decisions_for_objects_as_of(ids, tip).unwrap();
+                let mut written = None;
+                let undone = kernel.commit(kernel_route_fixtures::intent(key), |envelope| {
+                    let now = crate::now_ms();
+                    written = Some(crate::memory_capture::contest_reviewed_statement(
+                        envelope, &project, &rows[0], &linter, now,
+                    ));
+                    Err(kernel::KernelError::Conflict)
+                });
+                assert_eq!(undone, Err(kernel::KernelError::Conflict));
+                written.unwrap()
+            };
+            assert!(matches!(rewrite("open"), Ok(Some(_))));
+            log_archive(&kernel, project.digest(), "archived", 0);
+            assert_eq!(rewrite("archived"), Err(kernel::KernelError::Busy));
+            let tip = kernel.tip().unwrap();
+            for mode in [ReviewApply::Contest, ReviewApply::Apply] {
+                let now = crate::now_ms();
+                let applied =
+                    apply_proposal(&kernel, &rig.store, &scope, &job, mode, Some(&later), now);
+                assert!(matches!(applied, Applied::Refused(_)), "{applied:?}");
+            }
+            assert_eq!(kernel.tip().unwrap(), tip);
+            log_archive(&kernel, project.digest(), "open", 0);
+        }
         let applied = apply(&scope);
         assert_eq!(admission().0.disposition.as_str(), kept, "{mark:?}");
         if mark.is_none() {
@@ -6603,6 +6637,64 @@ async fn no_memory_is_reviewed_while_a_file_that_decides_for_its_project_has_mem
     }
 }
 
+/// The review worker passes an archived project over in either mode, whatever its files say, with its routes open and
+/// behind the close of the last one, and the review that waited comes behind the restore. Rejects a worker that asks the
+/// configuration files alone, and one that counts a session as read whose messages the archive kept from it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn no_memory_of_an_archived_project_is_reviewed() {
+    let close = |rig: &Rig| {
+        let bindings = rig.handler.bindings.lock().unwrap();
+        let bound: Vec<RouteHandle> = bindings.by_route.keys().copied().collect();
+        drop(bindings);
+        for route in bound {
+            rig.handler.unbind_route(route);
+        }
+    };
+    for closes in [false, true] {
+        let rig = Rig::open(ReviewApply::Propose).await;
+        rig.state_rules(&[THURSDAY, LINTER]).await;
+        rig.user_says_later("later-1", 1_700_000_000_000, TUESDAY)
+            .await;
+        rig.flagged(&[RETIRE_CITING_LATER]);
+        if closes {
+            close(&rig);
+        }
+        let kernel = rig.handler.kernel.kernel_store().unwrap();
+        let digest = capture_key(&rig.project);
+        log_archive(&kernel, &digest, "archived", 0);
+        assert_eq!((rig.worker.projects)().len(), 1);
+        assert_eq!(rig.drain().await, 0, "listed ahead of it: {closes}");
+        log_archive(&kernel, &digest, "open", 0);
+        let archived = set_archive(&rig.handler, &rig.project, true).await;
+        assert_eq!(archived["archive"]["state"], "archived", "{archived}");
+        assert!((rig.worker.projects)().is_empty(), "closed first: {closes}");
+        assert_eq!(rig.drain().await, 0, "closed first: {closes}");
+        assert!(rig.attempts().is_empty(), "closed first: {closes}");
+        set_archive(&rig.handler, &rig.project, false).await;
+        assert_eq!(rig.drain().await, 1, "closed first: {closes}");
+    }
+
+    let rig = thursday_stated().await;
+    let later = "Branches are cut on Tuesdays from now on.";
+    rig.publish_later("later-1", 1_700_000_000_000, later).await;
+    rig.settle_capture().await;
+    // A pass that listed the project ahead of the archive reads no session of it either.
+    let kernel = rig.handler.kernel.kernel_store().unwrap();
+    let digest = capture_key(&rig.project);
+    log_archive(&kernel, &digest, "archived", 0);
+    rig.drain().await;
+    assert_eq!(detection_attempts(&rig).len(), 1, "listed ahead of it");
+    log_archive(&kernel, &digest, "open", 0);
+    close(&rig);
+    set_archive(&rig.handler, &rig.project, true).await;
+    rig.drain().await;
+    assert_eq!(detection_attempts(&rig).len(), 1, "no session is read");
+    set_archive(&rig.handler, &rig.project, false).await;
+    rig.answers(&[&change("s1", "replaced", "m1", later, "user", "high")]);
+    rig.drain().await;
+    assert_eq!(detection_attempts(&rig).len(), 2);
+}
+
 /// A project whose directory is away, as on a disk that is not mounted, can have a no to memory that nobody reads. Its
 /// memories wait until it is there again.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -7792,6 +7884,42 @@ async fn three_counted_failures_cover_the_session_and_an_unsent_request_counts_a
         1,
         "the session is still read after three unsent attempts"
     );
+    assert!(rig.block().await.contains(&stated(later)));
+}
+
+/// An archive that lands while the last attempt's request is with the model ends that attempt and does not count, so the session is read behind the restore. Rejects a pass that covers a session whose answer the archive kept from it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_archive_during_the_last_attempt_leaves_the_session_to_be_read() {
+    let later = "Branches are cut on Tuesdays from now on.";
+    let rig = thursday_stated().await;
+    rig.publish_later("later-1", 1_700_000_000_000, later).await;
+    rig.settle_capture().await;
+    for _ in 1..=2 {
+        let failed = Err(HistorySummarizerProducerError::TimedOut);
+        rig.state.await_results.lock().unwrap().push_back(failed);
+        assert_eq!(rig.drain().await, 0);
+        rig.worker.end_detection_waits_for_test();
+    }
+    let answer = change("s1", "replaced", "m1", later, "user", "high");
+    rig.answers(&[&answer]);
+    rig.state.block_output.store(true, Ordering::SeqCst);
+    let worker = Arc::clone(&rig.worker);
+    let drain = tokio::spawn(async move { worker.drain(&CancellationToken::new()).await });
+    for _ in 0..1_000 {
+        if detection_attempts(&rig).len() == 4 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(detection_attempts(&rig).len(), 4, "the third request");
+    set_archive(&rig.handler, &rig.project, true).await;
+    rig.state.block_output.store(false, Ordering::SeqCst);
+    rig.state.notify.notify_one();
+    assert_eq!(drain.await.unwrap(), 0, "the attempt covers nothing");
+    set_archive(&rig.handler, &rig.project, false).await;
+    rig.worker.end_detection_waits_for_test();
+    rig.answers(&[&answer]);
+    assert_eq!(rig.drain().await, 1, "behind the restore");
     assert!(rig.block().await.contains(&stated(later)));
 }
 
