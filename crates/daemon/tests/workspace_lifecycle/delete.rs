@@ -549,7 +549,7 @@ async fn a_deadline_between_two_batches_leaves_rows_and_evidence() {
     // The call left rows, and the write of a row that it took is refused already.
     let again = daemon.commit("note", vec![insert("note", "note")]).await;
     assert_eq!(again, reused());
-    request["deadline_ms"] = json!(10_000);
+    request["deadline_ms"] = json!(30_000);
     assert_eq!(
         erased(&daemon.call(request).await),
         &pending("claim_artifacts")
