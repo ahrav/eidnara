@@ -1875,11 +1875,18 @@ function isStoredProject(value: unknown): value is StoredProject {
     return Object.values(waiting).every((count) => isCount(count) && count > 0);
 }
 
+/** The declared members alone: a further one is not for this client's callers to show. */
+function declaredMembers(project: StoredProject): StoredProject {
+    const { digest, path, directory, memories, waiting } = project;
+    return { digest, path, directory, memories, waiting };
+}
+
 function parseHostProjectsResponse(parsed: Record<string, unknown>): HostProjectsSnapshot {
     const { state, projects, more } = parsed;
     if (state === "unavailable") return { state };
     const isList = Array.isArray(projects) && projects.every(isStoredProject);
-    if (state === "available" && isList && isCount(more)) return { state, projects, more };
+    if (state === "available" && isList && isCount(more))
+        return { state, projects: projects.map(declaredMembers), more };
     throw new HostCallError(
         "terminal",
         "host.projects response rejected: the list is not of its form",

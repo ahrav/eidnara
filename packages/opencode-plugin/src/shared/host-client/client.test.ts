@@ -843,6 +843,8 @@ describe("HostClient", () => {
         const { path: _path, directory: _directory, ...unplaced } = project;
         const list = { state: "available" as const, projects: [project, unplaced], more: 3 };
         expect(await answered(list)).toEqual(list as never);
+        const further = [{ ...project, principal: "made up" }, unplaced];
+        expect(await answered({ ...list, projects: further })).toEqual(list as never);
         expect(await answered({ state: "unavailable" })).toEqual({ state: "unavailable" });
 
         const broken: unknown[] = [
