@@ -44,7 +44,7 @@ import {
     type EidnaraConfig,
     EidnaraConfigSchema,
     keepPrincipal,
-    lostPrincipalToken,
+    lostPrincipal,
     parseEidnaraConfig,
     refuseUnusablePrincipal,
     shownFilePath,
@@ -146,7 +146,8 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
             throw new Error(`config root must be a JSON object, got ${redactConfigValue(parsed)}`);
         }
         const config = parsed;
-        if (scope === "user" && lostPrincipalToken(substituted.failures)) config.principal = null;
+        if (scope === "user" && lostPrincipal(config.principal, substituted.failures, refusals))
+            config.principal = null;
         const unsafeKeyWarnings = rejectedKeyPaths.map(
             (keyPath) =>
                 `Ignored unsafe config key ${describeRejectedKeyPath(keyPath)} (security: prototype-pollution keys are not allowed).`,
@@ -323,7 +324,7 @@ function parsePiConfig(
 } {
     const preMigrationWarnings: string[] = dropRemovedConfigKeys(rawConfig);
     const parsed = assertKnownConfigKeys(rawConfig, source);
-    if (source) refuseUnusablePrincipal(parsed, source.path);
+    if (source) refuseUnusablePrincipal(parsed, source);
     if (parsed.success) {
         return { config: parsed.data, warnings: preMigrationWarnings };
     }

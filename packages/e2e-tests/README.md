@@ -416,9 +416,13 @@ The route in use is observable four ways:
   started, and the reason the last slice gave for leaving the record or its
   Current family where it was (`blocked`);
 - each result the route ranks renders `match=fused lanes=<lanes>`. A search
-  the route cannot serve, before admission or while the lane starts, carries
-  `Memory: the fused search route is unavailable (<reason>); results come
-  from the legacy snapshot scan.`. On the default fixture a search that asks the
+  that falls back to the scan carries a note. Where the daemon holds no
+  admission (`no_manifest`), since no admission record is installed or it has
+  just started, it reads `Memory: ranked search is not set up on this
+  installation, or the daemon has just started; this answer reads the stored rows.`; for every other reason
+  but `disabled`, it reads `Memory: the fused search route is unavailable
+  (<reason>); results come from the legacy snapshot scan.`.
+  On the default fixture a search that asks the
   route has the reason `disabled`, and its note opens with `Memory: the
   daemon's ranking is off for this session (disabled)`. Prose of more than 16
   words goes to the snapshot scan without asking the route and carries no note,

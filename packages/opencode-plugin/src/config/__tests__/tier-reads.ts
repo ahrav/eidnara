@@ -16,6 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { mayDemandStart, resolveConnectionOrigin } from "../../shared/host-lifecycle/ownership";
 import nesting from "../__fixtures__/tier-nesting.json";
 
 const LOAD_ENDS_MS = 20_000;
@@ -34,6 +35,7 @@ interface Loaded {
         temporal_awareness: boolean;
         context_researcher?: { system_prompt?: string };
         principal?: string;
+        host?: { connection_file: string };
     };
     admission: { status: string };
     warnings: string[];
@@ -49,7 +51,7 @@ function load(
     loader: Loader,
     root: string,
     tier: keyof typeof TIER_FILES,
-    text: string,
+    text: string | Uint8Array,
     name?: string,
 ): Loaded {
     const file = join(root, TIER_FILES[tier]);
@@ -64,14 +66,17 @@ function load(
         console.log(JSON.stringify({ config, admission, warnings: said }));`;
     const child = spawnSync(process.execPath, ["-e", script], {
         encoding: "utf8",
+        // The loader warns of a target in a credential directory of the home, and Bun prints the error of a refused load
+        // in colors where the host asks for them.
         env: {
             ...process.env,
-            // The loader warns of a target in a credential directory of the home.
             HOME: root,
             USERPROFILE: root,
             XDG_CONFIG_HOME: root,
             EIDNARA_TEST_DIR: join(root, "eidnara"),
             EIDNARA_TEST_NAME: name,
+            NO_COLOR: "1",
+            FORCE_COLOR: undefined,
         },
         killSignal: "SIGKILL",
         maxBuffer: 1 << 23,
@@ -95,6 +100,8 @@ function inRoot<T>(use: (root: string) => T): T {
 /** A tier with `prompt` in a key that takes any text. */
 const settings = (prompt: string) =>
     JSON.stringify({ temporal_awareness: false, context_researcher: { system_prompt: prompt } });
+
+const latin1 = (text: string) => Buffer.from(text, "latin1");
 
 const targets: ReadonlyArray<{
     make: (path: string) => void;
@@ -180,6 +187,36 @@ export function misreadNames(loader: Loader) {
             }),
         ),
     );
+}
+
+/** The two causes of a name's refusal, each with the words that the loader's sentence puts behind the user's file. */
+const REFUSALS = {
+    "names a file": " names a file that is not UTF-8, so its name cannot be read",
+    "cannot be read":
+        " cannot be read as a name of 1 to 256 bytes, or a {env:} or {file:} in it gave no value, or the file does not parse",
+};
+
+/** What the loader reads of a user's file `text` beside a file `name` that holds `held`, each saved in Latin-1. */
+export function latin1Reads(loader: Loader, text: string, held = "") {
+    return inRoot((root) => {
+        writeFileSync(join(root, "eidnara", "name"), latin1(held));
+        try {
+            const { config } = load(loader, root, "user", latin1(text));
+            const connectionFile = config.host?.connection_file;
+            return {
+                principal: config.principal,
+                others: config.temporal_awareness,
+                startsADaemon: mayDemandStart(resolveConnectionOrigin({ connectionFile })),
+            };
+        } catch (error) {
+            // The user's file may stand at any path, so the cause is read from the end of the sentence that names the file.
+            const sentence = /UnusablePrincipalError: The "principal" in (.*)\. Without the name, /;
+            const said = sentence.exec(String(error))?.[1];
+            const cause = Object.entries(REFUSALS).find(([, words]) => said?.endsWith(words))?.[0];
+            if (!cause) throw error;
+            return `refused: ${cause}`;
+        }
+    });
 }
 
 /** Whether the loader takes all of a regular target with `contents`, and what it says of it. */

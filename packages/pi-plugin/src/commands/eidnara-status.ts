@@ -23,6 +23,7 @@ import {
     windowUnderFloor,
 } from "@eidnara/opencode/shared/window-geometry";
 import {
+    inactiveToolsLine,
     memoryCountText,
     readStatusMemory,
     type StatusDialogDeps,
@@ -63,13 +64,16 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
         text: string,
         level: CtxStatusLevel,
         details?: unknown,
-        /** What the log keeps in place of the text, which names the person. */
-        logged = text,
+        /** What the session and the log keep in place of a text that names the session's file. */
+        stored = text,
+        /** What the log keeps in place of `stored`, which names the person. */
+        logged = stored,
     ): void => {
         const content = { title: "/eidnara-status", text, level };
         // The clients of RPC draw no entry of a plugin, and each shows a notification.
-        if (ctx.mode === "rpc") answerCommand({ pi, drawsEntries: false }, ctx, content, logged);
-        else sendCtxStatusMessage(pi, content, details, logged);
+        if (ctx.mode === "tui" || ctx.mode === "rpc")
+            answerCommand({ pi, drawsEntries: true }, ctx, { ...content, stored }, logged, details);
+        else sendCtxStatusMessage(pi, { ...content, text: stored }, details, logged);
     };
     pi.registerCommand("eidnara-status", {
         description: "Show Eidnara status for the current Pi session",
@@ -225,10 +229,16 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
                 const spent = modelUsageLines(daemonStatus, true);
                 if (spent.length > 0) lines.push("", ...spent);
+                const isOff = Boolean(deps.compactionOff);
+                const file = ctx.sessionManager.getSessionFile?.();
+                const inactive = inactiveToolsLine(pi, isOff, file);
+                if (inactive !== undefined) lines.push("", inactive);
                 if (dialogDeps.unreadFileNotice) lines.push("", dialogDeps.unreadFileNotice);
-                const details = { sessionId, daemonStatus };
-                const logged = lines.filter((line) => line !== name).join("\n");
-                answer(ctx, lines.join("\n"), "info", details, logged);
+                const text = lines.join("\n");
+                const stored = text.replace(inactive ?? "", inactiveToolsLine(pi, isOff) ?? "");
+                // The log keeps neither the file nor the name, whose line was joined behind a line break.
+                const logged = stored.replace(`\n${name}`, "");
+                answer(ctx, text, "info", { sessionId, daemonStatus }, stored, logged);
             } catch (error) {
                 answer(ctx, `## Eidnara Status: Failed\n\n${describeError(error).brief}`, "error");
             }

@@ -47,7 +47,7 @@ import {
     type EidnaraConfigParse,
     EidnaraConfigSchema,
     keepPrincipal,
-    lostPrincipalToken,
+    lostPrincipal,
     parseEidnaraConfig,
     RefusedConfigError,
     refuseUnusablePrincipal,
@@ -195,7 +195,8 @@ function loadConfigTextDetailed(
             );
         }
         const config: Record<string, unknown> = parsed;
-        if (source === "user" && lostPrincipalToken(substituted.failures)) config.principal = null;
+        if (source === "user" && lostPrincipal(config.principal, substituted.failures, refusals))
+            config.principal = null;
         const prefix = (warning: string) => `${configPath}: ${warning}`;
         const substitutionWarnings = substituted.warnings.map(prefix);
         const substitutionFailures = substituted.failures.map((failure) => ({
@@ -339,7 +340,7 @@ function parsePluginConfig(
 ): EidnaraPluginConfig & { configWarnings?: string[] } {
     const preMigrationWarnings: string[] = dropRemovedConfigKeys(rawConfig);
     const parsed = assertKnownConfigKeys(rawConfig, source ?? undefined);
-    if (source) refuseUnusablePrincipal(parsed, source.path);
+    if (source) refuseUnusablePrincipal(parsed, source);
     return pluginConfigFromParse(rawConfig, parsed, recoveries, preMigrationWarnings, retryFailure);
 }
 
