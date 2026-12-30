@@ -64,5 +64,6 @@ The tag (`abc123`) is six characters of `[a-z0-9]` and goes into every word of t
 ## What stands here
 
 - `tables/`: the tables of the final run and of the earlier runs.
-- `records/`: each cell's report (packed), the lists of cells, and the last lines of each strace record.
+- `records/`: each cell's report (packed), the lists of cells, the last lines of each strace record, and the whole
+  record of the daemon's writing calls in one day without a kill (`strace-clean-day-daemon.txt.xz`, buffers not printed).
 - `requests/`: the requests to the lead as filed.
