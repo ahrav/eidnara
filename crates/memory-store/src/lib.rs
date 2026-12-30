@@ -24670,6 +24670,7 @@ mod tests {
             .duration_since(std::time::UNIX_EPOCH)
             .map(|duration| i64::try_from(duration.as_millis()).unwrap_or(i64::MAX))
             .unwrap_or(0);
+        let recent = now_ms - DAY_MS;
 
         let commit_root = |session_id: &str, expected: Option<u64>, observed_at: i64| {
             let loaded = store.load(session_id).unwrap();
@@ -24696,7 +24697,7 @@ mod tests {
         };
 
         commit_root("refreshed", None, 1);
-        commit_root("refreshed", Some(1), now_ms);
+        commit_root("refreshed", Some(1), recent);
         commit_root("idle-live", None, 1);
         commit_root("deleted", None, 1);
         commit_root("idle-stored", None, 1);
@@ -24704,9 +24705,11 @@ mod tests {
             .inner
             .with_conn_unfenced(|conn| {
                 conn.execute("DELETE FROM cache_state WHERE session_id = 'deleted'", [])?;
+                // A commit dates the activity by the clock, and a clock set back ahead of the reopen would keep every root.
                 conn.execute(
-                    "UPDATE cache_state SET last_activity_at = 1 WHERE session_id = 'idle-stored'",
-                    [],
+                    "UPDATE cache_state
+                        SET last_activity_at = CASE session_id WHEN 'idle-stored' THEN 1 ELSE ?1 END",
+                    [recent],
                 )?;
                 Ok(())
             })
