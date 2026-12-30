@@ -1,0 +1,4 @@
+Cell 18 (forget, Y), person p2: as cell 16 (the provider answered again once Pi was closed), with one step ahead of the README's way:
+"auto_capture": false was put under "memory" in ~/.config/eidnara/eidnara.jsonc before Pi was opened for the delete, and taken out
+again behind the yes of /eidnara-forget. The peer's records hold no reading for memory between the closing of the first Pi
+(04:28:25) and the look (04:29); the look has none of the three rules on any surface.

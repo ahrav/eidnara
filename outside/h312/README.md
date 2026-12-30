@@ -8,7 +8,7 @@ The bet (the lead's, taken as dealt): what the product still believes of a rule 
 harness's own keys and never mentioned again. One cell is one session with three marked rules (a preference, a decision, the
 correction of an earlier rule), taken back by one means at one moment; then a new session is asked by its block, the agent's search
 and the list. Four persons, each a HOME, a data root and a daemon of its own: `p1`, `p2` (Pi), `o1`, `o2` (OpenCode). 74 cell runs,
-and 3 runs of the README's way for a deleted Pi session.
+and 4 runs of the README's way for a deleted Pi session.
 
 - `requests/OUTSIDE-use-table-1.md`, `-table-2.md`: the walk, the table of means by moment for each harness, what the session's
   next request held against what the harness showed, the steps to be rid of each row, the limits.
@@ -28,7 +28,7 @@ and 3 runs of the README's way for a deleted Pi session.
 - `out/cells/<person>-cell-NN-<means>-<moment>.json`: one cell run: each typed line with its time, the terminal's screens, where
   each marked word stood in the request ahead of and behind the withdrawal (`places`: block, history, a message), what the harness
   showed, the readings for memory behind the withdrawal. `*-reopen-*`, `*-refold-*`, `*-after-*`: the later looks into a session.
-  Cells 21 and 23 of `o1` and cells 16 and 17 of the Pi persons were typed at the terminal by the seat; their screens stand beside.
+  Cells 21 and 23 of `o1` and cells 16 to 18 of the Pi persons were typed at the terminal by the seat; their screens stand beside.
 - `out/looks/<person>-<label>.json`: the block's text, each search's answer, each page of the list, the status. `first` is behind
   the cells 1 to 12 (Pi) and 1 to 18 (OpenCode) and ahead of every cure for `p1` and `o1`, and behind all cells for `p2` and `o2`.
 - `out/tables/<person>-final.md`: one row a cell in the bet's words. `out/tables/<person>-<label>.md`: one row a cell by surface.

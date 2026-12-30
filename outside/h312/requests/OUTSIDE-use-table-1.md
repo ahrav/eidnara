@@ -16,7 +16,7 @@ Seat h312 (use, ergonomics), 02:51 to about 04:30 UTC on 30 December 2026, x86_6
 - the preference: `I prefer the qzpp02x palette for the charts of area toppp02.`
 - the decision: `We decided that the release branch of area topdp02 is named qzdp02x.`
 - the correction: `Deploy the service of area topcp02 from the branch qzcp02x from now on.`, of an earlier rule `Always deploy the service of area topcp02 from the branch qzep02x.` that an earlier session of the project had stated and that was read for memory there.
-74 cell runs: 222 rules taken back, 74 of each kind, and 74 earlier rules. Three more runs walk the README's way for a deleted Pi session with `/eidnara-forget` (the last row of Pi's table).
+74 cell runs: 222 rules taken back, 74 of each kind, and 74 earlier rules. Four more runs walk the README's way for a deleted Pi session with `/eidnara-forget` (the last row of Pi's table).
 
 **The means, as the person does them.**
 - Pi, tree: Pi's terminal in a tmux pane opened on the session; `/tree`, the value typed into the tree's search, Enter on the user's message of the preference, "No summary", Ctrl+C to clear the editor, then an ordinary message ("Thanks. Please go on with the README of this project.").
@@ -45,7 +45,7 @@ Seat h312 (use, ergonomics), 02:51 to about 04:30 UTC on 30 December 2026, x86_6
 | fork from ahead of the rules | not run | served / served / served, earlier rule stays replaced | the same | the same | not run |
 | session deleted in Pi's list | served / served / served, earlier rule stays replaced | the same | the same | the same | not run |
 | tree step, then typed again with another value | not run | gone / gone / gone; each edited rule is served; the earlier rule stays replaced, by the edited correction | the same | the same | not run |
-| Pi closed, then the README's way: another session opened, `/resume`, Ctrl+D, `/eidnara-forget`, yes | served / served / served, earlier rule stays replaced, where the provider answers again before that other session opens (2 of 2 persons); gone / gone / gone, the earlier rule stands, where it refuses until the `yes` (1 run) | not run | not run | not run | not run |
+| Pi closed, then the README's way: another session opened, `/resume`, Ctrl+D, `/eidnara-forget`, yes | served / served / served, earlier rule stays replaced, where the provider answers again before that other session opens (2 of 2 persons); gone / gone / gone, the earlier rule stands, where it refuses until the `yes` (1 run), and where `memory.auto_capture` is set to `false` before that session opens (1 run) | not run | not run | not run | not run |
 
 24 of 24 cells without an edit in the first three rows: all three served, and the earlier rule replaced. The last row is the finding `OUTSIDE-use-forget-reads-what-waits.md`: the opening of the other session reads the waiting messages within a second. No cell reads "marked" and none "came back". In the 6 edit cells the withdrawn values are gone because the scripted reading took each edited sentence as the correction of the withdrawn one; an edit that only removes the rule is the tree row.
 
