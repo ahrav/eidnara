@@ -39,7 +39,8 @@ const S0 = rule("Write commit subjects in the imperative, marked dorv31.");
 const S1 = rule("Keep release notes under the heading wenk52.");
 const S2 = rule("Tag every draft document with the word yulp73.");
 const S3 = rule("Sort the import lines by length, marked hask94.");
-const ALL = [S0, S1, S2, S3];
+const S4 = rule("Number the figures of every report from fenn65.");
+const ALL = [S0, S1, S2, S3, S4];
 const RELOADER = `export default (pi) =>
     pi.registerCommand("test-reload", { description: "Reloads", handler: (_args, ctx) => ctx.reload() });
 `;
@@ -259,6 +260,32 @@ async function main(): Promise<void> {
                 await shown(aun, `/eidnara-memory-mark show ${own}`),
             );
         }
+        verbatim("the store", await whose());
+        section(
+            "7: a new session under her name is given her block; then the name out and a reload inside it",
+        );
+        await aun.client().sendCommand("new_session");
+        verbatim(
+            "a first question, under her name",
+            await say("What is left to do here? (7, named)"),
+        );
+        nameOut();
+        verbatim("/test-reload", await shown(aun, "/test-reload", 3_000, 15_000));
+        verbatim("/eidnara-status", await shown(aun, "/eidnara-status"));
+        verbatim(
+            "a second question, the name out",
+            await say("And what comes after that? (7, name out)"),
+        );
+        verbatim("typed S4", await say(S4.typed));
+        verbatim("the queue, read as no name", await drained(undefined));
+        verbatim("/eidnara-status, behind S4", await shown(aun, "/eidnara-status"));
+        verbatim("the store", await whose());
+
+        section("8: the name back and a reload inside the same session");
+        nameIn();
+        verbatim("/test-reload", await shown(aun, "/test-reload", 3_000, 15_000));
+        verbatim("/eidnara-status", await shown(aun, "/eidnara-status"));
+        verbatim("a third question, the name back", await say("And what is last? (8, name back)"));
         verbatim("the store", await whose());
         section("done");
     } catch (error) {
