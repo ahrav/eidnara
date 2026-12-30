@@ -88,7 +88,7 @@ pub fn canonical_root(path: impl AsRef<Path>) -> PathBuf {
 const MARK: char = '\0';
 
 /// The root value that marks `root` for one person: a route that names the person had a transform of the session
-/// accepted there. `term` is the `entity` term of the principal, a digest of its name.
+/// accepted there, or made the session's stored row. `term` is the `entity` term of the principal, a digest of its name.
 pub fn marked_root(root: impl AsRef<std::ffi::OsStr>, term: &str) -> PathBuf {
     let mut marked = root.as_ref().to_owned();
     marked.push(format!("{MARK}{term}"));
@@ -581,6 +581,15 @@ fn mark_session_root(
     )?
     .execute(params![session_id, marked.to_string_lossy()])?;
     Ok(())
+}
+
+/// The transform lineage that a route's call gives a session whose row in `cache_state` it makes: the root that the bind
+/// resolved, stored as it is given, and the `entity` term of the principal that the route names. The row and its lineage
+/// commit together. A call on a session that has its row writes no lineage.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RouteLineage<'a> {
+    pub root: &'a str,
+    pub person: Option<&'a str>,
 }
 
 /// Milliseconds since the epoch, or `None` for a clock before the epoch or past `i64` milliseconds.
@@ -11851,14 +11860,27 @@ impl MemoryStore {
         })?)
     }
 
-    /// Set the normalized todo snapshot with replay-safe owner/hash semantics. A cache row
-    /// CAS makes a retry harmless even when a transform commits between the read and update.
+    /// [`Self::set_todo_state_by_route`] for no route: the session's row that it makes has no lineage.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn set_todo_state(
         &self,
         session_id: &str,
         state_json: &str,
         owner_message_id: &str,
         state_hash: &str,
+    ) -> Result<TodoStateSetOutcome, MemoryStoreError> {
+        self.set_todo_state_by_route(session_id, state_json, owner_message_id, state_hash, None)
+    }
+
+    /// Set the normalized todo snapshot with replay-safe owner/hash semantics. A cache row
+    /// CAS makes a retry harmless even when a transform commits between the read and update.
+    pub fn set_todo_state_by_route(
+        &self,
+        session_id: &str,
+        state_json: &str,
+        owner_message_id: &str,
+        state_hash: &str,
+        made_by: Option<RouteLineage<'_>>,
     ) -> Result<TodoStateSetOutcome, MemoryStoreError> {
         if !todo_state_within_bounds(state_json) {
             return Err(MemoryStoreError::Redaction(RedactionErrorKind::InputLimit));
@@ -11886,7 +11908,8 @@ impl MemoryStore {
                 (owner_message_id != session_id).then(|| owner_message_id.to_string());
             meta.last_todo_state_place = None;
             meta.last_todo_state_hash = Some(state_hash.to_string());
-            match self.commit(session_id, loaded.row_version, &loaded.core, &meta) {
+            let (expected, core) = (loaded.row_version, &loaded.core);
+            match self.commit_with_consumed_drops(session_id, expected, core, &meta, &[], made_by) {
                 Ok(row_version) => {
                     return Ok(TodoStateSetOutcome::Updated { row_version });
                 }
@@ -11899,8 +11922,18 @@ impl MemoryStore {
         }))
     }
 
-    /// Arm the durable one-shot refresh consumed by the next eligible transform pass.
+    /// [`Self::arm_soft_refresh_by_route`] for no route: the session's row that it makes has no lineage.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn arm_soft_refresh(&self, session_id: &str) -> Result<bool, MemoryStoreError> {
+        self.arm_soft_refresh_by_route(session_id, None)
+    }
+
+    /// Arm the durable one-shot refresh consumed by the next eligible transform pass.
+    pub fn arm_soft_refresh_by_route(
+        &self,
+        session_id: &str,
+        made_by: Option<RouteLineage<'_>>,
+    ) -> Result<bool, MemoryStoreError> {
         let mut last_conflict = None;
         for _ in 0..8 {
             let loaded = self.load(session_id)?;
@@ -11909,7 +11942,8 @@ impl MemoryStore {
             }
             let mut meta = loaded.meta;
             meta.soft_refresh_pending = true;
-            match self.commit(session_id, loaded.row_version, &loaded.core, &meta) {
+            let (expected, core) = (loaded.row_version, &loaded.core);
+            match self.commit_with_consumed_drops(session_id, expected, core, &meta, &[], made_by) {
                 Ok(_) => return Ok(true),
                 Err(error @ MemoryStoreError::CasConflict { .. }) => last_conflict = Some(error),
                 Err(error) => return Err(error),
@@ -12318,7 +12352,7 @@ impl MemoryStore {
         core: &CoreState,
         meta: &ModuleMeta,
     ) -> Result<u64, MemoryStoreError> {
-        self.commit_with_consumed_drops(session_id, expected, core, meta, &[])
+        self.commit_with_consumed_drops(session_id, expected, core, meta, &[], None)
     }
 
     #[cfg(any(test, feature = "test-support"))]
@@ -12401,7 +12435,8 @@ impl MemoryStore {
         .expect("commit the identity upsert")
     }
 
-    /// Commit cache state and delete consumed eidnara_reduce queue rows in one fenced tx.
+    /// Commit cache state and delete consumed eidnara_reduce queue rows in one fenced tx. Where the commit makes the
+    /// session's row, the lineage `made_by` is written with it.
     pub fn commit_with_consumed_drops(
         &self,
         session_id: &str,
@@ -12409,8 +12444,9 @@ impl MemoryStore {
         core: &CoreState,
         meta: &ModuleMeta,
         consumed_drop_ids: &[i64],
+        made_by: Option<RouteLineage<'_>>,
     ) -> Result<u64, MemoryStoreError> {
-        self.commit_transform(
+        self.commit_transform_by_route(
             session_id,
             TransformCommit {
                 expected,
@@ -12422,8 +12458,12 @@ impl MemoryStore {
                 project_root: None,
                 first_divergence: None,
                 pass: None,
-                overlays: TransformOverlayBatch::default(),
+                overlays: TransformOverlayBatch {
+                    created_at_ms: current_time_ms(),
+                    ..TransformOverlayBatch::default()
+                },
             },
+            made_by.filter(|_| expected.is_none()),
         )
     }
 
@@ -12432,6 +12472,16 @@ impl MemoryStore {
         &self,
         session_id: &str,
         request: TransformCommit<'_>,
+    ) -> Result<u64, MemoryStoreError> {
+        self.commit_transform_by_route(session_id, request, None)
+    }
+
+    /// [`Self::commit_transform`], with the lineage `made_by` of a commit that is no pass and makes the session's row.
+    fn commit_transform_by_route(
+        &self,
+        session_id: &str,
+        request: TransformCommit<'_>,
+        made_by: Option<RouteLineage<'_>>,
     ) -> Result<u64, MemoryStoreError> {
         ensure_durable_text_bound(session_id)?;
         let mut write = PreparedWrite::new(DurableWriteFamily::CacheState);
@@ -12480,7 +12530,8 @@ impl MemoryStore {
         // the bytes that are persisted go unscanned.
         let canonical_project_root = project_root
             .filter(|root| !root.is_empty())
-            .map(|root| canonical_root(root).to_string_lossy().into_owned());
+            .map(|root| canonical_root(root).to_string_lossy().into_owned())
+            .or_else(|| made_by.map(|route| route.root.to_owned()));
         // A root the session already stores keeps its earlier receipt, so this scan joins
         // the retained owner only when the write inserts the root.
         let root_scan = canonical_project_root
@@ -12840,8 +12891,8 @@ impl MemoryStore {
                     );
                 }
                 // Durable root lineage is committed with the cache CAS, so a restart cannot
-                // authenticate a root that produced neither the accepted session state nor,
-                // in `descend_lineage`, the copy of a descent.
+                // authenticate a root that produced neither the session's state nor, in
+                // `descend_lineage`, the copy of a descent.
                 tx.prepare_cached(
                     "INSERT INTO transform_session_roots(
                          session_id, project_root, observed_at
@@ -12850,7 +12901,8 @@ impl MemoryStore {
                          observed_at = excluded.observed_at",
                 )?
                 .execute(params![session_id, project_root, created_at_ms])?;
-                if let Some(person) = pass.as_ref().and_then(|pass| pass.person.as_deref()) {
+                let person = pass.as_ref().and_then(|pass| pass.person.as_deref());
+                if let Some(person) = person.or(made_by.and_then(|route| route.person)) {
                     mark_session_root(tx, session_id, project_root, person)?;
                 }
             }
@@ -12978,19 +13030,22 @@ impl MemoryStore {
         }
     }
 
-    /// Apply an authority state update atomically after validating its sequence. Authority
-    /// rows use the regular memory and profile tables read by real-session transforms, while
-    /// history_segment and cache-state tables are shared by both lanes.
+    /// [`Self::apply_state_sync_by_route`] for no route: the session's row that it makes has no lineage.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn apply_authority_state_sync(
         &self,
         request: ModuleStateSyncRequest<'_>,
     ) -> Result<ModuleStateSyncResult, ModuleStateSyncError> {
-        self.apply_state_sync(request)
+        self.apply_state_sync_by_route(request, None)
     }
 
-    fn apply_state_sync(
+    /// Apply an authority state update atomically after validating its sequence. Authority
+    /// rows use the regular memory and profile tables read by real-session transforms, while
+    /// history_segment and cache-state tables are shared by both lanes.
+    pub fn apply_state_sync_by_route(
         &self,
         request: ModuleStateSyncRequest<'_>,
+        made_by: Option<RouteLineage<'_>>,
     ) -> Result<ModuleStateSyncResult, ModuleStateSyncError> {
         let mut write = PreparedWrite::new(DurableWriteFamily::AuthoritySeedRows);
         let PreparedStateSync {
@@ -13350,6 +13405,22 @@ impl MemoryStore {
                      last_activity_at = excluded.last_activity_at",
                 params![request.session_id, next as i64, core_json, meta_json, current_time_ms()],
             )?;
+            if let Some(route) = made_by.filter(|_| current == NO_ROW) {
+                // The receipt is of the kind and owner that an accepted pass gives a root, which a reset leaves.
+                let mut receipt = PreparedWrite::new(DurableWriteFamily::CacheState);
+                receipt.domain_owner("session", request.session_id, CACHE_STATE_RETAINED_OWNER_KEY);
+                (receipt.identity("project_root", route.root))
+                    .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
+                ActiveWriteTransaction { tx, prepared: receipt.into() }.persist_audit()?;
+                tx.execute(
+                    "INSERT INTO transform_session_roots(session_id, project_root, observed_at)
+                     VALUES (?1, ?2, ?3) ON CONFLICT(session_id, project_root) DO NOTHING",
+                    params![request.session_id, route.root, current_time_ms()],
+                )?;
+                if let Some(person) = route.person {
+                    mark_session_root(tx, request.session_id, route.root, person)?;
+                }
+            }
 
             Ok(WriteDisposition::Applied(ModuleStateSyncTxnOutcome::Committed(ModuleStateSyncResult {
                 shadow_generation: meta.shadow_generation,
@@ -24479,6 +24550,110 @@ mod tests {
         assert_eq!(known("/root-b"), (false, false, vec![]));
     }
 
+    /// A route's call that makes the session's row writes the route's root and the person's mark in the same transaction,
+    /// once, with one receipt of the root that outlives a reset of the session: where one of the three writes fails, or the
+    /// call is refused, none is stored. A call on a session that has its row writes no lineage, whether the session has that
+    /// lineage, another root's or none. It rejects a write in a transaction of its own ahead of the row's or behind it, one
+    /// that a refused call leaves, and one that asks the lineage rows whether the session has its row.
+    #[test]
+    fn a_call_that_makes_the_sessions_row_writes_its_routes_lineage_with_it_or_neither() {
+        type Call = fn(&MemoryStore, &str, u64, RouteLineage<'_>) -> Result<(), String>;
+        let calls: [(&str, Call); 3] = [
+            ("todo_state.set", |store, session, nth, route| {
+                let hash = format!("hash-{nth}");
+                let set = store.set_todo_state_by_route(session, "[]", "m1", &hash, Some(route));
+                set.map(drop).map_err(|error| error.to_string())
+            }),
+            ("session.flush", |store, session, _, route| {
+                let armed = store.arm_soft_refresh_by_route(session, Some(route));
+                armed.map(drop).map_err(|error| error.to_string())
+            }),
+            ("state_sync", |store, session_id, nth, route| {
+                let request = ModuleStateSyncRequest {
+                    session_id,
+                    ..history_segment_sync(nth, &[])
+                };
+                let synced = store.apply_state_sync_by_route(request, Some(route));
+                synced.map(drop).map_err(|error| error.to_string())
+            }),
+        ];
+        let hers = |root| RouteLineage {
+            root,
+            person: Some(HERS),
+        };
+        let roots = |store: &MemoryStore, session: &str| {
+            let dated = dated_roots(store, session).into_iter();
+            dated.map(|(root, _)| root).collect::<Vec<_>>()
+        };
+        for (method, call) in calls {
+            let dir = tempfile::tempdir().unwrap();
+            let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+            let execute = |sql: &str| {
+                let raw = rusqlite::Connection::open(dir.path().join("memory.sqlite")).unwrap();
+                raw.execute_batch(sql).unwrap();
+            };
+            let assert_nothing_stored = |failed: Result<(), String>, why: &str| {
+                let failed = failed.unwrap_err();
+                assert!(failed.contains(why), "{method}: {failed}");
+                assert_eq!(store.load("ses").unwrap().row_version, None, "{method}");
+                assert_eq!(roots(&store, "ses"), [""; 0], "{method}: {why}");
+            };
+            for write in [
+                "transform_session_roots WHEN instr(NEW.project_root, char(0)) = 0",
+                "transform_session_roots WHEN instr(NEW.project_root, char(0)) > 0",
+                "cache_state",
+            ] {
+                execute(&format!(
+                    "CREATE TRIGGER fails BEFORE INSERT ON {write}
+                     BEGIN SELECT RAISE(ABORT, 'the write fails'); END"
+                ));
+                let failed = call(&store, "ses", 0, hers("/root-a"));
+                assert_nothing_stored(failed, "the write fails");
+                execute("DROP TRIGGER fails");
+            }
+            let secret = call(&store, "ses", 0, hers("/password=root-secret"));
+            assert_nothing_stored(secret, "SecretDetected");
+            if method == "state_sync" {
+                let ahead = call(&store, "ses", 7, hers("/root-a"));
+                assert_nothing_stored(ahead, "seq mismatch");
+            }
+
+            let receipts = || field_copy_counts(&store, "ses", &["project_root"])["project_root"];
+            for (nth, root) in [(0, "/root-a"), (1, "/root-a"), (2, "/root-b")] {
+                call(&store, "ses", nth, hers(root)).unwrap();
+                assert_eq!(roots(&store, "ses"), ["/root-a", MARKED], "{method}");
+                assert_eq!(receipts(), 1, "{method}");
+            }
+            let [(_, root_at), (_, mark_at)] = dated_roots(&store, "ses")[..] else {
+                panic!("{method}: two rows");
+            };
+            let now = current_time_ms();
+            assert!(
+                now - DAY_MS < root_at && root_at <= now,
+                "{method}: {root_at}"
+            );
+            assert_eq!(mark_at, 0, "{method}");
+
+            let (core, meta) = (CoreState::empty(), ModuleMeta::default());
+            store.commit("unnamed", None, &core, &meta).unwrap();
+            call(&store, "unnamed", 0, hers("/root-a")).unwrap();
+            assert_eq!(store.load("unnamed").unwrap().row_version, Some(2));
+            assert_eq!(roots(&store, "unnamed"), [""; 0], "{method}");
+            let unnamed = field_copy_counts(&store, "unnamed", &["project_root"]);
+            assert_eq!(unnamed["project_root"], 0, "{method}");
+
+            let late = Some(hers("/root-b"));
+            let late = store.commit_with_consumed_drops("ses", None, &core, &meta, &[], late);
+            assert!(matches!(late, Err(MemoryStoreError::CasConflict { .. })));
+            assert_eq!(roots(&store, "ses"), ["/root-a", MARKED], "{method}");
+
+            let made = store.load("ses").unwrap().row_version;
+            store.reset_session_for_recomp("ses", made).unwrap();
+            assert_eq!(roots(&store, "ses"), ["/root-a", MARKED], "{method}");
+            assert_eq!(receipts(), 1, "{method}: behind a reset");
+        }
+    }
+
     /// A project's directory that moved and left a link in its place is one root by either name, for a mark as for the
     /// root's row.
     #[cfg(unix)]
@@ -25287,7 +25462,7 @@ mod tests {
         let core = CoreState::empty();
         let meta = ModuleMeta::default();
         let conflict =
-            store.commit_with_consumed_drops("ses", Some(99), &core, &meta, &[queued[0].id]);
+            store.commit_with_consumed_drops("ses", Some(99), &core, &meta, &[queued[0].id], None);
         assert!(matches!(
             conflict,
             Err(MemoryStoreError::CasConflict { .. })
@@ -25299,7 +25474,7 @@ mod tests {
         );
 
         store
-            .commit_with_consumed_drops("ses", None, &core, &meta, &[queued[0].id])
+            .commit_with_consumed_drops("ses", None, &core, &meta, &[queued[0].id], None)
             .unwrap();
         assert!(store.load_pending_agent_drops("ses").unwrap().is_empty());
         assert!(command_ledger_ids(&store, "ses").is_empty());
@@ -25358,6 +25533,7 @@ mod tests {
                 &CoreState::empty(),
                 &ModuleMeta::default(),
                 &[pending[0].id],
+                None,
             )
             .unwrap();
         assert!(store.load_pending_agent_drops("ses").unwrap().is_empty());
