@@ -2925,9 +2925,10 @@ impl CaptureWork {
             };
             // Freezes the plan of one set of the extractor's memories: with
             // the pasted blocks after them, and, when the store refuses that
-            // plan, without the blocks. A plan holds its text JSON-escaped,
-            // where the store's secret scan can read a pasted block as it did
-            // not read the source, and the blocks add to the plan's size.
+            // plan, without the blocks. The store's secret scan can find in a
+            // block what it did not find in the source, since a block that is
+            // cut stands beside text it was not beside there, and the blocks add
+            // to the plan's size.
             let freeze_with_blocks = |memories: Vec<CapturedMemory>| {
                 let mut memories = finish(memories);
                 // A repeat of a row that a later message's committed plan moved repeats a value that
