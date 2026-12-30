@@ -1243,6 +1243,32 @@ describe("renderMemoryList", () => {
         expect(readStatus).not.toHaveBeenCalled();
     });
 
+    // The daemon fixes the switch for each route as it opens, and the status goes over another one than the rows. Rejects a
+    // list that goes by the status alone, and one that takes each answer without a word on the room for a route that is off.
+    test("says that memory may be off where the rows' own route is off, whatever the status says", async () => {
+        for (const capture of [undefined, "on", "unanswered"]) {
+            const readStatus = async () => ({ ...(capture && { capture }) });
+            const h = harness();
+            expect(await h.list("", undefined, { readStatus })).not.toContain(DAEMON_MAY_READ_OFF);
+            // Such a route answers a page of no row at snapshot 0, and says nothing of the room.
+            h.kernel.blockLeftOut = undefined;
+            expect(await h.list("", undefined, { readStatus })).toContain(DAEMON_MAY_READ_OFF);
+            // So does a store with nothing in it yet where the block is off, and memory is on then.
+            const blockOff = { readStatus, autoInject: false };
+            expect(await h.list("", undefined, blockOff)).not.toContain(DAEMON_MAY_READ_OFF);
+            // Memory is on, and the room is not told for another cause: the store has the memory of another project.
+            h.kernel.seedDecision({
+                object_id: id(1),
+                decision_kind: "PROJECT_RULES",
+                summary: "User stated: Always run clippy.",
+                projectRoot: "/repo/other",
+            });
+            const text = await h.list("", undefined, { readStatus });
+            expect(text).toStartWith("/repo/project has no memory to list.");
+            expect(text).not.toContain(DAEMON_MAY_READ_OFF);
+        }
+    });
+
     test("answers nothing where the session ends while the status is read", async () => {
         const ended = new AbortController();
         const readStatus = async () => {
