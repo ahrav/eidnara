@@ -82,6 +82,7 @@ import { closeProcessHostClients } from "@eidnara/opencode/shared/host-client/ow
 import {
     createStartRefusalAnnouncer,
     SESSION_STATE_UNSUPPORTED_NOTICE,
+    SESSION_UNRESOLVED_NOTICE,
     START_NOTICE_REMEDY,
 } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import { errorFields } from "@eidnara/opencode/shared/log-facts";
@@ -339,6 +340,9 @@ function notifyTodowriteTaken(ctx: ExtensionContext): void {
     );
     shown[PI_TODOWRITE_NOTICE_SHOWN] = true;
 }
+
+/** As the ones above, for the notice of a list of transient tools that cannot be read. */
+const PI_UNREAD_LIST_NOTICE_SHOWN = Symbol.for("eidnara.pi.unread-list-notice-shown");
 
 const PI_FACTORY_SEEN = Symbol.for("eidnara.pi.factory-seen");
 
@@ -624,6 +628,9 @@ export const __test = {
     resetHomeDirectoryNotice(): void {
         delete (globalThis as Record<symbol, unknown>)[PI_HOME_NOTICE_SHOWN];
     },
+    resetUnreadListNotice(): void {
+        delete (globalThis as Record<symbol, unknown>)[PI_UNREAD_LIST_NOTICE_SHOWN];
+    },
     raiseStartRefusal(reason: string, remediation: string | null): void {
         startRefusals.refused(reason, remediation);
     },
@@ -780,6 +787,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         projectIdentity: string;
         config: LoadPiConfigResult["config"];
         admission: ConfigAdmission;
+        unreadTransientTools: LoadPiConfigResult["unreadTransientTools"];
         context_researcherConfig: PiContextResearcherConfig | undefined;
     };
 
@@ -801,13 +809,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     function buildProjectDeps(
         dir: string,
         identity: string,
-        { config: cfg, admission }: LoadPiConfigResult,
+        { config: cfg, admission, unreadTransientTools }: LoadPiConfigResult,
     ): ResolvedPiProjectDeps {
         return {
             projectDir: dir,
             projectIdentity: identity,
             config: cfg,
             admission,
+            unreadTransientTools,
             context_researcherConfig: resolveContextResearcherFromConfig(cfg),
         };
     }
@@ -1110,7 +1119,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 storedProjectCaptureOff: identity ? projectCaptureOffText(cfg, true) : undefined,
                 standingNotice: refusedNotices.get(readableSessionId(ctx) ?? ""),
                 memoryNotice: memoryExtractionNotice(cfg, admission),
-                unreadFileNotice: unreadProjectFileNotice(ctx.cwd),
+                unreadFileNotice: [
+                    unreadProjectFileNotice(ctx.cwd),
+                    deps.unreadTransientTools?.stored,
+                ]
+                    .filter((text) => text !== undefined)
+                    .join("\n"),
                 beginsWithMemories: beginsWithMemories(cfg),
                 offersCapture: Boolean(identity) && memoryAutoCaptureEnabled(cfg),
             };
@@ -1184,6 +1198,18 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             unreadShownIn.add(ctx.cwd);
         } catch (error) {
             warnFailed(readableSessionId(ctx), "unread settings file notice not shown:", error);
+        }
+    });
+    pi.on("session_start", (_event, ctx) => {
+        const shown = globalThis as Record<symbol, unknown>;
+        if (!ctx.hasUI || shown[PI_UNREAD_LIST_NOTICE_SHOWN] === true) return;
+        try {
+            const unread = resolveCurrentProjectDeps(ctx).unreadTransientTools?.shown;
+            if (unread === undefined) return;
+            ctx.ui.notify(`Eidnara config warning: ${unread}`, "warning");
+            shown[PI_UNREAD_LIST_NOTICE_SHOWN] = true;
+        } catch (error) {
+            warnFailed(readableSessionId(ctx), "transient tools notice not shown:", error);
         }
     });
 
@@ -1263,6 +1289,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const overLimitNoticed = new Set<string>();
     const bareNoticed = new Set<string>();
     const refusedNoticed = new Set<string>();
+    const unresolvedNoticed = new Set<string>();
     /** What the status says of a session for as long as its requests are refused for what stands in it. */
     const refusedNotices = new Map<string, string>();
     /** Sessions whose requests are refused until one is served. A request that meets no daemon says nothing of it. */
@@ -1399,6 +1426,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             );
             const hasMemory = deps.projectIdentity && enabled && auto_inject.enabled;
             const lacksMemory = declined?.isNotUp && hasMemory && !hasOldMemory;
+            const unresolved = declined?.sessionUnresolved;
             const statedWindow = windowUnderFloor(model?.contextWindow);
             const noWindow =
                 statedWindow === undefined ? undefined : noWindowNotice(statedWindow, "pi");
@@ -1409,6 +1437,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 [lacksMemory, notUpNoticed, NOT_UP_NOTICE],
                 [isBack && notUpNoticed.has(sessionId), upAgainNoticed, UP_AGAIN_NOTICE],
                 [declined?.sessionStateUnsupported, stateNoticed, SESSION_STATE_UNSUPPORTED_NOTICE],
+                [unresolved, unresolvedNoticed, `${SESSION_UNRESOLVED_NOTICE} ${unresolved}`],
                 [noWindow, noWindowNoticed, noWindow ?? ""],
                 [keepsFailing, keepsFailingNoticed, KEEPS_FAILING_NOTICE],
             ] as const) {
@@ -2739,6 +2768,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         refusedNotices.delete(sessionId);
         refusedSessions.delete(sessionId);
         stateNoticed.delete(sessionId);
+        unresolvedNoticed.delete(sessionId);
         refusedModelsNoticed.delete(sessionId);
         offered.delete(sessionId);
         refusals.delete(sessionId);

@@ -32,6 +32,7 @@ import { isHostCallError } from "../../shared/host-client/errors";
 import {
     type KernelStoreRefusal,
     SESSION_STATE_UNSUPPORTED_NOTICE,
+    SESSION_UNRESOLVED_NOTICE,
 } from "../../shared/host-lifecycle/start-notice";
 import { errorFields } from "../../shared/log-facts";
 import { flushLogger, log, logFact, sessionLog } from "../../shared/logger";
@@ -1467,6 +1468,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const bareNoticed: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
     const refusedNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
     const stateNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
+    const unresolvedNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
     const noWindowNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
     const keepsFailingNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
     const keepsFailingNoticedElsewhere: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
@@ -1752,7 +1754,12 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         if (outcome.isNotUp && enabled !== false && auto_inject?.enabled !== false)
             return noticeOwn(sessionId, NOT_UP_NOTICE);
         const tell = (
-            reason: "overLimit" | "isBareAgain" | "sessionStateUnsupported" | "refusedFor",
+            reason:
+                | "overLimit"
+                | "isBareAgain"
+                | "sessionStateUnsupported"
+                | "sessionUnresolved"
+                | "refusedFor",
             noticed: Noticed,
             message: string,
         ) => {
@@ -1766,6 +1773,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         if (refused) tell("refusedFor", refusedNoticed, refused);
         else tell("isBareAgain", bareNoticed, BARE_NOTICE);
         tell("sessionStateUnsupported", stateNoticed, SESSION_STATE_UNSUPPORTED_NOTICE);
+        const unresolved = `${SESSION_UNRESOLVED_NOTICE} ${outcome.sessionUnresolved}`;
+        tell("sessionUnresolved", unresolvedNoticed, unresolved);
     };
 
     const eventHandler = createEventHandler({
@@ -1807,6 +1816,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             memoryNoticed.delete(sessionId);
             ended.delete(sessionId);
             stateNoticed.delete(sessionId);
+            unresolvedNoticed.delete(sessionId);
             noWindowNoticed.delete(sessionId);
             keepsFailingNoticed.delete(sessionId);
             keepsFailingNoticedElsewhere.delete(sessionId);
