@@ -622,7 +622,8 @@ of it that ran again, and one capture that a live memory cites; the
 passed the descriptors, an unlink that is refused, slowed or held
 (`ArtifactStorageStep::Unlink`), and a bound route of another session. For the
 pass: a page committed with no hand-over, a consumer that lags, a search
-projection's hold that a rebuild ends, and a shard that cannot be read.
+projection's hold that a rebuild ends, a pin and a lease that the time of a
+pass ends, a fence that another opener raised, and a shard that cannot be read.
 Confidence: high -
 [evidence](evidence/uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate.md).
 handler `handle_session_delete_value` (`crates/daemon/src/lib.rs#handle_session_delete_value`); gate
@@ -676,6 +677,8 @@ Existing check:
 (`crates/daemon/src/source_capture_tests.rs#an_older_delete_is_reached_beside_a_newer_one_ahead_of_each_pass`);
 `a_walk_starts_anew_behind_a_restore`
 (`crates/daemon/src/source_capture_tests.rs#a_walk_starts_anew_behind_a_restore`);
+`a_pass_of_a_store_that_lost_its_fence_takes_no_file`
+(`crates/daemon/src/source_capture_tests.rs#a_pass_of_a_store_that_lost_its_fence_takes_no_file`);
 `a_pass_behind_the_claim_consumers_step_takes_a_deleted_sessions_file`
 (`crates/daemon/tests/workspace_lifecycle/evidence.rs#a_pass_behind_the_claim_consumers_step_takes_a_deleted_sessions_file`);
 `a_rebuild_behind_a_session_delete_holds_nothing_of_its_text`,
