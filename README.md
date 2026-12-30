@@ -1687,8 +1687,8 @@ daemon that speaks another form of the wire than its own, so a daemon that does 
 statement as the project's.
 
 In a session with a name, the agent can revise or retire a memory that the whole project shares only where the memory
-tool made it in the first place, in whatever session, and it can dispute none of them. Your own `/eidnara-memory-mark`
-is not held to this.
+tool made it in the first place, in whatever session, and only where its call says that the change is for the project,
+and it can dispute none of them. Your own `/eidnara-memory-mark` is not held to this.
 
 [`docs/DECISIONS.md`](docs/DECISIONS.md) records what was measured: the defaults of memory capture and of the
 `<project-memory>` block, on Pi 0.80.2 (D18, D19). [What the measurements say](#what-the-measurements-say) gives the

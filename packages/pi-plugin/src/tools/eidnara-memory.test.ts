@@ -893,7 +893,7 @@ describe("Pi eidnara_memory on a refused rewrite of the user's own rule", () => 
 
 describe("Pi eidnara_memory on an install whose user file names a person", () => {
     function install(namesPerson?: boolean, name?: string) {
-        const { kernelClient, transport } = fakeKernelResolver();
+        const { kernelClient, transport, kernel } = fakeKernelResolver();
         if (name) transport.person = { name, file: "/home/u/eidnara.jsonc", readAtMs: 0 };
         const tool = createEidnaraMemoryTool({
             kernelClient,
@@ -905,7 +905,7 @@ describe("Pi eidnara_memory on an install whose user file names a person", () =>
                 cwd: CWD,
                 sessionManager: { getSessionId: () => SESSION },
             } as never);
-        return { tool, execute, transport };
+        return { tool, execute, transport, kernel };
     }
 
     // Rejects an argument or a sentence shown on every install.
@@ -915,14 +915,14 @@ describe("Pi eidnara_memory on an install whose user file names a person", () =>
         expect([off.description, off.parameters]).toEqual([plain.description, plain.parameters]);
         const { description, parameters } = install(true).tool;
         expect(description).toBe(
-            `${plain.description}\n\nWhere this session's route names the user, a memory that you create is kept for this user alone unless forProject is true; a search may not find such a memory, so read it with get by its id.`,
+            `${plain.description}\n\nWhere this session's route names the user, a memory that you create is kept for this user alone unless forProject is true; a search may not find such a memory, so read it with get by its id. A change of a memory of the whole project needs forProject: true as well.`,
         );
         const { forProject, ...others } = parameters.properties as Record<string, unknown>;
         expect(others).toEqual(plain.parameters.properties);
         expect(forProject).toMatchObject({
             type: "boolean",
             description:
-                "true keeps a memory that create writes for every session of the project: set it for a fact about the project, never for this user's own preference; left out, the memory is kept for this user alone, in a session that has a name",
+                "true keeps a memory that create writes for every session of the project: set it for a fact about the project, never for this user's own preference; left out, the memory is kept for this user alone, in a session that has a name; in such a session a revise, a merge or an archive of a memory of the whole project needs it too",
         });
         expect(parameters.required ?? []).toEqual(plain.parameters.required ?? []);
     });
@@ -952,6 +952,27 @@ describe("Pi eidnara_memory on an install whose user file names a person", () =>
                     expect(operations.map(({ spec }) => spec.principal_only)).toEqual([member]);
                 }
             }
+        }
+    });
+
+    // Rejects a word that Pi's validation or the wrapper loses on its way to the check, and a refusal that Pi reads as a result.
+    it("refuses an archive of the project's memory without the word on a route that names a person", async () => {
+        const refusal =
+            "Error: mem_a is a memory of the whole project, so this change would hold for every session of it; nothing was written. Keep what this user prefers in a memory of its own, with create and without forProject. To change a fact of the project, send the call again with forProject: true.";
+        for (const shape of [(sent: Record<string, unknown>) => sent, reduced]) {
+            const { tool, execute, transport, kernel } = install(true, "alice");
+            kernel.seedDecision({ object_id: "mem_a", decision_kind: "NAMING", summary: "A." });
+            const send = (args: Record<string, unknown>) => {
+                const prepared = tool.prepareArguments?.(shape(args));
+                const call = { type: "toolCall", id: "call-1", name: tool.name } as const;
+                return execute(validateToolArguments(tool, { ...call, arguments: prepared }));
+            };
+            const archive = { action: "archive", objectId: "mem_a" };
+            const refused = await send(archive);
+            expect([refused.isError, textOf(refused)]).toEqual([true, refusal]);
+            expect(transport.methods()).toEqual(["kernel.read"]);
+            const said = await send({ ...archive, forProject: true });
+            expect(parseResult<CommitJson>(said).outcome).toBe("applied");
         }
     });
 });
