@@ -1162,20 +1162,21 @@ async fn another_projects_statement_is_not_delivered() {
     );
 }
 
-/// Makes `root` a checkout whose one commit, at `seconds`, holds `rules` as
-/// the project's rule file.
+/// Makes `root` a clone of a made-up repository. Its one commit, at
+/// `seconds`, holds `rules` as the project's rule file.
 fn check_out_rule_file(root: &Path, seconds: i64, rules: &str) -> gix::ObjectId {
     use named_files::change_fixtures::{check_out, commit, repository_at};
-    std::fs::create_dir(root).unwrap();
     let files = [("AGENTS.md", rules)];
     let tip = commit(&repository_at(root), seconds, &[], &files);
     check_out(root, tip, &files);
+    let config = "[core]\n\trepositoryformatversion = 0\n[remote \"origin\"]\n\turl = file:///made-up/origin.git\n";
+    std::fs::write(root.join(".git/config"), config).unwrap();
     tip
 }
 
-/// Two clones of one repository hold the same rule file at the same commit.
+/// Two clones of one origin hold the same rule file at the same commit.
 /// Memory goes by the path of the clone: a statement made in one is in no
-/// block of the other.
+/// block of the other. It is no file of the clone either.
 #[tokio::test]
 async fn a_clone_with_the_same_files_is_served_none_of_the_other_clones_statements() {
     let (handler, _store, dir, _project) = delivery_handler(capture_config()).await;
@@ -1203,11 +1204,15 @@ async fn a_clone_with_the_same_files_is_served_none_of_the_other_clones_statemen
             .expect("a clone's own statement is delivered in it");
         assert!(block.contains(&stated(own)), "{block}");
         assert!(!block.contains(others), "{block}");
+        let held = std::fs::read_dir(root).unwrap();
+        let mut held: Vec<_> = held.map(|entry| entry.unwrap().file_name()).collect();
+        held.sort();
+        assert_eq!(held, [".git", "AGENTS.md"]);
     }
 }
 
 /// The user names the project's rule file, and no line of it is in the work
-/// handed to the extractor, in a stored memory or in the served block, which
+/// handed to the extractor, in a stored decision or in a served block, which
 /// lists the file as a changed document. Once the user says one of its
 /// lines, that line alone is in all three. The words that are said show that
 /// each place is read.
@@ -1216,11 +1221,11 @@ async fn a_line_of_the_rule_file_is_captured_only_after_somebody_says_it() {
     const SAID_LATER: &str = "Keep every migration in a commit of its own.";
     const NEVER_SAID: &str = "Write log messages in the present tense.";
     const LISTED: &str = "AGENTS.md (changed ";
-    let (handler, _store, dir, _project) = delivery_handler(capture_config()).await;
+    let (handler, store, dir, _project) = delivery_handler(capture_config()).await;
     let project = dir.path().join("with-a-rule-file");
     // The block lists a document committed after the project's first memory.
     let tomorrow = chrono::Utc::now().timestamp() + 86_400;
-    let rules = format!("# Rules\n\n{SAID_LATER}\n\n{NEVER_SAID}\n");
+    let rules = format!("{SAID_LATER}\n\n{NEVER_SAID}\n");
     check_out_rule_file(&project, tomorrow, &rules);
     let names_the_file = format!("Please read AGENTS.md before you start.\n\n{THURSDAY}");
     for (session, message, quote, unsaid) in [
@@ -1236,23 +1241,32 @@ async fn a_line_of_the_rule_file_is_captured_only_after_somebody_says_it() {
         enqueue(&handler, 31, session, &[("m1", "user", message)]).await;
         let (work, _) = issue(&handler, 31, session).await;
         answer_alone(&handler, 31, session, &work, quote).await;
+        assert_eq!(queue_counts(&store, &project).0, 0, "no other work waits");
         // A pass waits half a second for the file's last commit and lists
         // nothing without it, so another session asks again.
-        let mut block = String::new();
-        for reader in 0..20 {
+        let read_by = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        let mut blocks = String::new();
+        for reader in 0.. {
             let reader = format!("behind-{session}-{reader}");
             bind(&handler, 32, &project, &reader, capture_config());
-            block = project_memory_block(&serve(&handler, 32, &reader).await)
+            blocks += &project_memory_block(&serve(&handler, 32, &reader).await)
                 .expect("the user's statement is delivered");
-            if block.contains(LISTED) {
+            if blocks.contains(LISTED) || std::time::Instant::now() >= read_by {
                 break;
             }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         }
-        assert!(block.contains(LISTED), "{block}");
+        assert!(blocks.contains(LISTED), "{blocks}");
+        let kernel = handler.kernel.kernel_store().unwrap();
+        let database = rusqlite::Connection::open(kernel.db_path_for_test()).unwrap();
+        let every_payload = "SELECT group_concat(CAST(decision_payload AS TEXT)) FROM decisions";
+        let payloads: String = database
+            .query_row(every_payload, [], |row| row.get(0))
+            .unwrap();
         for (place, text) in [
             ("the work", work.to_string()),
-            ("a memory", format!("{:?}", memory_rows(&handler, &project))),
-            ("the block", block),
+            ("a decision", payloads),
+            ("a block", blocks),
         ] {
             assert!(text.contains(quote), "{place}: {text}");
             for line in unsaid {
