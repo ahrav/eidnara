@@ -1847,6 +1847,8 @@ says so.
   `"retention":"transient"` to the capability for `host_records`. On a version 1 binding this build omits `retention`,
   as does the pinned build. This build serves no `reference` source. For a candidate returned from `host_records`,
   Find returns the key and revision as sent, and the host rereads a selected record through its own access.
+- What a person types in a session becomes a record once a model has read it for memory. Until then no Find or Read
+  holds it, and no word of an answer says that it waits.
 
 ## Deployment
 
