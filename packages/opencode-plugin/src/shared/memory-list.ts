@@ -285,10 +285,11 @@ export async function readMemoryRow(
     client: KernelClient,
     objectId: string,
     signal?: AbortSignal,
-    /** The time that a row's expiry is held against. */
-    now = Date.now(),
-    /** The commit that the read is as of; the store's tip where it is left out. */
-    asOf?: number,
+    /**
+     * `now` is the time that a row's expiry is held against. `asOf` is the commit to read at, and the tip where it is left
+     * out. A store whose tip is behind that commit is read at its tip: `read.known_as_of` says which.
+     */
+    { now = Date.now(), asOf }: { now?: number; asOf?: number } = {},
 ): Promise<{ read: ReadResult; row?: ReadRow }> {
     // No read of the user's question keeps a token: a newer one would carry the agent's tool past a change that landed after the agent's own reading.
     const quiet = { cacheTokens: false, ...(signal ? { signal } : {}) } as const;
@@ -361,7 +362,7 @@ export async function projectMemoryReach(
     signal?: AbortSignal,
 ): Promise<string | undefined> {
     if (client.person() === undefined) return undefined;
-    const { row } = await readMemoryRow(client, objectId, signal, 0);
+    const { row } = await readMemoryRow(client, objectId, signal, { now: 0 });
     // The read can have opened the route anew, under the name of now.
     const person = client.person();
     if (row === undefined || person === undefined || keptFor(row) !== "project") return undefined;
@@ -396,27 +397,29 @@ export async function listedNewest(
 /**
  * Whether a person's typed statement, `newest`, replaced the memory `objectId`. Where capture wrote the statement anew,
  * that id can be the statement's own, so a read as of the commit ahead of the statement has to serve the memory. It
- * serves no id from further back in the chain. Without its answer nothing is known to be replaced.
+ * serves no id from further back in the chain. Without its answer nothing is known to be replaced. `undefined` where the
+ * store's tip lies behind the commit of `newest`, as that of a store that was put back does until it has grown again.
  */
 async function isReplaced(
     client: KernelClient,
     objectId: string,
     newest: ReadRow,
     signal?: AbortSignal,
-): Promise<boolean> {
+): Promise<boolean | undefined> {
     const seq = typedStatementSeq(newest);
     if (seq === undefined) return false;
     if (seq === newest.object.created_commit_seq) return true;
-    const connection = client.connectionIdentity();
-    const { read, row } = await readMemoryRow(client, objectId, signal, 0, seq - 1);
-    // A store that was put back in between answers at its own tip, or under another connection.
-    const isAsked = isAvailable(read) && read.known_as_of === seq - 1;
-    return isAsked && client.connectionIdentity() === connection && row !== undefined;
+    const { read, row } = await readMemoryRow(client, objectId, signal, { now: 0, asOf: seq - 1 });
+    if (!isAvailable(read)) return false;
+    if (read.tip < newest.object.created_commit_seq) return undefined;
+    return read.known_as_of === seq - 1 && row !== undefined;
 }
 
 /**
  * The answer to a user's mark. One that was refused because its id is an earlier version's names the newest version and
  * the line that marks it: the user confirms the id that they mark, so nothing is previewed or written under it here.
+ * Where that version is known to be a person's later statement, the answer says that the old id needs no mark, since the
+ * line would take that statement out.
  *
  * `stored` is set where the answer names a newest version: it leaves that memory's text out, for a session that is
  * exported and shared.
@@ -438,10 +441,14 @@ export async function memoryMarkAnswer({
         // An earlier send of the mark can have been applied, which its own answer says.
         outcome.open === undefined &&
         stateKey(outcome.state) === "invalid:not_found";
+    const reader = client.connectionIdentity();
     const newest = isUnknownId ? await listedNewest(client, args.objectId, signal) : undefined;
-    if (newest === undefined) return { text: formatMemoryMarkOutcome(outcome, args) };
+    const replaced = newest && (await isReplaced(client, args.objectId, newest.row, signal));
+    // A row that one reader or store served is not shown behind the answer of another.
+    if (newest === undefined || replaced === undefined || client.connectionIdentity() !== reader)
+        return { text: formatMemoryMarkOutcome(outcome, args) };
     const { newestId } = newest;
-    const [sentence, purpose] = (await isReplaced(client, args.objectId, newest.row, signal))
+    const [sentence, purpose] = replaced
         ? [
               `${args.objectId} was replaced by a later statement, ${markableId(newestId)}. No new session is given the old one, so it needs no mark.`,
               "take the later statement out as well",

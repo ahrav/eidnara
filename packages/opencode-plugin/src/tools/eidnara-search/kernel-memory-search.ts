@@ -202,7 +202,7 @@ export function prepareSnapshotWords(query: string): SnapshotWords {
 }
 
 /** The attribution that capture puts ahead of a quotation in a summary (host wire protocol, section 7.9): `USER_STATED`, `RELAYED_TEXT` or `ASSISTANT_REPORTED` of the daemon's `memory_capture.rs`. The list is a copy and changes with those. */
-export const CAPTURE_LABEL = /^(?:User stated|Relayed text|Assistant reported): /;
+export const CAPTURE_LABEL = /^(?:(?<typed>User stated)|Relayed text|Assistant reported): /;
 
 /** What capture puts ahead of a pasted block of a user message (host wire protocol, section 7.9): a copy of `LABEL` of the daemon's `pasted_text.rs`, which changes with it. It names a message and no writer, so it is no attribution, and the words that terms are looked for in keep it. */
 export const PASTED_LABEL = /^From a user message: /;
@@ -328,15 +328,22 @@ export function captureRecordOf(row: ReadRow): Record<string, unknown> | undefin
 /**
  * The commit that first stored the statement of the row, where a person typed it and it is served with no label;
  * `undefined` for any other row. It is the row's own commit but where capture wrote the statement anew under another id,
- * since a contest was recorded or lifted (`rewrite_statement` of the daemon's `memory_capture.rs`): that record names it.
+ * since a contest was recorded or lifted (`rewrite_statement` of the daemon's `memory_capture.rs`): that record names it,
+ * and one that names no earlier commit tells nothing.
  * An agent's revision can keep capture's lineage, record and words, and always has the label, as does a statement that
  * capture wrote anew because it ended or no longer applies.
  */
 export function typedStatementSeq(row: ReadRow): number | undefined {
     const record = row.labeled ? undefined : captureRecordOf(row);
-    if (!record || !row.decision?.payload.summary.startsWith("User stated: ")) return undefined;
-    const { stated_seq } = isRecord(record.contested_by) ? record.contested_by : record;
-    return typeof stated_seq === "number" ? stated_seq : row.object.created_commit_seq;
+    if (!record || !row.decision?.payload.summary.match(CAPTURE_LABEL)?.groups?.typed)
+        return undefined;
+    const own = row.object.created_commit_seq;
+    const { contested_by: contest, stated_seq } = record;
+    if (contest == null && stated_seq == null) return own;
+    const holder = contest ?? record;
+    const seq = isRecord(holder) ? holder.stated_seq : undefined;
+    const isEarlier = typeof seq === "number" && Number.isSafeInteger(seq) && seq > 0 && seq < own;
+    return isEarlier ? seq : undefined;
 }
 
 function workInProgressOf(row: ReadRow, decision: ReadDecision): WorkInProgress | undefined {

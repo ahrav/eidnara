@@ -2329,6 +2329,7 @@ test("an applied contradiction says that stating the rule again brings it back",
     const back = [
         "The memory's text stays in the store and is hidden from every read while the memory is contradicted.",
         "To have it back, state the rule again. A rule stored again has a new id.",
+        "Another copy of the same words that you took out can still hold them back.",
     ];
     const h = harness();
     const mark = args("contradict", "mem_verified", true);

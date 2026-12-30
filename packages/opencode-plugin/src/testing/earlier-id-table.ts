@@ -68,8 +68,10 @@ export const captured = (summary: string, more: object = {}): Head => ({
 export const STATED = "User stated: Run clippy with --locked.";
 /** A correction that a person typed. */
 export const TYPED: Head = captured(STATED);
+export const replacedBy = (old: string, later: string): string =>
+    `${old} was replaced by a later statement, ${later}. No new session is given the old one, so it needs no mark.`;
 /** What a mark on `EARLIER` answers where the newest version is `TYPED`, ahead of that version's row and behind it. */
-export const REPLACED = `${EARLIER} was replaced by a later statement, ${NEWEST}. No new session is given the old one, so it needs no mark.`;
+export const REPLACED = replacedBy(EARLIER, NEWEST);
 export const AS_WELL = "Nothing was written. To take the later statement out as well, run:";
 
 /** A project with one rule, and with another one that was revised once. `head` is what sets the revision apart, and `first` and `words` are the id and the text that the rule had before it. */
@@ -81,7 +83,9 @@ export function revisedOnce(
     const kernel = new FakeKernel();
     const rule = { decision_kind: "PROJECT_RULES", labeled: false, projectRoot: PROJECT };
     kernel.seedDecision({ ...rule, object_id: OTHER, summary: "Use tabs." });
-    kernel.seedDecision({ ...rule, object_id: first, summary: words });
+    // The kernel refuses a version of another lineage than its predecessor's.
+    const lineage = head.source_id === undefined ? {} : { source_id: head.source_id };
+    kernel.seedDecision({ ...rule, ...lineage, object_id: first, summary: words });
     const summary = "Run clippy with --locked.";
     kernel.seedCorrection(first, { ...rule, object_id: NEWEST, summary, ...head });
     return new FakeKernelTransport(kernel);

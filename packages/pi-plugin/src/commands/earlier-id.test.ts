@@ -99,8 +99,12 @@ describe("a_mark_under_an_earlier_id_writes_nothing", () => {
         MARKS,
     )("Pi: %s ID%s, whose rule a typed statement replaced", async (event, evidence) => {
         const transport = revisedOnce(TYPED);
-        const answer = await doorsOf(transport).command(`${event} ${EARLIER}${evidence} --yes`);
-        expect(commitsSent(transport)).toEqual([true]);
+        const doors = doorsOf(transport);
+        const line = `${event} ${EARLIER}${evidence} --yes`;
+        const answer = await doors.command(line);
+        // However often it is sent.
+        expect(await doors.command(line)).toBe(answer);
+        expect(commitsSent(transport)).toEqual([true, true]);
         expect(transport.kernel.receipts.size).toBe(0);
         expect(answer).toContain(`\n${REPLACED}\n`);
         expect(answer).toEndWith(
