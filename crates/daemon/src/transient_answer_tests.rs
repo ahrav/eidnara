@@ -7,12 +7,13 @@ use super::transient_tests::{
 };
 use super::*;
 use crate::injection::id_digest;
+use crate::transform::tests::req;
 use crate::transient::{LastWindow, TRANSIENT_DIGEST, TransientAnswers, place_of};
 use memory_store::BlockIdentity;
 
 /// One message of a window, in the words of the table below: `ask`, `say`, `call <tool>`, `say, call <tool>`, `result
 /// <tool>`, `run <tool>` for one that the provider ran, OpenCode's own `summary`, and a step that ended ahead of its answer, `refused`, `aborted`, `killed` or `null`, each with the words that it had
-/// come to. `broke` ends one step and breaks off in the next, `line` or `subtask` and `ran` are what OpenCode writes of a
+/// come to. `denied` is a request that Pi's provider refused, and `replied` a step of the model behind the message ahead of it. `broke` ends one step and breaks off in the next, `line` or `subtask` and `ran` are what OpenCode writes of a
 /// command that the person ran, and `bare` is a text of Pi's in the place of a list.
 fn row(harness: &str, id: &str, shown: &str) -> Value {
     let text = |words: &str| json!({ "type": "text", "text": words });
@@ -31,6 +32,7 @@ fn row(harness: &str, id: &str, shown: &str) -> Value {
                 "refused" => assistant("error", vec![text("half")]),
                 "aborted" => assistant("aborted", vec![text("half")]),
                 "nothing" => assistant("stop", vec![]),
+                "denied" => assistant("error", vec![]),
                 "bare" => {
                     json!({ "role": "assistant", "stopReason": "stop", "timestamp": AT_MS, "content": "made" })
                 }
@@ -71,6 +73,7 @@ fn row(harness: &str, id: &str, shown: &str) -> Value {
         }
         "ran" => opencode_row(id, "assistant", AT_MS, parts("call bash")),
         "nothing" => opencode_row(id, "assistant", AT_MS, json!([])),
+        "replied" => opencode_row(id, "assistant", AT_MS, parts("step, say")),
         "broke" => opencode_row(id, "assistant", AT_MS, parts("step, say, end, step, half")),
         "refused" | "aborted" | "killed" | "null" => {
             opencode_row(id, "assistant", AT_MS, parts("step, half"))
@@ -80,7 +83,7 @@ fn row(harness: &str, id: &str, shown: &str) -> Value {
     let info = row["info"].as_object_mut().unwrap();
     match kind {
         "refused" | "broke" => _ = info.insert("error".into(), json!({ "name": "APIError" })),
-        "ran" => {
+        "ran" | "replied" => {
             let number: usize = id[1..].parse().unwrap();
             info.insert("parentID".into(), json!(format!("m{}", number - 1)));
         }
@@ -101,6 +104,18 @@ fn row(harness: &str, id: &str, shown: &str) -> Value {
     row
 }
 
+/// The messages that the codec of `harness` makes of `rows`.
+fn derived(harness: &str, rows: &[Arc<Value>]) -> Vec<Arc<IngressMessage>> {
+    let messages = match harness {
+        "pi" => codec::pi::derive_pi_window(rows).unwrap(),
+        _ => {
+            let none = transient::TransientTools::none();
+            codec::opencode::derive_opencode_window(rows, none).unwrap()
+        }
+    };
+    messages.into_iter().map(Arc::new).collect()
+}
+
 /// The window `shown` of `harness`, its messages named `m0`, `m1` and on from `first`.
 fn window(
     harness: &str,
@@ -111,12 +126,7 @@ fn window(
     let rows: Vec<_> = named
         .map(|(shown, number)| Arc::new(row(harness, &format!("m{number}"), shown)))
         .collect();
-    let messages = match harness {
-        "pi" => codec::pi::derive_pi_window(&rows).unwrap(),
-        _ => codec::opencode::derive_opencode_window(&rows, transient::TransientTools::none())
-            .unwrap(),
-    };
-    (messages.into_iter().map(Arc::new).collect(), rows)
+    (derived(harness, &rows), rows)
 }
 
 /// The ids of the blocks that `answers` withholds of `messages`.
@@ -141,6 +151,7 @@ fn the_first_answer_behind_a_transient_result_is_transient_and_no_later_one() {
         a listed result ahead of another one, and the person's message; pi; ask | call vault, call lathe | result vault | result lathe | ask | say | say; m5#0; false
         two listed results and one answer; pi; ask | call vault, call crane | result vault | result crane | say | say; m4#0; false
         an answer in a bare text, which has no block; pi; call vault | result vault | bare | say; ; false
+        a refused request of Pi's, which leaves no part; pi; call vault | result vault | denied | ask | say; m4#0; false
         an answer of no part at all; pi; call vault | result vault | nothing | ask | say; ; false
         a part of Pi's under the name of a mark of OpenCode's; pi; call vault | result vault | say, step, say | say; m2#0 m2#1 m2#2; false
         a refused and an aborted step between; pi; ask | call vault | result vault | refused | ask | aborted | ask | say | ask | say; m3#0 m5#0 m7#0; false
@@ -151,10 +162,12 @@ fn the_first_answer_behind_a_transient_result_is_transient_and_no_later_one() {
         two steps in one message; opencode; ask | step, say, call vault, step, say, step, say; m1#4 m1#5; false
         a call behind the listed one in the answer that makes both; opencode; step, call vault | step, say, call vault, call lathe | step, say | step, say; m1#0 m1#1 m1#2 m1#4 m2#0 m2#1; false
         a tool that the provider ran, alone and behind a call of the same step; opencode; step, run crane, say | step, say | step, call vault, run crane, say | step, say; m0#3 m2#5 m3#0 m3#1; false
+        a tool that the provider ran, with nothing said behind it in its step; opencode; step, say, run crane, end | step, say; m0#4 m1#0 m1#1; false
         a killed step behind an earlier summary, which the window leaves out; opencode; ask | step, say | summary | step, call vault | killed | ask | step, say; m4#0 m4#1 m6#0 m6#1; false
         a step whose end is null; opencode; step, call vault | null | ask | step, say; m1#0 m1#1 m3#0 m3#1; false
         an answer with an end of its own, ahead of a step that broke off in the same message; opencode; step, call vault | broke | step, say; m1#0 m1#1 m1#2; false
         a command that the person ran behind a refused step; opencode; step, call vault | refused | line | ran | ask | step, say; m1#0 m1#1 m5#0 m5#1; false
+        a step of the model behind a command that the person ran; opencode; step, call vault | refused | line | replied | step, say; m1#0 m1#1 m3#0 m3#1; false
         a command that the person ran in a subagent; opencode; step, call vault | refused | subtask | ran | step, say; m1#0 m1#1 m4#0 m4#1; false
         a durable step that calls the to-do tool, which is listed; opencode; ask | step, say, call todowrite | step, say | step, say; m2#0 m2#1; false
         a refused request that left no part and no error; opencode; step, call vault | nothing | ask | step, say; m3#0 m3#1; false
@@ -197,11 +210,18 @@ fn the_first_answer_behind_a_transient_result_is_transient_and_no_later_one() {
         );
         // A message that the harness or the daemon made in the model's place answers nothing.
         if case == "pi: two listed results and one answer" {
-            let mut made = messages.clone();
-            Arc::make_mut(&mut made[4]).ck.meta.synthetic = true;
-            let last = LastWindow::default();
-            let answers = TransientAnswers::of(&made, &native, &tools, &BTreeMap::new(), last);
-            assert_eq!(withheld(&answers, &made), ["m5#0"]);
+            for is_marked in [true, false] {
+                let mut made = messages.clone();
+                let message = &mut Arc::make_mut(&mut made[4]).ck;
+                message.meta.synthetic = is_marked;
+                if !is_marked {
+                    let call = json!({ "kind": { "type": "tool_call", "id": "synthetic_todo_1", "name": "todowrite", "input": {} } });
+                    *message.content_mut() = vec![serde_json::from_value(call).unwrap()];
+                }
+                let last = LastWindow::default();
+                let answers = TransientAnswers::of(&made, &native, &tools, &BTreeMap::new(), last);
+                assert_eq!(withheld(&answers, &made), ["m5#0"], "{is_marked}");
+            }
         }
     }
 }
@@ -227,6 +247,10 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
         stored
     };
     let (kept, none) = (stored(&[["m3", "text", "a digest"]]), stored(&[]));
+    let (digest, word) = ("a digest", TRANSIENT_DIGEST);
+    let kinds = ["opaque", "tool_call", "tool_result", "opaque", "text"];
+    let words = [digest, digest, word, word, word];
+    let two_steps = stored(&[0, 1, 2, 3, 4].map(|at| ["m3", kinds[at], words[at]]));
     // The window from `m3` on, the stored identities, the message behind which the last pass left the answer to come, and the
     // first one of the array that it had.
     let table = [
@@ -363,6 +387,15 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
             false,
         ),
         (
+            "the step ahead of the answer was taken out of its message",
+            ["opencode", "m0"],
+            "step, say | ask",
+            &two_steps,
+            None,
+            "m3#0 m3#1",
+            false,
+        ),
+        (
             "the message that held the result has gone on to answer it",
             ["opencode", "m3"],
             "step, call vault, step, say | step, say",
@@ -384,6 +417,35 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
         let answers = TransientAnswers::of(&messages, &native, &tools, known, last);
         assert_eq!(withheld(&answers, &messages).join(" "), expected, "{case}");
         assert_eq!(answers.waits_behind.is_some(), is_awaited, "{case}");
+    }
+    // A window that is empty, or that holds the summary of Pi's own compaction alone, leaves the answer to come.
+    let summary = json!({ "role": "compactionSummary", "summary": "made", "tokensBefore": 1, "timestamp": AT_MS });
+    let summary = [Arc::new(pi_row("eidnara:made", summary))];
+    for native in [&[][..], &summary] {
+        let messages = derived("pi", native);
+        let last = LastWindow {
+            waits_behind: Some("made"),
+            ..LastWindow::default()
+        };
+        let answers = TransientAnswers::of(&messages, native, &tools, &none, last);
+        assert!(answers.waits_behind.is_some(), "{}", native.len());
+    }
+    // Behind a reset, with an earlier summary of the harness's at the front: the array's first message tells a turn that was
+    // taken back, where it was known, and the message of the wait is found as ever.
+    for (first, waits_behind, expected) in [
+        (&*place_of("m3"), "m9", ""),
+        ("", "m9", "m4#0 m4#1"),
+        ("", "m5", "m6#0 m6#1"),
+    ] {
+        let (messages, native) =
+            window("opencode", 3, &["summary", "step, say", "ask", "step, say"]);
+        let meta = ModuleMeta {
+            transient_behind: Some(format!("{first}@{}", place_of(waits_behind))),
+            ..ModuleMeta::default()
+        };
+        let answers =
+            TransientAnswers::of(&messages, &native, &tools, &none, LastWindow::of(&meta));
+        assert_eq!(withheld(&answers, &messages).join(" "), expected);
     }
     // Of a message whose parts are gone the word of what the model said makes an answer, and that of a result does not.
     let (messages, native) = window("opencode", 3, &["nothing"]);
@@ -449,8 +511,7 @@ fn a_to_do_result_goes_with_its_own_call() {
         result("r4", "c2|two", "todowrite"),
     ]
     .map(Arc::new);
-    let messages = codec::pi::derive_pi_window(&rows).unwrap();
-    let messages: Vec<_> = messages.into_iter().map(Arc::new).collect();
+    let messages = derived("pi", &rows);
     let answers = TransientAnswers::of(
         &messages,
         &rows,
@@ -611,11 +672,7 @@ fn shown_as(harness: &str, shown: &[(&str, &str)]) -> Value {
 fn needles(harness: &str) -> Vec<(String, Vec<u8>)> {
     let texts = [REASONING, VALUE, REMINDED, TODO, COMMAND, COMMIT];
     let rows: Vec<_> = turn(harness).into_iter().map(Arc::new).collect();
-    let messages = match harness {
-        "pi" => codec::pi::derive_pi_window(&rows).unwrap(),
-        _ => codec::opencode::derive_opencode_window(&rows, transient::TransientTools::none())
-            .unwrap(),
-    };
+    let messages = derived(harness, &rows);
     let answers = messages
         .iter()
         .filter(|message| ["a2", "b2"].contains(&&*message.mid));
@@ -715,6 +772,12 @@ fn queued(dir: &tempfile::TempDir) -> Vec<String> {
         .unwrap();
     let ids = rows.query_map([], |row| row.get(0)).unwrap();
     ids.map(Result::unwrap).collect()
+}
+
+fn text_of(dir: &tempfile::TempDir, id: &str) -> String {
+    let store = rusqlite::Connection::open(store_file(&dir.path().join("data"))).unwrap();
+    let text = "SELECT text FROM memory_capture_jobs WHERE message_id=?1";
+    store.query_row(text, [id], |row| row.get(0)).unwrap()
 }
 
 /// The ids of what the route holds.
@@ -874,6 +937,9 @@ async fn a_fold_over_a_transient_answer_is_shown_its_size_and_its_tools_alone() 
             let bytes =
                 said().len() + REMINDED.len() + "<system-reminder>made</system-reminder>\n".len();
             let withheld = format!("[answer withheld; bytes={bytes}] / TC: todowrite / ");
+            // One size stands for all texts of the answer.
+            let sizes = prompts.matches("[answer withheld").count();
+            assert_eq!(sizes, prompts.matches(&*withheld).count(), "{case}");
             let failed = format!("TC: bash; error; bytes={}", FAILED.len());
             let shown = [
                 &*withheld,
@@ -1191,7 +1257,12 @@ async fn an_answer_stays_withheld_behind_a_reset_and_under_a_new_key() {
         &[row("pi", "u2", "ask")],
     ]
     .concat();
-    for (is_moved, seen) in [(false, 5), (true, 5), (true, 3)] {
+    for (is_moved, is_reset, seen) in [
+        (false, true, 5),
+        (true, false, 5),
+        (true, false, 3),
+        (true, true, 3),
+    ] {
         let (handler, store, dir, project) = bound(Arc::default(), "pi", &[VAULT]).await;
         pass(&handler, request("pi", &rows[..seen], 0, 1_000)).await;
         let mut later = request("pi", &kept, 0, 1_000);
@@ -1203,7 +1274,8 @@ async fn an_answer_stays_withheld_behind_a_reset_and_under_a_new_key() {
             later["lineage_switched"] = json!(true);
             later["prior_conversation_key"] = json!(SESSION);
             (later["descent_edge_id"], later["new_epoch"]) = (json!(1), json!(1));
-        } else {
+        }
+        if is_reset {
             let version = store.load(SESSION).unwrap().row_version;
             store.reset_session_for_recomp(SESSION, version).unwrap();
         }
@@ -1345,12 +1417,13 @@ async fn no_pass_shows_a_list_that_a_withheld_call_has_superseded() {
         list("a3", "completed"),
         row("opencode", "u3", "ask"),
     ];
-    for has_a_pair in [false, true] {
+    // The pair goes where the to-do tool is gone, and where a fold takes the message that it stands behind.
+    for (has_a_pair, is_gone) in [(false, false), (true, true), (true, false)] {
         let (handler, store, _dir, _project) = bound(Arc::default(), "opencode", &[VAULT]).await;
         let hard = async |rows: &[Value], config: &str| {
             let mut hard = request("opencode", rows, 0, 1_000);
             hard["render_config"] = json!(config);
-            hard["todo_tool_present"] = json!(true);
+            hard["todo_tool_present"] = json!(!is_gone || config != "cfg3");
             let served = pass(&handler, hard).await;
             let meta = store.load(SESSION).unwrap().meta;
             let place = meta.synthetic_todo.map(|pair| pair.anchor_mid);
@@ -1367,6 +1440,11 @@ async fn no_pass_shows_a_list_that_a_withheld_call_has_superseded() {
         }
         assert_eq!(hard(&rows, "cfg2").await, (true, true, placed.clone()));
         assert_eq!(hard(&rows, "cfg2").await, (false, true, placed));
+        if !is_gone {
+            let fold = stored_comp(1, 1, 3, "u2", "a segment");
+            store.append_history_segments(SESSION, &[fold]).unwrap();
+        }
+        assert_eq!(hard(&rows, "cfg3").await.2, None, "{is_gone}");
     }
 }
 
@@ -1383,18 +1461,19 @@ async fn a_reset_withholds_no_answer_but_the_one_that_waits() {
     let whole = [&ahead[..], &turn].concat();
     let undone = [&ahead[..2], &[("m6", "ask")]].concat();
     let compacted = [("c0", "compacted"), ("c1", "summary"), turn[1], turn[2]];
+    // An earlier summary of the harness's own can stand at the front ever since.
+    let older = [&compacted[..2], &whole[1..4]].concat();
+    let older_undone = [&older[..3], &[("m6", "ask")]].concat();
     // Where each pass was capped the session never had the first message of the array.
-    for (was_capped, windows, expected) in [
-        (
-            false,
-            &[(&whole[..3], true), (&whole, false)][..],
-            &["m4"][..],
-        ),
-        (true, &[(&whole[..3], true), (&whole, false)], &["m4"]),
-        (false, &[(&undone, false)], &[]),
-        (true, &[(&undone, false)], &[]),
-        (false, &[(&compacted, false)], &["m4"]),
-        (true, &[(&compacted, false)], &["m4"]),
+    let (turn, long) = (&whole[..4], [(&whole[..3], true), (&whole, false)]);
+    for (was_capped, before, windows, expected) in [
+        (false, turn, &long[..], &["m4"][..]),
+        (true, turn, &long, &["m4"]),
+        (false, turn, &[(&undone, false)], &[]),
+        (true, turn, &[(&undone, false)], &[]),
+        (false, turn, &[(&compacted, false)], &["m4"]),
+        (true, turn, &[(&compacted, false)], &["m4"]),
+        (false, &older, &[(&older_undone, false)], &[]),
     ] {
         let (handler, store, _dir, _project) = bound(Arc::default(), "opencode", &[VAULT]).await;
         let passed = async |shown: &[(&str, &str)], is_capped: bool| {
@@ -1402,7 +1481,7 @@ async fn a_reset_withholds_no_answer_but_the_one_that_waits() {
             request["suffix_follows"] = json!(is_capped);
             pass(&handler, request).await;
         };
-        passed(&whole[..4], was_capped).await;
+        passed(before, was_capped).await;
         for _reset_again in 0..2 {
             let version = store.load(SESSION).unwrap().row_version;
             store.reset_session_for_recomp(SESSION, version).unwrap();
@@ -1543,10 +1622,7 @@ async fn a_fragment_is_queued_once_a_pass_has_shown_its_message_to_be_durable() 
     assert_eq!(queued(&dir), ["m0"]);
     pass(&handler, rows(&turn[..3])).await;
     assert_eq!(queued(&dir), ["m0", "m1"]);
-    let store = rusqlite::Connection::open(store_file(&dir.path().join("data"))).unwrap();
-    let text = "SELECT text FROM memory_capture_jobs WHERE message_id='m1'";
-    let text: String = store.query_row(text, [], |row| row.get(0)).unwrap();
-    assert_eq!(text, "say more");
+    assert_eq!(text_of(&dir, "m1"), "say more");
 
     pass(&handler, rows(&turn[..4])).await;
     // A long answer comes in parts, under a hash of its id. The user's own words wait for nothing here either.
@@ -1568,9 +1644,24 @@ async fn a_fragment_is_queued_once_a_pass_has_shown_its_message_to_be_durable() 
     // The class goes ahead of the role that an offer states, and it holds once the message has left the window.
     let as_the_users = json!([{ "id": "m4", "role": "user", "text": "say" }]);
     assert_eq!(offer(&handler, as_the_users).await, 0);
-    pass(&handler, rows(&turn[6..])).await;
-    let both = json!([assistant("m4", "say"), assistant("m1", "say more")]);
+    // A message can have an id in the form of a part's. The answer among the two counts.
+    pass(&handler, rows(&[turn[6], (&part, "step, say"), turn[2]])).await;
+    let both = json!([
+        assistant("m4", "say"),
+        assistant(&part, "say"),
+        assistant("m1", "say more")
+    ]);
     assert_eq!(offer(&handler, both).await, 1);
+    // The newest class counts, where a pass shows only later that a message answered a result.
+    let late = [
+        ("m2", "ask"),
+        ("n0", "step, call vault"),
+        ("n1", "step, say"),
+        ("n2", "ask"),
+    ];
+    pass(&handler, rows(&[late[0], late[2], late[3]])).await;
+    pass(&handler, rows(&late)).await;
+    assert_eq!(offer(&handler, json!([assistant("n1", "say")])).await, 0);
     assert_eq!(held(&handler, 7), [""; 0]);
 
     assert_eq!(offer(&handler, json!([assistant("m7", "say")])).await, 0);
@@ -1786,6 +1877,7 @@ async fn what_is_held_goes_by_what_capture_says_at_the_pass_that_shows_it() {
         ("a pass with memory off", false, false),
         ("an erase of the project", false, false),
         ("a deletion", false, false),
+        ("a deletion that has yet to reach the hold", false, false),
         ("a bind", false, false),
         ("a restart", false, false),
         ("another project", false, false),
@@ -1844,6 +1936,13 @@ async fn what_is_held_goes_by_what_capture_says_at_the_pass_that_shows_it() {
                 let delete = json!({ "method": "session.delete", "session_id": SESSION });
                 handler.dispatch_value(test_route(7), delete).await;
                 assert_eq!(held(&handler, 7), [""; 0]);
+            }
+            "a deletion that has yet to reach the hold" => {
+                let hold = handler.route_hold(test_route(7)).unwrap();
+                let held = std::mem::take(&mut *memory_capture::lock_hold(&hold));
+                let delete = json!({ "method": "session.delete", "session_id": SESSION });
+                handler.dispatch_value(test_route(7), delete).await;
+                *memory_capture::lock_hold(&hold) = held;
             }
             "an erase of the project" => {
                 erase_the_project(&handler, &project).await;
@@ -1915,8 +2014,9 @@ async fn a_full_hold_drops_the_fragment_that_arrives() {
     };
     let (handler, _store, dir, _project) = bound(Arc::default(), "opencode", &[VAULT]).await;
     let many = ids("m", 65);
-    hold(&handler, &many, AT_MS).await;
-    // A queue that takes nothing leaves the hold as it is, and one that arrives behind the pass takes the place of none.
+    hold(&handler, &many, AT_MS - 5).await;
+    // A queue that takes nothing leaves the hold as it is, and one that arrives behind the pass takes the place of none,
+    // also not of what was said before the window's oldest message: a pass has classed that.
     let store = rusqlite::Connection::open(store_file(&dir.path().join("data"))).unwrap();
     let refuse = "CREATE TRIGGER made BEFORE INSERT ON memory_capture_jobs BEGIN SELECT RAISE(ABORT, 'made'); END";
     store.execute(refuse, []).unwrap();
@@ -1956,8 +2056,13 @@ async fn a_full_hold_drops_the_fragment_that_arrives() {
     for _ in 0..65 {
         hold(&handler, &kept[..1], AT_MS).await;
     }
+    // A full hold still takes the later form of what it has.
+    let mut later = assistant("kept1", "say more");
+    later["created_at_ms"] = json!(AT_MS);
+    assert_eq!(offer(&handler, json!([later])).await, 0);
     pass(&handler, window(&kept)).await;
     assert_eq!(queued(&dir).len(), 65);
+    assert_eq!(text_of(&dir, "kept1"), "say more");
 }
 
 /// What the user types into a listed `question` call stands in its result, and the plugin offers it under an id of its
@@ -2111,7 +2216,7 @@ async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it
             }
         }
         // A preview is refused as its commit is, but for the user's own mark. A commit of nothing is no mark, and one
-        // that writes beside an erase is no erase.
+        // that writes beside a mark or an erase is neither.
         assert_eq!(
             send(json!([mark("mark_disputed")]), true, "assistant").await,
             refusal
@@ -2121,10 +2226,10 @@ async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it
         assert_eq!(send(json!([]), false, "user").await, refusal);
         let erase =
             json!({ "op": "erase_decision", "object_id": "mem-kept", "operator_id": "made" });
-        assert_eq!(
-            send(json!([erase, create("ten", VALUE)]), false, "user").await,
-            refusal
-        );
+        for beside in [erase, mark("mark_stale")] {
+            let both = json!([beside, create("ten", VALUE)]);
+            assert_eq!(send(both, false, "user").await, refusal);
+        }
         assert_eq!(note(json!({ "action": "read" })).await, read);
     }
     assert_eq!(sequence(), before);
@@ -2214,4 +2319,111 @@ async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it
     let plain = create("seven", "plain words");
     let taken = commit_of(test_route(8), SESSION, "seven", "assistant", plain).await;
     assert_eq!(taken["state"]["kind"], "available", "{taken}");
+}
+
+/// The boundary of a fold counts of an answer what the summarizer is shown of it.
+#[test]
+fn the_boundary_counts_an_answer_by_what_is_shown_of_it() {
+    let rows: Vec<_> = turn("opencode").into_iter().map(Arc::new).collect();
+    let none = transient::TransientTools::none();
+    let messages = codec::opencode::derive_opencode_window(&rows, none).unwrap();
+    let (mut request, tools) = (req(SESSION, "cfg0", messages), listed(&[VAULT]));
+    let last = LastWindow::default();
+    request.transient_answers =
+        TransientAnswers::of(&request.messages, &rows, &tools, &BTreeMap::new(), last);
+    let projection = transform::window_projection(&request)
+        .project(&tools)
+        .unwrap();
+    let counted = cached_boundary_messages(
+        &request,
+        &projection,
+        &Mutex::new(BoundaryTokenCache::new(BOUNDARY_TOKEN_CACHE_BUDGET_BYTES)),
+        false,
+    );
+    let estimate = boundary::chunked_message_estimate(&counted.messages, 0, None, 1e9);
+    let shown = estimate.formatted_blocks.join("\n");
+    assert!(shown.contains("] / TC: todowrite / TC: bash / "), "{shown}");
+    for text in [VALUE, REMINDED, TODO, COMMAND] {
+        assert!(!shown.contains(text), "{text}: {shown}");
+    }
+}
+
+/// What a handoff to source capture is charged does not tell how long an answer was: neither its texts, the arguments of
+/// its calls nor the to-do list that Pi keeps beside the result.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_handoff_is_charged_nothing_of_an_answer() {
+    let (handler, _store, _dir, project) = bound(Arc::default(), "pi", &[VAULT]).await;
+    for (harness, profile) in [("pi", "pi"), ("opencode", "opencode-aisdk")] {
+        let charged = |size: usize| {
+            let (mut rows, big) = (turn(harness), json!("a".repeat(size)));
+            if harness == "pi" {
+                rows[3]["message"]["content"][1]["text"] = big.clone();
+                rows[3]["message"]["content"][3]["arguments"] = json!({ "todos": big });
+                rows[4]["message"]["details"] = json!({ "todos": big });
+            } else {
+                rows[2]["parts"][2]["text"] = big.clone();
+                rows[2]["parts"][5]["state"]["input"] = json!({ "command": big });
+            }
+            let rows: Vec<_> = rows.into_iter().map(Arc::new).collect();
+            let messages = derived(harness, &rows);
+            let (tools, last) = (listed(&[VAULT]), LastWindow::default());
+            let answers = TransientAnswers::of(&messages, &rows, &tools, &BTreeMap::new(), last);
+            let held = handler.source_capture.offer(source_capture::Offer {
+                profile: healing::SerializerProfile::parse(profile).unwrap(),
+                session_id: SESSION.to_owned(),
+                project: kernel_routes::ProjectBinding::new(&project),
+                window: rows,
+                epoch: handler.source_capture.epoch(),
+                documents: None,
+                candidates: false,
+                transient_tools: tools,
+                transient_answers: answers,
+            });
+            held.map(|_held| {
+                handler.source_capture.report(false, now_ms())["retained_bytes"].clone()
+            })
+        };
+        let small = charged(1);
+        assert!(small.is_some());
+        assert_eq!(charged(100_000), small, "{harness}");
+    }
+}
+
+/// A pass of a conversation that goes on under a new key, over a stored fold. One that hands its window through shows
+/// nothing, also where it commits. One that asks nothing of the folds still stores the word of an answer whose number a
+/// fold has, or a later pass does not know it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_switched_pass_keeps_the_word_of_an_answer_and_shows_nothing_where_it_hands_through() {
+    let ahead = [("m0", "ask"), ("m1", "step, say"), ("m2", "ask")];
+    let turn = [
+        ("m3", "step, call vault"),
+        ("m4", "step, say"),
+        ("m5", "ask"),
+    ];
+    let shown = [&ahead[..], &turn, &[("m9", "step, say"), ("m10", "ask")]].concat();
+    for (from, end, action) in [(2, 9, "HARD"), (6, 3, "PASSTHROUGH")] {
+        let (handler, store, dir, _project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+        pass(&handler, shown_as("opencode", &shown[..3])).await;
+        let fold = stored_comp(1, 1, end, "m2", "a segment");
+        store.append_history_segments(SESSION, &[fold]).unwrap();
+        let hands_through = action == "PASSTHROUGH";
+        if hands_through {
+            let mut folding = shown_as("opencode", &shown[..3]);
+            folding["render_config"] = json!("cfg1");
+            pass(&handler, folding).await;
+        }
+        assert_eq!(offer(&handler, json!([assistant("m9", "say")])).await, 0);
+        let mut switched = shown_as("opencode", &shown[from..]);
+        switched["render_config"] = json!("cfg1");
+        switched["lineage_switched"] = json!(true);
+        switched["prior_conversation_key"] = json!("earlier");
+        (switched["descent_edge_id"], switched["new_epoch"]) = (json!(1), json!(1));
+        let served = pass(&handler, switched).await;
+        assert_eq!(served["action"], action);
+        assert_eq!(served["committed"], true, "{action}");
+        let queued = queued(&dir);
+        assert_eq!(queued.is_empty(), hands_through, "{queued:?}");
+        let stored = store.all_block_identities_for_test(SESSION);
+        assert_eq!(stored.contains_key("m4"), !hands_through, "{action}");
+    }
 }
