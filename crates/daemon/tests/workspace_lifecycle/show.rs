@@ -312,6 +312,44 @@ async fn a_routed_read_without_the_numbers_answers_its_state_alone() {
     assert_eq!(daemon.call(ask).await, json!({"state": damaged}));
 }
 
+/// A route is pinned to the project that its root resolved to at the bind, and a count names that root byte for byte.
+/// One that names the link through which its route was opened is refused, behind its body, and still once a directory
+/// stands in the link's place; so is one under a spelling of the pinned root that its route was opened with. The command
+/// prints the root that its request names beside the numbers. A count that names the pinned root is answered.
+///
+/// Rejects the numbers of the pinned project under the name of a root that is not its own, and a check against the
+/// spelling that the route was opened with, by the path's components, or by where the name leads at the request.
+#[tokio::test]
+async fn a_count_names_the_root_that_its_route_is_pinned_to() {
+    let daemon = KernelDaemon::start().await;
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    let links = tempfile::tempdir().unwrap();
+    let link = links.path().join("link");
+    std::os::unix::fs::symlink(daemon.project(), &link).unwrap();
+    let dotted = daemon.project().join(".");
+    let linked = daemon.bind_root(9, &link).await;
+    let spelled = daemon.bind_root(10, &dotted).await;
+    let mismatch = json!({"state": {"kind": "invalid", "reason": "project_mismatch"}});
+    let named = route_request(METHOD, SESSION, &link);
+    assert_eq!(daemon.call_on(linked, named.clone()).await, mismatch);
+    let mut further = named.clone();
+    further["ids"] = json!([]);
+    let refused = daemon.outcome_on(linked, further).await;
+    assert!(
+        matches!(&refused, PreparedOutcome::Error { code, .. } if *code == "invalid_params"),
+        "the member was taken"
+    );
+    std::fs::remove_file(&link).unwrap();
+    std::fs::create_dir(&link).unwrap();
+    assert_eq!(daemon.call_on(linked, named).await, mismatch);
+    let dotted = route_request(METHOD, SESSION, &dotted);
+    assert_eq!(daemon.call_on(spelled, dotted).await, mismatch);
+    let pinned = route_request(METHOD, SESSION, daemon.project());
+    for route in [linked, spelled] {
+        assert_eq!(daemon.call_on(route, pinned.clone()).await, numbers(1, 0));
+    }
+}
+
 /// Of two live memories one counts behind the erase of the other, and none behind the delete of the project.
 ///
 /// Rejects a count of rows whose text an operator replaced, which stay in the store.
