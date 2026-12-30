@@ -76,8 +76,9 @@ const CLIENTS_READING: &str = "; a client's reading (`BuildProvider::read_as_a_c
 /// - `start` with `start_args` behind it. It prints a JSON object with `ok` true and `state` `running` and ends with 0.
 /// - `search status`, again and again behind a `start` that did so, until the store is ready.
 /// - `gateway`, or `gateway --scan-bound <rows>` in a case that sets a scan bound, at the first call of each gateway a
-///   case names, at the first behind that gateway's close, and at a Bind that is resent or finds its gateway ended. It
-///   serves the contract's lines on its standard input and output, and its standard error is the null device.
+///   case names, at the first behind that gateway's close, and at a Bind that is resent or, where the contract decodes
+///   it, finds its gateway ended. It serves the contract's lines on its standard input and output, and its standard error
+///   is the null device.
 /// - `gateway --seed <part>`, with a further `--seed <part>` for each further part of a long statement: one write of
 ///   the build's seeding mode.
 /// - `workspace erase-record --workspace <id> --key <key> --operator portable-conformance`, with `--directory <dir>`
