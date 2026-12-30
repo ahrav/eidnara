@@ -16,7 +16,8 @@ A holder is the value of the `project` term under which a reference was ingested
 - `crates/kernel/src/cas/ingest.rs#fold_classes` folds the declared class with the
   stored classes of the holder's rows of the digest, live and ended, and of the
   rows whose holder is not readable. What it owes is owed to the holder's rows
-  alone. An ingest that names no holder counts every row as its own, so it folds
+  alone. A stored class that is no text, as damage leaves one, is the strictest to
+  the row's holder and nothing to another. An ingest that names no holder counts every row as its own, so it folds
   and writes the whole digest. For a row that the same batch wrote it takes the
   holder that the writer named, since the store reads none until the row's
   descriptor stands.
@@ -32,7 +33,8 @@ A holder is the value of the `project` term under which a reference was ingested
   of the row's descriptor. The value is the project's alone: a principal's term
   is not read.
 - A replay whose bytes stand under another digest than this build gives them has
-  found a secret in what is stored. `fold_classes` then owes `secret` to every row of the digest, beside the provider permission each has.
+  found a secret in what is stored. `fold_classes` then owes `secret` to every
+  row of the digest, beside the provider permission each has.
 - `crates/kernel/src/cas/read.rs#egress_facts_tx` folds the live rows that the
   asking project counts, so its answer is the class that the fold left on them.
 - `crates/kernel/src/cas/forget.rs#forget_artifact_address` overwrites the
