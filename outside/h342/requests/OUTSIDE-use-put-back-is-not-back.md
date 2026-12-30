@@ -26,3 +26,5 @@ So the count that the operator is told to read (`show`) says that all 8 are back
 **What I would change.** Say at line 1582 what comes back: "A memory that is put back this way is found by a search and read by its key; it stands in no session's `<project-memory>` block. A rule that is to stand in the block again is stated again in a session." And name the marker file there, or, better, give the put-back a road of its own once the export lands: an import that writes a rule as the capture wrote it.
 
 **Limits.** One host, one run, one project of 8 rules, none kept for one principal (`own` and `author` were not exercised). The same walk to a clone of the project at another path (two rules) gave the same result: `show` 2, block 0 bytes. Records: `~/research/outside/walk.log` (acts 4.5 and 5.6), block files under `outside/h342/blocks/` on the branch `eid-outside/eid-1/outside-h342-usability`.
+
+**Replay.** Walked once more on a fresh data root with 4 rules (`replay.log` beside `walk.log`, part R6): behind the delete and four seeding `put`s `show` read `"memories":4` and the next session's block was 0 bytes.

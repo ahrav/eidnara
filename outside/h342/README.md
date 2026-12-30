@@ -24,10 +24,11 @@ README's Install block on an x86_64 host, Pi 1.12.0, OpenCode 1.19.6, over a scr
   what a lane's model was sent).
 - `rig/w.sh`, `rig/host.sh`, `rig/probe.sh`, `rig/probe2.sh`: the walk's helpers: the operator's `eidnara-host` with
   the daemon's `HOME` and `XDG_DATA_HOME`, a step's record, and the probe of what a workspace's next session is given.
+- `rig/busy.sh`: the neighbour's 80 rules of act 7. `rig/replay.sh`: the second walk of each finding.
 - `rig/dump.ts`, `rig/cmp.ts`: every row of the two SQLite stores of a data root as one JSON line, read-only, and two
   such dumps laid side by side with each row labelled by whose names it holds.
 - `out/walk.log`: every command of the walk with its output and exit status, in order, under one heading an act.
-  `out/stage.jsonl`: every operation of the stage with its answer. `out/dumps.tar.xz`: the 45 row dumps;
+  `out/stage.jsonl`: every operation of the stage with its answer. `out/replay.log`: the findings walked a second time on a fresh data root, by `rig/replay.sh`. `out/dumps.tar.xz`: the 52 row dumps (47 of the walk, 5 of the replay);
   `out/diffs.tar.xz`: the rows that differ between the two dumps of each pair; `out/blocks.tar.xz`: the
   `<project-memory>` block of each probe; `out/session-records.tar.xz`: what each session told its person.
 - `requests/`: the seat's requests as filed.

@@ -51,3 +51,5 @@ The word names no next step, and the archive paragraph has none. The way stands 
 **What I would change.** (a) Where an archive, a restore or a delete names no directory and the id holds no record, the line on standard error says so: "no memory is stored under this id; for a project that a harness works in give `--directory`". (b) The README's archive paragraph leads with the form for a harness's project (`--workspace any --directory <root>`), and the usage error prints the one line of the command in place of the whole usage. (c) `directory_unresolved` at `show`, `archive`, `restore` and `delete-memory` adds "make an empty directory at that path", and the archive paragraph says it.
 
 **Limits.** One host, one run of each command. Records: `~/research/outside/walk.log` (acts 2.0, 2.6 and 2.7), on the branch `eid-outside/eid-1/outside-h342-usability` under `outside/h342/`.
+
+**Replay.** Part 1 walked once more on a fresh data root (`replay.log` beside `walk.log`, part R2): the same two lines and exit 0 for `--workspace alpha`, and `show --directory` read `"memories":2,"state":"open"`.

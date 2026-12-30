@@ -26,3 +26,5 @@ So for the people of one checkout an archive has two outcomes by harness and by 
 **What I would change.** At the least the README's archive paragraph says what the delete's says: an archive of a checkout's root does not reach what OpenCode captured, and serves, in a session started below it. Better, `show` prints for a folder below a root whether sessions are rooted at that folder itself, and `archive`, `restore` (and `delete-memory`) take such a folder where the store holds a project rooted there, in place of refusing it.
 
 **Limits.** One host, one run, one folder one level below the root; OpenCode over `opencode serve`, Pi over its RPC mode. Records: `~/research/outside/walk.log` (act 2.8), on the branch `eid-outside/eid-1/outside-h342-usability` under `outside/h342/`.
+
+**Replay.** Walked once more on a fresh data root (`replay.log` beside `walk.log`, part R4): the OpenCode session in `sub` stored its rule typed behind the archive, its next session was given 572 bytes with both rules, `show` for `sub` read `"state":"archived"` with the root's count, and `archive` of `sub` was refused in the same words.

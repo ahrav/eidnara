@@ -2582,3 +2582,367 @@ requests of aoc under a-oc-3b
 [0,"15:22:48.208","conversation","7ae26ec27a720c7b/675","§13§ back again, what is new?","Noted."]
 [1,"15:22:49.084","memory_capture","-","\"role\":\"assistant\",\"text\":\"Noted.\"},{\"id\":\"source_4\",\"role\":\"assistant\",\"text\":\"Noted.\"}]}","{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[{\"categ"]
 probe-alpha-pi-a210-after 947 bytes sha256 18b6be2ddb1b0c6f rules zq1a70 zq1a71 zq1a80 zq1a81 zq1a90 zq1a91 
+
+## ACT 3.5: a session that is opened while the archive stands and stays open through the restore  [15:24:35]
+$ ./host.sh r1 workspace show --workspace any --directory $S/w/alpha
+{"memories":6,"kept_for_one_person":0,"state":"open","root":"$S/w/alpha"}
+eidnara-host workspace: read; nothing was written
+(exit 0)
+$ ./host.sh r1 workspace archive --workspace any --directory $S/w/alpha --operator ops-h342
+{"state":"archived","at":"2026-12-30T15:24:35Z"}
+eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+(exit 0)
+> {"op":"say","label":"y-pi-1","text":"We always archive alpha artifacts zq1a95."}
+{
+ "reply": "Noted."
+}
+> {"op":"say","label":"y-oc-1","text":"We always mirror alpha repos zq1a96."}
+{
+ "reply": "Noted."
+}
+$ ./host.sh r1 workspace restore --workspace any --directory $S/w/alpha --operator ops-h342
+{"state":"open"}
+eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive
+(exit 0)
+> {"op":"say","label":"y-pi-1","text":"We always fence alpha deploys zq1a97."}
+{
+ "reply": "Noted."
+}
+> {"op":"say","label":"y-oc-1","text":"We always dry run alpha migrations zq1a98."}
+{
+ "reply": "Noted."
+}
+$ ./host.sh r1 workspace show --workspace any --directory $S/w/alpha
+{"memories":10,"kept_for_one_person":0,"state":"open","root":"$S/w/alpha"}
+eidnara-host workspace: read; nothing was written
+(exit 0)
+requests of pra under y-pi-1
+[0,"15:24:35.727","refused-host","-","","\"\""]
+[1,"15:24:35.732","refused-host","-","","\"\""]
+[2,"15:24:35.733","refused-host","-","","\"\""]
+[3,"15:24:36.810","conversation","-","§1§ We always archive alpha artifacts zq1a95.","Noted."]
+[4,"15:24:37.237","title","-","Generate a title for this conversation:\n\nWe always mirror alpha repos zq1a96.","Name walk"]
+[5,"15:24:37.711","conversation","-","tory>\n(no new content since last materialization)\n§1§ We always mirror alpha repos zq1a96.","Noted."]
+[6,"15:24:40.842","conversation","18b6be2ddb1b0c6f/947","§3§ We always fence alpha deploys zq1a97.","Noted."]
+[7,"15:24:40.869","memory_capture","-","lways fence alpha deploys zq1a97.\"},{\"id\":\"source_4\",\"role\":\"assistant\",\"text\":\"Noted.\"}]}","{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"We alway"]
+[8,"15:24:40.971","conversation","7bf6f108561f067f/1129","§3§ We always dry run alpha migrations zq1a98.","Noted."]
+[9,"15:24:41.825","memory_capture","-","\"role\":\"assistant\",\"text\":\"Noted.\"},{\"id\":\"source_4\",\"role\":\"assistant\",\"text\":\"Noted.\"}]}","{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"We alway"]
+> {"op":"told","label":"y-pi-1"}
+{
+ "told": [
+  "[setStatus] eidnara: 0 (0%)",
+  "[setStatus] eidnara: 0 (0%) · on",
+  "[setStatus] eidnara: 20 (0%) · on"
+ ]
+}
+> {"op":"cmd","label":"y-pi-1","text":"/eidnara-status"}
+{
+ "answer": [
+  "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 26 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h342.zRFFH2/w/alpha\n- Memories: 10\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+ ]
+}
+
+## ACT 2.5b: the two sessions of act 2.5 (opened and closed while archived, 25 minutes ago) continued now  [15:25:12]
+01a2c777-dca1-766d-82b8-849f9d92e369 ses_d38881d60ffea6Jg42CO1tG4m5
+$ ./host.sh r1 workspace show --workspace any --directory $S/w/alpha
+{"memories":10,"kept_for_one_person":0,"state":"open","root":"$S/w/alpha"}
+eidnara-host workspace: read; nothing was written
+(exit 0)
+> {"op":"say","label":"x-pi-1","text":"back, anything new?"}
+{
+ "reply": "Noted."
+}
+$ ./host.sh r1 workspace show --workspace any --directory $S/w/alpha
+{"memories":11,"kept_for_one_person":0,"state":"open","root":"$S/w/alpha"}
+eidnara-host workspace: read; nothing was written
+(exit 0)
+> {"op":"say","label":"x-oc-1","text":"back, anything new?"}
+{
+ "reply": "Noted."
+}
+$ ./host.sh r1 workspace show --workspace any --directory $S/w/alpha
+{"memories":12,"kept_for_one_person":0,"state":"open","root":"$S/w/alpha"}
+eidnara-host workspace: read; nothing was written
+(exit 0)
+requests of pra under x-pi-1b
+[0,"15:25:12.976","refused-host","-","","\"\""]
+[1,"15:25:12.981","refused-host","-","","\"\""]
+[2,"15:25:12.983","refused-host","-","","\"\""]
+[3,"15:25:13.334","conversation","0cab9f7a824baac6/1311","<!-- +24m -->\n§3§ back, anything new?","Noted."]
+[4,"15:25:13.365","memory_capture","-","user\",\"text\":\"back, anything new?\"},{\"id\":\"source_4\",\"role\":\"assistant\",\"text\":\"Noted.\"}]}","{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"We alway"]
+requests of pra under x-oc-1b
+[0,"15:25:23.382","conversation","127315989e6f78dc/1405","§3§ back, anything new?","Noted."]
+[1,"15:25:24.304","memory_capture","-","\"role\":\"assistant\",\"text\":\"Noted.\"},{\"id\":\"source_4\",\"role\":\"assistant\",\"text\":\"Noted.\"}]}","{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[{\"categ"]
+probe-alpha-pi-a25b 1502 bytes sha256 d3e17adbdbc2d31c rules zq1a30 zq1a31 zq1a70 zq1a71 zq1a80 zq1a81 zq1a90 zq1a91 zq1a95 zq1a96 zq1a97 zq1a98 
+
+## ACT 2.11: is a change of the user file behind the restore a way to keep out what was typed while archived?  [15:27:53]
+$ ./host.sh r1 workspace show --workspace any --directory $S/w/alpha
+{"memories":12,"kept_for_one_person":0,"state":"open","root":"$S/w/alpha"}
+eidnara-host workspace: read; nothing was written
+(exit 0)
+$ ./host.sh r1 workspace archive --workspace any --directory $S/w/alpha --operator ops-h342
+{"state":"archived","at":"2026-12-30T15:27:53Z"}
+eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+(exit 0)
+> {"op":"say","label":"a-pi-3","text":"We always sandbox alpha builds zq1a101."}
+{
+ "reply": "Noted."
+}
+> {"op":"say","label":"a-oc-3","text":"We always checksum alpha artifacts zq1a102."}
+{
+ "reply": "Noted."
+}
+$ ./host.sh r1 workspace restore --workspace any --directory $S/w/alpha --operator ops-h342
+{"state":"open"}
+eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive
+(exit 0)
+{
+  "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+  "history_summarizer": {
+    "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"
+  },
+  "memory": {
+    "pasted_text": {
+      "enabled": false
+    }
+  },
+  "context_researcher": {
+    "disable": true
+  }
+}
+user file touched (two spaces added behind a value) 15:27:53
+> {"op":"say","label":"a-pi-3","text":"and now?"}
+{
+ "reply": "Noted."
+}
+> {"op":"say","label":"a-oc-3","text":"and now?"}
+{
+ "reply": "Noted."
+}
+$ ./host.sh r1 workspace show --workspace any --directory $S/w/alpha
+{"memories":12,"kept_for_one_person":0,"state":"open","root":"$S/w/alpha"}
+eidnara-host workspace: read; nothing was written
+(exit 0)
+> {"op":"told","label":"a-pi-3"}
+{
+ "told": [
+  "[setStatus] eidnara: 20 (0%)",
+  "[setStatus] eidnara: 20 (0%) · on"
+ ]
+}
+requests of api under a-pi-3b
+[0,"15:22:36.382","refused-host","-","","\"\""]
+[1,"15:22:36.387","refused-host","-","","\"\""]
+[2,"15:22:36.389","refused-host","-","","\"\""]
+[3,"15:22:47.330","conversation","e15d64ca19f7c74b/564","§15§ back again, what is new?","Noted."]
+[4,"15:22:47.365","memory_capture","-",",\"text\":\"back again, what is new?\"},{\"id\":\"source_4\",\"role\":\"assistant\",\"text\":\"Noted.\"}]}","{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"We alway"]
+[5,"15:27:53.521","conversation","-","<!-- +5m -->\n§17§ We always sandbox alpha builds zq1a101.","Noted."]
+[6,"15:27:56.772","conversation","eea7a5754739018d/1213","§19§ and now?","Noted."]
+[7,"15:27:56.792","memory_capture","-","1\",\"role\":\"user\",\"text\":\"and now?\"},{\"id\":\"source_2\",\"role\":\"assistant\",\"text\":\"Noted.\"}]}","{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"]
+
+## ACT 2.6b: restore's two slips, for the README's sentence  [15:29:51]
+eidnara-host: workspace restore requires --workspace
+usage: eidnara-host <command>
+$ ./host.sh r1 workspace restore --workspace any --directory $S/w/delta --operator ops-h342
+eidnara-host workspace: restore refused with directory_unresolved; nothing was written
+(exit 1)
+$ mkdir $S/w/delta
+(exit 0)
+$ ./host.sh r1 workspace restore --workspace any --directory $S/w/delta --operator ops-h342
+{"state":"open"}
+eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive
+(exit 0)
+$ ./host.sh r1 workspace show --workspace any --directory $S/w/delta
+{"memories":1,"kept_for_one_person":0,"state":"open","root":"$S/w/delta"}
+eidnara-host workspace: read; nothing was written
+(exit 0)
+$ rmdir $S/w/delta
+(exit 0)
+
+## ACT 7: the neighbour types 80 rules (40 in Pi, 40 in OpenCode) while the operator archives, restores, deletes and re-creates alpha 10 times  [15:34:56]
+$ ./host.sh r1 workspace show --workspace any --directory $S/w/beta
+{"memories":14,"kept_for_one_person":0,"state":"open","root":"$S/w/beta"}
+eidnara-host workspace: read; nothing was written
+(exit 0)
+round 1: delete runs 4 busy.done=no
+round 2: delete runs 1 busy.done=no
+round 3: delete runs 1 busy.done=no
+round 4: delete runs 1 busy.done=no
+round 5: delete runs 1 busy.done=no
+round 6: delete runs 1 busy.done=no
+round 7: delete runs 1 busy.done=no
+round 8: delete runs 1 busy.done=no
+round 9: delete runs 1 busy.done=yes
+round 10: delete runs 1 busy.done=yes
+$ ./host.sh r1 workspace show --workspace any --directory $S/w/beta
+{"memories":94,"kept_for_one_person":0,"state":"open","root":"$S/w/beta"}
+eidnara-host workspace: read; nothing was written
+(exit 0)
+Capture queue: waiting 0, leased 0, retrying 2, paused 0, prepared 0; oldest 27 min; sampled 27 s ago
+21959 rows -> /data/tsw/tmp/h342.zRFFH2/out/dumps/a7-after.jsonl
+marks zq2c stored in kernel.decisions: 40 of 40
+marks zq2d stored in kernel.decisions: 40 of 40
+$ ./host.sh r1 workspace show --workspace any --directory $S/w/alpha
+{"memories":0,"kept_for_one_person":0,"state":"open","root":"$S/w/alpha"}
+eidnara-host workspace: read; nothing was written
+(exit 0)
+probe-beta-pi-a7-after 9886 bytes sha256 2050648a6af12b44 rules zq2b1 zq2b10 zq2b11 zq2b12 zq2b13 zq2b14 zq2b2 zq2b3 zq2b4 zq2b5 zq2b6 zq2b7 zq2b8 zq2b9 zq2c1 zq2c10 zq2c11 zq2c12 zq2c13 zq2c14 zq2c15 zq2c16 zq2c17 zq2c18 zq2c19 zq2c2 zq2c20 zq2c21 zq2c22 zq2c23 zq2c24 zq2c25 zq2c26 zq2c27 zq2c28 zq2c29 zq2c3 zq2c30 zq2c31 zq2c32 zq2c33 zq2c34 zq2c35 zq2c36 zq2c37 zq2c38 zq2c39 zq2c4 zq2c40 zq2c5 zq2c6 zq2c7 zq2c8 zq2c9 zq2d1 zq2d10 zq2d11 zq2d12 zq2d13 zq2d14 zq2d15 zq2d16 zq2d17 zq2d18 zq2d19 zq2d2 zq2d20 zq2d21 zq2d22 zq2d23 zq2d24 zq2d25 zq2d26 zq2d27 zq2d28 zq2d29 zq2d3 zq2d30 zq2d31 zq2d32 zq2d33 zq2d34 zq2d35 zq2d36 zq2d37 zq2d38 zq2d39 zq2d4 zq2d40 zq2d5 zq2d6 zq2d7 zq2d8 zq2d9 
+
+## ACT 5.9: a delete right behind a typed sentence (its capture not yet stored) against a delete 8 s behind it  [15:36:07]
+> {"op":"say","label":"a-pi-3","text":"We always probe alpha deletes zq1d1."}
+{
+ "reply": "Noted."
+}
+$ ./host.sh r1 workspace show --workspace any --directory $S/w/alpha
+{"memories":4,"kept_for_one_person":0,"state":"open","root":"$S/w/alpha"}
+eidnara-host workspace: read; nothing was written
+(exit 0)
+$ ./host.sh r1 workspace delete-memory --workspace any --directory $S/w/alpha --operator ops-h342
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+(exit 1)
+$ ./host.sh r1 workspace show --workspace any --directory $S/w/alpha
+{"memories":0,"kept_for_one_person":0,"state":"open","root":"$S/w/alpha"}
+eidnara-host workspace: read; nothing was written
+(exit 0)
+> {"op":"say","label":"a-pi-3","text":"We always probe alpha deletes twice zq1d2."}
+{
+ "reply": "Noted."
+}
+$ ./host.sh r1 workspace show --workspace any --directory $S/w/alpha
+{"memories":1,"kept_for_one_person":0,"state":"open","root":"$S/w/alpha"}
+eidnara-host workspace: read; nothing was written
+(exit 0)
+$ ./host.sh r1 workspace delete-memory --workspace any --directory $S/w/alpha --operator ops-h342
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+(exit 1)
+$ ./host.sh r1 workspace delete-memory --workspace any --directory $S/w/alpha --operator ops-h342
+{"joined":[],"state":"done"}
+eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+
+## ACT 5.10: archived, a sentence typed, deleted (done), restored: is the sentence from before the delete in the workspace that is created again?  [15:37:20]
+$ ./host.sh r1 workspace show --workspace any --directory $S/w/alpha
+{"memories":0,"kept_for_one_person":0,"state":"open","root":"$S/w/alpha"}
+eidnara-host workspace: read; nothing was written
+(exit 0)
+$ ./host.sh r1 workspace archive --workspace any --directory $S/w/alpha --operator ops-h342
+{"state":"archived","at":"2026-12-30T15:37:20Z"}
+eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+(exit 0)
+> {"op":"say","label":"a-pi-3","text":"We always keep alpha secrets out of logs zq1e1."}
+{
+ "reply": "Noted."
+}
+> {"op":"say","label":"a-oc-3","text":"We always expire alpha tokens daily zq1e2."}
+{
+ "reply": "Noted."
+}
+{"joined":[],"state":"done"}
+delete runs 1
+$ ./host.sh r1 workspace show --workspace any --directory $S/w/alpha
+{"memories":0,"kept_for_one_person":0,"state":"archived","operator":"ops-h342","at":"2026-12-30T15:37:20Z","root":"$S/w/alpha"}
+eidnara-host workspace: read; nothing was written
+(exit 0)
+$ ./host.sh r1 workspace restore --workspace any --directory $S/w/alpha --operator ops-h342
+{"state":"open"}
+eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive
+(exit 0)
+> {"op":"say","label":"a-pi-3","text":"We always start alpha anew zq1e3."}
+{
+ "reply": "Noted."
+}
+> {"op":"say","label":"a-oc-3","text":"We always start alpha afresh zq1e4."}
+{
+ "reply": "Noted."
+}
+$ ./host.sh r1 workspace show --workspace any --directory $S/w/alpha
+{"memories":4,"kept_for_one_person":0,"state":"open","root":"$S/w/alpha"}
+eidnara-host workspace: read; nothing was written
+(exit 0)
+probe-alpha-pi-a510-after 751 bytes sha256 897a47750b9a6f38 rules zq1e1 zq1e2 zq1e3 zq1e4 
+
+## ACT 8: an archived workspace moved by the five steps: does the archive come along?  [15:39:54]
+> {"op":"say","label":"a-pi-3","text":"We always keep alpha for the move zq1f1."}
+{
+ "reply": "Noted."
+}
+$ ./host.sh r1 workspace show --workspace any --directory $S/w/alpha
+{"memories":5,"kept_for_one_person":0,"state":"open","root":"$S/w/alpha"}
+eidnara-host workspace: read; nothing was written
+(exit 0)
+$ ./host.sh r1 workspace archive --workspace any --directory $S/w/alpha --operator ops-h342
+{"state":"archived","at":"2026-12-30T15:40:02Z"}
+eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+(exit 0)
+> {"op":"sh","lane":"op","argv":["eidnara","daemon","stop"]}
+{
+ "status": 0,
+ "out": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0\n"
+}
+> {"op":"sh","lane":"op","argv":["eidnara","daemon","status"]}
+{
+ "status": 1,
+ "out": "Daemon status: stopped (not_running)\nRemediation: run_daemon_start\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0\n"
+}
+$ mkdir -m 700 -p $S/d/r4/eidnara
+(exit 0)
+$ cp -a $S/d/r1/eidnara/context $S/d/r4/eidnara/context
+(exit 0)
+> {"op":"sh","lane":"op4","argv":["eidnara","daemon","start"]}
+{
+ "status": 0,
+ "out": "Daemon start: running (started)\nCheck artifact.current_generation: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nVersions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=b2be141521665df44d0806c6b7cebd2008211a1528aa32b56eaa4d904a75c62b context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0\n"
+}
+$ ./host.sh r4 workspace show --workspace any --directory $S/w/alpha
+{"memories":5,"kept_for_one_person":0,"state":"archived","operator":"ops-h342","at":"2026-12-30T15:40:02Z","root":"$S/w/alpha"}
+eidnara-host workspace: read; nothing was written
+(exit 0)
+$ ./host.sh r4 workspace show --workspace any --directory $S/w/beta
+{"memories":94,"kept_for_one_person":0,"state":"open","root":"$S/w/beta"}
+eidnara-host workspace: read; nothing was written
+(exit 0)
+> {"op":"say","label":"m-pi-1","text":"hello on the new machine"}
+{
+ "reply": "Noted."
+}
+requests of pra4 under m-pi-1
+[0,"15:40:11.154","refused-host","-","","\"\""]
+[1,"15:40:11.160","refused-host","-","","\"\""]
+[2,"15:40:11.161","refused-host","-","","\"\""]
+[3,"15:40:11.954","conversation","-","§1§ hello on the new machine","Noted."]
+> {"op":"told","label":"m-pi-1"}
+{
+ "told": [
+  "[setStatus] eidnara: 0 (0%)",
+  "[setStatus] eidnara: 0 (0%) · on",
+  "[setStatus] eidnara: 20 (0%) · on"
+ ]
+}
+$ ./host.sh r4 workspace restore --workspace any --directory $S/w/alpha --operator ops-new
+{"state":"open"}
+eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive
+(exit 0)
+> {"op":"say","label":"m-pi-1","text":"hello again"}
+{
+ "reply": "Noted."
+}
+requests of pra4 under m-pi-1
+[0,"15:40:11.154","refused-host","-","","\"\""]
+[1,"15:40:11.160","refused-host","-","","\"\""]
+[2,"15:40:11.161","refused-host","-","","\"\""]
+[3,"15:40:11.954","conversation","-","§1§ hello on the new machine","Noted."]
+[4,"15:40:12.144","conversation","ab312752da3f1b43/843","§3§ hello again","Noted."]
+[5,"15:40:12.169","memory_capture","-","\"role\":\"user\",\"text\":\"hello again\"},{\"id\":\"source_4\",\"role\":\"assistant\",\"text\":\"Noted.\"}]}","{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"me"]
+
+## THE END: sessions closed, each daemon stopped with eidnara daemon stop under its own home and data root  [15:40:49]
+Daemon stop: stopped (stopped)
+Daemon status: stopped (not_running)
+Daemon stop: stopped (stopped)
+Daemon status: stopped (not_running)
+Daemon stop: stopped (stopped)
+Daemon status: stopped (not_running)
+Daemon stop: stopped (already_stopped)
+Daemon status: stopped (not_running)
+Daemon stop: stopped (already_stopped)
+Daemon status: stopped (not_running)

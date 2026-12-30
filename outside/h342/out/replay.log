@@ -1,0 +1,133 @@
+
+## R1 created by first use (build f5f554ed3, fresh root r5)  [15:45:21]
+opened ra-pi (pi) in w5/alpha
+opened ra-oc (oc) in w5/alpha
+opened rb-pi (pi) in w5/beta
+opened rb-oc (oc) in w5/beta
+> ra-pi types: We always run the alpha linter before a commit zq1a1.
+  answer: Noted.
+> ra-oc types: We always tag alpha releases on Friday zq1a2.
+  answer: Noted.
+> rb-pi types: We always squash beta commits before merging zq2b1.
+  answer: Noted.
+> rb-oc types: We always write beta changelogs by hand zq2b2.
+  answer: Noted.
+{"memories":2,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h342.zRFFH2/w5/alpha"}
+{"memories":2,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h342.zRFFH2/w5/beta"}
+alpha d1251df138b853a0261eeeb3133a22d75318d3121a18e8cca290de4f5e00934b beta 16b32399db359d89540d09adb26dce6163fa2d5b8a08229a11c9aaf1d66409d0
+
+## R2 the README's first form: archive by the name, no --directory  [15:45:40]
+$ ./host.sh r5 workspace archive --workspace alpha --operator ops-h342
+{"state":"archived","at":"2026-12-30T15:45:40Z"}
+eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+(exit 0)
+{"memories":2,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h342.zRFFH2/w5/alpha"}
+$ ./host.sh r5 workspace restore --workspace alpha --operator ops-h342
+{"state":"open"}
+eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive
+(exit 0)
+
+## R3 archive by the directory, sentences typed in the open sessions, the drop, the restore  [15:45:40]
+next pi session of beta (r3-before): 587 bytes, sha256 1e31b0c78bad4aba, marks zq2b1 zq2b2 
+$ ./host.sh r5 workspace archive --workspace any --directory $S/w5/alpha --operator ops-h342
+{"state":"archived","at":"2026-12-30T15:45:44Z"}
+eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+(exit 0)
+{"B_rows":"152 sha e70a9d3152b84c7b -> 152 sha e70a9d3152b84c7b","B_equal":true,"gone":"-","came":"A:kernel.commit_log=2 A:kernel.operation_receipts=2"}
+next pi session of beta (r3-after): 587 bytes, sha256 1e31b0c78bad4aba, marks zq2b1 zq2b2 
+> ra-pi types: We always pin alpha dependencies zq1a3.
+  answer: Noted.
+> ra-oc types: We always review alpha migrations twice zq1a4.
+  answer: Noted.
+Pi /eidnara-status: Memory Project\n- /data/tsw/tmp/h342.zRFFH2/w5/alpha\n- Memories: 0\n\n**Memory:** Automatic capture is off: it takes nothing from what you say in this session now."
+Pi drop-waiting: ## Eidnara Memory: Nothing Waits
+
+No message of this project in Pi ("/data/tsw/tmp/h342.zRFFH2/w5/alpha") waits to be read for memory.
+OpenCode drop-waiting: Eidnara Memory: Nothing Waits
+
+No message of this project in OpenCode ("/data/tsw/tmp/h342.zRFFH2/w5/alpha") waits to be read for memory.
+what the open Pi session was told so far (its asked answers among it):
+  [setStatus] eidnara: 0 (0%)
+  [setStatus] eidnara: 0 (0%) · on
+  [setStatus] eidnara: 20 (0%) · on
+  [notify] ## Eidnara Status
+
+### Module Cache
+- Usage: 10 / 150,000 tokens
+- Boundary: absent
+- Cover
+{"memories":2,"kept_for_one_person":0,"state":"archived","operator":"ops-h342","at":"2026-12-30T15:45:44Z","root":"/data/tsw/tmp/h342.zRFFH2/w5/alpha"}
+$ ./host.sh r5 workspace restore --workspace any --directory $S/w5/alpha --operator ops-h342
+{"state":"open"}
+eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive
+(exit 0)
+> ra-pi types: what do we do before a commit?
+  answer: Noted.
+> ra-oc types: what do we do on Friday?
+  answer: Noted.
+{"memories":4,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h342.zRFFH2/w5/alpha"}
+next pi session of alpha (r3-restored): 777 bytes, sha256 1ced67240b2f1e60, marks zq1a1 zq1a2 zq1a3 zq1a4 
+
+## R4 an OpenCode session started below the root, against an archive of the root  [15:46:07]
+opened rs-oc (oc) in w5/alpha/sub
+> rs-oc types: We always vendor alpha sub modules zq1a50.
+  answer: Noted.
+$ ./host.sh r5 workspace archive --workspace any --directory $S/w5/alpha --operator ops-h342
+{"state":"archived","at":"2026-12-30T15:46:15Z"}
+eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+(exit 0)
+> rs-oc types: We always fuzz alpha sub parsers zq1a52.
+  answer: Noted.
+next oc session of alpha (r4-sub): 572 bytes, sha256 479ae8b7668a6415, marks zq1a50 zq1a52 
+{"memories":4,"kept_for_one_person":0,"state":"archived","operator":"ops-h342","at":"2026-12-30T15:46:15Z","root":"/data/tsw/tmp/h342.zRFFH2/w5/alpha"}
+$ ./host.sh r5 workspace archive --workspace any --directory $S/w5/alpha/sub --operator ops-h342
+eidnara-host workspace: archive refused: $S/w5/alpha/sub is inside $S/w5/alpha, and the archive would take all memory of $S/w5/alpha out of use; give that folder if you mean it; nothing was written
+(exit 1)
+
+## R5 still archived: a sentence typed in each open session, then the delete, then the restore  [15:46:24]
+> ra-pi types: We always keep alpha secrets out of logs zq1e1.
+  answer: Noted.
+> ra-oc types: We always expire alpha tokens daily zq1e2.
+  answer: Noted.
+next pi session of beta (r5-before): 587 bytes, sha256 1e31b0c78bad4aba, marks zq2b1 zq2b2 
+delete run 1: {"cause":"claim_artifacts","joined":[],"state":"pending"} (exit 1)
+delete run 2: {"joined":[],"state":"done"} (exit 0)
+{"B_rows":"171 sha bd3323492f53cef4 -> 171 sha bd3323492f53cef4","B_equal":true,"gone":"A:kernel.decisions=8 A:kernel.evidence_meta=12 A:kernel.object_registry=20 A:kernel.observations=12 none:kernel.alignment_projection_state=1 none:kernel.object_registry=12 none:kernel.outbox_consumers=1","came":"A:kernel.change_event=28 A:kernel.commit_log=3 A:kernel.decisions=8 A:kernel.evidence_meta=12 A:kernel.object_registry=20 A:kernel.observations=12 A:kernel.operation_receipts=10 A:kernel.outbox=28 none:kernel.alignment_projection_state=1 none:kernel.change_event=12 none:kernel.commit_log=2 none:kernel.object_registry=12 none:kernel.operation_receipts=2 none:kernel.outbox=12 none:kernel.outbox_consumers=1"}
+next pi session of beta (r5-after): 587 bytes, sha256 1e31b0c78bad4aba, marks zq2b1 zq2b2 
+{"memories":0,"kept_for_one_person":0,"state":"archived","operator":"ops-h342","at":"2026-12-30T15:46:15Z","root":"/data/tsw/tmp/h342.zRFFH2/w5/alpha"}
+$ ./host.sh r5 workspace restore --workspace any --directory $S/w5/alpha --operator ops-h342
+{"state":"open"}
+eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive
+(exit 0)
+> ra-pi types: We always start alpha anew zq1e3.
+  answer: Noted.
+> ra-oc types: We always start alpha afresh zq1e4.
+  answer: Noted.
+{"memories":4,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h342.zRFFH2/w5/alpha"}
+next pi session of alpha (r5-recreated): 751 bytes, sha256 2cb51d3d4660ca14, marks zq1e1 zq1e2 zq1e3 zq1e4 
+
+## R6 the put-back: the block's lines as the operator's records, delete, a seeding put each, show, the next block  [15:46:41]
+4
+delete run 1: {"cause":"claim_artifacts","joined":[],"state":"pending"} (exit 1)
+delete run 2: {"joined":[],"state":"done"} (exit 0)
+{"memories":0,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h342.zRFFH2/w5/alpha"}
+$ touch $S/d/r5/eidnara/portable-seeding.marker
+(exit 0)
+{"object_id":"mem_a451fb35d7f5de25242fa34278efdc51","revision":1}
+{"object_id":"mem_80930700cb5aa91de6a00be38b96e278","revision":1}
+{"object_id":"mem_31a75a806c86337172269799a74e4a9a","revision":1}
+{"object_id":"mem_141811b4350a129fa992b2aa3719418c","revision":1}
+{"memories":4,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h342.zRFFH2/w5/alpha"}
+next pi session of alpha (r6-put-back): 0 bytes, sha256 e3b0c44298fc1c14, marks 
+
+## R7 step 2 and 3 of the move with the sessions open  [15:46:45]
+Daemon stop: stopped (stopped)
+15:46:45.758
+Daemon status: stopped (not_running)
+> rb-pi types: We always sign beta tags zq2b3.
+  answer: Noted.
+15:46:46.809
+Daemon status: running (healthy)
+Daemon stop: stopped (stopped)
+Daemon status: stopped (not_running)
+REPLAY-DONE 15:46:48
