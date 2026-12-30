@@ -14,8 +14,8 @@
 //! write output, or if the launch of its tool mode does not bind.
 //! `workspace erase-record` prints one JSON line where the erase is applied and exits 0 only where it says `done`;
 //! `workspace delete-memory` does so where the delete has begun. `workspace archive` and `workspace restore` print one
-//! where the workspace has the state they name, and exit 0 then. `workspace show` prints one and exits 0 where the daemon
-//! answered it, zeros among them.
+//! where the workspace has the state they name, and exit 0 then. `workspace show` prints one with the numbers that the
+//! daemon counted, zeros among them, and exits 0 only where that line was printed.
 
 #![deny(unsafe_code, clippy::print_stderr)]
 
@@ -545,7 +545,7 @@ fn parse_search(args: &[&str]) -> Result<SearchOperation, String> {
 }
 
 /// The arguments of `workspace erase-record`, those of `workspace delete-memory` among them. In a value's place each is a
-/// value left out, for each act: neither of the two has a way back, and a count of a mistyped id reads zero.
+/// value left out, for each act: the two have no way back, and a count would be of a workspace that nobody meant.
 const ERASE_NAMES: [&str; 5] = [
     "--workspace",
     "--directory",
@@ -1052,8 +1052,9 @@ fn admitted_paths() -> Result<(PathBuf, PathBuf), String> {
     }
 }
 
-/// Prints `line` whole on standard output.
-fn print_line(line: &impl std::fmt::Display) -> std::io::Result<()> {
+/// Prints `line` whole on standard output, as one line of JSON with the members in the order that its type gives them.
+fn print_line(line: &impl serde::Serialize) -> std::io::Result<()> {
+    let line = serde_json::to_string(line)?;
     let mut stdout = std::io::stdout().lock();
     writeln!(stdout, "{line}").and_then(|()| stdout.flush())
 }
@@ -1085,8 +1086,8 @@ fn erase_record(erase: &portable_gateway::RecordErase) -> i32 {
     status
 }
 
-const ERASE_DONE: &str = "the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed";
-const ERASE_PENDING: &str = "the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed";
+const ERASE_DONE: &str = "the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed";
+const ERASE_PENDING: &str = "the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed";
 
 /// Sends `order`, with the lines and the status of [`erase_record`]: a line on standard output where a delete has begun,
 /// or where the workspace has the state that an archive or a restore names, whose status is then 0. The refusal of a
@@ -1121,9 +1122,10 @@ fn order_memory(order: &portable_gateway::MemoryOrder) -> i32 {
 }
 
 const ARCHIVED: &str = "the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it";
-const RESTORED: &str = "the workspace is open again with what it held at the archive";
-const DELETE_DONE: &str = "the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file";
-const DELETE_PENDING: &str = "the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file";
+const RESTORED: &str =
+    "the workspace is open again; the memory that it holds is served as before the archive";
+const DELETE_DONE: &str = "the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file";
+const DELETE_PENDING: &str = "the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file";
 
 /// Prints what a workspace holds as one JSON line, with one line on standard error; the status is 0 where it is
 /// printed. A refusal, a daemon that was not reached and a line that could not be printed each have one line on standard
@@ -1137,8 +1139,7 @@ fn show_workspace(show: &portable_gateway::WorkspaceShow) -> i32 {
         runtime.inner.shutdown_background();
         let refused = |word: &str| format!("show refused with {word}");
         let shown = shown.map_err(|word| refused(&word))?;
-        let line = serde_json::to_string(&shown).expect("numbers and strings serialize");
-        print_line(&line).map_err(|_| refused("line_not_printed"))
+        print_line(&shown).map_err(|_| refused("line_not_printed"))
     })();
     let (status, line) = match read {
         Ok(()) => (0, "read".to_owned()),
@@ -1253,7 +1254,7 @@ usage: eidnara-host <command>
   workspace archive --workspace <id> [--directory <dir>] --operator <id>
       (takes one workspace's memory out of use and keeps it; its people are served as with memory off)
   workspace restore --workspace <id> [--directory <dir>] --operator <id>
-      (ends the archive; the workspace is served what it held)
+      (ends the archive; the workspace is served the memory that it holds)
   gateway [--scan-bound <rows>]
   gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
       (the options in this order)
@@ -3699,20 +3700,30 @@ fn harness_remediation(subreason: &str) -> Option<&'static str> {
     }
 }
 
-/// A harness or credential the launcher described incorrectly is `harness_unavailable`, the contract's reason for a supplied harness that cannot serve, with the remediation its subreason carries; a read the command could not complete is `internal_error`.
+/// A harness or credential the launcher described incorrectly is `harness_unavailable`, the contract's reason for a supplied harness that cannot serve, with the remediation its subreason carries. A `start` whose envelope did not come in time was cut, as where the machine stood still, so it is `startup_timeout`, which the next demand retries. Any other read the command could not complete is `internal_error`.
+///
+/// `state` is the one observed behind the read. The contract has no `startup_timeout` with `unavailable`, the state of a data root that is refused by then, so that one is `wedged`, as for a start that observes nothing. The next command names the root.
 fn envelope_failure_result(
     command: &'static str,
     error: &serve::LauncherEnvelopeError,
+    state: &'static str,
 ) -> DaemonResult {
     match error {
         serve::LauncherEnvelopeError::Invalid { subreason, .. } => {
-            let mut result =
-                DaemonResult::new(command, false, unchanged_state(), "harness_unavailable");
+            let mut result = DaemonResult::new(command, false, state, "harness_unavailable");
             result.remediation = harness_remediation(subreason);
             result
         }
-        serve::LauncherEnvelopeError::Unreadable(_) => {
-            DaemonResult::new(command, false, unchanged_state(), "internal_error")
+        serve::LauncherEnvelopeError::TimedOut if command == "start" => {
+            let state = if state == "unavailable" {
+                "wedged"
+            } else {
+                state
+            };
+            DaemonResult::new(command, false, state, "startup_timeout")
+        }
+        serve::LauncherEnvelopeError::TimedOut | serve::LauncherEnvelopeError::Unreadable(_) => {
+            DaemonResult::new(command, false, state, "internal_error")
         }
     }
 }
@@ -3864,8 +3875,8 @@ fn real_main() -> i32 {
                 )),
                 Err(error) => {
                     // The result reason vocabulary is closed, so the cause goes to stderr.
-                    errln!("eidnara-host: {}", error.message());
-                    emit(envelope_failure_result("start", &error))
+                    bounded_line(error.message());
+                    emit(envelope_failure_result("start", &error, unchanged_state()))
                 }
             }
         }
@@ -3885,9 +3896,10 @@ fn real_main() -> i32 {
                     envelope,
                 )),
                 Err(error) => {
-                    errln!("eidnara-host: {}", error.message());
+                    bounded_line(error.message());
+                    let state = unchanged_state();
                     emit(
-                        envelope_failure_result("restart", &error).with_effects(Effects {
+                        envelope_failure_result("restart", &error, state).with_effects(Effects {
                             stop_committed: false,
                             start_committed: false,
                         }),
@@ -4500,6 +4512,38 @@ mod tests {
         let bounded = publication_deadline(live_outer, cap, false);
         assert!(
             bounded <= live_outer && bounded >= Instant::now() + cap - Duration::from_millis(50)
+        );
+    }
+
+    #[test]
+    fn a_cut_start_is_a_timeout_also_where_its_data_root_is_refused_by_then() {
+        use serve::LauncherEnvelopeError::{TimedOut, Unreadable};
+
+        let timeout = ("startup_timeout", Some("inspect_daemon_process"));
+        let fault = ("internal_error", Some("report_bug"));
+        for (command, error, observed, state, (reason, remediation)) in [
+            ("start", TimedOut, "stopped", "stopped", timeout),
+            ("start", TimedOut, "running", "running", timeout),
+            ("start", TimedOut, "unavailable", "wedged", timeout),
+            ("restart", TimedOut, "unavailable", "unavailable", fault),
+            ("start", Unreadable(""), "unavailable", "unavailable", fault),
+        ] {
+            let result = envelope_failure_result(command, &error, observed);
+            assert_eq!(
+                (result.state, result.reason, result.remediation),
+                (state, reason, remediation),
+                "{command} {error:?} {observed}"
+            );
+        }
+    }
+
+    /// The words of a cut start's cause. The command gives its line on standard error 100 ms to be written, so the tests
+    /// that run the command hold that line whole or absent.
+    #[test]
+    fn a_cut_start_names_its_cause_as_a_read_that_timed_out() {
+        assert_eq!(
+            serve::LauncherEnvelopeError::TimedOut.message(),
+            "launcher envelope read timed out"
         );
     }
 

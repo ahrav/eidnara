@@ -1,4 +1,4 @@
-//! `kernel.read` and `kernel.chain` end with their request: a request cancelled while its read waits for a
+//! `kernel.read`, `kernel.chain` and `kernel.project.show` end with their request: a request cancelled while its read waits for a
 //! pooled reader leaves the wait and reads nothing, and the host's `cancelled` terminal follows the end of the
 //! read's work; a read of a live request waits as long as a reader takes to free and answers what it answers
 //! alone; and a client's cancelled page reads leave another project's read on time.
@@ -220,11 +220,7 @@ async fn each_read_route_runs_its_work_as_one_unit_of_its_request() {
         ("page", page_read(&daemon), json!({"kind": "available"})),
         ("ids", ids_read(&daemon), json!({"kind": "available"})),
         ("chain", lookup(&daemon), json!({"kind": "available"})),
-        (
-            "show",
-            route_request("kernel.project.show", SESSION, daemon.project()),
-            json!({"kind": "available"}),
-        ),
+        ("show", count(&daemon), json!({"kind": "available"})),
         (
             "gated",
             gated_page_read(&daemon),
@@ -546,4 +542,13 @@ async fn a_read_by_ids_cancelled_while_its_tip_waits_at_a_busy_lock_ends_before_
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_gated_read_cancelled_while_its_gate_waits_at_a_busy_lock_ends_before_its_terminal() {
     cancelled_at_a_recovery_lock(gated_page_read).await;
+}
+
+fn count(daemon: &KernelDaemon) -> Value {
+    route_request("kernel.project.show", SESSION, daemon.project())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_count_cancelled_while_it_waits_for_a_held_reader_ends_before_its_terminal() {
+    cancelled_while_it_waits(count).await;
 }

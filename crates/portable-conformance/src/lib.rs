@@ -18,8 +18,9 @@
 //! answer of the case classes it: the case is not served exactly when that answer's capabilities lack one it
 //! needs. A run fails when one of its Bind answers lists a capability that a case not served lacked. A case that
 //! states a caution or hides a memory needs Find on [`CAUTIONED_SOURCE`] besides, so a provider whose Bind answer
-//! does not list it is sent neither statement: two files of the release set hold a hidden record (`hide.json` and
-//! `host-records-beside-hidden.json`), and the release 1 build serves neither. No case holds what a merged or folded key answers, since no statement merges or
+//! does not list it is sent neither statement: three files of the release set hold a hidden record (`hide.json`,
+//! `host-records-beside-hidden.json` and `shared-case-3-fresh-run-behind-a-hide.json`), and the release 1 build serves
+//! none of them. No case holds what a merged or folded key answers, since no statement merges or
 //! folds a record; the gateway's own tests hold that rule against a fixture daemon.
 //!
 //! A case of version 2 of the contract can send `reach` ([`ReachCall`]) on a binding of that version, and name a memory
@@ -27,7 +28,8 @@
 //! reads it. It can send `end` ([`EndCall`]) there too, behind which a
 //! source it ended is held to reach nothing, and `write` ([`WriteCall`]) and `capture` ([`CaptureCall`]), each of which is
 //! held to `denied` wherever its binding does not allow it, and each later step to the record as a `write` that is `written`
-//! left it. A build lists its capabilities for each version alone, so the
+//! left it. A `write` step can send an earlier one that was `written` again ([`AgainCall`]), which is held to the first answer
+//! where its binding allows it and the store stands. A build lists its capabilities for each version alone, so the
 //! run compares a Bind answer's list with those of its own version, with every other of the case in the sources that
 //! take candidates, which are the same under each version, and with the run's first in the operations of `memory` beside
 //! Find and Read, which a build lists for every binding of either version. No case of the release is one:
@@ -37,14 +39,19 @@
 //! lists for `memory` once it serves them; a case of these words holds what Bind's answer names under `unsupported`
 //! ([`BindExpect::Bound`]). Each case that binds version 2 or sends a `reach`, an `end`, a `write` or a `capture` fails behind
 //! [`ThroughClient`] and [`ThroughProgram`], which carry version 1 alone. A case that
-//! expects a result takes each word of its query as a term, which the contract leaves to the provider, and nine of
+//! expects a result takes each word of its query as a term, which the contract leaves to the provider, and twenty-four of
 //! version 2's cases ask more beside. `four-workspaces`, `end-of-an-alias` and `host-records-change-between-finds` rank records
 //! by their count of terms, where the contract leaves scoring to the provider. The last of these and
 //! `host-records-key-and-revision` expect no result for a candidate that holds no term, which the contract says of a
-//! record of `memory`. `class-of-each-source` expects a
-//! retention class of each capability, which a build may leave out. `write-put`, `write-correct`, `write-retire` and
-//! `write-at-an-older-revision` correct or retire records that a provider may protect, and a Find behind their `write`s
-//! expects `current`, where a source of derived state may answer `stale`.
+//! record of `memory`. `class-of-each-source` and `shared-case-3-transient-input` expect a
+//! retention class of each capability, which a build may leave out. `write-put`, `write-correct`, `write-retire`,
+//! `write-at-an-older-revision`, `shared-case-2-second-harness-write`, each `write-again-*` but
+//! `write-again-by-two-principals`, and each `write-acceptance-*` correct or retire records that a provider may protect. A
+//! Find behind the `write`s of each of these but the shared case, and of `write-again-by-two-principals`, expects `current`,
+//! where a source of derived state may answer `stale`. `coverage-of-each-source` and
+//! `shared-case-2-in-a-repository-under-a-scan-bound` expect the latest write of a source that the scan bound cuts, where
+//! the contract leaves the order of a scan to the provider. `capture-of-an-alias-binding` expects the label `inferred`,
+//! which a build may leave out.
 //!
 //! [`ThroughClient`] runs the cases through a client in front of any provider: a client that implements
 //! [`CaseClient`], such as the contract crate's own, speaks to each gateway over pipes whose far end the wrapped
@@ -92,15 +99,15 @@ use std::time::Duration;
 #[cfg(unix)]
 pub use build_provider::{BuildProvider, Launch};
 pub use case::{
-    BindCall, BindExpect, CAUTIONED_SOURCE, CaptureCall, CaptureCallForm, CaptureExpect, Case,
-    CaseError, CautionStatement, CloseCall, CorrectStatement, EndCall, EndExpect, FindCall,
+    AgainCall, BindCall, BindExpect, CAUTIONED_SOURCE, CaptureCall, CaptureCallForm, CaptureExpect,
+    Case, CaseError, CautionStatement, CloseCall, CorrectStatement, EndCall, EndExpect, FindCall,
     FindExpect, HideStatement, KeyRef, LabelWord, Needed, PutStatement, ReachCall, ReachEntry,
     ReachExpect, ReadCall, ReadExpect, ReadWord, RetireStatement, Step, WorkspaceStatement,
-    WriteCall, WriteCallForm, WriteExpect, load_cases,
+    WriteCall, WriteCallForm, WriteExpect, WriteStep, load_cases,
 };
 pub use provider::{
     Caution, MAX_ROOT_BYTES, Memory, Opened, Provider, ProviderError, Sent, SentCapture, Statement,
-    StoreState, Stored,
+    StoreState, Stored, make_directory,
 };
 pub use scripted::{DERIVED_SOURCE, ScriptedProvider};
 pub use suite::{

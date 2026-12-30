@@ -137,7 +137,9 @@ nothing, writes nothing and ends with status 1.
 
 Setup takes the user configuration once, ahead of its first question, and stops
 there if it could not write the file back as it is, as with a property that stands
-twice, or with a comment that holds U+2028 or U+2029 and JSON behind it. It looks at
+twice, or with a comment that holds U+2028 or U+2029 and JSON behind it. Under a
+configuration home that nobody reads (the main README's section Configuration) it
+stops there too. It looks at
 the file again ahead of its first write, and once more right before it writes this
 file, since it registers the plugin in between. If the text of the file has changed,
 or a file of another name is your user configuration now, it stops, keeps your edit,
@@ -187,7 +189,8 @@ the directory itself. No project is named where a session has none.
   OMO hooks). A missing plugin entry in `opencode.jsonc` or `tui.jsonc`, a
   plugin entry by package name, and a missing `eidnara.jsonc` are reported;
   run `setup` to write them (with `OPENCODE_CONFIG_DIR` set, see [Setup](#setup)
-  for a file in your own configuration directory). A reported OpenCode version
+  for a file in your own configuration directory). Under such a home it says why
+  no file is read. A reported OpenCode version
   other than the release the harness closure pins
   ([Supported harnesses](../../README.md#supported-harnesses-and-platform))
   fails, unless the daemon has its copy of the pinned release from before.
@@ -200,7 +203,9 @@ the directory itself. No project is named where a session has none.
   and `--force` changes none of these settings.
 - Pi: registers the installed `@eidnara/pi` package as setup does, where no
   entry loads it or an entry cannot be loaded, and writes a missing
-  `eidnara.jsonc`, which names no setting. It does not set a summarizer. Run
+  `eidnara.jsonc`, which names no setting, but none under a configuration
+  home that nobody reads (the main README's section Configuration). It does
+  not set a summarizer. Run
   `eidnara setup --harness pi` before the first session and choose a summarizer
   model there, or that session stores no memory.
 
@@ -326,11 +331,12 @@ A managed plugin names its Eidnara payload. A different payload from the running
 daemon's is refused with `native_payload_invalid`, or with `incompatible_daemon`
 where the session's build finds that the running daemon was built from another
 wire document than its own, before any runner can be added.
-That session runs with Eidnara off. An open OpenCode session whose own start is
-refused can go on sending the rules it was last given until the OpenCode that
-serves it is closed; with `opencode attach` that is the server. Close every
-OpenCode and Pi, install the same Eidnara release for both harnesses, run
-`eidnara daemon stop`, and open the harness again. For an otherwise
+That session runs with Eidnara off. In an open OpenCode session whose own start is
+refused, each request that meets the refusal goes out without the project's
+rules, and can still have the summaries that it was last sent, until the
+OpenCode that serves it is closed; with `opencode attach` that is the server.
+Close every OpenCode and Pi, install the same Eidnara release for both
+harnesses, run `eidnara daemon stop`, and open the harness again. For an otherwise
 admissible native `start` that names no payload digest, a different production
 inputs lock prevents a runner from being added but does not refuse the join.
 

@@ -7802,6 +7802,42 @@ async fn three_counted_failures_cover_the_session_and_an_unsent_request_counts_a
     assert!(rig.block().await.contains(&stated(later)));
 }
 
+/// An archive that lands while the last attempt's request is with the model ends that attempt and does not count, so the session is read behind the restore. Rejects a pass that covers a session whose answer the archive kept from it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_archive_during_the_last_attempt_leaves_the_session_to_be_read() {
+    let later = "Branches are cut on Tuesdays from now on.";
+    let rig = thursday_stated().await;
+    rig.publish_later("later-1", 1_700_000_000_000, later).await;
+    rig.settle_capture().await;
+    for _ in 1..=2 {
+        let failed = Err(HistorySummarizerProducerError::TimedOut);
+        rig.state.await_results.lock().unwrap().push_back(failed);
+        assert_eq!(rig.drain().await, 0);
+        rig.worker.end_detection_waits_for_test();
+    }
+    let answer = change("s1", "replaced", "m1", later, "user", "high");
+    rig.answers(&[&answer]);
+    rig.state.block_output.store(true, Ordering::SeqCst);
+    let worker = Arc::clone(&rig.worker);
+    let drain = tokio::spawn(async move { worker.drain(&CancellationToken::new()).await });
+    for _ in 0..1_000 {
+        if detection_attempts(&rig).len() == 4 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(detection_attempts(&rig).len(), 4, "the third request");
+    set_archive(&rig.handler, &rig.project, true).await;
+    rig.state.block_output.store(false, Ordering::SeqCst);
+    rig.state.notify.notify_one();
+    assert_eq!(drain.await.unwrap(), 0, "the attempt covers nothing");
+    set_archive(&rig.handler, &rig.project, false).await;
+    rig.worker.end_detection_waits_for_test();
+    rig.answers(&[&answer]);
+    assert_eq!(rig.drain().await, 1, "behind the restore");
+    assert!(rig.block().await.contains(&stated(later)));
+}
+
 /// A pass reviews one project's session after another's, and each review can wait on its requests for minutes. The worker evaluates the owner's record again before each session review, so an evaluation that went stale during one project's review is fresh for the next.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn each_session_review_of_a_pass_evaluates_the_owners_record_again() {

@@ -14,7 +14,7 @@ use memory_store::memory_capture::OperatorAct;
 use serde_json::{Value, json};
 
 use super::erase::WaitingMessages;
-use super::project::ProjectBinding;
+use super::project::{ProjectBinding, SCOPE_ID_PREFIX};
 use crate::RouteBindings;
 use crate::request_budget::SharedBudget;
 
@@ -74,9 +74,10 @@ fn key(digest: &str, state: &str) -> String {
     format!("{digest}:{FAMILY}:{state}:")
 }
 
-/// Reads every project's state.
-pub(super) fn load(store: &KernelStore, deadline: Instant) -> Result<Archives, KernelError> {
-    let (_, commits) = store.preview(deadline, |preview| preview.commits_of(PRODUCER))?;
+/// Reads the state of each project whose digest begins with `digest`: of one, or of all for an empty text.
+pub(super) fn load(store: &KernelStore, digest: &str) -> Result<Archives, KernelError> {
+    let deadline = Instant::now() + super::erase::READ_WAIT;
+    let (_, commits) = store.preview(deadline, |preview| preview.commits_of(PRODUCER, digest))?;
     Ok(read(commits))
 }
 
@@ -85,16 +86,16 @@ fn read(commits: Vec<LoggedCommit>) -> Archives {
     for commit in commits {
         // A caller can name this producer, and its key has another word in the family's place.
         let mut parts = commit.operation_key.splitn(4, ':');
-        let (Some(digest), Some(FAMILY), Some(state)) = (parts.next(), parts.next(), parts.next())
+        let (Some(digest), Some(FAMILY), state, Some(_)) =
+            (parts.next(), parts.next(), parts.next(), parts.next())
         else {
             continue;
         };
-        let is_archive = state == ARCHIVED;
         let of_project = archives.entry(digest.to_owned()).or_default();
-        let act = if is_archive {
-            &mut of_project.archived
-        } else {
-            &mut of_project.restored
+        let act = match state {
+            Some(ARCHIVED) => &mut of_project.archived,
+            Some(OPEN) => &mut of_project.restored,
+            _ => continue,
         };
         *act = Some(commit);
     }
@@ -103,16 +104,24 @@ fn read(commits: Vec<LoggedCommit>) -> Archives {
 
 /// The member `archive` of the project `digest` in the snapshot of `envelope`.
 pub(super) fn state_in(envelope: &Envelope<'_>, digest: &str) -> Result<Value, KernelError> {
-    let mut archives = read(envelope.commits_of(PRODUCER)?);
+    let mut archives = read(envelope.commits_of(PRODUCER, digest)?);
     Ok(archives.remove(digest).unwrap_or_default().member())
 }
 
-/// [`refuse_write`] over a read of its own, for work that is about to begin or to write by a commit which takes no check.
-/// `Busy` says that the project is archived; a read that fails says so too, as nobody can tell then.
-pub(crate) fn refuse(store: &KernelStore, digest: &str) -> Result<(), KernelError> {
+/// [`refuse_write`] over a read of its own, for work that is about to begin. `Err(None)` says that the project is
+/// archived. A read that fails refuses too, as nobody can tell then, and `Err(Some(_))` has its failure, which can be
+/// that of a busy store.
+pub(crate) fn refuse(store: &KernelStore, digest: &str) -> Result<(), Option<KernelError>> {
     let deadline = Instant::now() + super::erase::READ_WAIT;
-    let read = |preview: &mut kernel::Preview<'_>| refuse_write(preview, digest, KernelError::Busy);
-    store.preview(deadline, read).map(|(_, ())| ())
+    let read = |preview: &mut kernel::Preview<'_>| is_archived_in(preview, digest);
+    let (_, archived) = store.preview(deadline, read).map_err(Some)?;
+    if archived { Err(None) } else { Ok(()) }
+}
+
+/// Whether the project `digest` is archived in the snapshot of `envelope`.
+fn is_archived_in(envelope: &Envelope<'_>, digest: &str) -> Result<bool, KernelError> {
+    let newest = |state| envelope.newest_commit_under(PRODUCER, &key(digest, state));
+    Ok(newest(ARCHIVED)? > newest(OPEN)?)
 }
 
 /// Refuses a write into the archived project `digest` with `error`, inside the write's own transaction: a request or a
@@ -122,20 +131,30 @@ pub(crate) fn refuse_write(
     digest: &str,
     error: KernelError,
 ) -> Result<(), KernelError> {
-    let newest = |state| envelope.newest_commit_under(PRODUCER, &key(digest, state));
-    if newest(ARCHIVED)? > newest(OPEN)? {
+    if is_archived_in(envelope, digest)? {
         return Err(error);
     }
     Ok(())
 }
 
+/// [`refuse_write`] with `Busy` for the project of the scope `scope_id`, its own or that of one of its principals.
+pub(crate) fn refuse_in_scope(
+    envelope: &Envelope<'_>,
+    scope_id: Option<&str>,
+) -> Result<(), KernelError> {
+    let of_project = scope_id.and_then(|id| id.strip_prefix(SCOPE_ID_PREFIX));
+    let digest = of_project.and_then(|id| id.split(':').next());
+    refuse_write(envelope, digest.unwrap_or_default(), KernelError::Busy)
+}
+
 /// Sets the project's state, puts what then stands on its bound routes, and answers the reply's `archive` member. It runs
-/// behind the request's commit on each call, a replay among them. A project that has the state already gets no commit.
-/// The end of an archive first abandons what was queued under it; where that fails, the archive stands.
+/// behind the request's commit on each call, a replay among them. A project that has the state already gets no commit, and
+/// a restore of a route that `may_restore` is false for changes nothing: one admitted on an open project can come behind
+/// an archive. The end of an archive first abandons what was queued under it; where that fails, the archive stands.
 pub(super) fn set(
     store: &KernelStore,
     project: &ProjectBinding,
-    (operator_id, archived): (&str, bool),
+    (operator_id, archived, may_restore): (&str, bool, bool),
     waiting: &WaitingMessages,
     bindings: &Mutex<RouteBindings>,
     budget: &SharedBudget,
@@ -155,7 +174,7 @@ pub(super) fn set(
     };
     let mut stood = false;
     let stopped = || budget.is_exhausted();
-    let stored = |until| Ok(load(store, until)?.remove(digest).unwrap_or_default());
+    let stored = || Ok(load(store, digest)?.remove(digest).unwrap_or_default());
     let publish = |archive: Archive| {
         let member = archive.member();
         let mut bindings = bindings.lock().expect("bindings mutex");
@@ -168,12 +187,12 @@ pub(super) fn set(
     // read here stands until the commit. An open project is left as it is, and asks for neither the gate nor that store.
     let mut gate = None;
     if !archived {
-        let mut archive: Archive = stored(budget.deadline())?;
+        let mut archive: Archive = stored()?;
         #[cfg(test)]
         crate::memory_capture::step_for_test(&waiting.held, "read");
-        if archive.is_archived() {
+        if archive.is_archived() && may_restore {
             gate = Some(waiting.hold_gate(budget).ok_or(KernelError::Deadline)?);
-            archive = stored(budget.deadline())?;
+            archive = stored()?;
         }
         let (Some(act), Some(gate)) = (archive.standing(), &gate) else {
             return Ok(publish(archive));
@@ -185,7 +204,7 @@ pub(super) fn set(
     let committed =
         store.commit_with_cancellable_wait(budget.eval(), stopped, intent, false, |envelope| {
             // The log holds this commit too by now, so what stood is what the others say.
-            let mut commits = envelope.commits_of(PRODUCER)?;
+            let mut commits = envelope.commits_of(PRODUCER, digest)?;
             commits.retain(|commit| commit.operation_key != operation_key);
             let before = read(commits).remove(digest).unwrap_or_default();
             stood = before.is_archived() == archived;
@@ -196,7 +215,7 @@ pub(super) fn set(
         });
     // A commit whose acknowledgement could not be recorded answers an error and stands, so the routes are set by the log
     // ahead of that answer. The read has a time of its own; where it fails too, a repeat sets the routes.
-    let member = publish(stored(Instant::now() + super::erase::READ_WAIT)?);
+    let member = publish(stored()?);
     #[cfg(test)]
     crate::memory_capture::step_for_test(&waiting.held, "published");
     drop(gate);
@@ -245,7 +264,7 @@ pub(crate) mod tests {
         for state in [ARCHIVED, OPEN].into_iter().take(1 + usize::from(restored)) {
             log_archive(store, digest, state, 9);
         }
-        let mut archives = load(store, Instant::now() + super::super::erase::READ_WAIT).unwrap();
+        let mut archives = load(store, digest).unwrap();
         let archive = archives.remove(digest).unwrap();
         bindings.lock().unwrap().set_archive(digest, archive);
     }
@@ -292,7 +311,7 @@ pub(crate) mod tests {
             let cancel = CancelSignal::observing(CancellationToken::new());
             let longest = Some(Duration::from_secs(30));
             let budget = RequestBudget::derive(cancel, Some(within_ms), longest).unwrap();
-            let to = ("operator-1", false);
+            let to = ("operator-1", false, true);
             set(&store, &project, to, &waiting, &bindings, budget.shared())
         };
         let open = json!({"state": OPEN});
@@ -302,7 +321,7 @@ pub(crate) mod tests {
         drop(publishes);
         comes_behind.store(true, std::sync::atomic::Ordering::SeqCst);
         assert_eq!(restore(None, 30_000), Ok(open.clone()));
-        assert_eq!(refuse(&store, project.digest()), Err(KernelError::Busy));
+        assert_eq!(refuse(&store, project.digest()), Err(None));
         let tip = store.tip().unwrap();
         assert_eq!(restore(None, 30_000), Err(KernelError::Io));
         let held = queue.hold_unread_captures();
@@ -326,23 +345,37 @@ pub(crate) mod tests {
 
     /// The routes keep the state of the newest commit where an older reading of the log comes behind it, as that of a call
     /// which another one overtook. The open hands the stored states over ahead of the moment at which a route finds the
-    /// store. Rejects a memory that the last caller wins, and a load behind the store's publication.
+    /// store. Rejects a memory that the last caller wins, a load behind the store's publication, and work that begins
+    /// where nobody can tell of an archive.
     #[tokio::test]
     async fn the_newest_state_stands_and_is_known_before_the_store_is_ready() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("kernel");
         let store = KernelStore::open(&root).unwrap();
-        let deadline = || Instant::now() + super::super::erase::READ_WAIT;
-        log_archive(&store, "digest", ARCHIVED, 0);
-        let mut older = load(&store, deadline()).unwrap();
+        log_archive(&store, "digest", ARCHIVED, 1);
+        let mut older = load(&store, "digest").unwrap();
         log_archive(&store, "digest", OPEN, 0);
-        let mut newer = load(&store, deadline()).unwrap();
+        let mut newer = load(&store, "digest").unwrap();
         let mut bindings = RouteBindings::default();
         for archives in [&mut newer, &mut older] {
             bindings.set_archive("digest", archives.remove("digest").unwrap());
             assert!(!bindings.is_archived("digest"));
         }
-        log_archive(&store, "digest", ARCHIVED, 1);
+        log_archive(&store, "digest", ARCHIVED, 0);
+        log_archive(&store, "digest", "another-word", 0);
+        log_archive(&store, "another", ARCHIVED, 0);
+        assert_eq!(load(&store, "digest").unwrap().len(), 1);
+        // Neither reader takes another word, or a key with no fourth part, for a restore.
+        let short = CommitIntent {
+            producer: PRODUCER.to_owned(),
+            operation_key: "digest:archive_state:open".to_owned(),
+            request_digest: "0".repeat(64),
+            actor: "operator-1".to_owned(),
+            cause: "test".to_owned(),
+        };
+        store.commit(short, |_| Ok(String::new())).unwrap();
+        assert_eq!(refuse(&store, "digest"), Err(None));
+        assert!(load(&store, "digest").unwrap()["digest"].is_archived());
         drop(store);
 
         let coordinator = KernelOpenCoordinator::new();
@@ -350,11 +383,20 @@ pub(crate) mod tests {
         let cancel = CancellationToken::new();
         let keep = |archives: Archives| {
             assert!(coordinator.kernel_store().is_err());
-            loaded = Some(archives["digest"].is_archived());
+            loaded = Some(["digest", "another"].map(|digest| archives[digest].is_archived()));
         };
         let policy = StoreOpenPolicy::default();
-        coordinator.open_with(root, policy, cancel, keep).await;
-        assert!(coordinator.kernel_store().is_ok());
-        assert_eq!(loaded, Some(true));
+        coordinator
+            .open_with(root.clone(), policy, cancel, keep)
+            .await;
+        assert_eq!(loaded, Some([true, true]));
+
+        // Where the log cannot be read, work on an open project is held as well.
+        let store = coordinator.kernel_store().unwrap();
+        assert_eq!(refuse(&store, "open"), Ok(()));
+        let log = rusqlite::Connection::open(root.join("kernel.sqlite")).unwrap();
+        log.execute_batch("ALTER TABLE commit_log RENAME TO away")
+            .unwrap();
+        assert!(refuse(&store, "open").is_err());
     }
 }

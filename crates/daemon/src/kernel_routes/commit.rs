@@ -58,7 +58,9 @@
 //! answers `operation_key_reused`, and so does, with any bytes, the identity of a commit that wrote a
 //! decision whose text was erased since, because a replay would confirm a guess of that text. Each
 //! refusal writes nothing, and a preview answers the same name its commit would. The refusal of a
-//! route whose memory is off comes ahead of the receipt lookup.
+//! route whose memory is off comes ahead of the receipt lookup. On a route of an archived project
+//! every harness, `cli` too, is refused so, but for the operator's orders from `cli`: an erase of a
+//! record or of the project, and an `archive_project`.
 //! `admission_policy` also answers a replace and a retirement of a decision the user stated or
 //! approved and, from a route that names a principal, of one kept for the project whose lineage is
 //! not the memory tool's.
@@ -120,7 +122,7 @@ const MAX_TOKENS: usize = 1024;
 /// Dependencies are summed across every observation in the request, since
 /// each one is validated and inserted inside the same writer transaction.
 pub const MAX_DEPENDENCIES: usize = 1024;
-/// The longest `operator_id` of an erase, in bytes.
+/// The longest `operator_id` of an erase, an archive or a restore, in bytes.
 pub const MAX_OPERATOR_ID_BYTES: usize = 512;
 /// Reason recorded on the admission decision of every route-written object.
 const ADMISSION_REASON: &str = "kernel.commit";
@@ -840,10 +842,9 @@ pub(crate) fn ensure_scope(
 
 /// The scope `expected`, materialized with its domain where the store holds none; a stored one whose terms differ
 /// refuses the commit. While the project is archived it answers `Busy`, which has background work keep its source and try
-/// again. Every commit that makes the project's scope passes here. One that changes a memory of the project without it
-/// calls `archive::refuse_write` itself, but for three: a review's settlement asks `archive::refuse` right ahead of its
-/// commit, and an attestation and a source that capture publishes, like the record of what a session was served, ask
-/// nothing.
+/// again. Every commit that makes the project's scope passes here. One that changes a memory of the project without it, a
+/// review's settlement and a verifier's write among them, calls `archive::refuse_write` itself. Three ask nothing: a
+/// source that capture publishes, an artifact whose upload ends, and the record of what a session was served.
 fn ensure_scope_object(
     envelope: &mut Envelope<'_>,
     project: &ProjectBinding,
@@ -1243,6 +1244,8 @@ enum PreviewOutcome {
 fn preview(store: &KernelStore, plan: &CommitPlan) -> Result<(i64, PreviewOutcome), CommitFailure> {
     store
         .preview(Instant::now() + plan.deadline, |preview| {
+            let error = KernelError::AdmissionPolicy;
+            super::archive::refuse_write(preview, plan.project.digest(), error)?;
             if let Some(receipt) = preview.stored_receipt_unless_remediated(plan.intent.clone())? {
                 return Ok(PreviewOutcome::Replay(receipt));
             }
@@ -1556,15 +1559,15 @@ fn run_and_settle(
             let by = (operator_id, receipt.commit_seq);
             super::erase::erase_project(store, project, by, waiting, data_home, budget)
                 .map(|erase| ("erase", erase))
-                .map_err(behind_the_commit)
         }
         Order::SetArchived(archived) => {
-            let to = (operator_id, archived);
-            super::archive::set(store, project, to, waiting, bindings, budget)
+            let may_restore = plan.reporter.harness == crate::OBSERVATIONAL_HARNESS;
+            let act = (operator_id, archived, may_restore);
+            super::archive::set(store, project, act, waiting, bindings, budget)
                 .map(|archive| ("archive", archive))
-                .map_err(behind_the_commit)
         }
     };
+    let settled = settled.map_err(behind_the_commit);
     Ok((receipt, Some(settled.map_err(CommitFailure::Kernel)?)))
 }
 

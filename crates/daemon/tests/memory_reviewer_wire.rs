@@ -912,7 +912,7 @@ fn terminal(word: &str) -> Value {
     json!({ "kind": "terminal", "terminal": word })
 }
 
-/// While the project is archived `review.accept` answers `disabled` and writes nothing, for a proposal that creates a memory, revises one or retires one, whatever the owner's record admits, and for one that settled ahead of the archive; a body with an unknown member is refused ahead of it. Behind the restore each settles, and the settled one replays its whole settlement. Rejects a build whose archive stops `kernel.commit` alone, and one that replays a settlement under an archive.
+/// While the project is archived `review.accept` answers `disabled` and writes nothing, for a proposal that creates a memory, revises one or retires one, whatever the owner's record admits, and for one that settled ahead of the archive; a body with an unknown member or an empty key is refused ahead of it. Behind the restore each settles, and the settled one replays its whole settlement. Rejects a build whose archive stops `kernel.commit` alone, and one that replays a settlement under an archive.
 #[tokio::test]
 async fn no_proposal_of_an_archived_project_is_accepted() {
     let scene = Accepting::start().await;
@@ -954,12 +954,16 @@ async fn no_proposal_of_an_archived_project_is_accepted() {
     let mut unknown = earlier.clone();
     unknown["operation_key"] = json!("first");
     unknown["further"] = json!(true);
-    let request = envelope("review.accept", &scene.project, unknown);
-    let refused = scene.daemon.outcome(request).await;
-    assert!(
-        matches!(&refused, PreparedOutcome::Error { code, .. } if *code == "invalid_params"),
-        "the member was taken"
-    );
+    let mut unkeyed = earlier.clone();
+    unkeyed["operation_key"] = json!("");
+    for body in [unknown, unkeyed] {
+        let request = envelope("review.accept", &scene.project, body);
+        let refused = scene.daemon.outcome(request).await;
+        assert!(
+            matches!(&refused, PreparedOutcome::Error { code, .. } if *code == "invalid_params"),
+            "the body was answered"
+        );
+    }
     assert_eq!(scene.kernel.tip().unwrap(), tip);
     set(false).await;
     assert_eq!(scene.accept("first", &earlier).await, replay);

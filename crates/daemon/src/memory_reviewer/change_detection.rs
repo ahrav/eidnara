@@ -2143,7 +2143,9 @@ pub async fn pass(
     }
     let settled = outcome.rejection.is_none() && !cancel.is_cancelled();
     let mut gave_up = false;
-    if settled && !complete && !exhausted && !answered_before {
+    let is_open = || archive::refuse(store, project.digest()).is_ok();
+    let failed = settled && !complete && !exhausted && !answered_before;
+    if failed && tokio::task::block_in_place(is_open) {
         // A failure counts toward the bound when a request reached the model or a verdict or the delivered block could not be read; a request held back because the Kernel now refuses its text, or one the host proves unsent, waits without counting.
         let counted = memory.note_failure(&frontier, sent_any || unjudged, crate::now_ms());
         gave_up = counted >= MAX_ATTEMPTS;
@@ -4020,11 +4022,13 @@ mod tests {
             assert_eq!(reviewed(1_000_000.0, numbered_block, "pi").len(), RULES);
         }
 
-        let numbered = reviewed(400.0, true, "pi");
-        let by_id = reviewed(400.0, true, "claude-code");
-        assert_eq!(ids(&reviewed(400.0, true, "opencode")), ids(&numbered));
-        assert_eq!(ids(&reviewed(400.0, false, "pi")), ids(&by_id));
-        assert_eq!(ids(&reviewed(400.0, false, "opencode")), ids(&by_id));
+        let frame = crate::memory_render::delivered_memory_frame();
+        let tight = crate::token_cache::cached_estimate_tokens(frame) as f64 + 353.0;
+        let numbered = reviewed(tight, true, "pi");
+        let by_id = reviewed(tight, true, "claude-code");
+        assert_eq!(ids(&reviewed(tight, true, "opencode")), ids(&numbered));
+        assert_eq!(ids(&reviewed(tight, false, "pi")), ids(&by_id));
+        assert_eq!(ids(&reviewed(tight, false, "opencode")), ids(&by_id));
         assert!(
             by_id.len() < numbered.len() && numbered.len() < RULES,
             "{} by id, {} numbered, of {RULES}",

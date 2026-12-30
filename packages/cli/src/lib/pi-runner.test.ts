@@ -23,6 +23,7 @@ import productionInputs from "../../../../release/production-inputs.lock.json";
 import {
     fetchedPi,
     fetchPi,
+    freeBytes,
     offerPi,
     PINNED_NODE,
     PINNED_PI_RELEASES,
@@ -46,6 +47,9 @@ beforeEach(() => {
 afterEach(() => rmSync(data, { recursive: true, force: true }));
 
 const PI_OF_USER = { path: "/usr/bin/pi", version: "99.0.0" };
+
+/** A disk with 4,096,000 bytes free, whatever else runs on this host. */
+const DISK = () => ({ bavail: 1_000, bsize: 4_096 });
 
 /** Writes `text` to `path` below the test's directory, and gives the whole path. */
 function lay(path: string, text: string): string {
@@ -270,11 +274,9 @@ describe.if(process.platform !== "win32")("the fetch", () => {
     });
 
     it("gives what a killed fetch had moved aside its name back, and does not count it as room", async () => {
-        const free = runnerSteps().freeBytes(data) ?? 0;
         lay("eidnara/pi-runner.4194305.before/of-before", "x".repeat(40_000_000));
         lay("eidnara/pi-runner.4194305.part/of-a-fetch-that-was-killed", "");
-        // The rest of the disk can change by the way.
-        expect(free - (runnerSteps().freeBytes(data) ?? 0)).toBeGreaterThan(20_000_000);
+        expect(freeBytes(data, DISK)).toBeLessThan(4_096_000 + 20_000_000);
         expect(await fetchPi(data, PI_OF_USER, npm("exit 7"))).toBe("7");
         expect(readdirSync(join(data, "eidnara"))).toEqual(["pi-runner"]);
         expect(readdirSync(directory())).toEqual(["of-before"]);
@@ -343,10 +345,10 @@ describe.if(process.platform !== "win32")("the fetch", () => {
     });
 
     it("counts what a killed fetch holds of the disk as free", () => {
-        const free = runnerSteps().freeBytes(data) ?? 0;
         lay("eidnara/pi-runner.4194305.part/held", "x".repeat(40_000_000));
-        // The rest of the disk can change by the way.
-        expect(Math.abs((runnerSteps().freeBytes(data) ?? 0) - free)).toBeLessThan(20_000_000);
+        expect(freeBytes(data, DISK)).toBeGreaterThan(4_096_000 + 20_000_000);
+        expect(freeBytes(data, DISK)).toBeLessThan(4_096_000 + 60_000_000);
+        expect(freeBytes(data)).toBeGreaterThan(20_000_000);
     });
 
     it("says why nothing came, and does not take what is not the daemon's", async () => {
