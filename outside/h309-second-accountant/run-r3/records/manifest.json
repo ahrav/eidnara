@@ -1,0 +1,162 @@
+{
+  "schema": "eval-compare-manifest/v1",
+  "build": {
+    "kind": "present",
+    "sha256": "8f8ab26b9e74b21002a841d5d719609cd8d77efbed5fc42eba81687dd08e9925"
+  },
+  "fixed": {
+    "time": {
+      "digest": "aaad4fa37943b71e9dcf9eada7f3798ebcd138eb7b091194e2be944928cea8d5",
+      "value": {
+        "commit_date": {
+          "aged": "2026-02-03T04:05:06Z",
+          "fresh": "2026-02-03T04:05:06Z"
+        },
+        "history_deadline_ms": 120000,
+        "pace_ms": 0,
+        "session_gap_ms": 0,
+        "task_deadline_ms": 20000
+      }
+    },
+    "permissions": {
+      "digest": "8a6d20ac3ad48cf4a04bbb7c21ee24bb6cd1b79b8beb60e304a908d6da8f1e4c",
+      "value": {
+        "principal": "the user that runs the driver",
+        "sandbox": "off",
+        "tools": {
+          "h309-invented-harness": {
+            "eidnara": [
+              "bash",
+              "edit",
+              "glob",
+              "grep",
+              "question",
+              "read",
+              "skill",
+              "task",
+              "todowrite",
+              "webfetch",
+              "write",
+              "eidnara_memory",
+              "eidnara_note",
+              "eidnara_reduce",
+              "eidnara_search"
+            ],
+            "eidnara_off": [
+              "bash",
+              "edit",
+              "glob",
+              "grep",
+              "question",
+              "read",
+              "skill",
+              "task",
+              "todowrite",
+              "webfetch",
+              "write",
+              "eidnara_memory",
+              "eidnara_note",
+              "eidnara_reduce",
+              "eidnara_search"
+            ],
+            "keyed": [
+              "bash",
+              "edit",
+              "glob",
+              "grep",
+              "question",
+              "read",
+              "skill",
+              "task",
+              "todowrite",
+              "webfetch",
+              "write",
+              "keyed_lookup",
+              "keyed_search"
+            ],
+            "none": [
+              "bash",
+              "edit",
+              "glob",
+              "grep",
+              "question",
+              "read",
+              "skill",
+              "task",
+              "todowrite",
+              "webfetch",
+              "write"
+            ]
+          }
+        },
+        "workspace": "a directory of the arm's own, which holds the project's files"
+      }
+    },
+    "evidence": {
+      "digest": "c73efeb264d1023b6a05cca180e9fbe2718846ad306b30f9076074fe21f1e3da",
+      "value": {
+        "project": {
+          "aged": "543ef29efea550c2abec463ae352c01c463bf3a8ccfff8add3261dd985b8032d",
+          "fresh": "543ef29efea550c2abec463ae352c01c463bf3a8ccfff8add3261dd985b8032d"
+        },
+        "workflow": "b0b62ca63469204620fb94add0e4b00883717348bb54981056c88ecddcb3649e"
+      }
+    },
+    "model": {
+      "digest": "ccfd02f0353a5142ca9346f9711e7c2135bbca177ca6fbd125ee8ab3c4d8f79e",
+      "value": {
+        "harness": {
+          "identifier": "invented.scripted-model-v1",
+          "output_tokens": 4096
+        },
+        "product": {
+          "identifier": "invented.scripted-model-v1"
+        }
+      }
+    },
+    "budget": {
+      "task_budgets": {
+        "max_model_calls": 8,
+        "max_tool_calls": 8,
+        "max_tokens_in": 200000,
+        "max_tokens_out": 8192,
+        "hard_deadline_ms": 20000,
+        "max_no_progress_iterations": 3
+      },
+      "context_window_tokens": 180000
+    }
+  },
+  "harnesses": [
+    {
+      "name": "h309-invented-harness",
+      "version": "0.0.0"
+    }
+  ],
+  "workflows": [
+    {
+      "id": "h309-invented-memory-tool",
+      "outcome": {
+        "rule": "whole_word",
+        "abstain": "UNKNOWN"
+      }
+    }
+  ],
+  "asked": [
+    {
+      "harness": "h309-invented-harness",
+      "workflow": "h309-invented-memory-tool",
+      "age": "fresh",
+      "means": [
+        "eidnara"
+      ]
+    },
+    {
+      "harness": "h309-invented-harness",
+      "workflow": "h309-invented-memory-tool",
+      "age": "aged",
+      "means": [
+        "eidnara"
+      ]
+    }
+  ]
+}

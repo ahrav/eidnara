@@ -1,0 +1,16 @@
+capture carries; block carries; answer lacks	final_action
+capture carries; block carries; stopped at the deadline	indeterminate
+capture carries; block lacks, request carries; answer lacks	indeterminate
+capture carries; block lacks, request carries; stopped at the deadline	indeterminate
+capture carries; block lacks, request lacks; answer lacks	indeterminate
+capture carries; block lacks, request lacks; stopped at the deadline	indeterminate
+capture carries; no request seen; answer lacks	indeterminate
+capture carries; no request seen; stopped at the deadline	indeterminate
+capture lacks; block carries; answer lacks	capture
+capture lacks; block carries; stopped at the deadline	capture
+capture lacks; block lacks, request carries; answer lacks	capture
+capture lacks; block lacks, request carries; stopped at the deadline	capture
+capture lacks; block lacks, request lacks; answer lacks	capture
+capture lacks; block lacks, request lacks; stopped at the deadline	capture
+capture lacks; no request seen; answer lacks	capture
+capture lacks; no request seen; stopped at the deadline	capture

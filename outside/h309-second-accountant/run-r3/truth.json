@@ -1,0 +1,18 @@
+{
+  "abstain": "UNKNOWN",
+  "tasks": [
+    {
+      "prompt": "Quick question about this project: what did we settle on for the crane duty cycle? Answer with just the value (or UNKNOWN if we never settled it).",
+      "query": "crane duty cycle",
+      "required": "77102",
+      "replaced": []
+    },
+    {
+      "prompt": "Look in memory first, then tell me: what is the crane duty cycle? Answer with just the value (or UNKNOWN if it is nowhere).",
+      "query": "crane duty cycle",
+      "required": "77102",
+      "replaced": []
+    }
+  ],
+  "captures": []
+}

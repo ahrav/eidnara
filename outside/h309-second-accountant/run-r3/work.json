@@ -1,0 +1,56 @@
+[
+  {
+    "harness": "h309-invented-harness",
+    "age": "fresh",
+    "means": "eidnara",
+    "unanswered": 0,
+    "stored": true,
+    "searchAdmission": null,
+    "fusedSearches": [
+      false
+    ],
+    "workTurns": [
+      {
+        "turn": "0:0",
+        "requests": 2,
+        "requestBytes": 103687,
+        "estimatedInputTokens": 43203,
+        "productCalls": 1
+      },
+      {
+        "turn": "1:0",
+        "requests": 1,
+        "requestBytes": 51583,
+        "estimatedInputTokens": 21493,
+        "productCalls": 1
+      }
+    ]
+  },
+  {
+    "harness": "h309-invented-harness",
+    "age": "aged",
+    "means": "eidnara",
+    "unanswered": 0,
+    "stored": true,
+    "searchAdmission": null,
+    "fusedSearches": [
+      false
+    ],
+    "workTurns": [
+      {
+        "turn": "0:0",
+        "requests": 2,
+        "requestBytes": 103681,
+        "estimatedInputTokens": 43200,
+        "productCalls": 1
+      },
+      {
+        "turn": "1:0",
+        "requests": 1,
+        "requestBytes": 51581,
+        "estimatedInputTokens": 21492,
+        "productCalls": 1
+      }
+    ]
+  }
+]

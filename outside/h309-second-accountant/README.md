@@ -15,7 +15,12 @@ the runs that lay the two side by side.
 | `from-opencode-db.ts` | The same from the files that a run keeps by itself: OpenCode's own session store and the keyed log. |
 | `mutants.ts`, `mutation-run.sh` | Twenty planted defects for the scorer and the report, and the loop that asks the crate's own tests and the second accountant about each. |
 | `two-rules.ts` | The whole-word rule of the document beside the one of `packages/e2e-tests/src/ab-eval/world.ts`. |
+| `lived-lines.ts` | The report's lines under "What each arm lived" beside the records, the ledger and OpenCode's store. |
+| `run-memory-tool.ts`, `three-words.ts` | A seventh planted miss (a fact that the agent writes with the memory tool and is not given), and every row that the driver can write for a miss of an Eidnara arm, to see which stages the report can name. |
 | `run-r1/` | The run of 02:58 UTC on 30 December 2026 at `4b1fc29ab`: records, scores, report, ledger, logs, OpenCode's stores, tables. |
+| `run-r2/` | The same workflow lived again at 04:01 UTC with the prototype of the driver (commit `df9bc61a3`), which keeps `results/<arm>/calls.jsonl` and `readings.jsonl`. |
+| `run-r3/` | The run of `run-memory-tool.ts` at 04:20 UTC. |
+| `requests/` | The seat's requests to the lead, as filed. |
 
 ## Again
 
@@ -43,5 +48,7 @@ bun from-opencode-db.ts --dbs run-r1/ocdb --run run-r1 --workflow run-r1/workflo
 PATH=/opt/node/line-24/bin:$PATH bun run-compare.ts "$(mktemp -d)/r"
 ```
 
-The results stand in the seat's requests (`OUTSIDE-explore-table-1.md`, `OUTSIDE-explore-table-2.md` and the findings
-they name), copied under `requests/`.
+The results stand in the seat's requests (`OUTSIDE-explore-result.md` names them), copied under `requests/`.
+
+Two commits of this branch change files of the product, as proposals and for no pull request: `df9bc61a3` (the
+driver keeps two files an arm) and `08e4220e5` (seven places of `docs/evaluator.md`).
