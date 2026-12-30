@@ -26,16 +26,30 @@ export function lettersOf(text: string, tag: string): Record<string, number> {
 }
 
 export function requestsFound(bodies: Array<Record<string, unknown>>, tag: string): Record<string, unknown> {
+    const historyOf = (body: Record<string, unknown> | undefined) => {
+        const text = JSON.stringify(body?.messages ?? []);
+        const at = text.indexOf("<session-history>");
+        const end = text.indexOf("</session-history>");
+        return at < 0 ? "" : text.slice(at, end < 0 ? undefined : end);
+    };
     const last = JSON.stringify(bodies.at(-1)?.messages ?? []);
-    const at = last.indexOf("<session-history>");
-    const end = last.indexOf("</session-history>");
-    const history = at < 0 ? "" : last.slice(at, end < 0 ? undefined : end);
+    const history = historyOf(bodies.at(-1));
+    // The block of summaries in every request of the session: the marks that any of them held, and how many requests
+    // held a listed tool's own word in it.
+    const histories = bodies.map(historyOf);
+    const withListed = histories.filter((text) => {
+        const letters = lettersOf(text, tag);
+        return (letters.w ?? 0) + (letters.f ?? 0) > 0;
+    });
     return {
         count: bodies.length,
         last: lettersOf(last, tag),
         lastHistory: lettersOf(history, tag),
         lastHistoryChars: history.length,
         lastSystem: lettersOf(JSON.stringify(bodies.at(-1)?.system ?? ""), tag),
+        historyAny: lettersOf(histories.join("\n"), tag),
+        requestsWithListedInHistory: withListed.length,
+        longestHistoryChars: Math.max(0, ...histories.map((text) => text.length)),
     };
 }
 

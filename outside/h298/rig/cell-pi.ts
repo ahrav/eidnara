@@ -17,6 +17,8 @@ const [tag, outDir, ...steps] = process.argv.slice(2) as [string, string, ...str
 const ARM = process.env.H298_ARM === "U" ? "U" : "L";
 const FIXTURE = process.env.H298_FIXTURE ?? `${import.meta.dir}/../../../target/release/examples/direct_host_fixture`;
 const BATCH = Number(process.env.H298_BATCH ?? 10);
+/** The model's window in tokens. A larger one leaves the summaries room in the block of a later request. */
+const WINDOW = Number(process.env.H298_WINDOW ?? 30_000);
 const { texts, digests } = caseOf(tag);
 const scanner = new Scanner(tag, digests);
 const root = process.env.TMPDIR as string;
@@ -102,7 +104,7 @@ async function startPi(options: { isFork?: boolean } = {}): Promise<void> {
         mockProviderURL: baseURL,
         eidnaraConfig: eidnaraConfig(),
         piSettingsExtra: { packages: [env.pluginDir, extDir], compaction: { enabled: false, keepRecentTokens: 300 } },
-        modelContextLimit: 30_000,
+        modelContextLimit: WINDOW,
         command: PI_CLI ?? undefined,
         ...(sessionFile ? { sessionFile, isFork: options.isFork } : {}),
     });
@@ -187,7 +189,7 @@ const lastRequestText = () => JSON.stringify(mock.lastRequest()?.body.messages ?
 
 /** Long turns until Eidnara has folded, and what the request behind them holds. */
 async function fold(label: string): Promise<void> {
-    for (let i = 1; i <= 10; i += 1) await turn(`${label} turn ${i}: ${ballastProse(2_500)}`, 3_000 * i);
+    for (let i = 1; i <= 10; i += 1) await turn(`${label} turn ${i}: ${ballastProse(2_500)}`, (WINDOW / 10) * i);
     await turn(`A turn behind the ${label}.`);
     await Bun.sleep(1_500);
     const last = lastRequestText();

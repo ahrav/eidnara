@@ -14,6 +14,8 @@ const [tag, outDir, ...steps] = process.argv.slice(2) as [string, string, ...str
 const ARM = process.env.H298_ARM === "U" ? "U" : "L";
 const FIXTURE = process.env.H298_FIXTURE ?? `${import.meta.dir}/../../../target/release/examples/direct_host_fixture`;
 const BATCH = Number(process.env.H298_BATCH ?? 10);
+/** The model's window in tokens. A larger one leaves the summaries room in the block of a later request. */
+const WINDOW = Number(process.env.H298_WINDOW ?? 30_000);
 const { texts, digests } = caseOf(tag);
 const scanner = new Scanner(tag, digests);
 const root = process.env.TMPDIR as string;
@@ -65,7 +67,7 @@ const dumpPath = join(caseDir, "summarizer-dump.jsonl");
 mkdirSync(outDir, { recursive: true });
 const report: Report = { harness: "oc", tag, arm: ARM, steps, commit: process.env.H298_COMMIT ?? "a611e993f", notes: [], scans: {}, requests: {}, summarizer: {}, state: {} };
 const note = (text: string) => { report.notes.push(text); };
-const h = await RustTestHarness.createWithHost({ env, modelContextLimit: 30_000, eidnaraConfig: eidnaraConfig(), openCodeConfigExtra: { permission: { doom_loop: "allow", bash: "allow", external_directory: "allow" } } }, (e) =>
+const h = await RustTestHarness.createWithHost({ env, modelContextLimit: WINDOW, eidnaraConfig: eidnaraConfig(), openCodeConfigExtra: { permission: { doom_loop: "allow", bash: "allow", external_directory: "allow" } } }, (e) =>
     HermeticHostStack.start({ dataDir: e.dataDir, fixtureBin: FIXTURE, daemonConfig, daemonEnv: { EIDNARA_FIXTURE_SUMMARIZER_DUMP: dumpPath } }),
 );
 const script: Array<(body: Record<string, unknown>) => MockResponse | null> = [];
@@ -129,7 +131,7 @@ async function failBash(): Promise<void> {
 const lastMain = () => JSON.stringify(h.mainRequests().at(-1)?.body.messages ?? []);
 
 async function fold(label: string): Promise<void> {
-    for (let i = 1; i <= 10; i += 1) await turn(`${label} turn ${i}: ${h.ballast(2_500)}`, 3_000 * i);
+    for (let i = 1; i <= 10; i += 1) await turn(`${label} turn ${i}: ${h.ballast(2_500)}`, (WINDOW / 10) * i);
     await turn(`A turn behind the ${label}.`);
     await Bun.sleep(1_500);
     const last = lastMain();

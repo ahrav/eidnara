@@ -54,7 +54,8 @@ outside/h298/rig/batch.sh pi "$scratch" "$scratch/out" 8 "$scratch/cells.txt"
 ```
 
 `H298_FIXTURE=<path>` names another build of the fixture, so the tip's binary and the prototype's are held side by side.
-`H298_N=1` plants one result. A run needs `opencode` 1.19.6 and Node 24 on the path. 108 cells of Pi take about three
+`H298_N=1` plants one result; `H298_WINDOW=200000` gives the model a window in which the summaries' text stands in the
+block of a later request (`records/wide-window-tip.tar.xz`). A run needs `opencode` 1.19.6 and Node 24 on the path. 108 cells of Pi take about three
 minutes and 88 of OpenCode about five on 96 cores, fourteen at a time.
 
 ## The test and the prototype
