@@ -1140,6 +1140,82 @@ async fn a_run_that_an_ended_daemon_left_holds_back_no_drop_with_edits_alone() {
     assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
 }
 
+/// A route with the edits alone answers that it makes no summary, also while the daemon follows a run that the route
+/// did not begin. The status alone tells of that run. Here it is one that an earlier process left with its model: it is
+/// alive from the pass that takes it up until it has ended.
+#[tokio::test(flavor = "current_thread")]
+async fn the_status_alone_tells_of_a_run_that_was_left_on_a_route_with_edits_alone() {
+    let (producer, handler, store, _dir, project) = a_handler_whose_model_holds_its_answer();
+    let messages = big_messages();
+    seed_awaiting(&store, &messages);
+    bind_with(&handler, &project, 7, edits_without_compaction());
+    assert_eq!(is_run_alive(&handler).await, json!(false));
+
+    let taken_up = call_transform(&handler, messages).await;
+    let answered = &taken_up["history_summarizer"];
+    assert_eq!(answered["no_fire"], "compaction_off", "{taken_up}");
+    assert_eq!(is_run_alive(&handler).await, json!(true));
+
+    producer.block_output.store(false, Ordering::SeqCst);
+    let until = Instant::now() + TEST_WAIT_BUDGET;
+    while is_run_alive(&handler).await == json!(true) {
+        assert!(Instant::now() < until, "the run is still alive");
+        producer.notify.notify_waiters();
+        tokio::time::sleep(TEST_WAIT_POLL).await;
+    }
+    assert_eq!(store.load_history_segments("ses").unwrap().len(), 1);
+    assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
+}
+
+/// The same of a run that a pass of this process began, ahead of the bind that leaves the edits alone: its summary is
+/// stored once its model answers.
+#[tokio::test(flavor = "current_thread")]
+async fn a_run_from_before_the_bind_goes_on_and_stores_its_summary_with_edits_alone() {
+    let (producer, handler, store, _dir, project) = a_handler_whose_model_holds_its_answer();
+    let messages = big_messages();
+    let began = call_transform(&handler, messages.clone()).await;
+    assert_eq!(began["history_summarizer"]["fired"], true, "{began}");
+    wait_for_count(&producer.await_outputs, 1).await;
+    bind_with(&handler, &project, 7, edits_without_compaction());
+
+    let behind = call_transform(&handler, messages).await;
+    let answered = &behind["history_summarizer"];
+    assert_eq!(answered["no_fire"], "compaction_off", "{behind}");
+    assert_eq!(is_run_alive(&handler).await, json!(true));
+    assert!(store.load_history_segments("ses").unwrap().is_empty());
+
+    producer.block_output.store(false, Ordering::SeqCst);
+    producer.notify.notify_waiters();
+    wait_for_idle(&store).await;
+    assert_eq!(store.load_history_segments("ses").unwrap().len(), 1);
+    assert_eq!(producer.starts.load(Ordering::SeqCst), 1);
+}
+
+/// A handler whose summarizer model has one answer, which it gives once the test lets it.
+fn a_handler_whose_model_holds_its_answer() -> (
+    Arc<ProducerState>,
+    Handler,
+    Arc<MemoryStore>,
+    tempfile::TempDir,
+    PathBuf,
+) {
+    let producer = Arc::new(ProducerState::default());
+    producer.block_output.store(true, Ordering::SeqCst);
+    let told = history_summarizer_output(1, 3, "what the run told");
+    producer.outputs.lock().unwrap().push_back(told);
+    let (handler, store, dir, project) =
+        handler_with_store(Arc::clone(&producer), default_test_config());
+    (producer, handler, store, dir, project)
+}
+
+/// A summarizer is named, Eidnara's compaction is off, and the agent's drops are carried out.
+fn edits_without_compaction() -> DaemonConfig {
+    with_edits(DaemonConfig {
+        compaction_enabled: false,
+        ..default_test_config()
+    })
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn a_drop_is_carried_out_once_across_a_restart_a_later_summarizer_and_the_key_taken_out() {
     const MESSAGES: u64 = 9;
