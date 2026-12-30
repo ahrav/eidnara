@@ -1835,7 +1835,9 @@ fn an_attestation_retired_before_its_stale_mark_commits_writes_nothing() {
     assert!(stale_marks(&store, &attested).is_empty());
 }
 
-/// F10: the stale mark's key replays its receipt and writes nothing new.
+/// F10: the stale mark's key replays its receipt and writes nothing new. An archive that comes behind the evaluation
+/// refuses the mark inside its own commit, and behind the restore it is written. Rejects a verifier that asks for the
+/// archive as it lists the projects alone.
 #[test]
 fn a_replayed_stale_mark_key_writes_nothing_new() {
     use daemon::attestation_verifier::applicability::{Applicability, evaluate, mark_republished};
@@ -1863,6 +1865,23 @@ fn a_replayed_stale_mark_key_writes_nothing_new() {
         evaluate(&store.kernel, &attested, target, &cancelled),
         Err(KernelError::Deadline)
     );
+    let scope = repo.scope_id();
+    let digest = scope.strip_prefix("project:").unwrap();
+    let log = |state: &str| {
+        let act = CommitIntent {
+            producer: "eidnara-daemon/kernel-archive".into(),
+            ..intent(&format!("{digest}:archive_state:{state}:0"))
+        };
+        store.kernel.commit(act, |_| Ok(String::new())).unwrap();
+    };
+    log("archived");
+    let refused = mark_republished(&store.kernel, target, &republished, &budget);
+    assert!(
+        matches!(refused, Outcome::Refused(KernelError::Busy)),
+        "{refused:?}"
+    );
+    assert!(stale_marks(&store, &attested).is_empty());
+    log("open");
     let first = mark_republished(&store.kernel, target, &republished, &budget);
     assert!(matches!(first, Outcome::StaleCommitted(_)), "{first:?}");
     let admissions = store.count("SELECT COUNT(*) FROM admission_decisions");

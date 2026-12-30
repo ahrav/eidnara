@@ -1323,8 +1323,11 @@ async fn a_restore_turns_no_memory_on_that_a_file_turns_off() {
     }
 }
 
-/// A pass on a route that was bound ahead of the archive composes the session without the project's memory, and the first
-/// one behind the restore brings it back. Rejects a state that the pass's own reading of the configuration does not meet.
+/// A pass on a route that was bound ahead of the archive composes the session without the project's memory, one on a
+/// route that is bound behind it does so too, and the first one behind the restore brings it back. The log holds the
+/// archive ahead of the operator's act, as behind a run that failed to read it back, and the act sets the routes all the
+/// same. Rejects a state that the pass's own reading of the configuration does not meet, one that a Bind does not meet,
+/// and an act that finds the state in the log and leaves the routes.
 #[tokio::test]
 async fn a_pass_under_an_archive_composes_no_memory() {
     let producer = Arc::new(ProducerState::default());
@@ -1342,8 +1345,20 @@ async fn a_pass_under_an_archive_composes_no_memory() {
         .get(&test_route(7))
         .unwrap()
         .clone();
-    for archived in [None, Some(true), Some(false)] {
-        if let Some(archived) = archived {
+    for (archived, binds_anew) in [
+        (None, false),
+        (Some(true), false),
+        (Some(true), true),
+        (Some(false), false),
+    ] {
+        if binds_anew {
+            handler.unbind_route(test_route(7));
+            handler.bind_route(test_route(7), taken.clone());
+        } else if let Some(archived) = archived {
+            if archived {
+                let digest = capture_key(&project);
+                kernel_routes::archive::tests::log_archive(&kernel, &digest, "archived", 0);
+            }
             set_archive(&handler, &project, archived).await;
         }
         let anew = handler.effective_config(&taken).memory_enabled;

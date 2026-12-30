@@ -205,7 +205,8 @@ pub(crate) mod tests {
 
     /// The routes keep the state of the newest commit where an older reading of the log comes behind it, as that of a call
     /// which another one overtook. The open hands the stored states over ahead of the moment at which a route finds the
-    /// store. Rejects a memory that the last caller wins, and a load behind the store's publication.
+    /// store. Rejects a memory that the last caller wins, a load behind the store's publication, and work that begins
+    /// where nobody can tell of an archive.
     #[tokio::test]
     async fn the_newest_state_stands_and_is_known_before_the_store_is_ready() {
         let dir = tempfile::tempdir().unwrap();
@@ -245,8 +246,17 @@ pub(crate) mod tests {
             loaded = Some(["digest", "another"].map(|digest| archives[digest].is_archived()));
         };
         let policy = StoreOpenPolicy::default();
-        coordinator.open_with(root, policy, cancel, keep).await;
-        assert!(coordinator.kernel_store().is_ok());
+        coordinator
+            .open_with(root.clone(), policy, cancel, keep)
+            .await;
         assert_eq!(loaded, Some([true, true]));
+
+        // Where the log cannot be read, work on an open project is held as well.
+        let store = coordinator.kernel_store().unwrap();
+        assert_eq!(refuse(&store, "open"), Ok(()));
+        let log = rusqlite::Connection::open(root.join("kernel.sqlite")).unwrap();
+        log.execute_batch("ALTER TABLE commit_log RENAME TO away")
+            .unwrap();
+        assert!(refuse(&store, "open").is_err());
     }
 }
