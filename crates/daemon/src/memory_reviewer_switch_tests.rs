@@ -7048,6 +7048,18 @@ async fn a_sentence_in_a_paragraph_of_its_own_replaces_the_statement_through_the
             assert_eq!(rationale["changed_by"]["effect"], "replaced");
             assert_eq!(recorded.len(), 1, "{recorded:?}");
             assert_eq!(recorded[0].1, "visible");
+            // Each of the two is a memory of its own, erased by its own id.
+            for (erased, left) in [(sentence, 1), (THURSDAY, 0)] {
+                let id = memory_id(&rig, &stated(erased)).await;
+                let erase = json!({"op": "erase_decision", "object_id": id, "operator_id": "me"});
+                let (project, operations) = (&rig.project, vec![erase]);
+                let request =
+                    kernel_route_fixtures::commit_request(project, "s3", &id, operations, vec![]);
+                let route = test_route(THIRD);
+                rig.handler.dispatch_value_for_test(route, request).await;
+                assert!(searched(&rig, erased).await.is_empty());
+                assert_eq!(searched(&rig, THURSDAY).await.len(), left);
+            }
         } else {
             assert!(
                 block.lines().any(|line| line.ends_with(&stated(THURSDAY)))

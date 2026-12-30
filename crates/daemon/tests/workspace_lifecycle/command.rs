@@ -863,7 +863,6 @@ async fn a_captured_statement_and_its_correction_are_erased_by_the_id_of_either(
             let answer = json!({"lease": work["lease"], "model": work["model"], "output": output});
             call("memory.capture.submit", "processed", answer).await;
         }
-        client.close().await.expect("the client closes");
         // The two revisions, oldest first: the second replaced the first.
         let ids: Vec<(String, Option<String>)> = {
             let store = kernel(&root);
@@ -890,6 +889,13 @@ async fn a_captured_statement_and_its_correction_are_erased_by_the_id_of_either(
         let live = "SELECT COUNT(*) FROM decisions WHERE invalidated_commit_seq IS NULL";
         assert_eq!(count(&root, live), 2);
 
+        // The read that the list of memories makes.
+        let listed = async || {
+            let request = read_request(&project, "typed", "explicit_search", None);
+            request_json(&client, route, request).await["rows"].to_string()
+        };
+        assert!(listed().await.contains(CORRECTED));
+
         if principal.is_some() {
             let refused = (1, Value::Null, NO_MEMORY_IN_DIRECTORY.to_owned());
             assert_eq!(erase_in(&root, &args, &ids[erased].0), refused);
@@ -906,6 +912,8 @@ async fn a_captured_statement_and_its_correction_are_erased_by_the_id_of_either(
         assert_eq!(answer, applied(0, done()));
         assert_eq!(rows_holding(&kernel(&root), "4321zq"), []);
         assert_eq!(count(&root, live), 0);
+        assert_eq!(listed().await, "[]", "no rule comes back");
+        client.close().await.expect("the client closes");
         daemon.shutdown();
     }
 }
