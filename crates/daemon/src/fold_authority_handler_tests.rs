@@ -325,6 +325,50 @@ async fn a_sibling_binding_keeps_the_change_pending_until_a_quiescent_bind() {
     assert_eq!(stored_authority(&store), Some(true));
 }
 
+#[tokio::test(flavor = "current_thread")]
+async fn status_names_no_failed_run_on_a_route_with_edits_and_no_summaries() {
+    use memory_store::summarizer_timeline::{ModelFailure, ModelFailureCause, ModelFailures};
+    let (handler, store, _dir, project) =
+        handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+    adopt_eidnara_without_firing(&handler, &store).await;
+    let loaded = store.load("ses").unwrap();
+    let mut failed = loaded.meta;
+    failed.history_summarizer.model_failures = Some(ModelFailures {
+        model_chain_digest: "a chain".to_string(),
+        models: vec![ModelFailure::new(
+            "test/model",
+            ModelFailureCause::Unavailable,
+        )],
+        runs: 1,
+        unexplained: false,
+    });
+    store
+        .commit("ses", loaded.row_version, &loaded.core, &failed)
+        .unwrap();
+    handler
+        .summarizer_failures
+        .admit("opencode", "ses")
+        .gave_way(false);
+    for compaction_edits in [true, false] {
+        let config = DaemonConfig {
+            compaction_enabled: false,
+            compaction_edits,
+            ..default_test_config()
+        };
+        bind_with(&handler, &project, 8, config);
+        let request = json!({ "method": "session.status", "session_id": "ses" });
+        let status = call_dispatch_request_on_channel(&handler, 8, request).await;
+        let is_pending = status_summary(&handler, 8)
+            .await
+            .contains("fold authority pending native");
+        assert_eq!(is_pending, !compaction_edits);
+        for member in ["model_failures", "gave_way"] {
+            let is_present = status["history_summarizer"].get(member).is_some();
+            assert_eq!(is_present, !compaction_edits, "{member}: {status}");
+        }
+    }
+}
+
 /// The configuration can name native folds while the last applied authority still has Eidnara fold the session.
 #[tokio::test(flavor = "current_thread")]
 async fn status_names_the_failed_models_by_the_applied_authority() {
@@ -368,8 +412,6 @@ async fn status_names_the_failed_models_by_the_applied_authority() {
             .contains("fold authority pending native")
     );
     assert!(named(8).await, "Eidnara still folds the session");
-    bind_with(&handler, &project, 8, with_edits(native_config()));
-    assert!(!named(8).await, "nobody but the harness summarizes it");
 
     handler.unbind_route(test_route(7));
     bind_with(&handler, &project, 8, native_config());
@@ -1009,9 +1051,7 @@ async fn a_session_with_the_agents_drops_alone_asks_no_summarizer_and_says_no_st
         let (handler, store, _dir, project) =
             handler_with_store(Arc::clone(&producer), default_test_config());
         bind_with(&handler, &project, 7, with_edits(config));
-        // More messages than a window can hold without an archive, which takes the oldest of them.
-        let window = || wrapup_messages(820, 40);
-        let _ = quiet_transform(&handler, window()).await;
+        let _ = quiet_transform(&handler, big_messages()).await;
         let loaded = store.load("ses").unwrap();
         let mut stalled = loaded.meta.clone();
         stalled.history_summarizer.last_no_fire = Some("no_models".to_string());
@@ -1019,7 +1059,7 @@ async fn a_session_with_the_agents_drops_alone_asks_no_summarizer_and_says_no_st
             .commit("ses", loaded.row_version, &loaded.core, &stalled)
             .unwrap();
 
-        let at_the_wall = request_with_usage(window(), 48_000, 50_000);
+        let at_the_wall = request_with_usage(big_messages(), 48_000, 50_000);
         let response = call_transform_request(&handler, at_the_wall).await;
 
         let diagnostics = &response["history_summarizer"];
@@ -1150,9 +1190,14 @@ async fn a_folded_session_keeps_its_summaries_with_the_key_until_a_window_withou
         let kept = quiet_transform(&handler, window("m")).await;
         assert_eq!(kept.to_string().contains(SUMMARY), edits, "{kept}");
         let before = store.load("ses").unwrap().meta.revert_epoch;
-        let _ = quiet_transform(&handler, window("other")).await;
+        let disjoint = quiet_transform(&handler, window("other")).await;
         let resets = store.load("ses").unwrap().meta.revert_epoch - before;
         assert_eq!(resets, u64::from(edits));
+        assert_eq!(disjoint["boundary"], Value::Null, "{disjoint}");
+        if edits {
+            assert_eq!(disjoint["materialize_reason"], "first_render", "{disjoint}");
+            assert!(store.load_history_segments("ses").unwrap().is_empty());
+        }
     }
 }
 
