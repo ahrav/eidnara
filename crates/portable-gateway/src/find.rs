@@ -79,7 +79,7 @@ fn scan_query(query: &str) -> String {
 
 /// The instant a request was received: on the gateway's clock, where its deadline starts, and as wall time, which
 /// decides what has expired and dates the parts of an `offer`: the daemon queues none that is dated ahead of the last
-/// change by which the user turned capture on.
+/// change of the user's file, whatever it changed, or of the time that capture came on again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Received {
     pub at: Instant,

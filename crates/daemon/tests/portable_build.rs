@@ -58,11 +58,10 @@ use portable_conformance::{
     StoreState, Stored, ThroughClient, comparison, fixtures_dir, load_cases, run, run_dir,
 };
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, CaptureAnswer, CaptureBody,
-    CaptureOutcome, Client, Coverage, DEADLINE_MS, EndBody, EndRequest, FindAnswer, FindBody,
-    FindRequest, FindResult, Freshness, MemoryContent, Operation, ReachBody, ReachOutcome,
-    ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request,
-    SourceReport, decode_request,
+    BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, CaptureBody, CaptureOutcome, Client,
+    Coverage, DEADLINE_MS, EndBody, EndRequest, FindAnswer, FindBody, FindRequest, FindResult,
+    Freshness, MemoryContent, Operation, ReachBody, ReachOutcome, ReachRequest, ReachSource,
+    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request, SourceReport, decode_request,
 };
 use sequences::sent;
 use serde_json::{Map, Value};
@@ -3418,13 +3417,9 @@ fn the_pinned_build_refuses_a_well_formed_capture_under_its_request_id() {
         let line = decode_request(&capture.line());
         assert!(matches!(line, Ok(Request::Capture(_))), "{line:?}");
         let answer = provider.capture("g", &capture).expect("an answer");
-        let refused = CaptureAnswer {
-            request_id: Some(capture.request_id),
-            body: CaptureBody::Refused {
-                refusal: Refusal::MalformedRequest,
-            },
-        };
-        assert_eq!(answer, refused);
+        let refused =
+            serde_json::json!({"request_id": capture.request_id, "refusal": "malformed_request"});
+        assert_eq!(serde_json::json!(answer), refused);
     }
     provider.stop().expect("the daemon stops");
 }

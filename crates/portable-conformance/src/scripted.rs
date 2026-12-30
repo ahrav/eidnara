@@ -239,8 +239,7 @@ impl ScriptedProvider {
     pub fn with_capture(self) -> Self {
         let mut listed = Self::listing(self.capabilities).with_version_2();
         for memory in &mut listed.capabilities {
-            let of_memory = memory.source == MEMORY_SOURCE;
-            if of_memory && !memory.operations.contains(&Operation::Capture) {
+            if memory.source == MEMORY_SOURCE {
                 memory.operations.push(Operation::Capture);
             }
         }

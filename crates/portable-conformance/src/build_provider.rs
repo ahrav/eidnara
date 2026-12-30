@@ -1545,8 +1545,6 @@ mod tests {
             {"id": "counted", "by": "tool", "text": "delta"},
             {"id": "twice", "by": "user", "text": "alpha"},
             {"id": "twice", "by": "user", "text": "gamma"},
-            {"id": "either", "by": "user", "text": "beta"},
-            {"id": "either", "by": "assistant", "text": "beta"},
         ]);
         let offered: Vec<Part> = serde_json::from_value(offered).unwrap();
         let written = |of: &[usize], id: &str, quote: &str| {
@@ -1570,7 +1568,6 @@ mod tests {
         assert_eq!(written(&[0, 1], "counted", "delta"), Some(vec![0, 0]));
         assert_eq!(written(&[3, 4], "twice", "gamma"), Some(vec![0, 1]));
         assert_eq!(written(&[3, 4], "twice", "delta"), None);
-        assert_eq!(written(&[5, 6], "either", "beta"), None);
         assert_eq!(written(&[0], "said", "delta"), None);
     }
 

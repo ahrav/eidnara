@@ -342,19 +342,25 @@ async fn a_change_reading_goes_to_no_host_behind_the_users_no() {
 
 /// Alone here: the capture switch of the route itself. A second route of the host's session whose configuration has memory,
 /// the promotion or the consent off takes no part, gets no work and stores no result, also under a lease that the first
-/// route took while its switch was on: each call answers `disabled`. `kernel.commit` commits on a host's route whose memory
+/// route took while its switch was on: each call answers `disabled`. The first route's lease stands behind it, and on a
+/// plugin's route it has ended. `kernel.commit` commits on a host's route whose memory
 /// is off, and capture does not.
 #[tokio::test]
 async fn a_hosts_route_whose_capture_is_off_takes_no_part_and_stores_no_result() {
     type TurnOff = fn(&mut DaemonConfig);
-    let switches: [(&str, TurnOff); 3] = [
+    let switches: [(&str, TurnOff); 4] = [
         ("memory", |config| config.memory_enabled = false),
         ("promotion", |config| config.auto_promote = false),
         ("consent", |config| config.memory_auto_capture = false),
+        ("a plugin's", |config| config.memory_auto_capture = false),
     ];
     for (switch, turn_off) in switches {
         let (handler, store, _dir, project) = handler_on_a_kernel().await;
-        let mut binding = binding_of(&project, OBSERVATIONAL_HARNESS, "ses");
+        let (harness, left) = match switch {
+            "a plugin's" => ("pi", "stale"),
+            _ => (OBSERVATIONAL_HARNESS, "processed"),
+        };
+        let mut binding = binding_of(&project, harness, "ses");
         let on = Host::bind(&handler, 7, binding.clone());
         on.offer("m1", "user", STATED).await;
         let work = on.work().await;
@@ -368,6 +374,7 @@ async fn a_hosts_route_whose_capture_is_off_takes_no_part_and_stores_no_result()
         assert_eq!(off.answer(&work, &output).await, disabled, "{switch}");
         assert_eq!(summaries(&handler, &project), [""; 0], "{switch}");
         assert_eq!(held_texts(&store), [STATED], "{switch}");
+        assert_eq!(on.answer(&work, &output).await["state"], left, "{switch}");
     }
 }
 

@@ -602,7 +602,7 @@ async fn a_result_behind_the_users_no_stores_nothing_and_ends_its_lease() {
     assert_eq!(host.summaries("delta").await, [stated(KITE)]);
 }
 
-/// A key that the build does not know may be a misspelled no, so it denies each `capture`. The same binding is served once the
+/// A key that the build does not know may be a misspelled no, so it denies an `offer`. The same binding is served once the
 /// user corrects the key.
 #[tokio::test]
 async fn a_misspelled_no_denies_each_offer_until_its_key_is_corrected() {
