@@ -57,6 +57,8 @@ export interface RequestView {
     bytes: number;
     /** How many of its messages hold the mark of the tool output that a case drops. */
     marks: number;
+    /** A digest and the bytes of each message, in order: what a provider's cache of the request before can still serve is the common beginning. */
+    parts: [string, number][];
     /** The calls whose result the request holds without the call in the assistant message before it. A provider refuses such a request. */
     unpaired: string[];
     /** Where asked for: the role and the first characters of each message. */
@@ -103,6 +105,10 @@ export function requestView(messages: readonly unknown[], withHeads = false): Re
         bytes: texts.reduce((sum, text) => sum + Buffer.byteLength(text), 0),
         marks: texts.filter((text) => text.includes(MARK)).length,
         unpaired: unpairedResults(messages),
+        parts: messages.map((message, at) => [
+            sha([(message as { role?: string }).role, texts[at]]).slice(0, 8),
+            Buffer.byteLength(texts[at] ?? ""),
+        ]),
         ...(withHeads
             ? {
                   heads: messages.map(
