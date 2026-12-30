@@ -2912,7 +2912,7 @@ that serve versions 1 and 2 already.
   `contract-release-1` is the only one. A product release, a tag `eidnara-<date>`, is none. It may bind version 2, which
   is a draft by name until a contract release publishes it, and its manifest names the pinned build of release 1 and
   that build's versions alone.
-- Reason: the text and the cases of a draft change between two product releases, so a manifest that named them would
+- Reason: the text and the cases of a draft can change between two product releases, so a manifest that named them could
   name another version 2 at each.
 - What binds from here: the contract release that publishes version 2 names its cases and a build that binds it.
 - Evidence: the release check.
