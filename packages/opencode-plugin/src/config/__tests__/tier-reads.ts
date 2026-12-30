@@ -186,6 +186,13 @@ export function misreadNames(loader: Loader) {
     );
 }
 
+/** The two causes of a name's refusal, each with the words that the loader's sentence puts behind the user's file. */
+const REFUSALS = {
+    "names a file": " names a file that is not UTF-8, so its name cannot be read",
+    "cannot be read":
+        " cannot be read as a name of 1 to 256 bytes, or a {env:} or {file:} in it gave no value, or the file does not parse",
+};
+
 /** What the loader reads of a user's file `text` beside a file `name` that holds `held`, each saved in Latin-1. */
 export function latin1Reads(loader: Loader, text: string, held = "") {
     return inRoot((root) => {
@@ -199,9 +206,10 @@ export function latin1Reads(loader: Loader, text: string, held = "") {
                 startsADaemon: mayDemandStart(resolveConnectionOrigin({ connectionFile })),
             };
         } catch (error) {
-            const refusal =
-                /UnusablePrincipalError: The "principal" in \S+ (names a file|cannot be read)/;
-            const cause = refusal.exec(String(error))?.[1];
+            // The user's file may stand at any path, so the cause is read from the end of the sentence that names the file.
+            const sentence = /UnusablePrincipalError: The "principal" in (.*)\. Without the name, /;
+            const said = sentence.exec(String(error))?.[1];
+            const cause = Object.entries(REFUSALS).find(([, words]) => said?.endsWith(words))?.[0];
             if (!cause) throw error;
             return `refused: ${cause}`;
         }
