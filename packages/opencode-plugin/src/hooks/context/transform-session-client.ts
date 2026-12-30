@@ -1967,9 +1967,18 @@ export function createTransformSessionClient(
             }
             return { newest: -1 };
         };
+        /** The first id of the harness's own array behind a compaction. It can cost the host a walk over the session. */
+        const compactedHead = (): string | undefined => {
+            try {
+                return source.isCompacted?.() ? host.idAt(0) : undefined;
+            } catch {
+                return undefined;
+            }
+        };
         /**
          * The tokens of a request by the provider's count of the one before it, where the two can be compared. Where
-         * no record says what that one held, what this one puts in is left out unless `countsAll`.
+         * no record says what that one held, what this one puts in is left out unless `countsAll`. The gate asks so, and
+         * it alone gets the count of a request that went out bare behind the compaction that the session begins with.
          */
         const countSince = (
             answer: number,
@@ -1981,14 +1990,17 @@ export function createTransformSessionClient(
         ): number | undefined => {
             if (counted === undefined) return undefined;
             const { newest: known, window: sent, hostHead: sentHead } = requestOf(answer);
-            // Behind a compaction the answer can be to a longer request from before it. The gate, which asks with
-            // `countsAll`, takes the count of one where the harness's own array went out behind this same compaction.
-            const isSinceCompaction =
-                countsAll && sentHead !== undefined && sentHead === host.idAt(0);
             // Of any other one the client knows nothing more. The harness sent its own array, or, where the session
             // had folds, what went out can have held already what the daemon puts in.
-            if (!sent && (hadFolds || (source.isCompacted?.() && !isSinceCompaction)))
-                return undefined;
+            if (!sent && hadFolds) return undefined;
+            // Behind a compaction the answer can be to a longer request from before it, or to one that left no record. A
+            // record that does not stand right ahead of the answer can be of another request than the counted one.
+            const isBareSince = () =>
+                countsAll &&
+                known === answer - 1 &&
+                sentHead !== undefined &&
+                sentHead === compactedHead();
+            if (!sent && source.isCompacted?.() && !isBareSince()) return undefined;
             const newest = sent ? known : answer - 1;
             const window = captured.members;
             const since = unlessShort(() =>
@@ -3269,13 +3281,6 @@ export function createTransformSessionClient(
                 source.requestTokensAt && !source.summarizes
                     ? host.idAt(host.length - 1)
                     : undefined;
-            let firstId: string | undefined;
-            try {
-                // Asked for only behind a compaction: it can be a walk over the whole session.
-                if (lastId !== undefined && source.isCompacted?.()) firstId = host.idAt(0);
-            } catch {
-                // A first row that cannot be read has no id, and it can be what the pass has failed by.
-            }
             const error =
                 caught instanceof CaptureBudgetExceeded
                     ? new PassDeclined(sessionId, "capture_bytes", caught.message)
@@ -3288,6 +3293,8 @@ export function createTransformSessionClient(
             // However a wait ended without the summary, the user is told so, but for a turn that is over.
             const hasBegun = rerun?.ahead?.isTold || hasTold === "begins" || hasTold === "without";
             const isOver = source.turn?.aborted || lease.signal.aborted;
+            // Read ahead of the last output, as `lastId` is. A request that another call took over is told by that call.
+            const firstId = lastId === undefined || isOver ? undefined : compactedHead();
             const isUnreadable = reason === "history_unreadable";
             const later = error instanceof PassDeclined ? error.later : answersLater(error);
             // Until somebody acts no pass can say which memories still hold.
@@ -3320,9 +3327,9 @@ export function createTransformSessionClient(
                 if (!rerun?.absent)
                     markFailure(sessionId, state, error, servedLastApplied, isWithoutMemory);
             }
-            // The harness sends its own array all the same, and what stands in it is not told here, or the last output,
-            // with what that put in the window's place. Only a turn that is over sends none. Of a call that took the
-            // place of this pass `sentUnchanged` tells.
+            // The harness sends its own array all the same, of which no more than the first id behind a compaction is told
+            // here, or the last output, with what that put in the window's place. Only a turn that is over sends none. Of a
+            // call that took the place of this pass `sentUnchanged` tells.
             if (lastId !== undefined && !source.turn?.aborted && states.get(sessionId) === state)
                 noteRequest(state.requests, {
                     newestId: lastId,

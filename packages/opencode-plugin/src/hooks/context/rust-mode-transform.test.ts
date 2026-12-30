@@ -5893,6 +5893,7 @@ describe("a session that OpenCode compacted", () => {
     // Rejects an adapter by whose rows the two requests do not begin with the same row of OpenCode's compaction. By its
     // bytes, which are more than 28,571 tokens with the headroom, the second one stays without the block as well. A start
     // of the plugin, which knows of no request, leaves it out: that rejects an adapter that does not see the compaction.
+    // OpenCode folds the session itself.
     it("puts the block back behind a compaction by the count of the request that went out without it", async () => {
         const sessionId = `rust-compacted-count-${Date.now()}`;
         installAvailabilityDb(sessionId, {});
@@ -5920,14 +5921,15 @@ describe("a session that OpenCode compacted", () => {
             parts: [{ type: "text", text: "r".repeat(1_750) }],
         };
         const { client } = recordingClient((request) =>
-            recipeResponse(request, [block, ...messages]),
+            recipeResponse(request, [block, ...messages], LEFT_TO_OPENCODE),
         );
         const limitSpy = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(
             27_904,
         );
         try {
             const started = () => {
-                const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+                const deps = { ...makeDeps(), compactionOff: true };
+                const transform = createRustModeTransform(deps, { moduleClient: client });
                 return async () => {
                     const output = { messages: [...messages] as unknown[] };
                     await transform.run(sessionId, output);
