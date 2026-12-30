@@ -244,6 +244,17 @@ describe("what the loaded configuration says to the memory list and to eidnara_m
         }
     });
 
+    // Rejects a start that leaves the tool without the name of the user's file.
+    it("shows forProject in the description and the schema where the user's file names a person", async () => {
+        for (const config of [{ principal: "alice" }, {}]) {
+            const { registrations } = await registeredHandlers(config);
+            const tool = registrations.toolDefinitions.get("eidnara_memory");
+            const surface = [String(tool?.description), JSON.stringify(tool?.parameters)];
+            const isNamed = "principal" in config;
+            expect(surface.map((text) => text.includes("forProject"))).toEqual([isNamed, isNamed]);
+        }
+    });
+
     it("says in an empty list when what waits can be dropped, where the user's file names no model", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-pi-list-empty-"));
         tempRoots.push(root);
@@ -1576,6 +1587,72 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(ctx.ui.notify).toHaveBeenCalledTimes(1);
             expect(logged.calls.filter(([said]) => said === line[0])).toHaveLength(4);
             expect(logged.text()).not.toMatch(/zebras|lanterns/i);
+        } finally {
+            logged.restore();
+            call.mockRestore();
+        }
+    });
+
+    // Rejects a notice in the session that the screen went on to, and one behind an answer that names no correction.
+    it("tells what became of a correction in the session where it was said, and in no other", async () => {
+        const [replaced, stands] = ["a", "b"].map((digit) => `mem_${digit.repeat(32)}`);
+        const answer = { state: "ready", replaced: [replaced], not_replaced: [stands] };
+        const notice = [
+            "Memory replaced this rule with what you said:",
+            replaced,
+            "Memory kept what you said for search and did not replace this rule, which still stands; a correction in a plain sentence of its own can replace it:",
+            stands,
+        ].join("\n");
+        const next = Promise.withResolvers<unknown>();
+        const replies: unknown[] = [next.promise];
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (input) => {
+                if (input.method !== "memory.capture.next") return { state: "accepted" };
+                return replies.shift() ?? { state: "ready" };
+            },
+        );
+        const logged = everyLogCall(spyOn);
+        try {
+            const { agentEnd, registrations } = await agentEndHandler();
+            const sessionStart = registrations.handlers.get("session_start") as SessionHandler;
+            const ctx = captureContext({ model: { provider: "openai", id: "test" } });
+            const turn = async (context: typeof ctx) => {
+                await agentEnd({}, context);
+                await __test.settleMemoryCapture();
+            };
+            await sessionStart({ reason: "startup" }, ctx);
+            await agentEnd({}, ctx);
+            const { getSessionId } = ctx.sessionManager;
+            ctx.sessionManager.getSessionId = () => "another-session";
+            next.resolve(answer);
+            await __test.settleMemoryCapture();
+            ctx.sessionManager.getSessionId = getSessionId;
+            await turn(ctx);
+            expect(ctx.ui.notify).not.toHaveBeenCalled();
+
+            replies.push(answer);
+            await turn(ctx);
+            const shown = [[notice, "warning"]];
+            expect(ctx.ui.notify.mock.calls as unknown[]).toEqual(shown);
+
+            // Print mode has no UI: the log alone has it.
+            const headless = { ...ctx, hasUI: false, mode: "print" };
+            await sessionStart({ reason: "startup" }, headless);
+            replies.push(answer);
+            await turn(headless);
+            expect(ctx.ui.notify.mock.calls as unknown[]).toEqual(shown);
+
+            // An answer to a run without a UI is for the next terminal, and for none that came on meanwhile.
+            const late = Promise.withResolvers<unknown>();
+            replies.push(late.promise);
+            await agentEnd({}, headless);
+            await sessionStart({ reason: "startup" }, ctx);
+            late.resolve(answer);
+            await __test.settleMemoryCapture();
+            expect(ctx.ui.notify.mock.calls as unknown[]).toEqual(shown);
+            const line = [`[eidnara][pi] ${notice}`];
+            const lines = logged.calls.filter(([said]) => said === line[0]);
+            expect(lines).toEqual([line, line, line, line]);
         } finally {
             logged.restore();
             call.mockRestore();

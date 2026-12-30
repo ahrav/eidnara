@@ -189,6 +189,9 @@ describe.each(HARNESSES)("every notice that comes by itself in %s", (harness) =>
         const days = { firstAtMs: Date.UTC(2026, 10, 24), lastAtMs: Date.UTC(2026, 11, 28) };
         const all = { count: 9, unopened: 2, elsewhere: 3, ...days };
         const off = { history_summarizer: { disable: true } };
+        const ids = [`mem_${"0".repeat(32)}`];
+        const corrected = capture.correctionNotice({ replaced: ids, not_replaced: ids });
+        expect(corrected.notice).toContain("Memory replaced");
         const texts: Record<string, string | undefined> = {
             ...Object.fromEntries(
                 [
@@ -216,6 +219,8 @@ describe.each(HARNESSES)("every notice that comes by itself in %s", (harness) =>
                 new Map([["mem_0", "a ".repeat(40)]]),
             ),
             foreign: capture.foreignSessionNotice(),
+            corrected: corrected.notice,
+            "corrected elsewhere": corrected.elsewhere,
             "came on": capture.captureCameOnNotice(undefined),
             "came on at a named daemon": capture.captureCameOnNotice("/run/eidnara.json"),
             "no history": noHistoryNotice("a prompt of mine ".repeat(40)),
