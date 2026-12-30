@@ -124,7 +124,8 @@ mod tests {
 
     /// A deletion counts for its own projects, whomever a route of them names, and a later one of the session adds its
     /// own. An entry names four; one for more counts for every project, and so does each behind it. Fails for an entry
-    /// that keeps the id alone, one that forgets the projects of an earlier deletion, and one with no bound.
+    /// that keeps the id alone, one that forgets the projects of an earlier deletion, one with no bound, and a look that
+    /// takes an id for another one that it opens.
     #[test]
     fn a_session_is_deleted_for_the_projects_of_its_deletions_and_for_no_other() {
         let mut deleted = DeletedSessions::default();
@@ -132,7 +133,7 @@ mod tests {
             let queues: Vec<String> = queues.iter().map(|key| (*key).to_owned()).collect();
             deleted.contains_in("s", &queues)
         };
-        deleted.insert("another", 1, of(&["b"]));
+        deleted.insert("s-another", 1, of(&["b"]));
         deleted.insert("s", 2, of(&["a"]));
         assert!(is_deleted_for(&deleted, &["a"]));
         assert!(is_deleted_for(&deleted, &["a:principal:p"]));

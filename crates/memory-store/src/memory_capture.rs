@@ -6263,12 +6263,15 @@ mod tests {
     const INITECH: &str = "31125e6d2b44c906027cc57a404af6cb5a574a616aeb0373be63573128df2238";
 
     /// A store whose session `session` has lineage on `roots` and a row in each of `queues`, by its key and whether it
-    /// waits. A row's message id is its key.
+    /// waits. A row's message id is its key. Another session has lineage on each project, which says nothing of this one.
     fn session_of(roots: &[&str], queues: &[(&str, bool)]) -> (tempfile::TempDir, MemoryStore) {
         let dir = tempfile::tempdir().unwrap();
         let store = MemoryStore::open_for_test(dir.path(), "capture");
-        let lineage = roots.iter().map(|root| {
-            format!("INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('session','{root}',1);")
+        let own = roots.iter().map(|root| ("session", root));
+        let others = ["/acme", "/globex", "/initech"];
+        let lineage = own.chain(others.iter().map(|root| ("unasked", root)));
+        let lineage = lineage.map(|(session, root)| {
+            format!("INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('{session}','{root}',1);")
         });
         let rows = queues.iter().map(|(key, waits)| {
             let (text, commit) = if *waits { ("A fact.", "NULL") } else { ("", "7") };
