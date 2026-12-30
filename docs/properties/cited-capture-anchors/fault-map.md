@@ -36,7 +36,7 @@ that adds this part.
 | `p2-anchor-verdict-cache-key-covers-row-head-and-boundary` | F5, F3 |
 | `p2-decision-parents-must-be-live-at-insert` | F6 |
 | `p2-citing-decision-carries-at-least-its-evidence-class` | a restrictive evidence class only |
-| `p2-cited-evidence-is-never-retired-or-swept` | F15; a session delete while a decision cites one of the session's captures; an erase of a record that cites a capture which another live row cites; a correction or a retirement of a memory that cites a capture which another live row cites or a memory review or a backup holds |
+| `p2-cited-evidence-is-never-retired-or-swept` | F15; a session delete while a decision cites one of the session's captures; an erase of a record that cites a capture which another live row cites; a correction or a retirement of a memory that cites a capture which another live row cites or a memory review holds |
 | `p2-capture-commit-replays-by-job-key-and-frozen-digest` | F7, F11 |
 | `p2-capture-quote-is-an-exact-substring-of-its-own-batch-source` | F9 |
 | `p2-capture-job-and-decision-identity-derive-from-the-source-tuple` | F13, F16 |
@@ -79,8 +79,9 @@ violation.
   hashed `message_id`. Constructed since U3 by
   `misses_carry_one_closed_reason_each_and_the_counters_follow_them`.
 - `sometimes(one_message_id_in_two_sessions)`: two sessions publish one
-  message id before a capture of one of them is cited. Queued; no test
-  constructs it yet.
+  message id before a capture of one of them is cited. Constructed since
+  #2390 by `a_message_of_two_sessions_ends_in_each_by_itself`, which names
+  the evidence itself; the check of the lookup in that state is queued.
 
 ## Ranking by oracle cost
 

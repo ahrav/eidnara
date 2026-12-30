@@ -1478,7 +1478,7 @@ impl Envelope<'_> {
             .map_err(map_sqlite)
     }
 
-    /// The live harness captures whose last citation ended: each live evidence object of [`crate::HARNESS_CAPTURE_RETENTION_CLASS`], by its object id, that a decision once cited, by its own row or by one of its events, that no live row cites, and that no hold of a memory review, of its run or of its proposal, or of a backup covers at `now`. The hold of a search projection does not count: it keeps the artifact's bytes and not the row. A live source descriptor is a live row that cites its capture. A capture that no decision ever cited is left out, and so is one that [`Self::retire_evidence`] refuses since its object is of another kind than `evidence`. At most `max_rows`, the oldest retention deadline first. One call reads the live captures of every session.
+    /// The live harness captures whose last citation ended: each live evidence object of [`crate::HARNESS_CAPTURE_RETENTION_CLASS`], by its object id, that a decision once cited, by its own row or by one of its events, that no live row cites, and that no hold of a memory review, of its run or of its proposal, covers at `now`. A review reads a message through its live row. A backup and a search projection read the file, which the collector keeps under their holds, so those do not count here as they do for the expiry sweep: a row that waited for them would stay readable while one such hold follows the other. The change that adds a kind of hold decides whether it counts here. A hold with no deadline stands until its release. A live source descriptor is a live row that cites its capture. A capture that no decision ever cited is left out, and so is one that [`Self::retire_evidence`] refuses, since its object is of another kind than `evidence` or since today's scanner would rewrite its id: one refusal would roll a caller's page back. At most `max_rows` of the rest, the oldest retention deadline first. One call reads the live captures of every session.
     ///
     /// # Errors
     ///
@@ -1486,9 +1486,9 @@ impl Envelope<'_> {
     pub fn captures_past_their_last_citation(
         &self,
         now: i64,
-        max_rows: usize,
+        max_rows: std::num::NonZeroUsize,
     ) -> Result<Vec<String>, KernelError> {
-        // Few captures were ever cited, so that test stands ahead of the others.
+        // Two covering indexes answer whether a decision ever cited the row, so that test stands ahead of the others.
         let sql = format!(
             "SELECT e.object_id FROM evidence_meta e INDEXED BY idx_evidence_live_retention
              WHERE e.retention_class=?1 AND e.invalidated_commit_seq IS NULL
@@ -1498,21 +1498,25 @@ impl Envelope<'_> {
                AND EXISTS(SELECT 1 FROM object_registry g WHERE g.object_id=e.object_id
                             AND g.object_kind='evidence' AND g.invalidated_commit_seq IS NULL)
                AND NOT EXISTS(SELECT 1 FROM capture_pin_refs r JOIN capture_pins p USING(capture_pin_id)
-                              WHERE r.evidence_id=e.evidence_id AND p.pin_kind IN (?2,?3,'backup')
+                              WHERE r.evidence_id=e.evidence_id AND p.pin_kind IN (?2,?3)
                                 AND COALESCE(r.released_at,p.released_at,p.purge_degraded_at) IS NULL
-                                AND p.expires_at>?4)
-             ORDER BY e.retain_until,e.evidence_id LIMIT ?5"
+                                AND (p.expires_at IS NULL OR p.expires_at>?4))
+             ORDER BY e.retain_until,e.evidence_id"
         );
         let of = rusqlite::params![
             crate::HARNESS_CAPTURE_RETENTION_CLASS,
             crate::MEMORY_REVIEWER_EXECUTION_HOLD_KIND,
             crate::MEMORY_REVIEWER_REVIEW_HOLD_KIND,
             now,
-            i64::try_from(max_rows).unwrap_or(i64::MAX),
         ];
+        let is_refused = |id: &String| !crate::is_clean_identity(id);
         self.tx
             .prepare_cached(&sql)
-            .and_then(|mut statement| statement.query_map(of, |row| row.get(0))?.collect())
+            .and_then(|mut statement| {
+                let ids = statement.query_map(of, |row| row.get(0))?;
+                let ids = ids.filter(|id| !id.as_ref().is_ok_and(is_refused));
+                ids.take(max_rows.get()).collect()
+            })
             .map_err(map_sqlite)
     }
 }

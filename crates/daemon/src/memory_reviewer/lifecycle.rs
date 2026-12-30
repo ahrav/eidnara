@@ -1,6 +1,7 @@
-//! The MemoryReviewer's operator surface and expiry maintenance: one task per data home samples content-free ledger facts from the Memory Store into the `metrics.memory_reviewer` block and runs the kind-specific cleanup between samples. The Memory Store closes jobs and frozen selections past their queue deadlines with recorded terminal outcomes. The Kernel retires expired MemoryReviewer-only captures and each captured message that a memory once cited, once no live row cites it and no memory review or backup holds it, then abandons expired staging runs and review inputs, releases capture pins, and reclaims unreferenced artifacts through its own staging maintenance. Behind that it asks its collector again for the artifacts that a deleted session, an erased record or a message behind its last citation left. Neither sweep touches a live reservation, an accepted dependency, or an independent original: the Memory Store spares receipts in progress, and the Kernel's staging maintenance abandons only runs past their deadline and deletes only terminal rows past retention. The same pass prunes the capture queue under the hour's claim that an enqueue takes too, and last the Kernel's outbox: each row up to the lowest checkpoint of the registered consumers, whatever its age, and none where no consumer is registered.
+//! The MemoryReviewer's operator surface and expiry maintenance: one task per data home samples content-free ledger facts from the Memory Store into the `metrics.memory_reviewer` block and runs the kind-specific cleanup between samples. The Memory Store closes jobs and frozen selections past their queue deadlines with recorded terminal outcomes. The Kernel retires expired MemoryReviewer-only captures and each captured message that a memory once cited, once no live row cites it and no memory review holds it, then abandons expired staging runs and review inputs, releases capture pins, and reclaims unreferenced artifacts through its own staging maintenance. Behind that it asks its collector again for the artifacts that a deleted session, an erased record or a message behind its last citation left. Neither sweep touches a live reservation, an accepted dependency, or an independent original: the Memory Store spares receipts in progress, and the Kernel's staging maintenance abandons only runs past their deadline and deletes only terminal rows past retention. The same pass prunes the capture queue under the hour's claim that an enqueue takes too, and last the Kernel's outbox: each row up to the lowest checkpoint of the registered consumers, whatever its age, and none where no consumer is registered.
 
 use std::collections::HashSet;
+use std::num::NonZeroUsize;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -33,6 +34,9 @@ pub(crate) const ENDED_BY: [(&str, &str); 3] = [
     (source_capture::PRODUCER, CITATION_END),
 ];
 
+/// The most captures that one pass ends behind their last citation, in one commit: as many as the expiry sweep takes.
+const CITATION_END_PAGE: NonZeroUsize =
+    NonZeroUsize::new(kernel::MAX_EXPIRED_CAPTURES_PER_CALL).unwrap();
 /// How long the read of [`end_uncited_captures`] waits for a pooled reader.
 const CITATION_READ_WAIT: Duration = Duration::from_secs(5);
 
@@ -357,21 +361,21 @@ pub fn reconcile_review_holds(
     Ok(Some(released))
 }
 
-/// Ends one page of the captured messages whose last citation ended ([`kernel::Envelope::captures_past_their_last_citation`]), [`kernel::MAX_EXPIRED_CAPTURES_PER_CALL`] at most, and returns whether it made a commit. The commit lists the page anew under the writer, so that a message which a row came to cite, or a review or a backup to hold, since the read stays. Where either listing is empty, nothing is committed.
+/// Ends one page of the captured messages whose last citation ended ([`kernel::Envelope::captures_past_their_last_citation`]), [`CITATION_END_PAGE`] at most, and returns whether it made a commit. The commit lists the page anew under the writer, so that a message which a row came to cite, or a review to hold, since the read stays. Where either listing is empty, nothing is committed.
 fn end_uncited_captures(
     kernel: &kernel::KernelStore,
     now_ms: i64,
 ) -> Result<bool, kernel::KernelError> {
     let page = |envelope: &kernel::Envelope<'_>| {
-        envelope.captures_past_their_last_citation(now_ms, kernel::MAX_EXPIRED_CAPTURES_PER_CALL)
+        envelope.captures_past_their_last_citation(now_ms, CITATION_END_PAGE)
     };
     let (tip, owed) =
         kernel.preview(Instant::now() + CITATION_READ_WAIT, |preview| page(preview))?;
     if owed.is_empty() {
         return Ok(false);
     }
-    // The tip alone makes the key. A commit moves it, so a stored receipt is of a pass that read beside this one, and what that one left goes with a later pass.
-    let operation_key = format!("{CITATION_END}:{tip}");
+    // The commit judges the page anew, so nothing rests on a receipt. The time beside the tip keeps an earlier one, whoever left it, from answering for this pass.
+    let operation_key = format!("{CITATION_END}:{tip}@{now_ms}");
     let intent = kernel::CommitIntent {
         producer: source_capture::PRODUCER.to_owned(),
         request_digest: identity_digest(operation_key.as_bytes()),
@@ -430,7 +434,8 @@ fn kernel_slice(
         return Ok(None);
     };
     let (_, reclaimed) = kernel.reclaim_ended(&ENDED_BY, now_ms, cancelled)?;
-    advanced |= ended? || maintained || reclaimed > 0;
+    let ended = ended?;
+    advanced |= ended || maintained || reclaimed > 0;
     Ok(Some(advanced))
 }
 
@@ -1686,16 +1691,16 @@ mod tests {
         let ahead = outbox_commits(&kernel_db);
         assert!(ahead.starts_with(&planted));
         kernel_db.execute_batch("DROP TRIGGER kept").unwrap();
-        // The eleventh check of a pass with a Kernel stands between the maintenance and the prune.
+        // The twelfth check of a pass with a Kernel stands between the maintenance and the prune.
         let checks = std::cell::Cell::new(0);
         let shutdown = || {
             checks.set(checks.get() + 1);
-            checks.get() > 10
+            checks.get() > 11
         };
         assert!(sweep_and_sample(&store, Some(&kernel_store), now_ms, None, &shutdown).is_none());
         assert_eq!(
             (checks.get(), outbox_commits(&kernel_db)),
-            (11, ahead.clone())
+            (12, ahead.clone())
         );
         assert_eq!(pass(), (true, false), "no row is left for an early pass");
         let behind: Vec<i64> = ahead.into_iter().filter(|commit| *commit > read).collect();

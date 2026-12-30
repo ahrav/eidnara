@@ -8,6 +8,8 @@
 //! capture publishes one. Every planted text is of made-up words.
 
 use std::collections::BTreeMap;
+use std::num::NonZeroUsize;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -25,8 +27,9 @@ use daemon::search_lifecycle_owner::{CLAIM_SLICE_BOUNDS, SearchLifecycleOwner};
 use kernel::applicability::EvalBudget;
 use kernel::source_identity::OccurrenceClass;
 use kernel::{
-    ArtifactErrorKind, ArtifactHandle, ArtifactIngestRequest, ArtifactStorageStep, DecisionSpec,
-    KernelStore, LiveDescriptor, MemoryReviewerHoldBinding, ProviderEgress, Sensitivity,
+    ArtifactErrorKind, ArtifactHandle, ArtifactIngestRequest, ArtifactStorageStep, BackupRequest,
+    CommitIntent, DecisionSpec, KernelStore, LiveDescriptor, MemoryReviewerHoldBinding,
+    ProviderEgress, Sensitivity,
 };
 use memory_store::MemoryStore;
 use rusqlite::{Connection, OpenFlags};
@@ -80,7 +83,6 @@ fn capture_one(
     text: &str,
     at: i64,
 ) -> ArtifactHandle {
-    let info = |member: &str| message["info"][member].as_str().expect("an id");
     let domain = "harness-capture";
     let mut route = None;
     let seeded = format!("{message}:{}", project.display());
@@ -95,7 +97,7 @@ fn capture_one(
     let session = SessionIdentity {
         project_id,
         harness: Harness::OpenCode,
-        session_id: info("sessionID").to_owned(),
+        session_id: message["info"]["sessionID"].as_str().unwrap().to_owned(),
     };
     let units = opencode_units(&session, message).expect("the message's units");
     assert_eq!(units.len(), 1);
@@ -405,6 +407,17 @@ async fn a_deleted_sessions_object_stands_under_the_hold_of_a_current_projection
     assert!(!published(&scene.daemon, &ended));
 }
 
+/// Has the store refuse each commit that would end a message behind its last citation, whichever loop makes the pass, so
+/// that a test of an erase reads its message until the erase ends it.
+fn refuse_citation_ends(daemon: &KernelDaemon) -> Connection {
+    let direct = Connection::open(daemon.data_home().join(KERNEL_STORE)).unwrap();
+    let refuse = "CREATE TRIGGER refuse BEFORE INSERT ON commit_log
+                  WHEN NEW.operation_key LIKE 'source-citation-end:%'
+                  BEGIN SELECT RAISE(ABORT,'refused'); END;";
+    direct.execute_batch(refuse).unwrap();
+    direct
+}
+
 /// One pass of the maintenance loop. The daemon's own loop can make another at any time, so a test asserts that a file
 /// stands only where something keeps it.
 fn maintain(daemon: &KernelDaemon) {
@@ -415,9 +428,10 @@ fn maintain_at(daemon: &KernelDaemon, now: i64) {
     pass_at(&daemon.memory_store().unwrap(), &daemon.store(), now);
 }
 
-fn pass_at(memory: &MemoryStore, kernel: &KernelStore, now: i64) {
-    let pass = sweep_and_sample(memory, Some(kernel), now, None, &|| false);
-    assert!(pass.unwrap().healthy);
+fn pass_at(memory: &MemoryStore, kernel: &KernelStore, now: i64) -> bool {
+    let pass = sweep_and_sample(memory, Some(kernel), now, None, &|| false).unwrap();
+    assert!(pass.healthy);
+    pass.advanced
 }
 
 /// A session deleted right behind its capture, ahead of the claim consumer's step: the file stands behind the delete
@@ -767,6 +781,7 @@ async fn a_capture_that_two_memories_cite_ends_with_the_second_erase() {
 #[tokio::test]
 async fn an_erase_ends_a_capture_whose_descriptor_expired_while_a_revision_cited_it() {
     let daemon = start_opencode().await;
+    refuse_citation_ends(&daemon);
     let (store, text) = (daemon.store(), prose("expired", 12));
     let observed_at = now_ms();
     let expired = capture(&store, daemon.project(), "msg", &text, observed_at);
@@ -990,6 +1005,7 @@ async fn an_erased_text_equal_to_its_cited_message_is_pending_until_the_file_goe
 #[tokio::test]
 async fn a_tool_result_stays_read_where_its_retirement_fails_and_ends_with_the_repeat() {
     let daemon = start_opencode().await;
+    refuse_citation_ends(&daemon);
     let (store, text) = (daemon.store(), prose("printed", 12));
     let message = json!({
         "info": {"id": "msg", "sessionID": SESSION, "role": "assistant",
@@ -1021,6 +1037,7 @@ async fn a_tool_result_stays_read_where_its_retirement_fails_and_ends_with_the_r
 #[tokio::test]
 async fn a_repeat_whose_one_retirement_fails_is_pending_with_all_else_done() {
     let daemon = start_opencode().await;
+    refuse_citation_ends(&daemon);
     let (store, text) = (daemon.store(), prose("shared", 12));
     let shared = capture(&store, daemon.project(), "msg", &text, now_ms());
     let notes = vec![insert("first", "first"), insert("second", "second")];
@@ -1061,6 +1078,7 @@ async fn a_repeat_whose_one_retirement_fails_is_pending_with_all_else_done() {
 async fn an_erase_of_one_record_goes_on_behind_a_further_commit_that_failed() {
     const CITED: usize = 260;
     let daemon = start_opencode().await;
+    refuse_citation_ends(&daemon);
     let (store, at) = (daemon.store(), now_ms());
     let notes = vec![insert("first", "first"), insert("second", "second")];
     write(&daemon, "notes", notes).await;
@@ -1343,11 +1361,13 @@ fn maintain_and_recount(daemon: &KernelDaemon) {
 
 /// It rejects a pass that takes the file of what is live, cited or held, and one that leaves a message for which none of
 /// the three stands. No file is gone whose evidence is live, cited or pinned. And no message that a decision once cited,
-/// by its own row or by an event, is live without a live row that cites it, its descriptor among them, or the hold of a
-/// memory review or a backup at `now`.
+/// by its own row or by an event, is live without a live row that cites it, its descriptor among them, or a memory
+/// review's hold at `now`.
 fn recount(root: &Path, now: i64) {
     let store = kernel(root);
     let owned = "SELECT artifact_digest FROM evidence_meta e WHERE invalidated_commit_seq IS NULL
+                 OR evidence_id IN (SELECT evidence_id FROM observations WHERE invalidated_commit_seq IS NULL)
+                 OR evidence_id IN (SELECT evidence_id FROM asserted_edges WHERE invalidated_commit_seq IS NULL)
                  OR evidence_id IN (SELECT evidence_id FROM decisions WHERE invalidated_commit_seq IS NULL)
                  OR evidence_id IN (SELECT c.evidence_id FROM decision_events c JOIN decisions d USING(decision_id)
                                     WHERE d.invalidated_commit_seq IS NULL)
@@ -1357,7 +1377,7 @@ fn recount(root: &Path, now: i64) {
     let owned = owned.query_map([], |row| row.get::<_, String>(0)).unwrap();
     for digest in owned.map(Result::unwrap) {
         let file = root.join(OBJECTS).join(&digest[..2]).join(&digest[2..]);
-        assert!(file.exists(), "the file of {digest}");
+        assert!(file.is_file(), "the file of {digest}");
     }
     let left = "SELECT evidence_id FROM evidence_meta
                 WHERE retention_class='harness_capture' AND invalidated_commit_seq IS NULL
@@ -1369,10 +1389,10 @@ fn recount(root: &Path, now: i64) {
                 EXCEPT SELECT c.evidence_id FROM decision_events c JOIN decisions d USING(decision_id)
                        WHERE d.invalidated_commit_seq IS NULL
                 EXCEPT SELECT evidence_id FROM asserted_edges WHERE invalidated_commit_seq IS NULL
-                EXCEPT SELECT evidence_id FROM capture_pin_refs JOIN capture_pins p USING(capture_pin_id)
-                       WHERE p.pin_kind IN ('curator_execution','curator_review','backup')
-                         AND p.released_at IS NULL
-                         AND p.expires_at>?1";
+                EXCEPT SELECT r.evidence_id FROM capture_pin_refs r JOIN capture_pins p USING(capture_pin_id)
+                       WHERE p.pin_kind IN ('curator_execution','curator_review')
+                         AND r.released_at IS NULL AND p.released_at IS NULL AND p.purge_degraded_at IS NULL
+                         AND (p.expires_at IS NULL OR p.expires_at>?1)";
     let mut left = store.prepare(left).unwrap();
     let left = left
         .query_map([now], |row| row.get::<_, String>(0))
@@ -1508,6 +1528,39 @@ async fn a_search_indexs_hold_keeps_the_file_of_an_ended_capture_and_not_the_cap
     assert_all_ended(&daemon, &[&(kept, text)]);
 }
 
+/// The pin of a backup covers the message, and its memory ends: the pass ends the message, whose file stands until the
+/// pin is released. It rejects a rule that a backup's pin puts off, which on a home with a backup each day would end
+/// nothing, and a pass that takes a file which a backup still needs.
+#[tokio::test]
+async fn a_backups_pin_keeps_the_file_of_an_ended_capture_and_not_the_capture() {
+    let daemon = start_opencode().await;
+    let (store, text) = (daemon.store(), prose("backed", 12));
+    let said = capture(&store, daemon.project(), "msg", &text, now_ms());
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    cite(&store, "dec-note", &said.evidence_id);
+    delete_session(&daemon).await;
+    let copies = tempfile::tempdir().unwrap();
+    let private = std::fs::Permissions::from_mode(0o700);
+    std::fs::set_permissions(copies.path(), private).unwrap();
+    let request = BackupRequest {
+        destination_directory: copies.path().canonicalize().unwrap(),
+        deadline: Instant::now() + Duration::from_secs(60),
+        capture_pin_expires_at: None,
+    };
+    let backup = store.backup(request).expect("the backup");
+    assert!(backup.evidence_refs.contains(&said.evidence_id));
+
+    write(&daemon, "retire", vec![retire_decision("note")]).await;
+    materialize(&store);
+    maintain_and_recount(&daemon);
+    assert_refused(&daemon, &said);
+    assert!(published(&daemon, &text), "the pin keeps it");
+    let pin = backup.capture_pin_id.expect("the backup's pin");
+    store.release_capture_pin(&pin, now_ms()).unwrap();
+    maintain_and_recount(&daemon);
+    assert_all_ended(&daemon, &[&(said, text)]);
+}
+
 /// A hold of the pin kind `kind` on `evidence` until `expires_at`, as a memory review takes one. The run that owns it
 /// belongs to another Memory Store, so that no pass takes it for an orphan of this one.
 fn review_hold(
@@ -1521,13 +1574,13 @@ fn review_hold(
         project_digest: daemon.project_digest(),
         kernel_incarnation: kernel_incarnation(&store),
         memstore_incarnation: "another-store".to_owned(),
-        subject: format!("job-{kind}"),
+        subject: format!("job-{}", evidence[0]),
         generation: 1,
     };
     let held = store.acquire_execution_hold(&binding, evidence, expires_at);
     let id = held.expect("the hold").hold_id;
     let store = Connection::open(daemon.data_home().join(KERNEL_STORE)).unwrap();
-    // A hold of another kind has a writer of its own, which asks for a staged proposal, a backup or a search index.
+    // A hold of another kind has a writer of its own, which asks for a staged proposal or a search index.
     let kinds = "UPDATE capture_pins SET pin_kind=?1 WHERE capture_pin_id=?2";
     assert_eq!(store.execute(kinds, [kind, &id]), Ok(1));
     (id, binding)
@@ -1535,7 +1588,7 @@ fn review_hold(
 
 /// Each of these stays behind a pass at which its memory is corrected, retired or stale, and ends once the one thing that
 /// kept it has ended: a session that stands, a second live memory, the live memory that is stale, each kind of a memory
-/// review's hold and a backup's, by its release or its end, and a correction that cites the message anew. Evidence of
+/// review's hold, by its release or its end, and a correction that cites the message anew. Evidence of
 /// another class, and a row of the class whose object is no evidence object, stay for good. The stale memory cites by its
 /// own row and each other one by an event. It rejects a rule that goes by the end of a memory alone or that takes a stale
 /// memory for an ended one, one that reads the citations of events alone, one that ends what a memory once cited in every
@@ -1545,9 +1598,7 @@ fn review_hold(
 async fn a_capture_stays_while_a_session_a_memory_or_a_review_has_it() {
     let daemon = start_opencode().await;
     let (store, at) = (daemon.store(), now_ms());
-    let tags = [
-        "stands", "shared", "stale", "running", "backed", "proposed", "anew",
-    ];
+    let tags = ["stands", "shared", "stale", "running", "proposed", "anew"];
     let captures = tags.map(|tag| {
         let text = prose(&format!("{tag}said"), 12);
         let session = if tag == "stands" {
@@ -1591,9 +1642,8 @@ async fn a_capture_stays_while_a_session_a_memory_or_a_review_has_it() {
     }
     let evidence_of = |tag: &str| [of(tag).0.evidence_id.clone()];
     let hour = 60 * 60 * 1000;
-    for (tag, kind) in [("running", "curator_execution"), ("backed", "backup")] {
-        review_hold(&daemon, kind, &evidence_of(tag), at + hour);
-    }
+    let running = evidence_of("running");
+    review_hold(&daemon, "curator_execution", &running, at + hour);
     let (proposal, owner) = review_hold(
         &daemon,
         "curator_review",
@@ -1604,7 +1654,7 @@ async fn a_capture_stays_while_a_session_a_memory_or_a_review_has_it() {
     let mut anew = correction("anew");
     anew["spec"]["evidence_id"] = json!(of("anew").0.evidence_id);
     let mut ends = vec![anew, correction("stands")];
-    ends.extend(["shared", "running", "backed", "proposed", "other"].map(retire_decision));
+    ends.extend(["shared", "running", "proposed", "other"].map(retire_decision));
     ends.push(json!({"op": "disposition", "object_id": "stale", "event": "mark_stale"}));
     write(&daemon, "ends", ends).await;
     materialize(&store);
@@ -1628,7 +1678,7 @@ async fn a_capture_stays_while_a_session_a_memory_or_a_review_has_it() {
     write(&daemon, "last", last.into()).await;
     store.release_review_hold(&proposal, &owner).unwrap();
     maintain_and_recount(&daemon);
-    stay(&["stands", "running", "backed"]);
+    stay(&["stands", "running"]);
     maintain_at(&daemon, at + 2 * hour);
     recount(daemon.data_home(), at + 2 * hour);
     stay(&["stands"]);
@@ -1752,12 +1802,13 @@ async fn a_message_of_two_sessions_ends_in_each_by_itself() {
     }
 }
 
-/// What a pass over the home `root`, whose daemon has ended, did: the commits that it made, and the evidence that it
-/// ended.
-fn a_pass_did(root: &Path, memory: &MemoryStore, store: &KernelStore) -> (i64, i64) {
+/// What a pass over the home `root`, whose daemon has ended, did: the commits that it made, the evidence that it ended,
+/// and whether it calls itself progress.
+fn a_pass_did(root: &Path, memory: &MemoryStore, store: &KernelStore) -> (i64, i64, bool) {
     let (tip, stood) = (store.tip().unwrap(), live(root, "evidence"));
-    pass_at(memory, store, now_ms());
-    (store.tip().unwrap() - tip, stood - live(root, "evidence"))
+    let advanced = pass_at(memory, store, now_ms());
+    let ended = stood - live(root, "evidence");
+    (store.tip().unwrap() - tip, ended, advanced)
 }
 
 /// Behind the read of a pass and ahead of its own look, one owed message comes under a review's hold and a live memory
@@ -1798,7 +1849,8 @@ async fn a_message_that_is_held_or_cited_behind_the_passs_read_stays() {
     };
     let direct = Connection::open(home.path().join(KERNEL_STORE)).unwrap();
     let between = format!(
-        "CREATE TRIGGER between_the_two AFTER INSERT ON commit_log BEGIN
+        "CREATE TRIGGER between_the_two AFTER INSERT ON commit_log
+         WHEN NEW.operation_key LIKE 'source-citation-end:%' BEGIN
              UPDATE capture_pins SET pin_kind='curator_execution' WHERE capture_pin_id='{hold}';
              INSERT INTO decision_events VALUES ('dec-live',1,NEW.commit_seq,'support',x'7b7d','{}',0);
          END;",
@@ -1808,13 +1860,9 @@ async fn a_message_that_is_held_or_cited_behind_the_passs_read_stays() {
     pass();
     retire("note");
     direct.execute_batch(&between).unwrap();
-    assert_eq!(pass(), (0, 0));
-    direct
-        .execute_batch("DROP TRIGGER between_the_two;")
-        .unwrap();
+    assert_eq!(pass(), (0, 0, false));
     retire("third");
-    direct.execute_batch(&between).unwrap();
-    assert_eq!(pass(), (1, 1));
+    assert_eq!(pass(), (1, 1, true));
     direct
         .execute_batch("DROP TRIGGER between_the_two;")
         .unwrap();
@@ -1840,11 +1888,7 @@ async fn a_pass_that_fails_to_end_a_message_takes_the_other_files() {
     });
     cite(&store, "dec-note", &cited.0.evidence_id);
     delete_session(&daemon).await;
-    let direct = Connection::open(daemon.data_home().join(KERNEL_STORE)).unwrap();
-    let refuse = "CREATE TRIGGER refuse BEFORE INSERT ON commit_log
-                  WHEN NEW.operation_key LIKE 'source-citation-end:%'
-                  BEGIN SELECT RAISE(ABORT,'refused'); END;";
-    direct.execute_batch(refuse).unwrap();
+    let direct = refuse_citation_ends(&daemon);
     write(&daemon, "retire", vec![retire_decision("note")]).await;
     materialize(&store);
     let memory = daemon.memory_store().unwrap();
@@ -1856,6 +1900,164 @@ async fn a_pass_that_fails_to_end_a_message_takes_the_other_files() {
     direct.execute_batch("DROP TRIGGER refuse;").unwrap();
     maintain_and_recount(&daemon);
     assert_ended(&daemon, &cited.0, &cited.1);
+}
+
+/// The home of a daemon that has ended, with messages of a deleted session whose one memory is retired and that no pass
+/// has looked at since. `direct` changes its store by the side, foreign keys off.
+struct Stopped<const N: usize> {
+    home: tempfile::TempDir,
+    store: KernelStore,
+    memory: (MemoryStore, tempfile::TempDir),
+    direct: Connection,
+    said: [(ArtifactHandle, String); N],
+}
+
+impl<const N: usize> Stopped<N> {
+    /// Each message by its id, the first one with the earliest deadline, under a hold of the kind beside it, whose id is
+    /// answered.
+    async fn with(held: [(&str, &str); N]) -> (Self, [String; N]) {
+        let daemon = start_opencode().await;
+        let (store, at) = (daemon.store(), now_ms());
+        write(&daemon, "note", vec![insert("note", "note")]).await;
+        let mut order = 0;
+        let said = held.map(|(id, _)| {
+            order += 1;
+            let text = prose(id, 12);
+            let said = capture(&store, daemon.project(), id, &text, at - DAY_MS + order);
+            cite(&store, "dec-note", &said.evidence_id);
+            (said, text)
+        });
+        let mut captures = said.iter();
+        let holds = held.map(|(_, kind)| {
+            let evidence = [captures.next().unwrap().0.evidence_id.clone()];
+            review_hold(&daemon, kind, &evidence, at + DAY_MS).0
+        });
+        delete_session(&daemon).await;
+        let _ = refuse_citation_ends(&daemon);
+        write(&daemon, "retire", vec![retire_decision("note")]).await;
+        materialize(&store);
+        drop(store);
+        let home = daemon.shutdown_keeping_data().await;
+        let direct = Connection::open(home.path().join(KERNEL_STORE)).unwrap();
+        direct.execute_batch("DROP TRIGGER refuse;").unwrap();
+        let (store, memory) = (opened(home.path()), tempfile::tempdir().unwrap());
+        direct.pragma_update(None, "foreign_keys", false).unwrap();
+        let stopped = Self {
+            memory: (MemoryStore::open_for_test(memory.path(), "passes"), memory),
+            home,
+            store,
+            direct,
+            said,
+        };
+        (stopped, holds)
+    }
+
+    fn pass(&self) -> (i64, i64, bool) {
+        a_pass_did(self.home.path(), &self.memory.0, &self.store)
+    }
+
+    /// Which of the messages are read; each other one is refused as bytes that were never stored are.
+    fn read(&self) -> [bool; N] {
+        let read = |(said, text): &(ArtifactHandle, String)| match self.store.read_artifact(said) {
+            Ok(read) => read == text.as_bytes(),
+            Err(error) => {
+                assert_eq!(error.kind(), ArtifactErrorKind::ReferenceUnavailable);
+                false
+            }
+        };
+        self.said.each_ref().map(read)
+    }
+}
+
+/// A hold with no deadline keeps its message until it is released. One whose reference to the message is released, and one
+/// that a purge degraded, keep none, though each has a day to run. It rejects a rule that takes a missing deadline for a
+/// past one, and one that looks at the hold's own release alone.
+#[tokio::test]
+async fn only_a_hold_that_stands_keeps_a_message() {
+    let held = [
+        ("undated", "curator_execution"),
+        ("released", "curator_review"),
+        ("degraded", "curator_execution"),
+    ];
+    let (stopped, [undated, released, degraded]) = Stopped::with(held).await;
+    let change = |sql: &str, hold: &str| {
+        assert_eq!(stopped.direct.execute(sql, [hold]), Ok(1), "{sql}");
+    };
+    change(
+        "UPDATE capture_pins SET expires_at=NULL WHERE capture_pin_id=?1",
+        &undated,
+    );
+    change(
+        "UPDATE capture_pin_refs SET released_at=1 WHERE capture_pin_id=?1",
+        &released,
+    );
+    let degrade = "UPDATE capture_pins SET purge_degraded_at=1,purge_barrier_id='barrier' WHERE capture_pin_id=?1";
+    change(degrade, &degraded);
+    let (commits, ended, _) = stopped.pass();
+    assert_eq!(
+        (commits, ended, stopped.read()),
+        (1, 2, [true, false, false])
+    );
+    recount(stopped.home.path(), now_ms());
+
+    change(
+        "UPDATE capture_pins SET released_at=1 WHERE capture_pin_id=?1",
+        &undated,
+    );
+    let (commits, ended, _) = stopped.pass();
+    assert_eq!((commits, ended, stopped.read()), (1, 1, [false; 3]));
+}
+
+/// The key of the tip alone is spent by a receipt that ended nothing, and the oldest message has an id that the
+/// retirement refuses. The refused one takes no place in a page of one. The pass ends the other one all the same and
+/// calls it progress, though a hold keeps its file, and the next pass is idle. It rejects a pass that takes any receipt
+/// under its tip for its own, one whose page a refused row rolls back or fills, and one that waits out the idle interval
+/// behind a page.
+#[tokio::test]
+async fn a_pass_ends_a_message_beside_a_spent_key_and_a_refused_id() {
+    let held = [("refused", "source_hold"), ("owed", "source_hold")];
+    let (stopped, _) = Stopped::with(held).await;
+    let refused = ["AKIA", "Q7RSTUVW", "XYZ23456"].concat();
+    assert!(!kernel::is_clean_identity(&refused));
+    let objects = stopped.said.each_ref().map(|(said, _)| {
+        let object = "SELECT object_id FROM evidence_meta WHERE evidence_id=?1";
+        let object = stopped
+            .direct
+            .query_row(object, [&said.evidence_id], |row| row.get(0));
+        object.unwrap()
+    });
+    let [object, owed]: [String; 2] = objects;
+    let rename = [&refused, &object];
+    for sql in [
+        "INSERT INTO object_registry(object_id,object_kind,domain_id,source_kind,source_id,
+                                     source_revision,created_commit_seq,sensitivity_class)
+         SELECT ?1,object_kind,domain_id,source_kind,source_id||' again',
+                source_revision,created_commit_seq,sensitivity_class
+         FROM object_registry WHERE object_id=?2",
+        "UPDATE evidence_meta SET object_id=?1 WHERE object_id=?2",
+    ] {
+        assert_eq!(stopped.direct.execute(sql, rename), Ok(1));
+    }
+    let first = stopped
+        .store
+        .preview(Instant::now() + Duration::from_secs(5), |preview| {
+            preview.captures_past_their_last_citation(now_ms(), NonZeroUsize::MIN)
+        });
+    assert_eq!(first.unwrap().1, [owed]);
+    let next = stopped.store.tip().unwrap() + 1;
+    let spent = CommitIntent {
+        producer: "eidnara-daemon/source-capture".to_owned(),
+        ..intent(&format!("source-citation-end:{next}"))
+    };
+    let spent = stopped.store.commit(spent, |_| Ok(String::new()));
+    assert_eq!(spent.unwrap().commit_seq, next);
+
+    assert_eq!(stopped.pass(), (1, 1, true));
+    assert_eq!(stopped.read(), [true, false]);
+    let (shard, rest) = stopped.said[1].0.digest.split_at(2);
+    let file = stopped.home.path().join(OBJECTS).join(shard).join(rest);
+    assert!(file.is_file(), "a hold keeps it");
+    assert_eq!(stopped.pass(), (0, 0, false));
 }
 
 /// 65 messages of a deleted session lost their one memory, one more than a page, and 64 older ones that lost it too stand
@@ -1889,12 +2091,13 @@ async fn a_pass_ends_one_page_and_with_nothing_owed_commits_nothing() {
     let memory = MemoryStore::open_for_test(memory.path(), "passes");
     let pass = || a_pass_did(home.path(), &memory, &store);
     pass();
-    assert_eq!(pass(), (0, 0));
+    assert_eq!(pass(), (0, 0, false));
     let retired = store.commit(intent("retire"), |envelope| {
         envelope.retire_decision("note")?;
         Ok(String::new())
     });
     retired.expect("the memory's end");
-    assert_eq!([pass(), pass(), pass()], [(1, PAGE as i64), (1, 1), (0, 0)]);
+    let did = [(1, PAGE as i64, true), (1, 1, true), (0, 0, false)];
+    assert_eq!([pass(), pass(), pass()], did);
     recount(home.path(), now_ms());
 }
