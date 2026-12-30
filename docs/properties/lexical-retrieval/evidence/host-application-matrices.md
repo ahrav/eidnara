@@ -52,7 +52,7 @@ Host wire and application:
   `lanes=...`, followed by `provenance=...`.
 - Pi's tool (`packages/pi-plugin/src/tools/eidnara-search.ts:7`) imports
   `executeEidnaraSearch` from the OpenCode package, which calls
-  `searchThroughRoute` (`execute.ts:349`). One application path serves both
+  `searchThroughRoute` (`packages/opencode-plugin/src/tools/eidnara-search/execute.ts#searchPass`). One application path serves both
   hosts.
 - `packages/pi-plugin/src/tools/eidnara-search.test.ts:146` asserts
   `match=fused lanes=dense provenance=unknown` from a scripted route reply; the reply names the

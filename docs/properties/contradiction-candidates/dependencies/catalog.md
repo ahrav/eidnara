@@ -332,7 +332,7 @@ Exercised: yes - on the `newest_page` path,
 over-cap row counts, and `:2365` and `:8188` over-budget payloads. On the
 `read_visible_page` path, `crates/daemon/tests/kernel_routes.rs:2333`
 constructs over-cap inputs for `NewestRows` alone,
-`crates/daemon/src/kernel_routes/read.rs:2786` puts one row more than
+`crates/daemon/src/kernel_routes/read.rs#a_domain_selection_over_the_row_cap_keeps_the_newest_rows` puts one row more than
 `MAX_READ_ROWS` through `read_visible`, and
 `crates/daemon/src/lib.rs#memory_classifier_run_task_refuses_a_pool_over_the_kernel_read_budget_as_too_large` puts over-budget payloads through
 `read_visible`.
@@ -390,7 +390,7 @@ cursor under the row cap,
 (`:8251`), and `a_full_page_reads_later_chunks_to_decide_truncation`
 (`:8395`); for `read_visible_page`,
 `a_domain_selection_over_the_row_cap_keeps_the_newest_rows`
-(`crates/daemon/src/kernel_routes/read.rs:2786`). The route tests' over-cap
+(`crates/daemon/src/kernel_routes/read.rs#a_domain_selection_over_the_row_cap_keeps_the_newest_rows`). The route tests' over-cap
 and over-budget reads carry no `object_ids` and no `matching`, so `newest_page` serves them.
 Status unaudited.
 Re-exercised by #1167: the pass bounds its candidate set with `NewestRows`
@@ -409,7 +409,7 @@ Reachability: default-production - any in-process `DomainDecisions` read
 through `read_visible` (`read.rs:1172-1187`), such as the canonical memory
 read, on a project with many decisions. `kernel.read` does not call this API.
 Status: active
-Exercised: partial - `crates/daemon/src/kernel_routes/read.rs:2786` puts
+Exercised: partial - `crates/daemon/src/kernel_routes/read.rs#a_domain_selection_over_the_row_cap_keeps_the_newest_rows` puts
 8,193 same-project `memory` decisions through the domain read by way of
 `read_visible` and asserts `truncated`, which holds only when the domain read
 returned more than `MAX_READ_ROWS` rows; the count on the Kernel API's return
@@ -434,7 +434,7 @@ Confidence: high - [evidence](evidence/p5dep-kernel-domain-read-has-no-row-bound
 Read the signature at `admission.rs:3490-3496` and `visible_selected_as_of`.
 Existing check: none for the Kernel-side count.
 `a_domain_selection_over_the_row_cap_keeps_the_newest_rows`
-(`crates/daemon/src/kernel_routes/read.rs:2786`) constructs the state and
+(`crates/daemon/src/kernel_routes/read.rs#a_domain_selection_over_the_row_cap_keeps_the_newest_rows`) constructs the state and
 observes it through the daemon's `truncated` flag. The route cap test
 (`kernel_routes.rs:2211`) constructs over-cap rows, but its `kernel.read`
 reads them through `visible_chunk_as_of_in_scope`, so it would witness this
@@ -905,7 +905,7 @@ passed, ahead of the body and of the Kernel's state (#1810;
 Check: `always` - `project mismatch ⇒ outcome == project_mismatch && body not
 parsed`; `memory off, and list or read ⇒ terminal disabled, body not parsed`; for
 every other accepted project, `Kernel ready, and body has a field outside the
-struct ⇒ invalid_params` (`kernel.read` with memory off asks no Kernel); `authority
+struct ⇒ invalid_params` (`kernel.read` with memory off asks no Kernel, unless it carries `user_list` as `true`); `authority
 == NotModule ⇒ terminal disabled`; `authority read Err ⇒ terminal
 store_unavailable` (no seam at HEAD (F18); untestable until one exists).
 `always` because every request must be judged this way.
@@ -1016,8 +1016,9 @@ Required faults and enabling state: each action under an empty, partial, and
 omitted allowlist; a call with `agent: "context-researcher"`; a pi
 registration with `memoryToolEnabled: false`.
 Confidence: high - [evidence](evidence/p5dep-memory-tool-actions-are-closed-and-allowlisted.md).
-Read `types.ts:6-44`, `tools.ts:50-60`, `:116-157`, `:171-173`,
-`packages/opencode-plugin/src/plugin/tool-registry.ts:62`,
+Read `types.ts:6-44`, `packages/opencode-plugin/src/tools/eidnara-memory/tools.ts#actionField`,
+`packages/opencode-plugin/src/tools/eidnara-memory/tools.ts#createEidnaraMemoryTool`,
+`packages/opencode-plugin/src/plugin/tool-registry.ts#createToolRegistry`,
 `packages/pi-plugin/src/tools/eidnara-memory.ts#paramsSchema`,
 `packages/pi-plugin/src/tools/eidnara-memory.ts#createEidnaraMemoryTool`,
 `packages/pi-plugin/src/tools/index.ts#RegisterToolsOptions`,

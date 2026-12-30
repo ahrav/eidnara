@@ -26,42 +26,42 @@ schemas, and the pi `allowedActions` since `3a3b916b7`.
   `:34` `EIDNARA_MEMORY_DISPUTE_EVENTS`; `:36-39` `EIDNARA_MEMORY_READ_ACTIONS = new
   Set(["get", "candidates"])`; `:42-44` `isEidnaraMemoryMutation(action) =
   !READ_ACTIONS.has(action)`; `EidnaraMemoryToolDeps` with
-  `allowedActions?: EidnaraMemoryAction[]` (`:71-77`).
-- `tools.ts:50-60` `actionField`: the `action` enum lists exactly the admitted
-  actions; `:83-98` the dispute-only fields and `:100-114` the
-  `candidates` paging fields; `:116-118` the parse schema with
+  `allowedActions?: EidnaraMemoryAction[]` (`:75-83`).
+- `packages/opencode-plugin/src/tools/eidnara-memory/tools.ts#actionField`: the `action` enum lists exactly the admitted
+  actions; `disputeArgsShape` the dispute-only fields and `candidatesArgsShape`
+  the `candidates` paging fields; `eidnaraMemoryArgsSchema` the parse schema with
   `.passthrough()` (unknown keys are tolerated at schema level; the action
-  gate is explicit code); `:129-137` the exposed args include the paging
+  gate is explicit code); in `createEidnaraMemoryTool` the exposed args include the paging
   and dispute fields only when the allowlist names `candidates` or
   `dispute`.
-- `tools.ts:120-123` `allowedActions(deps) = deps.allowedActions ??
+- `packages/opencode-plugin/src/tools/eidnara-memory/tools.ts#allowedActions`: `allowedActions(deps) = deps.allowedActions ??
   EIDNARA_MEMORY_DEFAULT_ACTIONS`; doc: omitted admits the default actions,
   which exclude `dispute` and `candidates`; explicit empty admits none.
-- `tools.ts:138-189` execute: parse; `unwrapImitatedReducedArgs`; `approve` or
-  `enforce` -> "human-host-owned commands" error (`:144-146`);
+- The tool's `execute`: parse; `unwrapImitatedReducedArgs`; `approve` or
+  `enforce` -> "human-host-owned commands" error;
   `toolContext.agent === CONTEXT_RESEARCHER_AGENT` -> "not available to the
-  context_researcher agent" (`:147-149`); `typeof rawAction !== "string" ||
+  context_researcher agent"; `typeof rawAction !== "string" ||
   !ACTIONS.includes(rawAction) || !primaryActions.includes(rawAction)` ->
-  "Action '<a>' is not allowed in this context." (`:150-156`). All three
-  return before `deps.kernelClient` is called (`:174`).
-- `tools.ts:171-173`: `!toolCallId && isEidnaraMemoryMutation(action)` ->
-  "mutation requires a stable tool-call identity"; `:184` reads use
+  "Action '<a>' is not allowed in this context.". All three
+  return before `deps.kernelClient` is called.
+- `packages/opencode-plugin/src/tools/eidnara-memory/tools.ts#createEidnaraMemoryTool`: `!toolCallId && isEidnaraMemoryMutation(action)` ->
+  "mutation requires a stable tool-call identity"; reads use
   `toolCallId ?? "read"`.
 - `packages/opencode-plugin/src/agents/context-researcher.ts:1`
   `CONTEXT_RESEARCHER_AGENT = "context-researcher"`.
-- `packages/opencode-plugin/src/plugin/tool-registry.ts:62`: `allowedActions:
+- `packages/opencode-plugin/src/plugin/tool-registry.ts#createToolRegistry`: `allowedActions:
   eidnaraMemoryActions(pluginConfig)` at registration, so `dispute` is off and
   `candidates` is on only where the loaded configuration turns it on.
 - `packages/pi-plugin/src/tools/eidnara-memory.ts#paramsSchema`: the
   `action` enum lists the admitted actions, the paging fields appear only when
-  `candidates` is admitted (`:124`) and the dispute fields only when `dispute`
-  is (`:125`); `:155` `allowedActions` defaults to
-  `EIDNARA_MEMORY_DEFAULT_ACTIONS`; `:178-192` approve/enforce and allowlist
-  checks; `:204-208` mutation identity check. No agent check: pi excludes the
+  `candidates` is admitted and the dispute fields only when `dispute`
+  is; in `packages/pi-plugin/src/tools/eidnara-memory.ts#createEidnaraMemoryTool`
+  `allowedActions` defaults to `EIDNARA_MEMORY_DEFAULT_ACTIONS`, with the
+  approve/enforce and allowlist checks and the mutation identity check. No agent check: pi excludes the
   context_researcher by registration.
 - `packages/pi-plugin/src/tools/index.ts:32-33` `memoryToolEnabled` doc: "The
   context_researcher needs read-only `eidnara_search`; the main agent keeps
-  `eidnara_memory`"; `:102-112` `if (opts.memoryToolEnabled !== false)`
+  `eidnara_memory`"; `packages/pi-plugin/src/tools/index.ts#registerEidnaraTools`: `if (opts.memoryToolEnabled !== false)`
   registers it with `allowedActions: opts.memoryActions`, and the default
   applies where that option is left out;
   `packages/pi-plugin/src/subagent-entry.ts:84` `memoryToolEnabled: false`;
@@ -114,7 +114,7 @@ None; synchronous guards before any network call.
 
 - Sources examined:
   `packages/pi-plugin/src/tools/eidnara-memory.ts#createEidnaraMemoryTool`,
-  `packages/pi-plugin/src/tools/index.ts:32-34`, `:102-112`,
+  `packages/pi-plugin/src/tools/index.ts:32-34`, `packages/pi-plugin/src/tools/index.ts#registerEidnaraTools`,
   `types.ts:18-20`.
 - Findings: at `3a3b916b7` pi gated by registration only. #1161 added
   `allowedActions` to the pi tool with the opencode default
