@@ -40,6 +40,8 @@ mod masked;
 mod matching;
 #[path = "portable_gateway/memory_off.rs"]
 mod memory_off;
+#[path = "portable_gateway/outside_h347.rs"]
+mod outside_h347;
 #[path = "portable_gateway/own.rs"]
 mod own;
 #[path = "portable_gateway/planted.rs"]
