@@ -15,6 +15,7 @@ import {
     listedMemory,
     memoryMarkAnswer,
     parseMemoryListArgs,
+    projectMemoryReach,
     renderMemoryList,
 } from "@eidnara/opencode/shared/memory-list";
 import {
@@ -229,6 +230,7 @@ export function registerEidnaraMemoryMarkCommand(
                     readListed: showsMemory
                         ? () => listedMemory(client, parsed.args.objectId, signal)
                         : undefined,
+                    readReach: () => projectMemoryReach(client, parsed.args.objectId, signal),
                     // Without a dialog the runner asks for the confirm flag instead.
                     ...(ctx.hasUI
                         ? {
