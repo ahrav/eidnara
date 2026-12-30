@@ -521,12 +521,13 @@ fn is_relative_path(path: &str) -> bool {
             .all(|component| !matches!(component, "" | "." | ".."))
 }
 
-/// SQL predicate over an `evidence_meta` row aliased `e`: a live row of an expiring class (`?1` its retention class) whose `retain_until` has passed at `?2` and that no live hold pins at `?2`. A live hold is unreleased, not purge-degraded, and unexpired, the same three conditions a hold must meet to be used. The candidate query and the per-capture recheck evaluate this same text.
+/// SQL predicate over an `evidence_meta` row aliased `e`: a live row of an expiring class (`?1` its retention class) whose `retain_until` has passed at `?2` and that no live hold of a run pins at `?2`. A live hold is unreleased, not purge-degraded, and unexpired, the same three conditions a hold must meet to be used. A search projection's source hold (`pin_kind` `source_hold`) is left out: it is taken anew over every live descriptor at each rebuild and lasts as long as a capture's own retention, so a capture that it kept would outlive its deadline for as long as rebuilds follow each other; the hold still keeps the artifact's bytes from the collector until it ends, as it does behind a `session.delete`. The candidate query and the per-capture recheck evaluate this same text.
 const EXPIRED_UNPINNED_SQL: &str = "e.retention_class=?1 AND e.invalidated_commit_seq IS NULL
            AND e.retain_until IS NOT NULL AND e.retain_until<=?2
            AND NOT EXISTS(SELECT 1 FROM capture_pin_refs r
                             JOIN capture_pins p ON p.capture_pin_id=r.capture_pin_id
                             WHERE r.evidence_id=e.evidence_id
+                              AND p.pin_kind<>'source_hold'
                               AND r.released_at IS NULL AND p.released_at IS NULL
                               AND p.purge_degraded_at IS NULL
                               AND (p.expires_at IS NULL OR p.expires_at>?2))";
