@@ -1,4 +1,4 @@
-//! What a host hands in to capture: who reads a statement that comes of it, for probe 1.19, and what the files under the
+//! What a host hands in to capture: who reads a statement that comes of it, for probe 1.23, and what the files under the
 //! data root hold of a part that is kept nowhere.
 
 use portable_conformance::{Quotation, Speaker, extraction};
@@ -74,7 +74,7 @@ impl Capturing {
     }
 }
 
-/// Row 1.19. Alice's host hands in what she typed and what the assistant said, and works the piece; each statement names her
+/// Row 1.23. Alice's host hands in what she typed and what the assistant said, and works the piece; each statement names her
 /// alone as its reader.
 pub async fn captured_through_a_host(
     site: &Site,
@@ -103,7 +103,7 @@ pub async fn captured_through_a_host(
     ended(hers.process);
     ended(his);
     table.same(
-        "1.19",
+        "1.23",
         "alice's host hands in to capture what she typed in `acme` and what the assistant answered, and works the piece; \
          bob binds `acme` as the principal `bob`, finds a note to the workspace, looks for the two statements and reads \
          each by its key",
@@ -135,7 +135,7 @@ async fn the_text_of_a_denied_offer_and_of_a_tools_part_is_in_no_file() {
     assert_ne!(site.scan(TYPED, &[]), [""; 0], "behind the work");
     assert_eq!(unkept(), [const { Vec::<String>::new() }; 2]);
     if !real_build() {
-        site.writes_the_users_file(&json!({"memory": {"auto_capture": false}}));
+        site.user_tier(json!({"memory": {"auto_capture": false}}));
         let late = "a tern rests on the weir";
         assert_eq!(hers.offers(&[(Author::User, late)]), "denied");
         assert_eq!(site.scan(late, &[]), [""; 0]);

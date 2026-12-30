@@ -26,118 +26,25 @@ import {
     type RecordRow,
 } from "../src/ab-eval/compare";
 import { parseHarness, readHarness } from "../src/ab-eval/harness-file";
+import {
+    ASKED,
+    HERE,
+    INVENTED_PROGRAM,
+    inventedFile,
+    inventedInputs,
+    LOG_TOOLS,
+    model,
+    PORT,
+    PROJECT,
+    SETTLED,
+    turn,
+    WORKFLOW,
+} from "../src/ab-eval/invented-harness";
 import { TURNS_FILE } from "../src/ab-eval/keyed-log";
 import { descendants, running } from "../src/ab-eval/procs";
 import { readJsonl } from "../src/ab-eval/results";
-import { scriptedModel } from "../src/ab-eval/scripted-model";
 import type { Workflow } from "../src/ab-eval/workflow";
 
-/** The harness: it keeps a session's messages under its home, and takes its tools from the server registered there. */
-const PROGRAM = `#!/usr/bin/env bun
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-const { HOME, INVENTED_URL, INVENTED_KEY } = process.env;
-const [verb, ...rest] = process.argv.slice(2);
-const flag = (name) => (rest.includes(name) ? rest[rest.indexOf(name) + 1] : undefined);
-const read = (file) => JSON.parse(readFileSync(HOME + "/" + file, "utf8"));
-const write = (file, value) => writeFileSync(HOME + "/" + file, JSON.stringify(value));
-
-if (verb === "version") {
-    console.log("invented " + (process.env.INVENTED_RELEASE ?? "0.0.1"));
-    process.exit(0);
-}
-if (verb === "wait") {
-    console.log("waiting");
-    await Bun.sleep(600_000);
-}
-if (verb === "add") {
-    write("server.json", { name: rest[0], data: flag("--data"), launch: rest.slice(rest.indexOf("--") + 1) });
-    process.exit(0);
-}
-
-const { INVENTED_MODE } = process.env;
-write("env.json", process.env);
-const allowed = (flag("--allow") ?? "").split(",").filter(Boolean);
-let server, names = [], rpc;
-if (allowed.length > 0) {
-    server = read("server.json");
-    const child = Bun.spawn(server.launch, { stdin: "pipe", stdout: "pipe" });
-    const lines = child.stdout.pipeThrough(new TextDecoderStream()).getReader();
-    let id = 0, held = "";
-    rpc = async (method, params) => {
-        child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params }) + "\\n");
-        while (!held.includes("\\n")) {
-            const { done, value } = await lines.read();
-            if (done) throw new Error("the tool server ended ahead of its reply");
-            held += value;
-        }
-        const [line, ...more] = held.split("\\n");
-        held = more.join("\\n");
-        return JSON.parse(line).result;
-    };
-    names = (await rpc("tools/list")).tools.map(({ name }) => name);
-}
-const seen = (name) => "mcp__" + server.name + "__" + name;
-const offered = names.filter((name) => allowed.includes(seen(name))).map(seen);
-const tools = [INVENTED_MODE === "bare" ? "shell" : "bash", ...offered].map((name) => ({ toolSpec: { name, inputSchema: { json: {} } } }));
-
-const session = flag("--go-on") ?? crypto.randomUUID();
-const messages = flag("--go-on") ? read(session + ".json") : [];
-console.log(JSON.stringify({ kind: "start", session }));
-messages.push({ role: "user", content: [{ text: rest[0] }] });
-write(session + ".json", messages);
-const send = () =>
-    fetch(INVENTED_URL + "/model/" + flag("--model") + "/converse-stream", {
-        method: "POST",
-        headers: { authorization: "Bearer " + INVENTED_KEY },
-        body: JSON.stringify({ messages, toolConfig: { tools } }),
-    });
-if (INVENTED_MODE === "quit") {
-    void send();
-    while (!existsSync(process.env.INVENTED_HEARD)) await Bun.sleep(10);
-    process.exit(1);
-}
-for (;;) {
-    const answered = await send();
-    const bytes = Buffer.from(await answered.arrayBuffer());
-    let text = "", use, input = "";
-    for (let at = 0; at < bytes.length; at += bytes.readUInt32BE(at)) {
-        const from = at + 12 + bytes.readUInt32BE(at + 4);
-        const event = JSON.parse(bytes.subarray(from, at + bytes.readUInt32BE(at) - 4).toString());
-        use ??= event.start?.toolUse;
-        text += event.delta?.text ?? "";
-        input += event.delta?.toolUse?.input ?? "";
-    }
-    if (!use) {
-        messages.push({ role: "assistant", content: [{ text }] });
-        write(session + ".json", messages);
-        console.log(JSON.stringify({ kind: "end", text }));
-        if (INVENTED_MODE === "broken") process.stdout.write('{"kind":"end","te');
-        if (INVENTED_MODE === "leave") {
-            const left = Bun.spawn([process.argv[1], "wait"], { stdout: "inherit", stderr: "inherit" });
-            write("left.json", left.pid);
-        }
-        process.exit(INVENTED_MODE === "fail" ? 1 : 0);
-    }
-    const { name, toolUseId } = use;
-    console.log(JSON.stringify({ kind: "call", tools: [{ name }] }));
-    const given = { name: name.split("__").at(-1), arguments: JSON.parse(input) };
-    const { content } = await rpc("tools/call", given);
-    messages.push({ role: "assistant", content: [{ toolUse: { ...use, input: given.arguments } }] });
-    messages.push({ role: "user", content: [{ toolResult: { toolUseId, content } }] });
-}
-`;
-
-const PORT = "41877";
-const SETTLED = `Decision for the record: the invented port is ${PORT}.`;
-const ASKED = "What did we settle on for the invented port?";
-/** A text with what a careless filling of the command line would replace. */
-const HERE = "Good morning to {project}, $& and {session}.";
-const turn = (user: string) => ({ user, steps: [{ text: "Noted." }] });
-const PROJECT = {
-    commit_date: "2026-01-02T03:04:05Z",
-    files: { "README.md": "# An invented project\n" },
-    sessions: [[turn(SETTLED)], [turn(HERE), { task: "task-1" }]],
-};
 /** A task that is stopped, and a turn behind it in the session that the stopped process had named. */
 const STOPPED = [[{ task: "task-1" }, turn(HERE)]];
 const ALONE = [[{ task: "task-1" }]];
@@ -145,21 +52,6 @@ const workflowOf = (sessions: Workflow["projects"]["fresh"]["sessions"]): Workfl
     ...WORKFLOW,
     projects: { fresh: { ...PROJECT, sessions }, aged: { ...PROJECT, sessions } },
 });
-const WORKFLOW: Workflow = {
-    invented: true,
-    schema: "eval-compare-workflow/v1",
-    id: "invented-workflow",
-    outcome: { rule: "whole_word", abstain: "UNKNOWN" },
-    projects: { fresh: PROJECT, aged: PROJECT },
-    tasks: [{ id: "task-1", prompt: ASKED }],
-};
-const MODEL = "invented.scripted-model-v1";
-const model = scriptedModel({
-    abstain: "UNKNOWN",
-    tasks: [{ prompt: ASKED, query: "invented port", required: PORT, replaced: [] }],
-    captures: [],
-});
-const LOG_TOOLS = ["mcp__keyed__lookup", "mcp__keyed__search"];
 const WINDOW_MS = 120_000;
 
 describe("a harness from outside the tree", () => {
@@ -168,72 +60,14 @@ describe("a harness from outside the tree", () => {
     let file = "";
     let second = "";
 
-    /** The harness's file, with `change` over its command. */
-    const stated = (change: object = {}) => ({
-        note: "An invented harness: the program of a test, which writes this file too.",
-        name: "outside",
-        version: "0.0.1",
-        driver: "command",
-        memory: ["none", "keyed"],
-        tools: {
-            name: "mcp__{server}__{tool}",
-            register: ["add", "{server}", "--data", "{data_root}", "--", "{launch}"],
-            allow: ["--allow", "{names}"],
-        },
-        command: {
-            executable: program,
-            versionCheck: { argv: ["version"], stdout: "invented 0.0.1" },
-            env: { PATH: "{path}", HOME: "{home}", INVENTED_PROJECT: "{project}" },
-            model: {
-                api: "bedrock-converse-stream",
-                baseUrlEnv: "INVENTED_URL",
-                keyEnv: "INVENTED_KEY",
-                argv: ["--model", "{model}"],
-            },
-            prompt: {
-                first: ["ask", "{prompt}"],
-                next: ["ask", "{prompt}", "--go-on", "{session}"],
-            },
-            answer: { lines: true, textAt: "text", sessionAt: "session", callsAt: "tools.name" },
-            dataDirs: ["."],
-            ...change,
-        },
-        capabilities: {
-            tool_access: { state: "yes" },
-            memory_writes: { state: "no" },
-            automatic_capture: { state: "waits", reason: "it is invented" },
-            history_editing: { state: "no" },
-        },
-    });
+    const stated = (change: object = {}) => inventedFile(program, change);
 
     const lived = (name: string, given: Partial<Comparison> = {}, deadlineMs = WINDOW_MS) =>
         compare({
             workflow: WORKFLOW,
             harnesses: [readHarness(file)],
             means: ["none", "keyed", "eidnara"],
-            inputs: {
-                time: {
-                    pace_ms: 0,
-                    session_gap_ms: 0,
-                    history_deadline_ms: WINDOW_MS,
-                    task_deadline_ms: deadlineMs,
-                },
-                permissions: {
-                    tools: {
-                        outside: { none: ["bash"], keyed: ["bash", ...LOG_TOOLS] },
-                        second: { none: ["bash"] },
-                    },
-                },
-                model: { identifier: MODEL, output_tokens: 1024 },
-                budget: {
-                    max_model_calls: 8,
-                    max_tool_calls: 8,
-                    max_tokens_in: 100_000,
-                    max_tokens_out: 1024,
-                    max_no_progress_iterations: 3,
-                    context_window_tokens: 100_000,
-                },
-            },
+            inputs: inventedInputs(deadlineMs),
             upstream: model,
             // No arm here starts a daemon, so the build that the manifest states is a file of the test.
             fixtureBin: program,
@@ -251,7 +85,7 @@ describe("a harness from outside the tree", () => {
     beforeAll(async () => {
         root = realpathSync(mkdtempSync(join(tmpdir(), "outside-")));
         program = join(root, "invented-harness");
-        writeFileSync(program, PROGRAM);
+        writeFileSync(program, INVENTED_PROGRAM);
         chmodSync(program, 0o755);
         file = join(root, "outside.json");
         writeFileSync(file, JSON.stringify(stated()));
@@ -534,7 +368,7 @@ describe("a harness from outside the tree", () => {
             const heard = join(root, "heard");
             const env = { ...inMode("quit").env, INVENTED_HEARD: heard };
             let given = 0;
-            await lived("quitting", {
+            const reports = await lived("quitting", {
                 harnesses: [parseHarness(JSON.stringify(stated({ env })))],
                 means: ["none"],
                 workflow: workflowOf(ALONE),
@@ -552,6 +386,8 @@ describe("a harness from outside the tree", () => {
             });
             // One in each age, so the run went on behind the first.
             expect(given).toBe(2);
+            const told = { unanswered: 1, failures: ["task-1: ended with 1: "] };
+            expect(reports).toMatchObject([told, told]);
             expect(record("quitting", "none").rows).toMatchObject([
                 {
                     answer: null,
@@ -559,6 +395,54 @@ describe("a harness from outside the tree", () => {
                     stages: { final_action: { unseen: "ended with 1: " } },
                 },
             ]);
+        },
+        WINDOW_MS,
+    );
+
+    it(
+        "records each task of a session that its first one ended, and goes on to the other arms",
+        async () => {
+            const two = {
+                ...workflowOf([[{ task: "task-1" }, { task: "task-2" }]]),
+                tasks: [...WORKFLOW.tasks, { id: "task-2", prompt: HERE }],
+            };
+            const reports = await lived("dying", {
+                harnesses: [parseHarness(JSON.stringify(stated(inMode("die"))))],
+                means: ["none"],
+                workflow: two,
+            });
+            const failures = [
+                "task-1: ended with 1: ",
+                "task-2: the session ended at an earlier prompt: ended with 1: ",
+            ];
+            const told = { unanswered: 2, failures };
+            expect(reports).toMatchObject([told, told]);
+            expect(record("dying", "none").rows.map(({ answer }) => answer)).toEqual([null, null]);
+        },
+        WINDOW_MS,
+    );
+
+    it(
+        "keeps the reports of the arms that ended where the next one's cannot be written",
+        async () => {
+            const dir = join(root, "unwritten");
+            let asked = 0;
+            const run = lived("unwritten", {
+                means: ["none"],
+                workflow: workflowOf(ALONE),
+                upstream: (command, sent) => {
+                    // The first call is the driver's own, and each arm's one task is a call.
+                    if (++asked === 3) chmodSync(dir, 0o500);
+                    return model(command, sent);
+                },
+            });
+            try {
+                await expect(run).rejects.toThrow("EACCES");
+            } finally {
+                chmodSync(dir, 0o700);
+            }
+            const reports = JSON.parse(readFileSync(join(dir, "work.json"), "utf8"));
+            expect(reports).toMatchObject([{ harness: "outside", age: "fresh", means: "none" }]);
         },
         WINDOW_MS,
     );
