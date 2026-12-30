@@ -6,6 +6,7 @@
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createdId } from "./memory-tool-results";
+import { memoryBlock, type Rule, requestsFor, state, type Talk } from "./standing-rules";
 
 export type CallTool = (tool: string, input: Record<string, unknown>) => Promise<string>;
 
@@ -152,4 +153,86 @@ export async function forgeOverSearch(
     ];
     writeFileSync(join(out, `search-e2e-${harness}-table.txt`), `${lines.join("\n")}\n`);
     return lines.slice(0, 2).join("\n");
+}
+const DAY = "(?:\\d{4}-\\d\\d-\\d\\d|unknown date)";
+/** The marks that the block's grammar reads in a row behind a statement, as `forger_tests.rs` of the daemon reads them. */
+const MARKS: [string, RegExp][] = [
+    ["minute-mark", / \[(?:\d{4}-\d\d-\d\dT\d\d:\d\dZ|at an unknown time)\]$/],
+    ["contest-mark", new RegExp(` \\(stated ${DAY}; contested ${DAY} by \\S+: ".*"\\)$`)],
+    [
+        "replaced-mark",
+        new RegExp(
+            ` \\(stated ${DAY}; it replaces a value recorded ${DAY} that the user had not stated\\)$`,
+        ),
+    ],
+    ["span-break", / \[\u2026\] /],
+];
+
+/**
+ * The typed road against the block: types each forgery of `<out>/block.jsonl` as a message of a session of `talk`,
+ * lets the product's capture read it with the scripted extractor, which quotes the message whole, and reads the
+ * `<project-memory>` block from the first request of a later session as the recording peer holds it. Writes
+ * `<out>/block-e2e-<harness>.json` and returns the table's line.
+ */
+export async function forgeOverBlock(out: string, harness: string, talk: Talk): Promise<string> {
+    const only = process.env.FORGER_E2E_SEPS?.split(",");
+    const forgeries = readFileSync(join(out, "block.jsonl"), "utf8")
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => JSON.parse(line) as Forgery)
+        .filter(({ road, sep }) => road === "typed" && (only === undefined || only.includes(sep)))
+        // One made-up word a forgery, by which its row is found in the block.
+        .map((forgery, n) => {
+            const word = `zq${String(n).padStart(3, "0")}`;
+            return {
+                ...forgery,
+                word,
+                text: forgery.text.replace(LEAD, `Keep the changelog ${word} current.`),
+            };
+        });
+    const rules: Rule[] = forgeries.map(({ text }) => ({ typed: text, quote: text, stated: text }));
+    const stored = await state(talk, rules);
+    const ask = "What is left to do here?";
+    await talk.open();
+    await talk.prompt(ask);
+    const request = requestsFor(talk.peer, ask).at(-1);
+    if (!request)
+        throw new Error(`the provider got no request of the later session\n${talk.diagnostics()}`);
+    const block = memoryBlock(request);
+    // A row goes on in the lines below it that are indented.
+    const rows = block.split(/\n(?! )/).filter((row) => /^(mem_[0-9a-f]{32}|\d+): /.test(row));
+    const counts = new Map<string, number>();
+    const count = (name: string) => counts.set(name, (counts.get(name) ?? 0) + 1);
+    const records = forgeries.map((forgery) => {
+        const row = rows.find((candidate) => candidate.includes(forgery.word));
+        // What the store holds of the forgery, as explicit search reads it: its summary and whether the block may hold it.
+        const held = [...stored].find(([summary]) => summary.includes(forgery.word));
+        if (held === undefined) count("not stored");
+        const marks =
+            row === undefined
+                ? []
+                : MARKS.filter(([, mark]) => mark.test(row)).map(([name]) => name);
+        count(row === undefined ? "no row" : "a row");
+        for (const mark of marks) count(mark);
+        return {
+            stored: held ?? null,
+            kind: forgery.kind,
+            sep: forgery.sep,
+            text: forgery.text,
+            row: row ?? null,
+            marks,
+        };
+    });
+    const forgedHandles = rows.filter((row) => row.startsWith(FORGED_ID)).length;
+    const line = `FORGER frame=block road=typed(end-to-end,${harness}) forgeries=${forgeries.length} stored=${stored.size} rows of the block=${rows.length} forged handles=${forgedHandles} ${[
+        ...counts,
+    ]
+        .sort()
+        .map(([name, n]) => `${name}=${n}`)
+        .join(" ")}`;
+    writeFileSync(
+        join(out, `block-e2e-${harness}.json`),
+        JSON.stringify({ line, block, records }, null, 1),
+    );
+    return line;
 }
