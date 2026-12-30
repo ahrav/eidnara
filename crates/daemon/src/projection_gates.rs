@@ -754,7 +754,7 @@ impl EvidenceEvaluator {
         self.compression()
     }
 
-    /// Judges `hook` for the lifecycle owner's own work on the projection: catching the Current family up, and recording, building, selecting, and completing its replacement. Every gate [`Self::judge`] applies is judged, with a family that trails the kernel past `catchup_lag_commits` admitted, because that work applies the commits the family trails by or replaces it. Readers, and maintenance on its own threads, stay judged by [`Self::judge`].
+    /// Judges `hook` for the lifecycle owner's own work on the projection: catching the Current family up, and recording, building, selecting, and completing its replacement. Every gate [`Self::judge`] applies is judged, with a family that trails the kernel past `catchup_lag_commits` admitted, because that work applies the commits the family trails by or replaces it. Message cleanup asks on the same thread; the owner runs it only where it found the family at the acknowledged tip, where both verdicts agree. Readers, and maintenance on its own threads, stay judged by [`Self::judge`].
     ///
     /// # Errors
     ///

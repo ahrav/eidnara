@@ -100,6 +100,21 @@ export function requestsFor(peer: BedrockPeer, prompt: string): CapturedBedrockR
     );
 }
 
+/** What one answer of the daemon's says of the project's memory. */
+interface StoredMemory {
+    /** Each text once, with the row's `visibility`. */
+    readonly statements: Map<string, unknown>;
+    /** The text of each row by the row's id. Two rows can hold one text. */
+    readonly texts: Map<string, string>;
+    /** The ids of the rows that a new session's block has no room for, where the answer names them. */
+    readonly leftOut: readonly string[] | undefined;
+}
+
+/** A `StoredMemory` that was read with the question for `leftOut`, and how often it was asked. */
+export interface AskedMemory extends StoredMemory {
+    readonly asks: number;
+}
+
 /** A read left rows out. `held` counts the texts of memory on the page that came. */
 export class CutPageError extends Error {
     constructor(readonly held: number) {
@@ -108,7 +123,7 @@ export class CutPageError extends Error {
 }
 
 export interface StoredRow {
-    readonly id: unknown;
+    readonly id: string;
     readonly summary: string;
     /** `visible`, or `labeled` where only the search may find it. */
     readonly visibility: unknown;
@@ -119,18 +134,76 @@ export async function storedRows(
     host: HermeticHostStack,
     identity: BindIdentity,
 ): Promise<StoredRow[]> {
+    return (await readRows(host, identity)).rows;
+}
+
+/** What memory holds of the project, by its text, with whether it is `visible` or only `labeled` for the search. A read that was refused or cut throws. */
+export async function storedStatements(
+    host: HermeticHostStack,
+    identity: BindIdentity,
+): Promise<Map<string, unknown>> {
+    return (await readMemory(host, identity)).statements;
+}
+
+/** As often as the daemon's own test of this answer asks. */
+const MAX_ASKS = 20;
+
+/**
+ * What memory holds of the project, as `storedStatements` reads it, with the ids of the rows that a new session's block
+ * has no room for. An answer can lack these ids with nothing wrong, as where the daemon commits between its two reads,
+ * so it is asked again, up to `MAX_ASKS` times in all, and the last answer can lack them too. All that is returned is of
+ * that answer. A read that was refused or cut throws, and so does a `block_left_out` that is no list of ids.
+ */
+export async function storedAndLeftOut(
+    host: HermeticHostStack,
+    identity: BindIdentity,
+): Promise<AskedMemory> {
+    for (let asks = 1; ; asks += 1) {
+        const memory = await readMemory(host, identity, { block_room: true });
+        if (memory.leftOut || asks === MAX_ASKS) return { ...memory, asks };
+    }
+}
+
+async function readMemory(
+    host: HermeticHostStack,
+    identity: BindIdentity,
+    question: { block_room?: true } = {},
+): Promise<StoredMemory> {
+    const { rows, leftOut } = await readRows(host, identity, question);
+    const statements = new Map<string, unknown>();
+    const texts = new Map<string, string>();
+    for (const { id, summary, visibility } of rows) {
+        statements.set(summary, visibility);
+        texts.set(id, summary);
+    }
+    return { statements, texts, leftOut };
+}
+
+/** One answer's rows of memory, and the ids that it names as left out of a new session's block. */
+async function readRows(
+    host: HermeticHostStack,
+    identity: BindIdentity,
+    question: { block_room?: true } = {},
+): Promise<{ rows: StoredRow[]; leftOut: readonly string[] | undefined }> {
     const read = await host.contextRequest(identity, {
         method: "kernel.read",
         session_id: identity.session,
         project_root: identity.project_root,
         surface: "explicit_search",
         gated: false,
+        ...question,
     });
     if (!Array.isArray(read.rows)) {
         throw new Error(`memory was not read: ${JSON.stringify(read.state ?? read)}`);
     }
+    const leftOut = read.block_left_out as string[] | undefined;
+    if (
+        leftOut !== undefined &&
+        !(Array.isArray(leftOut) && leftOut.every((id) => typeof id === "string"))
+    )
+        throw new Error("memory was not read: block_left_out is no list of ids");
     const rows = read.rows as {
-        object?: { domain_id?: unknown; object_id?: unknown };
+        object?: { domain_id?: unknown; object_id: string };
         visibility?: unknown;
         decision?: { payload?: { summary?: unknown } } | null;
     }[];
@@ -143,16 +216,7 @@ export async function storedRows(
     if (read.truncated === true) {
         throw new CutPageError(new Set(stored.map(({ summary }) => summary)).size);
     }
-    return stored;
-}
-
-/** The visibility of what memory holds of the project, by its text. */
-export async function storedStatements(
-    host: HermeticHostStack,
-    identity: BindIdentity,
-): Promise<Map<string, unknown>> {
-    const rows = await storedRows(host, identity);
-    return new Map(rows.map(({ summary, visibility }) => [summary, visibility]));
+    return { rows: stored, leftOut };
 }
 
 /** Types each rule in a session of its own turn, and waits until each has been read for memory. */
