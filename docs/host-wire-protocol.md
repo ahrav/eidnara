@@ -3541,7 +3541,7 @@ The daemon adds such a repeat itself for a user's message that reaches capture u
 
 - It is stored under the `User stated: ` label and served on `auto_inject`, and is neither contested nor work in progress.
 - The route's capture may change it.
-- Its words, as stored or else as the word-for-word comparison reads them, pass the structure check of the statement rule (above) in the message.
+- Its words, as stored or else as stored without their closing end marks and the whitespace before those marks, pass the structure check of the statement rule (above) in the message.
 - Those words hold, at no place where the message has them, text that a proposal or a reading of the message quotes and whose settled speaker (above) is another speaker or nobody.
 - No plan of a later message, committed in the pass ahead of this source, moved or contests it (above).
 
