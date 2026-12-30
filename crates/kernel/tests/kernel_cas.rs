@@ -909,7 +909,7 @@ fn a_reference_with_no_readable_holder_is_read_by_every_project() {
     let root = tempfile::tempdir().unwrap();
     let store = KernelStore::open(root.path()).unwrap();
     seed_domain(&store);
-    let [w, x, _] = three_projects();
+    let [w, x, y] = three_projects();
     let mut unnamed = request("unnamed", b"made-up bytes of no named holder".to_vec());
     unnamed.asserted_sensitivity = Sensitivity::Sensitive;
     let handle = store.ingest_artifact(unnamed).unwrap();
@@ -923,9 +923,14 @@ fn a_reference_with_no_readable_holder_is_read_by_every_project() {
     for project in [&w, &x] {
         assert_eq!(read_by(&store, project, &handle), sensitive);
     }
+    // The fold reads it ahead of this project's rows, by its id, and their stricter class governs as well.
+    let bytes = b"made-up bytes of no named holder";
+    hold(&store, &y, "y-local", bytes, LOCAL_ONLY);
+    hold(&store, &y, "y-next", bytes, OPEN);
+    let both = (Sensitivity::Sensitive, ProviderEgress::LocalOnly);
+    assert_eq!(class_of(root.path(), "y-next"), stored(both));
     // Ended, it still governs a project's next reference, and nobody's ingest writes it.
     retire(&store, "evidence-object-unnamed");
-    let bytes = b"made-up bytes of no named holder";
     hold(&store, &w, "after", bytes, OPEN);
     let kept = (Sensitivity::Sensitive, ProviderEgress::RemoteAllowed);
     assert_eq!(class_of(root.path(), "after"), stored(kept));

@@ -572,6 +572,16 @@ fn a_damaged_row_or_descriptor_names_no_holder() {
         let class = Some((Sensitivity::Sensitive, ProviderEgress::LocalOnly));
         assert_eq!(facts.unwrap().stored_class, class, "{refused}");
     }
+
+    // Nor is the row whose two copies differ settled by the key of either: it governs the project's next reference.
+    let tighten = "UPDATE evidence_meta SET sensitivity_class='secret' WHERE evidence_id='ours'";
+    assert_eq!(db.execute(tighten, []), Ok(1));
+    let next = format!("{}:artifact_ingest:next", neither.digest());
+    let next = store.ingest_artifact_held_by(request(&next, "next"), &neither);
+    next.unwrap();
+    let class = "SELECT sensitivity_class FROM evidence_meta WHERE evidence_id='next'";
+    let class: String = db.query_row(class, [], |row| row.get(0)).unwrap();
+    assert_eq!(class, "secret");
 }
 
 /// Rows of one batch are read for no project until its descriptors stand, so the batch folds them by the holders that
@@ -585,6 +595,8 @@ fn a_batch_folds_its_own_rows_by_the_holders_its_writer_named() {
     let fixture = Fixture::open();
     let [ours, theirs] =
         [&fixture.ours, &fixture.theirs].map(|digest| ProjectScope::new(digest).unwrap());
+    // A principal is no holder of its own.
+    let hers = ours.clone().with_entity("principal:hers");
     let declared = [
         ("one", &ours, "ours", Sensitivity::Secret, RemoteAllowed),
         (
@@ -594,7 +606,7 @@ fn a_batch_folds_its_own_rows_by_the_holders_its_writer_named() {
             Sensitivity::Sensitive,
             RemoteAllowed,
         ),
-        ("three", &ours, "ours", Sensitivity::Sensitive, LocalOnly),
+        ("three", &hers, "ours", Sensitivity::Sensitive, LocalOnly),
     ];
     let batch = declared.map(|(id, holder, _, sensitivity, egress)| {
         let request = ArtifactIngestRequest {
