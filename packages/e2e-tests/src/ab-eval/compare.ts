@@ -4,13 +4,21 @@
  * form of a record is that of `crates/eval-core/src/compare.rs`. The driver reads no label and knows no right answer.
  */
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, relative } from "node:path";
 import { ConverseStreamCommand } from "@aws-sdk/client-bedrock-runtime";
 import { canonicalJson } from "../canonical-json";
 import { waitFor } from "../harness-primitives";
 import { memoryBlock, storedStatements } from "../standing-rules";
-import { type Arm, type ArmContext, type ArmSpec, armRoot, hasAnswer, makeArm } from "./arms";
+import {
+    type Arm,
+    type ArmContext,
+    type ArmSpec,
+    armRoot,
+    hasAnswer,
+    makeArm,
+    pluginDist,
+} from "./arms";
 import { CommandArm } from "./command-arm";
 import { within } from "./deadline";
 import {
@@ -652,12 +660,47 @@ function meansOf({ means }: Comparison, { memory }: HarnessFile): Means[] {
     return means.filter((kind) => memory.includes(kind));
 }
 
+/** The digest of a directory's files: each path below it with the digest of its bytes, in the order of the paths. */
+export function treeDigest(dir: string): string {
+    const files: string[] = [];
+    const walk = (at: string) => {
+        for (const entry of readdirSync(at, { withFileTypes: true })) {
+            const path = join(at, entry.name);
+            if (entry.isDirectory()) walk(path);
+            else if (entry.isFile()) files.push(relative(dir, path));
+        }
+    };
+    walk(dir);
+    const digestOf = (path: string) =>
+        createHash("sha256")
+            .update(readFileSync(join(dir, path)))
+            .digest("hex");
+    return sha256(
+        files
+            .sort()
+            .map((path) => `${path}\0${digestOf(path)}\n`)
+            .join(""),
+    );
+}
+
+/** The plugin of each harness that lives a means with Eidnara, by its directory, with the digest of its files. */
+function pluginsOf(comparison: Comparison): Map<string, string> {
+    const plugins = new Map<string, string>();
+    for (const harness of comparison.harnesses) {
+        const dist = pluginDist(DRIVEN[harness.driver]);
+        const isLoaded = meansOf(comparison, harness).some((memory) => runsEidnara({ memory }));
+        if (dist !== undefined && isLoaded) plugins.set(dist, treeDigest(dist));
+    }
+    return plugins;
+}
+
 /** Lives one means in one cell, writes its record once the arm has stopped, and says what it did. */
 async function runArm(
     comparison: Comparison,
     cell: Cell,
     means: Means,
     build: string,
+    plugins: ReadonlyMap<string, string>,
 ): Promise<ArmReport> {
     const { workflow, harnesses, inputs, dir } = comparison;
     const { harness, age } = cell;
@@ -699,13 +742,22 @@ async function runArm(
     const arm = harness.command ? new CommandArm(spec, context, harness) : makeArm(spec, context);
     seat?.after?.(name, arm);
     let lived: Awaited<ReturnType<typeof livedSessions>>;
+    // A harness loads its plugin at each session's start, from files that a build beside the run can replace.
+    const dist = runsEidnara(spec) ? pluginDist(spec.harness) : undefined;
+    const holdPlugin = () => {
+        if (dist !== undefined && treeDigest(dist) !== plugins.get(dist)) {
+            throw new Error("the plugin's files are not those that the manifest states");
+        }
+    };
     try {
+        holdPlugin();
         await arm.start();
         const pid = arm.hostPid();
         if (pid !== undefined && fileMark(`/proc/${pid}/exe`) !== build) {
             throw new Error("the daemon runs another build than the manifest states");
         }
         lived = await livedSessions({ arm, calls }, comparison, cell);
+        holdPlugin();
         seat?.lived?.(name, arm);
     } catch (error) {
         await arm.stop().catch(() => undefined);
@@ -824,12 +876,18 @@ export async function compare(given: Comparison): Promise<ArmReport[]> {
     const ages: Age[] = ["fresh", "aged"];
     const cells = harnesses.flatMap((harness) => ages.map((age) => ({ harness, age })));
     const build = fileMark(fixtureBin);
+    const plugins = pluginsOf(comparison);
+    const binaries = [...plugins].map(([dist, digest]) => ({
+        name: basename(dirname(dist)),
+        digest: { kind: "present", sha256: digest },
+    }));
     const manifest = {
         schema: "eval-compare-manifest/v1",
         build: {
             kind: "present",
             sha256: createHash("sha256").update(readFileSync(fixtureBin)).digest("hex"),
         },
+        ...(binaries.length > 0 && { binaries }),
         fixed: inOrder(fixedInputs(comparison)),
         harnesses: harnesses.map(({ name, version }) => ({ name, version })),
         workflows: [{ id: workflow.id, outcome: workflow.outcome }],
@@ -845,7 +903,7 @@ export async function compare(given: Comparison): Promise<ArmReport[]> {
     const reports: ArmReport[] = [];
     for (const cell of cells) {
         for (const kind of meansOf(comparison, cell.harness)) {
-            reports.push(await runArm(comparison, cell, kind, build));
+            reports.push(await runArm(comparison, cell, kind, build, plugins));
             writeFileSync(join(dir, "work.json"), `${JSON.stringify(reports, null, 2)}\n`);
         }
     }

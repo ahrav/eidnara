@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { Arm } from "./arms";
@@ -15,6 +15,7 @@ import {
     type RecordHead,
     type RecordRow,
     recordText,
+    treeDigest,
 } from "./compare";
 import { type HarnessFile, readHarness } from "./harness-file";
 
@@ -162,6 +163,40 @@ describe("pastBudget", () => {
         expect(pastBudget(budget, { model_calls: long, tool_calls: [] })).toBe("max_tokens_out");
         const unseen = [call("harness", [null, null, null, null])];
         expect(pastBudget(budget, { model_calls: unseen, tool_calls: [] })).toBeNull();
+    });
+});
+
+describe("treeDigest", () => {
+    // The manifest's `build` is the daemon's alone, and an arm loads its harness's plugin from files that a build
+    // beside the run can replace: a digest of the names alone, or of the bytes alone, would pass a changed file or a
+    // moved one.
+    it("is one for the same files in any order of making, and another for a changed, moved or added file", () => {
+        const made = (files: [string, string][]) => {
+            const dir = mkdtempSync(join(tmpdir(), "tree-digest-"));
+            for (const [path, text] of files) {
+                mkdirSync(join(dir, path, ".."), { recursive: true });
+                writeFileSync(join(dir, path), text);
+            }
+            const digest = treeDigest(dir);
+            rmSync(dir, { recursive: true });
+            return digest;
+        };
+        const files: [string, string][] = [
+            ["index.js", "a"],
+            ["hooks/capture.js", "b"],
+        ];
+        const digest = made(files);
+        expect(digest).toMatch(/^[0-9a-f]{64}$/);
+        expect(made([...files].reverse())).toBe(digest);
+        expect(made([files[0] as [string, string], ["hooks/capture.js", "c"]])).not.toBe(digest);
+        expect(made([files[0] as [string, string], ["hooks/other.js", "b"]])).not.toBe(digest);
+        expect(made([...files, ["hooks/more.js", ""]])).not.toBe(digest);
+        expect(
+            made([
+                ["index.js", "b"],
+                ["hooks/capture.js", "a"],
+            ]),
+        ).not.toBe(digest);
     });
 });
 

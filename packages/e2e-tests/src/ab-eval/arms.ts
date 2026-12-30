@@ -875,6 +875,15 @@ export class OpencodeArm extends Arm {
     }
 }
 
+/** The files that an arm with Eidnara loads as its harness's plugin, or undefined for a harness that takes none. */
+export function pluginDist(harness: ArmSpec["harness"]): string | undefined {
+    if (harness === "command") return undefined;
+    return join(
+        harness === "pi" ? PI_PLUGIN_ROOT : join(REPO_ROOT, "packages/opencode-plugin"),
+        "dist",
+    );
+}
+
 export function makeArm(spec: ArmSpec, ctx: ArmContext): Arm {
     return spec.harness === "pi" ? new PiArm(spec, ctx) : new OpencodeArm(spec, ctx);
 }

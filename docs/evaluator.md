@@ -4700,7 +4700,7 @@ the report read it.
 | `kind` | Optional: `development` or `held_out`. |
 | `started_at` | Optional: when the run started, a UTC instant as text. No reader checks its form. |
 | `build` | The build that ran, a `BinaryDigest`: `kind`, then `sha256` or a `reason`. No reader checks this digest's form. |
-| `binaries` | Optional: each binary that ran, by `name` and `digest`, a `BinaryDigest`. |
+| `binaries` | Optional: each binary that ran, by `name` and `digest`, a `BinaryDigest`. The driver states here the plugin of each harness that lives a means with Eidnara (`opencode-plugin`, `pi-plugin`), as the digest of the files of its `dist` (each path with the digest of its bytes), and ends an arm with Eidnara ahead of whose start or behind whose last session those files give another digest. |
 | `host_revision` | Optional: the revision of the host. |
 | `contract_version` | Optional: the version of the portable contract under which the run's bindings were bound, a whole number; left out where they named two. |
 | `checkout` | Optional: the checkout's `commit`, 40 lower-hex digits, and whether it was `clean`. |
