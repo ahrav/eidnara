@@ -63,3 +63,12 @@ TMPDIR=$scratch/t EIDNARA_TEST_SEEDER_BIN=$seeder H358_CASES="$here/cases" H358_
   "$build" outside_h358::h358_run_on_a_real_build_that_is_told_a_caution_and_a_hide --exact --nocapture 2>&1 | line
 TMPDIR=$scratch/t EIDNARA_TEST_SEEDER_BIN=$seeder H358_CASES="$here/cases-stale" H358_OUT="$out/real.cases-stale" \
   "$build" outside_h358::h358_run_on_a_real_build --exact --nocapture 2>&1 | line
+# 7. The told real build once more: the four restated files under each of the product's two other hiding events (the
+#    device files `contradict` where `SHARED_CASE_MATRIX_HIDE` names none), and every mixed assignment.
+for event in explicit_reject quarantine; do
+  SHARED_CASE_MATRIX_HIDE=$event TMPDIR=$scratch/t EIDNARA_TEST_SEEDER_BIN=$seeder H358_CASES="$here/cases" \
+    H358_OUT="$out/real-told.cases-under-2.hide-by-$event" \
+    "$build" outside_h358::h358_run_on_a_real_build_that_is_told_a_caution_and_a_hide --exact --nocapture 2>&1 | line
+done
+TMPDIR=$scratch/t EIDNARA_TEST_SEEDER_BIN=$seeder H358_MIX=1 H358_OUT="$out/real-told.mixes" \
+  "$build" outside_h358::h358_run_on_a_real_build_that_is_told_a_caution_and_a_hide --exact --nocapture 2>&1 | line

@@ -72,3 +72,6 @@ h358 real.cases-stale: 2 cases, 0 pass, 2 fail, 0 not served, bound {1, 2}, pass
 real	6m15.478s
 user	1m45.863s
 sys	0m49.012s
+h358 real-told.cases-under-2.hide-by-explicit_reject: 4 cases, 3 pass, 1 fail, 0 not served, bound {1, 2}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 1.6 s
+h358 real-told.cases-under-2.hide-by-quarantine: 4 cases, 3 pass, 1 fail, 0 not served, bound {1, 2}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 1.6 s
+h358 real-told.mixes: 156 cases, 152 pass, 4 fail, 0 not served, bound {1, 2}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 93.8 s
