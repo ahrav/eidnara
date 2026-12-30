@@ -198,8 +198,8 @@ pub(crate) struct TransientAnswers {
     not_ended: Arc<BTreeSet<String>>,
     /// The [`place_of`] the window's last message, where the window holds a transient result that no assistant message answers.
     pub(crate) waits_behind: Option<String>,
-    /// The ids of the calls whose results are withheld though their tools are not listed: each repeats a line of what the window withholds ([`withhold_repeats`]). OpenCode keeps such a result in the part of its call.
-    repeated_results: Arc<BTreeSet<String>>,
+    /// The blocks that hold [`CUT_LINE`] in the place of a line that repeats what the window withholds ([`Self::cut_repeats`]), by the id of their message.
+    cut: Arc<BTreeMap<String, BTreeSet<usize>>>,
 }
 
 impl TransientAnswers {
@@ -301,32 +301,13 @@ impl TransientAnswers {
             }
             is_awaited |= resumes_at == Some(at + 1) && !has_answered;
         }
-        withhold_repeats(
-            messages,
-            tools,
-            &commands,
-            &mut blocks,
-            LEAST_REPEATED_BYTES,
-        );
-        let repeated_results =
-            placed(messages).filter_map(|(at, index, block)| match block.kind() {
-                BlockKind::ToolResult { id, .. }
-                    if !tools.marks(block)
-                        && (blocks.get(&messages[at].mid))
-                            .is_some_and(|held| held.contains(&index)) =>
-                {
-                    Some(id.clone())
-                }
-                _ => None,
-            });
-        let repeated_results = Arc::new(repeated_results.collect());
         let newest = messages.last().map(|message| place_of(&message.mid));
         let newest = newest.or_else(|| last.waits_behind.map(str::to_owned));
         Self {
             blocks: Arc::new(blocks),
             not_ended: Arc::new(not_ended),
             waits_behind: newest.filter(|_| is_awaited),
-            repeated_results,
+            cut: Arc::default(),
         }
     }
 
@@ -399,22 +380,10 @@ impl TransientAnswers {
                     let is_kept = text("type") == Some("tool")
                         && !text("tool").is_some_and(is_injected_todo_tool);
                     let is_question = text("tool") == Some(QUESTION_TOOL);
-                    // What the person typed into a question is the person's own, and its part keeps the mark above.
-                    let repeats = !is_question
-                        && text("callID").is_some_and(|call| self.repeated_results.contains(call));
                     if is_question {
                         part[IS_WITHHELD] = Value::Bool(true);
                     } else if let Some(input) = part.pointer_mut("/state/input") {
                         *input = Value::Null;
-                    }
-                    // The part of a call whose result repeats what the window withholds keeps what a listed tool's part keeps.
-                    if let Some(state) = part.get_mut("state").and_then(Value::as_object_mut)
-                        && repeats
-                    {
-                        state.retain(|member, _| {
-                            !["output", "error", "attachments", "title", "metadata"]
-                                .contains(&member.as_str())
-                        });
                     }
                     is_kept
                 });
@@ -434,10 +403,8 @@ impl TransientAnswers {
             + self.not_ended.iter().map(String::capacity).sum::<usize>()
             + self.waits_behind.as_ref().map_or(0, String::capacity)
             + ARC_ALLOCATION_OVERHEAD_BYTES
-            + btree_map_allocation_bytes::<String, ()>(self.repeated_results.len())
-            + (self.repeated_results.iter())
-                .map(String::capacity)
-                .sum::<usize>()
+            + btree_map_allocation_bytes::<String, BTreeSet<usize>>(self.cut.len())
+            + self.cut.iter().map(of_message).sum::<usize>()
     }
 
     pub(crate) fn is_empty(&self) -> bool {
@@ -452,6 +419,16 @@ impl TransientAnswers {
     /// Whether the block at `index` of the message `mid` is withheld.
     pub(crate) fn hold(&self, mid: &str, index: usize) -> bool {
         (self.blocks.get(mid)).is_some_and(|blocks| blocks.contains(&index))
+    }
+
+    /// Whether the block at `index` of the message `mid` holds a cut line: a later pass knows it by the fixed word.
+    pub(crate) fn is_cut(&self, mid: &str, index: usize) -> bool {
+        (self.cut.get(mid)).is_some_and(|blocks| blocks.contains(&index))
+    }
+
+    /// Whether the message `mid` holds a cut line. What the harness offers of its text for memory holds the line whole.
+    pub(crate) fn holds_a_cut(&self, mid: &str) -> bool {
+        self.cut.contains_key(mid)
     }
 
     /// Whether the message `mid` is an answer, or holds one, or the result of its to-do call.
@@ -757,7 +734,9 @@ fn placed(messages: &[Arc<IngressMessage>]) -> impl Iterator<Item = (usize, usiz
 /// pass stored of it, as an answer is. A result of a tool that is not listed is withheld while a pass sees what it
 /// repeats, and no longer.
 ///
-/// Answers how many blocks it withheld.
+/// Answers how many blocks it withheld. The form by blocks, which [`TransientAnswers::cut_repeats`] took the place of:
+/// the measurement of its reach still runs it.
+#[cfg(test)]
 pub(crate) fn withhold_repeats(
     messages: &[Arc<IngressMessage>],
     tools: &TransientTools,
@@ -823,5 +802,169 @@ pub(crate) fn withhold_repeats(
         for (mid, index) in found {
             blocks.entry(mid).or_default().insert(index);
         }
+    }
+}
+
+/// Stands in a kept text in the place of a line that repeats what the window withholds. It tells no length.
+pub(crate) const CUT_LINE: &str = "[line withheld]";
+
+/// The search for the lines of what `messages` withhold: of each transient result, and of each block that `is_held`.
+/// `None` where they hold no line of `least` bytes or more.
+fn lines_withheld(
+    messages: &[Arc<IngressMessage>],
+    tools: &TransientTools,
+    is_held: &dyn Fn(&str, usize) -> bool,
+    least: usize,
+) -> Option<aho_corasick::AhoCorasick> {
+    let mut lines: Vec<&str> = Vec::new();
+    for (at, index, block) in placed(messages) {
+        if tools.marks(block) || is_held(&messages[at].mid, index) {
+            texts_of_block(block, &mut |text| {
+                lines.extend(repeatable_lines(text, least).map(beginning_of));
+            });
+        }
+    }
+    lines.sort_unstable();
+    lines.dedup();
+    let mut search = AhoCorasickBuilder::new();
+    search.kind(Some(AhoCorasickKind::ContiguousNFA));
+    search.build(&lines).ok().filter(|_| !lines.is_empty())
+}
+
+/// Puts [`CUT_LINE`] in the place of each line of `text` that holds a line of `search`. Answers whether it cut one.
+fn cut_lines(text: &mut String, search: &aho_corasick::AhoCorasick) -> bool {
+    if !search.is_match(text.as_str()) {
+        return false;
+    }
+    let mut kept = String::with_capacity(text.len());
+    for line in text.split_inclusive('\n') {
+        if search.is_match(line) {
+            kept.push_str(CUT_LINE);
+            kept.push_str(if line.ends_with('\n') { "\n" } else { "" });
+        } else {
+            kept.push_str(line);
+        }
+    }
+    *text = kept;
+    true
+}
+
+/// Cuts the lines out of each string of `value`, as [`cut_lines`] does.
+fn cut_lines_in_value(value: &mut Value, search: &aho_corasick::AhoCorasick) -> bool {
+    match value {
+        Value::String(text) => cut_lines(text, search),
+        Value::Array(items) => items
+            .iter_mut()
+            .fold(false, |cut, item| cut_lines_in_value(item, search) | cut),
+        Value::Object(members) => members.values_mut().fold(false, |cut, member| {
+            cut_lines_in_value(member, search) | cut
+        }),
+        _ => false,
+    }
+}
+
+/// Cuts the lines out of each text of `block` that a row, a summary or a source can keep.
+fn cut_lines_in_block(block: &mut WireBlock, search: &aho_corasick::AhoCorasick) -> bool {
+    match block.kind_mut() {
+        BlockKind::Text { text } | BlockKind::Reasoning { text, .. } => cut_lines(text, search),
+        BlockKind::ToolCall { input, .. } => cut_lines_in_value(input, search),
+        BlockKind::ToolResult { output, .. } => match &mut output.kind {
+            OutputKind::Text { text } | OutputKind::ErrorText { text } => cut_lines(text, search),
+            OutputKind::Json { value } | OutputKind::ErrorJson { value } => {
+                cut_lines_in_value(value, search)
+            }
+            OutputKind::ExecutionDenied { reason } => reason
+                .as_mut()
+                .is_some_and(|reason| cut_lines(reason, search)),
+            OutputKind::Content { blocks } | OutputKind::ErrorContent { blocks } => blocks
+                .iter_mut()
+                .fold(false, |cut, block| match &mut block.kind {
+                    ResultBlockKind::Text { text } => cut_lines(text, search) | cut,
+                    _ => cut,
+                }),
+        },
+        _ => false,
+    }
+}
+
+/// The ids of the messages of OpenCode under which the person ran a command: the model had no step in them.
+fn persons_commands(native: &[Arc<Value>], tools: &TransientTools) -> BTreeSet<String> {
+    let runs = native.iter().filter_map(|row| runs_a_command(row));
+    let runs: BTreeSet<&str> = runs.collect();
+    let rows = native.iter().filter(|row| is_a_persons_command(row, &runs));
+    rows.filter_map(|row| Some(row_id(row, tools)?.into_owned()))
+        .collect()
+}
+
+impl TransientAnswers {
+    /// Cuts each line that repeats what the window withholds out of the blocks of `messages` that stand behind the
+    /// first transient result, and out of their rows in `native`, and takes down which blocks hold a cut. Such a block
+    /// is a result of a tool that is not listed, or what the model said or gave a call; what the person typed or ran
+    /// stays. A line repeats where it holds a line of a transient result or of an answer whole, of
+    /// [`LEAST_REPEATED_BYTES`] or more, word for word. The rows that the harness holds are its own, so the model gets
+    /// each line. The daemon keeps the rest of the block and nothing of the line: no digest, no length.
+    ///
+    /// The window of each pass holds the lines while the result stands in it. Once the result has left it, what the
+    /// model said in a cut block is known by the fixed word that stands for its digest, as an answer is, and is
+    /// withheld whole; a result of a tool that is not listed is then shown as it is.
+    pub(crate) fn cut_repeats(
+        &mut self,
+        messages: &mut [Arc<IngressMessage>],
+        native: Option<&mut Vec<Arc<Value>>>,
+        tools: &TransientTools,
+    ) {
+        let Some(first) = placed(messages).find(|(.., block)| tools.marks(block)) else {
+            return;
+        };
+        let first = (first.0, first.1);
+        let is_held = |mid: &str, index: usize| self.hold(mid, index);
+        let Some(search) = lines_withheld(messages, tools, &is_held, LEAST_REPEATED_BYTES) else {
+            return;
+        };
+        let commands = native.as_deref();
+        let commands =
+            commands.map_or_else(BTreeSet::new, |native| persons_commands(native, tools));
+        let mut cut: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
+        for at in 0..messages.len() {
+            let message = Arc::clone(&messages[at]);
+            let is_a_persons = commands.contains(&message.mid);
+            let is_said = is_the_models(&message) && !is_a_persons;
+            let mut rebuilt: Option<IngressMessage> = None;
+            for (index, block) in message.ck.content().iter().enumerate() {
+                let can_repeat = match block.kind() {
+                    BlockKind::ToolResult { .. } => !is_a_persons,
+                    BlockKind::Text { .. }
+                    | BlockKind::Reasoning { .. }
+                    | BlockKind::ToolCall { .. } => is_said,
+                    _ => false,
+                };
+                if !can_repeat
+                    || (at, index) <= first
+                    || tools.marks(block)
+                    || self.hold(&message.mid, index)
+                {
+                    continue;
+                }
+                let mut repeats = false;
+                texts_of_block(block, &mut |text| repeats |= search.is_match(text));
+                if !repeats {
+                    continue;
+                }
+                let rebuilt = rebuilt.get_or_insert_with(|| IngressMessage::clone(&message));
+                if cut_lines_in_block(&mut rebuilt.ck.content_mut()[index], &search) {
+                    cut.entry(message.mid.clone()).or_default().insert(index);
+                }
+            }
+            if let Some(rebuilt) = rebuilt {
+                messages[at] = Arc::new(rebuilt);
+            }
+        }
+        for row in native.into_iter().flatten() {
+            let holds_a_cut = row_id(row, tools).is_some_and(|id| cut.contains_key(id.as_ref()));
+            if holds_a_cut {
+                cut_lines_in_value(Arc::make_mut(row), &search);
+            }
+        }
+        self.cut = Arc::new(cut);
     }
 }

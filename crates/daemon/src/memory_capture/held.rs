@@ -122,7 +122,8 @@ impl Shown {
         let mut is_transient = HashMap::with_capacity(entries);
         for message in &request.messages {
             let id = key(&crate::sha256_hex(message.mid.as_bytes()));
-            let is_an_answer = answers.include(&message.mid);
+            // What the harness offers of a message with a cut line holds the line whole, so it is passed over as an answer is.
+            let is_an_answer = answers.include(&message.mid) || answers.holds_a_cut(&message.mid);
             // A message whose step has not ended can still come to hold an answer.
             if is_an_answer || !answers.is_not_ended(&message.mid) {
                 is_transient.insert(id, is_an_answer);

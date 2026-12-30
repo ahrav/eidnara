@@ -455,7 +455,13 @@ fn project_messages_from_state<'a>(
             if !flat.synthetic {
                 identities.push(BlockIdentity {
                     kind_tag: flat.kind_tag.clone(),
-                    byte_fingerprint: flat.kept_digest(),
+                    // A block with a cut line keeps the word too: a later pass that no longer holds what the line
+                    // repeated knows by it that the block said it.
+                    byte_fingerprint: if ingress.answers.is_cut(&msg.mid, index) {
+                        TRANSIENT_DIGEST.to_owned()
+                    } else {
+                        flat.kept_digest()
+                    },
                 });
             }
             builder.blocks.push(flat);
