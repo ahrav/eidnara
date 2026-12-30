@@ -1,6 +1,11 @@
 import { describe, expect, it, spyOn } from "bun:test";
 import { createHash } from "node:crypto";
-import { type SessionEntry, SessionManager } from "@earendil-works/pi-coding-agent";
+import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/compat";
+import {
+    createCodemodeExtension,
+    type SessionEntry,
+    SessionManager,
+} from "@earendil-works/pi-coding-agent";
 import { buildPagedModuleTransformPayloads } from "@eidnara/opencode/hooks/context/module-wire";
 import {
     captureHistory,
@@ -16,8 +21,10 @@ import {
     piTypedRecordData,
     TYPED_RECORD,
 } from "@eidnara/opencode/shared/memory-capture";
+import { Type } from "typebox";
 
 import memoryGolden from "../../../../crates/daemon/testdata/delivered-memory-golden.json";
+import { createTestAgentSession } from "../__tests__/agent-session";
 import { PiBranchIndex, type PiBranchReader } from "./pi-branch";
 import {
     type ChangedContext,
@@ -1043,6 +1050,75 @@ async function firstWindow(messages: Json[]): Promise<{ id: string; role: unknow
         role: row.message.role,
     }));
 }
+
+describe("Pi's record of the tools that a script called", () => {
+    // Rejects a plugin that drops the member on its way: the daemon would then judge the result by the name `codemode`.
+    it("stands in the request to the daemon, with whether it is complete", async () => {
+        const ledger = "mcp__made__ledger";
+        let sent: PiRow[] = [];
+        const harness = await createTestAgentSession({
+            cwd: "/project",
+            extensionFactories: [
+                createCodemodeExtension({ mode: "on" }),
+                (pi) => {
+                    pi.on("context", async (event) => {
+                        const transport = fakeTransport({
+                            "transform.boundary": [() => ({ anchors: [] })],
+                            transform: [rawReply],
+                        });
+                        const messages = event.messages as unknown as Json[];
+                        const pass = passOver(harness.sessionManager, messages);
+                        await transformOver(transport.client, pass.branch).run(pass);
+                        sent = transport.calls.at(-1)?.body.native_messages as PiRow[];
+                    });
+                    pi.registerTool({
+                        name: ledger,
+                        label: "ledger",
+                        description: "A made-up ledger",
+                        exposure: "codemode",
+                        parameters: Type.Object({ page: Type.String() }),
+                        execute: async (_id, { page }) => {
+                            if (page === "torn") throw new Error("copper kettle hums");
+                            return {
+                                content: [{ type: "text", text: "amber lantern" }],
+                                details: {},
+                            };
+                        },
+                    });
+                },
+            ],
+            tools: ["codemode", ledger],
+        });
+        try {
+            const script = (id: string, code: string) =>
+                fauxAssistantMessage(fauxToolCall("codemode", { code }, { id }));
+            const torn = `await tools.${ledger}({ page: "torn" }).catch(() => text("none"));`;
+            harness.respond([
+                script("whole", `text(await tools.${ledger}({ page: "one" })); ${torn}`),
+                // Pi leaves the arguments of a call above 8 KiB out of its record.
+                script("long", `text(await tools.${ledger}({ page: "x".repeat(9_000) }));`),
+                script("none", `text("nothing called");`),
+                fauxAssistantMessage("done"),
+            ]);
+            await harness.session.prompt("Read the ledger.");
+            const records = sent
+                .filter((row) => row.message.role === "toolResult")
+                .map(({ message }) => [message.toolName, message.nestedCalls]);
+            const call = (more: Json) => expect.objectContaining({ name: ledger, ...more });
+            const calls = [
+                call({ status: "ok" }),
+                call({ status: "error", error: "copper kettle hums" }),
+            ];
+            expect(records).toEqual([
+                ["codemode", { calls, complete: true }],
+                ["codemode", { calls: [call({ status: "ok" })], complete: false }],
+                ["codemode", undefined],
+            ]);
+        } finally {
+            await harness.dispose();
+        }
+    });
+});
 
 describe("a tool's details that are no plain JSON", () => {
     let calls = 0;
