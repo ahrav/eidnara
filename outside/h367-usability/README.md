@@ -17,7 +17,7 @@ page and the capture case files of `crates/portable-conformance/fixtures-version
 - `host/probe.ts <workspace> <gateway command>` binds with `capture`, `summarize` and `infer` and sends the four
   forms of a `capture` whatever the client rule says, to read what a provider answers.
 - `host/walk.ts <case> <gateway command>` runs one case: `happy`, `prose`, `stop-silent`, `stop-empty_output`,
-  `stop-outcome`, `bill`, `late`, `noinfer`, `sentences`. The head of each branch in the file says what the case does.
+  `stop-outcome`, `bill`, `late`, `noinfer`, `toolpart`, `sentences`. The head of each branch in the file says what the case does.
   The model is a stand-in written by hand from the `system` that the scripted provider's first piece held.
 - `readers/` holds the brief of four fresh readers, who had the contract's document and the README alone, the whole
   answer of each, and the lines that they wrote as files for `host/replay.ts <lines file> <gateway command>`, which
@@ -32,7 +32,8 @@ page and the capture case files of `crates/portable-conformance/fixtures-version
   two runs of `v2_through_program.rs`, with the crate's example `client_filter` and with `/usr/bin/env` as the program;
   `replay-*` are the readers' lines on the prototype and on the real gateway; `v2-on-build.json` is the report of
   `v2_on_build.rs`.
-  Lines of `scripted-bill.out`, `scripted-overbound.out`, `scripted-sentences.out` and the `replay-*` files are cut at
+  Lines of `scripted-bill.out`, `scripted-overbound.out`, `scripted-sentences.out`, `scripted-toolpart.out` and the
+  `replay-*` files are cut at
   700 characters, since a piece's prompt held up to 252,912 bytes. The files name the seat's scratch paths.
 
 To run a case against the prototype:

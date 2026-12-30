@@ -99,6 +99,17 @@ if (which === "happy") {
   const late = await gw.send("capture", { handle: binding.handle, deadline_ms: 5000, result: { work_id: first.work_id, output } });
   console.log(`host: the result under the first work_id, ${wait} ms behind its lease's answer -> ${late.outcome}`);
   console.log(`host: find -> ${count(await find(gw, binding, "smoke test"))}`);
+} else if (which === "toolpart") {
+  // What a part of `tool` costs the host's account: the same typed rule with and without 60,000 bytes of a tool's output.
+  const rule = { id: "tp-rule", by: "user", text: "We deploy on Fridays only after the smoke test passes." };
+  const log = { id: "tp-log", by: "tool", text: "smoke test line: ok. ".repeat(2858).slice(0, 60_000) };
+  console.log(`host: offer of the rule and the tool's output -> ${(await offer(gw, binding, [rule, log])).outcome}`);
+  printMeter(await drain(gw, binding, byHand(10, 80), limits));
+  console.log(`host: find -> ${count(await find(gw, binding, "smoke test"))}`);
+  const alone = { ...rule, id: "tp-rule-alone", text: "We deploy on Mondays only after the canary passes." };
+  console.log(`host: offer of a rule alone -> ${(await offer(gw, binding, [alone])).outcome}`);
+  printMeter(await drain(gw, binding, byHand(10, 80), limits));
+  console.log(`host: find -> ${count(await find(gw, binding, "canary"))}`);
 } else if (which === "sentences") {
   // The Capture section's bounds and rules, one line each, on a binding that is served a capture.
   const cap = (form: Json) => gw.send("capture", { handle: binding.handle, deadline_ms: 5000, ...form });
