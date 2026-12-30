@@ -165,3 +165,101 @@ async fn what_a_find_costs_each_reader_as_the_other_workspaces_grow() {
         gateway.close().await;
     }
 }
+
+/// What one Find costs as the sources it names grow: sixteen workspaces of `H347_ROWS` memories each, and a binding of
+/// version 2 that reaches the first k of them (its own as `memory`, the others by one `reach`), for k of 1, 2, 4, 8 and
+/// 16. Every record holds the word, so each source's scan reads all of its rows. The line of a k gives the time and each
+/// source's report in the request's order.
+#[tokio::test]
+#[ignore = "a measurement: run it by name with --ignored --nocapture"]
+async fn what_a_find_costs_as_its_sources_grow() {
+    use portable_contract::{ReachRequest, ReachSource};
+    let rows = env("H347_ROWS", 20_000);
+    let reps = env("H347_REPS", 10);
+    let deadlines: Vec<u32> = std::env::var("H347_DEADLINES")
+        .unwrap_or_else(|_| "5000".to_owned())
+        .split(',')
+        .filter_map(|word| word.parse().ok())
+        .collect();
+    let daemon = Daemon::start().await;
+    let began = Instant::now();
+    let name = |n: usize| format!("h347-src-{n}");
+    for n in 0..16 {
+        fill(
+            &daemon,
+            &unmapped_root(&name(n)),
+            &format!("src{n:02}x"),
+            0,
+            rows,
+        )
+        .await;
+    }
+    println!(
+        "H347 sources store workspaces=16 rows_each={rows} tip={} filled_ms={}",
+        daemon.tip().await,
+        began.elapsed().as_millis()
+    );
+    for k in [1usize, 2, 4, 8, 16] {
+        let mut gateway = daemon.gateway();
+        let mut bind = bind_request("b-1", &[2], &name(0), "bex");
+        let aliases: Vec<String> = (1..k).map(|n| format!("shelf{n}")).collect();
+        bind.sources.extend(aliases.iter().cloned());
+        bind.operations.push("reach".to_owned());
+        let handle = handle_of(&gateway.bind(&bind).await);
+        if k > 1 {
+            let reach = ReachRequest {
+                request_id: "h-1".to_owned(),
+                handle: handle.clone(),
+                sources: (1..k)
+                    .map(|n| ReachSource {
+                        source: format!("shelf{n}"),
+                        workspace: name(n),
+                        directory: None,
+                        existing_project: false,
+                    })
+                    .collect(),
+            };
+            let answer = serde_json::to_value(gateway.reach(&reach).await).unwrap();
+            assert_eq!(answer, json!({"request_id": "h-1", "outcome": "reached"}));
+        }
+        for deadline_ms in &deadlines {
+            let mut millis: Vec<f64> = Vec::new();
+            let mut words: std::collections::BTreeMap<String, usize> =
+                std::collections::BTreeMap::new();
+            for _ in 0..reps {
+                let mut request = find_request(&handle, WORD, 8, *deadline_ms);
+                request.sources = bind.sources.clone();
+                let sent = Instant::now();
+                let answer = gateway.find(&request, Received::now()).await;
+                millis.push(sent.elapsed().as_secs_f64() * 1000.0);
+                let answer = serde_json::to_value(&answer).unwrap();
+                let reports: Vec<String> = answer["sources"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|report| {
+                        let gap = report["gap"].as_str().map(|gap| format!("({gap})"));
+                        format!(
+                            "{}{}",
+                            report["outcome"].as_str().unwrap_or("?"),
+                            gap.unwrap_or_default()
+                        )
+                    })
+                    .collect();
+                let results = answer["results"].as_array().map_or(0, Vec::len);
+                *words
+                    .entry(format!("{results}results:{}", reports.join(",")))
+                    .or_default() += 1;
+            }
+            millis.sort_by(f64::total_cmp);
+            println!(
+                "H347 sources find k={k} rows_each={rows} deadline_ms={deadline_ms} reps={reps} min_ms={:.2} \
+                 median_ms={:.2} max_ms={:.2} answers={words:?}",
+                millis[0],
+                millis[millis.len() / 2],
+                millis[millis.len() - 1],
+            );
+        }
+        gateway.close().await;
+    }
+}
