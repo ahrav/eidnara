@@ -7802,12 +7802,15 @@ async fn three_counted_failures_cover_the_session_and_an_unsent_request_counts_a
     assert!(rig.block().await.contains(&stated(later)));
 }
 
-/// An archive that lands while the last attempt's request is with the model ends that attempt and does not count, so the session is read behind the restore. Rejects a pass that covers a session whose answer the archive kept from it.
+/// An archive that lands while the last attempt's request is with the model ends that attempt and does not count, so the session is read behind the restore, where its message bears a time behind that. Rejects a pass that covers a session whose answer the archive kept from it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_archive_during_the_last_attempt_leaves_the_session_to_be_read() {
     let later = "Branches are cut on Tuesdays from now on.";
     let rig = thursday_stated().await;
-    rig.publish_later("later-1", 1_700_000_000_000, later).await;
+    // Source capture takes a time up to an hour ahead of the clock.
+    let half_an_hour_ahead = u64::try_from(crate::now_ms()).unwrap() + 30 * 60 * 1000;
+    rig.publish_later("later-1", half_an_hour_ahead, later)
+        .await;
     rig.settle_capture().await;
     for _ in 1..=2 {
         let failed = Err(HistorySummarizerProducerError::TimedOut);

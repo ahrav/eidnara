@@ -1960,8 +1960,8 @@ async fn a_stored_block_is_served_behind_a_start_until_the_archive_is_known() {
 
 /// A pass that read the project's memory ahead of an archive serves it all the same, and the failed command of its window
 /// is refused where it is written and not judged for good: under the archive a pass serves no memory and stores no fact,
-/// and behind the restore one does both. Rejects a write that goes by the pass's own reading of the switch, and a refusal
-/// that settles the call.
+/// and behind the restore one does both, since the command bears a time behind it. Rejects a write that goes by the pass's
+/// own reading of the switch, and a refusal that settles the call.
 #[tokio::test]
 async fn an_archive_recalls_no_pass_under_way_and_refuses_its_failed_command() {
     let config = DaemonConfig {
@@ -1976,10 +1976,14 @@ async fn an_archive_recalls_no_pass_under_way_and_refuses_its_failed_command() {
     let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", "s1");
     bound.config = config;
     handler.bind_route(test_route(MAIN), bound);
+    let mut request = failed_command_request();
+    for row in request["native_messages"].as_array_mut().unwrap() {
+        row["message"]["timestamp"] = json!(now_ms() + 30 * 60 * 1000);
+    }
     let serve = || {
-        let handler = Arc::clone(&handler);
+        let (handler, request) = (Arc::clone(&handler), request.clone());
         tokio::spawn(async move {
-            let answer = call_transform_request(&handler, failed_command_request()).await;
+            let answer = call_transform_request(&handler, request).await;
             assert_eq!(answer["status"], "ok", "{answer}");
             answer.to_string().contains("Rule a.")
         })
