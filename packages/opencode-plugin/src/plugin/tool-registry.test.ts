@@ -137,15 +137,39 @@ describe("createToolRegistry — memory off", () => {
         const off = '"memory": { "enabled": false }';
         const context = { sessionID: "ses-off", directory: root, callID: "call-off" } as never;
         try {
-            for (const [user, project, absent, refuses] of [
-                ["{}", "{}", undefined, false],
-                ['{ "memory": { "auto_capture": false } }', "{}", undefined, false],
-                [`{ ${off} }`, "{}", "eidnara_memory", false],
-                [`{ ${off} }`, '{ "memory": { "enabled": true } }', "eidnara_memory", false],
-                [`{ ${off} }`, `{ ${off} }`, "eidnara_memory", false],
-                ["{}", `{ ${off} }`, undefined, true],
+            const capture = '{ "memory": { "auto_capture": false } }';
+            const ownFile = join(root, "config/eidnara/eidnara.jsonc");
+            const projectFile = join(root, ".eidnara/eidnara.jsonc");
+            for (const [user, project, absent, cause, model] of [
+                ["{}", "{}", undefined, undefined, FOLDING_SUMMARIZER],
+                [capture, "{}", undefined, undefined, FOLDING_SUMMARIZER],
+                // As shipped: the file names no summarizer, so nothing folds.
+                ["{}", "{}", "eidnara_reduce", undefined, undefined],
+                [capture, "{}", "eidnara_reduce", undefined, undefined],
+                [`{ ${off} }`, "{}", "eidnara_memory", undefined, FOLDING_SUMMARIZER],
+                [
+                    `{ ${off} }`,
+                    '{ "memory": { "enabled": true } }',
+                    "eidnara_memory",
+                    undefined,
+                    FOLDING_SUMMARIZER,
+                ],
+                [`{ ${off} }`, `{ ${off} }`, "eidnara_memory", undefined, FOLDING_SUMMARIZER],
+                [
+                    "{}",
+                    `{ ${off} }`,
+                    undefined,
+                    `memory.enabled = false in the project's file ${projectFile})`,
+                    FOLDING_SUMMARIZER,
+                ],
                 // Cut short, so that nobody can tell what it says. Nothing folds beside such a file.
-                [`{ ${off}`, "{}", "eidnara_reduce", true],
+                [
+                    `{ ${off}`,
+                    "{}",
+                    "eidnara_reduce",
+                    `Eidnara cannot read your own file ${ownFile}; `,
+                    FOLDING_SUMMARIZER,
+                ],
             ] as const) {
                 logged.length = 0;
                 for (const [directory, text] of [
@@ -156,8 +180,8 @@ describe("createToolRegistry — memory off", () => {
                     writeFileSync(join(root, directory, "eidnara.jsonc"), text);
                 }
                 const loaded = loadPluginConfig(root);
-                const tools = buildRegistry({ ...loaded, history_summarizer: FOLDING_SUMMARIZER });
-                const label = `${user} ${project}`;
+                const tools = buildRegistry({ ...loaded, history_summarizer: model });
+                const label = `${user} ${project} ${model?.model}`;
                 expect(Object.keys(tools).sort(), label).toEqual(
                     REGISTERED_TOOL_IDS.filter((id) => id !== absent).toSorted(),
                 );
@@ -168,10 +192,10 @@ describe("createToolRegistry — memory off", () => {
                           ]
                         : [],
                 );
-                if (!refuses) continue;
+                if (!cause) continue;
                 const asked = { action: "get", objectIds: ["mem_a"] };
                 expect(await tools.eidnara_memory?.execute(asked, context), label).toStartWith(
-                    "Error: Memory is disabled by configuration (",
+                    `Error: Memory is disabled by configuration (${cause}`,
                 );
             }
         } finally {
@@ -200,6 +224,8 @@ describe("createToolRegistry — memory off", () => {
         expect(described({ memory, memoryOffSources })).toBe(
             `${ahead}that should outlive this session. Read your notes${behind}`,
         );
+        // A second word on the tool, wherever it comes to stand, is not cut.
+        expect(described({ memory, memoryOffSources })).not.toContain("eidnara_memory");
         const own = "Ours (use eidnara_memory).";
         const tool_descriptions = { eidnara_note: own };
         const prompt_surface = { default: "full", tool_descriptions } as const;

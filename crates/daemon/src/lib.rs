@@ -37220,6 +37220,8 @@ mod tests {
         let producer = Arc::new(ProducerState::default());
         let (handler, _store, _dir, project) = handler_with_store(producer, default_test_config());
         let files = tempfile::tempdir().unwrap();
+        // A checkout of its own, so that no settings of a directory above it count.
+        std::fs::create_dir_all(files.path().join(".git")).unwrap();
         let user = files.path().join("eidnara.jsonc");
         let own = "## Eidnara\n\nMy own words on eidnara_memory.";
         std::fs::write(files.path().join("own.md"), own).unwrap();
@@ -37246,32 +37248,53 @@ mod tests {
                 call_dispatch_request_on_channel(&handler, 100 + routes, request)
             };
         let off = r#"{ "memory": { "enabled": false } }"#;
-        for (preset, tool_present, standing) in [
-            ("full", true, prompt_surface::GUIDANCE_FULL_PRIMARY),
-            ("full", false, prompt_surface::GUIDANCE_FULL_NO_REDUCE),
-            ("light", true, prompt_surface::GUIDANCE_LIGHT_PRIMARY_TEXT),
+        let dated = |text: &str| format!("{text}\nToday's date: Fri Jan 01 2016");
+        let hashes = |given: &Value, text: &str, preset: PromptSurfacePreset| {
+            assert_eq!(given["hash"], sha256_hex(dated(text).as_bytes()));
+            let undated = prompt_surface::guidance_content_hash(text, preset);
+            assert_eq!(given["content_hash"], undated);
+        };
+        let full = [
+            ("claude-code-anthropic", true),
+            ("opencode-aisdk", true),
+            ("pi", true),
+        ];
+        // The last profile has no tags, so it goes without the lines on them, whatever tool it has.
+        let no_reduce = [
+            ("claude-code-anthropic", false),
+            ("opencode-aisdk", false),
+            ("pi", false),
+            ("owned-llmrunner", true),
+        ];
+        for (preset, requests, standing) in [
             (
-                "light",
-                false,
+                PromptSurfacePreset::Full,
+                &full[..],
+                prompt_surface::GUIDANCE_FULL_PRIMARY,
+            ),
+            (
+                PromptSurfacePreset::Full,
+                &no_reduce[..],
+                prompt_surface::GUIDANCE_FULL_NO_REDUCE,
+            ),
+            (
+                PromptSurfacePreset::Light,
+                &full[..],
+                prompt_surface::GUIDANCE_LIGHT_PRIMARY_TEXT,
+            ),
+            (
+                PromptSurfacePreset::Light,
+                &no_reduce[..],
                 prompt_surface::GUIDANCE_LIGHT_NO_REDUCE_TEXT,
             ),
         ] {
-            let dated = |text: &str| format!("{text}\nToday's date: Fri Jan 01 2016");
-            // The last one has no tags, so it goes without the lines on them, whatever tool it has.
-            let profiles = [
-                "claude-code-anthropic",
-                "opencode-aisdk",
-                "pi",
-                "owned-llmrunner",
-            ];
-            for profile in &profiles[..if tool_present { 3 } else { 4 }] {
-                let tool_present = tool_present || *profile == "owned-llmrunner";
+            for &(profile, tool_present) in requests {
+                let (id, preset) = (preset, preset.as_str());
                 let case = format!("{preset} {tool_present} {profile}");
                 for on in ["{}", r#"{ "memory": { "auto_capture": false } }"#] {
                     let given = ask(preset, on, preset, tool_present, profile).await;
                     assert_eq!(given["bytes"], dated(standing), "{case} {on}");
-                    let hash = sha256_hex(dated(standing).as_bytes());
-                    assert_eq!(given["hash"], hash, "{case} {on}");
+                    hashes(&given, standing, id);
                 }
                 let given = ask(preset, off, preset, tool_present, profile).await;
                 let bytes = given["bytes"].as_str().unwrap();
@@ -37281,6 +37304,7 @@ mod tests {
                     1
                 );
                 assert_eq!(bytes, dated(&guidance_less_memory(standing)), "{case}");
+                hashes(&given, &guidance_less_memory(standing), id);
                 assert_eq!(given["served_preset"], preset);
                 assert_eq!(given["preset_fallback"], false);
             }
@@ -37290,10 +37314,14 @@ mod tests {
             "prompt_surface": { "guidance_override_path": "own.md" }
         }"#;
         let given = ask("own", own_file, "full", true, "opencode-aisdk").await;
-        assert_eq!(
-            given["bytes"],
-            format!("{own}\nToday's date: Fri Jan 01 2016")
-        );
+        assert_eq!(given["bytes"], dated(own));
+        hashes(&given, own, PromptSurfacePreset::Full);
+        // A project's no is the route's as well.
+        std::fs::create_dir_all(files.path().join(".eidnara")).unwrap();
+        std::fs::write(files.path().join(".eidnara/eidnara.jsonc"), off).unwrap();
+        let given = ask("project", "{}", "full", true, "opencode-aisdk").await;
+        let twin = guidance_less_memory(prompt_surface::GUIDANCE_FULL_PRIMARY);
+        assert_eq!(given["bytes"], dated(&twin));
     }
 
     #[tokio::test(flavor = "current_thread")]

@@ -68,6 +68,9 @@ function whereItFolds(
     return search && (async (request) => (foldsIn(request.projectRoot) ? search(request) : none));
 }
 
+/** The instances of the extension that leave `eidnara_memory` out, so that one in Pi's registry is another extension's. */
+const withoutOwnMemory = new WeakSet<ExtensionAPI>();
+
 export function registerEidnaraTools(pi: ExtensionAPI, opts: RegisterToolsOptions): void {
     const resolveProjectPath = opts.resolveProjectIdentity
         ? (directory: string) => opts.resolveProjectIdentity?.({ cwd: directory })
@@ -101,6 +104,7 @@ export function registerEidnaraTools(pi: ExtensionAPI, opts: RegisterToolsOption
         ),
     );
 
+    if (opts.memoryToolEnabled === false) withoutOwnMemory.add(pi);
     if (opts.memoryToolEnabled !== false) {
         pi.registerTool(
             surfaceTool(
@@ -196,11 +200,13 @@ const PI_BUILTIN_TOOLS = ["read", "bash", "powershell", "edit", "write", "grep",
 
 /**
  * Those of the four that Eidnara registered, that Pi's registry lists and that are not active. A registry that lists no
- * tool leaves none. With compaction off `eidnara_reduce` is not registered, and one in the registry is another extension's.
+ * tool leaves none. With compaction off `eidnara_reduce` is not registered, nor `eidnara_memory` with memory off in the
+ * user's own file, and one in the registry is another extension's.
  */
 export function inactiveTools(pi: ExtensionAPI, compactionOff: boolean): string[] {
     if (!pi.getAllTools?.().length) return [];
     const own = LOAD_TIME_TOOLS.filter((name) => !compactionOff || name !== "eidnara_reduce");
+    if (withoutOwnMemory.has(pi)) own.splice(own.indexOf("eidnara_memory"), 1);
     return own.filter((name) => hostKeepsTool(pi, name) && !pi.getActiveTools().includes(name));
 }
 
@@ -228,7 +234,10 @@ function toolsIn(wanted: "on" | "lost" | "leftOut", ctx: ExtensionContext): stri
     let isMarked = false;
     for (const entry of branch) {
         if (entry.type === "custom" && entry.customType === MEMORY_TOOL_LEFT_OUT) isMarked = true;
+        // Pi writes the removal ahead of the prompt that found it, so behind a turn the entry waits for none.
+        if (entry.type === "message" && entry.message.role === "user") isMarked = false;
         if (entry.type !== "message" || entry.message.role !== "system") continue;
+        const removed = entry.message.toolsRemoved?.some(({ name }) => name === "eidnara_memory");
         const before = [...on];
         for (const { name } of entry.message.toolsRemoved ?? []) on.delete(name);
         for (const { name, description } of entry.message.toolsAdded ?? []) {
@@ -237,7 +246,7 @@ function toolsIn(wanted: "on" | "lost" | "leftOut", ctx: ExtensionContext): stri
             lost.delete(name);
             leftOut.delete(name);
         }
-        if (isMarked && !on.has("eidnara_memory")) leftOut.add("eidnara_memory");
+        if (isMarked && removed && !on.has("eidnara_memory")) leftOut.add("eidnara_memory");
         isMarked = false;
         if ([...LOAD_TIME_TOOLS, TODO_TOOL_NAME].some((name) => on.has(name))) continue;
         const gone = before.filter((name) => !on.has(name) && !leftOut.has(name));
@@ -250,8 +259,10 @@ function toolsIn(wanted: "on" | "lost" | "leftOut", ctx: ExtensionContext): stri
 /**
  * For the start of a prompt in an opening that leaves `eidnara_memory` out. Pi removes the tool there where the branch
  * still holds it, and this writes the entry ahead of that. A step in the tree can go back to where the branch holds it.
+ * Where another extension's tool of that name is on, Pi removes none.
  */
 export function markMemoryToolLeftOut(pi: ExtensionAPI, ctx: ExtensionContext): void {
+    if (pi.getActiveTools().includes("eidnara_memory")) return;
     if (toolsIn("on", ctx).includes("eidnara_memory")) pi.appendEntry(MEMORY_TOOL_LEFT_OUT);
 }
 

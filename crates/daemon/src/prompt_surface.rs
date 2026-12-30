@@ -409,6 +409,22 @@ fn hex_digest(bytes: impl AsRef<[u8]>) -> String {
         .collect()
 }
 
+/// The built-in guidance of each route, with memory on and off.
+#[cfg(test)]
+pub(crate) fn every_guidance() -> impl Iterator<Item = &'static str> {
+    let presets = [PromptSurfacePreset::Full, PromptSurfacePreset::Light];
+    presets.into_iter().flat_map(|preset| {
+        [GuidanceVariant::Full, GuidanceVariant::NoReduce]
+            .into_iter()
+            .flat_map(move |variant| {
+                [
+                    guidance_asset(preset, variant).bytes,
+                    memory_off_guidance(preset, variant),
+                ]
+            })
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -419,16 +435,6 @@ mod tests {
         GUIDANCE_LIGHT_PRIMARY_TEXT,
         GUIDANCE_LIGHT_NO_REDUCE_TEXT,
     ];
-
-    /// The guidance of each route, with memory on and off.
-    fn every_guidance() -> impl Iterator<Item = &'static str> {
-        let presets = [PromptSurfacePreset::Full, PromptSurfacePreset::Light];
-        let off = presets.into_iter().flat_map(|preset| {
-            [GuidanceVariant::Full, GuidanceVariant::NoReduce]
-                .map(|variant| memory_off_guidance(preset, variant))
-        });
-        BUILT_IN_GUIDANCE.into_iter().chain(off)
-    }
 
     /// The hand-written decode accepts exactly what the derive accepted: a variant name as a
     /// string or as the only key of an object whose value is `null`.

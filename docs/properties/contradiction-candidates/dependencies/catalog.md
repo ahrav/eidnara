@@ -991,7 +991,7 @@ allowlist with zero transport calls; the pi tests cover a disallowed action
 (`packages/pi-plugin/src/tools/eidnara-memory.test.ts:304-327`), the default
 schema without `dispute` and `candidates` and the default allowlist refusing
 both (`:423-436`), and the registration omission
-(`packages/pi-plugin/src/tools/index.test.ts:40-70`). The #1168
+(`packages/pi-plugin/src/tools/index.test.ts:29-92`). The #1168
 `candidates` test (`tools.test.ts:1751`) runs a read without a tool-call
 id.
 Guarantee: the action vocabulary is the closed list
@@ -1017,12 +1017,12 @@ omitted allowlist; a call with `agent: "context-researcher"`; a pi
 registration with `memoryToolEnabled: false`.
 Confidence: high - [evidence](evidence/p5dep-memory-tool-actions-are-closed-and-allowlisted.md).
 Read `types.ts:6-44`, `tools.ts:50-60`, `:116-157`, `:171-173`,
-`packages/opencode-plugin/src/plugin/tool-registry.ts:59`,
+`packages/opencode-plugin/src/plugin/tool-registry.ts#createToolRegistry`,
 `packages/pi-plugin/src/tools/eidnara-memory.ts#paramsSchema`,
 `packages/pi-plugin/src/tools/eidnara-memory.ts#createEidnaraMemoryTool`,
 `packages/pi-plugin/src/tools/index.ts#RegisterToolsOptions`,
 `packages/pi-plugin/src/tools/index.ts#registerEidnaraTools`,
-`packages/pi-plugin/src/subagent-entry.ts:63`.
+`packages/pi-plugin/src/subagent-entry.ts:79`.
 Existing check: the tests above. Status unaudited.
 Re-exercised by #1168: the closed list gains `candidates`
 (`packages/opencode-plugin/src/tools/eidnara-memory/types.ts:6-14`), a read
