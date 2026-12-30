@@ -147,7 +147,7 @@ sessions, and a long session keeps working inside its context window.
   summaries each word of three letters or more counts, apart from common ones. A question may have at most 4,096 bytes
   and 512 tokens. The search by words takes a run of letters with no space in it as one word, so in Chinese or Japanese
   text it finds a whole clause and no word inside one. The agent edits memory through `eidnara_memory`, which binds the
-  same project as `eidnara_search`. What it writes there is kept for search, and its answer says so. A memory that it stores again in the same category and the same words, also in a later turn, is not stored twice: the answer names the one that stands. That holds for memories in plain words that it could compare: a rejected approach (`REJECTED_APPROACH`) is stored each time, a memory marked stale or disputed does not count as the one that stands, and where the project's memories could not all be read the new one is stored and the answer says so. The tool cannot
+  same project as `eidnara_search`. What it writes there is kept for search, and its answer says so. A memory that it stores again in the same category and the same words, also in a later turn, is not stored twice: the answer names the one that stands. That holds for memories in plain words that it could compare: a rejected approach (`REJECTED_APPROACH`) is stored each time, a memory whose words hold a value that Eidnara masks is stored again at each new call, a memory marked stale or disputed does not count as the one that stands, and where the project's memories could not all be read the new one is stored and the answer says so. The tool cannot
   revise, archive or merge a rule of yours that capture had approved for the block, or another memory that rests on an
   approval: take such a rule out yourself, with `/eidnara-memory-mark mark_stale` or `explicit_reject`. To change a
   rule of yours, state the new rule in a plain sentence, which normally replaces it while memory capture is on.
@@ -1456,7 +1456,7 @@ removes that history; on Pi [`/eidnara-forget`](#deleting-what-is-stored-of-one-
 and your backups are outside the store. So is a copy that a host made through the gateway's Find and Read, and any other store it wrote that copy into. The same words stated again are stored as a new memory, also where you had
 rejected the erased one. A write of the memory tool, a seeding statement or any other `kernel.commit` that stored the
 memory or a correction of it, sent again behind the erase, is refused with `operation_key_reused`, whatever it holds, so
-a writer that lost the answer to its first send learns that the key is used and not that its write was applied. A create of the memory tool is not sent at all where an equal memory of the tool stands, and is answered with that one. A seeding
+a writer that lost the answer to its first send learns that the key is used and not that its write was applied. A create of the memory tool is not sent at all where an equal memory of the tool stands, and is answered with that one, but for a rejected approach, which is always sent. A seeding
 `put` that another build sent first can be taken in place of that refusal, and then it stores the erased words once more:
 send it no more once you have erased them. The memory tool's own second send of a write whose answer was lost says that
 the request may have been applied. A create that was answered with a memory that stands used no key, so the same call sent again behind the erase stores the words anew.

@@ -474,6 +474,21 @@ describe("a create asked again under another call id", () => {
         expect(client.tokens.size(PROJECT)).toBe(1);
     });
 
+    // The store masks the value, and the plugin does not hold the store's rules: a wrong guess would take one text for another.
+    test("a memory whose stored words are masked is stored again at each new call", async () => {
+        const { kernel, client } = harness();
+        const content = ["passphrase", ": ", "'blue horse nine'"].join("");
+        const masked = ["passphrase", ": ", "<PASSPHRASE_REDACTED>"].join("");
+        for (const call of ["call-1", "call-2"]) {
+            const answer = await create(client, { ...ARGS, content }, call);
+            expect(answer).toMatchObject({ outcome: "applied", note: NOTE });
+            const stored = kernel.objects.get(answer.objectId)?.decision;
+            if (!stored) throw new Error("the create stored no decision");
+            stored.payload = { ...stored.payload, summary: masked };
+        }
+        expect(kernel.liveRows()).toHaveLength(2);
+    });
+
     test("an anti-memory is stored again with no look", async () => {
         const { transport, client } = harness();
         const anti = { category: "REJECTED_APPROACH", antiMemory: ANTI_MEMORY };
