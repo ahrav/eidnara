@@ -856,8 +856,6 @@ impl BuildProvider {
     /// file that serves. `None` before a first start, and for a development payload, whose generation holds no binary.
     /// A prototype of the outside seat h368: the name is the same behind every launcher of one build.
     fn served_generation(&self) -> Option<String> {
-        let is_digest =
-            |text: &str| text.len() == 64 && text.bytes().all(|byte| byte.is_ascii_hexdigit());
         let lifecycle = self.data_root.join(MANAGED_DIR).join("lifecycle");
         let profile = bounded(&lifecycle.join("current-profile.json")).ok()?;
         let profile: serde_json::Value = serde_json::from_slice(&profile).ok()?;
@@ -876,11 +874,29 @@ impl BuildProvider {
         let source = manifest.get("source_payload_manifest_sha256")?.as_str()?;
         is_digest(source).then(|| format!("generation:{current}"))
     }
+
+    /// The SHA-256 of the build's program file as the build states it: the line `sha256: <digest>` that a build of the
+    /// default branch prints for `--version`, behind any launcher that hands its arguments on. `None` for a build that
+    /// prints no such line, as the pinned build of release 1 does not. The second half of the seat's prototype: the name
+    /// of a build with a development payload.
+    fn stated_program(&self) -> Option<String> {
+        let ran = finish(&mut self.command(&["--version"])).ok()?;
+        let said = String::from_utf8(ran.stdout).ok()?;
+        let digest = (said.lines()).find_map(|line| line.strip_prefix("sha256: "))?;
+        is_digest(digest).then(|| format!("program:{digest}"))
+    }
+}
+
+/// Whether `text` is a SHA-256 in hexadecimal digits.
+fn is_digest(text: &str) -> bool {
+    text.len() == 64 && text.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
 impl Provider for BuildProvider {
     fn build_identity(&self) -> String {
-        (self.served_generation()).unwrap_or_else(|| self.identity.clone())
+        (self.served_generation())
+            .or_else(|| self.stated_program())
+            .unwrap_or_else(|| self.identity.clone())
     }
 
     fn passed_over(&self) -> Vec<String> {
