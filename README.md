@@ -260,8 +260,9 @@ sessions, and a long session keeps working inside its context window.
   and you have no command for it. The text of a session's notes also stays when that session is deleted. Deleting a
   session leaves a note's text in the store's record of changes, and no command removes it alone. All of it at once can
   be deleted, as [Removing what Eidnara stored](#removing-what-eidnara-stored) says. A session that you delete in
-  OpenCode while the daemon cannot answer is deleted in Eidnara at the end of a later turn there. The harness's own
-  transcripts and any
+  OpenCode while the daemon cannot answer is deleted in Eidnara at the end of a later turn there. So is one that you
+  delete with `opencode session delete` at a shell: what Eidnara stored of it can stay until OpenCode next runs with the
+  plugin on. The harness's own transcripts and any
   backup of yours are outside the store. Close every harness and stop the daemon before you copy
   `$XDG_DATA_HOME/eidnara`, and before you put a copy back. A copy made while the daemon runs can be damaged although
   the tool that made it reports no error, since its files are then of different moments; the daemon refuses such a copy
@@ -711,7 +712,8 @@ What a fresh install does:
   once it is 30 days old. It can stay longer where a stored memory or another record cites it, or where the two
   admission records of the search index are installed, which a standard installation has not. Its file goes 14 days
   after that at the earliest, but can go sooner where you delete the session in OpenCode, or in Pi and then run
-  `/eidnara-forget`. The review of one memory that is under way at that moment goes on. What a model has
+  `/eidnara-forget`. The store keeps the SHA-256 of such a message, also when the message is gone. The review of one
+  memory that is under way at that moment goes on. What a model has
   read already stays. What is at a model at that moment has been sent, and capture makes no memory of it either. The
   harness still has its sessions: one that you open again sends its history to whatever model you then use. The daemon
   compares the keys when a session opens, for the models that your configuration names at that time. So before you name

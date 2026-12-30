@@ -337,6 +337,7 @@ async fn a_rebuild_behind_a_session_delete_holds_nothing_of_its_text() {
 /// Beside a current projection the delete of a session ends the captured evidence, and the object stands under the source
 /// hold that the projection's family keeps: an asked reclaim leaves it, and takes it once a rebuild has let go of the
 /// hold. It rejects a delete that leaves the evidence of what a hold pins, and a reclaim that passes over a hold.
+/// The digest of the text stays in the store behind both.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_deleted_sessions_object_stands_under_the_hold_of_a_current_projection() {
     let ended = prose("deleted", 12);
@@ -359,6 +360,9 @@ async fn a_deleted_sessions_object_stands_under_the_hold_of_a_current_projection
     rebuild(&scene.daemon).await;
     assert_eq!(reclaimed(), Ok(true));
     assert!(!published(&scene.daemon, &ended));
+    let digest = sha256_hex(ended.as_bytes());
+    let left = rows_holding(&kernel(scene.daemon.data_home()), &digest);
+    assert!(left.iter().any(|(table, _)| table == "evidence_meta"));
 }
 
 async fn delete_session(daemon: &KernelDaemon) {
