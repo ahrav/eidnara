@@ -1303,6 +1303,8 @@ fn a_write_sent_again_is_answered_as_the_first_time_and_moves_nothing() {
     nobody["write"]["name"] = "nobody".into();
     let equals_it = again_on("g", json!({"missing": {"equal_to": "nobody"}}));
     let unnamed = Some("names no earlier `write` that was written");
+    let mut under_its_name = named_w(other());
+    under_its_name["write"]["write_id"] = "another-write".into();
     let unmet = Some("no answer to the `write` \"w\" sent again");
     let rows = [
         (vec![first(), again("written"), again("written")], None),
@@ -1323,6 +1325,14 @@ fn a_write_sent_again_is_answered_as_the_first_time_and_moves_nothing() {
                 again("written"),
             ],
             unnamed,
+        ),
+        (
+            vec![
+                first(),
+                json!({"delete": {"workspace": "a"}}),
+                under_its_name,
+            ],
+            Some("is declared twice"),
         ),
         (vec![named_w(retire()), in_a()], None),
         (vec![again("written"), first()], unnamed),

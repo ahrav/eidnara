@@ -1076,7 +1076,7 @@ struct Declared {
 #[derive(Clone)]
 struct NamedWrite {
     expect: WriteExpect,
-    /// `None` where the binding does not allow it, or it is malformed.
+    /// `None` where the binding does not allow it, or it is malformed, or a delete took its memory's workspace since.
     identity: Option<WriteIdentity>,
 }
 
@@ -2383,15 +2383,13 @@ impl Case {
                 for memory in &taken {
                     declared.retire(memory);
                 }
-                let Declared {
-                    named_writes,
-                    homes,
-                    ..
-                } = declared;
-                named_writes.retain(|_, named| match &named.expect {
-                    WriteExpect::Written { memory } => homes[memory] != delete.workspace,
-                    _ => true,
-                });
+                for named in declared.named_writes.values_mut() {
+                    if let WriteExpect::Written { memory } = &named.expect
+                        && declared.homes[memory] == delete.workspace
+                    {
+                        named.identity = None;
+                    }
+                }
             }
             Step::Caution(caution) => {
                 declared.mark(&caution.memory, Write::Caution)?;
@@ -3184,7 +3182,7 @@ impl AgainCall {
         }) = declared.named_writes.get(&self.again)
         else {
             return Err(format!(
-                "{:?} names no earlier `write` that was written, which alone is sent again",
+                "{:?} names no earlier `write` that was written, and whose workspace no delete took since, which alone is sent again",
                 self.again
             ));
         };
