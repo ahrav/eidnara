@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use portable_contract::{
     DEADLINE_MS, Fault, KEY_BYTES, LIMIT, MAX_LINE_BYTES, MAX_LIST_ENTRIES, MAX_QUERY_BYTES,
-    MAX_REVISION, Operation, Refusal, WORD_BYTES,
+    MAX_REVISION, Operation, Refusal, WORD_BYTES, expired,
 };
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
@@ -119,7 +119,11 @@ pub async fn serve_tools<D: Daemon>(
                                 answer(gateway, line.as_bytes(), arrival.at, waited, received)
                                     .await?
                             };
-                            Ok(result(worked.insert(answered), call.tool)?)
+                            Ok(result(
+                                worked.insert(answered),
+                                call.tool,
+                                received.unix_ms,
+                            )?)
                         }
                         Err(error) => Err(error),
                     },
@@ -393,8 +397,9 @@ impl<'a> Call<'a> {
 
 /// The result of a call of `tool`: the contract's answer as it is, twice, what its word, its results or its fault ask of
 /// the caller and, in a last block where the answer carries a label, a line for each of its labels, in the order of
-/// [`label_step`], with what the label asks.
-fn result(answered: &Answered, tool: &Tool) -> io::Result<Value> {
+/// [`label_step`], with what the label asks. `unix_ms` is the wall time at which the call was received, the instant a
+/// Find of the same call would read the expiry rule at.
+fn result(answered: &Answered, tool: &Tool, unix_ms: u64) -> io::Result<Value> {
     let answer: Value = serde_json::from_slice(&answered.line)?;
     let text = String::from_utf8_lossy(&answered.line);
     // A Find's sentence follows its `memory` report alone; the log's word is the least of every source it searched.
@@ -405,8 +410,16 @@ fn result(answered: &Answered, tool: &Tool) -> io::Result<Value> {
     let of_read = &answer["provenance"]["label"];
     let of_results = answer["results"].as_array().map_or(&[][..], Vec::as_slice);
     let is_malformed = answered.outcome == word(&Refusal::MalformedRequest);
+    // A Read answers a stored key as it is, expired or not, so the mode says what a Find would have left out.
+    let has_expired = expired(
+        answer["content"]["category"].as_str().unwrap_or_default(),
+        answer["content"]["summary"].as_str().unwrap_or_default(),
+        unix_ms,
+    );
     let next = if is_malformed {
         refused_step(&serde_json::to_value(answered.fault)?, tool)
+    } else if has_expired {
+        EXPIRED_CONTENT.to_owned()
     } else if of_read == "outdated" {
         OUTDATED_CONTENT.to_owned()
     } else {
@@ -439,6 +452,12 @@ fn result(answered: &Answered, tool: &Tool) -> io::Result<Value> {
     }
     Ok(result)
 }
+
+/// The sentence of a Read's `content` for a rejected approach whose `Expires at` had passed when the call was
+/// received, in the place of the word's row, which calls the content current: a Find of that instant leaves the
+/// record out.
+const EXPIRED_CONTENT: &str = "The record is a rejected approach whose `Expires at` has passed: a search no longer \
+     returns it. It is the record at the revision asked for; do not rely on it as a rule that still stands.";
 
 /// The sentence of a Read's `content` beside the label `outdated`, in the place of the word's row, which calls the
 /// content current.
@@ -642,7 +661,7 @@ mod tests {
     use portable_contract::Fault;
     use serde_json::json;
 
-    use super::{FIND, label_step, refused_step, result};
+    use super::{FIND, READ, label_step, refused_step, result};
     use crate::serve::refused;
 
     /// No process shows this row of the contract's table: the answer's own type reads an unknown label as `disputed`.
@@ -662,8 +681,42 @@ mod tests {
         assert_eq!(said, expected);
         let mut answered = refused(Some("call-1".to_owned()), Fault::UNREAD).expect("a refusal");
         answered.fault = None;
-        let refused = result(&answered, &FIND).expect("a result");
+        let refused = result(&answered, &FIND, 0).expect("a result");
         assert_eq!(refused["content"][1]["text"], expected);
         assert_eq!(refused["isError"], true);
+    }
+
+    /// A Read's sentence for a rejected approach that expired while the caller held its key. The summary and the
+    /// two sentences are written out here; the instant is the summary's own `Expires at`, 1,798,661,489,000. A mode
+    /// that gives every `content` the word's row tells the holder of an expired record that it is current, in the
+    /// instant in which a Find leaves the record out.
+    #[test]
+    fn a_read_of_an_expired_rejected_approach_is_not_called_current() {
+        let current = "Use the content; it is current at the revision asked for.";
+        let lapsed = "The record is a rejected approach whose `Expires at` has passed: a search no longer returns \
+                      it. It is the record at the revision asked for; do not rely on it as a rule that still stands.";
+        let summary = "Trigger: the valve leaks\nRejected strategy: tighten it\nRejection reason: the thread \
+                       strips\nExpires at: 1798661489000";
+        let read = |category: &str, unix_ms: u64| {
+            let mut answered =
+                refused(Some("call-1".to_owned()), Fault::UNREAD).expect("an answer");
+            let content = json!({"category": category, "summary": summary, "rationale": ""});
+            let provenance = json!({"source_kind": "assistant", "lineage": "eidnara_memory", "scope": "workspace"});
+            let line = json!({"request_id": "call-1", "outcome": "content", "revision": 1, "content": content,
+                "provenance": provenance});
+            answered.line = serde_json::to_vec(&line).expect("a line");
+            answered.outcome = "content".to_owned();
+            answered.fault = None;
+            let said = result(&answered, &READ, unix_ms).expect("a result");
+            said["content"][1]["text"]
+                .as_str()
+                .expect("a sentence")
+                .to_owned()
+        };
+        assert_eq!(read("REJECTED_APPROACH", 1_798_661_488_999), current);
+        assert_eq!(read("REJECTED_APPROACH", 1_798_661_489_000), lapsed);
+        assert_eq!(read("REJECTED_APPROACH", 1_798_661_491_000), lapsed);
+        // The expiry rule is for a rejected approach alone: another record with such a line stays current.
+        assert_eq!(read("FACT", 1_798_661_491_000), current);
     }
 }
