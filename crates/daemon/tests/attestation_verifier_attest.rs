@@ -227,6 +227,18 @@ impl Store {
     /// A model decision anchored `reachable_from` `oid`, citing `evidence` through a decision event
     /// or, with `row`, through its own `evidence_id`.
     fn model(&self, name: &str, oid: &str, evidence: &Evidence, row: bool) -> String {
+        self.model_in(None, name, oid, evidence, row)
+    }
+
+    /// [`Self::model`] in the scope `scope_id`, which is stored where one is given.
+    fn model_in(
+        &self,
+        scope_id: Option<&str>,
+        name: &str,
+        oid: &str,
+        evidence: &Evidence,
+        row: bool,
+    ) -> String {
         let object_id = format!("mem_{name}");
         let decision_id = format!("dec_{name}");
         self.kernel
@@ -245,7 +257,22 @@ impl Store {
                         captures: Vec::new(),
                     },
                 })?;
-                envelope.insert_decision(model_spec(name, Some(anchor_id), evidence, row, 1))?;
+                if let Some(scope_id) = scope_id {
+                    envelope.insert_scope(kernel::ScopeSpec {
+                        scope_id: scope_id.into(),
+                        object_id: format!("scopeobj_{name}"),
+                        domain_id: "memory".into(),
+                        source_kind: "assistant".into(),
+                        source_id: "memory_capture".into(),
+                        source_revision: 1,
+                        sensitivity: Sensitivity::Normal,
+                        terms: Vec::new(),
+                    })?;
+                }
+                envelope.insert_decision(DecisionSpec {
+                    scope_id: scope_id.map(str::to_owned),
+                    ..model_spec(name, Some(anchor_id), evidence, row, 1)
+                })?;
                 if !row {
                     envelope.append_decision_event(
                         &decision_id,
@@ -589,6 +616,41 @@ fn the_attestation_serves_at_the_model_decisions_sensitivity() {
         attestation.own_admission.unwrap().effective_maturity,
         Maturity::Verified
     );
+}
+
+/// An archive that comes behind the classification refuses either verdict inside its own commit, for a decision of the
+/// project and for one kept for a principal of it; another project's archive refuses none. Rejects a verifier that asks
+/// for the archive as it lists the projects alone.
+#[test]
+fn no_verdict_is_written_into_an_archived_project() {
+    let digest = "a".repeat(64);
+    for (committed, scope, archived, is_refused) in [
+        (DOC, format!("project:{digest}"), digest.as_str(), true),
+        (
+            "# Another\n",
+            format!("project:{digest}:principal:b"),
+            &digest,
+            true,
+        ),
+        (DOC, format!("project:{digest}"), "another", false),
+    ] {
+        let store = Store::open();
+        let checkout = Checkout::new(committed);
+        let (evidence, _) = store.document("doc", DOC);
+        let model = store.model_in(Some(&scope), "kept", &checkout.head, &evidence, false);
+        let classification = store.classification(&model, &checkout);
+        let evaluation = evaluate(&classification);
+        let archive = CommitIntent {
+            producer: "eidnara-daemon/kernel-archive".into(),
+            ..intent(&format!("{archived}:archive_state:archived:0"))
+        };
+        store.kernel.commit(archive, |_| Ok(String::new())).unwrap();
+        let tip = store.tip();
+        let outcome = attest_now(&store, &classification, &evaluation);
+        let refused = matches!(outcome, Outcome::Refused(KernelError::Busy));
+        assert_eq!(refused, is_refused, "{scope}: {outcome:?}");
+        assert_eq!(store.tip() == tip, is_refused, "{scope}");
+    }
 }
 
 /// AC8: a mismatch writes exactly one `MarkStale` on the model decision under its stored classes,
@@ -1262,7 +1324,8 @@ fn no_model_client_is_reachable_from_the_verifier_module() {
         .iter()
         .map(|path| std::fs::read_to_string(path).unwrap())
         .collect();
-    const ALLOWED: [&str; 7] = [
+    const ALLOWED: [&str; 8] = [
+        "crate::kernel_routes::archive",
         "crate::confined_path",
         "crate::repository_identity",
         "crate::git_reconcile::identity_field",

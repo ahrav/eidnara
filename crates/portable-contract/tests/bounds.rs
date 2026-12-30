@@ -34,6 +34,10 @@ fn each_bound_holds_the_documents_value() {
     assert_eq!(c::MAX_OFFER_PARTS, 32);
     assert_eq!(c::PART_ID_BYTES, (1, 128));
     assert_eq!(c::MAX_OFFER_TEXT_BYTES, 65_536);
+    assert_eq!(c::WORK_ID_BYTES, (1, 128));
+    assert_eq!(c::MAX_WORK_SYSTEM_BYTES, 65_536);
+    assert_eq!(c::MAX_WORK_PROMPT_BYTES, 262_144);
+    assert_eq!(c::MAX_WORK_OUTPUT_BYTES, 131_072);
     assert_eq!(c::MAX_SOURCE_KIND_BYTES, 4096);
     assert_eq!(c::MAX_LINEAGE_BYTES, 4096);
     assert_eq!(c::CLIENT_GRACE_MS, 250);
@@ -525,6 +529,10 @@ fn the_documents_refusal_tables_hold_the_crates_words_and_their_retry() {
         "an unknown outcome",
         "`malformed_request`",
         "`accepted`",
+        "`idle`",
+        "`work`",
+        "`taken`",
+        "`expired`",
         "an unknown refusal",
     ];
     let capturing = rows_naming::<CaptureAnswer>("`capture`", &actions, &refusals);
@@ -548,6 +556,13 @@ fn rows_naming<'a, A: Answer + Serialize>(
         if operation == "`write`" && ["written", "changed"].contains(&word) {
             line["key"] = json!("k");
             line["revision"] = json!(1);
+        }
+        if operation == "`capture`" && word == "work" {
+            for text in ["work_id", "system", "prompt"] {
+                line[text] = json!("t");
+            }
+            line["max_output_tokens"] = json!(1);
+            line["lease_ms"] = json!(1);
         }
         let answer: A = decode_answer(line.to_string().as_bytes()).unwrap();
         let keeps = serde_json::to_value(&answer).is_ok_and(|kept| kept == line);

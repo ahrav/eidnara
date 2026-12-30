@@ -63,7 +63,7 @@ import { readOwnDataProperty } from "@eidnara/opencode/hooks/context/transform-c
 import {
     BARE_NOTICE,
     NOT_UP_NOTICE,
-    OVER_LIMIT_NOTICE,
+    overLimitNotice,
     refusedNotice,
     UP_AGAIN_NOTICE,
 } from "@eidnara/opencode/hooks/context/transform-session-client";
@@ -144,6 +144,7 @@ import {
     summarizerOffNotice,
     tellSummarizerOff,
 } from "@eidnara/opencode/shared/summarizer-off-notice";
+import { noWindowNotice, windowUnderFloor } from "@eidnara/opencode/shared/window-geometry";
 import { eidnaraMemoryActions } from "@eidnara/opencode/tools/eidnara-memory/types";
 import { calledModels, listedForSession } from "./called-models";
 import { handlePiCloneSessionStart } from "./clone-inheritance";
@@ -169,7 +170,13 @@ import { stripStreamedTags } from "./stream-tag-strip";
 import { stripTagPrefixFromAssistantMessage } from "./strip-tag-prefix";
 import { configurePiSubagentExtensions, EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
 import { clearPiSystemPromptSession, observePiSystemPrompt } from "./system-prompt";
-import { hostKeepsTool, isTodowriteTaken, keepsOwnTodowrite, registerEidnaraTools } from "./tools";
+import {
+    giveBackTools,
+    hostKeepsTool,
+    isTodowriteTaken,
+    keepsOwnTodowrite,
+    registerEidnaraTools,
+} from "./tools";
 import {
     parseTodos,
     registerTodoOverlay,
@@ -333,6 +340,9 @@ function notifyTodowriteTaken(ctx: ExtensionContext): void {
     );
     shown[PI_TODOWRITE_NOTICE_SHOWN] = true;
 }
+
+/** As the ones above, for the notice of a list of transient tools that cannot be read. */
+const PI_UNREAD_LIST_NOTICE_SHOWN = Symbol.for("eidnara.pi.unread-list-notice-shown");
 
 const PI_FACTORY_SEEN = Symbol.for("eidnara.pi.factory-seen");
 
@@ -618,6 +628,9 @@ export const __test = {
     resetHomeDirectoryNotice(): void {
         delete (globalThis as Record<symbol, unknown>)[PI_HOME_NOTICE_SHOWN];
     },
+    resetUnreadListNotice(): void {
+        delete (globalThis as Record<symbol, unknown>)[PI_UNREAD_LIST_NOTICE_SHOWN];
+    },
     raiseStartRefusal(reason: string, remediation: string | null): void {
         startRefusals.refused(reason, remediation);
     },
@@ -685,6 +698,9 @@ export default async function (pi: ExtensionAPI): Promise<void> {
     }
 }
 
+/** As `PI_HOME_NOTICE_SHOWN`, for the notice that a session has its tools again. */
+const PI_TOOLS_BACK_NOTICE_SHOWN = Symbol.for("eidnara.pi.tools-back-notice-shown");
+
 /** Returns `true` once every hook, tool, and command is registered; `false` when configuration disables the runtime. */
 async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean): Promise<boolean> {
     // The boot project affects only initial config loading and logging.
@@ -704,7 +720,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         return false;
     }
     const { config, warnings, loadedFromPaths, registrationPromptSurface } = loaded;
-    configurePrincipal(config.principal);
+    configurePrincipal(loaded.person);
     const promptSurfaceRuntime = createPromptSurfaceRuntime({
         warn: (message) => warn(`config: ${message}`),
     });
@@ -771,6 +787,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         projectIdentity: string;
         config: LoadPiConfigResult["config"];
         admission: ConfigAdmission;
+        unreadTransientTools: LoadPiConfigResult["unreadTransientTools"];
         context_researcherConfig: PiContextResearcherConfig | undefined;
     };
 
@@ -792,13 +809,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     function buildProjectDeps(
         dir: string,
         identity: string,
-        { config: cfg, admission }: LoadPiConfigResult,
+        { config: cfg, admission, unreadTransientTools }: LoadPiConfigResult,
     ): ResolvedPiProjectDeps {
         return {
             projectDir: dir,
             projectIdentity: identity,
             config: cfg,
             admission,
+            unreadTransientTools,
             context_researcherConfig: resolveContextResearcherFromConfig(cfg),
         };
     }
@@ -886,6 +904,30 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
               ? "registered tools: eidnara_search, eidnara_memory, eidnara_note, todowrite, eidnara_reduce; registered /todos"
               : "registered tools: eidnara_search, eidnara_memory, eidnara_note, eidnara_reduce (todowrite disabled)",
     );
+
+    // Behind the handler that registers todowrite, by which the name is Eidnara's or taken. A step in the tree restores the
+    // tools of its point, which can lie where the session had lost them. Pi's terminal draws the chat anew behind such a
+    // step, and a notice of it would be gone.
+    const giveBack = (event: { type: string }, ctx: ExtensionContext): void => {
+        const isStart = event.type === "session_start";
+        try {
+            const names = giveBackTools(pi, ctx, { isStart, compactionOff }).join(", ");
+            if (names === "") return;
+            info(`gave back tools: ${names} (they were off in this session)`);
+            const shown = globalThis as Record<symbol, unknown>;
+            const isRedrawn = !isStart && ctx.mode === "tui";
+            if (isRedrawn || !ctx.hasUI || shown[PI_TOOLS_BACK_NOTICE_SHOWN]) return;
+            ctx.ui.notify(
+                `Eidnara's tools were off in this session and are on again: ${names}. To keep one off, open the session with \`--tools -<name>\` each time.`,
+                "warning",
+            );
+            shown[PI_TOOLS_BACK_NOTICE_SHOWN] = true;
+        } catch (error) {
+            warnFailed(readableSessionId(ctx), "tools not given back, or not said:", error);
+        }
+    };
+    pi.on("session_start", giveBack);
+    pi.on("session_tree", giveBack);
 
     pi.on("session_start", async (event, ctx) => {
         await handlePiCloneSessionStart(event, ctx, {});
@@ -1082,7 +1124,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 storedProjectCaptureOff: identity ? projectCaptureOffText(cfg, true) : undefined,
                 standingNotice: refusedNotices.get(readableSessionId(ctx) ?? ""),
                 memoryNotice: memoryExtractionNotice(cfg, admission),
-                unreadFileNotice: unreadProjectFileNotice(ctx.cwd),
+                unreadFileNotice: [
+                    unreadProjectFileNotice(ctx.cwd),
+                    deps.unreadTransientTools?.stored,
+                ]
+                    .filter((text) => text !== undefined)
+                    .join("\n"),
                 beginsWithMemories: beginsWithMemories(cfg),
                 offersCapture: Boolean(identity) && memoryAutoCaptureEnabled(cfg),
             };
@@ -1156,6 +1203,18 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             unreadShownIn.add(ctx.cwd);
         } catch (error) {
             warnFailed(readableSessionId(ctx), "unread settings file notice not shown:", error);
+        }
+    });
+    pi.on("session_start", (_event, ctx) => {
+        const shown = globalThis as Record<symbol, unknown>;
+        if (!ctx.hasUI || shown[PI_UNREAD_LIST_NOTICE_SHOWN] === true) return;
+        try {
+            const unread = resolveCurrentProjectDeps(ctx).unreadTransientTools?.shown;
+            if (unread === undefined) return;
+            ctx.ui.notify(`Eidnara config warning: ${unread}`, "warning");
+            shown[PI_UNREAD_LIST_NOTICE_SHOWN] = true;
+        } catch (error) {
+            warnFailed(readableSessionId(ctx), "transient tools notice not shown:", error);
         }
     });
 
@@ -1239,10 +1298,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const refusedNotices = new Map<string, string>();
     /** Sessions whose requests are refused until one is served. A request that meets no daemon says nothing of it. */
     const refusedSessions = new Set<string>();
+    const stateNoticed = new Set<string>();
     // They last as long as the runtime: a session can go on behind a switch that was called off.
     const notUpNoticed = new Set<string>();
     const upAgainNoticed = new Set<string>();
-    const stateNoticed = new Set<string>();
+    const noWindowNoticed = new Set<string>();
     const keepsFailingNoticed = new Set<string>();
     // The names of missing models each session has been told of.
     const refusedModelsNoticed = new Map<string, Set<string>>();
@@ -1349,6 +1409,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             showPass(ctx, sessionId, outcome?.kind === "applied");
             const declined = outcome?.kind === "declined" ? outcome : undefined;
             const refused = outcome && refusedNotice(outcome, "pi");
+            const overLimit = declined?.overLimit && overLimitNotice(declined.overLimit);
             // A request that the user cut off repeats what was refused before it, which can be at another place of the session.
             if (refused && !ctx.signal?.aborted) {
                 refusedNotices.set(sessionId, refused);
@@ -1369,13 +1430,17 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             );
             const hasMemory = deps.projectIdentity && enabled && auto_inject.enabled;
             const lacksMemory = declined?.isNotUp && hasMemory && !hasOldMemory;
+            const statedWindow = windowUnderFloor(model?.contextWindow);
+            const noWindow =
+                statedWindow === undefined ? undefined : noWindowNotice(statedWindow, "pi");
             for (const [isDue, noticed, notice] of [
-                [!lacksMemory && declined?.overLimit, overLimitNoticed, OVER_LIMIT_NOTICE],
+                [!lacksMemory && overLimit, overLimitNoticed, overLimit ?? ""],
                 [refused, refusedNoticed, refused ?? ""],
                 [!lacksMemory && declined?.isBareAgain && !refused, bareNoticed, BARE_NOTICE],
                 [lacksMemory, notUpNoticed, NOT_UP_NOTICE],
                 [isBack && notUpNoticed.has(sessionId), upAgainNoticed, UP_AGAIN_NOTICE],
                 [declined?.sessionStateUnsupported, stateNoticed, SESSION_STATE_UNSUPPORTED_NOTICE],
+                [noWindow, noWindowNoticed, noWindow ?? ""],
                 [keepsFailing, keepsFailingNoticed, KEEPS_FAILING_NOTICE],
             ] as const) {
                 if (!isDue || noticed.has(sessionId)) continue;

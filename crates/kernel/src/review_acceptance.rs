@@ -240,7 +240,7 @@ impl KernelStore {
         Ok(erased)
     }
 
-    /// Applies the proposal `acceptance` names in one envelope, or replays the settlement an earlier acceptance of it recorded, also behind an erase of the memory it wrote. A caller key that committed an acceptance is bound to it; a key that only received a replay is not recorded.
+    /// Applies the proposal `acceptance` names in one envelope, or replays the settlement an earlier acceptance of it recorded, also behind an erase of the memory it wrote. A caller key that committed an acceptance is bound to it; a key that only received a replay is not recorded. `admits` is asked in the envelope ahead of the first write, and its error is the store's.
     ///
     /// # Errors
     ///
@@ -248,6 +248,7 @@ impl KernelStore {
     pub fn accept_review_proposal(
         &self,
         acceptance: &ProposalAcceptance,
+        admits: impl FnOnce(&Envelope<'_>) -> Result<(), KernelError>,
     ) -> Result<AcceptanceOutcome, AcceptanceError> {
         acceptance
             .intent
@@ -299,6 +300,7 @@ impl KernelStore {
             self,
             caller,
             |envelope| {
+                admits(envelope)?;
                 let (recorded, encoded) = apply(envelope, acceptance, &settlement_key, &settlement)
                     .map_err(|error| {
                         // Every refusal is classified inside `apply`; a store conflict there is a moved row, never the caller's key.

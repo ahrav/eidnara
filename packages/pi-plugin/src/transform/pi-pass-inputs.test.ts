@@ -273,3 +273,16 @@ describe("Pi pass cache lifetime", () => {
         expect(cacheWarmedAt(manager)).toBeUndefined();
     });
 });
+
+describe("Pi pass budget of the summaries", () => {
+    // The bullet "Context management" of README.md states these figures and changes with them.
+    it("is 15 percent of what a session may fill behind the room for the answer", () => {
+        const wide = resolvePiWindowGeometry({
+            model: { provider: "faux", id: "wide", contextWindow: 200_000, maxTokens: 64_000 },
+        });
+        // A quarter of the window bounds the room for the answer.
+        expect(wide?.derivation.reserve).toBe(50_000);
+        // 150,000 x 0.65 x 0.15. Without the reserve it would be 19,500.
+        expect(fields([], undefined, { geometry: wide }).history_budget_tokens).toBe(14_625);
+    });
+});
