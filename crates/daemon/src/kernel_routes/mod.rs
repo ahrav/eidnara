@@ -21,6 +21,7 @@ pub mod read;
 pub mod serving;
 mod show;
 pub(crate) mod state;
+mod waiting;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};

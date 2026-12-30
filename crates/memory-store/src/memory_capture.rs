@@ -2004,6 +2004,24 @@ impl MemoryStore {
         })
     }
 
+    /// Whether a message that a user typed in `project`, in any harness, still waits to be read for memory: its row holds
+    /// no commit and was not abandoned. The pending index answers it, and no text is read. A prototype of seat h355.
+    ///
+    /// # Errors
+    ///
+    /// Fails where the read does.
+    pub fn typed_words_wait(&self, project: &str) -> Result<bool, MemoryStoreError> {
+        self.inner
+            .with_conn(|conn| {
+                conn.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE project=?1 AND role='user' AND commit_seq IS NULL AND abandoned_at_ms IS NULL)",
+                    [project],
+                    |row| row.get(0),
+                )
+            })
+            .map_err(Into::into)
+    }
+
     pub fn memory_capture_status(
         &self,
         project: &str,

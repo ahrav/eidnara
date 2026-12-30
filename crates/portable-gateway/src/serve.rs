@@ -554,7 +554,7 @@ pub(crate) async fn answer<D: Daemon>(
                 FindBody::Found { sources, .. } => (word(&least(sources)), None),
             };
             let answered = Answered::of(&answer, answer.request_id.clone(), outcome)?;
-            Ok(Answered { fault, ..answered })
+            told_of_waiting(gateway, &request.handle, Answered { fault, ..answered }).await
         }
         Ok(Request::Read(request)) => {
             let answer = gateway.read(&request, start(request.deadline_ms).at).await;
@@ -563,9 +563,48 @@ pub(crate) async fn answer<D: Daemon>(
                 ReadBody::Answered(ReadOutcome::Content { .. }) => "content".to_owned(),
                 ReadBody::Answered(outcome) => word(outcome),
             };
-            Answered::of(&answer, answer.request_id.clone(), outcome)
+            let answered = Answered::of(&answer, answer.request_id.clone(), outcome)?;
+            told_of_waiting(gateway, &request.handle, answered).await
         }
     }
+}
+
+/// Seat h355's prototype: says in an answer that typed words wait. Where words that a user typed in the project of
+/// the binding `handle` names wait to be read for memory, a Find's report of `memory` that reads `complete` reads
+/// `partial` with the gap `unread`, and a Read's `content` answer holds the member `unread`, `true`. A client of the
+/// contract reads an unknown gap as partial coverage and passes over an unknown member, so no client of release 1
+/// reads either as a fault. No other answer is changed, and the daemon is asked for no other.
+async fn told_of_waiting<D: Daemon>(
+    gateway: &Gateway<D>,
+    handle: &str,
+    mut answered: Answered,
+) -> io::Result<Answered> {
+    let mut answer: serde_json::Value = serde_json::from_slice(&answered.line)?;
+    let complete = |report: &serde_json::Value| {
+        report["source"] == "memory" && report["outcome"] == "complete"
+    };
+    let reports = answer["sources"].as_array();
+    let is_asked =
+        answer["outcome"] == "content" || reports.is_some_and(|all| all.iter().any(complete));
+    if !is_asked || !gateway.typed_words_wait(handle).await {
+        return Ok(answered);
+    }
+    if answer["outcome"] == "content" {
+        answer["unread"] = true.into();
+    }
+    let reports = answer.get_mut("sources");
+    for report in reports
+        .and_then(serde_json::Value::as_array_mut)
+        .into_iter()
+        .flatten()
+    {
+        if complete(report) {
+            report["outcome"] = "partial".into();
+            report["gap"] = "unread".into();
+        }
+    }
+    answered.line = serde_json::to_vec(&answer)?;
+    Ok(answered)
 }
 
 /// One diagnostic line.

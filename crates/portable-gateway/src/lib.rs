@@ -1072,4 +1072,26 @@ impl<D: Daemon> Gateway<D> {
             body: ReadBody::Answered(outcome),
         }
     }
+
+    /// Whether words that a user typed in the project of the binding `handle` names wait to be read for memory, as far
+    /// as the daemon says so within half a second. A handle that names no binding, a binding that reaches no memory of
+    /// its own, a daemon that does not answer and an answer of another shape all read as no wait: the prototype adds
+    /// a word to an answer and takes none away. A prototype of seat h355.
+    pub async fn typed_words_wait(&self, handle: &str) -> bool {
+        let Ok(binding) = self.binding(handle) else {
+            return false;
+        };
+        let source = [Operation::Find, Operation::Read]
+            .into_iter()
+            .find_map(|operation| binding.source(MEMORY_SOURCE, operation));
+        let Some(source) = source else {
+            return false;
+        };
+        let limit = std::time::Duration::from_millis(500);
+        let Ok(body) = self.daemon.waiting(source.route, limit).await else {
+            return false;
+        };
+        serde_json::from_slice::<serde_json::Value>(&body)
+            .is_ok_and(|answer| answer["state"]["kind"] == "available" && answer["waiting"] == true)
+    }
 }

@@ -350,6 +350,16 @@ pub trait Daemon: Sync {
         ids: &[&str],
         limit: Duration,
     ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send;
+
+    /// `kernel.waiting`: whether words that a user typed in the route's project wait to be read for memory. The
+    /// default, for an implementation that holds no queue, answers that none waits. A prototype of seat h355.
+    fn waiting(
+        &self,
+        _route: &Self::Route,
+        _limit: Duration,
+    ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send {
+        async { Ok(br#"{"state":{"kind":"available"},"waiting":false}"#.to_vec()) }
+    }
 }
 
 /// The daemon at a connection file, reached through the internal client, which holds the daemon's key.
@@ -454,6 +464,10 @@ impl Daemon for Wire {
         let mut body = route.body("kernel.chain");
         body["ids"] = json!(ids);
         route.call(&body, limit).await
+    }
+
+    async fn waiting(&self, route: &Route, limit: Duration) -> Result<Vec<u8>, CallFailed> {
+        route.call(&route.body("kernel.waiting"), limit).await
     }
 }
 
