@@ -43,6 +43,8 @@ The same file's OpenCode doctor says "Fold authority: OpenCode's native compacti
 
 **Where it stands.** The status: `packages/pi-plugin/src/commands/eidnara-status.ts` and `packages/opencode-plugin/src/hooks/context/command-handler.ts` (the lines around L369); the count's words: `packages/opencode-plugin/src/shared/rpc-types.ts` L154 (`by search alone`); the list's legend already reads the load's `memory.auto_inject.enabled`. The tool's note is one constant for every configuration.
 
+**The decisions.** `docs/DECISIONS.md` names neither key (`grep -c auto_inject` and `grep -c auto_search`: 0 and 0) and holds no entry on what the status or the doctor says of the block, of the hint or of `compaction.enabled`, so none of this is a recorded choice.
+
 **What I would change.** One line in the status of both harnesses for the block, as there is one for capture ("The block: on" / "off (memory.auto_inject.enabled is false): memories are found by search alone", and where it is on and holds nothing, why), with the search hint's switch beside it; `memory.auto_search.enabled` in the doctor's "Memory switches"; `compaction.enabled` in Pi's doctor as OpenCode's has it; and the memory tool's note takes the list's knowledge: where capture or the block is off it says so in place of "while memory capture and the block are on".
 
 **Limits.** A scripted model; the status of OpenCode was read through its server without a terminal, so the sidebar of its terminal is not in the records. The two memory keys of "select" were always set together, so the table's rows 2 and 3 come from the same eight cells.
