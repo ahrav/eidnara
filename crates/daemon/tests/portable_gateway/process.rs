@@ -7,8 +7,8 @@
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitStatus, Output, Stdio};
-use std::time::Duration;
+use std::process::{Child, Command, ExitStatus, Output, Stdio};
+use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 use portable_contract::MAX_LINE_BYTES;
@@ -16,8 +16,8 @@ use serde_json::{Value, json};
 
 use super::Daemon;
 use crate::support::gateway_process::{
-    GatewayProcess as Process, bind, ended, find, gateway_command, handle_of, private_dir, put,
-    read, seeding_command, signals_child, text,
+    GatewayProcess as Process, WAIT, bind, ended, find, gateway_command, handle_of, private_dir,
+    put, read, seeding_command, signals_child, text,
 };
 #[cfg(target_os = "linux")]
 use crate::support::gateway_process::{huge_page_flag, require_own_huge_page_flag};
@@ -349,8 +349,60 @@ fn each_line_ahead_of_the_close_is_answered_and_an_unfinished_one_as_a_line() {
     let denied = |id: &String| json!({"request_id": id, "outcome": "denied"});
     let mut expected: Vec<Value> = ids.iter().map(denied).collect();
     expected.push(json!({"refusal": "malformed_request"}));
-    assert_eq!(answers, expected);
+    let (count, mut pairs) = (answers.len(), answers.iter().zip(&expected));
+    let differs = pairs.find(|(answer, due)| answer != due);
+    assert!(
+        answers == expected,
+        "{count} answers; the first that differs: {differs:?}"
+    );
     assert_eq!(ended.status.code(), Some(0));
+}
+
+/// A host that closes the input and waits for the exit without reading the output holds the gateway: its answers to
+/// 4,000 empty lines are more than a pipe takes, while the lines fit in the smallest one, so the write of them returns.
+/// Each of two gateways still runs a second behind the close. One exits 0 once its output is read to the end, every line
+/// answered, and the other exits 3 once its output is closed unread.
+#[test]
+fn an_unread_output_holds_the_exit_until_it_is_read_or_closed() {
+    let root = private_dir();
+    let mut unread = [(); 2].map(|()| {
+        let mut child = gateway_command(root.path(), &[])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("eidnara-host gateway starts");
+        let mut stdin = child.stdin.take().expect("standard input");
+        stdin.write_all(&[b'\n'; 4000]).expect("the empty lines");
+        child
+    });
+    std::thread::sleep(Duration::from_secs(1));
+    for child in &mut unread {
+        let status = child.try_wait().expect("the process's status");
+        assert_eq!(status, None, "the process exited with its output unread");
+    }
+    // A process that still runs at the bound is killed, which gives it no exit code.
+    let exit_code = |mut child: Child| {
+        let deadline = Instant::now() + WAIT;
+        while child.try_wait().expect("the process's status").is_none() && Instant::now() < deadline
+        {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let _ = child.kill();
+        child.wait().expect("the process's status").code()
+    };
+    let [mut read, mut closed] = unread;
+    let output = read.stdout.take().expect("standard output");
+    let reader = std::thread::spawn(|| std::io::read_to_string(output));
+    assert_eq!(exit_code(read), Some(0));
+    let answers = reader
+        .join()
+        .expect("the reader ends")
+        .expect("UTF-8 output");
+    let every = "{\"refusal\":\"malformed_request\"}\n".repeat(4000);
+    assert!(answers == every, "{} bytes of answers", answers.len());
+    drop(closed.stdout.take());
+    assert_eq!(exit_code(closed), Some(3));
 }
 
 /// The process reads its input on a thread of its own: of two Finds written in one write, the second waits while the

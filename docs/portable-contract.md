@@ -550,6 +550,7 @@ decides the answer from the binding alone and waits on no call to the daemon for
 deadline, and the contract promises no bound on the time the line waits ahead of its take-up. A host that cannot wait
 ends the gateway's process, which ends the binding at once; closing the gateway's input does not, since the gateway
 still answers every line written ahead of the close, those it has not yet taken up among them, unless it ends early.
+A host that then waits for the gateway's exit reads the output to its end or closes it.
 
 The provider releases what the ended source held behind the answer, and the next line can wait for that release. Where
 the provider cannot release an ended source within its own bound, it may end the gateway; the client rule on the end
@@ -562,8 +563,8 @@ principal, or ends that gateway.
 No answer lists the bindings that stand, so the host keeps its own record: for each gateway it started, the principal
 and the workspace or existing project that its Bind named, those that its `reach` mapped under each alias, and what the
 host has ended. Where that record is lost, a stop of the daemon ends the bindings of every host on that data root in
-the builds of this product: a gateway of theirs does not connect again, also where a daemon runs anew, and it ends at
-its next Find or Read that calls the daemon.
+the builds of this product: a gateway of theirs does not connect again, also where a daemon runs anew, and it ends
+when it finds the loss.
 
 A build of release 1 refuses the line with `malformed_request` and the request id the line yields, and its binding
 serves on; there the host ends the gateway instead. On a binding of version 1 the host cancels each pending Find and
