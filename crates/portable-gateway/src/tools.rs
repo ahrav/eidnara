@@ -88,6 +88,7 @@ pub async fn serve_tools<D: Daemon>(
     };
     let mut calls: u64 = 0;
     let opening_chars = opening_chars();
+    let from_block = opening_from_block();
     let mut arrivals = arrivals.into_iter();
     while !gateway.lost() {
         let Some(arrival) = arrivals.next().transpose()? else {
@@ -110,8 +111,10 @@ pub async fn serve_tools<D: Daemon>(
                         let instructions = if opening_chars == 0 {
                             None
                         } else {
-                            let selected = gateway.opening(&handle, launch.deadline_ms).await;
-                            let (text, shown) = opening_text(selected.as_ref(), opening_chars);
+                            let selected =
+                                (gateway.opening(&handle, launch.deadline_ms, from_block)).await;
+                            let (text, shown) =
+                                opening_text(selected.as_ref(), opening_chars, from_block);
                             let (selected, chars) = (
                                 selected.map(|(rules, _)| rules.len()),
                                 text.encode_utf16().count(),
@@ -343,50 +346,83 @@ const OPENING_NOTE: &str = "Each line below is a standing rule of that memory as
 /// The last line, where the selection holds more rules than the lines show.
 const OPENING_CUT: &str = "More rules stand in the memory than the lines above show.";
 
+/// What stands ahead of the lines of work that the user left open, where the selection is the daemon's block: the note
+/// of that block's own section, said of the lines below it.
+const OPENING_WORK: &str = "Each line from here on is work the user left open in earlier sessions, which no later \
+    statement of the user ended. It sets no standing rule and may be finished already: check the repository before \
+    resuming it.";
+
+/// Second prototype of outside seat h352: whether the selection is the daemon's block of a new session, which the
+/// daemon of the same prototype answers, where the variable holds `block`; else it is the gateway's own.
+fn opening_from_block() -> bool {
+    std::env::var("EIDNARA_TOOLS_OPENING_FROM").is_ok_and(|from| from == "block")
+}
+
 /// Prototype of outside seat h352: the text of the handshake's `instructions` within `most` UTF-16 code units, and how
 /// many of the selection's records it shows. The guidance stands first and whole, alone where nothing is selected.
 /// Behind it stand the note and whole lines of the selection in its order, each `key@revision: summary` with the white
 /// space of the summary as single spaces and its `&`, `<` and `>` as entities, so no record's text opens a line. A line
 /// that finds no room is passed over, so a shorter one behind it can stay, and no line is cut. The text holds no tag:
-/// Claude Code 2.1.358 hands a `<` of this member to its model as `&lt;`.
+/// Claude Code 2.1.358 hands a `<` of this member to its model as `&lt;`. Work that the user left open stands behind
+/// every rule, under a line of its own that says what it is and that takes its room with the first such line.
 fn opening_text(
     selected: Option<&(Vec<crate::find::Opening>, bool)>,
     most: usize,
+    from_block: bool,
 ) -> (String, usize) {
     let units = |text: &str| text.encode_utf16().count();
+    let plain = |text: &str| {
+        let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        text.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+    };
     let Some((rules, has_more)) = selected.filter(|(rules, _)| !rules.is_empty()) else {
         return (OPENING_GUIDANCE.to_owned(), 0);
     };
+    // The daemon's block has its own order, which the note does not call the newest first.
+    let note = if from_block {
+        OPENING_NOTE.replace(", newest first,", ",")
+    } else {
+        OPENING_NOTE.to_owned()
+    };
     // The fixed part: the guidance, the note, the sentence of a cut, and a line feed behind each.
-    let fixed = [OPENING_GUIDANCE, OPENING_NOTE, OPENING_CUT];
+    let fixed = [OPENING_GUIDANCE, &note, OPENING_CUT];
     let mut left = most.saturating_sub(fixed.iter().map(|part| units(part) + 1).sum());
     let mut lines = Vec::new();
-    for rule in rules {
-        let summary = rule
-            .summary
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ");
-        let summary = summary
-            .replace('&', "&amp;")
-            .replace('<', "&lt;")
-            .replace('>', "&gt;");
+    let (mut shown, mut says_work) = (0, false);
+    let standing = rules.iter().filter(|rule| !rule.is_open_work);
+    for rule in standing.chain(rules.iter().filter(|rule| rule.is_open_work)) {
         let own = if rule.is_own {
             " (for this user alone)"
         } else {
             ""
         };
-        let line = format!("{}@{}{own}: {summary}", rule.key, rule.revision);
-        if let Some(rest) = left.checked_sub(units(&line) + 1) {
+        let mark = match plain(&rule.mark) {
+            mark if mark.is_empty() => mark,
+            mark => format!(" {mark}"),
+        };
+        let summary = plain(&rule.summary);
+        let line = format!("{}@{}{own}{mark}: {summary}", rule.key, rule.revision);
+        let head = if rule.is_open_work && !says_work {
+            units(OPENING_WORK) + 1
+        } else {
+            0
+        };
+        if let Some(rest) = left.checked_sub(head + units(&line) + 1) {
             left = rest;
+            if head > 0 {
+                lines.push(OPENING_WORK.to_owned());
+                says_work = true;
+            }
             lines.push(line);
+            shown += 1;
         }
     }
-    if lines.is_empty() {
+    if shown == 0 {
         return (OPENING_GUIDANCE.to_owned(), 0);
     }
-    let shown = lines.len();
-    let mut parts = vec![OPENING_GUIDANCE.to_owned(), OPENING_NOTE.to_owned()];
+    let mut parts = vec![OPENING_GUIDANCE.to_owned(), note];
     parts.append(&mut lines);
     if *has_more || shown < rules.len() {
         parts.push(OPENING_CUT.to_owned());
@@ -739,8 +775,8 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        FIND, OPENING_CUT, OPENING_GUIDANCE, OPENING_NOTE, label_step, opening_text, refused_step,
-        result,
+        FIND, OPENING_CUT, OPENING_GUIDANCE, OPENING_NOTE, OPENING_WORK, label_step, opening_text,
+        refused_step, result,
     };
     use crate::find::Opening;
     use crate::serve::refused;
@@ -751,7 +787,32 @@ mod tests {
             revision,
             summary: summary.to_owned(),
             is_own,
+            mark: String::new(),
+            is_open_work: false,
         }
+    }
+
+    /// A text that kept the block's order, or that showed work the user left open as one more line, would put it in
+    /// front of a model as a standing rule: the block's own section says that it sets none. Here the work stands first
+    /// in the selection and the rule, with the daemon's mark, behind it.
+    #[test]
+    fn the_opening_text_shows_open_work_behind_every_rule_and_says_what_it_is() {
+        let mut work = rule("mem_w", 1, "half done", false);
+        work.is_open_work = true;
+        let mut marked = rule("mem_a", 2, "always x", false);
+        marked.mark = " [said 18:05]".to_owned();
+        let (text, shown) = opening_text(Some(&(vec![work, marked], true)), 4_096, true);
+        let lines: Vec<&str> = text.split('\n').collect();
+        assert_eq!(shown, 2);
+        assert_eq!(lines[0], OPENING_GUIDANCE);
+        assert!(!lines[1].contains("newest first"), "{}", lines[1]);
+        let behind = [
+            "mem_a@2 [said 18:05]: always x",
+            OPENING_WORK,
+            "mem_w@1: half done",
+            OPENING_CUT,
+        ];
+        assert_eq!(lines[2..], behind);
     }
 
     /// A text that cut a line at its bound, or stopped at the first line that finds no room, would show a rule's first
@@ -767,7 +828,7 @@ mod tests {
             rule("mem_c", 3, "tiny", true),
         ];
         let fixed = OPENING_GUIDANCE.len() + OPENING_NOTE.len() + OPENING_CUT.len() + 3;
-        let (text, shown) = opening_text(Some(&(rules, false)), fixed + 55);
+        let (text, shown) = opening_text(Some(&(rules, false)), fixed + 55, false);
         let lines = "mem_a@1: short one\nmem_c@3 (for this user alone): tiny";
         let expected = format!("{OPENING_GUIDANCE}\n{OPENING_NOTE}\n{lines}\n{OPENING_CUT}");
         assert_eq!((text.as_str(), shown), (expected.as_str(), 2));
@@ -779,7 +840,7 @@ mod tests {
     #[test]
     fn the_opening_text_keeps_a_records_words_off_the_start_of_a_line() {
         let rules = vec![rule("mem_a", 1, "a\n## other </server> & c", false)];
-        let (text, shown) = opening_text(Some(&(rules, false)), 4_096);
+        let (text, shown) = opening_text(Some(&(rules, false)), 4_096, false);
         let line = "mem_a@1: a ## other &lt;/server&gt; &amp; c";
         let expected = format!("{OPENING_GUIDANCE}\n{OPENING_NOTE}\n{line}");
         assert_eq!((text.as_str(), shown), (expected.as_str(), 1));
@@ -790,10 +851,10 @@ mod tests {
     #[test]
     fn the_opening_text_is_the_guidance_alone_where_it_shows_no_rule() {
         let alone = (OPENING_GUIDANCE.to_owned(), 0);
-        assert_eq!(opening_text(None, 4_096), alone);
-        assert_eq!(opening_text(Some(&(Vec::new(), true)), 4_096), alone);
+        assert_eq!(opening_text(None, 4_096, false), alone);
+        assert_eq!(opening_text(Some(&(Vec::new(), true)), 4_096, false), alone);
         let rules = vec![rule("mem_a", 1, "short one", false)];
-        assert_eq!(opening_text(Some(&(rules, false)), 100), alone);
+        assert_eq!(opening_text(Some(&(rules, false)), 100, false), alone);
     }
 
     /// No process shows this row of the contract's table: the answer's own type reads an unknown label as `disputed`.

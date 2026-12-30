@@ -364,6 +364,17 @@ pub trait Daemon: Sync {
     ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send {
         async { Err(CallFailed::Answered) }
     }
+
+    /// Second prototype of outside seat h352: the lines of the block of a new session of the route's project, as the
+    /// daemon of the same prototype answers them in `block_lines` of `kernel.read` on `auto_inject`. The default, for
+    /// an implementation that serves none, answers that the call failed.
+    fn opening_block(
+        &self,
+        _route: &Self::Route,
+        _limit: Duration,
+    ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send {
+        async { Err(CallFailed::Answered) }
+    }
 }
 
 /// The daemon at a connection file, reached through the internal client, which holds the daemon's key.
@@ -474,6 +485,14 @@ impl Daemon for Wire {
         let mut body = route.body("kernel.read");
         body["surface"] = json!(OPENING_SURFACE);
         body["gated"] = json!(false);
+        route.call(&body, limit).await
+    }
+
+    async fn opening_block(&self, route: &Route, limit: Duration) -> Result<Vec<u8>, CallFailed> {
+        let mut body = route.body("kernel.read");
+        body["surface"] = json!(OPENING_SURFACE);
+        body["gated"] = json!(false);
+        body["block_lines"] = json!(true);
         route.call(&body, limit).await
     }
 }

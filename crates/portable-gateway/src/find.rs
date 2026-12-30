@@ -1594,6 +1594,81 @@ pub(crate) struct Opening {
     pub(crate) summary: String,
     /// Whether the record is kept for the binding's principal alone, which a version 2 binding alone is served.
     pub(crate) is_own: bool,
+    /// What the daemon's block says of the statement behind its handle, with a space ahead of it; empty where the
+    /// selection is the gateway's own.
+    pub(crate) mark: String,
+    /// Whether the daemon's block holds the record as work that the user left open, which sets no standing rule.
+    pub(crate) is_open_work: bool,
+}
+
+/// The section of the daemon's block that holds work the user left open, and the one that says what found no room.
+const OPEN_WORK_SECTION: &str = "CURRENT_WORK";
+const LEFT_OUT_SECTION: &str = "ALSO_IN_MEMORY";
+
+/// The answer of `kernel.read` with `block_lines`, with the members the selection uses.
+#[derive(Deserialize)]
+struct BlockPage {
+    state: State,
+    /// Each line's object id, section, mark and text.
+    #[serde(default)]
+    block_lines: Option<Vec<[String; 4]>>,
+}
+
+/// Second prototype of outside seat h352: the opening selection of `source` as the daemon's own block of a new session
+/// of the project holds it, and whether that block says that it leaves memories out. It is the block's lines that stand
+/// for a memory, in the block's order, each under the key and the revision that a chain lookup gives for it, where the
+/// lookup says that it is its chain's live head with no caution: at most [`LOOKUP_IDS`] ids a lookup, and an id that a
+/// lookup leaves `unresolved` is left out. `None` where the daemon answers no lines, as for a route whose memory is
+/// off, where its configuration gives a session no block, and where a call fails or outlasts the budget.
+pub(crate) async fn opening_block<D: Daemon>(
+    daemon: &D,
+    source: &Source<'_, D::Route>,
+    budget: &Budget<'_>,
+) -> Result<Option<(Vec<Opening>, bool)>, Lost> {
+    let left = budget.left();
+    if left.is_zero() {
+        return Ok(None);
+    }
+    let answer = daemon.opening_block(source.route, left).await;
+    let keep = |page: &BlockPage| page.state.kind == AVAILABLE;
+    let Some(lines) =
+        decoded(budget, source.is_own, answer, keep)?.and_then(|page| page.block_lines)
+    else {
+        return Ok(None);
+    };
+    let has_more = lines.iter().any(|line| line[1] == LEFT_OUT_SECTION);
+    let lines: Vec<_> = (lines.into_iter()).filter(|line| named(&line[0])).collect();
+    let mut selected = Vec::with_capacity(lines.len());
+    for asked in lines.chunks(LOOKUP_IDS) {
+        let ids: Vec<&str> = asked.iter().map(|line| line[0].as_str()).collect();
+        let Some(chains) = lookup(daemon, source, budget, &ids).await? else {
+            return Ok(None);
+        };
+        for ([id, section, mark, text], chain) in asked.iter().zip(chains) {
+            if let Chain::Resolved {
+                first_id,
+                head_id,
+                head_revision,
+                head_live: true,
+                caution: None,
+                ..
+            } = chain
+                && head_id == *id
+                && (KEY_BYTES.0..=KEY_BYTES.1).contains(&first_id.len())
+                && let Ok(revision) = u64::try_from(head_revision)
+            {
+                selected.push(Opening {
+                    key: first_id,
+                    revision,
+                    summary: text.clone(),
+                    is_own: false,
+                    mark: mark.clone(),
+                    is_open_work: section == OPEN_WORK_SECTION,
+                });
+            }
+        }
+    }
+    Ok(Some((selected, has_more)))
 }
 
 /// The categories whose facts the block of a session's opening holds: the daemon's `POSITIVE_MEMORY_CATEGORIES`.
@@ -1708,6 +1783,8 @@ pub(crate) async fn opening<D: Daemon>(
             revision: keyed.memory.revision,
             summary,
             is_own,
+            mark: String::new(),
+            is_open_work: false,
         }
     });
     Ok(Some((selected.collect(), has_more)))

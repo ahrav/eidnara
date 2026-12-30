@@ -105,6 +105,12 @@ pub(crate) struct ReadRequest {
     /// tip.
     #[serde(default)]
     block_room: bool,
+    /// Prototype of outside seat h352, in no document: whether the answer holds in `block_lines` the lines of the block
+    /// of a new session of the project, in the block's order, each with its object id, its section, its mark and its
+    /// text, fitted for this answer and kept nowhere, where the configuration gives a session a block. It stands with
+    /// the first plain page of `auto_inject` at the tip, ungated, and the answer then holds no row.
+    #[serde(default)]
+    block_lines: bool,
     /// Clock the lag age is measured against, so a test can place a read on
     /// either side of the age threshold; production reads take the wall clock.
     #[cfg(feature = "test-support")]
@@ -168,6 +174,18 @@ impl ReadRequest {
     fn misplaces_block_room(&self) -> bool {
         self.block_room
             && (self.surface != Surface::ExplicitSearch.as_str()
+                || self.as_of.is_some()
+                || self.object_ids.is_some()
+                || self.before.is_some()
+                || self.matching.is_some())
+    }
+
+    /// Whether `block_lines` stands beside a member that it does not go with.
+    fn misplaces_block_lines(&self) -> bool {
+        self.block_lines
+            && (self.surface != Surface::AutoInject.as_str()
+                || self.gated
+                || self.block_room
                 || self.as_of.is_some()
                 || self.object_ids.is_some()
                 || self.before.is_some()
@@ -1744,10 +1762,12 @@ impl From<serde_json::Error> for EncodeError {
 
 /// What a page's body carries beside its rows.
 enum Pager<'a> {
-    /// A plain page, judged by the serving policy or not, with the ids of its `block_left_out`.
+    /// A plain page, judged by the serving policy or not, with the ids of its `block_left_out` or, under the prototype
+    /// of outside seat h352, its `block_lines`.
     Plain {
         gated: bool,
         left_out: Option<Vec<String>>,
+        lines: Option<Vec<[String; 4]>>,
     },
     /// A matching page, with the position its pager sends as `before` where the page leaves rows unread; where the
     /// byte budget cuts the page's rows, `next` is the last row the body holds. A page that ranked its rows carries
@@ -1764,6 +1784,7 @@ impl Pager<'_> {
         Self::Plain {
             gated,
             left_out: None,
+            lines: None,
         }
     }
 }
@@ -1791,6 +1812,14 @@ fn encode(
     {
         body.extend_from_slice(b"\"block_left_out\":");
         serde_json::to_writer(&mut body, ids)?;
+        body.push(b',');
+    }
+    if let Pager::Plain {
+        lines: Some(lines), ..
+    } = &pager
+    {
+        body.extend_from_slice(b"\"block_lines\":");
+        serde_json::to_writer(&mut body, lines)?;
         body.push(b',');
     }
     body.extend_from_slice(b"\"gated\":");
@@ -1938,6 +1967,11 @@ impl HandlerCore {
                 "{OPERATION} block_room stands with the first plain page of explicit_search at the tip"
             ));
         }
+        if parsed.misplaces_block_lines() {
+            return crate::invalid_params_error(format!(
+                "{OPERATION} block_lines stands with the first plain page of auto_inject at the tip"
+            ));
+        }
         let Ok(surface) = Surface::try_from(parsed.surface.as_str()) else {
             return state_only(KernelOutcome::invalid(InvalidReason::InvalidInput));
         };
@@ -1964,6 +1998,7 @@ impl HandlerCore {
         let store = scope.store;
         let project = scope.project;
         let lists = scope.scope_lists;
+        let harness_of_lines = scope.harness.clone();
         let fit = parsed.block_room.then(|| {
             let (kernel, load) = (Arc::clone(&self.kernel), self.config_loader());
             let harness = scope.harness;
@@ -1977,6 +2012,20 @@ impl HandlerCore {
                 let handle = canonical_memory::session_row_handle(numbered, &harness);
                 let tokens = config.memory_budget_tokens;
                 canonical_memory::without_room(&kernel, project, tokens, handle)
+            }
+        });
+        let block_lines = parsed.block_lines.then(|| {
+            let (kernel, load) = (Arc::clone(&self.kernel), self.config_loader());
+            let harness = harness_of_lines;
+            move |project: &ProjectBinding| {
+                let config = load(project.root());
+                if !(config.memory_enabled && config.memory_auto_inject) {
+                    return None;
+                }
+                let numbered = config.memory_numbered_block;
+                let handle = canonical_memory::session_row_handle(numbered, &harness);
+                let tokens = config.memory_budget_tokens;
+                canonical_memory::with_room(&kernel, project, tokens, handle)
             }
         });
         let object_ids = parsed.object_ids;
@@ -2031,6 +2080,32 @@ impl HandlerCore {
                     let next = next.as_ref().map(ReadCursor::position);
                     encode(&page, Pager::Matching { next, count }, &stopped)
                 }),
+                (None, None) if block_lines.is_some() => {
+                    // A pass's own read, as the fit of `block_room` is; the answer holds its lines and no row.
+                    let time = budget.linked().bounded_by(Instant::now() + FIT_TIME);
+                    let fitted =
+                        block_lines.and_then(|fit| kernel::reads_within(&time, || fit(&project)));
+                    let (at, lines) = match fitted.filter(|_| !time.is_exhausted()) {
+                        Some((at, lines)) => (at, Some(lines)),
+                        None => (0, None),
+                    };
+                    let page = Page {
+                        known_as_of: at,
+                        tip: at,
+                        rows: Vec::new(),
+                        truncated: false,
+                    };
+                    let left_out = None;
+                    Ok(encode(
+                        &page,
+                        Pager::Plain {
+                            gated,
+                            left_out,
+                            lines,
+                        },
+                        &stopped,
+                    ))
+                }
                 (None, None) => {
                     let page = newest_page(&store, &project, surface, as_of, before, budget);
                     page.map(|page| {
@@ -2042,7 +2117,16 @@ impl HandlerCore {
                         let left_out = fitted
                             .filter(|_| !time.is_exhausted())
                             .and_then(|fitted| of_page(fitted, page.known_as_of));
-                        encode(&page, Pager::Plain { gated, left_out }, &stopped)
+                        let lines = None;
+                        encode(
+                            &page,
+                            Pager::Plain {
+                                gated,
+                                left_out,
+                                lines,
+                            },
+                            &stopped,
+                        )
                     })
                 }
             };

@@ -1074,17 +1074,24 @@ impl<D: Daemon> Gateway<D> {
     }
 
     /// Prototype of outside seat h352: the opening selection of the binding `handle`, read within `deadline_ms` from
-    /// now ([`find::opening`]). `None` where the handle names no binding, where the binding does not serve both Find
+    /// now: the gateway's own ([`find::opening`]) or, with `from_block`, the daemon's block of a new session
+    /// ([`find::opening_block`]). `None` where the handle names no binding, where the binding does not serve both Find
     /// and Read on its own memory, since the selection gives pointers and text, and where it could not be read.
     pub(crate) async fn opening(
         &self,
         handle: &str,
         deadline_ms: u32,
+        from_block: bool,
     ) -> Option<(Vec<find::Opening>, bool)> {
         let binding = self.binding(handle).ok()?;
         binding.source(MEMORY_SOURCE, Operation::Read)?;
         let source = binding.source(MEMORY_SOURCE, Operation::Find)?;
         let budget = find::Budget::starting((self.clock)(), deadline_ms, &self.clock, &self.met)?;
-        (find::opening(&self.daemon, &source, &budget).await.ok()).flatten()
+        let selected = if from_block {
+            find::opening_block(&self.daemon, &source, &budget).await
+        } else {
+            find::opening(&self.daemon, &source, &budget).await
+        };
+        selected.ok().flatten()
     }
 }

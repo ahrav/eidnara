@@ -1097,6 +1097,36 @@ pub(crate) fn without_room(
     memory_budget_tokens: f64,
     row_handle: RowHandle,
 ) -> Option<(i64, Vec<String>)> {
+    let block = block_of_a_new_session(kernel, project, memory_budget_tokens, row_handle)?;
+    let ids = block.left_for_room();
+    let (page_rows, _) = read_caps(Capped::Facts, project);
+    (ids.len() <= page_rows).then_some((block.known_as_of, ids))
+}
+
+/// Prototype of outside seat h352: the lines of the block of a new session of the project, in the block's order, behind
+/// the snapshot that was read: each line's object id, which is empty for a line that stands for no memory, the section
+/// it stands in, its mark and its text. `None` where [`without_room`] is.
+pub(crate) fn with_room(
+    kernel: &KernelOpenCoordinator,
+    project: &ProjectBinding,
+    memory_budget_tokens: f64,
+    row_handle: RowHandle,
+) -> Option<(i64, Vec<[String; 4]>)> {
+    let block = block_of_a_new_session(kernel, project, memory_budget_tokens, row_handle)?;
+    let line = |row: &CanonicalMemory| {
+        let (id, section) = (row.object_id.clone(), row.category.clone());
+        [id, section, row.mark.clone(), row.content.clone()]
+    };
+    Some((block.known_as_of, block.rows().iter().map(line).collect()))
+}
+
+/// The block of a new session of the project, fitted to `memory_budget_tokens`, as [`without_room`] reads it.
+fn block_of_a_new_session(
+    kernel: &KernelOpenCoordinator,
+    project: &ProjectBinding,
+    memory_budget_tokens: f64,
+    row_handle: RowHandle,
+) -> Option<CanonicalMemorySnapshot> {
     const NO_SESSION: &str = "";
     let wait = PassWait::default();
     // The read has ids as handles, which keeps each memory: a numbered block passes over those whose ids go past its bytes.
@@ -1111,10 +1141,7 @@ pub(crate) fn without_room(
     // The fit has the handle of the block.
     whole.row_handle = row_handle;
     let none = CanonicalMemorySnapshot::new(whole.known_as_of, false, Vec::new());
-    let block = whole.with_own(none, memory_budget_tokens);
-    let ids = block.left_for_room();
-    let (page_rows, _) = read_caps(Capped::Facts, project);
-    (ids.len() <= page_rows).then_some((whole.known_as_of, ids))
+    Some(whole.with_own(none, memory_budget_tokens))
 }
 
 /// Every lasting row a new session of the project can receive, with no budget over them, each in the longest form that a
