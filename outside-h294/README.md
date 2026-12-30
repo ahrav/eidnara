@@ -25,7 +25,7 @@ cp target/debug/deps/workspace_lifecycle-* "$H294_HOME/wl2"
 ./probe.sh manifest rebuild 1 --cut-match /eidnara/lifecycle/generations/ --nth 12
 ```
 
-Operations: `expiry`, `erase`, `session-delete`, `project-erase`, `rebuild`, `cite`, `cite-plain`, `grant`, `revoke`,
+Operations: `expiry`, `erase`, `session-delete`, `project-erase`, `rebuild`, `disable-recover`, `cite`, `cite-plain`, `grant`, `revoke`,
 `month` (thirty-one days pass), `none`; two joined by a comma make a pair, the second begun at the first's hold.
 
 `tables/` holds one line a cut (`*.tsv`; the pairs gzipped), the counts (`*.repair.tsv`, `*.summary.tsv`), the calls

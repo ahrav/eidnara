@@ -425,6 +425,35 @@ impl World {
                 answer
             }
             "rebuild" => rebuild(&self.daemon).await,
+            // The operator's way out of a record that does not advance: a disable, then an authorized recovery, until
+            // the record is current.
+            "disable-recover" => {
+                let project = self.daemon.project();
+                let mut told = Vec::new();
+                let recover = json!({"authorization_ref": "operator:h294"});
+                for (method, body) in [
+                    ("search.lifecycle.disable", json!({})),
+                    ("search.lifecycle.recover", recover),
+                ] {
+                    let request = super::support::kernel_daemon::envelope(method, project, body);
+                    let answer = self.call(None, request).await;
+                    let word = |member: &str| answer[member].as_str().unwrap_or("-").to_owned();
+                    told.push(format!(
+                        "{} {} {}",
+                        word("kind"),
+                        word("terminal"),
+                        word("reason")
+                    ));
+                }
+                let bound = Duration::from_secs(40);
+                let current = tokio::time::timeout(bound, self.daemon.hold_slice(current)).await;
+                told.push(if current.is_ok() {
+                    "current".to_owned()
+                } else {
+                    record(&self.daemon)
+                });
+                told.join(" | ")
+            }
             "cite" => {
                 let inserted = self
                     .commit("citer2", vec![insert("citer2", "citer2")])

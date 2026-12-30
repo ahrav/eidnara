@@ -1,0 +1,27 @@
+disable-recover	4	rename /search-lifecycle/intent.json
+disable-recover	4	mkdir /search-lifecycle
+disable-recover	4	openat /search-lifecycle/intent.<n>.tmp
+disable-recover	2	write /search-lifecycle/intent.<n>.tmp len=728
+disable-recover	4	mkdirat /eidnara/lifecycle/generations
+disable-recover	1	mkdir /search-families/<digest>/search
+disable-recover	1	write /search-families/<digest>/search/<id>.lease len=20
+disable-recover	1	unlink /search-families/<digest>/search/search.sqlite
+disable-recover	2	unlink /search-families/<digest>/search/search.sqlite-wal
+disable-recover	2	unlink /search-families/<digest>/search/search.sqlite-shm
+disable-recover	1	unlink /search-families/<digest>/search/search.sqlite-journal
+disable-recover	6	pwrite64 /search-families/<digest>/search/search.sqlite len=4096
+disable-recover	1	ftruncate /search-families/<digest>/search/search.sqlite to=184320
+disable-recover	1	write /search-lifecycle/intent.<n>.tmp len=726
+disable-recover	2	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal len=24
+disable-recover	2	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal len=4096
+disable-recover	1	write /search-lifecycle/intent.<n>.tmp len=1260
+disable-recover	1	openat /eidnara/lifecycle/generations/tmp-<hex>/search.sqlite
+disable-recover	1	write /eidnara/lifecycle/generations/tmp-<hex>/search.sqlite len=131072
+disable-recover	1	write /eidnara/lifecycle/generations/tmp-<hex>/search.sqlite len=53248
+disable-recover	1	openat /eidnara/lifecycle/generations/tmp-<hex>/seed-report.json
+disable-recover	1	write /eidnara/lifecycle/generations/tmp-<hex>/seed-report.json len=819
+disable-recover	1	openat /eidnara/lifecycle/generations/tmp-<hex>/manifest.json
+disable-recover	1	write /eidnara/lifecycle/generations/tmp-<hex>/manifest.json len=589
+disable-recover	1	unlinkat /eidnara/lifecycle/generations/<digest>/search.sqlite
+disable-recover	1	unlinkat /eidnara/lifecycle/generations/<digest>/seed-report.json
+disable-recover	1	unlinkat /eidnara/lifecycle/generations/<digest>/manifest.json
