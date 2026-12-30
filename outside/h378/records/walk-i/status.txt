@@ -1,0 +1,45 @@
+Eidnara Status
+
+### Module Cache
+- Usage: 17,000 / 22,500 tokens
+- Boundary: present
+- Coverage ordinal: 5
+- HistorySegments: 2
+- Pending: 0 drops, 16 tags, m1 delta none
+- Wrapup: idle
+- HistorySummarizer publish health: ok (0 consecutive publish failures)
+- AWS credentials: environment ready
+- Search admission: refused (no_manifest)
+- Passes: 8 received, 0 rejected
+- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/opencode-e2e-myari3qhhmyg/config/eidnara/eidnara.jsonc; session ses_d36bb02b (last active 0s ago): 2 history_segments, coverage ordinal 5, boundary present, 0 pending drops, 16 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~3k,bar~15k,protected_n~2k,ctx_limit=22500}, publish failures: 0, surface active
+
+### Fold Authority
+- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `
+- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)
+- Daemon applied (session.status): Eidnara folds
+- User config: daemon /data/tsw/tmp/opencode-e2e-myari3qhhmyg/config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/opencode-e2e-myari3qhhmyg/config/eidnara/eidnara.jsonc
+- Context: 17k / 22.5k usable (75.6%) — window 30k − 7.5k output reserve [shared_upfront]
+
+### Compaction Timing
+- Last summary #2 (pressure path): activated
+- Waited to start 0.0s, ran 2.2s, sat unactivated 6.1s
+- Publish to activation: max 6.1s over 1 (6.1s), 0 pending
+- Firings 2, published 2, superseded before activation 0
+- Best effort: validation rejected 0, invalidated 0, connect failed 0
+- Pass reasons: HARD coverage_fold ×1, HARD first_render ×1, HARD pressure_refold ×1, SOFT+ - ×5
+
+### Tail Hygiene
+- Reclaimable / eligible: 0.0% · 0 / 7,166 tok
+- Reasoning is excluded from both terms.
+
+Name: none
+
+### Memory Project
+- /data/tsw/tmp/opencode-e2e-myari3qhhmyg/work
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 2 messages wait to be read for memory, the oldest since Dec 30, 2026, 11:24 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.
+
+### Model calls of Eidnara since its daemon started, Dec 30, 2026, 11:24 PM
+- Summaries of this session: 2 calls, 20 tokens read, 20 output tokens, with the model's reasoning.
+- Reading of messages for memory, as reported by harnesses, for the whole project: 5 calls, 50 tokens read, 50 output tokens, with the model's reasoning.
+- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.

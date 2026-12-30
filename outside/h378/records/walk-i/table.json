@@ -1,0 +1,18 @@
+[
+ {
+  "request": "behind the answer",
+  "sessionHistory": 1,
+  "question": 2,
+  "answer": 1,
+  "typedRule": 1,
+  "block": []
+ },
+ {
+  "request": "the next turn",
+  "sessionHistory": 1,
+  "question": 2,
+  "answer": 1,
+  "typedRule": 1,
+  "block": []
+ }
+]

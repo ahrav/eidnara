@@ -22,6 +22,7 @@ const g = await ground(process.env.H378_NAME ?? `walk-b-${MODE}`, process.env.H3
     if (typed.includes("cell c7")) return { tool: { name: "bash", input: { command: "cat answer-line.txt", description: "Print the line" } } };
     if (typed.includes("cell c8")) return { tool: { name: "bash", input: { command: "cat answer-line-2.txt", description: "question" } } };
     if (typed.includes("cell spent")) return { tool: { name: "bash", input: { command: `printf '${LINES}\\n'`, description: "Print the log" } } };
+    if (typed.includes("Search the memory")) return { tool: { name: "eidnara_search", input: { query: "What should I do before a merge? rebase branch" } } };
     if (typed.includes(DROP)) {
         const tags = [S.c12, S.c11, "log line 59", S.c7].map((needle) => tagsOf(body, needle.slice(0, 40)).at(-1)?.tag);
         dropped = tags.join(",");
@@ -91,6 +92,10 @@ try {
         }
         g.dump("pressure");
         g.save("summaries.json", g.store.summaries(s.sessionId));
+        await s.prompt("Search the memory for what I said about a merge.");
+        const searched = g.lastConversation("Search the memory for what I said about a merge.")?.body;
+        g.save("search-after-the-drop.txt", toolResults(searched).at(-1) ?? "(no answer of eidnara_search)");
+        g.save("request-search-after-the-drop.json", searched);
         g.save("status-after.txt", await s.command("eidnara-status", ""));
     } else {
         for (let turn = 1; turn <= 6; turn++) await s.prompt(`Filler turn ${turn}: go on with the next step.`);

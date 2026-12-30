@@ -19,7 +19,7 @@ The agent named four tags: `{"drop":"12,9,18,15"}`. The tool's answer, word for 
 | §15§ a `bash` result in the form of an answer, `kookaburra-1008` | a program | 1 | 1 | 0 | gone | as a drop is meant to work |
 | §18§ sixty lines of a log | a program | 1 | 1 | 1 | still under the newest tags (the count is of the result; the call's own argument, which held the lines too, was shortened at turn 5) | as a drop is meant to work |
 
-The same figures in 3 of 3 runs at the defaults. With the two lowered settings the edit came at turn 4 and the call left with its result and no placeholder. Behind the fold of that run the session's own block holds `User stated: Always squash with the taipan-1012 template.` and no line of the answer's rule (README l. 55 says so), while `/eidnara-memory-mark list` shows both as `block:`.
+The same figures in 4 of 4 runs at the defaults (the fourth is `records/walk-b-reduce-search`). With the two lowered settings the edit came at turn 4 and the call left with its result and no placeholder. Behind the fold of that run the session's own block holds `User stated: Always squash with the taipan-1012 template.` and no line of the answer's rule (README l. 55 says so), while `/eidnara-memory-mark list` shows both as `block:`. What softens it: the rule is in memory, so an `eidnara_search` of the agent by the question's words finds it behind the drop (`records/walk-b-reduce-search/search-after-the-drop.txt`: `Found 1 result for "What should I do before a merge? rebase branch"`, `User stated: Always rebase onto the wallaby-1013 branch first.`); the request and the block do not hold it, and nothing tells the agent to search.
 
 ### Walk G: three roads of a person's words under one drop (`walk/walk-g.ts`; `records/walk-g` with eight turns, `walk-g-long` with fourteen; defaults; `"permission": {"bash": "ask"}`)
 
@@ -53,9 +53,20 @@ Walk C asked what a fold's facts make of these lines. The summarizer was scripte
 | `Always run the quokka-1001 suite before a commit.`, a message | 3 | 1 | 1 | 1 | the control |
 | `Always keep the platypus-1014 lockfile.`, typed behind `Reject` | 0 | 0 | 0 | 0 | **not met, and the path stops**: `OUTSIDE-use-refusal-line-is-not-read` |
 
+### Walk I: history advances while the answer box is open (`walk/walk-i.ts`; `records/walk-i`, `walk-i-wrapup`, one run each)
+
+A session under pressure; the agent asks, and the person leaves the box open until a fold of the older turns is published, then types `Always rebase onto the wallaby-1013 branch first.` In the second run the person also runs `/eidnara-wrapup 2` from a second client while the box is open; its answer: `Eidnara Wrapup: Completed` / `compacted 10 messages into 3 history_segments; takes effect on your next message (1 round)`.
+
+| run | summaries while the box was open | the pass behind the answer (`passes.txt`) | the request behind the answer holds | list | verdict |
+|---|---|---|---|---|---|
+| a fold by pressure | 0 to 1 | `decision=HARD reason=coverage_fold [...] applied=true` | the new `<session-history>`, the typed rule's message, the agent's question and the answer (1 each; the question 2, in the call and in the result) | `block: User stated: Always rebase onto the wallaby-1013 branch first.` | holds |
+| the person's wrapup | 0 to 3 | the same | the same | the same | holds; the fold took effect at the step behind the answer, within the running turn |
+
+So an edit that lands while the person holds the answer box open loses neither the question nor the answer, and memory reads the answer.
+
 ### The cases in which the statement was not met
 
-1. A typed answer under `eidnara_reduce`: the person's instruction is dropped as a tool's output, in 6 of 6 runs in which the agent named its tag (4 of walk B, 2 of walk G); a typed message was dropped in 0 of 4 and a comment on a line in 0 of 2.
+1. A typed answer under `eidnara_reduce`: the person's instruction is dropped as a tool's output, in 7 of 7 runs in which the agent named its tag (5 of walk B, 2 of walk G); a typed message was dropped in 0 of 5 and a comment on a line in 0 of 2.
 2. The line typed at a refused permission under `eidnara_reduce`: dropped in the 1 run that went far enough (fourteen turns).
 3. A typed answer in the fold's transcript: under `A:` and `TC:`, as "text the tool printed", in every fold that held one (walk B twice, walk C, walk G), and in the same form as a program's printed line.
 4. The line typed at a refused permission: read for memory nowhere (0 of 2 runs), and `A:`/`TC:` in the fold's transcript.

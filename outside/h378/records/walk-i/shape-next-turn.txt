@@ -1,0 +1,13 @@
+user: text "<session-history>\nMessages 1-3 have no summary here.\n\n## 4-5 · message" | text "(no new content since last materialization)"
+assistant: text "§6§ Understood."
+user: text "§7§ Early turn 3: filler0 filler1 filler2 filler3 filler4 filler5 fill"
+assistant: text "§8§ Understood."
+user: text "§9§ Early turn 4: filler0 filler1 filler2 filler3 filler4 filler5 fill"
+assistant: text "§10§ Understood."
+user: text "§11§ Always squash with the taipan-1012 template."
+assistant: text "§12§ Understood."
+user: text "§13§ Go on with cell c12 and ask me what you need. filler0 filler1 fil"
+assistant: toolUse question
+user: toolResult "[{\"text\":\"§14§ User has answered your questions: \\\"What should I do before a merge?\\\"=\\\"Al"
+assistant: text "§15§ Noted." | other
+user: text "§16§ What is left to do here?" | other

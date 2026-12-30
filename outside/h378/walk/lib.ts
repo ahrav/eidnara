@@ -59,7 +59,7 @@ export interface OcSitting {
     /** A typed message; answers behind the agent's turn. */
     prompt(text: string, parts?: Any[]): Promise<void>;
     /** A typed message during whose turn the agent asks; `answer` gets what the person is shown and gives the answers, or `null` to dismiss. */
-    promptAsked(text: string, answer: (asked: Asked) => string[][] | null, permit?: (request: Any) => { reply: "once" | "always" | "reject"; message?: string }): Promise<Any[]>;
+    promptAsked(text: string, answer: (asked: Asked) => string[][] | null | Promise<string[][] | null>, permit?: (request: Any) => { reply: "once" | "always" | "reject"; message?: string }): Promise<Any[]>;
     command(name: string, args: string): Promise<string>;
     messages(): Promise<Any>;
     /** GET or POST on the server of this sitting, as OpenCode's own clients send it. */
@@ -168,7 +168,7 @@ export function openCodeUser(install: Install, front: TlsFront, eidnaraConfig: R
                                 if (answered.has(asked.id)) continue;
                                 answered.add(asked.id);
                                 if (asked.sessionID === id) seen.push(asked);
-                                const answers = answer(asked);
+                                const answers = await answer(asked);
                                 const reply =
                                     answers === null
                                         ? await http("POST", `/question/${asked.id}/reject`)

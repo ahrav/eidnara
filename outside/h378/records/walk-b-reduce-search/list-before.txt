@@ -1,0 +1,15 @@
+===== page 1 =====
+Eidnara Memory
+
+2 memories of /data/tsw/tmp/opencode-e2e-myari3qhe7vu/work, page 1 of 1.
+
+- mem_df55e5eb3d96cf97314357a90155a76f
+  block: User stated: Always rebase onto the wallaby-1013 branch first.
+- mem_c333466b2857ba6b509279ad32e54948
+  block: User stated: Always squash with the taipan-1012 template.
+
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
