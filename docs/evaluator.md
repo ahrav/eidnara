@@ -4992,13 +4992,18 @@ each arm what its head's `run` holds; prints each share (`correctness`,
 `missed_evidence`, `stale_answers`) as numerator over denominator and each other
 score as the count, the sum or the reading that the scores hold; and prints the
 misses by stage as the scores count them, the fault registry's rows, the verdicts
-and the three counts. It takes no answer, no stage text, no label and no value of a
+and the three counts, with what stands behind them. It takes no answer, no stage text, no label and no value of a
 bound from its inputs; the names, keys, reasons and open values that it prints are
 unscreened.
 
 The isolation target writes one record a case where `PORTABLE_ISOLATION_RECORD`
 names a directory: the case, the daemon (`build` or `fixture`), and each probe with
-its report (`same`, `registered` with its class, or `not_run` with its reason). No
+its report (`same`, `registered` with its class, or `not_run` with its reason). A
+record also names, under `ruled`, each probe that is `same` by a sentence of the
+contract, with that sentence, and under `retention_looks` each probe that looks for
+what an act that takes content away leaves behind, with the places it read in the
+target's words (`answers`, `rows`, `files`, `client`). A record with neither member
+names none. No
 reader checks that the records are of the run's build: the caller runs the target on
 that build into a new directory.
 
@@ -5009,7 +5014,15 @@ the real build stands and each probe that it reports as not run was run in a rec
 of the fixture daemon; a count is the number of probes that those records report as
 registered in its class, each read from the build's record, or from the fixture's
 where the build did not run it. A probe that the fixture daemon's record names and
-the build's leaves out makes the case short. A pair of harness and workflow stands
+the build's leaves out makes the case short. `isolation_probes` says what stands
+behind the counts, from the reports that count: how many probes `reported`, how many
+are `same`, which of those are `same_by_a_sentence` of the contract, how many are
+`registered` in any class, and which were `read_from_the_fixture` daemon's record.
+Its `retention` holds the probes that `looked` for what an act that takes content
+away leaves behind, the `places` with the number of probes that read each, and those
+of the probes that are `same_by_a_sentence` or `read_from_the_fixture`; it is null
+where no report that counts comes with a look, which is no zero. The report prints
+the same in two lines above the counts. A pair of harness and workflow stands
 in `combinations` where every cell asked for of it ran. No object is written where
 the manifest states no kind, the checkout was not clean or is not stated, a case is
 short, or no pair is whole; the step's line names the cause. The line holds `report`

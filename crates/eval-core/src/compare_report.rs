@@ -39,6 +39,22 @@ pub struct IsolationRecord {
     /// The report of each probe by its name.
     #[serde(deserialize_with = "names_once")]
     pub probes: BTreeMap<String, ProbeReport>,
+    /// The probes that report `same` because a sentence of the contract settles their answer, each with that
+    /// sentence. A record of a target that names none has no such member.
+    #[serde(
+        default,
+        deserialize_with = "names_once",
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
+    pub ruled: BTreeMap<String, String>,
+    /// The probes that look for what an act that takes content away leaves behind, each with the places it read,
+    /// in the target's own words.
+    #[serde(
+        default,
+        deserialize_with = "names_once",
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
+    pub retention_looks: BTreeMap<String, Vec<String>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -78,12 +94,20 @@ pub fn parse_comparison_scores(text: &str) -> Result<ComparisonScores, Compariso
     Ok(scores)
 }
 
-/// [`parse_isolation_record`] refuses a `case` outside the six, `probes` that are empty, and a probe
-/// that stands twice.
+/// [`parse_isolation_record`] refuses a `case` outside the six, `probes` that are empty, a probe
+/// that stands twice, a `ruled` probe that the record does not report as `same`, and a look of a
+/// probe that the record does not hold or that names no place.
 pub fn parse_isolation_record(text: &str) -> Result<IsolationRecord, ComparisonRefused> {
     let record: IsolationRecord = parse_row(0, text)?;
     refuse_if("case", !(1..=ISOLATION_CASES.len()).contains(&record.case))?;
     refuse_if("probes", record.probes.is_empty())?;
+    let is_same = |name: &String| record.probes.get(name) == Some(&ProbeReport::Same);
+    refuse_if("ruled", !record.ruled.keys().all(is_same))?;
+    let stands = |(name, places): (&String, &Vec<String>)| {
+        record.probes.contains_key(name) && !places.is_empty()
+    };
+    let looks = record.retention_looks.iter().all(stands);
+    refuse_if("retention_looks", !looks)?;
     Ok(record)
 }
 
@@ -158,13 +182,16 @@ impl Cell<'_> {
     }
 }
 
+/// A probe's report that counts, and the record that it was read from.
+type Read<'a> = (&'a ProbeReport, &'a IsolationRecord);
+
 /// One case over its records, the build's ahead of the fixture daemon's.
 struct Case<'a> {
     name: &'static str,
     daemons: Vec<IsolationDaemon>,
-    /// Each probe with the report of the first daemon that ran it. `None` where none did, or where
-    /// the build's record leaves it out.
-    probes: BTreeMap<&'a str, Option<&'a ProbeReport>>,
+    /// Each probe with the report of the first daemon that ran it, and that daemon's record. `None` where none did,
+    /// or where the build's record leaves it out.
+    probes: BTreeMap<&'a str, Option<Read<'a>>>,
 }
 
 /// Writes the report of `run`, and the gate's object where the run's own files allow one.
@@ -191,7 +218,7 @@ pub fn report_comparison(run: &ReportedRun) -> Result<RunReport, ReportRefused> 
     let counts = gate_classes.map(|(name, class)| {
         let reports = cases.iter().flat_map(|case| case.probes.values().flatten());
         let registered = ProbeReport::Registered(class);
-        let count = reports.filter(|report| ***report == registered).count();
+        let count = reports.filter(|(report, _)| **report == registered).count();
         (name, count)
     });
     let mut text = what_the_run_was(manifest, workflow) + &what_ran(&cells);
@@ -203,10 +230,62 @@ pub fn report_comparison(run: &ReportedRun) -> Result<RunReport, ReportRefused> 
         text += &what_an_arm_lived(record, &records);
     }
     text += &the_scores(run, &cells);
-    text += &the_isolation_cases(&cases, &counts);
+    let looked = looked(&cases);
+    text += &the_isolation_cases(&cases, &counts, &looked);
     text += LIMITS;
-    let gate = gate_object(manifest, &cells, &cases, &counts);
+    let gate = gate_object(manifest, &cells, &cases, &counts, looked);
     Ok(RunReport { text, gate })
+}
+
+/// A probe's name by its case and its number there, so that 5.10 stands behind 5.9.
+fn probe_order(name: &str) -> (u32, u32) {
+    let (case, place) = name.split_once('.').unwrap_or((name, ""));
+    let number = |text: &str| text.parse().unwrap_or(u32::MAX);
+    (number(case), number(place))
+}
+
+/// What the cases' records say of the probes behind the three counts, as the gate's `isolation_probes`: how many
+/// reported, which are `same` by a sentence of the contract, which were read from the fixture daemon's record,
+/// and which looked, and where, for what an act that takes content away leaves behind. `retention` is null where
+/// no report that counts comes with a look.
+fn looked(cases: &[Case]) -> Value {
+    let reads = cases.iter().flat_map(|case| &case.probes);
+    let mut reads: Vec<(&str, Read)> = reads
+        .filter_map(|(name, read)| Some((*name, (*read)?)))
+        .collect();
+    reads.sort_by_key(|(name, _)| probe_order(name));
+    let names = |of: &dyn Fn(&(&str, Read)) -> bool| -> Vec<&str> {
+        let named = reads.iter().filter(|read| of(read));
+        named.map(|(name, _)| *name).collect()
+    };
+    let is_same = |(_, (report, _)): &(&str, Read)| **report == ProbeReport::Same;
+    let is_ruled = |(name, (_, record)): &(&str, Read)| record.ruled.contains_key(*name);
+    let of_fixture = |(_, (_, record)): &(&str, Read)| record.daemon == IsolationDaemon::Fixture;
+    let looks = |(name, (_, record)): &(&str, Read)| record.retention_looks.contains_key(*name);
+    let mut places: BTreeMap<&str, usize> = BTreeMap::new();
+    for (name, (_, record)) in &reads {
+        for place in record.retention_looks.get(*name).into_iter().flatten() {
+            *places.entry(place).or_default() += 1;
+        }
+    }
+    let looked = names(&looks);
+    let retention = (!looked.is_empty()).then(|| {
+        json!({
+            "looked": looked,
+            "places": places,
+            "same_by_a_sentence": names(&|read| looks(read) && is_ruled(read)),
+            "read_from_the_fixture": names(&|read| looks(read) && of_fixture(read)),
+        })
+    });
+    let same = names(&is_same).len();
+    json!({
+        "reported": reads.len(),
+        "same": same,
+        "same_by_a_sentence": names(&is_ruled),
+        "registered": reads.len() - same,
+        "read_from_the_fixture": names(&of_fixture),
+        "retention": retention,
+    })
 }
 
 fn asked_cells(run: &ReportedRun) -> Result<Vec<Cell<'_>>, ReportRefused> {
@@ -298,7 +377,7 @@ fn read_case<'a>(
     if daemons.windows(2).any(|pair| pair[0] == pair[1]) {
         return Err(ReportRefused::Isolation { case });
     }
-    let mut probes: BTreeMap<&str, Option<&ProbeReport>> = BTreeMap::new();
+    let mut probes: BTreeMap<&str, Option<Read>> = BTreeMap::new();
     for (place, record) in held.iter().enumerate() {
         for (name, report) in &record.probes {
             // A second record is the fixture daemon's. It stands in for a probe that the build's
@@ -306,7 +385,7 @@ fn read_case<'a>(
             let left_out = place > 0 && !probes.contains_key(&**name);
             let ran = !left_out && !matches!(report, ProbeReport::NotRun(_));
             let read = probes.entry(name).or_default();
-            *read = read.or(ran.then_some(report));
+            *read = read.or(ran.then_some((report, *record)));
         }
     }
     Ok(Case {
@@ -342,6 +421,7 @@ fn gate_object(
     cells: &[Cell],
     cases: &[Case],
     counts: &[(&str, usize)],
+    looked: Value,
 ) -> Result<Value, Vec<Value>> {
     let kind = kind_word(manifest);
     let mut causes = Vec::from_iter(kind.is_none().then(|| json!("kind_not_stated")));
@@ -379,6 +459,7 @@ fn gate_object(
     for (name, count) in counts {
         gate[name] = json!(count);
     }
+    gate["isolation_probes"] = looked;
     Ok(gate)
 }
 
@@ -607,7 +688,7 @@ fn scores_of((record, scores): &Arm) -> Value {
     written
 }
 
-fn the_isolation_cases(cases: &[Case], counts: &[(&str, usize)]) -> String {
+fn the_isolation_cases(cases: &[Case], counts: &[(&str, usize)], looked: &Value) -> String {
     let mut text = String::from("\n### Isolation cases\n\n");
     if cases.iter().all(|case| case.daemons.is_empty()) {
         return text + "- not stated\n";
@@ -619,6 +700,7 @@ fn the_isolation_cases(cases: &[Case], counts: &[(&str, usize)]) -> String {
         text += &format!("| {} | {daemons} | {not_run} | {stands} |\n", case.name);
     }
     text += "\n";
+    text += &what_stands_behind_the_counts(looked);
     let whole = cases.iter().all(Case::stands);
     let partial = if whole {
         ""
@@ -629,6 +711,38 @@ fn the_isolation_cases(cases: &[Case], counts: &[(&str, usize)]) -> String {
         text += &format!("- {name}: {count}{partial}\n");
     }
     text
+}
+
+/// The lines of the report that say what stands behind the three counts, from the gate's `isolation_probes`.
+fn what_stands_behind_the_counts(looked: &Value) -> String {
+    let names = |value: &Value| match value.as_array() {
+        Some(names) if !names.is_empty() => {
+            format!("{} ({})", names.len(), list(names.iter().map(flat)))
+        }
+        _ => "0".to_string(),
+    };
+    let text = format!(
+        "- probes that reported: {}; `same`: {}, of them by a sentence of the contract: {}; registered: {}; read from \
+         the fixture daemon's record: {}\n",
+        looked["reported"],
+        looked["same"],
+        names(&looked["same_by_a_sentence"]),
+        looked["registered"],
+        names(&looked["read_from_the_fixture"]),
+    );
+    let retention = &looked["retention"];
+    let leaves = "- probes that look for what an act that takes content away leaves behind";
+    if retention.is_null() {
+        return format!("{text}{leaves}: not stated\n");
+    }
+    format!(
+        "{text}{leaves}: {}, in {}; of them `same` by a sentence of the contract: {}; read from the fixture daemon's \
+         record: {}\n",
+        names(&retention["looked"]),
+        flat(&retention["places"]),
+        names(&retention["same_by_a_sentence"]),
+        names(&retention["read_from_the_fixture"]),
+    )
 }
 
 const NO_BOUND: &str = "No bound was given: no figure here is held against one.";

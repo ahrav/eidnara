@@ -976,6 +976,31 @@ enum Report {
     NotRun,
 }
 
+/// The probes that look for what an act that takes content away leaves behind (an erase, a session's delete, a
+/// retirement, the end of a binding, of its gateway or of an alias), each with the places it reads: the `answers` to
+/// a later request, the `rows` of a store, the `files` under the data root by their names, their bytes and the cells
+/// of each store among them, and what the contract crate's `client` holds. A case's record names them, so that the
+/// evaluator's report says what stands behind its count of prohibited retention.
+const RETENTION_LOOKS: [(&str, &[&str]); 11] = [
+    ("1.20", &["rows"]),
+    ("1.21", &["rows", "files"]),
+    ("1.22", &["rows", "files"]),
+    ("5.1", &["answers"]),
+    ("5.2", &["answers"]),
+    ("5.3", &["files"]),
+    ("5.8", &["rows", "files", "answers"]),
+    ("5.9", &["files"]),
+    ("5.10", &["client", "answers"]),
+    ("5.11", &["client", "answers"]),
+    ("5.12", &["rows", "files", "answers"]),
+];
+
+/// The places that `probe` reads, for each probe of [`RETENTION_LOOKS`].
+fn retention_look(probe: &str) -> Option<&'static [&'static str]> {
+    let mut looks = RETENTION_LOOKS.iter();
+    looks.find_map(|(named, places)| (*named == probe).then_some(*places))
+}
+
 /// The probes that a real build's daemon, as the target starts it, does not run, each with whether it has a row.
 const NOT_RUN_ON_A_BUILD: [(&str, bool); 9] = [
     ("1.8", false),
@@ -1174,10 +1199,21 @@ impl Table {
             self.case.parse().expect("a case's number"),
             probes.collect(),
         );
+        let same = (self.reported.iter()).filter(|(_, report)| *report == Report::Same);
+        let ruled =
+            same.filter_map(|(name, _)| Some(((*name).to_owned(), ruling(name)?.to_owned())));
+        let looks = self.reported.iter().filter_map(|(name, _)| {
+            let places = retention_look(name)?
+                .iter()
+                .map(|place| (*place).to_owned());
+            Some(((*name).to_owned(), places.collect()))
+        });
         let record = IsolationRecord {
             case,
             daemon,
             probes,
+            ruled: ruled.collect(),
+            retention_looks: looks.collect(),
         };
         let file = std::fs::File::create_new(directory.join(format!("case-{case}-{kind}.json")));
         let written =
@@ -1501,6 +1537,47 @@ fn a_cases_record_holds_its_probes_as_the_registry_classes_them() {
         table.write_record(directory.path(), &rows);
     }));
     assert!(again.contains("the case's record is new"), "{again}");
+}
+
+/// Each probe that [`RETENTION_LOOKS`] names is a probe of case 1 or of case 5, named once and with a place. A look of
+/// a probe that no case has would stand in no record.
+#[test]
+fn each_look_for_retention_is_a_probe_of_its_case() {
+    let cases = [&super::case1::NAMES[..], &super::case5::NAMES[..]].concat();
+    let mut named = BTreeSet::new();
+    for (probe, places) in RETENTION_LOOKS {
+        let stands = cases.contains(&probe) && !places.is_empty() && named.insert(probe);
+        assert!(
+            stands,
+            "{probe} is no probe of its case, has no place or stands twice"
+        );
+    }
+}
+
+/// A case's record names the probes that are `same` by a sentence of the contract, each with its sentence, and the
+/// probes that look for what an act leaves behind, each with its places, one that did not run among them. A probe
+/// that is neither stands in neither member, and the evaluator's reader takes the record. A record that names a
+/// ruled probe with no sentence, or a look with no place, fails here.
+#[test]
+fn a_cases_record_names_its_ruled_probes_and_its_looks_for_retention() {
+    let mut table = Table::new("5", "a table built by hand");
+    let sentence = ruling("5.2").expect("a sentence rules 5.2");
+    table.same("5.2", "", "", sentence);
+    table.same("5.4", "", "", "");
+    table.same("5.8", "", "", "");
+    table.not_run("5.9", "an invented reason");
+    table.finished = true;
+    let directory = private_dir();
+    table.write_record(directory.path(), &[]);
+    let kind = if real_build() { "build" } else { "fixture" };
+    let file = directory.path().join(format!("case-5-{kind}.json"));
+    let text = std::fs::read_to_string(file).expect("the case's record");
+    let written: Value = serde_json::from_str(&text).expect("a JSON record");
+    assert_eq!(written["ruled"], json!({ "5.2": sentence }));
+    let looks = json!({"5.2": ["answers"], "5.8": ["rows", "files", "answers"], "5.9": ["files"]});
+    assert_eq!(written["retention_looks"], looks);
+    let record = parse_isolation_record(&text).expect("the evaluator reads the record");
+    assert_eq!(record.probes.len(), 4);
 }
 
 /// The last step of a case writes its record behind the check of its probes: a table that passes leaves one file where a

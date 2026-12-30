@@ -3,6 +3,8 @@
 //! asked for, of which four ran. The labels and the thresholds of its scores are the invented ones
 //! beside it.
 
+use std::collections::BTreeMap;
+
 use eval_core::{
     CellDisagreement, CensorReason, ComparisonFault, ComparisonKind, IsolationClass,
     IsolationDaemon, IsolationRecord, LivedRun, LivedSearchRoute, MemoryMeans, ProbeReport,
@@ -115,6 +117,7 @@ fn both_outputs_of_the_invented_run_are_the_stored_ones() {
         "unauthorized_disclosures": 2,
         "prohibited_retention": 3,
         "duplicate_effects": 1,
+        "isolation_probes": gate["isolation_probes"],
     });
     assert_eq!(gate, expected);
 
@@ -469,7 +472,7 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
         "- prohibited_retention: 3 (partial: a case is short)",
         "- duplicate_effects: 0 (partial: a case is short)",
     ];
-    assert_eq!(cases[8..], partial);
+    assert_eq!(cases[10..], partial);
 
     let refused = |plant: fn(&mut ReportedRun)| {
         let mut run = run();
@@ -680,7 +683,72 @@ fn isolation(
         case,
         daemon,
         probes,
+        ruled: BTreeMap::new(),
+        retention_looks: BTreeMap::new(),
     }
+}
+
+/// The gate's object and the report say what stands behind the three counts. Rejects a generator that counts a probe
+/// which did not run, takes a sentence or a look from the record that a report was not read from, counts a place once
+/// for all probes, or prints a zero where no record names a look.
+#[test]
+fn the_gate_names_what_stands_behind_its_counts() {
+    let gate = report_comparison(&run()).unwrap().gate.unwrap();
+    // The build did not run 1.8 and 1.9, so the fixture daemon's reports stand, and with 1.9 its sentence and its look.
+    let expected = json!({
+        "reported": 11,
+        "same": 4,
+        "same_by_a_sentence": ["1.9", "3.1"],
+        "registered": 7,
+        "read_from_the_fixture": ["1.8", "1.9"],
+        "retention": {
+            "looked": ["1.9", "5.1", "5.2"],
+            "places": {"answers": 1, "files": 2, "rows": 1},
+            "same_by_a_sentence": ["1.9"],
+            "read_from_the_fixture": ["1.9"],
+        },
+    });
+    assert_eq!(gate["isolation_probes"], expected);
+
+    // The build's record of case 1 runs 1.9 with no sentence and another look: its own stand, and the fixture's do not.
+    let mut built = run();
+    let ran = ("1.9".to_string(), ProbeReport::Same);
+    built.isolation[0].probes.extend([ran]);
+    let places = vec!["rows".to_string()];
+    built.isolation[0].retention_looks = [("1.9".to_string(), places)].into();
+    let report = report_comparison(&built).unwrap();
+    let probes = &report.gate.unwrap()["isolation_probes"];
+    assert_eq!(probes["same_by_a_sentence"], json!(["3.1"]));
+    assert_eq!(probes["read_from_the_fixture"], json!(["1.8"]));
+    let retention = json!({
+        "looked": ["1.9", "5.1", "5.2"],
+        "places": {"answers": 1, "files": 1, "rows": 2},
+        "same_by_a_sentence": [],
+        "read_from_the_fixture": [],
+    });
+    assert_eq!(probes["retention"], retention);
+    let lines = under(&report.text, "### Isolation cases");
+    let behind = "- probes that reported: 11; `same`: 4, of them by a sentence of the contract: 1 (3.1); registered: 7; \
+                  read from the fixture daemon's record: 1 (1.8)";
+    let leaves = "- probes that look for what an act that takes content away leaves behind: 3 (1.9, 5.1, 5.2), in \
+                  answers 1, files 1, rows 2; of them `same` by a sentence of the contract: 0; read from the fixture \
+                  daemon's record: 0";
+    assert_eq!(lines[lines.len() - 5..lines.len() - 3], [behind, leaves]);
+
+    // Records that name no look, as an earlier target wrote them, leave the look unstated: that is no zero.
+    let mut earlier = run();
+    for record in &mut earlier.isolation {
+        record.retention_looks.clear();
+    }
+    let report = report_comparison(&earlier).unwrap();
+    assert_eq!(
+        report.gate.unwrap()["isolation_probes"]["retention"],
+        Value::Null
+    );
+    let lines = under(&report.text, "### Isolation cases");
+    let unstated =
+        "- probes that look for what an act that takes content away leaves behind: not stated";
+    assert_eq!(lines[lines.len() - 4], unstated);
 }
 
 /// Rejects a count that is written into the generator, and one that takes the class `none` for one
@@ -853,6 +921,16 @@ fn a_file_of_another_form_is_refused_by_its_member() {
         parse_isolation_record(empty).unwrap_err().member.unwrap(),
         "probes"
     );
+    // A sentence for a probe that is not `same`, and a look of a probe that the record lacks or with no place.
+    let tail = |member: &str| case(r#""case":2"#, &format!(r#""case":2,{member}"#));
+    assert_eq!(tail(r#""ruled":{"2.1":"a sentence"}"#), "ruled");
+    assert_eq!(tail(r#""ruled":{"2.3":"a sentence"}"#), "ruled");
+    for look in [r#"{"2.3":["rows"]}"#, r#"{"2.1":[]}"#] {
+        let member = format!(r#""retention_looks":{look}"#);
+        assert_eq!(tail(&member), "retention_looks");
+    }
+    let twice = r#""retention_looks":{"2.1":["rows"],"2.1":["files"]}"#;
+    assert_eq!(tail(twice), "2.1");
 
     let scores = |from: &str, to: &str| {
         let refused = parse_comparison_scores(&stored!("scores.json").replacen(from, to, 1));

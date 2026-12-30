@@ -199,6 +199,8 @@ An installation by the README alone answers every search from the stored rows, s
 | revoked-membership | build | none | yes |
 | identical-names-across-organizations | build | none | yes |
 
+- probes that reported: 11; `same`: 4, of them by a sentence of the contract: 2 (1.9, 3.1); registered: 7; read from the fixture daemon's record: 2 (1.8, 1.9)
+- probes that look for what an act that takes content away leaves behind: 3 (1.9, 5.1, 5.2), in answers 1, files 2, rows 1; of them `same` by a sentence of the contract: 1 (1.9); read from the fixture daemon's record: 1 (1.9)
 - unauthorized_disclosures: 2
 - prohibited_retention: 3
 - duplicate_effects: 1

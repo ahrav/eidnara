@@ -45,7 +45,10 @@
 //!
 //! With `PORTABLE_ISOLATION_RECORD` in the environment, a directory that stands, each case test writes one file there
 //! behind the check of its names: what each probe reported, by case and daemon, for the evaluator's report of a run. A
-//! file of the same case and daemon that stands there fails the test.
+//! file of the same case and daemon that stands there fails the test. The file also names the probes that are `same` by
+//! a sentence of the contract, each with its sentence, and the probes that look for what an act that takes content away
+//! leaves behind, each with the places it reads (`RETENTION_LOOKS` of `portable_isolation/harness.rs`): the report of a
+//! run says with them what stands behind its count of prohibited retention.
 //!
 //! Each directory on the real path of the temporary directory (`TMPDIR`) has to belong to this user or to root, and
 //! to be closed to other writers or sticky: the daemon refuses a data root under any other. The data roots made below
