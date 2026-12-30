@@ -59,15 +59,12 @@ async fn status(session: &Session<'_>) -> Value {
 
 #[tokio::test]
 async fn h364_the_overall_bound_of_the_capture_queue_refuses_a_person_whose_own_queue_is_empty() {
-    if real_build() {
-        println!(
-            "h364: not run on a real build's daemon, which gets no user configuration that names a model here"
-        );
-        return;
-    }
+    // A real build's daemon gets no user configuration here and takes what is typed all the same: the queue waits.
     let (site, apart) = (Site::start().await, Site::start().await);
-    site.name_a_model();
-    apart.name_a_model();
+    if !real_build() {
+        site.name_a_model();
+        apart.name_a_model();
+    }
 
     // Eight people of one data root, each in a project of their own, type until their queue is full.
     let mut filled = 0;
