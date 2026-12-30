@@ -1,0 +1,14 @@
+e	implicit-paced	product	4	140706	78846	61860	85032
+e	implicit-paced	task	5	133003	817	132186	14036
+e	implicit-paced	work	40	991749	83296	908453	174142
+e	implicit-paced	product	25	126603	15983	110620	27045
+e0	implicit-paced	task	5	158470	817	157653	16582
+e0	implicit-paced	work	40	1038652	64704	973948	162099
+e0	implicit-paced	product	25	126603	15983	110620	27045
+f	implicit-paced	product	7	259344	104694	154650	120159
+f	implicit-paced	task	5	167060	817	166243	17441
+f	implicit-paced	work	88	2663572	129161	2534410	382602
+f	implicit-paced	product	50	252544	21684	230860	44770
+f0	implicit-paced	task	5	228224	817	227407	23558
+f0	implicit-paced	work	88	2953368	92600	2860768	378677
+f0	implicit-paced	product	49	247475	21424	226050	44029

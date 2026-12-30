@@ -1,0 +1,18 @@
+diff --git a/packages/opencode-plugin/src/index.ts b/packages/opencode-plugin/src/index.ts
+index 2b51e68d32..91b30d062e 100644
+--- a/packages/opencode-plugin/src/index.ts
++++ b/packages/opencode-plugin/src/index.ts
+@@ -576,6 +576,13 @@ const server: Plugin = async (ctx) => {
+         }) as unknown as NonNullable<Hooks["experimental.chat.messages.transform"]>,
+         "experimental.chat.system.transform": async (input, output) => {
+             await eidnara?.["experimental.chat.system.transform"]?.(input, output);
++            // PLANT of seat h376, for one measurement and no branch: a line of the agent's system prompt that changes on
++            // every pass, of a fixed length (the clock in milliseconds), written behind the product's own hash of that
++            // prompt. The agent's prompt is the one that holds the product's guidance.
++            const h376Last = output.system.length - 1;
++            if (eidnara && output.system.some((part) => part.includes("## Eidnara"))) {
++                output.system[h376Last] += `\nPass ${Date.now()}`;
++            }
+         },
+         "command.execute.before": async (input, output) => {
+             // An unregistered command is an ordinary prompt, so the words would reach the model.
