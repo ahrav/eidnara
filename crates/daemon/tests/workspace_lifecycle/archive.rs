@@ -8,6 +8,7 @@ use daemon::dispatch::PreparedOutcome;
 use daemon::kernel_route_fixtures::route_request;
 use kernel::CommitIntent;
 use portable_gateway::unmapped_root;
+use rusqlite::Connection;
 use serde_json::{Value, json};
 
 use super::command::printed;
@@ -19,7 +20,7 @@ use super::support::gateway_process::{
     show_command, workspace_command,
 };
 use super::support::kernel_daemon::{
-    KernelDaemon, SESSION, StartOptions, commit_request, retire_decision, state_reason,
+    KernelDaemon, SESSION, StartOptions, commit_request, envelope, retire_decision, state_reason,
 };
 use super::workspaces::{answers, missing, parsed, rows};
 
@@ -569,6 +570,43 @@ async fn an_archive_creates_no_scope_and_takes_the_key_of_an_erased_write() {
         assert_eq!(written["state"]["kind"], "available", "{written}");
     }
     ask("write").await;
+}
+
+/// While another connection holds the store of the captured messages, a restore answers `unavailable` at its deadline and
+/// the project stays archived; the same request under the same key opens it once the store is free. Rejects a restore that
+/// opens the project over messages it could not abandon, and one whose repeat answers from the receipt alone.
+#[tokio::test]
+async fn a_restore_over_a_held_message_store_leaves_the_archive_and_a_repeat_ends_it() {
+    let daemon = KernelDaemon::start().await;
+    let operator = daemon.bind_another(9, "cli").await;
+    let project = daemon.project();
+    let archive = commit_request(project, "archive", "archive", vec![set("operator-1", true)]);
+    let archived = daemon.call_on(operator, archive).await;
+    assert_eq!(archived["archive"]["state"], "archived", "{archived}");
+    let mut restore = commit_request(
+        project,
+        "restore",
+        "restore",
+        vec![set("operator-1", false)],
+    );
+    // Long enough for the request's own commit on most hosts. Where it stands, the repeat replays its receipt.
+    restore["deadline_ms"] = json!(3_000);
+    let tip = daemon.tip();
+    let writer = Connection::open(daemon.data_home().join(super::delete::MEMORY_STORE)).unwrap();
+    writer.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let refused = daemon.call_on(operator, restore.clone()).await;
+    assert_eq!(refused["state"]["kind"], "unavailable", "{refused}");
+    let show = envelope("kernel.project.show", project, json!({}));
+    let shown = daemon.call_on(operator, show).await;
+    assert_eq!(shown["archive"], archived["archive"], "{shown}");
+    let has_receipt = daemon.tip() > tip;
+    writer.execute_batch("ROLLBACK").unwrap();
+    restore["deadline_ms"] = json!(30_000);
+    let restored = daemon.call_on(operator, restore).await;
+    assert_eq!(restored["archive"], json!({"state": "open"}), "{restored}");
+    if has_receipt {
+        assert_eq!(restored["receipt"]["replayed"], true, "{restored}");
+    }
 }
 
 /// A harness's route archives an open project and cannot end the archive, which a `cli` route does. Under the archive

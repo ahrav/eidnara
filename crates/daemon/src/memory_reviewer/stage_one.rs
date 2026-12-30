@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
+use super::broker::APART;
 use super::steps::unfenced;
 
 /// The output cap of a stage-1 request. A reasoning model spends output on its reasoning before the forty tokens of the answer, and an answer cut at the cap flags its review.
@@ -140,9 +141,10 @@ impl ReviewState {
         }
     }
 
-    /// The memory and every reference text in request order, one per line: what a decider reads once the JSON text is parsed.
+    /// The memory and every reference text in request order, one per line: what a decider reads once the JSON text is parsed. A key's name can end one of them and its value open the next. The memory alone stands apart from what follows it, or a memory that ends in a key's name and `=` would take the next text for a value and get no review.
     pub fn plain_text(&self) -> String {
-        std::iter::once(self.memory.as_str())
+        let memory = format!("{}{}", self.memory, APART.trim_end());
+        std::iter::once(memory.as_str())
             .chain(self.source.iter().map(|reference| reference.text.as_str()))
             .chain(self.later.iter().map(|reference| reference.text.as_str()))
             .collect::<Vec<_>>()
@@ -533,7 +535,7 @@ pub(super) mod tests {
         assert_eq!(state.aliases(), ["ref-1", "ref-2", "ref-3", "ref-4"]);
         assert_eq!(
             state.plain_text(),
-            "User stated: Deploy from the release branch.\nDeploy from the release branch.\nDeploy from \"main\" from now on.\nUnderstood."
+            "User stated: Deploy from the release branch.\n;\\\nDeploy from the release branch.\nDeploy from \"main\" from now on.\nUnderstood."
         );
     }
 
