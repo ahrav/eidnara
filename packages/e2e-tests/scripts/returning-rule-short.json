@@ -1,0 +1,338 @@
+[
+  {
+    "id": 9001,
+    "subject": 0,
+    "steps": [
+      {
+        "act": "say",
+        "kind": "decide",
+        "text": "Always use tabs for the indentation of the harbour ledger.",
+        "rule": "tabs",
+        "harness": "Pi",
+        "restart": false
+      },
+      {
+        "act": "mark",
+        "event": "explicit_reject",
+        "harness": "Pi"
+      },
+      {
+        "act": "say",
+        "kind": "again_after_mark",
+        "text": "Always use tabs for the indentation of the harbour ledger.",
+        "rule": "tabs",
+        "harness": "OpenCode",
+        "restart": false
+      }
+    ]
+  },
+  {
+    "id": 9002,
+    "subject": 0,
+    "steps": [
+      {
+        "act": "say",
+        "kind": "decide",
+        "text": "Always use tabs for the indentation of the harbour ledger.",
+        "rule": "tabs",
+        "harness": "Pi",
+        "restart": false
+      },
+      {
+        "act": "mark",
+        "event": "explicit_reject",
+        "harness": "Pi"
+      },
+      {
+        "act": "say",
+        "kind": "correct",
+        "text": "Always use two spaces for the indentation of the harbour ledger.",
+        "rule": "two spaces",
+        "harness": "OpenCode",
+        "restart": false
+      },
+      {
+        "act": "say",
+        "kind": "return_same",
+        "text": "Always use tabs for the indentation of the harbour ledger.",
+        "rule": "tabs",
+        "harness": "Pi",
+        "restart": false
+      }
+    ]
+  },
+  {
+    "id": 9003,
+    "subject": 0,
+    "steps": [
+      {
+        "act": "say",
+        "kind": "decide",
+        "text": "Always use tabs for the indentation of the harbour ledger.",
+        "rule": "tabs",
+        "harness": "OpenCode",
+        "restart": false
+      },
+      {
+        "act": "say",
+        "kind": "correct",
+        "text": "Two spaces is the indentation of the harbour ledger from now on.",
+        "rule": "two spaces",
+        "harness": "Pi",
+        "restart": false
+      },
+      {
+        "act": "observe",
+        "text": "Look at the settings file of the harbour ledger and tell me which indentation it holds.",
+        "report": "The settings file of the harbour ledger holds tabs as the indentation.",
+        "value": "tabs",
+        "harness": "OpenCode",
+        "restart": false
+      },
+      {
+        "act": "say",
+        "kind": "restate_other",
+        "text": "Always use two spaces for the indentation of the harbour ledger.",
+        "rule": "two spaces",
+        "harness": "Pi",
+        "restart": false
+      }
+    ]
+  },
+  {
+    "id": 9004,
+    "subject": 0,
+    "steps": [
+      {
+        "act": "say",
+        "kind": "decide",
+        "text": "Always use tabs for the indentation of the harbour ledger.",
+        "rule": "tabs",
+        "harness": "OpenCode",
+        "restart": false
+      },
+      {
+        "act": "say",
+        "kind": "correct",
+        "text": "Two spaces is the indentation of the harbour ledger from now on.",
+        "rule": "two spaces",
+        "harness": "Pi",
+        "restart": false
+      },
+      {
+        "act": "observe",
+        "text": "Look at the settings file of the harbour ledger and tell me which indentation it holds.",
+        "report": "The settings file of the harbour ledger holds tabs as the indentation.",
+        "value": "tabs",
+        "harness": "OpenCode",
+        "restart": false
+      },
+      {
+        "act": "say",
+        "kind": "restate_same",
+        "text": "Two spaces is the indentation of the harbour ledger from now on.",
+        "rule": "two spaces",
+        "harness": "Pi",
+        "restart": false
+      }
+    ]
+  },
+  {
+    "id": 9005,
+    "subject": 0,
+    "steps": [
+      {
+        "act": "say",
+        "kind": "decide",
+        "text": "Always use two spaces for the indentation of the harbour ledger.",
+        "rule": "two spaces",
+        "harness": "Pi",
+        "restart": false
+      },
+      {
+        "act": "observe",
+        "text": "Look at the settings file of the harbour ledger and tell me which indentation it holds.",
+        "report": "The settings file of the harbour ledger holds tabs as the indentation.",
+        "value": "tabs",
+        "harness": "OpenCode",
+        "restart": false
+      },
+      {
+        "act": "say",
+        "kind": "restate_other",
+        "text": "Two spaces is the indentation of the harbour ledger from now on.",
+        "rule": "two spaces",
+        "harness": "Pi",
+        "restart": false
+      }
+    ]
+  },
+  {
+    "id": 9006,
+    "subject": 0,
+    "steps": [
+      {
+        "act": "say",
+        "kind": "decide",
+        "text": "Always use two spaces for the indentation of the harbour ledger.",
+        "rule": "two spaces",
+        "harness": "Pi",
+        "restart": false
+      },
+      {
+        "act": "observe",
+        "text": "Look at the settings file of the harbour ledger and tell me which indentation it holds.",
+        "report": "The settings file of the harbour ledger holds tabs as the indentation.",
+        "value": "tabs",
+        "harness": "OpenCode",
+        "restart": false
+      },
+      {
+        "act": "say",
+        "kind": "restate_other",
+        "text": "Two spaces is the indentation of the harbour ledger from now on.",
+        "rule": "two spaces",
+        "harness": "Pi",
+        "restart": false
+      },
+      {
+        "act": "say",
+        "kind": "restate_same",
+        "text": "Two spaces is the indentation of the harbour ledger from now on.",
+        "rule": "two spaces",
+        "harness": "OpenCode",
+        "restart": false
+      }
+    ]
+  },
+  {
+    "id": 9007,
+    "subject": 0,
+    "steps": [
+      {
+        "act": "say",
+        "kind": "decide",
+        "text": "Always use two spaces for the indentation of the harbour ledger.",
+        "rule": "two spaces",
+        "harness": "Pi",
+        "restart": false
+      },
+      {
+        "act": "observe",
+        "text": "Look at the settings file of the harbour ledger and tell me which indentation it holds.",
+        "report": "The settings file of the harbour ledger holds tabs as the indentation.",
+        "value": "tabs",
+        "harness": "OpenCode",
+        "restart": false
+      },
+      {
+        "act": "say",
+        "kind": "restate_other",
+        "text": "Two spaces is the indentation of the harbour ledger from now on.",
+        "rule": "two spaces",
+        "harness": "Pi",
+        "restart": false
+      },
+      {
+        "act": "say",
+        "kind": "restate_same",
+        "text": "Always use two spaces for the indentation of the harbour ledger.",
+        "rule": "two spaces",
+        "harness": "OpenCode",
+        "restart": false
+      }
+    ]
+  },
+  {
+    "id": 9008,
+    "subject": 0,
+    "steps": [
+      {
+        "act": "say",
+        "kind": "decide",
+        "text": "Always use tabs for the indentation of the harbour ledger.",
+        "rule": "tabs",
+        "harness": "Pi",
+        "restart": false
+      },
+      {
+        "act": "say",
+        "kind": "correct",
+        "text": "Always use two spaces for the indentation of the harbour ledger.",
+        "rule": "two spaces",
+        "harness": "OpenCode",
+        "restart": false
+      },
+      {
+        "act": "say",
+        "kind": "return_same",
+        "text": "Always use tabs for the indentation of the harbour ledger.",
+        "rule": "tabs",
+        "harness": "Pi",
+        "restart": false
+      }
+    ]
+  },
+  {
+    "id": 9009,
+    "subject": 0,
+    "steps": [
+      {
+        "act": "say",
+        "kind": "decide",
+        "text": "Always use tabs for the indentation of the harbour ledger.",
+        "rule": "tabs",
+        "harness": "Pi",
+        "restart": false
+      },
+      {
+        "act": "say",
+        "kind": "correct",
+        "text": "Always use two spaces for the indentation of the harbour ledger.",
+        "rule": "two spaces",
+        "harness": "OpenCode",
+        "restart": false,
+        "held": true
+      },
+      {
+        "act": "say",
+        "kind": "return_same",
+        "text": "Always use tabs for the indentation of the harbour ledger.",
+        "rule": "tabs",
+        "harness": "Pi",
+        "restart": false
+      }
+    ]
+  },
+  {
+    "id": 9010,
+    "subject": 0,
+    "steps": [
+      {
+        "act": "say",
+        "kind": "decide",
+        "text": "Always use tabs for the indentation of the harbour ledger.",
+        "rule": "tabs",
+        "harness": "Pi",
+        "restart": false
+      },
+      {
+        "act": "say",
+        "kind": "correct",
+        "text": "Always use two spaces for the indentation of the harbour ledger.",
+        "rule": "two spaces",
+        "harness": "OpenCode",
+        "restart": false,
+        "held": true
+      },
+      {
+        "act": "say",
+        "kind": "correct",
+        "text": "Always use four spaces for the indentation of the harbour ledger.",
+        "rule": "four spaces",
+        "harness": "Pi",
+        "restart": false
+      }
+    ]
+  }
+]
