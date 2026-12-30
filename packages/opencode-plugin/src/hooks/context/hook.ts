@@ -877,8 +877,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             try {
                 if (guard.stop()) return guard.stoppedBy();
                 const directory = await sessionDirectoryFor(sessionId);
-                // Nothing offers a command's line again, so it waits for a slow start about as long as its own call would.
-                for (let n = offer ? 2 : 0; n > 0 && !hasRoot(sessionId) && !guard.stop(); n--) {
+                // An offer waits for a slow start about as long as its own call would, so that a quit finds it open and waits
+                // for it: nothing offers a command's line again, and a message typed last ahead of a quit neither.
+                for (let n = 2; n > 0 && !hasRoot(sessionId) && !guard.stop(); n--) {
                     askRootAgain(sessionDirectoryDeps, sessionId);
                     await sessionDirectoryFor(sessionId);
                 }

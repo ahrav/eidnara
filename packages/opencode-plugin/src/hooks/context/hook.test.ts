@@ -11656,6 +11656,47 @@ describe("eidnara hook", () => {
         }
     }, 30_000);
 
+    it("keeps the offer of a message typed in a folder open while the daemon comes up, so that a quit waits for it", async () => {
+        useTempDataHome("hook-quit-below-root-");
+        const tree = checkoutTree();
+        __closeWaitForTest.forMs = CLOSE_WAIT.forMs;
+        try {
+            const fake = createFakeModuleClient(() => ({ ok: true, state: "accepted" }));
+            const sessionID = "ses-quit-below-root";
+            const client = createClientMock(undefined, tree.below);
+            const deps = createDeps({ client, rustModeModuleClient: fake.client });
+            const hook = requireHook(createEidnaraHook(deps));
+            // The daemon is away at the question's first try, starts behind it, and is up once the quit waits.
+            let isUp = false;
+            fake.folders.holds = () => {
+                if (isUp) return {};
+                const code = fake.folders.asked.length > 1 ? "storage_starting" : "ECONNREFUSED";
+                throw Object.assign(new Error(code), { code });
+            };
+            const message = {
+                id: "m-quit",
+                sessionID,
+                role: "user",
+                time: { created: Date.now() },
+            };
+            const parts = [{ type: "text", text: "Always run clippy." }];
+            await hook["chat.message"]({ sessionID }, { message, parts });
+            for (let turn = 0; turn < 20; turn++) await Bun.sleep(0);
+            const closing = hook.closeMemoryCapture();
+            isUp = true;
+            await closing;
+            const offered = fake.calls
+                .filter(({ method }) => method === "memory.capture")
+                .map(({ projectRoot, body }) => [
+                    projectRoot,
+                    (body as { messages: CaptureMessage[] }).messages[0]?.text,
+                ]);
+            expect(offered).toEqual([[tree.first, "Always run clippy."]]);
+        } finally {
+            tree.remove();
+        }
+    });
+
     it("asks again at a later request or tool call of one turn, once in each few seconds and briefly", async () => {
         useTempDataHome("hook-later-request-");
         const tree = checkoutTree();
