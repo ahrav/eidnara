@@ -81,7 +81,7 @@ sessions, and a long session keeps working inside its context window where the h
   status dialog name it stale. Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that
   rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. The session says
   behind the turn which rule it replaced, and says so too where your correction was kept for search alone and replaced nothing,
-  unless it was read late, behind a rule stated after it; then it is kept for search and its session is not told. To
+  unless the rule that it names was stated after it; then it is kept for search and its session is not told. To
   have a value out of the block, mark the rule that holds it stale and state the new rule without the value. The text of
   a replaced rule stays in the store. Where memory reads a statement of yours late and takes it as the correction of a
   rule that you stated after it, it replaces nothing while Eidnara still holds the record of the later rule's message:
