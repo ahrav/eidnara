@@ -1624,9 +1624,9 @@ fn a_moved_target_another_project_a_released_hold_and_changed_evidence_refuse_an
     );
 }
 
-/// A class that another project alone declares of a disclosed input's bytes changes no acceptance. An ingest writes the
-/// class onto each row of the bytes, so the class of the input's own row, which names no holder, is laid by hand. It
-/// rejects a judge that folds every holder's rows.
+/// A class that another project alone declares of a disclosed input's bytes changes no acceptance. This ingest names its
+/// project in its key alone, so it writes the class onto each row of the bytes, and the class of the input's own row,
+/// which names no holder, is laid by hand. It rejects a judge that folds every holder's rows.
 #[test]
 fn an_acceptance_reads_no_class_that_another_projects_row_alone_carries() {
     let fixture = Fixture::open();

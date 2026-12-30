@@ -368,13 +368,33 @@ async fn held(fixture: &Fixture, project: &Project, what: &str, write: impl Futu
     rows
 }
 
+/// The class of the row `evidence_id` on both axes.
+fn class_of(db: &Connection, evidence_id: &str) -> (String, String) {
+    let sql =
+        "SELECT sensitivity_class,provider_egress_class FROM evidence_meta WHERE evidence_id=?1";
+    db.query_row(sql, [evidence_id], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+}
+
 /// Rejects a read by a whole `scope_id`, a `domain_id` or a `source_id`, which name no digest or are equal for both
-/// projects, and a materializer that publishes a refused batch's unit in two commits.
+/// projects, and a materializer that publishes a refused batch's unit in two commits. The second project's earlier
+/// reference to the same bytes keeps its class behind each writer of the first, which rejects one that names no holder
+/// to the store, whose fold then writes every row.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn every_production_writer_leaves_a_row_whose_holder_is_read_back() {
     let fixture = Fixture::start().await;
     let long = refused_domain();
+    let other = &fixture.projects[1];
+    fixture.ingest(route(other), &other.root, "early").await;
+    let class = |id: &str| class_of(&fixture.db(), id);
+    let strict = ("sensitive".to_owned(), "local_only".to_owned());
     for (project, name) in fixture.projects.iter().zip(["a", "b"]) {
+        let apart = |what: &str| {
+            if name == "a" {
+                let open = ("normal".to_owned(), "remote_allowed".to_owned());
+                assert_eq!(class("evidence-early"), open, "behind {what}");
+            }
+        };
         let (route, root) = (route(project), project.root.as_path());
         let upload = format!("upload-{name}");
         let rows = held(&fixture, project, "a route's ingest", async {
@@ -383,13 +403,17 @@ async fn every_production_writer_leaves_a_row_whose_holder_is_read_back() {
         let anchor = rows.await.remove(0).evidence_id;
         let review = async { fixture.review(route, root, &anchor) };
         held(&fixture, project, "the reviewer's read", review).await;
+        assert_eq!(class(&format!("evidence-{upload}")), strict);
+        apart("the reviewer's read");
         held(&fixture, project, "a capture", fixture.capture(route)).await;
+        apart("a capture");
         let claim = format!("claim-{name}");
         let batch = async {
             fixture.decide(root, &[(&claim, "memory")]);
             fixture.materialize();
         };
         let rows = held(&fixture, project, "a batch of claims", batch).await;
+        apart("a batch of claims");
         // A batch commits both units of the claim together.
         assert_eq!(
             (rows.len(), rows[0].commit),
@@ -402,6 +426,7 @@ async fn every_production_writer_leaves_a_row_whose_holder_is_read_back() {
             fixture.materialize();
         };
         let rows = held(&fixture, project, "a claim alone", one_at_a_time).await;
+        apart("a claim alone");
         assert_eq!(rows.len(), 2, "{rows:?}");
         assert_ne!(rows[0].commit, rows[1].commit, "{rows:?}");
     }
@@ -1027,6 +1052,48 @@ fn a_new_unit_beside_a_retired_row_of_equal_text_is_published_with_a_row_of_its_
         let holder = store.evidence_holder(&evidence_id).unwrap();
         assert_eq!(holder, Some(digest_of(&root)));
     }
+}
+
+/// A release that published a claim in two commits was cut short between them, and its project then declared the same bytes
+/// `secret`, by a reference that has ended since. The row that stood alone is read for no project then, and keeps its
+/// class. The next pass describes it, which names the project, and the row takes the class that the project gave the
+/// bytes: no answer rests on the laxer one. It rejects a descriptor that names a holder and folds nothing.
+#[test]
+fn a_row_cut_short_takes_its_projects_class_with_its_descriptor() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("harbour");
+    std::fs::create_dir(&root).unwrap();
+    let store = Arc::new(KernelStore::open(dir.path().join("kernel")).unwrap());
+    ClaimMaterializer::register(&store, NOW).unwrap();
+    decide(&store, &root, TEXT, &[("claim", "memory")]);
+    cut_short(&store, publisher_of(&store, "claim"));
+    let db = Connection::open(store.db_path_for_test()).unwrap();
+    let sql = "SELECT evidence_id FROM evidence_meta";
+    let retained: String = db.query_row(sql, [], |row| row.get(0)).unwrap();
+    let left = class_of(&db, &retained);
+    assert_ne!(left.0, "secret");
+
+    let project = kernel::ProjectScope::new(&digest_of(&root)).unwrap();
+    let mut strict = fixtures::ingest_request("strict", TEXT.as_bytes(), Sensitivity::Secret);
+    strict.domain_id = "memory".to_owned();
+    strict.intent.operation_key = format!("{}:artifact_ingest:strict", project.digest());
+    let handle = store.ingest_artifact_held_by(strict, &project).unwrap();
+    let ended = store.commit(fixtures::intent("end"), |envelope| {
+        envelope.retire_evidence("evidence-object-strict")?;
+        Ok(String::new())
+    });
+    ended.unwrap();
+    assert_eq!(store.evidence_holder(&retained), Ok(None));
+    assert_eq!(class_of(&db, &retained), left);
+
+    run_episode(&store);
+    let holder = store.evidence_holder(&retained).unwrap();
+    assert_eq!(holder.as_deref(), Some(project.digest()));
+    assert_eq!(class_of(&db, &retained), ("secret".to_owned(), left.1));
+    let facts = store.artifact_egress_facts_for(&project, &handle, ArtifactDestination::Local);
+    let secret = kernel::EligibilityDeniedReason::Secret;
+    let denied = kernel::ArtifactEligibility::Denied(secret);
+    assert_eq!(facts.unwrap().eligibility, denied);
 }
 
 /// The message `id` of the project `digest`, whose text is [`TEXT`].

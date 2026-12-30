@@ -727,6 +727,28 @@ fn tombstoned_is_told_to_a_project_that_held_the_bytes_alone() {
     assert_eq!(read_by(&store, &hers, &handle), TOMBSTONED);
 }
 
+/// A project whose one reference to purged bytes had its address overwritten since reads them as bytes that nobody held, for
+/// each destination: the store no longer says that the project had them. It rejects a purge that is told by anything but
+/// the rows that name the bytes.
+#[test]
+fn a_purge_is_told_to_no_project_whose_address_was_overwritten() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let [w, _, _] = three_projects();
+    let handle = hold(
+        &store,
+        &w,
+        "w",
+        b"made-up bytes purged and overwritten",
+        OPEN,
+    );
+    purge(&store, &handle);
+    assert_eq!(read_by(&store, &w, &handle), TOMBSTONED);
+    assert_eq!(forget(&store, "forget", "evidence-object-w"), Ok(true));
+    assert_eq!(read_by(&store, &w, &handle), NOBODYS);
+}
+
 /// A project whose every reference has ended reads what it reads of bytes nobody holds, whatever the live reference of
 /// another project says. The later ingest writes its class onto the ended row too, so a fold over ended rows reads
 /// `secret` here as a fold over the other project's live row does.
@@ -752,8 +774,8 @@ fn a_project_whose_references_are_all_ended_reads_no_live_reference() {
 }
 
 /// The strictest of the project's own rows on each axis is what it reads, whichever row the store lists first, and
-/// another project's stricter row beside them adds nothing. An ingest writes one class onto every row it folds, so the
-/// classes are laid by hand. It rejects a fold that ends at the first row it counts, or that passes over a row
+/// another project's stricter row beside them adds nothing. An ingest writes one class onto every row of its holder,
+/// so the classes are laid by hand. It rejects a fold that ends at the first row it counts, or that passes over a row
 /// which tightens one axis alone.
 #[test]
 fn a_projects_own_rows_fold_to_the_strictest_on_each_axis() {
@@ -791,7 +813,8 @@ fn a_projects_own_rows_fold_to_the_strictest_on_each_axis() {
 }
 
 /// A live reference whose row names no holder keeps its class for each project, and its purge is told to each: the
-/// store cannot say whose it is, so it is hidden from nobody. It rejects a read that skips such a row.
+/// store cannot say whose it is, so it is hidden from nobody. It rejects a read that skips such a row, and a fold that
+/// leaves one out once it has ended or writes a project's class onto it.
 #[test]
 fn a_reference_with_no_readable_holder_is_read_by_every_project() {
     let root = tempfile::tempdir().unwrap();
@@ -811,6 +834,14 @@ fn a_reference_with_no_readable_holder_is_read_by_every_project() {
     for project in [&w, &x] {
         assert_eq!(read_by(&store, project, &handle), sensitive);
     }
+    // Ended, it still governs a project's next reference, and nobody's ingest writes it.
+    retire_evidence(&store, "unnamed");
+    let bytes = b"made-up bytes of no named holder";
+    hold(&store, &w, "after", bytes, OPEN);
+    let kept = (Sensitivity::Sensitive, ProviderEgress::RemoteAllowed);
+    assert_eq!(class_of(root.path(), "after"), stored(kept));
+    hold(&store, &x, "stricter", bytes, SECRET_CLASS);
+    assert_eq!(class_of(root.path(), "unnamed"), stored(kept));
     purge(&store, &handle);
     for project in [&w, &x] {
         assert_eq!(read_by(&store, project, &handle), TOMBSTONED);
@@ -949,10 +980,11 @@ fn a_holder_cannot_lower_its_own_class() {
                 "an expiry" => {
                     assert_eq!(store.expire_harness_captures(until).unwrap().retired, 1);
                 }
-                _ => {
+                "a reopen" => {
                     drop(store);
                     store = KernelStore::open(root.path()).unwrap();
                 }
+                _ => unreachable!("{road}"),
             }
             let later = hold(&store, writer, "later", bytes, OPEN);
             for key in ["strict", "later"] {
@@ -1066,7 +1098,8 @@ fn only_a_secret_found_in_stored_bytes_crosses_holders() {
     };
     let digest = earlier(Some(&x), "x-old");
     earlier(None, "unnamed-old");
-    earlier(Some(&y), "y-old");
+    let y_old = hold(&store, &y, "y-old", &vec![b'x'; raw.len()], LOCAL_ONLY);
+    committed_by_the_build_before(root.path(), &y_old, &raw);
     retire_evidence(&store, "y-old");
     earlier(Some(&w), "w-old");
     changes(&store);
@@ -1087,7 +1120,7 @@ fn only_a_secret_found_in_stored_bytes_crosses_holders() {
         (object, "classify".to_owned(), Some(stored(class)))
     });
     assert_eq!(changes(&store), classify);
-    for (key, class) in expected.into_iter().chain([("y-old", SECRET_CLASS)]) {
+    for (key, class) in expected.into_iter().chain([("y-old", both)]) {
         assert_eq!(class_of(root.path(), key), stored(class), "{key}");
     }
     let tip = store.tip().unwrap();

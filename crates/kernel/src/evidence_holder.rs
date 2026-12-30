@@ -24,14 +24,14 @@ fn project_of_writer(key: &str) -> Option<&str> {
     project_of_key(key.strip_prefix(CAPTURE_ID_PREFIX).unwrap_or(key))
 }
 
-/// Whether an evidence row that was written under the operation key `key` is no row of `project`'s, whatever else
-/// stands of it: the key names another.
-pub(crate) fn names_another(key: &str, project: &ProjectScope) -> bool {
-    project_of_writer(key).is_some_and(|named| named != project.digest())
+/// Whether `project` is the one that the operation key `key` of an evidence row's commit names, or `None` where it names
+/// none.
+pub(crate) fn key_names(key: &str, project: &ProjectScope) -> Option<bool> {
+    project_of_writer(key).map(|named| named == project.digest())
 }
 
 /// [`KernelStore::evidence_holder`] in `tx`, whose own rows count too.
-fn holder_in(tx: &Transaction<'_>, id: &str) -> Result<Option<String>, KernelError> {
+pub(crate) fn holder_in(tx: &Transaction<'_>, id: &str) -> Result<Option<String>, KernelError> {
     // The registry holds the row's commit as well; a row whose two copies differ is damaged and names nobody.
     let row: Option<(String, i64)> = tx
         .query_row_cached(

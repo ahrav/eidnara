@@ -298,9 +298,25 @@ async fn purged(daemon: Daemon, digest: &str) -> Daemon {
     Daemon::start_over(state).await
 }
 
-/// The cells that no workspace is ever served: an automatic surface shows no memory that a route wrote, and an evidence
-/// row was never admitted.
-const NO_ROW: [&str; 3] = ["read auto_search", "read auto_inject", "evidence row"];
+/// The cells of a record whose bytes its workspace alone holds, at `normal`. No workspace is ever served three of them: an
+/// automatic surface shows no memory that a route wrote, and an evidence row was never admitted.
+const ALONE: [(&str, &str); 15] = [
+    ("read explicit_search", r#""normal" "labeled" labeled=true"#),
+    ("read auto_search", "no row"),
+    ("read auto_inject", "no row"),
+    ("page", "listed=true"),
+    ("evidence row", "no row"),
+    ("egress local normal", r#""allowed""#),
+    ("egress local sensitive", r#""allowed""#),
+    ("batch local", r#""ok""#),
+    ("egress remote normal", r#""allowed""#),
+    ("egress remote sensitive", r#""allowed""#),
+    ("batch remote", r#""ok""#),
+    ("Find v1", "found=true"),
+    ("Read v1", r#""content""#),
+    ("Find v2", "found=true"),
+    ("Read v2", r#""content""#),
+];
 
 /// Writes a record of its own that cites nothing in each of `workspaces`. The first commit of a store makes the domain that
 /// an ingest names.
@@ -336,13 +352,8 @@ async fn another_holders_reference_changes_no_answer_and_writes_no_change() {
             .filter(|(one, each)| one != each)
             .map(|((cell, one), (_, each))| [cell.as_str(), one, each])
             .collect();
-        for (cell, answer) in each {
-            assert_eq!(
-                NO_ROW.contains(&cell.as_str()),
-                answer == "no row",
-                "{cell}"
-            );
-        }
+        let alone = ALONE.map(|(cell, answer)| (cell.to_owned(), answer.to_owned()));
+        assert_eq!(*each, alone, "the control, {state}");
         if !differing.is_empty() {
             report += &format!("{state}: {} cells: {differing:?}\n", differing.len());
         } else if answers != control {

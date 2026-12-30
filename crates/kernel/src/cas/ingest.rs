@@ -37,7 +37,7 @@ use crate::envelope::{
     ObjectRow, PendingChange, PreparedIntent, check_fence, commit_with_writer,
     load_object_any_generation, recorded_receipt,
 };
-use crate::evidence_holder::{check_holder, holds, names_another};
+use crate::evidence_holder::{check_holder, holder_in, holds, key_names};
 use crate::object_write::map_write_error;
 use crate::redaction::{
     RedactedField, identity, payload_has_secret, record, redact_lossy, redact_payload,
@@ -1191,9 +1191,9 @@ impl KernelStore {
     /// and its scanner left other bytes of `payload`, which this build redacts something in.
     ///
     /// Its digest stays that of the bytes stored then, so nothing is staged. Those bytes can hold
-    /// what this build redacts: the class this build gives the payload is merged into every row
-    /// of the digest before the handle is returned. `None` leaves the request to the path of all
-    /// others, which also names what is wrong with an intent.
+    /// what this build redacts: before the handle is returned `Secret` is put onto every row of the
+    /// digest, and what else the request declares onto the rows of its own holder. `None` leaves
+    /// the request to the path of all others, which also names what is wrong with an intent.
     ///
     /// The writer is held throughout, so no restore puts another history between the receipt and
     /// the answer. The payload is scanned as that build did only where its row is there. Once the
@@ -1270,7 +1270,8 @@ impl KernelStore {
             let tx = writer
                 .transaction_with_behavior(TransactionBehavior::Deferred)
                 .map_err(|_| commit_error())?;
-            let merged = load_merged_classification(&tx, digest, prepared, &[])
+            let merged = prepared
+                .fold(&tx, digest, &[])
                 .map_err(|_| commit_error())?;
             tx.commit().map_err(|_| commit_error())?;
             merged
@@ -1292,7 +1293,7 @@ impl KernelStore {
             self,
             intent,
             |envelope| {
-                let merged = load_merged_classification(envelope.tx, digest, prepared, &[])?;
+                let merged = prepared.fold(envelope.tx, digest, &[])?;
                 let outcome = merged.outcome(digest);
                 merged.apply(envelope, digest)?;
                 Ok(outcome)
@@ -1538,7 +1539,7 @@ fn insert_reference(
         return Err(KernelError::Conflict);
     }
 
-    let merged = load_merged_classification(envelope.tx, &prepared.digest, prepared, ahead)?;
+    let merged = prepared.fold(envelope.tx, &prepared.digest, ahead)?;
     let (sensitivity, egress) = (merged.sensitivity, merged.egress);
     merged.apply(envelope, &prepared.digest)?;
 
@@ -1671,9 +1672,9 @@ fn insert_reference(
 struct MergedClassification {
     sensitivity: Sensitivity,
     egress: ProviderEgress,
-    /// Each row, live or invalidated, that is owed a stricter class than it has: its object, its evidence id, whether it
-    /// is live, and that class.
-    looser: Vec<(String, String, bool, Class)>,
+    /// Each row, live or invalidated, that is owed a stricter class than it has: its object, whether it is live, and that
+    /// class.
+    looser: Vec<(String, bool, Class)>,
 }
 
 impl MergedClassification {
@@ -1693,13 +1694,13 @@ impl MergedClassification {
     /// `classify` change for each live one, so the tightening reaches the change
     /// log and outbox the way the original insert did.
     fn apply(self, envelope: &mut crate::Envelope<'_>, digest: &str) -> Result<(), KernelError> {
-        for (object_id, evidence_id, live, (sensitivity, egress)) in self.looser {
+        for (object_id, live, (sensitivity, egress)) in self.looser {
             envelope
                 .tx
                 .execute_cached(
                     "UPDATE evidence_meta SET sensitivity_class=?1,provider_egress_class=?2
-                     WHERE evidence_id=?3",
-                    params![sensitivity.as_str(), egress.as_str(), evidence_id],
+                     WHERE object_id=?3",
+                    params![sensitivity.as_str(), egress.as_str(), object_id],
                 )
                 .map_err(crate::map_sqlite_to_io)?;
             if !live {
@@ -1730,43 +1731,58 @@ fn strictest(a: Class, b: Class) -> Class {
     (a.0.restrictive(b.0), a.1.restrictive(b.1))
 }
 
-/// Whether the evidence row `id` is of the holder that `prepared` names, or `None` where that cannot be told. An ingest
-/// that names none counts every row as its own. The store reads no holder for a row that the same batch wrote `ahead`
-/// until its descriptor stands, so the one that its writer named is taken.
-fn is_own(
-    tx: &rusqlite::Transaction<'_>,
-    id: &str,
-    prepared: &PreparedArtifact,
-    ahead: &[PreparedArtifact],
-) -> Result<Option<bool>, KernelError> {
-    let Some(holder) = &prepared.holder else {
-        return Ok(Some(true));
-    };
-    let written = ahead.iter().find(|row| row.request.evidence_id == id);
-    match written.and_then(|row| row.holder.as_ref()) {
-        Some(named) => Ok(Some(named.digest() == holder.digest())),
-        None => holds(tx, id, holder),
+impl PreparedArtifact {
+    /// The fold of this ingest over the rows of `digest`. A replay whose bytes stand under another digest than this build
+    /// gives them found a secret in what is stored. `ahead` are the requests whose rows the same commit has written.
+    fn fold(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        digest: &str,
+        ahead: &[Self],
+    ) -> Result<MergedClassification, KernelError> {
+        let class = (self.sensitivity, self.request.provider_egress);
+        let found = digest != self.digest;
+        fold_classes(tx, digest, class, self.holder.as_ref(), ahead, found)
     }
 }
 
-/// Folds the class of `prepared` with the stored classes of `digest` on the rows of its holder and on those whose holder
-/// cannot be told ([`is_own`]); a class only ever tightens. The result is owed to the holder's rows alone: on a row of no
-/// readable holder it would enter another project's next fold. Invalidated rows contribute their class and are owed the
-/// merged one, so a label asserted while no reference is live still governs the holder's next reference to the same
-/// bytes. A row whose address was forgotten ([`KernelStore::forget_artifact_address`]) names no bytes and takes no
-/// part.
+/// Folds `class` with the stored classes of `digest` on the rows of `holder` and on those whose holder cannot be told; a
+/// class only ever tightens. With no holder every row counts as its own. The result is owed to the holder's rows alone:
+/// on a row of no readable holder it would enter another project's next fold. Invalidated rows contribute their class
+/// and are owed the merged one, so a label asserted while no reference is live still governs the holder's next reference
+/// to the same bytes. A row whose address was forgotten ([`KernelStore::forget_artifact_address`]) names no bytes and
+/// takes no part.
 ///
-/// A replay whose bytes stand under another digest than this build gives them found a secret in what is stored, so
-/// `Secret` is owed to every row of `digest`, beside the provider permission that the row has.
-fn load_merged_classification(
+/// Where a secret was found in the bytes that stand stored, `Secret` is owed to every row of `digest`, beside the
+/// provider permission that the row has.
+fn fold_classes(
     tx: &rusqlite::Transaction<'_>,
     digest: &str,
-    prepared: &PreparedArtifact,
+    class: Class,
+    holder: Option<&ProjectScope>,
     ahead: &[PreparedArtifact],
+    found_in_stored_bytes: bool,
 ) -> Result<MergedClassification, KernelError> {
     let io = crate::map_sqlite_to_io;
-    let mut merged = (prepared.sensitivity, prepared.request.provider_egress);
-    // The classes are read ahead of the rows, so a holder is read only for a row whose class the fold turns on.
+    // Whether a row of the statement below is the holder's, or `None` where that cannot be told. The store reads no holder
+    // for a row that the same batch wrote until its descriptor stands, so the one that its writer named is taken.
+    let is_own = |row: &rusqlite::Row<'_>| {
+        let Some(holder) = holder else {
+            return Ok(Some(true));
+        };
+        let id: String = row.get(0).map_err(io)?;
+        let written = ahead.iter().find(|row| row.request.evidence_id == id);
+        if let Some(named) = written.and_then(|row| row.holder.as_ref()) {
+            return Ok(Some(named.digest() == holder.digest()));
+        }
+        let key: Option<String> = row.get(3).map_err(io)?;
+        match key.and_then(|key| key_names(&key, holder)) {
+            Some(own) => Ok(Some(own)),
+            None => holds(tx, &id, holder),
+        }
+    };
+    let mut merged = class;
+    // The classes are read ahead of the rows, so a row is read only where the fold turns on its class.
     let classes: Vec<[String; 2]> = tx
         .prepare_cached(
             "SELECT DISTINCT sensitivity_class,provider_egress_class FROM evidence_meta
@@ -1781,10 +1797,13 @@ fn load_merged_classification(
         let sensitivity = Sensitivity::from_stored(sensitivity);
         (sensitivity, ProviderEgress::from_stored(egress))
     };
+    // The key is given where the registry holds the row's commit as well: a row whose two copies differ names nobody.
     let mut statement = tx
         .prepare_cached(
-            "SELECT e.evidence_id,e.object_id,e.invalidated_commit_seq IS NULL,c.operation_key
+            "SELECT e.evidence_id,e.object_id,e.invalidated_commit_seq IS NULL,
+                    iif(o.object_id IS NULL,NULL,c.operation_key)
              FROM evidence_meta e JOIN commit_log c ON c.commit_seq=e.created_commit_seq
+             LEFT JOIN object_registry o USING(object_id,created_commit_seq)
              WHERE e.artifact_digest=?1 AND e.sensitivity_class=?2 AND e.provider_egress_class=?3",
         )
         .map_err(io)?;
@@ -1795,16 +1814,15 @@ fn load_merged_classification(
         while folded != merged
             && let Some(row) = rows.next().map_err(io)?
         {
-            let evidence_id: String = row.get(0).map_err(io)?;
-            if is_own(tx, &evidence_id, prepared, ahead)? != Some(false) {
+            if is_own(row)? != Some(false) {
                 merged = folded;
             }
         }
     }
-    let mut looser = Vec::new();
+    let mut looser: Vec<(String, bool, Class)> = Vec::new();
     for stored in &classes {
         let class = parsed(stored);
-        let found = digest != prepared.digest && class.0 != Sensitivity::Secret;
+        let found = found_in_stored_bytes && class.0 != Sensitivity::Secret;
         // A class that the fold does not cover is on no row of the holder's.
         if !found && (class == merged || strictest(class, merged) != merged) {
             continue;
@@ -1812,19 +1830,14 @@ fn load_merged_classification(
         let of_class = [digest, &stored[0], &stored[1]];
         let mut rows = statement.query(of_class).map_err(io)?;
         while let Some(row) = rows.next().map_err(io)? {
-            // The key alone settles nearly every row of another holder, of which one digest can have many.
-            let key: String = row.get(3).map_err(io)?;
-            let another = (prepared.holder.as_ref()).is_some_and(|own| names_another(&key, own));
-            let evidence_id: String = row.get(0).map_err(io)?;
-            let owed = if !another && is_own(tx, &evidence_id, prepared, ahead)? == Some(true) {
+            let owed = if is_own(row)? == Some(true) {
                 merged
             } else if found {
                 (Sensitivity::Secret, class.1)
             } else {
                 continue;
             };
-            let (object_id, live): (String, _) = (row.get(1).map_err(io)?, row.get(2).map_err(io)?);
-            looser.push((object_id, evidence_id, live, owed));
+            looser.push((row.get(1).map_err(io)?, row.get(2).map_err(io)?, owed));
         }
     }
     looser.sort_by(|a, b| a.0.cmp(&b.0));
@@ -1833,6 +1846,42 @@ fn load_merged_classification(
         egress: merged.1,
         looser,
     })
+}
+
+/// The class that declares nothing of the bytes.
+const OPEN: Class = (Sensitivity::Normal, ProviderEgress::RemoteAllowed);
+
+/// The strictest sensitivity that `project` has given the bytes of `digest`, by references live and ended, with that of
+/// the rows whose holder cannot be told.
+pub(crate) fn sensitivity_given_by(
+    tx: &rusqlite::Transaction<'_>,
+    project: &ProjectScope,
+    digest: &str,
+) -> Result<Sensitivity, KernelError> {
+    Ok(fold_classes(tx, digest, OPEN, Some(project), &[], false)?.sensitivity)
+}
+
+/// Folds the evidence `id` of an earlier commit with its holder's other references to the bytes, now that a descriptor
+/// can have named the holder: until then no ingest of that project wrote the row.
+pub(crate) fn fold_described_evidence(
+    envelope: &mut crate::Envelope<'_>,
+    id: &str,
+) -> Result<(), KernelError> {
+    let earlier = "SELECT artifact_digest FROM evidence_meta
+                   WHERE evidence_id=?1 AND created_commit_seq<?2";
+    let digest: Option<String> = envelope
+        .tx
+        .query_row_cached(earlier, params![id, envelope.commit_seq], |row| row.get(0))
+        .optional()
+        .map_err(crate::map_sqlite)?;
+    if let Some(digest) = digest
+        && let Some(holder) = holder_in(envelope.tx, id)?
+    {
+        let holder = ProjectScope::new(&holder)?;
+        fold_classes(envelope.tx, &digest, OPEN, Some(&holder), &[], false)?
+            .apply(envelope, &digest)?;
+    }
+    Ok(())
 }
 
 /// The digest of the evidence that the commit of `receipt` wrote and names as its result. An
@@ -2387,6 +2436,10 @@ mod tests {
             ] {
                 let (_root, store) = store_of_one_reference();
                 refuse_statement(&store, statement, code);
+                // No row is looser than an equal class, so the fold writes nothing.
+                if statement == CLASSIFY {
+                    store.ingest_artifact(request("equal")).unwrap();
+                }
                 for (key, met) in ["second", "third"].into_iter().zip(met) {
                     let refused = store.ingest_artifact(stricter(key)).unwrap_err();
                     assert_eq!(refused.kind(), kind, "{statement}, {code}, {key}");

@@ -582,6 +582,7 @@ impl Envelope<'_> {
                 Some(replaced)
             }
         };
+        crate::cas::fold_described_evidence(self, request.evidence_id)?;
         Ok(SourceDescriptorOutcome {
             object_id,
             occurrence_id: encoded.occurrence_id,

@@ -114,7 +114,7 @@ fn local_only() -> [Value; 4] {
 /// a reference of a record that the daemon keeps for that principal alone. The verdicts that stood in the batch's cache
 /// are not served again. The class then stands behind each road by which a route could lower it: another principal's
 /// laxer reference, the retirement of the stricter record and its erase, each with a laxer reference behind it. It
-/// rejects a fold by the scope of the writer, a verdict that is kept, and a class that ends with the record.
+/// rejects a fold by the scope of the writer and a verdict that is kept.
 #[tokio::test]
 async fn a_holder_cannot_lower_its_own_class() {
     let daemon = Daemon::start().await;
@@ -164,8 +164,8 @@ async fn a_holder_cannot_lower_its_own_class() {
     daemon.handler.shutdown().await.unwrap();
 }
 
-/// A reference that has ended governs the project's live one where it was the stricter, on each axis. It rejects a class
-/// read or folded from live references alone.
+/// A reference that has ended governs the project's live one where it was the stricter, on each axis. It rejects a fold
+/// over live references alone.
 #[tokio::test]
 async fn an_ended_reference_governs_the_live_one() {
     let daemon = Daemon::start().await;
@@ -295,5 +295,86 @@ async fn the_automatic_surface_keeps_a_rule_against_another_holders_reference_an
         assert!(!served(surface).await, "{surface} behind its own");
     }
     assert!(served("explicit_search").await);
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// A record is hidden by the class that its own project has given the bytes behind it, also where the evidence that it
+/// rests on is a row which the project's ingest does not write: another project's, which a record of an earlier build can
+/// cite, laid here by hand, or one that names no holder. That holds for each way in which a record rests on evidence: its
+/// own row, its support, and the observation that admitted it. Each record is served ahead of the project's `secret`, and
+/// one on other bytes behind it as well. It rejects a view that asks the class of the cited row alone.
+#[tokio::test]
+async fn a_projects_class_hides_its_record_of_evidence_that_is_not_its_own() {
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    let root = daemon.project.clone();
+    let other_root = daemon._data.path().join("project-b");
+    fs::create_dir_all(&other_root).unwrap();
+    let ours = Asker::open(&daemon, 20, &root, None).await;
+    let theirs = Asker::open(&daemon, 21, &other_root, None).await;
+    let payload = "made-up bytes behind records of one project";
+    theirs.ingest("theirs", payload, OPEN).await;
+    let unnamed = ingest_request("unnamed", payload.as_bytes(), Sensitivity::Normal);
+    store.ingest_artifact(unnamed).unwrap();
+    let own = (1..=5).map(insert_decision).collect();
+    assert_state(&daemon.commit("own", own, vec![]).await, "available", None);
+    let scope_id = daemon.project_scope_id().await;
+    let db = rusqlite::Connection::open(store.db_path_for_test()).unwrap();
+    for (index, evidence_id) in [(1, "evidence-theirs"), (2, "evidence-unnamed")] {
+        let cite = "UPDATE decisions SET evidence_id=?1 WHERE object_id=?2";
+        let object_id = format!("decision-object-{index}");
+        assert_eq!(db.execute(cite, [evidence_id, &object_id]).unwrap(), 1);
+    }
+    let rests = store.commit(intent("rests"), |envelope| {
+        let event = kernel::DecisionEventSpec {
+            event_kind: "memory_reviewer_support".to_owned(),
+            payload: kernel::DecisionEventPayload {
+                summary: "supported".to_owned(),
+            },
+            evidence_id: Some("evidence-unnamed".to_owned()),
+            recorded_at: 1,
+        };
+        envelope.append_decision_event("decision-3", event)?;
+        let lineage = "verified-lineage";
+        let mut observed = code_observation(10, lineage);
+        observed.evidence_id = Some("evidence-unnamed".to_owned());
+        envelope.insert_observation(observed)?;
+        envelope.insert_decision(store_decision(10, &scope_id, lineage))?;
+        envelope.record_admission(admission(
+            "store-decision-object-10",
+            EventKind::CodeObserved,
+            Some("observation-object-10"),
+            (SourceClass::TrustedLocalCode, TaintClass::CurrentCode),
+        ))?;
+        Ok(String::new())
+    });
+    rests.unwrap();
+    let served = async || object_ids(&daemon.read("explicit_search", None).await);
+    let all = [1, 2, 3, 4, 5].map(|index| format!("decision-object-{index}"));
+    let admitted = "store-decision-object-10".to_owned();
+    let before = served().await;
+    for id in all.iter().chain([&admitted]) {
+        assert!(before.contains(id), "{id} of {before:?}");
+    }
+
+    ours.ingest("ours", payload, SECRET_CLASS).await;
+    // The two rows of the evidence are no reference of the project's, so they keep their class.
+    for id in ["evidence-theirs", "evidence-unnamed"] {
+        let class = "SELECT sensitivity_class FROM evidence_meta WHERE evidence_id=?1";
+        let class: String = db.query_row(class, [id], |row| row.get(0)).unwrap();
+        assert_eq!(class, "normal", "{id}");
+    }
+    let behind = served().await;
+    for id in all[..3].iter().chain([&admitted]) {
+        assert!(!behind.contains(id), "{id} of {behind:?}");
+        let mut by_id = read_request(&root, SESSION, "explicit_search", None);
+        by_id["object_ids"] = json!([id]);
+        let read = daemon.call(daemon.route, by_id).await;
+        assert!(object_ids(&read).is_empty(), "{id} by its id");
+    }
+    for id in &all[3..] {
+        assert!(behind.contains(id), "{id} of {behind:?}");
+    }
     daemon.handler.shutdown().await.unwrap();
 }

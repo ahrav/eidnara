@@ -213,8 +213,27 @@ fn verdict(
     facts.unwrap().eligibility
 }
 
+/// The stored class of each row that `holder` has of the bytes of `handle`.
+fn stored_classes(proof: &Proof, handle: &ArtifactHandle, holder: usize) -> Vec<(String, String)> {
+    proof
+        .db()
+        .prepare(
+            "SELECT e.sensitivity_class,e.provider_egress_class FROM evidence_meta e
+             JOIN commit_log c ON c.commit_seq=e.created_commit_seq
+             WHERE e.artifact_digest=?1 AND substr(c.operation_key,1,64)=?2",
+        )
+        .unwrap()
+        .query_map([&handle.digest, HOLDERS[holder]], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })
+        .unwrap()
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .unwrap()
+}
+
 /// Runs the matrix with the references laid out as `layout`: each of the first
-/// two holders is answered by the references that govern for it. Where one
+/// two holders is answered by the references that govern for it, and has their
+/// strictest class on each of its rows. Where one
 /// names no holder, a third holder that ingests the laxest class behind them
 /// is answered by that one and its own.
 fn holds_the_matrix(layout: Layout) {
@@ -226,8 +245,7 @@ fn holds_the_matrix(layout: Layout) {
     let mut allowed = 0;
     for (point, references) in reference_sets(layout).iter().enumerate() {
         let handle = ingest_merged(&proof, point, references, layout);
-        let holds = |holder: usize, governing: &[usize]| {
-            let mut allowed = 0;
+        let mut holds = |holder: usize, governing: &[usize]| {
             for &destination in ArtifactDestination::ALL {
                 let actual = verdict(&proof, holder, &handle, destination);
                 assert_eq!(
@@ -237,16 +255,23 @@ fn holds_the_matrix(layout: Layout) {
                 );
                 allowed += usize::from(actual == ArtifactEligibility::Allowed);
             }
-            allowed
+            // The verdict folds the rows once more, so the class that the ingests left on each is read as well.
+            for class in stored_classes(&proof, &handle, holder) {
+                assert_eq!(
+                    (class.0.as_str(), class.1.as_str()),
+                    stored_class(governing),
+                    "{references:?}, {layout:?}: a row of holder {holder}"
+                );
+            }
         };
         for holder in [0, 1] {
-            allowed += holds(holder, &layout.governing(references, holder));
+            holds(holder, &layout.governing(references, holder));
         }
         if layout == Layout::OneUnheld {
             // Class 0 is the laxest of [`CLASSES`].
             let (key, payload) = (format!("late-{point}"), format!("payload-{point}"));
             ingest_reference(&proof, &key, &payload, 0, Some(2));
-            allowed += holds(2, &[references[0], 0]);
+            holds(2, &[references[0], 0]);
         }
     }
     // Positive control: the matrix is not uniformly denied.

@@ -514,7 +514,7 @@ pub use gc::ArtifactGcFault;
 pub use gc::ArtifactGcResult;
 pub(crate) use gc::ObjectPresence;
 pub use ingest::exact_text_refusal;
-pub(crate) use ingest::is_exact_retention;
+pub(crate) use ingest::{fold_described_evidence, is_exact_retention, sensitivity_given_by};
 pub(crate) use read::ArtifactFacts;
 #[cfg(feature = "test-support")]
 pub(crate) use usage::ReconciliationHook;
