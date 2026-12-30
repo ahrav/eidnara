@@ -1637,14 +1637,14 @@ To turn `memory.auto_capture` off for one project, write `"memory": { "auto_capt
 said under it can be read later once the line is out and a session of that time goes on: the last 48 hours of it.
 A project's file can stop capture for that project and, with `memory.enabled` at `false`, its memory block too. With
 `memory.enabled` at `false` in your own file the agent is offered no `eidnara_memory`, and in OpenCode its guidance has
-no line on saving to memory. The tool goes by your file as the harness read it when its process loaded the plugin; the
-guidance goes by the daemon's read of its own user file each time a session's route opens. Where the two read different
-files, or until both have read an edit, the tool and the guidance can differ. With memory off in a project's file alone
-`eidnara_memory` is offered and refuses. In both, `eidnara_search` has the summaries alone; in OpenCode the tool goes, of
-a project's files, by the one at the checkout's root alone, wherever the session starts; the guidance goes by that one and
-by the one of the directory where the session starts. Eidnara's other tools, its context management and what the session
-stored stay as they are. One command deletes the memories of one project and leaves its sessions' history and its notes,
-as [Deleting one project's memory](#deleting-one-projects-memory) says.
+no line on saving to memory. The tool goes by your file as the harness read it when it loaded the plugin: OpenCode once at
+its process's start, Pi at each new session; the guidance goes by the daemon's read of its own user file each time a
+session's route opens. Where the two read different files, or until both have read an edit, the tool and the guidance can
+differ. With memory off in a project's file alone `eidnara_memory` is offered and refuses. In both, `eidnara_search` has
+the summaries alone; in OpenCode the tool goes, of a project's files, by the one at the checkout's root alone, wherever the
+session starts; the guidance goes by that one and by the one of the directory where the session starts. Eidnara's other
+tools, its context management and what the session stored stay as they are. One command deletes the memories of one
+project and leaves its sessions' history and its notes, as [Deleting one project's memory](#deleting-one-projects-memory) says.
 Given a directory below a checkout's root it refuses, with nothing deleted; given the root, it does not delete what
 OpenCode captured in a session that started in a directory below it.
 

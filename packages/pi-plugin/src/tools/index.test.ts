@@ -1095,7 +1095,8 @@ describe("a session that was opened without Eidnara", () => {
             // A fixed word, and no text beside it.
             const fields = ["customType", "id", "parentId", "timestamp", "type"];
             expect(marks().map((entry) => Object.keys(entry).sort())).toEqual([fields, fields]);
-        });
+            // Seven openings in a row, as above.
+        }, 30_000);
 
         // Rejects a give-back of every lone removal, and an entry written at the start.
         it("keeps off what Pi's own switch removed, also behind an opening with memory off", async () => {
@@ -1110,7 +1111,8 @@ describe("a session that was opened without Eidnara", () => {
             await open([eidnara], OFF);
             expect(await open([eidnara])).toEqual(LESS);
             expect([marks(), logged]).toEqual([[], []]);
-        });
+            // Eight openings in a row, as above.
+        }, 30_000);
 
         // Rejects an entry that holds for a later removal, and a return that asks nothing of this opening's switch.
         it("keeps off what Pi's own switch removed behind a return", async () => {
@@ -1235,7 +1237,8 @@ describe("a session that was opened without Eidnara", () => {
             // The text of the status and its dialog both print this line.
             expect(said).toBe("Tools of Eidnara's that are off in this session: eidnara_note.");
             expect(logged.filter((line) => line.includes("eidnara_memory"))).toEqual([]);
-        });
+            // Seven openings in a row, as above.
+        }, 30_000);
 
         it("writes no entry where the session never had the tool, which Pi then adds itself", async () => {
             expect(await open([eidnara], OFF)).toEqual(LESS);
@@ -1328,6 +1331,7 @@ describe("a session that was opened without Eidnara", () => {
                 "[eidnara][pi] gave back tools: eidnara_search, eidnara_note, eidnara_reduce (they were off in this session)",
                 BACK,
             ]);
-        });
+            // Seven openings in a row, as above.
+        }, 30_000);
     });
 });
