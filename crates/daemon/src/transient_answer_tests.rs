@@ -1501,9 +1501,10 @@ async fn a_reset_withholds_no_answer_but_the_one_that_waits() {
 /// A note of a turn that the user takes back behind a reset of the folds says so, also where it was written behind a
 /// transient answer. The row of the answer stays at a reset, and one that keeps its old place in the order of the passes looks
 /// older than the message that the undo left. So does one with the place of the next commit, where that is a flush or a pass
-/// that ends ahead of both.
+/// that ends ahead of both. Where the undo comes at once, the first pass behind the reset lacks the answer and shows no undo,
+/// so the note whose message is gone forgets it, and no undo behind that gives it the word.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_note_behind_an_answer_is_undone_with_its_turn_behind_a_reset() {
+async fn a_note_behind_an_answer_is_undone_with_its_turn_behind_a_reset_that_a_pass_followed() {
     let shown = [
         ("m0", "ask"),
         ("m1", "step, say"),
@@ -1527,11 +1528,12 @@ async fn a_note_behind_an_answer_is_undone_with_its_turn_behind_a_reset() {
         let asked = |sql: &str| {
             let store = rusqlite::Connection::open(store_file(&dir.path().join("data"))).unwrap();
             store
-                .query_row(sql, [], |row| row.get::<_, String>(0))
+                .query_row(sql, [], |row| row.get::<_, Option<String>>(0))
                 .unwrap()
         };
         let anchor = || asked("SELECT anchor_block_id FROM notes");
-        assert!(anchor().starts_with("m4#"), "{}", anchor());
+        let at_the_write = anchor().unwrap();
+        assert!(at_the_write.starts_with("m4#"), "{at_the_write}");
         let version = store.load(SESSION).unwrap().row_version;
         store.reset_session_for_recomp(SESSION, version).unwrap();
         if between == "a flush" {
@@ -1546,18 +1548,22 @@ async fn a_note_behind_an_answer_is_undone_with_its_turn_behind_a_reset() {
         let passed = async |rows: &[&[(&str, &str)]]| {
             pass(&handler, shown_as("opencode", &rows.concat())).await;
         };
-        // Where the undo comes at once no pass behind the reset shows the answer, and the next undo tells of it.
+        // Where the undo comes at once no pass behind the reset shows the answer, and none shows an undo of its turn.
         if between != "the undo at once" {
             passed(&[&shown]).await;
             // The row has its place again, or a fold of the message would read as an undo later.
             let oldest = "SELECT CAST(MIN(scan_version) > 0 AS TEXT) FROM block_identities";
-            assert_eq!(asked(oldest), "1", "{tools:?} {between}");
+            assert_eq!(asked(oldest).as_deref(), Some("1"), "{tools:?} {between}");
         }
         passed(&[&shown[..2], &[("m5", "ask")]]).await;
         if between == "the undo at once" {
+            assert_eq!(anchor(), None, "{tools:?} {between}");
+            // The undo of the next turn is of no turn of the note's.
             passed(&[&shown[..2], &[("m6", "ask")]]).await;
+            assert_eq!(anchor(), None, "{tools:?} {between}");
+            continue;
         }
-        assert_eq!(anchor(), "undone", "{tools:?} {between}");
+        assert_eq!(anchor().as_deref(), Some("undone"), "{tools:?} {between}");
     }
 }
 
