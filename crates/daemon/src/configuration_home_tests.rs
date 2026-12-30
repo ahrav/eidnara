@@ -30,6 +30,20 @@ const READ: [&str; 10] = [
     "listing.memory_by_root=false",
 ];
 
+/// What each reader answers where no file is read. With memory on in [`USER_FILE`] each one answers otherwise.
+const UNREAD: [&str; 10] = [
+    "route.memory=false",
+    "route.pasted_text=false",
+    "route.verifier=false",
+    "consent.capture=No { unread: true }",
+    "consent.pasted_text=false",
+    "consent.review_reads=Nothing",
+    "verifier.enabled=false",
+    "sweep.candidates=false",
+    "listing.review=None",
+    "listing.memory_by_root=false",
+];
+
 /// A daemon as its own start builds it, and one bound project. Prints what each reader read.
 async fn print_what_each_reader_reads() {
     let data = tempfile::tempdir().unwrap();
@@ -38,6 +52,7 @@ async fn print_what_each_reader_reads() {
         credentials: Default::default(),
         credential_identities: Default::default(),
         worker_instance: "worker-one-home".to_owned(),
+        names_bedrock_endpoint: false,
     }));
     let descriptor = dev_descriptor_at(data.path().to_str().unwrap());
     handler.begin_store_open(descriptor).unwrap();
@@ -69,6 +84,11 @@ async fn print_what_each_reader_reads() {
         verifier_task::enabled_reader()(&project)
     );
     println!("sweep.candidates={}", handler.candidates_enabled()());
+    // The worker runs passes of its own from its start, and the first listing of a switched root gives the root its
+    // authority in several writes. This listing has the worker to itself, so no pass stands between those writes.
+    let _no_pass = tokio::time::timeout(Duration::from_secs(30), worker.switched.serial.lock())
+        .await
+        .expect("the pass at work ends");
     let listed = (worker.projects)();
     let review = listed.first().and_then(|project| project.review.as_ref());
     println!(
@@ -120,54 +140,45 @@ async fn every_reader_of_the_daemon_takes_one_home() {
         let tier = home.join(directory).join("eidnara");
         std::fs::create_dir_all(&tier).unwrap();
         std::fs::write(tier.join("eidnara.jsonc"), USER_FILE).unwrap();
-        let (read, _) = child_under(name, variable, &home, scratch.path());
-        assert_eq!(read, READ, "{variable}");
+        let (read, log) = child_under(name, variable, &home, scratch.path());
+        assert_eq!(read, READ, "{variable}: {log}");
     }
 }
 
 /// The two homes that a plugin cannot hand on as they are: a name in which its runtime put U+FFFD for bytes that are no
-/// UTF-8, and a path that goes up from a directory that is not there. The file of each turns memory on, at the place that
-/// the name spells or the folded path gives. Rejects a daemon that reads that file or takes it for missing, one that names
-/// no cause, and one that takes any `..` for the sign. `configuration-home.test.ts` holds each plugin to the same homes.
+/// UTF-8, and a path that goes up from a directory that is not there. The file of each turns memory and each grant on, at
+/// the place that the name spells or the folded path gives. Rejects a daemon in which any reader reads that file or takes
+/// it for missing, and one that takes any `..` for the sign. `configuration-home.test.ts` holds each plugin to the same
+/// homes, and `a_home_that_is_not_followed_is_told_with_its_cause` of `config.rs` the warnings.
 #[tokio::test]
 async fn a_home_that_is_not_decoded_or_not_resolved_turns_memory_off() {
     if std::env::var_os(CHILD).is_some() {
         return print_what_each_reader_reads().await;
     }
-    const NOT_DECODED: &str =
-        "the name of the configuration home is not UTF-8; memory is off until it is";
-    const NOT_RESOLVED: &str = "the path of the configuration home goes up with `..` from a directory that is not there; memory is off until that directory exists or the `..` is gone, unless an earlier version of the file that this daemon accepted stands in for it";
     let name = stringify!(a_home_that_is_not_decoded_or_not_resolved_turns_memory_off);
+    let on = USER_FILE.replacen("\"enabled\": false", "\"enabled\": true", 1);
     for (variable, directory) in [("XDG_CONFIG_HOME", ""), ("HOME", ".config")] {
-        for (home, stands, sign) in [
-            ("home-\u{fffd}", "home-\u{fffd}", Some(NOT_DECODED)),
-            ("missing/../cfg", "cfg", Some(NOT_RESOLVED)),
-            ("real/../cfg", "cfg", None),
+        for (home, stands, is_read) in [
+            ("home-\u{fffd}", "home-\u{fffd}", false),
+            ("missing/../cfg", "cfg", false),
+            ("real/../cfg", "cfg", true),
         ] {
             let scratch = tempfile::tempdir().unwrap();
             std::fs::create_dir(scratch.path().join("real")).unwrap();
-            let below = Path::new(directory).join("eidnara");
-            let tier = scratch.path().join(stands).join(&below);
+            let tier = scratch.path().join(stands).join(directory).join("eidnara");
             std::fs::create_dir_all(&tier).unwrap();
-            // The verifier is off by default, so it shows whether the file was read.
-            let on = r#"{ "memory": { "enabled": true }, "verifier": { "enabled": true } }"#;
-            std::fs::write(tier.join("eidnara.jsonc"), on).unwrap();
+            std::fs::write(tier.join("eidnara.jsonc"), &on).unwrap();
             let home = scratch.path().join(home);
 
             let (read, log) = child_under(name, variable, &home, scratch.path());
 
             let case = format!("{variable} {}: {read:?}\n{log}", home.display());
-            let reads = |line: &str| read.iter().any(|read| read == line);
-            assert_eq!(reads("route.memory=true"), sign.is_none(), "{case}");
-            assert_eq!(reads("route.memory=false"), sign.is_some(), "{case}");
-            assert_eq!(reads("route.verifier=true"), sign.is_none(), "{case}");
-            let unread = "consent.capture=No { unread: true }";
-            assert_eq!(reads(unread), sign.is_some(), "{case}");
-            let file = home.join(below).join("eidnara.jsonc");
-            let named = format!("config file {} was not read: ", file.display());
-            let warning = sign.map(|sign| format!("{named}{sign}"));
-            assert_eq!(log.contains(&named), warning.is_some(), "{case}");
-            assert!(log.contains(&warning.unwrap_or_default()), "{case}");
+            if is_read {
+                let other = |(read, unread): (&String, &str)| read != unread;
+                assert!(read.iter().zip(UNREAD).all(other), "{case}");
+            } else {
+                assert_eq!(read, UNREAD, "{case}");
+            }
         }
     }
 }

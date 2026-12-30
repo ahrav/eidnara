@@ -1,20 +1,26 @@
-//! The record form of a comparison run and its four scores of cost. The fixture under
-//! `testdata/compare/run-invented/` is written by hand and every figure in it is invented; each
-//! expected figure below is worked by hand in the test that uses it.
+//! The record form of a comparison run and its five scores of cost. The two runs
+//! under `testdata/compare/` are written by hand and every figure in them is invented; each expected
+//! figure below is worked by hand in the test that uses it.
 
 use std::collections::BTreeSet;
 
 use eval_core::{
-    CallOwner, CallsCost, CellDisagreement, CensorReason, ComparedModelCall, ComparedStages,
-    ComparedToolCall, ComparisonFault, ComparisonRecord, ComparisonRefused, ComparisonRow,
-    ComparisonStage, LatencySummary, Ledger, MemoryMeans, Observation, PercentileBound,
-    Reachability, Required, Stage, StageKind, StageText, StageVerdict, StoreBytes, TokensCost,
-    Upkeep, calls_cost, cell_agreement, latency_cost, parse_comparison_manifest,
-    parse_comparison_record, tokens_cost, upkeep_cost,
+    BinaryDigest, COMPARISON_SCORES_SCHEMA, CallOwner, CallsCost, CellDisagreement, CensorReason,
+    ComparedBinary, ComparedCheckout, ComparedModelCall, ComparedStages, ComparedToolCall,
+    ComparisonFault, ComparisonRecord, ComparisonRefused, ComparisonRow, ComparisonStage,
+    LatencySummary, LivedRun, LivedSandbox, LivedSearchRoute, MemoryMeans, PercentileBound,
+    Reachability, Stage, StageKind, StageText, StoreBytes, StoredMemories, TokensCost, Upkeep,
+    WorkTurn, WorkTurns, WorkTurnsBasis, calls_cost, cell_agreement, latency_cost,
+    parse_comparison_labels, parse_comparison_manifest, parse_comparison_record, tokens_cost,
+    upkeep_cost, upkeep_tokens_cost,
 };
+use serde_json::{Value, json};
 
 const MANIFEST: &str = include_str!("../testdata/compare/run-invented/manifest.json");
 const RECORD: &str = include_str!("../testdata/compare/run-invented/records.jsonl");
+const STATED_MANIFEST: &str = include_str!("../testdata/compare/run-invented-stated/manifest.json");
+const STATED_RECORD: &str = include_str!("../testdata/compare/run-invented-stated/records.jsonl");
+const LABELS: &str = include_str!("../testdata/compare/labels.json");
 
 /// A row that used nothing; each test sets the members it scores.
 fn row() -> ComparisonRow {
@@ -222,6 +228,89 @@ fn cached_tokens_are_tokens_in() {
         used(vec![unbounded, model_call(harness)]),
         cost(u64::MAX, 400, true)
     );
+}
+
+/// Rejects a sum over every call (6,485 and 87 on the fixture), the harness's own sum (6,175 and
+/// 65), a count of the product's calls in place of their tokens, a missing figure read as zero,
+/// a lower bound taken from a call of the other owner, a sum past `u64` taken for exact, and a sum
+/// that leaves out a row that was cut off.
+#[test]
+fn the_products_calls_have_tokens_of_their_own() {
+    let cost = |tokens_in, tokens_out, lower_bound| TokensCost {
+        tokens_in,
+        tokens_out,
+        lower_bound,
+    };
+    // The fixture's product calls stand in its first and its last row: 150 + 160 = 310 in, with no
+    // cached token, and 10 + 12 = 22 out. The harness's call that was cut off is none of them.
+    assert_eq!(upkeep_tokens_cost(&fixture_rows()), cost(310, 22, false));
+    assert_eq!(tokens_cost(&fixture_rows()), cost(6_175, 65, true));
+    // The same calls beside a log.
+    let keyed = record_of("keyed", [r#"{"log":{"bytes":900}}"#; 4]);
+    let keyed = parse_comparison_record(&keyed).unwrap().rows;
+    assert_eq!(upkeep_tokens_cost(&keyed), cost(310, 22, false));
+    let (harness, product) = (CallOwner::Harness, CallOwner::Product);
+    let used = |model_calls| {
+        upkeep_tokens_cost(&[ComparisonRow {
+            model_calls,
+            ..row()
+        }])
+    };
+    // 1,000 + 9,000 + 500 = 10,500 a call.
+    assert_eq!(
+        used(vec![
+            model_call(product),
+            model_call(harness),
+            model_call(product)
+        ]),
+        cost(21_000, 400, false)
+    );
+    assert_eq!(used(vec![model_call(harness)]), cost(0, 0, false));
+    // A sum that is `u64::MAX` is exact, and one past it is a lower bound.
+    let mut unbounded = model_call(product);
+    unbounded.tokens_in = Some(u64::MAX);
+    (unbounded.cache_read, unbounded.cache_write) = (Some(0), Some(0));
+    assert_eq!(used(vec![unbounded.clone()]), cost(u64::MAX, 200, false));
+    assert_eq!(
+        used(vec![unbounded, model_call(product)]),
+        cost(u64::MAX, 400, true)
+    );
+    // What the calls wrote can pass `u64` as well.
+    let mut wrote = model_call(product);
+    wrote.tokens_out = Some(u64::MAX);
+    assert_eq!(
+        used(vec![wrote, model_call(product)]),
+        cost(21_000, u64::MAX, true)
+    );
+    let mut cut_off = model_call(product);
+    cut_off.tokens_out = None;
+    assert_eq!(used(vec![cut_off.clone()]), cost(10_500, 0, true));
+    assert_eq!(
+        tokens_cost(&[ComparisonRow {
+            model_calls: vec![cut_off],
+            ..row()
+        }]),
+        cost(0, 0, false)
+    );
+    // Each figure of what a call read can be the one that never arrived: 10,500 less the 1,000,
+    // the 9,000 or the 500.
+    for (unread, tokens_in) in [9_500, 1_500, 10_000].into_iter().enumerate() {
+        let mut call = model_call(product);
+        let read = [
+            &mut call.tokens_in,
+            &mut call.cache_read,
+            &mut call.cache_write,
+        ];
+        *read[unread] = None;
+        assert_eq!(used(vec![call]), cost(tokens_in, 200, true));
+    }
+    // A row that its deadline cut off adds its product calls as any other row does.
+    let stopped = ComparisonRow {
+        censored: Some(CensorReason::HardDeadlineMs),
+        model_calls: vec![model_call(product)],
+        ..row()
+    };
+    assert_eq!(upkeep_tokens_cost(&[stopped]), cost(10_500, 200, false));
 }
 
 /// Rejects a sum of the cumulative readings, 13,312 bytes and 320 ms, a count of the last row's
@@ -677,6 +766,236 @@ fn a_refused_value_is_named_by_its_row_and_member_and_not_repeated() {
     }
 }
 
+/// The second run's record with one difference planted in its head.
+fn stated(from: &str, to: &str) -> String {
+    planted(STATED_RECORD, 0, from, to)
+}
+
+/// Rejects a member that is required, one that is read and dropped, an open member that refuses a
+/// name standing twice or keeps its first, and an agreement that compares what an arm lived.
+#[test]
+fn a_manifest_and_a_head_state_what_the_run_was() {
+    let manifest = parse_comparison_manifest(STATED_MANIFEST).unwrap();
+    let written = serde_json::to_string_pretty(&manifest).unwrap();
+    assert_eq!(written + "\n", STATED_MANIFEST);
+    assert_eq!(manifest.started_at.as_deref(), Some("2026-01-02T03:04:05Z"));
+    let binary = |name: &str, digest| ComparedBinary {
+        name: name.to_string(),
+        digest,
+    };
+    let sha256 = "6e".repeat(32);
+    let reason = "an invented binary was never built".to_string();
+    let binaries = vec![
+        binary("invented-daemon", BinaryDigest::Present { sha256 }),
+        binary("invented-host", BinaryDigest::Absent { reason }),
+    ];
+    assert_eq!(manifest.binaries, Some(binaries));
+    assert_eq!(manifest.contract_version, Some(2));
+    let commit = "5c".repeat(20);
+    let clean = true;
+    assert_eq!(manifest.checkout, Some(ComparedCheckout { commit, clean }));
+
+    let record = parse_comparison_record(STATED_RECORD).unwrap();
+    let head = serde_json::to_string(&record.head).unwrap();
+    let row = serde_json::to_string(&record.rows[0]).unwrap();
+    assert_eq!(format!("{head}\n{row}\n"), STATED_RECORD);
+    let turn = |turn, requests, request_bytes, input_tokens| WorkTurn {
+        turn,
+        requests,
+        request_bytes,
+        input_tokens,
+    };
+    let lived = LivedRun {
+        sandbox: Some(LivedSandbox::On),
+        search_route: Some(LivedSearchRoute::FixtureScan),
+        search_admission: Some(json!({"state": "invented", "waiting": 0})),
+        fused_searches: Some(vec![true, false]),
+        stored_memories: Some(StoredMemories::Count(7)),
+        work_turns: Some(WorkTurns {
+            basis: WorkTurnsBasis::Estimated,
+            turns: vec![turn(1, 2, 2_048, 512), turn(2, 1, 4_096, 1_024)],
+        }),
+    };
+    assert_eq!(record.head.run, Some(lived));
+    let unseen = r#"{"unseen":"no route counts them"}"#;
+    for (from, to) in [
+        (r#""on""#, r#""off""#),
+        (r#""fixture_scan""#, r#""production""#),
+        (r#""estimated""#, r#""measured""#),
+        (r#"{"count":7}"#, unseen),
+        ("[true,false]", "[]"),
+        (
+            r#"{"state":"invented","waiting":0}"#,
+            r#""an invented word""#,
+        ),
+    ] {
+        let other = parse_comparison_record(&stated(from, to)).unwrap();
+        let run = serde_json::to_string(&other.head.run).unwrap();
+        assert!(run.contains(to), "{run}");
+        assert_eq!(cell_agreement(&[record.clone(), other]), Ok(()));
+    }
+    let twice = r#"{"state":"first","state":"last"}"#;
+    let twice = stated(r#"{"state":"invented","waiting":0}"#, twice);
+    let run = parse_comparison_record(&twice).unwrap().head.run.unwrap();
+    assert_eq!(run.search_admission, Some(json!({"state": "last"})));
+    let mut unstated = record.clone();
+    unstated.head.run = None;
+    assert_eq!(cell_agreement(&[record, unstated]), Ok(()));
+
+    // No reader holds the instant to a form, the version to those served, or the checkout to clean.
+    let mut form: Value = serde_json::from_str(STATED_MANIFEST).unwrap();
+    form["started_at"] = json!("an invented start");
+    form["contract_version"] = json!(0);
+    form["checkout"]["clean"] = json!(false);
+    assert!(parse_comparison_manifest(&form.to_string()).is_ok());
+    let mut form: Value = serde_json::from_str(&head).unwrap();
+    form["run"] = json!({});
+    assert!(parse_comparison_record(&format!("{form}\n{row}\n")).is_ok());
+}
+
+/// Rejects a reader that takes what it does not know, one that takes a null for a member that is
+/// left out, one that names the object around a member written as null, one that reads a member
+/// left out as a zero, and one that takes a count below zero, a reason that is no text or a commit
+/// with a letter past `f`.
+#[test]
+fn what_the_stated_members_do_not_hold_is_refused_by_name() {
+    use ComparisonFault::{MissingMember, UnknownMember};
+    let value = ComparisonFault::Value;
+    let refused = |outcome: ComparisonRefused, member, fault| {
+        assert!(!format!("{outcome}").contains("PLANTED"), "{outcome}");
+        assert_eq!(outcome, refusal(0, member, fault));
+    };
+    let digits = "5c".repeat(20);
+    let of = |digits: &str| format!(r#""commit": "{digits}""#);
+    let commit = of(&digits);
+    for (from, to, member, fault) in [
+        (&*commit, r#""note": "PLANTED""#, "note", UnknownMember),
+        (
+            r#""name": "invented-host""#,
+            r#""note": "PLANTED""#,
+            "note",
+            UnknownMember,
+        ),
+        (&*commit, &*of(&digits[1..]), "commit", value),
+        (&*commit, &*of(&format!("{digits}5")), "commit", value),
+        (&*commit, &*of(&digits.to_uppercase()), "commit", value),
+        (&*commit, &*of(&"5g".repeat(20)), "commit", value),
+        (&*commit, r#""commit": null"#, "commit", value),
+        (r#""clean": true"#, r#""clean": "PLANTED""#, "clean", value),
+        (
+            r#""contract_version": 2"#,
+            r#""contract_version": "PLANTED""#,
+            "contract_version",
+            value,
+        ),
+        (
+            r#""contract_version": 2"#,
+            r#""contract_version": -2"#,
+            "contract_version",
+            value,
+        ),
+        (
+            r#""an invented binary was never built""#,
+            r#"["PLANTED"]"#,
+            "digest",
+            value,
+        ),
+    ] {
+        assert!(STATED_MANIFEST.contains(from), "the manifest lacks {from}");
+        let text = STATED_MANIFEST.replacen(from, to, 1);
+        refused(parse_comparison_manifest(&text).unwrap_err(), member, fault);
+    }
+    let mut form: Value = serde_json::from_str(STATED_MANIFEST).unwrap();
+    for member in ["started_at", "binaries", "contract_version", "checkout"] {
+        let held = std::mem::take(&mut form[member]);
+        let outcome = parse_comparison_manifest(&form.to_string()).unwrap_err();
+        refused(outcome, member, value);
+        form[member] = held;
+    }
+    // A member that a stated form requires is missing by its own name, and is read as no zero.
+    let without = |form: &Value, at: &str, member: &str| {
+        let mut short = form.clone();
+        let around = short.pointer_mut(at).unwrap().as_object_mut().unwrap();
+        around.remove(member).unwrap();
+        short.to_string()
+    };
+    for (at, member) in [
+        ("/checkout", "commit"),
+        ("/checkout", "clean"),
+        ("/binaries/1", "name"),
+        ("/binaries/1", "digest"),
+    ] {
+        let outcome = parse_comparison_manifest(&without(&form, at, member)).unwrap_err();
+        refused(outcome, member, MissingMember);
+    }
+    // A `Value` writes `digest` ahead of `name`, so the entry does not end with it.
+    form["binaries"][1]["digest"]["reason"] = json!(["PLANTED"]);
+    let outcome = parse_comparison_manifest(&form.to_string()).unwrap_err();
+    refused(outcome, "reason", value);
+
+    let note = r#""note":"PLANTED","#;
+    for first in [r#""sandbox""#, r#""basis""#, r#""turn""#] {
+        let text = stated(first, &format!("{note}{first}"));
+        let outcome = parse_comparison_record(&text).unwrap_err();
+        refused(outcome, "note", UnknownMember);
+    }
+    for (from, to, member) in [
+        (r#""on""#, r#""PLANTED""#, "sandbox"),
+        (r#""fixture_scan""#, r#""PLANTED""#, "search_route"),
+        (r#""estimated""#, r#""PLANTED""#, "basis"),
+        (r#""count":7"#, r#""PLANTED":7"#, "stored_memories"),
+        (r#"[true,false]"#, r#"[true,"PLANTED"]"#, "fused_searches"),
+        (r#""on""#, "null", "sandbox"),
+        (r#""fixture_scan""#, "null", "search_route"),
+        (
+            r#"{"state":"invented","waiting":0}"#,
+            "null",
+            "search_admission",
+        ),
+        (r#"[true,false]"#, "null", "fused_searches"),
+        (r#"{"count":7}"#, "null", "stored_memories"),
+        (r#""estimated""#, "null", "basis"),
+        (r#""requests":2"#, r#""requests":null"#, "requests"),
+        (r#""count":7"#, r#""count":-7"#, "count"),
+        (r#""count":7"#, r#""unseen":7"#, "unseen"),
+        (r#""turn":1"#, r#""turn":-1"#, "turn"),
+        (r#""requests":2"#, r#""requests":-2"#, "requests"),
+        (
+            r#""request_bytes":2048"#,
+            r#""request_bytes":-2048"#,
+            "request_bytes",
+        ),
+        (
+            r#""input_tokens":512"#,
+            r#""input_tokens":-512"#,
+            "input_tokens",
+        ),
+    ] {
+        let outcome = parse_comparison_record(&stated(from, to)).unwrap_err();
+        refused(outcome, member, value);
+    }
+    let (head, row) = STATED_RECORD.split_once('\n').unwrap();
+    let mut form: Value = serde_json::from_str(head).unwrap();
+    for (at, member) in [
+        ("/run/work_turns", "basis"),
+        ("/run/work_turns", "turns"),
+        ("/run/work_turns/turns/0", "turn"),
+        ("/run/work_turns/turns/0", "requests"),
+        ("/run/work_turns/turns/1", "request_bytes"),
+        ("/run/work_turns/turns/1", "input_tokens"),
+    ] {
+        let short = format!("{}\n{row}", without(&form, at, member));
+        let outcome = parse_comparison_record(&short).unwrap_err();
+        refused(outcome, member, MissingMember);
+    }
+    form["run"]["work_turns"] = Value::Null;
+    let outcome = parse_comparison_record(&format!("{form}\n{row}")).unwrap_err();
+    refused(outcome, "work_turns", value);
+    form["run"] = Value::Null;
+    let outcome = parse_comparison_record(&format!("{form}\n{row}")).unwrap_err();
+    refused(outcome, "run", value);
+}
+
 /// Rejects a reader that takes a file cut short, and one that parses a line before it measures it.
 #[test]
 fn a_file_cut_short_and_a_line_over_the_bound_are_refused() {
@@ -742,10 +1061,8 @@ fn a_file_cut_short_and_a_line_over_the_bound_are_refused() {
     assert_eq!(manifest_fault(&"x".repeat(4_194_305)), over);
 }
 
-/// The list of stages and kinds rejects another order and a later stage read as a second source;
-/// the verdict shows that the list folds through the standing ledger.
 #[test]
-fn the_five_stages_place_a_value_lost_at_selection() {
+fn the_five_stages_stand_in_their_order_with_one_source() {
     use ComparisonStage::{Capture, FinalAction, ModelInput, Retrieval, Selection};
     let kinds: Vec<(ComparisonStage, StageKind)> = ComparisonStage::ALL
         .iter()
@@ -765,38 +1082,30 @@ fn the_five_stages_place_a_value_lost_at_selection() {
         ComparisonStage::REACHABILITY,
         Reachability::DefaultProduction
     );
-    let mut ledger = Ledger::default();
-    for &stage in ComparisonStage::ALL {
-        let held = matches!(stage, Capture | Retrieval);
-        let sighted = held.then(|| "value".to_string()).into_iter().collect();
-        ledger.observe(Observation::new(stage, 0, None, sighted).unwrap());
-    }
-    let required = [Required {
-        occurrence: "value".to_string(),
-        entry: Capture,
-    }];
-    assert_eq!(
-        ledger.verdict(&required, &BTreeSet::new(), FinalAction),
-        StageVerdict::FirstLoss(Selection)
-    );
 }
 
-/// `docs/evaluator.md` is a test input: every `eval-compare-*` literal in it is one that the
-/// readers accept, and each of the two stands there.
+/// `docs/evaluator.md` is a test input: every `eval-compare-*` literal in it is one that a reader
+/// accepts or the scoring writes, and each of them stands there.
 #[test]
-fn the_evaluator_document_names_the_two_schema_literals() {
+fn the_evaluator_document_names_the_schema_literals() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/evaluator.md");
     let doc = std::fs::read_to_string(&path).expect("read docs/evaluator.md");
     let stated: BTreeSet<String> = doc
         .match_indices("`eval-compare-")
         .map(|(at, _)| doc[at + 1..].split('`').next().unwrap().to_string())
         .collect();
-    let manifest = parse_comparison_manifest(MANIFEST).unwrap().schema;
-    let record = parse_comparison_record(RECORD).unwrap().head.schema;
-    let [manifest, record] = [serde_json::to_value(manifest), serde_json::to_value(record)]
-        .map(|literal| literal.unwrap().as_str().unwrap().to_string());
+    let schemas = [
+        serde_json::to_value(parse_comparison_manifest(MANIFEST).unwrap().schema),
+        serde_json::to_value(parse_comparison_record(RECORD).unwrap().head.schema),
+        serde_json::to_value(parse_comparison_labels(LABELS).unwrap().schema),
+        serde_json::to_value(COMPARISON_SCORES_SCHEMA),
+    ];
+    let schemas = schemas.map(|literal| literal.unwrap().as_str().unwrap().to_string());
+    let [manifest, record, labels, scores] = &schemas;
     let words = doc.split_whitespace().collect::<Vec<_>>().join(" ");
     assert!(words.contains(&format!("| `schema` | `{manifest}`. |")));
     assert!(words.contains(&format!("the head: `schema` (`{record}`)")));
-    assert_eq!(stated, BTreeSet::from([manifest, record]));
+    assert!(words.contains(&format!("| `schema` | `{labels}`. |")));
+    assert!(words.contains(&format!("The output (`{scores}`)")));
+    assert_eq!(stated, BTreeSet::from(schemas));
 }

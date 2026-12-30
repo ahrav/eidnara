@@ -9,10 +9,13 @@ import {
     NO_KEY,
     NOT_TOLD,
     OTHER_LIBRARY,
+    OTHER_THAN_FIRST,
     TYPE_COMPACT,
     UNKNOWN_ADDRESS,
+    UNSTATED_ADDRESS,
     type UnservedAddresses,
 } from "./moved-address";
+import { isRecord } from "./record-type-guard";
 import { CHOOSE_MODEL_ANSWER } from "./setup-answers";
 
 export type SummarizerHost = "OpenCode" | "Pi";
@@ -39,6 +42,10 @@ interface Failure {
     /** The configured `provider/model`. */
     readonly model: string;
     readonly cause: string;
+    /** Whether the provider's content filter ended the answer. */
+    readonly content_filter?: boolean;
+    /** Whether the request was over the host's bound, so that no model was asked. */
+    readonly over_host_bound?: boolean;
 }
 
 /** A run of the model chain with this digest that gave no summary: each model by its place, from 1, and why. */
@@ -69,6 +76,7 @@ const FIRST_MODEL =
     "Or put a model first whose provider the daemon has a key for, which then gets the session's text. A later one " +
     "does not step in.";
 const TRIES_AGAIN = "Eidnara tries again by itself";
+const TRIES_SHORTER = `${TRIES_AGAIN}, with a shorter part where it can`;
 const GAVE_WAY =
     "The last try to summarize this session gave way to a newer request before it asked a model, so nothing failed. " +
     "The next request can start it again, and after three such tries in a row one goes on.";
@@ -96,7 +104,7 @@ const WORDS: Readonly<Record<string, Words>> = {
     credential_missing: {
         short: (model) => `no credential for ${model}`,
         fact: (model, host) =>
-            `The daemon could not call ${model}: it has no credential for the provider, or another one than this session. A login of ${host} does not serve for summaries.`,
+            `The daemon could not call ${model}: it has no credential for the provider, or another one than this session, or this session did not call the provider at its own address. A login of ${host} does not serve for summaries.`,
         step: (host, variable) => `Set ${variable} in the environment that ${host} starts from`,
         restart: true,
         otherModel: "first",
@@ -135,7 +143,7 @@ const WORDS: Readonly<Record<string, Words>> = {
     unavailable: {
         short: (model) => `${model} does not answer`,
         fact: (model) =>
-            `The provider of ${model} gave no answer in time, was busy, or is over a limit of your account.`,
+            `The provider of ${model} could not be reached, gave no answer in time, was busy, or is over a limit of your account.`,
         step: () => TRIES_AGAIN,
         otherModel: true,
     },
@@ -157,18 +165,48 @@ const WORDS: Readonly<Record<string, Words>> = {
     },
     too_long: {
         short: (model) => `the request was too long for ${model}`,
-        fact: (model) => `The part of the history to summarize was longer than ${model} takes.`,
-        step: () => `Choose a model that takes more with ${SETUP}`,
+        fact: (model) =>
+            `The part of the history to summarize was longer than ${model} takes, or than the 512 KiB that Eidnara sends in one request.`,
+        step: () => `${TRIES_SHORTER}. If this stays, choose a model that takes more with ${SETUP}`,
         otherModel: false,
     },
     unusable_answer: {
         short: (model) => `${model} gives no usable summary`,
-        fact: (model) => `${model} answered with a summary that Eidnara could not use.`,
+        fact: (model) =>
+            `${model} gave no summary that Eidnara could use: its answer did not pass the check, or the provider ended it, as a content filter does.`,
         step: () => TRIES_AGAIN,
         otherModel: true,
     },
     unknown: UNKNOWN_CAUSE,
 };
+
+const FILTERED: Words = {
+    short: (model) => `the content filter of ${model} stopped it`,
+    fact: (model) =>
+        `The content filter of the provider of ${model} ended the summary of one part of this session.`,
+    step: () => TRIES_SHORTER,
+    otherModel: true,
+};
+const OVER_HOST_BOUND: Words = {
+    short: () => "one part of the session is over 512 KiB",
+    fact: (model) =>
+        `One part of this session is over the 512 KiB that Eidnara sends in one request, so ${model} was not asked.`,
+    step: () => TRIES_SHORTER,
+    otherModel: false,
+};
+
+/**
+ * Shown once in a session of which eight runs of the summarizer in a row gave no summary, whatever the cause was. The
+ * status names it.
+ */
+export const KEEPS_FAILING_NOTICE =
+    "Eidnara got no summary of this session in its last eight tries. It tries again by itself. Without a summary the " +
+    "conversation grows up to the model's limit. /eidnara-status says why the last try failed and what helps.";
+
+/** The same in a terminal of OpenCode that can show another session. */
+export const KEEPS_FAILING_ELSEWHERE_NOTICE =
+    "Eidnara got no summary of one of your sessions in its last eight tries. It tries again by itself. Without a summary " +
+    "the conversation grows up to the model's limit. /eidnara-status in that session says why the last try failed and what helps.";
 
 /** A model that Pi calls on a ChatGPT login. The daemon's calls run apart from the user's logins, so no key and no login helps it under this name. */
 const CODEX: Pick<Words, "short" | "fact" | "otherModel"> = {
@@ -203,9 +241,30 @@ function parseFailures(failures: unknown): Failure[] {
     if (!Array.isArray(failures)) return [];
     return failures.flatMap((failure: Partial<Failure> | null) =>
         typeof failure?.model === "string" && typeof failure.cause === "string"
-            ? [{ model: failure.model, cause: failure.cause }]
+            ? [
+                  {
+                      model: failure.model,
+                      cause: failure.cause,
+                      content_filter: failure.content_filter === true,
+                      over_host_bound: failure.over_host_bound === true,
+                  },
+              ]
             : [],
     );
+}
+
+/**
+ * What keeps the session of `status`, a whole `session.status`, without summaries, by the models of its last failed
+ * run: a provider that refused the key, else one that gave no answer. `undefined` where neither did.
+ */
+export function summaryOutage(
+    status: Record<string, unknown> | undefined,
+): "key_refused" | "no_answer" | undefined {
+    const summarizer = status?.history_summarizer;
+    const failures = parseFailures(isRecord(summarizer) ? summarizer.model_failures : undefined);
+    const has = (cause: string) => failures.some((failure) => failure.cause === cause);
+    if (has("credential_refused")) return "key_refused";
+    return has("unavailable") ? "no_answer" : undefined;
 }
 
 /** Whether `value` is an object with the members `keys` and no other. */
@@ -286,7 +345,9 @@ function movedWords(provider: string, address: string, isNamedDaemon: boolean): 
         short: (model) =>
             address === OTHER_LIBRARY
                 ? `OpenCode calls ${model} through another client library`
-                : `the daemon does not call ${model} at your address`,
+                : address === UNSTATED_ADDRESS || address === OTHER_THAN_FIRST
+                  ? `the daemon does not call ${model} for this session`
+                  : `the daemon does not call ${model} at your address`,
         fact: (model) => `${why}, so it does not call ${model}.`,
         step: (host) =>
             movedRemedy(provider, address, host === "Pi", isNamedDaemon) +
@@ -296,7 +357,7 @@ function movedWords(provider: string, address: string, isNamedDaemon: boolean): 
 }
 
 function byName(
-    { model, cause }: Failure,
+    { model, cause, content_filter, over_host_bound }: Failure,
     moved: MovedAddresses,
     host: SummarizerHost,
     isNamedDaemon = false,
@@ -315,7 +376,8 @@ function byName(
     const provider = name.split("/", 1)[0] ?? "";
     const variable = own(KEY_VARIABLES, provider) ?? "the key";
     const codex = provider === "openai-codex" ? own(CODEX_WORDS, cause) : undefined;
-    return { name, quoted: `\`${name}\``, variable, words: codex ?? wordsOf(cause) };
+    const told = over_host_bound ? OVER_HOST_BOUND : content_filter ? FILTERED : undefined;
+    return { name, quoted: `\`${name}\``, variable, words: told ?? codex ?? wordsOf(cause) };
 }
 
 function byPlace(position: number, cause: string): NamedFailure {
@@ -464,13 +526,20 @@ function stepsFor(failures: readonly NamedFailure[], host: SummarizerHost): stri
         text: words.step(host, variable),
         restart: words.restart === true,
     }));
-    // One step can begin with the whole of another.
-    const said = steps.filter(
-        ({ text }, index) =>
-            !steps.some((other, at) =>
-                other.text === text ? at < index : other.text.startsWith(text),
-            ),
-    );
+    // That Eidnara tries again is said once: by the first step that goes on behind it, and in the longer form if one has it.
+    const opening = (text: string) =>
+        [TRIES_SHORTER, TRIES_AGAIN].find((words) => text.startsWith(words)) ?? "";
+    const openings = steps.map(({ text }) => opening(text));
+    const again = openings.includes(TRIES_SHORTER) ? TRIES_SHORTER : TRIES_AGAIN;
+    const goesOn = steps.findIndex(({ text }, at) => openings[at] !== "" && text !== openings[at]);
+    const teller = goesOn < 0 ? openings.findIndex((words) => words !== "") : goesOn;
+    const said = steps
+        .map((step, at) => {
+            const rest = step.text.slice(openings[at]?.length);
+            if (openings[at] === "") return step;
+            return { ...step, text: at === teller ? again + rest : rest.replace(/^\. /, "") };
+        })
+        .filter(({ text }, at, all) => text !== "" && all.findIndex((s) => s.text === text) === at);
     const lastRestart = said.filter(({ restart }) => restart).at(-1);
     const sentences = said.map((step) => `${step.text}${step === lastRestart ? RESTART : ""}.`);
     if (failures.some(({ words }) => words.otherModel === "first"))

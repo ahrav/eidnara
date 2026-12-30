@@ -1,6 +1,7 @@
 //! The case files of the release against the scripted provider: every case passes, the `stale` cases, the cautions
-//! file, the hide file and the files of the host's own records alone go unserved on a provider that lists `memory`
-//! alone, a provider that breaks a rule fails the file that holds it, and the files reach every outcome word, gap and
+//! file, the hide file, shared case 3's file behind a hide and the files of the host's own records alone go unserved on
+//! a provider that lists `memory` alone, a provider that breaks a rule fails the file that holds it, and the files reach
+//! every outcome word, gap and
 //! refusal that a case can build. Direct tests through the provider interface show what a case file cannot send
 //! or state. A case file cannot send a request with an empty request id, a query that is a record's key or the handle
 //! of a binding that was closed, and it runs on one store. It cannot state the capability list, the served versions, a
@@ -19,9 +20,10 @@ use portable_contract::{
     EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness, Gap,
     HOST_RECORDS_SOURCE, LIMIT, Label, MAX_LINEAGE_BYTES, MAX_SOURCE_KIND_BYTES,
     MAX_TEXT_FIELD_BYTES, MemoryContent, Operation, Provenance, ReadAnswer, ReadBody, ReadOutcome,
-    ReadRequest, Refusal, Scope, SourceReport, decode_request, query_terms,
+    ReadRequest, Refusal, Request, Scope, SourceReport, WriteBody, WriteOutcome, decode_request,
+    query_terms,
 };
-use serde_json::Map;
+use serde_json::{Map, Value, json};
 
 const HOST_REVISION: &str = "0123456789abcdef0123456789abcdef01234567";
 
@@ -87,8 +89,8 @@ fn on_a_provider_that_lists_memory_alone_the_cases_that_need_another_source_alon
         .map(|case| case.name)
         .collect();
     assert_eq!(hosted, HashSet::from(HOST_RECORDS_FILES.map(named_in)));
-    // The cases that state a caution or hide a memory are the cautions file, the hide file and one of those four, which
-    // lacks the capability it names first.
+    // The cases that state a caution or hide a memory are the cautions file, the hide file, shared case 3's file behind a
+    // hide and one of those four, which lacks the capability it names first.
     let marked: HashSet<String> = (fixtures().into_iter())
         .filter(marks)
         .map(|case| case.name)
@@ -98,6 +100,7 @@ fn on_a_provider_that_lists_memory_alone_the_cases_that_need_another_source_alon
             "label-cautioned.json",
             "hide.json",
             "host-records-beside-hidden.json",
+            "shared-case-3-fresh-run-behind-a-hide.json",
         ]
         .map(named_in),
     );
@@ -332,6 +335,84 @@ fn an_end_of_the_binding_drops_what_the_provider_held_of_it() {
     );
 }
 
+/// Built without its mode the provider lists no `write`, for a binding of either version, and denies one that the binding
+/// allows; in the mode it lists `write` for both and serves it on one of version 2, whichever versions it served ahead of
+/// it, and stores an assistant's statement. A binding made ahead of the mode does not outlive it. Behind the loss of the
+/// store a served `write` answers `unavailable`.
+#[test]
+fn a_write_is_listed_and_served_in_its_mode_alone() {
+    let both = ScriptedProvider::both_versions;
+    let denied = || WriteBody::Answered(WriteOutcome::Denied);
+    for (provider, serves) in [
+        (both(), false),
+        (both().with_write(), true),
+        (ScriptedProvider::new().with_write(), true),
+    ] {
+        let mut provider = reopened(provider);
+        let bound = |provider: &mut ScriptedProvider, gateway, version| {
+            let answer = bind_on(
+                provider,
+                gateway,
+                "b",
+                &["memory"],
+                &["read", "write"],
+                vec![version],
+            );
+            let BindBody::Bound {
+                handle,
+                capabilities,
+                ..
+            } = answer.body
+            else {
+                panic!("the Bind is refused");
+            };
+            let listed = capabilities[0].operations.contains(&Operation::Write);
+            assert_eq!(listed, serves, "version {version}");
+            handle
+        };
+        bound(&mut provider, "h", 1);
+        let handle = bound(&mut provider, "g", 2);
+        let line = format!(
+            r#"{{"write":{{"request_id":"w","handle":"{handle}","source":"memory","write_id":"a-lamp","deadline_ms":1000,"put":{{"content":{{"category":"DECISION","summary":"delta","rationale":""}}}}}}}}"#
+        );
+        let Ok(Request::Write(request)) = decode_request(line.as_bytes()) else {
+            panic!("a `write` decodes");
+        };
+        let answered = |provider: &mut ScriptedProvider| {
+            let answer = provider.write("g", &sent(request.clone()));
+            answer.expect("an answer").body
+        };
+        match answered(&mut provider) {
+            WriteBody::Answered(WriteOutcome::Written { key, revision }) if serves => {
+                // The deadline is no part of what tells the `write` sent again.
+                let mut later = sent(request.clone());
+                later.request.request_id = "w-2".into();
+                later.request.deadline_ms = 9;
+                let again = provider.write("g", &later).expect("an answer");
+                assert_eq!(again.request_id.as_deref(), Some("w-2"));
+                let first = WriteOutcome::Written {
+                    key: key.clone(),
+                    revision,
+                };
+                assert_eq!(again.body, WriteBody::Answered(first));
+                let answer = read(&mut provider, &handle, &key, revision).body;
+                let ReadBody::Answered(ReadOutcome::Content { provenance, .. }) = answer else {
+                    panic!("the record is read: {answer:?}");
+                };
+                assert_eq!(provenance.source_kind, "assistant");
+            }
+            body => assert_eq!((body, serves), (denied(), false)),
+        }
+        provider
+            .set_store(&StoreState::Unavailable)
+            .expect("the store is lost");
+        let lost = [WriteOutcome::Denied, WriteOutcome::Unavailable][usize::from(serves)].clone();
+        assert_eq!(answered(&mut provider), WriteBody::Answered(lost));
+        let mut anew = provider.with_write();
+        assert_eq!(answered(&mut anew), denied());
+    }
+}
+
 fn sent<T>(request: T) -> Sent<T> {
     Sent {
         request,
@@ -347,12 +428,7 @@ fn opened() -> ScriptedProvider {
 fn reopened<P: Provider>(mut provider: P) -> P {
     provider.open(None).expect("a store opens");
     for workspace in ["a", "b"] {
-        let statement = Statement::Workspace {
-            workspace: workspace.into(),
-            directory: None,
-            existing_project: false,
-            resolves: true,
-        };
+        let statement = Statement::workspace(workspace);
         provider.seed(&statement).expect("the workspace applies");
     }
     provider
@@ -384,6 +460,8 @@ fn put_content(
         content,
         writer: "assistant".into(),
         lineage: "test".into(),
+        author: None,
+        own: false,
     };
     put_memory(provider, workspace, memory)
 }
@@ -621,6 +699,8 @@ fn an_unavailable_store_takes_no_memory_write() {
         },
         writer: "assistant".into(),
         lineage: "test".into(),
+        author: None,
+        own: false,
     };
     let writes = [
         Statement::Put {
@@ -633,12 +713,7 @@ fn an_unavailable_store_takes_no_memory_write() {
     for statement in &writes {
         assert!(provider.seed(statement).is_err(), "{statement:?}");
     }
-    let workspace = Statement::Workspace {
-        workspace: "c".into(),
-        directory: None,
-        existing_project: false,
-        resolves: true,
-    };
+    let workspace = Statement::workspace("c");
     assert_eq!(provider.seed(&workspace), Ok(None));
 }
 
@@ -649,6 +724,7 @@ fn a_narrow_bind_lists_every_capability_and_a_refusal_lists_the_served_versions(
         source: source.into(),
         operations,
         candidates: false,
+        retention: None,
     };
     let refused = BindBody::Refused {
         refusal: Refusal::UnsupportedVersion,
@@ -699,6 +775,85 @@ fn a_narrow_bind_lists_every_capability_and_a_refusal_lists_the_served_versions(
             [capability("memory", vec![Operation::Find, Operation::Read])]
         ),
         refused => panic!("{refused:?}"),
+    }
+}
+
+/// Words that only begin or end like `infer`, `capture` and `summarize`, none of which is one of the three.
+const NEAR: [&str; 15] = [
+    "inferred",
+    "captured",
+    "summarized",
+    "reinfer",
+    "recapture",
+    "resummarize",
+    "infer2",
+    "capture2",
+    "summarize2",
+    "infe",
+    "captur",
+    "summariz",
+    "nfer",
+    "apture",
+    "ummarize",
+];
+
+/// Every set of the four words, each with `infer` and without it, on a binding of either version that lists `memory` or
+/// does not: the list is the build's and one for all, no capability holds `infer`, and `unsupported` holds what the
+/// document's rule, stated here again, gives. Each Bind is written three times: `find`, the words and `infer` last; the
+/// same list turned around, so that `infer` stands first; and the list filled to the sixteen words a Bind may hold, the
+/// words of [`NEAR`] ahead of it. Rejects a provider that reads `infer` at one place of the list alone, that reads fewer
+/// words than a Bind may list, or that takes a word for another it begins or ends like.
+#[test]
+fn a_bind_answer_lists_the_four_words_alike_and_names_what_the_binding_lacks_without_infer() {
+    let mut provider = reopened(ScriptedProvider::optional_operations());
+    let four = ["capture", "select", "summarize", "edit"];
+    for number in 0..(16 << 3) * 3 {
+        let is_set = |place: usize| number >> place & 1 == 1;
+        let (infers, version) = (is_set(4), 1 + u32::from(is_set(5)));
+        let source = if is_set(6) { "memory" } else { "host_records" };
+        let chosen = four.iter().enumerate();
+        let chosen = chosen.filter(|(place, _)| is_set(*place));
+        let mut operations = vec!["find"];
+        operations.extend(chosen.map(|(_, word)| *word));
+        operations.extend(infers.then_some("infer"));
+        match number >> 7 {
+            0 => {}
+            1 => operations.reverse(),
+            _ => {
+                let near = &NEAR[..16 - operations.len()];
+                operations.splice(0..0, near.iter().copied());
+            }
+        }
+        let lacking = ["capture", "summarize"].into_iter();
+        let lacking: Vec<Value> = lacking
+            .filter(|word| version == 2 && !infers && operations.contains(word))
+            .map(|word| json!({"operation": word, "reason": "needs_inference"}))
+            .collect();
+        let gateway = format!("g-{number}");
+        let answer = bind_on(
+            &mut provider,
+            &gateway,
+            "b",
+            &[source],
+            &operations,
+            vec![version],
+        );
+        let answer = serde_json::to_value(answer).expect("the answer encodes");
+        let listed = json!(["find", "read", "capture", "select", "summarize", "edit"]);
+        assert_eq!(
+            answer["capabilities"][0]["operations"], listed,
+            "{operations:?}"
+        );
+        for capability in answer["capabilities"].as_array().expect("a list") {
+            let operations = capability["operations"].as_array().expect("a list");
+            assert!(!operations.contains(&json!("infer")), "{capability}");
+        }
+        let expected = (!lacking.is_empty()).then(|| Value::from(lacking));
+        assert_eq!(
+            answer.get("unsupported"),
+            expected.as_ref(),
+            "{operations:?}"
+        );
     }
 }
 
@@ -873,6 +1028,8 @@ fn a_field_past_its_bound_hides_the_memory_and_one_at_the_bound_keeps_it() {
                 },
                 writer,
                 lineage,
+                author: None,
+                own: false,
             },
         )
     };
@@ -1026,6 +1183,7 @@ fn a_caution_moves_no_memory_in_the_ranking_and_the_cautioned_source_serves_the_
                 key: stored.key.clone(),
                 revision: stored.revision,
                 label: Some(*label),
+                provenance: None,
             })
             .collect();
         assert_eq!(
@@ -1105,6 +1263,7 @@ fn a_stated_caution_holds_the_memory_source_alone_and_a_copy_answers_its_record_
             key: stored.key.clone(),
             revision: stored.revision,
             label: Some(label),
+            provenance: None,
         };
         let coverage = Coverage::Complete { freshness };
         let source = DERIVED_SOURCE.to_owned();
@@ -1191,6 +1350,7 @@ fn a_copy_behind_fills_the_place_of_a_record(statement: &str, gone: Gone) {
             key: stored.key.clone(),
             revision: stored.revision,
             label: Some(Label::Inferred),
+            provenance: None,
         };
         let coverage = Coverage::Complete { freshness };
         let source = DERIVED_SOURCE.to_owned();
@@ -1212,12 +1372,7 @@ fn a_copy_behind_fills_the_place_of_a_record(statement: &str, gone: Gone) {
     );
     let mut provider = ScriptedProvider::new();
     provider.open(Some(2)).expect("a store opens");
-    let workspace = Statement::Workspace {
-        workspace: "a".into(),
-        directory: None,
-        existing_project: false,
-        resolves: true,
-    };
+    let workspace = Statement::workspace("a");
     provider.seed(&workspace).expect("the workspace applies");
     let stored: Vec<Stored> = (0..3).map(|_| put(&mut provider, "a", "tango")).collect();
     let handle = handle_on(&mut provider, &["memory", DERIVED_SOURCE]);
@@ -1287,6 +1442,8 @@ enum Rule {
     ChangedBetween,
     /// A gateway bound again that serves the workspace of its first binding.
     RebindsFirst,
+    /// A Bind's workspace id with this text in it folded to the other.
+    FoldsAWorkspace(&'static str, &'static str),
     /// Where nothing is clamped: a Find's limit past this end of its range served at that end.
     ClampsLimit(End),
     /// A Find's deadline past this end of its range served at that end.
@@ -1647,6 +1804,9 @@ impl Provider for Broken {
     ) -> Result<BindAnswer, ProviderError> {
         let mut sent = sent.clone();
         let asked = sent.request.workspace.clone();
+        if let Rule::FoldsAWorkspace(text, other) = self.rule {
+            sent.request.workspace = asked.replace(text, other);
+        }
         match self.first.get(gateway) {
             Some(first) if self.rule == Rule::RebindsFirst => {
                 sent.request.workspace.clone_from(&first.workspace);
@@ -1700,6 +1860,8 @@ impl Provider for Broken {
                     content,
                     writer,
                     lineage,
+                    author: None,
+                    own: false,
                 };
                 (entry.key.clone(), memory)
             })
@@ -1772,6 +1934,7 @@ impl Provider for Broken {
                     },
                     revision: *revision,
                     label: Some(Label::Inferred),
+                    provenance: None,
                 }));
             }
             if let (Rule::ForeignOn(source), Some(first)) = (self.rule, self.first.get(gateway)) {
@@ -1824,6 +1987,7 @@ impl Provider for Broken {
                         key,
                         revision,
                         label,
+                        provenance: None,
                     };
                     match results.last_mut() {
                         Some(last) if !inserts => *last = kept,
@@ -1859,6 +2023,8 @@ impl Provider for Broken {
                     lineage: memory.lineage.clone(),
                     label: Some(Label::Inferred),
                     scope: Scope::Workspace,
+                    author: None,
+                    applies_to: None,
                 },
             };
             let (request_id, body) = (
@@ -2026,6 +2192,30 @@ fn a_provider_that_breaks_a_rule_fails_the_case_file_that_holds_it_at_the_step_t
             Rule::RebindsFirst,
             "rebind-to-another-workspace.json",
             8,
+            "the binding does not reach",
+        ),
+        (
+            Rule::FoldsAWorkspace("e\u{301}", "\u{e9}"),
+            "workspaces-that-read-alike.json",
+            6,
+            "the binding does not reach",
+        ),
+        (
+            Rule::FoldsAWorkspace("\u{20}", ""),
+            "workspaces-that-read-alike.json",
+            18,
+            "the binding does not reach",
+        ),
+        (
+            Rule::FoldsAWorkspace("C", "c"),
+            "workspaces-that-read-alike.json",
+            30,
+            "the binding does not reach",
+        ),
+        (
+            Rule::FoldsAWorkspace("\u{43e}", "o"),
+            "workspaces-that-read-alike.json",
+            42,
             "the binding does not reach",
         ),
         (
@@ -2581,6 +2771,7 @@ fn a_lost_store_takes_the_candidates_with_it_only_where_the_find_reads_it() {
             key: "k".into(),
             revision: 7,
             label: None,
+            provenance: None,
         }],
         sources: reports(&[(hosted, COMPLETE)]),
     };

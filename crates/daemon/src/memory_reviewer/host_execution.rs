@@ -18,8 +18,9 @@ use super::model_response::StopReason;
 use crate::HistorySummarizerProducerFactory;
 use crate::history_summarizer::HistorySummarizerProducerDriver;
 use crate::history_summarizer_producer::{
-    ErrorClass, HistorySummarizerProducerError, HistorySummarizerSendOutcome,
+    ErrorClass, HistorySummarizerProducerError, StatedAddresses,
 };
+use crate::model_usage::{self, AttachedCall, Call, ModelUsage, ProjectKind};
 
 /// The credential an attempt marker names for a request the host carries: the host's own credential source, held by the host and its harness child.
 pub const HOST_CREDENTIAL_ID: &str = "host-model-execution";
@@ -38,8 +39,16 @@ pub struct HostExecution {
     project_root: PathBuf,
     harness: String,
     credential_fingerprints: BTreeMap<String, String>,
+    provider_addresses: StatedAddresses,
     model_ref: String,
     identity: String,
+    model_usage: Option<(Arc<ModelUsage>, String)>,
+}
+
+/// The hosted answer and its separate whole-answer validation credit.
+pub(crate) struct HostAnswer {
+    pub(super) text: AssistantText,
+    pub(super) usage: Option<Call>,
 }
 
 impl std::fmt::Debug for HostExecution {
@@ -52,6 +61,7 @@ impl std::fmt::Debug for HostExecution {
 struct ChildSession {
     producer: Option<Box<dyn HistorySummarizerProducerDriver + Send>>,
     session: String,
+    usage: Option<AttachedCall>,
 }
 
 impl ChildSession {
@@ -65,9 +75,12 @@ impl ChildSession {
     fn delete(&mut self) -> Option<tokio::task::JoinHandle<()>> {
         let mut producer = self.producer.take()?;
         let session = std::mem::take(&mut self.session);
+        let usage = self.usage.take();
         let runtime = tokio::runtime::Handle::try_current().ok()?;
         Some(runtime.spawn(async move {
             let _ = producer.purge_session(&session).await;
+            // Keep the receipt through the existing cleanup even if the waiting review is gone.
+            drop(usage);
         }))
     }
 
@@ -92,7 +105,7 @@ fn deletion_wait_until(now: Instant, deadline: Instant) -> Instant {
     (now + DELETION_WAIT).min(deadline.checked_sub(DELETION_MARGIN).unwrap_or(deadline))
 }
 
-/// A failed host request and whether the request reached the model runtime.
+/// A failed host request and whether a model can have seen it. A request that the host refuses ahead of a run, for the session's credential or address or for the harness, was not sent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HostFailure {
     pub error: SendError,
@@ -106,6 +119,7 @@ impl HostExecution {
         project_root: PathBuf,
         harness: String,
         credential_fingerprints: BTreeMap<String, String>,
+        provider_addresses: StatedAddresses,
         model_ref: String,
     ) -> Result<Self, SendError> {
         let canonical = model_ref
@@ -120,9 +134,20 @@ impl HostExecution {
             project_root,
             harness,
             credential_fingerprints,
+            provider_addresses,
             model_ref,
             identity,
+            model_usage: None,
         })
+    }
+
+    pub(crate) fn with_model_usage(
+        mut self,
+        usage: Option<&Arc<ModelUsage>>,
+        project: &str,
+    ) -> Self {
+        self.model_usage = usage.map(|usage| (Arc::clone(usage), project.to_owned()));
+        self
     }
 
     /// The provider identity an attempt marker and an approval record: the host route, the harness whose child runs the request, and the `provider/model` it names.
@@ -163,7 +188,7 @@ impl HostExecution {
     }
 
     /// Runs one request to its text. The wait ends at `deadline`; the text is charged against `allowance` and passes the render check before it is released, and `accounting` records what was read whatever the outcome. An answer from another model than the route names returns at once with empty text and the reported model, whatever its body, so the caller's model check closes review.
-    pub async fn complete(
+    pub(crate) async fn complete(
         &self,
         session: &str,
         (system, prompt): (&str, &str),
@@ -171,7 +196,7 @@ impl HostExecution {
         deadline: Instant,
         allowance: ResponseAllowance,
         accounting: &mut ResponseAccounting,
-    ) -> Result<AssistantText, HostFailure> {
+    ) -> Result<HostAnswer, HostFailure> {
         self.complete_gated(
             session,
             (system, prompt),
@@ -184,9 +209,9 @@ impl HostExecution {
         .await
     }
 
-    /// [`Self::complete`], with `gate` asked just before each send of the request's bytes, once the producer's command route is open: before the first send, and again before the replay the producer makes of a send whose outcome is unknown. A gate that refuses the first send sends nothing and returns an unsent [`SendError::EgressCheck`]; a gate that answers past `deadline` sends nothing and returns an unsent [`SendError::Deadline`]. A refused replay resends nothing, and the request fails as sent, since the first send may have reached the host.
+    /// [`Self::complete`], with `gate` asked just before each send of the request's bytes, once the producer's command route is open: before the first send, and again before the replay the producer makes of a send whose outcome is unknown. A gate that refuses the first send sends nothing and returns an unsent [`SendError::EgressCheck`]; a gate that answers past `deadline` sends nothing and returns an unsent [`SendError::Deadline`]. A refused replay resends nothing, and the request fails as sent, since the first send may have reached the host. A send that the host refuses ahead of a run is an unsent [`SendError::NotReady`].
     #[allow(clippy::too_many_arguments)]
-    pub async fn complete_gated(
+    pub(super) async fn complete_gated(
         &self,
         session: &str,
         (system, prompt): (&str, &str),
@@ -195,7 +220,7 @@ impl HostExecution {
         allowance: ResponseAllowance,
         accounting: &mut ResponseAccounting,
         gate: &(dyn Fn() -> bool + Sync),
-    ) -> Result<AssistantText, HostFailure> {
+    ) -> Result<HostAnswer, HostFailure> {
         let unsent = |error| HostFailure { error, sent: false };
         let remaining = || deadline.saturating_duration_since(Instant::now());
         if remaining().is_zero() {
@@ -205,11 +230,13 @@ impl HostExecution {
             &self.project_root,
             &self.harness,
             &self.credential_fingerprints,
+            &self.provider_addresses,
         );
         let mut child = match tokio::time::timeout(remaining(), connect).await {
             Ok(Ok(producer)) => ChildSession {
                 producer: Some(producer),
                 session: session.to_string(),
+                usage: None,
             },
             Ok(Err(_)) => return Err(unsent(SendError::Connect)),
             Err(_) => return Err(unsent(SendError::Deadline)),
@@ -233,6 +260,10 @@ impl HostExecution {
             }
             true
         };
+        let pending = self
+            .model_usage
+            .as_ref()
+            .and_then(|(usage, project)| usage.prepare_project(project, ProjectKind::Review));
         let started = tokio::time::timeout(
             remaining(),
             child.producer().start_with_generation_gated(
@@ -248,7 +279,7 @@ impl HostExecution {
         let handle = match started {
             Ok(Ok(handle)) => handle,
             Ok(Err(error)) => {
-                let sent = error.send_outcome() != Some(HistorySummarizerSendOutcome::NotSent);
+                let sent = !error.is_unsent();
                 child.end(deadline).await;
                 return Err(HostFailure {
                     error: if sent {
@@ -271,21 +302,29 @@ impl HostExecution {
                 });
             }
         };
+        let attached = model_usage::attach(pending, || {
+            child.producer().claim_usage_receipt(&handle.run_id)
+        });
+        child.usage = attached;
         let output = child
             .producer()
             .await_output_with_timeout(&handle.run_id, remaining())
             .await;
+        let usage = child.usage.as_mut().and_then(AttachedCall::settle);
         child.end(deadline).await;
         let sent = |error| HostFailure { error, sent: true };
         // The provider ended the response itself without an answer, as a content filter does. The same request meets the same stop again, so the attempt reads as the model declining, which settles the review on this request.
         if let Err(HistorySummarizerProducerError::RunFailed { detail, .. }) = &output
             && host_runtime::model_execution::backend::is_provider_stop(detail)
         {
-            return Ok(AssistantText {
-                text: String::new(),
-                stop_reason: Some(StopReason::Refusal),
-                model: None,
-                accounting: *accounting,
+            return Ok(HostAnswer {
+                text: AssistantText {
+                    text: String::new(),
+                    stop_reason: Some(StopReason::Refusal),
+                    model: None,
+                    accounting: *accounting,
+                },
+                usage,
             });
         }
         let output = output.map_err(|error| {
@@ -304,11 +343,14 @@ impl HostExecution {
             let charged = |limit: u64| bytes.min(usize::try_from(limit).unwrap_or(usize::MAX));
             accounting.transport_bytes = charged(allowance.raw_response_bytes);
             accounting.decoded_text_bytes = charged(allowance.decoded_text_bytes);
-            return Ok(AssistantText {
-                text: String::new(),
-                stop_reason: Some(StopReason::EndTurn),
-                model: output.model,
-                accounting: *accounting,
+            return Ok(HostAnswer {
+                text: AssistantText {
+                    text: String::new(),
+                    stop_reason: Some(StopReason::EndTurn),
+                    model: output.model,
+                    accounting: *accounting,
+                },
+                usage,
             });
         }
         let over = |limit: u64| u64::try_from(bytes).unwrap_or(u64::MAX) > limit;
@@ -327,15 +369,18 @@ impl HostExecution {
             return Err(sent(SendError::Transport));
         }
         check_render(output.text.as_bytes(), None).map_err(|_| sent(SendError::EgressCheck))?;
-        Ok(AssistantText {
-            text: output.text,
-            stop_reason: Some(if output.length_capped {
-                StopReason::MaxTokens
-            } else {
-                StopReason::EndTurn
-            }),
-            model: output.model,
-            accounting: *accounting,
+        Ok(HostAnswer {
+            text: AssistantText {
+                text: output.text,
+                stop_reason: Some(if output.length_capped {
+                    StopReason::MaxTokens
+                } else {
+                    StopReason::EndTurn
+                }),
+                model: output.model,
+                accounting: *accounting,
+            },
+            usage,
         })
     }
 }

@@ -177,7 +177,9 @@ The summarizer sees each tool result as one digest:
 ```
 
 The first form shows an output of at most 2,000 bytes whole; the second
-shows a larger one through two excerpts.
+shows a larger one through two excerpts. A result of a transient tool
+(`retention.transient_tools`) is shown as `<call>; <status>; bytes=N` alone,
+whatever its size.
 
 `<call>` is the call's `TC:` summary: `TC: <description>`, `TC: <name>(<key
 arg>)`, or `TC: <name>`, and `TC: <tool name>` for a result whose call is
@@ -245,6 +247,8 @@ and `digest` render the rest:
   cache stays valid when the configuration changes.
 - For a larger output, `head` and `tail` are the first and last nonblank
   lines with trailing whitespace trimmed; one nonblank line is `head` alone.
+  An ASCII control character counts as whitespace here, so a line of escape
+  characters alone is blank, and one that ends on them ends ahead of them.
   A double quote or a citation-marker bracket in a line becomes a single
   quote, and any other
   whitespace character, such as a carriage return or a Unicode line
@@ -287,13 +291,16 @@ the result's message; on a message without narrative, a call whose result is
 in a later message or outside the set shows its bare `TC:` line, and a
 message with narrative shows only its digests. A tool-only user or tool
 message joins the `A` block at both sites, and both sites replace a native
-marker bracket in a presented part with a plain quote.
+marker bracket in a presented part with a plain quote, and each ASCII control
+character with a space. A tab and the ends of a line stay. That holds for every
+part, a message's text as well as a digest, and one byte takes the place of one.
 
 The boundary computes a result's outcome half once per block content. The
 boundary token cache stores it beside the block's token count, keyed by the
 block id and validated by the block's byte length and content hash, so a warm
-trigger check reads no tool output and serializes no JSON. A cold block's
-digest reads a whole output of at most 2,000 bytes, or the first and last
+trigger check reads no tool output and serializes no JSON. The result of a
+transient tool is the exception: its short outcome is made at each check. A cold
+block's digest reads a whole output of at most 2,000 bytes, or the first and last
 nonblank lines of a larger one, and serializes a JSON output once, alongside
 the token count the same pass computes. A cached whole outcome is at most
 about 2 KiB, and the cache counts its bytes against its retained-bytes budget.

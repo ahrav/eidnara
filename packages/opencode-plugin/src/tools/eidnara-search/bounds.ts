@@ -18,6 +18,18 @@ export function boundDynamicField(text: string): string {
     return truncateUtf8Bytes(text, MAX_RENDER_FIELD_BYTES);
 }
 
+/** Unicode's ends of a line: CRLF, which is one, LF, CR, VT, FF, NEL, LS and PS. */
+const LINE_END = /\r\n|[\n\r\v\f\u0085\u2028\u2029]/g;
+
+/**
+ * Text from outside the tool, already cut to its bound, with `end` for each of its line ends. By default each further
+ * line stands two spaces in, so that only the answer's own lines open at the first column. The caller writes what
+ * stands ahead of the first line: two spaces, or the answer's own words.
+ */
+export function continueLines(text: string, end: "\n  " | " " = "\n  "): string {
+    return text.replace(LINE_END, end);
+}
+
 export function renderAntiMemoryWarningLine(args: {
     trigger: string;
     rejectedStrategy: string;
@@ -25,13 +37,19 @@ export function renderAntiMemoryWarningLine(args: {
     saferAlternative: string | null | undefined;
     boundField: (text: string) => string;
     citation?: string;
+    /** Marked stale: the line then tells of a rejection that has ended, and asks for no check. */
+    isStale?: boolean;
 }): string {
     // `boundField` can erase a non-empty alternative, so the renderer tests its output before adding the clause.
     const boundedAlternative = args.saferAlternative ? args.boundField(args.saferAlternative) : "";
     const alternative =
         boundedAlternative.length > 0 ? ` Safer alternative: ${boundedAlternative}.` : "";
     const citation = args.citation ? ` (see ${args.citation})` : "";
-    return `⚠ Previously rejected: ${args.boundField(args.rejectedStrategy)}. Reason: ${args.boundField(args.rejectionReason)}.${alternative} Verify before proceeding: confirm the rejection no longer applies to ${args.boundField(args.trigger)}.${citation}`;
+    const trigger = args.boundField(args.trigger);
+    const advice = args.isStale
+        ? `The rejection no longer applies${trigger ? ` to ${trigger}` : ""}.`
+        : `Verify before proceeding: confirm the rejection no longer applies to ${trigger}.`;
+    return `⚠ Previously rejected: ${args.boundField(args.rejectedStrategy)}. Reason: ${args.boundField(args.rejectionReason)}.${alternative} ${advice}${citation}`;
 }
 
 export type QueryBoundsViolation = "bytes" | "tokens" | "atoms";
@@ -83,7 +101,8 @@ export function countQueryAtoms(query: string): number {
     return splitQueryOperands(query).length;
 }
 
-const OBJECT_ID = /^mem_[0-9a-f]{32}$/;
+/** The id of a memory as the tool and capture write it, or as an accepted proposal of the memory reviewer writes it. */
+export const OBJECT_ID = /^(?:mem_[0-9a-f]{32}|memreview-decision-[0-9a-f]{64})$/;
 const OBJECT_ID_AT_COMMIT = /^(mem_[0-9a-f]{32})@\d+$/;
 
 /** A whole query of bare ids or legacy `id@commit` tokens, deduplicated in request order. */

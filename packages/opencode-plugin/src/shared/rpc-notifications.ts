@@ -210,7 +210,8 @@ export function notifySession(
  * socket that took it counts. `onUnshown` runs once `answerWaitMs` has passed without an acknowledgement,
  * at once where no TUI of protocol 2 is connected, and for an answer that a cap drops while that time
  * runs; its argument says whether the answer still waits. `onShown` runs once it has been shown, which can be behind
- * `onUnshown`. The deletion of the session drops its answers, and the end of the server all, without a word.
+ * `onUnshown`. The deletion of the session drops its answers, and the end of the server all, without a word. An answer
+ * that `isPassing` is true at its time alone, so it is dropped there, and no terminal is offered it later.
  */
 export function answerSession(answer: {
     command: string;
@@ -218,6 +219,7 @@ export function answerSession(answer: {
     type: string;
     payload: Record<string, unknown>;
     prompt?: string | undefined;
+    isPassing?: boolean | undefined;
     onUnshown: (waits: boolean) => void;
     onShown?: () => void;
 }): void {
@@ -234,13 +236,17 @@ export function answerSession(answer: {
     const timer = undefined;
     const waiting: WaitingAnswer = { notification, command, prompt, timer, onUnshown, onShown };
     waitingAnswers.push(waiting);
+    const goUnshown = () => {
+        if (answer.isPassing) takeWaitingAnswers((candidate) => candidate === waiting);
+        onUnshown(!answer.isPassing);
+    };
     if ([...sinks].some((sink) => !isLegacySink(sink))) {
         waiting.timer = setTimeout(() => {
             waiting.timer = undefined;
-            onUnshown(true);
+            goUnshown();
         }, answerWaitMs);
     } else {
-        onUnshown(true);
+        goUnshown();
     }
     if (waitingAnswers.length <= MAX_WAITING_ANSWERS) return;
     const [oldest] = waitingAnswers;

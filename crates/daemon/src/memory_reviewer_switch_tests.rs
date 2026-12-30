@@ -91,6 +91,44 @@ impl host_runtime::model_execution::backend::LlmExecutionBackend for IdleBackend
     }
 }
 
+/// The host refuses the send of a review for the session's key or address. No model has seen it, so the attempt is charged nothing.
+#[tokio::test(flavor = "current_thread")]
+async fn a_review_that_the_host_refuses_for_the_session_was_not_sent() {
+    use crate::history_summarizer_producer::host_terminal_for_test;
+    use crate::memory_reviewer::host_execution::HostFailure;
+    use crate::memory_reviewer::model_request::SendError;
+    for (code, error, sent) in [
+        ("credential_unavailable", SendError::NotReady, false),
+        ("harness_unavailable", SendError::NotReady, false),
+        ("internal_error", SendError::Transport, true),
+    ] {
+        let state = Arc::new(ProducerState::default());
+        let refusal = Err(host_terminal_for_test(code));
+        state.start_errors.lock().unwrap().push_back(refusal);
+        let host = crate::memory_reviewer::host_execution::HostExecution::new(
+            Arc::new(TestProducerFactory { state }),
+            PathBuf::from("/"),
+            "pi".to_owned(),
+            BTreeMap::new(),
+            addresses_of("pi"),
+            MODEL.to_owned(),
+        );
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+        let failed = host
+            .unwrap()
+            .complete(
+                "a session",
+                ("", "prompt"),
+                1,
+                deadline,
+                memory_store::memory_reviewer_ledger::ResponseAllowance::FULL,
+                &mut Default::default(),
+            )
+            .await;
+        assert_eq!(failed.err(), Some(HostFailure { error, sent }), "{code}");
+    }
+}
+
 struct Rig {
     config: DaemonConfig,
     handler: Handler,
@@ -126,7 +164,13 @@ impl Rig {
             );
         }
         let status = Arc::new(MemoryReviewerStatus::default());
-        let worker = new_worker(&handler, &state, &store, dir.path(), &status);
+        let worker = new_worker(
+            &handler,
+            Arc::clone(&handler.producer_factory),
+            &store,
+            dir.path(),
+            &status,
+        );
         Self {
             config,
             handler,
@@ -208,6 +252,7 @@ impl Rig {
                 epoch: self.handler.source_capture.epoch(),
                 documents: None,
                 candidates: true,
+                transient_tools: Default::default(),
             })
             .expect("a charged window")
             .run();
@@ -303,7 +348,7 @@ impl Rig {
     fn restarted(&self) -> Arc<Worker> {
         new_worker(
             &self.handler,
-            &self.state,
+            Arc::clone(&self.handler.producer_factory),
             &self.store,
             self._dir.path(),
             &self.status,
@@ -347,6 +392,13 @@ impl Rig {
                 .dispatch_value_for_test(test_route(FIRST), request)
                 .await,
         )
+    }
+
+    /// The first page of `review.list`, asked on the route of session `s1`.
+    async fn review_list(&self) -> Value {
+        let root = self.project.to_str().unwrap();
+        let request = json!({"method": "review.list", "session_id": "s1", "project_root": root});
+        self.call(request).await
     }
 
     /// Runs a drain while a harness answers each classifier request with `changes` as the probability of a change, and returns the runs settled with the requests the harness received.
@@ -597,7 +649,7 @@ async fn a_listing_that_does_not_return_ends_the_pass_with_a_line() {
 
 fn new_worker(
     handler: &Handler,
-    state: &Arc<ProducerState>,
+    producers: Arc<dyn HistorySummarizerProducerFactory>,
     store: &Arc<MemoryStore>,
     home: &Path,
     status: &Arc<MemoryReviewerStatus>,
@@ -611,26 +663,27 @@ fn new_worker(
             credentials: Default::default(),
             credential_identities: Default::default(),
             worker_instance: "worker-switch".to_string(),
+            names_bedrock_endpoint: false,
         }),
         home: home.to_path_buf(),
         store: Arc::clone(store),
         kernel: Arc::new(move || kernel.kernel_store().ok()),
         projects: Arc::new(move || module_projects(&project_store, &bindings, None)),
+        open_routes: Arc::new(|_| None),
         status: Arc::clone(status),
         permits: Arc::new(InvestigationPermits::default()),
         providers: Providers::production(None),
         rejection: Default::default(),
         switched: SwitchedReview::through(
-            Arc::new(TestProducerFactory {
-                state: Arc::clone(state),
-            }),
+            producers,
             handler.capture_consent.clone(),
             handler.review_reads.clone(),
             memory_by_root(handler.config_loader()),
             // As the daemon builds it: the coordinator says whether a search lifecycle owner runs the claim consumer.
             Some(Arc::new(move || claims.claims_feed_search())),
             Arc::clone(&handler.review_classifiers),
-        ),
+        )
+        .with_model_usage(Arc::clone(&handler.model_usage)),
     })
 }
 
@@ -643,6 +696,96 @@ const RETIRE_CITING_SOURCE: &str = r#"{"v":1,"step":{"kind":"propose","action":"
 const RETIRE_CITING_MEMORY: &str = r#"{"v":1,"step":{"kind":"propose","action":"retire","support":[],"contradictions":[{"alias":"ref-1"}],"limitations":[],"uncertainty":"low"}}"#;
 const RETIRE_UNSURE: &str = r#"{"v":1,"step":{"kind":"propose","action":"retire","support":[],"contradictions":[{"alias":"ref-3"}],"limitations":[],"uncertainty":"medium"}}"#;
 const REVISE_CITING_LATER: &str = r#"{"v":1,"step":{"kind":"propose","action":"revise","new_text":"User stated: Cut release branches from main every Tuesday.","support":[],"contradictions":[{"alias":"ref-3"}],"limitations":[],"uncertainty":"low"}}"#;
+
+/// The worker's hosted review calls count in the bound project's status, not in the session.
+/// The recorded-review caveat stands independently, even once its gate closes.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn hosted_review_usage_and_the_recorded_gate_are_independent_in_status() {
+    use crate::history_summarizer_producer::host_tests::TestHost;
+
+    let host = TestHost::answering(
+        &json!({"input": 12, "output": 7, "cache_read": 4, "cache_write": 0}),
+        |request| match request.model.as_str() {
+            ANSWERING_SMALL => FLAG.to_owned(),
+            ANSWERING_MODEL => RETIRE_CITING_LATER.to_owned(),
+            other => panic!("unexpected review model: {other}"),
+        },
+    )
+    .await;
+    let rig = Rig::open(ReviewApply::Propose).await;
+    for (channel, session) in [(FIRST, "s1"), (SECOND, "s2"), (THIRD, "s3")] {
+        rig.handler.bind_route(
+            test_route(channel),
+            SessionBinding {
+                config: rig.config.clone(),
+                credential_fingerprints: BTreeMap::new(),
+                provider_addresses: StatedAddresses::default(),
+                ..binding_with_harness(rig.project.to_str().unwrap(), "pi", session)
+            },
+        );
+    }
+    rig.state_rules(&[THURSDAY]).await;
+    rig.user_says_later("later-1", 1_700_000_000_000, TUESDAY)
+        .await;
+    let review = &rig.handler.memory_reviewer_status;
+    let status = async || {
+        tool_body(
+            rig.handler
+                .handle_session_status_value(
+                    test_route(FIRST),
+                    &json!({"method": "session.status", "session_id": "s1"}),
+                )
+                .await,
+        )
+    };
+    review.set_switched_review(true);
+    let switched = status().await;
+    assert!(switched.get("recorded_review_usage_excluded").is_none());
+    assert!(switched.get("model_usage").is_none());
+    review.set_activation(ActivationState::Open);
+    let recorded = status().await;
+    assert_eq!(recorded["recorded_review_usage_excluded"], true);
+    assert!(recorded.get("model_usage").is_none());
+
+    let worker = new_worker(
+        &rig.handler,
+        host.producer_factory(),
+        &rig.store,
+        rig._dir.path(),
+        &rig.status,
+    );
+    let settled = tokio::time::timeout(
+        Duration::from_secs(30),
+        worker.drain(&CancellationToken::new()),
+    )
+    .await
+    .expect("the switched review settles");
+    assert_eq!(settled, 1);
+
+    let counted = status().await;
+    assert_eq!(
+        counted["model_usage"]["project"],
+        json!([{
+            "kind": "review", "calls": 2, "unreported": 0, "refused": 0,
+            "input": 24, "output": 14, "cache_read": 8, "cache_write": 0
+        }])
+    );
+    assert!(counted["model_usage"].get("session").is_none());
+    assert_eq!(counted["recorded_review_usage_excluded"], true);
+    let other = rig.project.join("other-project");
+    let unrelated = binding_with_harness(other.to_str().unwrap(), "pi", "s1");
+    assert!(rig.handler.model_usage.status(&unrelated).is_none());
+    review.expire_for_test();
+    let stale = status().await;
+    assert_eq!(stale["recorded_review_usage_excluded"], true);
+    assert_eq!(stale["model_usage"], counted["model_usage"]);
+    review.set_activation(ActivationState::Closed("absent"));
+    review.set_switched_review(false);
+    let closed = status().await;
+    assert_eq!(closed["recorded_review_usage_excluded"], true);
+    assert_eq!(closed["model_usage"], counted["model_usage"]);
+    host.end().await;
+}
 
 /// States two rules, then has the user replace the first in a later session, and runs the review to its end with the model retiring the replaced rule. The other rule has no later evidence and is left unreviewed.
 async fn reviewed(apply: ReviewApply) -> Rig {
@@ -737,6 +880,7 @@ async fn a_switched_project_is_reviewed_on_later_evidence_and_propose_changes_no
         [screen.session_id.clone(), first.session_id.clone()]
     );
     assert_eq!(rig.state.harnesses.lock().unwrap().as_slice(), ["pi", "pi"]);
+    rig.state.assert_stated_as("pi");
 
     let root = rig.project.to_string_lossy().to_string();
     let authority = rig
@@ -748,6 +892,8 @@ async fn a_switched_project_is_reviewed_on_later_evidence_and_propose_changes_no
     let outcomes = list_review_outcomes(&rig.store, &root, None, 16).unwrap();
     assert_eq!(outcomes.outcomes.len(), 1);
     assert!(outcomes.outcomes.iter().all(|outcome| outcome.selected));
+    let page = rig.review_list().await;
+    assert_eq!(page["items"].as_array().map(Vec::len), Some(1), "{page}");
 
     let block = rig.block().await;
     assert!(block.contains(&stated(THURSDAY)), "{block}");
@@ -808,6 +954,29 @@ async fn the_small_chat_model_keeps_a_memory_and_flags_on_any_other_answer() {
         assert_eq!(attempts.last().unwrap().model, MODEL, "{answer}");
         assert!(rig.block().await.contains(&stated(THURSDAY)), "{answer}");
     }
+}
+
+/// Both models of a review read a later message with a space for the control character that it holds.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn both_stages_of_a_review_read_a_control_character_as_a_space() {
+    let rig = Rig::open(ReviewApply::Contest).await;
+    rig.state_rules(&[THURSDAY, LINTER]).await;
+    let [printed, read] =
+        ["\u{8}", " "].map(|mark| TUESDAY.replace(" now", &format!("{mark} now")));
+    rig.user_says_later("later-1", 1_700_000_000_000, &printed)
+        .await;
+    rig.decides(&[UNSURE]);
+    rig.answers(&[RETAIN]);
+    assert_eq!(rig.drain().await, 1);
+    let attempts = rig.attempts();
+    assert_eq!(
+        attempts.len(),
+        2,
+        "a stage-1 request and a proposal request"
+    );
+    let state: Value = serde_json::from_str(&attempts[0].prompt).expect("the state is JSON text");
+    assert_eq!(state["later"][0]["text"], read);
+    assert!(attempts[1].prompt.contains(&read), "{}", attempts[1].prompt);
 }
 
 /// A later message that holds a credential is no evidence for a review: source capture stores no message it finds a credential in, so the reviewer has nothing to read and sends no request. The same statement without the credential is stored and reviewed, and neither request it causes holds the credential.
@@ -2158,6 +2327,15 @@ async fn a_claim_that_falls_while_its_review_runs_changes_nothing() {
         let rig =
             a_later_statement_of(COMMAND_BODY, Some(COMMAND_LINE), COMMAND_LINE, "first").await;
         let later = memory_id(&rig, &stated(TYPED_LINE)).await;
+        let earlier = [memory_id(&rig, &stated(THURSDAY)).await];
+        let kernel = rig.handler.kernel.kernel_store().unwrap();
+        let stored = || {
+            kernel
+                .decisions_for_objects_as_of(&earlier, kernel.tip().unwrap())
+                .unwrap()
+        };
+        let before = stored();
+        assert_eq!(before.len(), 1);
         rig.flagged(&[if revise {
             REVISE_CITING_LATER
         } else {
@@ -2188,6 +2366,11 @@ async fn a_claim_that_falls_while_its_review_runs_changes_nothing() {
         rig.state.notify.notify_one();
         assert_eq!(drain.await.unwrap(), 1, "{fall}");
         assert_eq!(rig.attempts().len(), 2, "both models answered: {fall}");
+        assert_eq!(
+            stored(),
+            before,
+            "the review changed the stored statement: {fall}, revise: {revise}"
+        );
         let block = rig.block().await;
         let line = block.lines().find(|line| line.contains(THURSDAY));
         if !line.is_some_and(|line| !line.contains("; contested ")) {
@@ -3360,6 +3543,119 @@ async fn a_switch_turned_off_in_the_user_tier_ends_review_at_the_next_pass() {
     assert_eq!(listed(&off), [None]);
 }
 
+/// A model that the user names while the session is open is asked nothing for a session whose calls of that provider the
+/// host refuses: for its key, also where it shows none, for an address that it does not state, or for one that it states
+/// though the daemon follows none. An older session of the same root that the host serves has the reviews, and an older
+/// binding of the same session has not, whichever of the two is open. A session that was held at its bind has them once the
+/// models that are named ask no provider that it is held for.
+///
+/// The plugin can state an address by the models alone that its configuration named. So of another model of a provider that
+/// had one named, nobody knows where the harness calls it: the session has no review by it until it binds anew.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_model_named_behind_the_bind_reviews_nothing_that_the_host_would_refuse() {
+    use host_runtime::{AddressDifference, CredentialDifference, RouteDifferences};
+    const GATEWAY: &str = "https://gateway.test";
+    let rig = Rig::open(ReviewApply::Contest).await;
+    let open = |channel: u16,
+                session: &str,
+                names: &DaemonConfig,
+                found: &RouteDifferences,
+                stated: &str| {
+        let mut identity = kernel_route_fixtures::route_identity(&rig.project, "pi", session);
+        identity.credential_fingerprints = [("openai".into(), channel.to_string())].into();
+        identity.provider_addresses = [("openai".into(), stated.into())].into();
+        if stated.is_empty() {
+            identity.provider_addresses.clear();
+        }
+        let loaded = (
+            Arc::new(names.clone()),
+            kernel_routes::ProjectBinding::new(&rig.project),
+        );
+        (rig.handler).bind_session(test_route(channel), identity, Some(found), loaded);
+    };
+    let reviewed_under = |names: &DaemonConfig| {
+        let projects = module_projects(&rig.store, &rig.handler.bindings, Some(names));
+        let review = projects.into_iter().find_map(|project| project.review)?;
+        review.credential_fingerprints["openai"].parse::<u16>().ok()
+    };
+    let close = |channel: u16| rig.handler.unbind_route(test_route(channel));
+    let clear = || rig.handler.bindings.lock().unwrap().clear();
+    let of = |model: &str| {
+        let mut names = switch_config(ReviewApply::Contest);
+        names.memory_reviewer.model = Some(model.to_string());
+        names.memory_reviewer.stage1_model = Some(model.to_string());
+        names
+    };
+    let (anthropic, openai) = (&of("anthropic/reviews"), &of("openai/reviews"));
+    let own = &RouteDifferences::default();
+    let key = |word| RouteDifferences {
+        credentials: [("openai", word)].into(),
+        ..RouteDifferences::default()
+    };
+    let unstated = &RouteDifferences {
+        addresses: [("openai", AddressDifference::AbsentOnRoute)].into(),
+        ..RouteDifferences::default()
+    };
+    for (found, stated) in [
+        (unstated, ""),
+        (&key(CredentialDifference::Differs), "not_moved"),
+        (&key(CredentialDifference::AbsentOnRoute), "not_moved"),
+        (own, GATEWAY),
+    ] {
+        let case = format!("{found:?}, {stated}");
+        clear();
+        open(FIRST, "s1", anthropic, own, "not_moved");
+        open(SECOND, "s2", anthropic, found, stated);
+        assert_eq!(reviewed_under(anthropic), Some(SECOND), "{case}");
+        assert_eq!(reviewed_under(openai), Some(FIRST), "{case}");
+        close(FIRST);
+        assert_eq!(reviewed_under(openai), None, "{case}");
+        clear();
+        open(FIRST, "s1", anthropic, own, "not_moved");
+        open(SECOND, "s1", anthropic, found, stated);
+        assert_eq!(reviewed_under(openai), None, "{case}, one session");
+        close(SECOND);
+        assert_eq!(reviewed_under(openai), None, "{case}, one session");
+        open(THIRD, "s3", anthropic, own, "not_moved");
+        assert_eq!(reviewed_under(openai), Some(THIRD), "{case}, one session");
+    }
+
+    clear();
+    open(FIRST, "s1", openai, unstated, "");
+    assert_eq!(reviewed_under(openai), None);
+    assert_eq!(reviewed_under(anthropic), Some(FIRST));
+
+    // The models of a chain count for the reviews as well, since the session is held for them. A model for stage 1 that nobody
+    // named is derived once the switch is on, and the bind ahead of that knew nothing of it.
+    let chained = &mut of("anthropic/reviews");
+    chained.model_chain = vec!["openai/chain".to_string()];
+    assert_eq!(reviewed_under(chained), None);
+    let on = &mut of("anthropic/claude-sonnet-5");
+    on.model_chain = vec!["anthropic/claude-sonnet-5".to_string()];
+    on.memory_reviewer.stage1_model = None;
+    let off = &mut on.clone();
+    off.memory_reviewer.enabled = false;
+    clear();
+    open(FIRST, "s1", off, own, "");
+    assert_eq!(reviewed_under(on), None);
+    on.memory_reviewer.review = crate::config::ReviewScope::Session;
+    assert_eq!(reviewed_under(on), Some(FIRST), "no first stage");
+    on.memory_reviewer.review = crate::config::ReviewScope::Memory;
+    open(SECOND, "s1", on, own, "");
+    assert_eq!(reviewed_under(on), Some(SECOND));
+
+    let other = &of("openai/other");
+    clear();
+    open(FIRST, "s1", openai, own, "not_moved");
+    assert_eq!(reviewed_under(openai), Some(FIRST));
+    assert_eq!(reviewed_under(other), None);
+    close(FIRST);
+    assert_eq!(reviewed_under(openai), Some(FIRST), "kept behind its close");
+    assert_eq!(reviewed_under(other), None);
+    open(SECOND, "s1", other, own, "not_moved");
+    assert_eq!(reviewed_under(other), Some(SECOND));
+}
+
 /// A review records a user's sentence as a row of its own only where the root's own load has each switch of capture on as well, since a project's file can turn each of them off.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_project_that_turns_capture_off_has_no_sentence_recorded_by_a_review() {
@@ -3938,33 +4234,40 @@ async fn a_later_memory_past_the_first_walk_contests_the_statement() {
 /// A response the provider stopped itself settles the review on that request as the model declining: one request is made and the statement stays.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_response_the_provider_stopped_settles_the_review_on_one_request() {
-    let rig = Rig::open(ReviewApply::Apply).await;
-    rig.state_rules(&[THURSDAY]).await;
-    rig.user_says_later("later-1", 1_700_000_000_000, TUESDAY)
-        .await;
-    rig.decides(&[FLAG]);
-    rig.state.await_results.lock().unwrap().push_back(Err(
-        HistorySummarizerProducerError::RunFailed {
-            run_id: "run".to_string(),
-            detail: host_runtime::model_execution::backend::PI_PROVIDER_STOP_MESSAGE.to_string(),
-            classification: None,
-            class_field_present: false,
-        },
-    ));
-    assert_eq!(rig.drain().await, 1);
-    assert_eq!(rig.attempts().len(), 2);
-    let root = rig.project.to_string_lossy().to_string();
-    let outcomes = list_review_outcomes(&rig.store, &root, None, 16).unwrap();
-    assert_eq!(outcomes.outcomes.len(), 1);
-    assert!(!outcomes.outcomes[0].selected);
-    assert_eq!(
-        outcomes.outcomes[0].abstained_reason,
-        Some(memory_store::memory_reviewer_ledger::AbstainReason::ModelDeclined)
-    );
-    assert!(rig.block().await.contains(&stated(THURSDAY)));
-    assert_eq!(rig.drain().await, 0);
-    assert_eq!(rig.attempts().len(), 2);
-    assert_eq!(rig.status.activation_state(), ActivationState::Open);
+    use host_runtime::model_execution::backend;
+    for stopped in [
+        backend::PI_PROVIDER_STOP_MESSAGE,
+        backend::PI_CONTENT_FILTER_MESSAGE,
+        backend::OPENCODE_CONTENT_FILTER_MESSAGE,
+    ] {
+        let rig = Rig::open(ReviewApply::Apply).await;
+        rig.state_rules(&[THURSDAY]).await;
+        rig.user_says_later("later-1", 1_700_000_000_000, TUESDAY)
+            .await;
+        rig.decides(&[FLAG]);
+        rig.state.await_results.lock().unwrap().push_back(Err(
+            HistorySummarizerProducerError::RunFailed {
+                run_id: "run".to_string(),
+                detail: stopped.to_string(),
+                classification: None,
+                class_field_present: false,
+            },
+        ));
+        assert_eq!(rig.drain().await, 1);
+        assert_eq!(rig.attempts().len(), 2);
+        let root = rig.project.to_string_lossy().to_string();
+        let outcomes = list_review_outcomes(&rig.store, &root, None, 16).unwrap();
+        assert_eq!(outcomes.outcomes.len(), 1);
+        assert!(!outcomes.outcomes[0].selected);
+        assert_eq!(
+            outcomes.outcomes[0].abstained_reason,
+            Some(memory_store::memory_reviewer_ledger::AbstainReason::ModelDeclined)
+        );
+        assert!(rig.block().await.contains(&stated(THURSDAY)));
+        assert_eq!(rig.drain().await, 0);
+        assert_eq!(rig.attempts().len(), 2);
+        assert_eq!(rig.status.activation_state(), ActivationState::Open);
+    }
 }
 
 /// A classifier that fails spends the attempts of one job, whether the harness reports a failure code or returns answers outside the question types. Each failed request is one attempt, the project's other reviews stay queued for a later pass, and no chat request is made.
@@ -4312,7 +4615,6 @@ async fn contest_moves_a_contradicted_statement_from_the_block_to_labeled_search
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_automatic_dispute_keeps_a_restrictive_mark_written_after_its_read() {
     use crate::memory_reviewer::review_cycle::{Applied, ApplyScope, apply_proposal};
-    use crate::memory_reviewer::settlement::read_selected_proposal;
     use std::sync::atomic::{AtomicI64, Ordering};
 
     for (mark, kept, restated) in [
@@ -4326,21 +4628,9 @@ async fn an_automatic_dispute_keeps_a_restrictive_mark_written_after_its_read() 
         let summary = stated(THURSDAY);
         let id = memory_id(&rig, &summary).await;
         let root = rig.project.to_string_lossy();
-        let outcomes = list_review_outcomes(&rig.store, &root, None, 16).unwrap();
-        assert_eq!(outcomes.outcomes.len(), 1);
-        let job = &outcomes.outcomes[0].causal_identity;
+        let (selected, job, [kernel_incarnation, memstore_incarnation]) = selected_proposal(&rig);
         let kernel = rig.handler.kernel.kernel_store().unwrap();
         let project = kernel_routes::ProjectBinding::new(&rig.project);
-        let budget = kernel::applicability::EvalBudget::new(
-            Some(std::time::Instant::now() + Duration::from_secs(5)),
-            Arc::default(),
-        );
-        let kernel_incarnation = kernel
-            .database_incarnation_id_within_budget(&budget)
-            .unwrap();
-        let memstore_incarnation = rig.store.memory_reviewer_store_incarnation().unwrap();
-        let selected = read_selected_proposal(&kernel, &rig.store, &root, job, crate::now_ms())
-            .expect("a validated, still actionable retirement");
         assert_eq!(selected.proposal.action, kernel::ProposalAction::Retire);
         assert!(
             matches!(&selected.proposal.target, kernel::ProposalTarget::Memory(target) if target.object_id == id)
@@ -4387,7 +4677,7 @@ async fn an_automatic_dispute_keeps_a_restrictive_mark_written_after_its_read() 
                 &kernel,
                 &rig.store,
                 scope,
-                job,
+                &job,
                 ReviewApply::Contest,
                 Some(&later),
                 crate::now_ms(),
@@ -4455,13 +4745,18 @@ async fn an_automatic_dispute_keeps_a_restrictive_mark_written_after_its_read() 
     }
 }
 
-/// A proposal whose target `contest` disputed stays acceptable: the dispute is recorded as an admission of its own, the statement's last change is the one the proposal names, and the Kernel acceptance `review.accept` runs retires the statement.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_proposal_whose_target_contest_disputed_is_still_accepted() {
-    let rig = reviewed(ReviewApply::Contest).await;
-    assert_eq!(rig.active_review_holds(), 1);
+/// The proposal that the one review of `rig` selected, with the causal identity of its job and the incarnations of the
+/// Kernel and of the Memory Store that an acceptance of it runs under.
+fn selected_proposal(
+    rig: &Rig,
+) -> (
+    crate::memory_reviewer::settlement::SelectedProposal,
+    String,
+    [String; 2],
+) {
     let root = rig.project.to_string_lossy().to_string();
     let outcomes = list_review_outcomes(&rig.store, &root, None, 16).unwrap();
+    assert_eq!(outcomes.outcomes.len(), 1);
     let identity = outcomes.outcomes[0].causal_identity.clone();
     let kernel = rig.handler.kernel.kernel_store().unwrap();
     let budget = kernel::applicability::EvalBudget::new(
@@ -4479,7 +4774,75 @@ async fn a_proposal_whose_target_contest_disputed_is_still_accepted() {
         &identity,
         crate::now_ms(),
     )
-    .expect("the disputed proposal reads under its hold");
+    .expect("the proposal reads under its hold");
+    (
+        selected,
+        identity,
+        [kernel_incarnation, memstore_incarnation],
+    )
+}
+
+/// `review.accept` from a route that names a person applies a proposal to a statement of the project. Its gate is the
+/// owner's acceptance record, and it is not held to the rule that `kernel.commit` keeps on such a route. The statement
+/// leaves what a session that names nobody finds.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_acceptance_from_a_named_route_retires_a_statement_of_the_project() {
+    use crate::memory_reviewer::activation::{ACCEPTANCE_RECORD, ACTIVATION_DIR};
+    use std::os::unix::fs::PermissionsExt;
+    let rig = reviewed(ReviewApply::Contest).await;
+    let (selected, identity, [kernel_incarnation, memstore_incarnation]) = selected_proposal(&rig);
+    let kernel::ProposalTarget::Memory(target) = &selected.proposal.target else {
+        panic!("{:?}", selected.proposal.target)
+    };
+    let kernel = rig.handler.kernel.kernel_store().unwrap();
+    let ids = [target.object_id.clone()];
+    let rows = kernel.decisions_for_objects_as_of(&ids, kernel.tip().unwrap());
+    let project = kernel_routes::ProjectBinding::new(&rig.project).scope_id();
+    assert_eq!(rows.unwrap()[0].scope_id, Some(project));
+
+    // The owner's record opens acceptance for the two live stores.
+    let home = tempfile::tempdir().unwrap();
+    let dir = home.path().join(ACTIVATION_DIR);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let record = json!({"schema": 1, "kernel_incarnation": kernel_incarnation,
+        "memstore_incarnation": memstore_incarnation, "evidence": "the owner's review"});
+    let path = dir.join(ACCEPTANCE_RECORD);
+    std::fs::write(&path, record.to_string()).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+    let set = rig.handler.memory_reviewer_home.set(home.path().to_owned());
+    set.expect("the rig names no home");
+
+    let route = test_route(91);
+    let binding = SessionBinding {
+        config: rig.config.clone(),
+        principal: Some("alice".to_owned()),
+        ..binding_with_harness(rig.project.to_str().unwrap(), "pi", "alice-1")
+    };
+    rig.handler.bind_route(route, binding);
+    let request = json!({"method": "review.accept", "session_id": "alice-1",
+        "project_root": rig.project, "causal_identity": identity, "operation_key": "hers",
+        "reference": selected.reference, "target": selected.proposal.target});
+    let answer = rig.handler.dispatch_value_for_test(route, request).await;
+    let answer = memory_auto_delivery_tests::body(answer);
+    assert_eq!(answer["kind"], "settled", "{answer}");
+    let effect = &answer["settlement"]["effect"];
+    assert_eq!(effect["kind"], "retired", "{answer}");
+    assert_eq!(effect["object_id"], ids[0], "{answer}");
+    assert_eq!(
+        rig.search().await,
+        [(stated(LINTER), "visible".to_string())]
+    );
+}
+
+/// A proposal whose target `contest` disputed stays acceptable: the dispute is recorded as an admission of its own, the statement's last change is the one the proposal names, and the Kernel acceptance `review.accept` runs retires the statement.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_proposal_whose_target_contest_disputed_is_still_accepted() {
+    let rig = reviewed(ReviewApply::Contest).await;
+    assert_eq!(rig.active_review_holds(), 1);
+    let root = rig.project.to_string_lossy().to_string();
+    let kernel = rig.handler.kernel.kernel_store().unwrap();
+    let (selected, identity, [kernel_incarnation, memstore_incarnation]) = selected_proposal(&rig);
     let accepted = crate::memory_reviewer::settlement::accept_selected_proposal(
         &kernel,
         rig.store
@@ -5725,7 +6088,7 @@ async fn thursday_stated() -> Rig {
     rig
 }
 
-/// At a session's end the review model reads the session's user messages beside every statement the block delivers. A later message that gives the rule a new value replaces the statement although it does not name the statement: the user's sentence is delivered as the user's statement, and the old statement leaves the block and stays on explicit search, labeled, with a record naming the effect, the sentence's row, and the message. A second drain reads nothing new and sends no request.
+/// At a session's end the review model reads the session's user messages beside every statement the block delivers. A later message that gives the rule a new value replaces the statement although it does not name the statement: the user's sentence is delivered as the user's statement, and the old statement leaves the block and stays on explicit search, labeled, with a record naming the effect, the sentence's row, and the message. `review.list` lists nothing of the change. A second drain reads nothing new and sends no request.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_later_message_that_replaces_a_statement_delivers_the_users_sentence() {
     let rig = thursday_stated().await;
@@ -5779,6 +6142,11 @@ async fn a_later_message_that_replaces_a_statement_delivers_the_users_sentence()
         memory_id(&rig, &stated(later)).await,
         by,
         "the record names the row of the user's sentence"
+    );
+    assert_eq!(
+        rig.review_list().await,
+        json!({"kind": "page", "items": [], "next": null}),
+        "the change stands on the memory's row and is no outcome of a review of single memories"
     );
 
     let sent = detection_attempts(&rig).len();
@@ -5893,6 +6261,120 @@ async fn a_message_said_while_capture_was_off_replaces_no_statement() {
         let recorded = searched(&rig, sentence).await;
         assert!(recorded.is_empty(), "{stands:?}: {recorded:?}");
     }
+}
+
+/// The user's file was changed behind a message, and no look met a no. The pass sends nothing of the message and covers it, so a later pass sends nothing either while the session holds no newer message, also of a worker that starts anew and where the file bears no change by then. Without a change of the file the same message is sent.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_message_said_ahead_of_the_files_change_is_sent_to_no_review() {
+    let sentence = "Branches are cut on Tuesdays from now on.";
+    for (changed_ms, requests) in [(0, 1), (1_700_000_100_000, 0)] {
+        let rig = thursday_stated().await;
+        rig.publish_later("later-1", 1_700_000_000_000, sentence)
+            .await;
+        rig.settle_capture().await;
+        rig.answers(&[&change("s1", "replaced", "m1", sentence, "user", "high")]);
+        let changed = &rig.handler.capture_changed_ms;
+        changed.store(changed_ms, Ordering::SeqCst);
+        for worker in [Arc::clone(&rig.worker), rig.restarted()] {
+            worker.drain(&CancellationToken::new()).await;
+            assert_eq!(detection_attempts(&rig).len(), 1 + requests, "{changed_ms}");
+            changed.store(0, Ordering::SeqCst);
+        }
+        let block = rig.block().await;
+        let stands = block.contains(&stated(THURSDAY));
+        assert_eq!(stands, requests == 0, "{changed_ms}: {block}");
+    }
+}
+
+/// The user's file was changed between two messages of one session. The review is sent the later one alone.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_review_is_sent_the_messages_behind_the_files_change_alone() {
+    let rig = thursday_stated().await;
+    let (ahead, behind) = (
+        "Branches are cut on Tuesdays.",
+        "Branches are cut on Mondays.",
+    );
+    for (id, at, text) in [
+        ("later-1", 1_700_000_100_020, ahead),
+        ("later-2", 1_700_000_100_021, behind),
+    ] {
+        rig.publish_later(id, at, text).await;
+        rig.settle_capture().await;
+    }
+    let changed = &rig.handler.capture_changed_ms;
+    changed.store(1_700_000_100_000, Ordering::SeqCst);
+    rig.answers(&[NO_CHANGES]);
+    rig.drain().await;
+    let sent = detection_attempts(&rig);
+    assert_eq!(sent.len(), 2);
+    let prompt = &sent[1].prompt;
+    assert!(
+        prompt.contains(behind) && !prompt.contains(ahead),
+        "{prompt}"
+    );
+}
+
+/// The user's file is changed while a pass is under way, and its word stays yes. The first look chooses the messages, the second stands ahead of the request, and the third ahead of what the pass writes: behind the change nothing is sent, or nothing of the answer is kept. The session stays to be read: a later pass sends its message where the file bears no change any more.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_review_neither_sends_nor_writes_once_the_users_file_was_changed() {
+    let later = "Branches are cut on Tuesdays from now on.";
+    for (looks_ahead, requests) in [(1, 0), (2, 1), (usize::MAX, 1)] {
+        let rig = thursday_stated().await;
+        rig.publish_later("later-1", 1_700_000_000_000, later).await;
+        rig.settle_capture().await;
+        let replaced = change("s1", "replaced", "m1", later, "user", "high");
+        rig.answers(&[&replaced, &replaced]);
+        let mut worker = rig.restarted();
+        let (file, looks) = (
+            rig.handler.capture_consent.clone(),
+            std::sync::atomic::AtomicUsize::new(0),
+        );
+        let changed = Arc::clone(&rig.handler.capture_changed_ms);
+        let consent = crate::memory_capture::UserConsent::of(move || {
+            if looks.fetch_add(1, Ordering::SeqCst) == looks_ahead {
+                changed.store(1_700_000_100_000, Ordering::SeqCst);
+            }
+            file.word()
+        });
+        Arc::get_mut(&mut worker).unwrap().switched.capture_consent = consent;
+        worker.drain(&CancellationToken::new()).await;
+        assert_eq!(
+            detection_attempts(&rig).len(),
+            1 + requests,
+            "{looks_ahead}"
+        );
+        let block = rig.block().await;
+        let stands = block.contains(&stated(THURSDAY));
+        assert_eq!(stands, looks_ahead < 3, "{looks_ahead}: {block}");
+
+        rig.handler.capture_changed_ms.store(0, Ordering::SeqCst);
+        rig.restarted().drain(&CancellationToken::new()).await;
+        let sent = detection_attempts(&rig).len();
+        assert_eq!(sent, 2 + usize::from(looks_ahead == 2), "{looks_ahead}");
+    }
+}
+
+/// The user's edit that turns the review on falls between the two questions that stand ahead of a request: whether the review is on, and which messages may be read. The message is of the time before that edit, so it is not sent.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_edit_that_turns_the_review_on_opens_no_message_from_before_it() {
+    let rig = thursday_stated().await;
+    rig.publish_later(
+        "later-1",
+        1_700_000_000_000,
+        "Branches are cut on Tuesdays from now on.",
+    )
+    .await;
+    rig.settle_capture().await;
+    rig.answers(&[NO_CHANGES]);
+    let mut worker = rig.restarted();
+    let changed = Arc::clone(&rig.handler.capture_changed_ms);
+    let review_reads = crate::memory_capture::UserConsent::of(move || {
+        changed.store(1_700_000_100_000, Ordering::SeqCst);
+        ReviewReads::Sessions
+    });
+    Arc::get_mut(&mut worker).unwrap().switched.review_reads = review_reads;
+    worker.drain(&CancellationToken::new()).await;
+    assert_eq!(detection_attempts(&rig).len(), 1);
 }
 
 /// The review asks the user's own file and does not go by what the store holds alone: when it reads the session, ahead of its request, and ahead of what it writes.
@@ -6869,6 +7351,75 @@ async fn the_loop_reads_a_session_once_it_is_quiet_and_a_drain_at_once() {
     assert!(rig.block().await.contains(&stated(later)));
 }
 
+/// A pass of a route that names its person offers nothing to source capture, so her message is no source of the project
+/// and no session review, which runs on the newest route of the root, whoever it names, reads it. The same pass of a
+/// route that names nobody leaves the message, and the review is sent it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_named_persons_message_becomes_no_source_and_reaches_no_session_review() {
+    use super::source_capture_tests::{live, pass_on, pi_request};
+    let later = "Branches are cut on Tuesdays from now on.";
+    let row = json!({
+        "type": "message", "id": "later-1", "parentId": null,
+        "message": { "role": "user", "content": later, "timestamp": 1_700_000_000_000_u64 },
+    });
+    for (principal, is_source) in [(None, true), (Some("alice"), false)] {
+        let rig = thursday_stated().await;
+        let binding = SessionBinding {
+            config: rig.config.clone(),
+            principal: principal.map(str::to_owned),
+            ..binding_with_harness(rig.project.to_str().unwrap(), "pi", "s2")
+        };
+        rig.handler.bind_route(test_route(SECOND), binding);
+        // The newest route of the root is another person's.
+        let binding = SessionBinding {
+            config: rig.config.clone(),
+            principal: Some("bob".to_owned()),
+            ..binding_with_harness(rig.project.to_str().unwrap(), "pi", "s3")
+        };
+        rig.handler.bind_route(test_route(THIRD), binding);
+        let kernel = rig.handler.kernel.kernel_store().unwrap();
+        let sources = || live(&kernel, kernel::source_identity::OccurrenceClass::Messages).len();
+        let (stood, asked) = (sources(), detection_attempts(&rig).len());
+
+        let mut request = pi_request(std::slice::from_ref(&row), "base-1");
+        request["session_id"] = json!("s2");
+        pass_on(&rig.handler, test_route(SECOND), request).await;
+        rig.settle_capture().await;
+        assert_eq!(sources() - stood, usize::from(is_source), "{principal:?}");
+        rig.answers(&[NO_CHANGES]);
+        rig.drain().await;
+        let attempts = detection_attempts(&rig);
+        let sent = attempts[asked..].iter();
+        let sent = sent
+            .filter(|attempt| attempt.prompt.contains(later))
+            .count();
+        assert_eq!(sent, usize::from(is_source), "{principal:?}");
+
+        // Her statement cites no message, and says that no source was to be had.
+        let messages = [("later-1", "user", later)];
+        memory_auto_delivery_tests::capture(&rig.handler, SECOND, "s2", &messages, |text, _| {
+            vec![memory_auto_delivery_tests::classed(text, "lasting")]
+        })
+        .await;
+        let tip = kernel.tip().unwrap();
+        let ids: Vec<String> = (kernel.known_as_of(tip).unwrap().objects.into_iter())
+            .filter(|object| object.domain_id == "memory")
+            .map(|object| object.object_id)
+            .collect();
+        let rows = kernel.decisions_for_objects_as_of(&ids, tip).unwrap();
+        let row = (rows.iter())
+            .find(|row| row.payload.summary == stated(later))
+            .expect("the statement is stored");
+        let rationale: Value = serde_json::from_str(&row.payload.rationale).unwrap();
+        let reason = if is_source {
+            "cited"
+        } else {
+            "source_capture_off"
+        };
+        assert_eq!(rationale["citation"], reason, "{principal:?}");
+    }
+}
+
 /// A newer session ends the one before it: while the newer one is still going, the loop reads the earlier session's messages that no pass covered, once.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_newer_session_lets_the_loop_read_the_session_before_it() {
@@ -7174,6 +7725,7 @@ async fn each_session_review_of_a_pass_evaluates_the_owners_record_again() {
                 epoch: rig.handler.source_capture.epoch(),
                 documents: None,
                 candidates: true,
+                transient_tools: Default::default(),
             })
             .expect("a charged window")
             .run();
@@ -7552,6 +8104,100 @@ async fn a_change_stated_with_a_masked_value_names_the_row_of_its_sentence() {
         let row = memory_id(&rig, &stated(sentence)).await;
         assert_eq!(record[mark]["memory"], row.as_str(), "{record}");
         assert_eq!(searched(&rig, start).await.len(), rows, "{sentence:?}");
+    }
+}
+
+/// Capture stored one sentence of the later message, and the answer names other words of it. What takes a rule or work out of the block names a row of those words as a whole sentence: a stored sentence that ends in their letters is not it, also where the record masks a part of that sentence, and the pass records the words. A stored text that holds the words as a whole sentence is it, also one that opens as a list item does. A contest names the stored sentence that the words are a part of. A build that looks for the letters alone names the wrong row and never records the sentence.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_change_names_the_row_of_its_whole_sentence_and_none_that_holds_its_letters() {
+    let held = "Next session we add the export command.";
+    let mysql = "MySQL is optional.";
+    let sql = "SQL is optional.";
+    let secret = ["lantern", "4482"].concat();
+    let masked = format!("Keep the api_key: {secret}\tprod while MySQL is optional.");
+    let pair = "Use tabs. SQL is optional.";
+    let spanned = "`cargo release` cuts the branches on Mondays.";
+    let item = "1. Cut branches on Tuesdays.";
+    let items = "1. cut branches on tuesdays. 2. tag them on wednesdays.";
+    for (effect, turn, captured, words, named) in [
+        ("replaced", format!("{mysql}\n\n{sql}"), mysql, sql, sql),
+        ("moot", format!("{mysql}\n\n{sql}"), mysql, sql, sql),
+        ("ended", format!("{mysql}\n\n{sql}"), mysql, sql, sql),
+        ("replaced", format!("{masked}\n\n{sql}"), &masked, sql, sql),
+        ("moot", pair.to_owned(), pair, sql, pair),
+        (
+            "replaced",
+            format!("Say so.\n\n{spanned}"),
+            spanned,
+            spanned,
+            spanned,
+        ),
+        ("replaced", format!("Say so. {item}"), item, item, item),
+        (
+            "replaced",
+            format!("say so. {items}"),
+            items,
+            "tag them on wednesdays.",
+            items,
+        ),
+        ("narrowed", masked.clone(), &masked, mysql, &masked),
+    ] {
+        let mark = match effect {
+            "ended" => "ended_by",
+            "narrowed" => "contested_by",
+            _ => "changed_by",
+        };
+        let case = format!("{effect} by {words:?} beside {captured:?}");
+        let rig = Rig::open_with(detection_config()).await;
+        let work = if effect == "ended" {
+            "current_work"
+        } else {
+            "lasting"
+        };
+        for (channel, session, id, at_ms, message, quote, lifetime) in [
+            (FIRST, "s1", "m0", STATED_AT_MS, held, held, work),
+            (
+                SECOND,
+                "s2",
+                "later-1",
+                1_700_000_000_000,
+                turn.as_str(),
+                captured,
+                "lasting",
+            ),
+        ] {
+            rig.publish(session, id, "user", at_ms, message).await;
+            rig.settle_capture().await;
+            let messages = [(id, "user", message)];
+            memory_auto_delivery_tests::capture(
+                &rig.handler,
+                channel,
+                session,
+                &messages,
+                |_, _| vec![memory_auto_delivery_tests::classed(quote, lifetime)],
+            )
+            .await;
+        }
+        rig.answers(&[
+            NO_CHANGES,
+            &change("s2", effect, "m1", words, "user", "high"),
+        ]);
+        rig.drain().await;
+        let rows = searched(&rig, held).await;
+        assert_eq!(rows.len(), 1, "{case}: {rows:?}");
+        let row = memory_id(&rig, &stated(named)).await;
+        assert_eq!(rows[0].2[mark]["memory"], row.as_str(), "{case}: {rows:?}");
+        let holding = searched(&rig, words).await.len();
+        assert_eq!(holding, if named == captured { 1 } else { 2 }, "{case}");
+        let block = rig.block().await;
+        assert_eq!(
+            block.contains(held),
+            effect == "narrowed",
+            "{case}: {block}"
+        );
+        if effect == "replaced" {
+            assert!(block.contains(&stated(named)), "{case}: {block}");
+        }
     }
 }
 

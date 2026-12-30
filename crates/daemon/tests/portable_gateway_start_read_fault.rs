@@ -39,7 +39,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
-use support::gateway_process::{GatewayProcess, bind, find as find_line, gateway_command, put};
+use support::gateway_process::{GatewayProcess, bind, find as find_line, put, seeding_command};
 use support::log_time::text_of;
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
@@ -126,16 +126,15 @@ impl Host {
         format!("{}/{}", word("kind"), word("reason"))
     }
 
-    /// Commits one memory through the seeding mode, sent again while the store starts.
+    /// Commits one memory through the test seeder, sent again while the store starts.
     fn seed(&self, name: &str, text: &str) {
         let marker = self.data.join("eidnara/portable-seeding.marker");
         std::fs::write(marker, b"").expect("the seeding marker");
+        // Made ahead of the clock, since the first use of the seeder in a process builds it.
+        let mut seeding = seeding_command(&self.data, &put(WORKSPACE, name, text));
         let deadline = Instant::now() + Duration::from_secs(30);
         loop {
-            let output = gateway_command(&self.data, &["--seed", &put(WORKSPACE, name, text)])
-                .stdin(Stdio::null())
-                .output()
-                .expect("the seeding mode runs");
+            let output = seeding.output().expect("the test seeder runs");
             if output.status.success() {
                 return;
             }
@@ -639,12 +638,13 @@ fn an_open_that_met_a_closed_directory_and_then_a_lease_tells_of_the_lease_relea
     );
 }
 
-/// The engine quotes a name that the store's file holds, and a name can hold a line break or an escape. The first
-/// try's line prints each such character as `?`, so it is one line of the log.
+/// The engine quotes a name that the store's file holds, and a name can hold a line break or an escape. The line of the
+/// open that ended there prints each such character as `?`, so it is one line of the log.
 #[test]
-fn the_line_of_a_first_try_that_failed_is_one_line_whatever_the_engine_quotes() {
+fn the_line_of_a_malformed_store_is_one_line_whatever_the_engine_quotes() {
     let mut host = Host::with_stores();
-    let store = rusqlite::Connection::open(host.data.join(CONTEXT).join("store.db"));
+    let file = host.data.join(CONTEXT).join("store.db");
+    let store = rusqlite::Connection::open(&file);
     let unreadable_schema = "PRAGMA writable_schema = ON;
         INSERT INTO sqlite_master (type, name, tbl_name, rootpage, sql)
         VALUES ('table', 'a' || char(10) || 'b' || char(27) || '[2J', 'x', 0, 'CREATE TABLE x(');";
@@ -652,7 +652,12 @@ fn the_line_of_a_first_try_that_failed_is_one_line_whatever_the_engine_quotes() 
     store.execute_batch(unreadable_schema).expect("a row");
     drop(store);
     host.start();
-    let attempt = "daemon: store open attempt failed: store: storage backend: malformed database schema \
-                   (a?b?[2J); trying again for up to 60s";
-    assert_eq!(host.told(1), [attempt]);
+    let ended = format!(
+        "daemon: store open failed: store: storage backend: malformed database schema (a?b?[2J); SQLite reads the \
+         memory store {file:?} as damaged, and it is not served. A copy taken while a daemon ran is a likely cause; a \
+         failed read of the disk can look the same, so check the disk first. Close every harness, stop the daemon, move \
+         that file, any `-wal`, `-shm` and `-journal` file beside it and the `kernel` directory away, and put a whole \
+         copy of them in their place (docs/memory-reviewer-operations.md, section 5)."
+    );
+    assert_eq!(host.told(1), [ended]);
 }

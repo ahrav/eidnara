@@ -726,7 +726,7 @@ async fn shutdown_releases_the_owners_kernel_lease_to_a_successor() {
     }
     let descriptor = daemon::dev_descriptor_at(first.data_home().to_str().unwrap());
     let second = daemon::Handler::new();
-    second.disable_kernel_sampler_for_test();
+    second.disable_background_samplers_for_test();
     PrimaryComponent::initialize(
         &second,
         HostInit {
@@ -2445,45 +2445,21 @@ fn memory_project() -> ProjectScope {
     ProjectScope::new(&"e".repeat(64)).unwrap()
 }
 
-/// Polls the running daemon's owner until its selected family pins, covers the canonical object `object`, and certifies its inventory.
-async fn daemon_certified(
-    daemon: &KernelDaemon,
-    object: &str,
-) -> (SearchReader, CompletenessCertificate) {
-    let started = Instant::now();
-    loop {
-        if let Some(owner) = daemon.handler().search_lifecycle() {
-            let kernel = daemon.store();
-            let object = object.to_owned();
-            let certified = tokio::task::spawn_blocking(move || {
-                let reader = owner.pin(&slice_budget()).ok()?;
-                let certificate = reader
-                    .completeness_certificate(&kernel, &slice_budget())
-                    .ok()?;
-                let covered = resolve_object(
-                    &reader,
-                    &kernel,
-                    &object,
-                    &certificate,
-                    &reader.inventory_epoch(&kernel),
-                )
-                .ok()?
-                .proof
-                .is_some();
-                covered.then_some((reader, certificate))
-            })
-            .await
-            .unwrap();
-            if let Some(certified) = certified {
-                return certified;
-            }
-        }
-        assert!(
-            started.elapsed() < Duration::from_secs(120),
-            "the daemon never certified an inventory covering {object}"
-        );
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+/// Waits for a slice of the running daemon's owner at whose start its selected family pins, certifies its inventory, and proves the canonical object `object` under that certificate, and holds the slice there: no claim source commits and no catch-up moves the family behind the proof until the daemon ends.
+async fn daemon_certified(daemon: &KernelDaemon, object: &str) -> (SearchReader, ExactProof) {
+    let (kernel, object) = (daemon.store(), object.to_owned());
+    let certified = move |owner: &SearchLifecycleOwner| {
+        let reader = owner.pin(&slice_budget()).ok()?;
+        let certificate = reader
+            .completeness_certificate(&kernel, &slice_budget())
+            .ok()?;
+        let epoch = reader.inventory_epoch(&kernel);
+        let proof = resolve_object(&reader, &kernel, &object, &certificate, &epoch)
+            .ok()?
+            .proof?;
+        Some((reader, proof))
+    };
+    daemon.hold_slice(certified).await
 }
 
 /// The source objects whose occurrences a direct FTS5 probe for `term` hits on `reader`, within `bounds`.
@@ -2600,6 +2576,58 @@ async fn a_current_family_answers_direct_fts_probes_with_the_authored_rows() {
     restarted.shutdown().await.unwrap();
 }
 
+/// A pass prunes every outbox row ahead of the family's registration, and a search of the family that registers behind it finds what was committed before the prune.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_search_consumer_registered_behind_a_prune_catches_up() {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path();
+    let corpus = Corpus::open(home);
+    corpus.seed();
+    let alpha = corpus.publish("alpha-row", "alpha harbor text");
+    corpus
+        .kernel
+        .acknowledge_outbox("search", corpus.tip(), now())
+        .unwrap();
+    let store_dir = tempfile::tempdir().unwrap();
+    let store = memory_store::MemoryStore::open_for_test(
+        store_dir.path(),
+        "eidnara-search-behind-a-prune-test",
+    );
+    let retained = || corpus.kernel.facts(now()).unwrap().retained_outbox_rows;
+    assert!(retained() > 0);
+    let pass = daemon::memory_reviewer::lifecycle::sweep_and_sample(
+        &store,
+        Some(&corpus.kernel),
+        now(),
+        None,
+        &|| false,
+    );
+    assert!(pass.unwrap().healthy);
+    assert_eq!(retained(), 0, "the one consumer had read every row");
+
+    records(home);
+    let owner = owner(home, &corpus.kernel);
+    let _ = owner.run_slice(&slice_budget());
+    owner
+        .request(&rebuild(home), now(), &slice_budget())
+        .unwrap();
+    let slices = drive(&owner, 20, || current_attempt(home).is_some()).await;
+    assert!(slices < 20, "the rebuild reached Current");
+    let reader = owner.pin(&slice_budget()).unwrap();
+    let eight = NonZeroUsize::new(8).unwrap();
+    let bounds = RetrievalBounds {
+        max_probes: eight,
+        scan_rows: eight,
+        max_accepted: eight,
+        batch_rows: eight,
+        qualifying_matches: eight,
+        rank_budget: eight,
+    };
+    assert_eq!(lexical_objects(&reader, "alpha", bounds), [alpha]);
+    drop(reader);
+    owner.shutdown().await.unwrap();
+}
+
 /// AC8: through the running daemon, an exact query for a memory proves its one target under the family's completeness certificate. A daemon restart invalidates that proof and certificate: the pre-restart proof fails final use under the restarted epoch, the pre-restart certificate is refused, and only the restarted family's fresh certificate proves the target again. A commit after that invalidates the fresh proof.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_daemon_restart_invalidates_exact_proofs_until_the_inventory_is_certified_again() {
@@ -2627,13 +2655,10 @@ async fn a_daemon_restart_invalidates_exact_proofs_until_the_inventory_is_certif
         ..support::kernel_daemon::StartOptions::default()
     })
     .await;
-    let (reader, certificate) = daemon_certified(&daemon, "registered-1").await;
+    let (reader, proof) = daemon_certified(&daemon, "registered-1").await;
+    let certificate = proof.certificate().clone();
     let kernel = daemon.store();
     let epoch = reader.inventory_epoch(&kernel);
-    let proof = resolve_object(&reader, &kernel, "registered-1", &certificate, &epoch)
-        .unwrap()
-        .proof
-        .unwrap();
     assert_eq!(proof.target_id(), "registered-1");
     assert_eq!(use_proof(&reader, &kernel, &proof, &epoch), Ok(()));
     drop((reader, kernel));
@@ -2646,6 +2671,7 @@ async fn a_daemon_restart_invalidates_exact_proofs_until_the_inventory_is_certif
     })
     .await;
     let (reader, fresh) = daemon_certified(&restarted, "registered-1").await;
+    let fresh = fresh.certificate().clone();
     let kernel = restarted.store();
     let current = reader.inventory_epoch(&kernel);
     assert_ne!(current, epoch, "the restart moves the inventory epoch");

@@ -3,7 +3,8 @@
     "contract": [
         "named: the daemon uses the value, trimmed, as the provider/model reference, and the schema accepts it.",
         "unset: the daemon reads a blank value as an absent key, and the schema accepts it.",
-        "refused: the daemon ignores the value with a warning and falls back as for an absent key, and the schema rejects it."
+        "refused: the daemon ignores the value with a warning and falls back as for an absent key, and the schema rejects it.",
+        "reading: a value of memory.statement_reading.model, and the model that the daemon asks and the plugin counts among those that it asks. null: both leave the key unset with a warning."
     ],
     "rows": [
         { "value": "provider/model", "verdict": "named" },
@@ -26,5 +27,12 @@
         { "value": "provider/{env:REVIEW_MODEL}", "verdict": "refused" },
         { "value": "{file:model.txt}/model", "verdict": "refused" },
         { "value": "provider/model\n{file:x}", "verdict": "refused" }
+    ],
+    "reading": [
+        { "value": "provider/\tmodel", "model": "provider/model" },
+        { "value": "\tprovider \n/\n model\n", "model": "provider/model" },
+        { "value": "provider/org/ model", "model": "provider/org/ model" },
+        { "value": "provider/mo\tdel", "model": null },
+        { "value": "pro\nvider/model", "model": null }
     ]
 }

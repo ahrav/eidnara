@@ -34,10 +34,10 @@ use crate::history_summarizer_validate::{
     ChunkLine, HistorySummarizerChunk, MessageRange, StoredHistorySegmentRange, ValidateOptions,
     boundary_splits_completed_tool_arc, is_host_summary,
 };
-use crate::wire::{BlockKind, FlatBlock, IngressMessage, fingerprint_digest};
+use crate::wire::{BlockKind, FlatBlock, IngressMessage};
 use std::sync::Arc;
 
-/// Stores block identity and UTF-8 byte length without retaining block content.
+/// Stores block identity and UTF-8 byte length without retaining block content. The length of a transient result is 0.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChunkSnapshotOwnedItem {
     pub id: String,
@@ -260,9 +260,9 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// Builds the frozen alias for one rendered part. `transformed` is false only for a single text block presented unchanged. Native marker brackets are escaped to plain quotes and count as transformed, so the rendered input holds exactly the issued markers and withdrawal matching cannot hit a forged one.
+    /// Builds the frozen alias for one rendered part. `transformed` is false only for a single text block presented unchanged. What [`escape_native`] changes counts as transformed. Native marker brackets are plain quotes by it, so the rendered input holds exactly the issued markers and withdrawal matching cannot hit a forged one.
     fn part(message: &FlatMessage<'_>, text: String, transformed: bool) -> FrozenAlias {
-        let escaped = escape_markers(&text);
+        let escaped = escape_native(&text);
         FrozenAlias {
             alias: String::new(),
             message_id: message
@@ -279,7 +279,7 @@ impl<'a> Builder<'a> {
             block_hashes: message
                 .blocks
                 .iter()
-                .map(|block| fingerprint_digest(&block.content_hash))
+                .map(|block| block.kept_digest())
                 .collect(),
             transformed: transformed || escaped.is_some(),
             presented: escaped.unwrap_or(text),
@@ -667,7 +667,7 @@ fn build_chunk<'a>(
         .map(|block| ChunkSnapshotOwnedItem {
             id: block.id.clone(),
             kind: block.kind_tag.clone(),
-            byte_len: block.bytes.len(),
+            byte_len: block.kept(&block.bytes).len(),
         })
         .collect();
     let built = HistorySummarizerBuiltChunk {
@@ -903,7 +903,7 @@ pub fn firing_token_budget(
 }
 
 /// One segment covering the chunk, so coverage stays contiguous past messages no model would summarize. A segment that ends between a tool invocation and its result is refused, so it stops before an arc that the end of the chunk would split and leaves that unprocessed.
-fn placeholder_output(chunk: &HistorySummarizerChunk, failures: u32) -> String {
+fn placeholder_output(chunk: &HistorySummarizerChunk) -> String {
     let start = chunk.start_index;
     let mut end = chunk.end_index;
     while let Some(arc) = chunk
@@ -914,7 +914,7 @@ fn placeholder_output(chunk: &HistorySummarizerChunk, failures: u32) -> String {
         end = arc.start - 1;
     }
     let body = format!(
-        "Messages {start}-{end} were not summarized: {failures} summarizer attempts on them failed."
+        "Messages {start}-{end} were not summarized: every attempt to summarize them failed."
     );
     format!(
         "<output><history_segments>\n<history_segment start=\"{start}\" end=\"{end}\" title=\"Unsummarized messages {start}-{end}\" importance=\"1\"><p1>{body}</p1><p2>{body}</p2><p3>{body}</p3><p4 /></history_segment>\n</history_segments><meta><unprocessed_from>{}</unprocessed_from></meta></output>",
@@ -1006,6 +1006,7 @@ impl AssembledHistorySummarizerFiring {
             project_path,
             project_slug,
             harness,
+            usage_scope: None,
             system: crate::history_summarizer_prompt::HISTORY_SUMMARIZER_SYSTEM_PROMPT,
             prompt: &self.prompt,
             model_chain: &self.model_chain,
@@ -1280,8 +1281,7 @@ pub fn assemble_history_summarizer_firing(
             now_ms,
             failure_backoff_at_ms: config.failure_backoff_at_ms,
             boundary_dates,
-            placeholder_output: is_placeholder
-                .then(|| placeholder_output(&chunk.chunk, chunk_failures)),
+            placeholder_output: is_placeholder.then(|| placeholder_output(&chunk.chunk)),
             chunk_failures,
             chunk,
             project_memory: project_memory.map(CanonicalMemoryRead::composition),
@@ -1520,7 +1520,7 @@ fn tool_parts(
                 let (name, input) = crate::tool_outcome::answered_call(pairs, &block.id, tool_name);
                 let (call, outcome) = (
                     digest_call(name, input),
-                    crate::tool_outcome::output_outcome(output),
+                    crate::tool_outcome::shown_outcome(block.transient, output),
                 );
                 parts.push((crate::tool_outcome::digest(&call, &outcome), true));
             }
@@ -1688,11 +1688,25 @@ const _: () = assert!(ALIAS_CLOSE.encode_utf8(&mut [0; 4]).as_bytes()[0] == ALIA
 /// What a native marker bracket becomes in presented text: a plain double quote, which cannot open a marker.
 pub(crate) const ALIAS_ESCAPE: &str = "\"";
 
-pub(crate) fn escape_markers(text: &str) -> Option<String> {
-    text.as_bytes()
+/// Native text as a chunk shows it, `None` where that is the text itself: marker brackets are [`ALIAS_ESCAPE`], and
+/// control characters are spaces ([`blank_controls`]). It comes behind the collapse of white space, and none follows it,
+/// since the ranges of a user's words are counted from the lengths it gives.
+pub(crate) fn escape_native(text: &str) -> Option<String> {
+    let escaped = text
+        .as_bytes()
         .contains(&ALIAS_LEAD_BYTE)
         .then(|| text.replace([ALIAS_OPEN, ALIAS_CLOSE], ALIAS_ESCAPE))
-        .filter(|escaped| *escaped != text)
+        .filter(|escaped| *escaped != text);
+    blank_controls(escaped.as_deref().unwrap_or(text)).or(escaped)
+}
+
+/// `text` with a space for each ASCII control character but a tab and the ends of a line, `None` where it holds none.
+/// A tool prints them for a terminal, and a model gets nothing from them. One byte takes the place of one, so every
+/// range of the text holds.
+pub(crate) fn blank_controls(text: &str) -> Option<String> {
+    let is_blanked = |ch: char| ch.is_ascii_control() && !matches!(ch, '\t' | '\n' | '\r');
+    text.contains(is_blanked)
+        .then(|| text.replace(is_blanked, " "))
 }
 
 /// The marker that precedes an aliased part in the rendered input: `«sN»`. The brackets are reserved for markers; the builder escapes them out of native text.
@@ -1929,6 +1943,43 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![1, 2]
         );
+    }
+
+    /// The fingerprint counts bytes. It is stored, so it counts none of a transient result, also of one that the provider
+    /// ran itself.
+    #[test]
+    fn the_fingerprint_of_a_chunk_counts_nothing_of_a_transient_result() {
+        use crate::transient::TransientTools;
+        let fingerprint = |words: &str, tools: &TransientTools, provider_executed: bool| {
+            let call = BlockKind::ToolCall {
+                id: "c".to_owned(),
+                name: "vault".to_owned(),
+                input: json!({}),
+                provider_executed,
+            };
+            let output = memory_store::OutputKind::Text {
+                text: words.to_owned(),
+            };
+            let result = BlockKind::ToolResult {
+                id: "c".to_owned(),
+                tool_name: "vault".to_owned(),
+                output: memory_store::ToolOutput::bare(output),
+                provider_executed,
+            };
+            let messages = vec![msg("a", 1, "assistant", vec![call, result])];
+            let window = crate::wire::MessageProjection::new(&messages);
+            let blocks = window.project(tools).unwrap().blocks;
+            let built = build_history_summarizer_chunk(&messages, &blocks, 1, 1_000, 3);
+            let items: Vec<_> = built.snapshot.iter().map(|item| item.as_item()).collect();
+            crate::history_summarizer::compute_chunk_fingerprint(&items)
+        };
+        let (short, long) = ("amber maps", "amber lantern folds seven quiet maps");
+        let (every, none) = (TransientTools::every(), TransientTools::none());
+        for by_provider in [false, true] {
+            let of = |words, tools| fingerprint(words, tools, by_provider);
+            assert_eq!(of(short, &every), of(long, &every), "{by_provider}");
+            assert_ne!(of(short, none), of(long, none), "{by_provider}");
+        }
     }
 
     #[test]
@@ -3710,7 +3761,7 @@ mod tests {
             start: end - 1,
             end: end + 2,
         }];
-        let output = placeholder_output(&chunk, PLACEHOLDER_AFTER_FAILURES);
+        let output = placeholder_output(&chunk);
         let validated = crate::history_summarizer_validate::validate_history_summarizer_output(
             &output,
             &chunk,
@@ -4253,6 +4304,43 @@ mod digest_chunk_tests {
         for marker in built.text.split(ALIAS_OPEN).skip(1) {
             let alias = marker.split(ALIAS_CLOSE).next().unwrap();
             assert!(issued.iter().any(|issued| issued == alias), "{alias}");
+        }
+    }
+
+    /// What a terminal acts on is a space in the chunk, byte for byte: in a user's words, whose ranges hold, in an
+    /// answer and in a tool's output.
+    #[test]
+    fn a_control_character_of_native_text_is_a_space_in_the_chunk() {
+        let session = |mark: &str| {
+            let said = |words: &str| text(&words.replace('|', mark));
+            let printed = "|[31mred|[0m and a|b\tc\nlast|line".replace('|', mark);
+            [
+                msg("u1", 1, "user", vec![said("Lift|the «rule»|now.")]),
+                msg("a2", 2, "assistant", vec![said("I|look."), call("c1")]),
+                msg(
+                    "t3",
+                    3,
+                    "tool",
+                    vec![result("c1", OutputKind::Text { text: printed })],
+                ),
+                msg("u4", 4, "user", vec![said("Go|on.")]),
+            ]
+        };
+        // A mark that is no white space, so that the collapse of white space leaves the others at their places.
+        let plain = build(&session("_"), 10_000);
+        assert_eq!(user_text(&plain, 1), ["Lift_the \"rule\"_now."]);
+        let last_is_transformed = |built: &HistorySummarizerBuiltChunk| {
+            let last = built.chunk.aliases.aliases.last().unwrap();
+            assert_eq!(last.ordinal, 4);
+            last.transformed
+        };
+        assert!(!last_is_transformed(&plain));
+        for control in ["\0", "\u{1}", "\u{8}", "\u{1b}", "\u{1f}", "\u{7f}"] {
+            let built = build(&session(control), 10_000);
+            assert_eq!(built.text, plain.text.replace('_', " "), "{control:?}");
+            assert_eq!(user_text(&built, 1), ["Lift the \"rule\" now."]);
+            assert_eq!(user_text(&built, 4), ["Go on."]);
+            assert!(last_is_transformed(&built));
         }
     }
 

@@ -108,7 +108,7 @@ async fn a_hand_in_asks_a_file_without_an_answer_three_times() {
 
 /// The no can come while the batch is made ready: the first look says yes then, and the last one no. That one stands
 /// behind the record of the dispatch, which can wait for another writer. The batch goes to nobody, so the record is
-/// taken back, and no source comes nearer to the number of tries at which it is given up.
+/// taken back, and it counts for nothing in the source's retry delay.
 #[tokio::test]
 async fn an_open_session_is_handed_no_extraction_once_the_user_turned_capture_off() {
     for yeses in [0, 1] {
@@ -202,6 +202,8 @@ fn a_look_that_ends_late_changes_nothing() {
         let dir = tempfile::tempdir().unwrap();
         let store = Arc::new(MemoryStore::open_for_test(dir.path(), "switch"));
         let switch = CaptureSwitch::new(Arc::new(Mutex::new(Some(Arc::clone(&store)))));
+        assert_eq!(switch.look(|| None), CaptureWord::Unanswered);
+        assert_eq!(store.capture_mark().unwrap(), Default::default());
         // What the file says, and whether its reading lasts.
         let file = Arc::new(Mutex::new((in_time.clone(), false)));
         let (lets_go, let_go) = std::sync::mpsc::channel();
@@ -215,7 +217,7 @@ fn a_look_that_ends_late_changes_nothing() {
                     if lasts {
                         let_go.lock().unwrap().recv().unwrap();
                     }
-                    setting
+                    Some(setting)
                 });
                 ends.send(()).unwrap();
                 word
@@ -239,6 +241,95 @@ fn a_look_that_ends_late_changes_nothing() {
         assert_eq!(consent.word().is_yes(), late != no);
         assert_ne!(store.capture_mark().unwrap(), mark, "{late:?} in time");
     }
+}
+
+/// Two looks by a clock that the test steps, so each time here is one that the test wrote, and the machine's clock decides
+/// nothing. Each look tells its beginning and its end and reads what the test gives it, and each asker tells what it has.
+///
+/// The first look is given a yes 1.1 seconds behind its beginning, part-way into its two seconds, and its asker has that
+/// yes. A second asker has asked while that look ran. It takes nothing of it: its own look begins behind the first one,
+/// 1.1 seconds behind the question. When its two seconds are over it goes with no answer. Then its look is given a no. The
+/// file took 0.9 seconds of the look's own two, so the no counts though its asker has gone.
+#[test]
+fn a_look_that_began_late_counts_when_its_asker_has_gone() {
+    use crate::config::{CaptureModels, CaptureSetting, Changed};
+    use crate::memory_capture::UserConsent;
+    use crate::memory_capture::stepped_clock::SteppedClock;
+    use crate::memory_capture::switch::{CaptureSwitch, CaptureWord};
+    #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+    enum Step {
+        Began,
+        Ended,
+        Has(&'static str, &'static str),
+    }
+    let clock = SteppedClock::new();
+    clock.holds_here();
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(MemoryStore::open_for_test(dir.path(), "switch"));
+    let switch = CaptureSwitch::new(Arc::new(Mutex::new(Some(Arc::clone(&store)))));
+    let (steps, stepped) = std::sync::mpsc::channel();
+    let (lets_go, let_go) = std::sync::mpsc::channel::<CaptureSetting>();
+    let let_go = Mutex::new(let_go);
+    let (look_clock, look_steps) = (clock.clone(), steps.clone());
+    let consent = UserConsent::of_user_tier(
+        || (None, None),
+        move |_: &mut (), _, _| {
+            look_clock.holds_here();
+            let word = switch.look(|| {
+                look_steps.send(Step::Began).unwrap();
+                let_go.lock().unwrap().recv().ok()
+            });
+            look_steps.send(Step::Ended).unwrap();
+            word
+        },
+    );
+    let asks = |who: &'static str| {
+        let (clock, consent, steps) = (clock.clone(), consent.clone(), steps.clone());
+        std::thread::spawn(move || {
+            clock.holds_here();
+            let has = match consent.word() {
+                CaptureWord::Yes { .. } => "a yes",
+                CaptureWord::No { .. } => "a no",
+                CaptureWord::Unanswered => "no answer",
+                CaptureWord::Failed => "a failure",
+            };
+            steps.send(Step::Has(who, has)).unwrap();
+        })
+    };
+    // What follows one step of the test comes in no order of its own, so it is compared sorted.
+    let next = |count: usize| {
+        let mut next: Vec<Step> = (0..count).map(|_| stepped.recv().unwrap()).collect();
+        next.sort();
+        next
+    };
+    asks("the first");
+    assert_eq!(next(1), [Step::Began]);
+    // The second has asked once it has read the time twice: for its bound, and at the lock of the looks for what is left of
+    // it. It keeps that lock until it waits, so the first look cannot end ahead of that.
+    let second = asks("the second");
+    clock.read_by(second.thread().id(), 2);
+
+    clock.step(Duration::from_millis(1_100));
+    let yes = CaptureSetting::Yes {
+        in_jsonc: true,
+        changed: Changed::NEVER,
+        models: CaptureModels::Any,
+    };
+    lets_go.send(yes).unwrap();
+    let (first_has, second_look) = (Step::Has("the first", "a yes"), Step::Began);
+    assert_eq!(next(3), [second_look, Step::Ended, first_has]);
+
+    clock.step(Duration::from_millis(900));
+    assert_eq!(next(1), [Step::Has("the second", "no answer")]);
+    assert_eq!(store.capture_mark().unwrap(), Default::default());
+    let no = CaptureSetting::No {
+        in_jsonc: true,
+        unread: false,
+    };
+    lets_go.send(no).unwrap();
+    assert_eq!(next(1), [Step::Ended]);
+    let mark = store.capture_mark().unwrap();
+    assert!(mark.off_ms.is_some(), "the look left nothing");
 }
 
 /// The user's no stands in `eidnara.jsonc`, and an `eidnara.json` beside it is edited meanwhile, which nobody reads. Then the
@@ -498,7 +589,8 @@ async fn offer(handler: &HandlerCore, messages: &[Value]) -> (String, usize) {
 
 /// One evening. The user turns capture off, says something, turns it on again the next morning and goes on in the same
 /// session, whose plugin offers all of it. The morning begins with the file and not with the first look behind it,
-/// which comes with a message, and a later change of the file moves nothing. A change counts 20 ms behind its stamp.
+/// which comes with a message. A later change of the file passes over what was said ahead of it and leaves what is queued.
+/// A change counts 20 ms behind its stamp.
 #[tokio::test]
 async fn what_was_said_while_capture_was_off_is_not_taken_once_it_is_on_again() {
     let (handler, store, _dir, project) = capturing().await;
@@ -523,9 +615,10 @@ async fn what_was_said_while_capture_was_off_is_not_taken_once_it_is_on_again() 
     let all = [late, said("another-undated", None), in_the_tick, first];
     assert_eq!(offer(&handler, &all).await, accepted(1));
 
-    handler.capture_changed_ms.store(now_ms(), SeqCst);
+    let edited = now_ms();
+    handler.capture_changed_ms.store(edited, SeqCst);
     let second = said("second", Some(morning + 22));
-    assert_eq!(offer(&handler, &[second]).await, accepted(1));
+    assert_eq!(offer(&handler, &[second]).await, accepted(0));
 
     let mut replies = [
         capture_ingress("reply-late", "assistant", "Use port 4321.", 1),
@@ -538,7 +631,7 @@ async fn what_was_said_while_capture_was_off_is_not_taken_once_it_is_on_again() 
     let checkpointed = handler
         .checkpoint_transform_sources(Arc::clone(&store), &pi, &request, 2)
         .await;
-    assert_eq!(checkpointed, 1);
+    assert_eq!(checkpointed, 0);
     let reserve = metered_decode::unbounded_reserve();
     let again = handler.capture_checkpoint(Arc::clone(&store), &pi, &request, 2, &reserve);
     assert!(
@@ -546,7 +639,117 @@ async fn what_was_said_while_capture_was_off_is_not_taken_once_it_is_on_again() 
         "what was passed over is not looked at again"
     );
     let status = store.memory_capture_status(&capture_key(&project)).unwrap();
-    assert_eq!(status.pending, 5);
+    assert_eq!(status.pending, 3);
+
+    // A reply behind the change is taken, so what is passed over is told by its time.
+    let mut reply = [capture_ingress(
+        "reply-behind",
+        "assistant",
+        "Use port 2468.",
+        1,
+    )];
+    reply[0].ck.meta.created_at_ms = Some(edited + 21);
+    let request = capture_transform_request(&reply);
+    let checkpointed = handler
+        .checkpoint_transform_sources(Arc::clone(&store), &pi, &request, 1)
+        .await;
+    assert_eq!(checkpointed, 1);
+    let status = store.memory_capture_status(&capture_key(&project)).unwrap();
+    assert_eq!(status.pending, 4);
+}
+
+/// The directory of the configuration goes up from `up`, which goes away. The file is edited while it is away, and `up`
+/// comes back without a mark on the file. Rejects a daemon that reads from the edit on: what was said between the edit
+/// and the look that found the file again was said while nobody could know what the user wants.
+#[tokio::test]
+async fn what_was_said_while_the_directory_was_away_is_not_taken_once_it_is_back() {
+    let (mut handler, _store, _dir, _project) = capturing().await;
+    let home = tempfile::tempdir().unwrap();
+    let up = home.path().join("up");
+    std::fs::create_dir(&up).unwrap();
+    let file = home.path().join("cfg/eidnara/eidnara.jsonc");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let named = r#"{"history_summarizer":{"model":"test/model"}}"#;
+    std::fs::write(&file, named).unwrap();
+    asks_the_file_under(&mut handler, &up.join("../cfg"));
+    let accepted = |taken| ("accepted".to_owned(), taken);
+    let a_moment = || tokio::time::sleep(Duration::from_millis(40));
+
+    std::fs::remove_dir(&up).unwrap();
+    let first = [said("first", Some(now_ms()))];
+    assert_eq!(offer(&handler, &first).await, ("disabled".to_owned(), 0));
+    a_moment().await;
+    std::fs::write(&file, format!("{named}\n")).unwrap();
+    a_moment().await;
+    let away = said("away", Some(now_ms()));
+    a_moment().await;
+
+    std::fs::create_dir(&up).unwrap();
+    assert_eq!(
+        offer(&handler, std::slice::from_ref(&away)).await,
+        accepted(0)
+    );
+    a_moment().await;
+    let behind = said("behind", Some(now_ms() + 1_100));
+    assert_eq!(offer(&handler, &[away, behind]).await, accepted(1));
+}
+
+/// The directory of the configuration goes up from `real`, which is there from first to last. The file says no and is
+/// then edited to say yes. Under such a path the yes begins with the look that finds it, whether or not the directory was
+/// ever away (Section 7.9 of `docs/host-wire-protocol.md`). Rejects a daemon that counts the look only where a look has
+/// seen the directory away, and reads from the edit on otherwise. The edit comes a moment behind the no, since a stamp that
+/// is no later than the no counts the look for every path. On a file system that keeps whole seconds alone the second
+/// that the stamp gains covers the message too.
+#[tokio::test]
+async fn a_yes_under_a_path_that_goes_up_begins_with_the_look_that_finds_it() {
+    let (mut handler, _store, _dir, _project) = capturing().await;
+    let home = tempfile::tempdir().unwrap();
+    std::fs::create_dir(home.path().join("real")).unwrap();
+    let file = home.path().join("cfg/eidnara/eidnara.jsonc");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, r#"{"memory":{"auto_capture":false}}"#).unwrap();
+    asks_the_file_under(&mut handler, &home.path().join("real/../cfg"));
+    let accepted = |taken| ("accepted".to_owned(), taken);
+    let a_moment = || tokio::time::sleep(Duration::from_millis(40));
+
+    let first = [said("first", Some(now_ms()))];
+    assert_eq!(offer(&handler, &first).await, ("disabled".to_owned(), 0));
+    a_moment().await;
+    std::fs::write(&file, r#"{"history_summarizer":{"model":"test/model"}}"#).unwrap();
+    a_moment().await;
+    let edited = said("edited", Some(now_ms()));
+    a_moment().await;
+
+    assert_eq!(
+        offer(&handler, std::slice::from_ref(&edited)).await,
+        accepted(0)
+    );
+    a_moment().await;
+    let behind = said("behind", Some(now_ms() + 1_100));
+    assert_eq!(offer(&handler, &[edited, behind]).await, accepted(1));
+}
+
+/// The directory of the configuration goes up from `real`, and no look met a no. What was said ahead of the last change of
+/// the file is passed over there as under every other path. Rejects a daemon that knows no change under such a path.
+#[tokio::test]
+async fn a_yes_under_a_path_that_goes_up_passes_over_what_was_said_ahead_of_the_files_change() {
+    use std::os::unix::fs::MetadataExt as _;
+    let (mut handler, _store, _dir, _project) = capturing().await;
+    let home = tempfile::tempdir().unwrap();
+    std::fs::create_dir(home.path().join("real")).unwrap();
+    let file = home.path().join("cfg/eidnara/eidnara.jsonc");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, r#"{"history_summarizer":{"model":"test/model"}}"#).unwrap();
+    let stamp = std::fs::metadata(&file).unwrap();
+    let changed = stamp.ctime() * 1_000 + stamp.ctime_nsec() / 1_000_000;
+    asks_the_file_under(&mut handler, &home.path().join("real/../cfg"));
+    let messages = [
+        said("ahead", Some(changed - 1)),
+        said("behind", Some(changed + 1_100)),
+    ];
+    let accepted = |taken| ("accepted".to_owned(), taken);
+    assert_eq!(offer(&handler, &messages[..1]).await, accepted(0));
+    assert_eq!(offer(&handler, &messages).await, accepted(1));
 }
 
 /// A file that says yes and is older than the no, as one that a disk brought back into its place. Nobody knows when that
@@ -618,10 +821,12 @@ async fn capture_that_came_on_again_is_told_until_a_harness_says_that_the_user_s
         assert_eq!(came_on().await, at);
 
         let anew = CaptureSwitch::new(Arc::clone(&handler.store));
-        let word = anew.look(|| CaptureSetting::Yes {
-            in_jsonc: true,
-            changed: Changed::NEVER,
-            models: CaptureModels::Any,
+        let word = anew.look(|| {
+            Some(CaptureSetting::Yes {
+                in_jsonc: true,
+                changed: Changed::NEVER,
+                models: CaptureModels::Any,
+            })
         });
         let CaptureWord::Yes { read_from, .. } = word else {
             panic!("{word:?}");
@@ -717,7 +922,7 @@ async fn a_daemon_that_starts_anew_knows_that_capture_was_off() {
     let mark = memory_store::CaptureMark::default();
     let asked = now_ms();
     for (kept, changed_ms, taken) in [
-        (mark, now_ms(), 2),
+        (mark, asked, 1),
         (
             memory_store::CaptureMark {
                 off_ms: Some(asked + 5),
@@ -758,10 +963,10 @@ async fn a_daemon_that_starts_anew_knows_that_capture_was_off() {
 }
 
 /// A file system that holds the look at the user's file. The question goes without an answer and leaves nothing behind it,
-/// the message stays with its harness, and it is taken at the next offer, also where the file was changed meanwhile.
+/// the message stays with its harness, and it is taken at the next offer, but where the file was changed behind it.
 #[tokio::test]
 async fn a_slow_disk_costs_no_message() {
-    for is_changed in [false, true] {
+    for (is_changed, taken) in [(false, 1), (true, 0)] {
         let (mut handler, store, _dir, _project) = capturing().await;
         let holds = holds_the_file(&mut handler);
         handler.capture_changed_ms.store(1_000, SeqCst);
@@ -776,8 +981,175 @@ async fn a_slow_disk_costs_no_message() {
         }
         holds.store(false, SeqCst);
         let reply = offer(&handler, &early).await;
-        assert_eq!(reply, ("accepted".to_owned(), 1), "{is_changed}");
+        assert_eq!(reply, ("accepted".to_owned(), taken), "{is_changed}");
     }
+}
+
+/// The file says no as the daemon opens its store, and nobody asks for anything: no pass, no call of capture, and no review
+/// of sessions, whose pass is a look. The mark holds the no all the same. The open goes on while the file gives no answer.
+#[tokio::test]
+async fn a_no_at_the_stores_open_is_in_the_mark() {
+    let state = Arc::new(ProducerState::default());
+    let factory = Arc::new(TestProducerFactory { state });
+    let mut handler = Handler::with_producer_factory_and_config(factory, default_test_config());
+    handler.capture_yeses.store(0, SeqCst);
+    let (begins, begun) = std::sync::mpsc::channel();
+    let (lets_go, let_go) = std::sync::mpsc::channel::<()>();
+    let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
+    let (file, let_go) = (core.capture_consent.clone(), Mutex::new(let_go));
+    core.capture_consent = crate::memory_capture::UserConsent::of(move || {
+        begins.send(()).unwrap();
+        // An open that waits for the look ends as a failure and does not hang.
+        let _ = let_go.lock().unwrap().recv_timeout(Duration::from_secs(20));
+        file.word()
+    });
+    let data = tempfile::tempdir().unwrap();
+    let opened_at = now_ms();
+    let descriptor = dev_descriptor_at(data.path().to_str().unwrap());
+    let StorageBackend::Sqlite { path } = &descriptor.backend else {
+        panic!("the test's descriptor is SQLite's");
+    };
+    let root = kernel_routes::kernel_root_for(path);
+    let another = kernel::KernelStore::open(&root).unwrap();
+    handler.begin_store_open(descriptor).unwrap();
+    let until = Instant::now() + Duration::from_secs(10);
+    while begun.try_recv().is_err() {
+        assert!(Instant::now() < until, "the look waits for the Kernel");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    drop(another);
+    while handler.kernel.state() != kernel_routes::KernelState::Ready {
+        assert!(Instant::now() < until, "the open waits for the look");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let store = handler.store().unwrap();
+    assert_eq!(store.capture_mark().unwrap().off_ms, None);
+
+    lets_go.send(()).unwrap();
+    let until = Instant::now() + Duration::from_secs(10);
+    let off = loop {
+        if let Some(off) = store.capture_mark().unwrap().off_ms {
+            break off;
+        }
+        assert!(Instant::now() < until, "no look as the store opened");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    };
+    assert!(opened_at <= off, "{opened_at} {off}");
+}
+
+/// A yes behind a no settles a time, and nobody has told it. The file is changed again: each answer has the settled time
+/// still, and a harness that says that it told that time ends it.
+#[tokio::test]
+async fn a_later_change_of_the_file_moves_no_settled_time() {
+    let (handler, store, _dir, _project) = capturing().await;
+    let ask = async |fields: Value| answer(&handler, "memory.capture", fields).await;
+    let nothing_new = json!({"messages": [said("m1", Some(1))]});
+    let no = memory_store::CaptureMark {
+        off_ms: Some(500),
+        off_by_jsonc: true,
+        ..Default::default()
+    };
+    store.keep_capture_mark(no).unwrap();
+    for changed in [1_000, 3_020] {
+        handler.capture_changed_ms.store(changed, SeqCst);
+        assert_eq!(ask(nothing_new.clone()).await["came_on_ms"], 1_020);
+    }
+    ask(json!({"told_ms": 1_020})).await;
+    assert_eq!(ask(nothing_new).await.get("came_on_ms"), None);
+}
+
+/// Behind a no, a yes whose file has a stamp ahead of the clock settles a time no later than its look. What is said up to
+/// the change of the file is passed over all the same.
+#[tokio::test]
+async fn a_stamp_ahead_of_the_clock_settles_no_time_behind_the_look() {
+    let (handler, _store, _dir, _project) = capturing().await;
+    handler.capture_yeses.store(0, SeqCst);
+    assert_eq!(offer(&handler, &[said("m1", None)]).await.0, "disabled");
+    let floor = now_ms() + 60_020;
+    handler.capture_yeses.store(usize::MAX, SeqCst);
+    handler.capture_changed_ms.store(floor - 20, SeqCst);
+    let messages = json!({"messages": [said("at-the-floor", Some(floor))]});
+    let reply = answer(&handler, "memory.capture", messages).await;
+    assert_eq!(reply["jobs"], json!([]), "{reply}");
+    assert!(reply["came_on_ms"].as_i64().unwrap() <= now_ms(), "{reply}");
+    let behind = said("behind", Some(floor + 1));
+    assert_eq!(offer(&handler, &[behind]).await, ("accepted".to_owned(), 1));
+}
+
+/// No look met a no, and the file was changed. One request holds a message from ahead of the change and one that gives no
+/// time, and the second alone is taken. No answer tells that capture came on again.
+#[tokio::test]
+async fn a_change_of_the_file_passes_over_no_message_without_a_time() {
+    let (handler, store, _dir, project) = capturing().await;
+    let changed = now_ms();
+    handler.capture_changed_ms.store(changed, SeqCst);
+    let messages = json!({"messages": [said("ahead", Some(changed - 1)), said("undated", None)]});
+    let reply = answer(&handler, "memory.capture", messages).await;
+    assert_eq!(reply["jobs"].as_array().map(Vec::len), Some(1), "{reply}");
+    assert_eq!(reply.get("came_on_ms"), None, "{reply}");
+    let queued = store.pending_memory_captures(&capture_key(&project), "pi", i64::MAX);
+    let queued: Vec<_> = (queued.unwrap().into_iter())
+        .map(|job| job.message_id)
+        .collect();
+    assert_eq!(queued, ["undated"]);
+}
+
+/// No look met a no. The user puts a link in the place of the directory of their file, and the file that it leads to is
+/// older than a message that was said ahead of the link.
+#[tokio::test]
+async fn a_link_on_the_way_to_the_file_passes_over_what_was_said_ahead_of_it() {
+    use std::os::unix::fs::{MetadataExt as _, symlink};
+    let (mut handler, _store, _dir, _project) = capturing().await;
+    let home = tempfile::tempdir().unwrap();
+    let elsewhere = home.path().join("elsewhere");
+    std::fs::create_dir(&elsewhere).unwrap();
+    std::fs::write(elsewhere.join("eidnara.jsonc"), "{}").unwrap();
+    let stamped = |path: &Path| {
+        let stamp = std::fs::symlink_metadata(path).unwrap();
+        stamp.ctime() * 1_000 + stamp.ctime_nsec() / 1_000_000
+    };
+    tokio::time::sleep(Duration::from_millis(60)).await;
+    let link = home.path().join("eidnara");
+    symlink(&elsewhere, &link).unwrap();
+    let linked = stamped(&link);
+    let ahead = linked - 1;
+    assert!(stamped(&elsewhere.join("eidnara.jsonc")) + 20 < ahead);
+    asks_the_file_under(&mut handler, home.path());
+    let messages = [
+        said("ahead", Some(ahead)),
+        said("behind", Some(linked + 1_100)),
+    ];
+    let accepted = |taken| ("accepted".to_owned(), taken);
+    assert_eq!(offer(&handler, &messages[..1]).await, accepted(0));
+    assert_eq!(offer(&handler, &messages).await, accepted(1));
+}
+
+/// What the queue holds was taken in under a yes, so a later change of the file takes nothing out of it, and it is handed
+/// out once.
+#[tokio::test]
+async fn the_queue_is_read_behind_an_edit() {
+    let (handler, _store, _dir, _project) = capturing().await;
+    let at = now_ms();
+    let messages = [said("taken", Some(at))];
+    let accepted = |taken| ("accepted".to_owned(), taken);
+    assert_eq!(offer(&handler, &messages).await, accepted(1));
+
+    handler.capture_changed_ms.store(at, SeqCst);
+    assert_eq!(offer(&handler, &messages).await, accepted(0));
+    let work = answer(&handler, "memory.capture.next", json!({})).await;
+    let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+    let messages = prompt["messages"].as_array().unwrap();
+    assert_eq!(messages.len(), 1, "{prompt}");
+    assert!(
+        messages[0].to_string().contains("deploy taken on"),
+        "{prompt}"
+    );
+    let decision = json!({"message_id": messages[0]["id"], "memories": []});
+    let output = json!({"version": 1, "decisions": [decision]}).to_string();
+    let submission = json!({"lease": work["lease"], "model": work["model"], "output": output});
+    answer(&handler, "memory.capture.submit", submission).await;
+    let again = answer(&handler, "memory.capture.next", json!({})).await;
+    assert_eq!(again["state"], "ready", "{again}");
 }
 
 /// The user edits the file and asks the status whether it took, ahead of the next message. No other look comes in between.

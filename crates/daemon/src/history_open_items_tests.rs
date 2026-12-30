@@ -1317,7 +1317,8 @@ fn early_closed_pi_row(opened: &str, closed: &str, behind: &str) -> Value {
 /// The messages the daemon derives from `rows`, numbered from one.
 fn decoded(profile: SerializerProfile, rows: Vec<Value>) -> Vec<IngressMessage> {
     let rows: Vec<Arc<Value>> = rows.into_iter().map(Arc::new).collect();
-    let Ok(mut messages) = derive_ck(profile, &rows) else {
+    let Ok(mut messages) = derive_ck(profile, &rows, crate::transient::TransientTools::none())
+    else {
         panic!("the codec refuses the rows");
     };
     for (message, ordinal) in messages.iter_mut().zip(1..) {
@@ -1965,7 +1966,12 @@ impl LiveSession {
         // before the next fold's model call.
         let mut driver = self
             .factory
-            .connect(&self.project, "opencode", &BTreeMap::new())
+            .connect(
+                &self.project,
+                "opencode",
+                &BTreeMap::new(),
+                &Default::default(),
+            )
             .await
             .expect("the host accepts a cleanup connection");
         driver
@@ -2014,6 +2020,7 @@ async fn a_live_summarizer_settles_open_items_across_two_folds() {
     let factory = Arc::new(RealHistorySummarizerProducerFactory {
         cancellation: CancellationToken::new(),
         own: crate::history_summarizer_producer::OwnConnection::new(required(LIVE_CONNECTION_FILE)),
+        usage_supervisor: Arc::default(),
     });
     let wait = Duration::from_secs(required(LIVE_WAIT_SECONDS).parse().unwrap());
     let config = DaemonConfig {

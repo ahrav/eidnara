@@ -75,6 +75,17 @@ function expectUnread(sentence: string): void {
     const warnings = config.configWarnings ?? [];
     expect(warnings.filter((warning) => warning.includes(sentence))).toHaveLength(1);
     expect(warnings.join("\n")).not.toContain(dir);
+    const file = sentence.includes("`HOME`") ? "$HOME/.config" : "$XDG_CONFIG_HOME";
+    expect(warnings).toContain(
+        `[config] ${file}/eidnara/eidnara.jsonc gives no JSON object and may turn memory off, so memory is off.`,
+    );
+    // The daemon keeps no tool's result under such a home, and the session says so once, ahead of its other lines.
+    const transient = warnings.filter((warning) =>
+        warning.includes("every tool's result is transient"),
+    );
+    expect(transient).toHaveLength(1);
+    expect(transient[0]).toStartWith(`[user config] ${file}/eidnara/eidnara.jsonc: `);
+    expect(warnings[0]).toBe(transient[0]);
 }
 
 /** The guidance that a user's file names as `path`. A warning throws, unless `warn` takes it. */
@@ -91,7 +102,8 @@ function guidance(
 // Bun and Node put U+FFFD in the place of the bytes of a variable that are no UTF-8, and OpenCode makes its own directory
 // under that name ahead of the plugins. The daemon that a plugin starts gets that name too. Rejects a loader that warns
 // and leaves memory on, one that reads a file under that name, one that says the sentence twice, one that shows the
-// value, and one that names the wrong variable.
+// value, and one that names the wrong variable. A home that truly spells U+FFFD, as these do on the disk, cannot be told
+// from one that was not decoded.
 test("a home whose name is no UTF-8 gives one warning that names the variable", () => {
     process.env.HOME = join(dir, "home-\uFFFD");
     process.env.XDG_CONFIG_HOME = "";
@@ -126,10 +138,16 @@ test.if(process.platform === "linux")("a byte that is no UTF-8 reaches a loader 
     const { memory, warnings } = JSON.parse(said);
     expect(memory).toBe(false);
     expect(warnings.join("\n")).toContain(notDecoded("XDG_CONFIG_HOME"));
+    // Pi and the command run under Node, which has to make the same of the byte and of a `..` that leads nowhere.
+    const look = `console.log(process.env.XDG_CONFIG_HOME === ${JSON.stringify(join(dir, "home-\uFFFD"))},
+        require("node:fs").existsSync(${JSON.stringify(`${dir}/missing/..`)}))`;
+    for (const engine of [process.execPath, "node"]) {
+        const seen = execFileSync("/bin/sh", ["-c", started, engine, look, dir]);
+        expect({ engine, seen: seen.toString() }).toEqual({ engine, seen: "true false\n" });
+    }
 });
 
-// Rejects a warning wherever no user's file is found, and one for a `HOME` that is not used. A home that truly spells
-// U+FFFD cannot be told from one that was not decoded.
+// Rejects a warning wherever no user's file is found, and one for a `HOME` that is not used.
 test("no absolute home, a home without a file and one that is not there yet give no warning", () => {
     const silent = { memory: true, warnings: [], admission: "admitted" };
     expect(load()).toEqual(silent);
@@ -143,10 +161,6 @@ test("no absolute home, a home without a file and one that is not there yet give
     process.env.HOME = join(dir, "unused-\uFFFD");
     process.env.XDG_CONFIG_HOME = dir;
     expect(load()).toEqual(silent);
-    const spelled = join(dir, "spelled-\uFFFD");
-    place(join(spelled, "eidnara"), OFF);
-    process.env.XDG_CONFIG_HOME = spelled;
-    expectUnread(notDecoded("XDG_CONFIG_HOME"));
 });
 
 // Rejects a path that `join` made of the home as it is spelled: it folds `link/..` to the directory of the link, where the
@@ -184,8 +198,14 @@ test("a `..` that stands behind no link keeps the spelling of the home", () => {
     // in `crates/daemon/src/config.rs`), so a directory in it that is not there ends it.
     const warnings: string[] = [];
     const warn = (message: string) => void warnings.push(message);
-    expect(guidance("missing/../guide.md", warn)).toBeUndefined();
-    expect(warnings).toEqual([expect.stringContaining("could not be read (ENOENT")]);
+    // A path that ends in `/` names a directory, and each warning shows the path as it is configured.
+    const refused = ["missing/../guide.md", "guide.md/"];
+    for (const path of refused) expect(guidance(path, warn)).toBeUndefined();
+    expect(warnings).toEqual(
+        ["ENOENT", "ENOTDIR"].map((code, at) =>
+            expect.stringContaining(`/eidnara/${refused[at]}) could not be read (${code}`),
+        ),
+    );
 });
 
 // The system finds nothing behind such a `..`, and so no file for the daemon. Rejects a loader that reads the file at the
@@ -228,12 +248,50 @@ test("a `..` from a directory that is not there leaves the file unread, and any 
     expectUnread(notDecoded("XDG_CONFIG_HOME"));
     // The system follows this link too, and a string cannot name its target.
     const target = Buffer.from(join(dir, "real-?", "deep"));
-    target[target.indexOf("?")] = 0xff;
+    target[target.lastIndexOf("?")] = 0xff;
     mkdirSync(target, { recursive: true });
     symlinkSync(target, join(dir, "unnamed"));
     process.env.XDG_CONFIG_HOME = `${dir}/unnamed/../cfg`;
     expect(resolveEidnaraUserConfigPath()).toBe(join(dir, "cfg", "eidnara", "eidnara.jsonc"));
-    expect(load().memory).toBe(true);
+    expect(loadPluginConfigDetailed(project).config.toast_duration_ms).toBe(7777);
+    // A target that truly spells U+FFFD has a name, and the daemon reads the file beside it.
+    const spelled = join(dir, "store-\uFFFD");
+    mkdirSync(join(spelled, "deep"), { recursive: true });
+    symlinkSync(join(spelled, "deep"), join(dir, "named"));
+    const file = place(join(spelled, "cfg", "eidnara"), OFF);
+    process.env.XDG_CONFIG_HOME = `${dir}/named/../cfg`;
+    expect(statSync(resolveEidnaraUserConfigPath() ?? "").ino).toBe(statSync(file).ino);
+    expect(load()).toEqual({ memory: false, warnings: [], admission: "admitted" });
+});
+
+// The second read of the variable stands for the moment between two looks of a load at the home. Rejects a loader that looks
+// for the fault on one side alone of the path that it makes, and then reads the file at the folded place.
+test.each([
+    "goes away",
+    "comes",
+])("a link that %s while the home is looked at leaves the file unread", (what) => {
+    const link = () => symlinkSync(join("real", "deep"), join(dir, "link"));
+    mkdirSync(join(dir, "real", "deep"), { recursive: true });
+    if (what === "goes away") link();
+    place(join(dir, "real", "cfg", "eidnara"), ON);
+    place(join(dir, "cfg", "eidnara"), ON);
+    process.env.XDG_CONFIG_HOME = `${dir}/link/../cfg`;
+    const given = process.env;
+    let reads = 0;
+    process.env = new Proxy(given, {
+        get(env, name) {
+            if (name === "XDG_CONFIG_HOME" && ++reads === 2) {
+                if (what === "comes") link();
+                else rmSync(join(dir, "link"));
+            }
+            return env[name as string];
+        },
+    });
+    try {
+        expectUnread(notResolved("XDG_CONFIG_HOME"));
+    } finally {
+        process.env = given;
+    }
 });
 
 // Rejects a `{file:}` that is resolved in the folded directory, where another file of that name stands.
@@ -337,7 +395,8 @@ test("a {file:} that a linked eidnara directory names upwards stands beside the 
     mkdirSync(join(dir, "home"));
     place(
         join(dir, "dotfiles", "eidnara"),
-        '{ "context_researcher": { "model": "{file:../model.txt}" } }',
+        `{ "context_researcher": { "model": "{file:../model.txt}" },
+            "prompt_surface": { "guidance_override_path": "../guide.md" } }`,
     );
     symlinkSync(join("..", "dotfiles", "eidnara"), join(dir, "home", "eidnara"));
     writeFileSync(join(dir, "home", "model.txt"), "the/one-beside-the-link");
@@ -345,10 +404,10 @@ test("a {file:} that a linked eidnara directory names upwards stands beside the 
     writeFileSync(join(dir, "home", "guide.md"), "## Eidnara\n\nThe one beside the link.\n");
     writeFileSync(join(dir, "dotfiles", "guide.md"), "## Eidnara\n\nThe one beside the target.\n");
     process.env.XDG_CONFIG_HOME = join(dir, "home");
-    expect(loadPluginConfigDetailed(project).config.context_researcher?.model).toBe(
-        "the/one-beside-the-link",
-    );
-    expect(guidance("../guide.md")).toContain("The one beside the target.");
+    const { config } = loadPluginConfigDetailed(project);
+    expect(config.context_researcher?.model).toBe("the/one-beside-the-link");
+    const configured = config.prompt_surface.guidance_override_path ?? "";
+    expect(guidance(configured)).toContain("The one beside the target.");
 });
 
 // The refused file stands in "a link is refused in the place of a project's file alone" of `index.test.ts`. For the daemon,

@@ -228,6 +228,62 @@ fn slow_consumer_sets_commit_prune_horizon_and_registration_sees_oldest_retained
         .unwrap();
 }
 
+/// A checkpoint above the tip is damage: no acknowledgement can store it. Every row and the audit of its text stay, also
+/// where another consumer's checkpoint is a sound one below.
+#[test]
+fn a_checkpoint_above_the_tip_prunes_nothing() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(directory.path()).unwrap();
+    store
+        .commit(intent("register"), |envelope| {
+            envelope.insert_domain(domain(1))?;
+            envelope.register_outbox_consumer("search", 10)?;
+            envelope.register_outbox_consumer("sound", 10)?;
+            Ok("registered".to_string())
+        })
+        .unwrap();
+    let tip = commit_domain(&store, 2);
+    store.acknowledge_outbox("sound", tip, 11).unwrap();
+    let connection = Connection::open(directory.path().join("kernel.sqlite")).unwrap();
+    // An audit row of the first outbox row's text.
+    connection
+        .execute(
+            "INSERT INTO durable_text_redactions(owner_kind,owner_id,field_name,detection_ordinal,
+                 detector_id,secret_type,source_utf8_offset,source_utf8_length)
+             SELECT 'outbox',CAST(MIN(outbox_position) AS TEXT),'payload',0,'fixture','fixture',0,1
+             FROM outbox",
+            [],
+        )
+        .unwrap();
+    let rows = || -> (i64, i64) {
+        connection
+            .query_row(
+                "SELECT (SELECT COUNT(*) FROM outbox),
+                        (SELECT COUNT(*) FROM durable_text_redactions WHERE owner_kind='outbox')",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap()
+    };
+    assert_eq!(rows(), (4, 1));
+    connection
+        .execute(
+            "UPDATE outbox_consumers SET checkpoint_commit_seq=?1 WHERE consumer_id='search'",
+            [tip + 1],
+        )
+        .unwrap();
+    assert_eq!(
+        store.prune_outbox().unwrap_err(),
+        KernelError::InvalidCheckpoint
+    );
+    assert_eq!(rows(), (4, 1));
+    // The next commit takes the checkpoint's number, and a checkpoint at the tip has read all.
+    assert_eq!(commit_domain(&store, 3), tip + 1);
+    store.acknowledge_outbox("sound", tip + 1, 12).unwrap();
+    store.prune_outbox().unwrap();
+    assert_eq!(rows(), (0, 0));
+}
+
 #[test]
 fn empty_required_set_refuses_prune_and_empty_outbox_registration_uses_pre_registration_tip() {
     let directory = tempfile::tempdir().unwrap();

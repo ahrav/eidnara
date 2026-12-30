@@ -194,7 +194,23 @@ show it whole in the section on rules of their `<project-memory>` block. The rep
 which counts what stands in the first request of a Pi session, sees none of the rest.
 `standing-rules-older-store` has an earlier release read the rule, copies its store behind the stopped daemon, and
 asks this build on the copy. What fails ahead of the tests, in `beforeAll`, was not read and says nothing of a rule.
-The shared part is `src/standing-rules.ts`.
+The shared part is `src/standing-rules.ts`. `named-session-pi` changes the name in the user file under an open
+session of Pi, and asks its status under whose name it goes on, also at a new session, at a reload and at a resumed session,
+and the daemon in the first session and behind the reload. It also asks what a session that names a person is given of the rules stated under no name, and
+what its mark on one of them takes from the others.
+
+`compare-scripted` lives one invented workflow in OpenCode on a fresh and an aged project, with each memory means,
+against a scripted model (`src/ab-eval/scripted-model.ts`) that answers from what a request shows it. The driver,
+`src/ab-eval/compare.ts`, takes the workflow, the harnesses as parsed harness files (`harnesses/`, in the form of
+`docs/evaluator.md`), the means, the fixed inputs and the model as values and reads no label. It leaves `records/`, the
+manifest and a record for each harness, age and means in the form of `docs/evaluator.md`, which
+`eval_runner compare-score` reads. Each record's head says under `run` what its arm lived: whether the sandbox stood,
+the search route and what the daemon reported of it, how many distinct texts its memory serves to a search, and what
+each turn of history sent. Beside it stands `work.json`: for each arm the count of tasks with no answer, whether
+Eidnara stored a memory, the state of the daemon's fused search route, and what each turn of history sent. A task's
+turn is stopped at its deadline and recorded as censored. Of the other budgets that a record states the driver enforces
+the context window alone, and it makes no run of record: it adds no command, and a comparison of record is run by the
+command of a later ticket.
 
 ## Prerequisites and skipping
 
@@ -228,7 +244,8 @@ and the built Pi extension. With
 skipping it; the `fixture` part of the `native-addon` job sets it because it provides
 all three, so a skip there would mean a resolution or layout regression.
 
-The Bedrock-only files and those on standing rules also need the pinned OpenCode (`opencode` on `PATH`
+The Bedrock-only files, those on standing rules, `gateway-opencode`, `named-session-pi` and `compare-scripted` also need
+the pinned OpenCode (`opencode` on `PATH`
 resolving to the `opencode.exe` the OpenCode release closure pins), `node`
 on `PATH` matching the Pi closure's interpreter pin, and `npm` with registry
 access: the first run installs `@earendil-works/pi-coding-agent` at the
@@ -399,9 +416,13 @@ The route in use is observable four ways:
   started, and the reason the last slice gave for leaving the record or its
   Current family where it was (`blocked`);
 - each result the route ranks renders `match=fused lanes=<lanes>`. A search
-  the route cannot serve, before admission or while the lane starts, carries
-  `Memory: the fused search route is unavailable (<reason>); results come
-  from the legacy snapshot scan.`. On the default fixture a search that asks the
+  that falls back to the scan carries a note. Where the daemon holds no
+  admission (`no_manifest`), since no admission record is installed or it has
+  just started, it reads `Memory: ranked search is not set up on this
+  installation, or the daemon has just started; this answer reads the stored rows.`; for every other reason
+  but `disabled`, it reads `Memory: the fused search route is unavailable
+  (<reason>); results come from the legacy snapshot scan.`.
+  On the default fixture a search that asks the
   route has the reason `disabled`, and its note opens with `Memory: the
   daemon's ranking is off for this session (disabled)`. Prose of more than 16
   words goes to the snapshot scan without asking the route and carries no note,
@@ -443,11 +464,21 @@ without `PAYLOAD_DIR_ENV` fails there. It sets `EIDNARA_E2E_REQUIRE_PI=1` and
 
 ## Eidnara on/off evaluation
 
+What you need:
+
+- `opencode` 1.19.6 and the pinned `node` on PATH
+- `npm` on PATH for a Pi arm or an arm with Eidnara, and `git`
+- the release `direct_host_fixture` (`cargo build -p daemon --example direct_host_fixture --features direct-host-fixture --locked --release`), or `--fixture-bin <path>`
+- the shared-memory addon (`bun run --cwd packages/shm-native build:native` at the repository's root)
+- AWS credentials that Bedrock answers for in `AWS_REGION`, else `us-west-2`
+- for isolation between arms, passwordless `sudo` that can create mount and PID namespaces
+- an `--out` that is missing or empty
+
 `bun run eval:ab` builds the OpenCode plugin bundle and the Pi extension
 from the current sources, then runs one seeded project world through Pi and OpenCode with and without
 Eidnara and records every turn and model call. `bun run eval:ab:report <out>`
 prints accuracy by fact kind, a paired on/off test, turn latency, model calls
-and tokens per caller, and memory.
+and tokens per caller, the scripted turns, and memory.
 
 - The world (`src/ab-eval/world.ts`) is a synthetic service repository plus
   coding sessions. Fact turns plant decisions, corrections, constraints,
@@ -459,8 +490,8 @@ and tokens per caller, and memory.
   forwards probes, native compaction, and every Eidnara model call to Bedrock
   with the caller's AWS credentials. A scripted turn spends no model time, so
   its wall time is harness and plugin overhead.
-- Arms (`src/ab-eval/arms.ts`): `pi-off`, `pi-on`, `pi-onraw`, `oc-off`,
-  `oc-on`. The three Pi arms launch the closure's pinned `dist/bundle/cli.js` of that Pi 1.10.0 install,
+- Arms (`src/ab-eval/arms.ts`): `pi-off`, `pi-on`, `pi-onraw`, `pi-keyed`,
+  `oc-off`, `oc-on`, `oc-keyed`. Each Pi arm launches the closure's pinned `dist/bundle/cli.js` of that Pi 1.10.0 install,
   the release the pi-plugin package pins, with Node's compile cache and jiti's transpile cache off as the
   daemon's Pi child runs. On `pi-on` and `oc-on` the
   closure gateway strips a temperature from the daemon's model calls, since
@@ -473,7 +504,14 @@ and tokens per caller, and memory.
   `provider_data_share`, set for the `bedrock-runtime` endpoint in the gateway's
   region (`AWS_REGION`, else `us-west-2`), unless the account has zero data
   retention approval for it. Without that, Bedrock refuses each forwarded call
-  with a `ValidationException`. Eidnara arms run the release `direct_host_fixture` with the pinned
+  with a `ValidationException`. Before any arm starts, the command sends one request to the provider and ends
+  with one line where no answer comes. `pi-keyed` and `oc-keyed` load nothing of Eidnara.
+  They give the harness two tools over a plain log of the turns the arm lived:
+  `lookup` returns the turn of an id, and `search` the turns that hold every word
+  of a query, newest first. A tool server beside the harness reads the log,
+  `arms/<arm>/keyed/turns.jsonl`, and the calls it answered stand in
+  `results/<arm>/keyed-calls.jsonl`. The log holds the turns alone: what `lookup`
+  and `search` themselves returned is not logged again. Eidnara arms run the release `direct_host_fixture` with the pinned
   harness closures: `target/release/examples/direct_host_fixture`, or the
   `--fixture-bin` path, built with `cargo build -p daemon --example
   direct_host_fixture --features direct-host-fixture --locked --release`, and
@@ -491,10 +529,13 @@ and tokens per caller, and memory.
   runs as the invoking user with
   `no_new_privs` set, so `sudo` inside the arm stays unprivileged. The run
   directory must sit outside the repository and the harness install
-  directories. `--sandbox off` runs without isolation.
+  directories. `--sandbox off` runs without isolation. Under the default
+  `--sandbox auto`, where `sudo` cannot make the namespaces, the run goes on without isolation and says so in its first
+  line and in `options.json`.
 - Each run writes to a fresh directory: `--out` must be missing or empty, one
   run claims it exclusively, and the default is a timestamped directory under
-  `<tmp>/ab-eval/runs/` that `runs/latest` links to. The command exits nonzero when any arm fails, and
+  `<tmp>/ab-eval/runs/` that `runs/latest` links to. The command exits nonzero when any arm fails,
+  when a probe got no answer, or when an arm with Eidnara stored no memory; its last lines say which, and
   the other arms' results stay in the directory. An arm writes
   `results/<arm>/done.json` once its teardown succeeds; the report reads the
   requested arms from `options.json` and refuses an arm without the marker,
@@ -514,11 +555,12 @@ and tokens per caller, and memory.
 
 ```sh
 PATH=<dir with opencode 1.19.6>:$PATH bun run eval:ab --tier m --seed 21 \
-  --arms pi-off,pi-on,oc-off,oc-on --out /tmp/ab-eval/runs/m1 --pace-ms 2000
-bun run eval:ab:report /tmp/ab-eval/runs/m1
+  --arms pi-off,pi-on,oc-off,oc-on --out "${TMPDIR:-/tmp}/ab-eval/runs/m1" --pace-ms 2000
+bun run eval:ab:report "${TMPDIR:-/tmp}/ab-eval/runs/m1"
 ```
 
 Tiers: `xs` (2 x 24 turns), `c` (1 x 170), `s` (3 x 110), `m` (12 x 260),
-`l` (40 x 600). The count is the work turns of every work session, for every
-seed; a later session opens with the cross-session probes that are due, and
-one final session holds only probes. Run reports stay outside the repository.
+`l` (40 x 600). The count is the turns of every work session, its own probes
+included, for every seed; a later session opens with the cross-session probes
+that are due, and one final session holds only probes. `--plan` prints the sessions, the turns an arm and the probes of a tier
+and seed and starts nothing. Run reports stay outside the repository.

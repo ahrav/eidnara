@@ -121,6 +121,7 @@ pub(super) fn describe_findings(
     let mut replacements = Vec::with_capacity(findings.len());
     for finding in findings {
         let value = finding.value_span;
+        debug_assert!(value.start() < value.end(), "{}", finding.rule_id);
         input
             .get(value.start()..value.end())
             .ok_or_else(invalid_span)?;
@@ -311,6 +312,7 @@ pub(super) fn write_merged(
                 .get(cursor..replacement.start)
                 .ok_or_else(invalid_span)?,
         );
+        debug_assert!(replacement.replacement.len() <= super::MAX_REDACTION_MARKER_BYTES);
         write(&replacement.replacement);
         cursor = replacement.end;
     }

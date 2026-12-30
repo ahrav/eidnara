@@ -289,6 +289,48 @@ describe("daemon command contract", () => {
         expect(renderDaemonHuman(result("doctor", { readiness }))).not.toContain("files at once");
     });
 
+    test("status and doctor tell the capture queue in two lines and hold its twelve counts in --json", async () => {
+        const readiness = { transport: { state: "ready" as const, reason: "healthy" as const } };
+        const memory_capture = {
+            waiting: 3,
+            leased: 1,
+            retrying: 2,
+            paused: 1,
+            prepared: 0,
+            oldest_pending_age_ms: 93_600_000,
+            next_pause_end_in_ms: 1_767_000,
+            stored: 12,
+            given_up: 1,
+            ended: 0,
+            refused: 16,
+            // Three hours and a half ago, so that the line does not depend on how fast this test runs.
+            sampled_at_ms: Date.now() - 12_600_000,
+        };
+        for (const command of ["status", "doctor"] as const) {
+            const told = harness((called) => result(called, { readiness, memory_capture }));
+            await runDaemonCommand([command], told.dependencies);
+            expect(
+                told.stdout
+                    .join("\n")
+                    .split("\n")
+                    .filter((line) => line.startsWith("Capture")),
+            ).toEqual([
+                "Capture queue: waiting 3, leased 1, retrying 2, paused 1 (next pause ends 29 min after the sample), prepared 0; oldest 26 h; sampled 3 h ago",
+                "Capture outcomes: given up 1 that the store still holds; since the daemon started, stored 12, ended with their session 0, offers refused by a full queue 16",
+            ]);
+            told.stdout.length = 0;
+            await runDaemonCommand([command, "--json"], told.dependencies);
+            expect(JSON.parse(told.stdout.join("")).memory_capture).toEqual(memory_capture);
+
+            const untold = harness((called) => result(called, { readiness }));
+            expect(await runDaemonCommand([command], untold.dependencies)).toBe(0);
+            expect(await runDaemonCommand([command, "--json"], untold.dependencies)).toBe(0);
+            expect(untold.stdout[0]).toStartWith(`Daemon ${command}: running (healthy)`);
+            expect(untold.stdout).toHaveLength(2);
+            expect(untold.stdout.join("\n")).not.toMatch(/capture/i);
+        }
+    });
+
     test("human output always renders a kernel readiness line", () => {
         const withoutKernel = renderDaemonHuman(
             result("status", {
@@ -326,6 +368,31 @@ describe("daemon command contract", () => {
 
         // No readiness block at all (start/stop results) renders no readiness lines.
         expect(renderDaemonHuman(result("stop"))).not.toContain("Readiness");
+    });
+
+    test("status tells a kernel with no required consumer as a warning and exits 0", async () => {
+        const told = harness((command) =>
+            result(command, {
+                readiness: {
+                    transport: { state: "ready", reason: "healthy" },
+                    kernel: { state: "ready", reason: "no_required_consumer" },
+                },
+                checks: [
+                    {
+                        id: "readiness.kernel",
+                        status: "warn",
+                        reason: "no_required_consumer",
+                        remediation: null,
+                    },
+                ],
+            }),
+        );
+
+        expect(await runDaemonCommand(["status"], told.dependencies)).toBe(0);
+        const lines = told.stdout.join("\n").split("\n");
+        expect(lines).toContain("Daemon status: running (healthy)");
+        expect(lines).toContain("Check readiness.kernel: warn (no_required_consumer)");
+        expect(told.stderr).toEqual([]);
     });
 
     test("a daemon doctor that throws adds no harness storage line", async () => {

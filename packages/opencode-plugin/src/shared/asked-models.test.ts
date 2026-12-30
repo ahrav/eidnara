@@ -7,6 +7,7 @@ import {
     activeReviewer,
     askedModels,
     namedForDaemon as namedBehind,
+    namesInUserFile,
     userFileMark,
 } from "./asked-models";
 
@@ -95,5 +96,29 @@ describe("the models that the daemon can be asked for", () => {
         const mark = userFileMark();
         writeFileSync(file, '{ "history_summarizer": { "model": "anthropic/one-more" } }');
         expect(namedBehind({ history_summarizer: CHAIN }, mark)()).toBeUndefined();
+    });
+
+    it("are told as the user's file has them now, by each kind of change to them and by no other", () => {
+        const told = (config: object) => {
+            writeFileSync(file, JSON.stringify(config));
+            return namesInUserFile();
+        };
+        const chain = { history_summarizer: CHAIN };
+        const of = (reviewer: object) =>
+            told({ ...chain, memory_reviewer: { enabled: true, ...reviewer } });
+        const each = [
+            told(chain),
+            of({}),
+            of({ model: "google/a" }),
+            of({ stage1_model: "google/a" }),
+        ];
+        expect(new Set(each).size).toBe(4);
+        expect(told({ ...chain, compaction: { enabled: false } })).toBe(each[0] as string);
+        const none = told({});
+        writeFileSync(file, "{ no configuration");
+        expect(namesInUserFile()).toBe(none);
+        rmSync(file);
+        expect([none, ...each]).not.toContain("");
+        expect(namesInUserFile()).toBe(none);
     });
 });

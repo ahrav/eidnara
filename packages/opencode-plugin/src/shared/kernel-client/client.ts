@@ -10,9 +10,18 @@ import { clip } from "../error-message";
 import { Deadline, isConnectTransient, isHostCallError, type MonotonicClock } from "../host-client";
 import { unconfirmedDaemonOf } from "../host-lifecycle/unconfirmed-daemon";
 import { sessionLog } from "../logger";
+import type { NamedPerson } from "../named-person";
 import { isRecord } from "../record-type-guard";
 import { stableStringify } from "../stable-json";
-import { cancelled, conflict, disabled, invalid, type MemoryState, unavailable } from "./state";
+import {
+    cancelled,
+    conflict,
+    disabled,
+    invalid,
+    type MemoryState,
+    stateKey,
+    unavailable,
+} from "./state";
 import { TokenCache, type TokenStore } from "./token";
 import {
     type CandidatesPayload,
@@ -25,7 +34,9 @@ import {
     type Parsed,
     type PreviewPayload,
     parseCandidatesResponse,
+    parseChainHeads,
     parseCommitResponse,
+    parseContestMarks,
     parsePreviewResponse,
     parseQueryResponse,
     parseReadResponse,
@@ -56,7 +67,9 @@ export interface KernelTransport {
     connectionFileExists(): boolean;
     /** An opaque token that changes whenever the connection `call` would send on changes, so the daemon behind it may differ. Tokens and `as_of` positions are only valid against the daemon they were read from, so a body built under one identity must not be sent under another. */
     connectionIdentity?(): string;
-    /** Resolves the daemon's raw response. Rejects with `StoreLifecycleError` when the daemon is reachable but its store is not ready to serve, with `ConnectionIdentityChangedError` when the body's `connectionIdentity` no longer matches and nothing was sent; any other rejection is a transport failure. */
+    /** The person whose name the session's route to `projectRoot` was opened with; without a route, the one whom the next route names. */
+    personOf?(sessionId: string, projectRoot: string): NamedPerson | undefined;
+    /** Resolves the daemon's raw response. Rejects with `StoreLifecycleError` when the daemon is reachable but its store is not ready to serve, with `ConnectionIdentityChangedError` when the body's `connectionIdentity` no longer matches and nothing was sent, with `LaneFullError` when the call found no place to wait and nothing was sent; any other rejection is a transport failure. */
     call(args: KernelTransportCall): Promise<unknown>;
     /** Rebinds the session route after the daemon reports `route_unbound`. The transport settles within `timeoutMs` and on `signal` exactly as `call` does, so a stalled rebind cannot hold a read or commit past the caller's deadline. */
     ensureRoute(args: KernelRebind): Promise<void>;
@@ -79,6 +92,12 @@ export class ConnectionIdentityChangedError extends Error {
         super("daemon connection changed before the request was sent");
         this.name = "ConnectionIdentityChangedError";
     }
+}
+
+/** Thrown by a transport that had no place for the call to wait in. Nothing was sent, so the same call can be made again. */
+export class LaneFullError extends Error {
+    override readonly name = "LaneFullError";
+    override readonly message = "module transport queue is full";
 }
 
 export type Surface = "auto_inject" | "auto_search" | "explicit_search";
@@ -139,6 +158,8 @@ export interface ReadArgs extends CallOptions {
     before?: ReadCursor;
     /** `false` leaves the returned rows' mutation tokens out of the token cache, for a read whose rows the caller ranks and mostly discards. */
     cacheTokens?: boolean;
+    /** Asks which memories the block of a new session has no room for. It goes with the first page of `explicit_search` at the tip. */
+    blockRoom?: boolean;
 }
 
 /** `ReadCursor` identifies a row's position in the daemon's serving order. */
@@ -211,11 +232,14 @@ export interface CandidatesArgs extends CallOptions {
 export type CandidatesResult = KernelResult<CandidatesPayload>;
 
 /**
- * A read projected to the value injectors and status surfaces carry: the
- * state, the rows (empty unless `available`), and the snapshot position the
- * rows were read at (`null` unless `available`).
+ * A read projected to the value injectors and status surfaces carry: the state, the rows, and the snapshot position the
+ * rows were read at. Without an `available` read there are no rows and no position, but for one case: where
+ * `leavesCanonicalRows` holds of the gate's state, `readSearchMemorySnapshot` puts the rows and the position of an ungated
+ * read under that state.
  */
 export interface KernelMemorySnapshot {
+    /** Those of `rows` that a person marked stale, `atLeast` where not every row that can be was asked about. `null` where the daemon did not say; absent where no row can be, and where nobody asked. */
+    markedStale?: { ids: ReadonlySet<string>; atLeast: boolean } | null;
     state: MemoryState;
     rows: ReadRow[];
     knownAsOf: number | null;
@@ -386,15 +410,19 @@ export class KernelClient {
 
     /** The `invalid:internal` guidance points the operator at the plugin log, so the cause lands there, bounded and with its secrets masked. */
     private internal(method: string, error: unknown): MemoryState {
+        return this.logged(invalid("internal"), method, error);
+    }
+
+    private logged(state: MemoryState, method: string, error: unknown): MemoryState {
         const code = isHostCallError(error)
             ? `${error.kind}${error.code ? `/${error.code}` : ""}`
             : "";
         const message = error instanceof Error ? error.message : String(error);
         sessionLog.warn(
             this.sessionId,
-            `memory ${method} failed as invalid:internal${code ? ` (${code})` : ""}: ${clip(message, 300)}`,
+            `memory ${method} failed as ${stateKey(state)}${code ? ` (${code})` : ""}: ${clip(message, 300)}`,
         );
-        return invalid("internal");
+        return state;
     }
 
     constructor(options: KernelClientOptions) {
@@ -545,6 +573,9 @@ export class KernelClient {
                 if (unconfirmedDaemonOf(error)) return failed(unavailable("daemon_unconfirmed"));
                 if (isDaemonAbsent(error)) return absent();
                 if (error instanceof StoreLifecycleError) return failed(unavailable(error.reason));
+                if (error instanceof LaneFullError) {
+                    return failed(this.logged(unavailable("lane_full"), method, error));
+                }
                 return failed(this.internal(method, error));
             }
         }
@@ -564,14 +595,15 @@ export class KernelClient {
                 : { connectionIdentity: invoked.connectionIdentity };
         const parsed = parse(invoked.raw);
         if (parsed.state.kind !== "available" || parsed.payload === null) {
-            // A daemon-produced negative state is taken as proof that a mutating request was not applied, but for two answers where a definitive-looking error would invite a fresh-identity retry. An undecodable response proves nothing: the commit may have succeeded and only its receipt was lost to a malformed payload. An `admission_policy` behind a reissue proves nothing of the first send: a route whose memory is off refuses ahead of the receipt lookup. An `unavailable` behind a reissue is still returned as it came, though a store that is not open looked for no receipt either.
+            // A daemon-produced negative state is taken as proof that a mutating request was not applied, but for three answers where a definitive-looking error would invite a fresh-identity retry. An undecodable response proves nothing: the commit may have succeeded and only its receipt was lost to a malformed payload. An `admission_policy` behind a reissue proves nothing of the first send: a route whose memory is off refuses ahead of the receipt lookup. Nor does an `operation_key_reused` behind a reissue, which sends the same digest: it says that the key is used, as where the first send was applied and its memory erased since. An `unavailable` behind a reissue is still returned as it came, though a store that is not open looked for no receipt either.
             const undecodable =
                 (parsed.state.kind === "invalid" && parsed.state.reason === "unrecognized_state") ||
                 (parsed.state.kind === "available" && parsed.payload === null);
             const refusedBehindReissue =
                 invoked.reissued &&
                 parsed.state.kind === "invalid" &&
-                parsed.state.reason === "admission_policy";
+                (parsed.state.reason === "admission_policy" ||
+                    parsed.state.reason === "operation_key_reused");
             if ((undecodable || refusedBehindReissue) && options.mutating) {
                 return { result: { state: nonAvailable(unavailable("outcome_unknown")) } };
             }
@@ -589,6 +621,7 @@ export class KernelClient {
             surface: args.surface,
             as_of: asOf,
             gated: args.gated ?? false,
+            ...(args.blockRoom ? { block_room: true } : {}),
             ...(args.objectIds === undefined ? {} : { object_ids: [...args.objectIds] }),
             ...(args.before === undefined
                 ? {}
@@ -635,24 +668,41 @@ export class KernelClient {
         return await this.readAt(args, null, deadline);
     }
 
-    /** The daemon connection the next call would send on; a change between two calls means a different daemon may have answered them. */
+    /**
+     * The daemon connection the next call would send on, and the name that it would send under; a change between two
+     * calls means that a different daemon, or the same one for a different reader, may have answered them.
+     */
     connectionIdentity(): string | undefined {
-        return this.transport.connectionIdentity?.();
+        const connection = this.transport.connectionIdentity?.();
+        const person = this.person();
+        return person === undefined ? connection : `${connection} ${person.name}`;
     }
 
-    /** Which of `objectIds`, 1 to 64, the daemon holds as marked stale. A read's row says that it is labeled and not why. The answer is the tip's, also for rows read at an older snapshot: a mark made since is the person's later word, and it counts for each id asked about. */
+    /** The person whose name this session's route was opened with; without a route, the one whom the next route names. `undefined` where that is nobody. */
+    person(): NamedPerson | undefined {
+        return this.transport.personOf?.(this.sessionId, this.projectRoot);
+    }
+
+    /** A budget on this client's clock, for calls that share it. */
+    startDeadline(timeoutMs: number): Deadline {
+        return Deadline.start(timeoutMs, this.clock);
+    }
+
+    /** Which of `objectIds`, 1 to 64, the daemon holds as marked stale, and which as disputed. A read's row says that it is labeled and not why. The answer is the tip's, also for rows read at an older snapshot: a mark made since is the person's later word, and it counts for each id asked about. */
     async staleMarks(
         args: CallOptions & { objectIds: readonly string[] },
-    ): Promise<KernelResult<{ stale: string[] }>> {
-        const deadline = this.deadline(args);
-        if (!(deadline instanceof Deadline)) return { state: deadline };
-        const { result } = await this.call(
-            "kernel.chain",
-            () => this.wireBody("kernel.chain", { ids: args.objectIds }),
-            { signal: args.signal, deadline, reissuable: true },
-            (raw) => parseStaleMarks(raw, args.objectIds),
+    ): Promise<KernelResult<{ stale: string[]; disputed: string[] }>> {
+        return await this.chain(args, parseStaleMarks);
+    }
+
+    /** The tip's own-head cautions and unread ids for contest excerpts, in 2 s at most where the caller names no deadline. */
+    async contestMarks(
+        args: CallOptions & { objectIds: readonly string[] },
+    ): Promise<KernelResult<{ marked: string[]; unread: string[] }>> {
+        return await this.chain(
+            { ...args, deadlineMs: args.deadlineMs ?? 2_000 },
+            parseContestMarks,
         );
-        return result;
     }
 
     /** One `retrieval.query` ranking within the call's deadline. Each attempt floors the remaining monotonic budget to whole milliseconds for `remaining_ms`, which the daemon decodes as a `u64`. A ranking has no side effects, so an ambiguous transport outcome reissues once. */
@@ -950,5 +1000,28 @@ export class KernelClient {
             ...args,
             operations: [{ op: "retire_decision", object_id: objectId }],
         });
+    }
+
+    /** The newest version of each of `objectIds`, 1 to 64, that has a live one; an id that no correction replaced is its own. The daemon tells one that a surface hides as it tells a served one, so a caller names a head only where its own read serves it. */
+    async chainHeads(
+        args: CallOptions & { objectIds: readonly string[] },
+    ): Promise<KernelResult<{ heads: ReadonlyMap<string, string> }>> {
+        return await this.chain(args, parseChainHeads);
+    }
+
+    /** One `kernel.chain` call for `objectIds`. A lookup has no side effects, so an ambiguous transport outcome reissues once. */
+    private async chain<P>(
+        args: CallOptions & { objectIds: readonly string[] },
+        parse: (raw: unknown, ids: readonly string[]) => Parsed<P>,
+    ): Promise<KernelResult<P>> {
+        const deadline = this.deadline(args);
+        if (!(deadline instanceof Deadline)) return { state: deadline };
+        const { result } = await this.call(
+            "kernel.chain",
+            () => this.wireBody("kernel.chain", { ids: args.objectIds }),
+            { signal: args.signal, deadline, reissuable: true },
+            (raw) => parse(raw, args.objectIds),
+        );
+        return result;
     }
 }

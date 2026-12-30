@@ -11,11 +11,12 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use portable_contract::{
-    Answer, BindAnswer, BindBody, BindRequest, CLIENT_GRACE_MS, Coverage, DEADLINE_MS, EndAnswer,
-    EndBody, EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest, HOST_RECORDS_SOURCE,
-    MAX_LINE_BYTES, Operation, ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReachSource,
-    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request, SourceReport, decode_answer,
-    query_terms,
+    Answer, BindAnswer, BindBody, BindRequest, CLIENT_GRACE_MS, CONTRACT_VERSION,
+    CONTRACT_VERSION_2, CaptureAnswer, CaptureBody, CaptureOutcome, Coverage, DEADLINE_MS,
+    EndAnswer, EndBody, EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest,
+    HOST_RECORDS_SOURCE, MAX_LINE_BYTES, Operation, ReachAnswer, ReachBody, ReachOutcome,
+    ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request,
+    SourceReport, WriteAnswer, WriteRequest, decode_answer, query_terms,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -24,7 +25,8 @@ use crate::ancestry::{is_held_strictly, others_cannot_rename};
 use crate::case::{Grant, ReachEntry, of_contract};
 use crate::decoded::{StandIn, decoded};
 use crate::provider::{
-    Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
+    Memory, Opened, Provider, ProviderError, Sent, SentCapture, Statement, StoreState, Stored,
+    make_directory,
 };
 use crate::suite::judged;
 
@@ -87,10 +89,15 @@ pub struct Launch {
 /// The provider over a build started as child processes, on Linux. It links neither the internal client nor the
 /// daemon.
 ///
+/// It writes a case's memories by the build's seeding mode, and a memory with an `author` in that name. This source's
+/// build refuses a later `correct` or `retire` of such a memory, unless it is the author's `own` or its `lineage` is
+/// `eidnara_memory`. That is this build's rule and none of the contract's.
+///
 /// The data root a constructor takes is an existing directory with neither an `eidnara` nor a `portable-conformance`
 /// directory in it, so one made new for each run. The running user or root owns it and every directory above it, and
 /// none of them is writable by its group or others unless sticky. The write bit of the running user's own private group
-/// passes here by the rule of this source's product, and the pinned build of release 1 refuses it. With its links
+/// passes here by the rule of this source's product, and the pinned build of release 1 refuses it. No directory at or above
+/// it holds a `.git` entry where a case states a directory without one: that entry's project would be the directory's. With its links
 /// resolved the root's path is UTF-8 and holds at most 84 bytes: the build's setup socket stands below it. The provider
 /// needs the process file system at `/proc`, from which it reads the running user, and, on `PATH`, `sha256sum`, and
 /// for a build file `sh`, `base32` and `tar` with `xz`.
@@ -103,6 +110,10 @@ pub struct Launch {
 /// again. A daemon that `start`
 /// reports `already_running` at the provider's first start fails that start and stays running. [`Launch`] lists the
 /// calls that a launcher gets.
+///
+/// Behind a gateway that ended with its daemon the provider answers in its place, but for a Bind, which starts a new
+/// gateway once the end of the old one is seen, and for a well-formed `end`, `write` or `capture`, whose call fails. A
+/// line that the contract's decoder refuses is `malformed_request`, with no `request_id` where the decoder yields none.
 ///
 /// One provider serves one run. [`BuildProvider::stop`] ends the daemon it started, and so does its drop, also while
 /// a panic unwinds; the data root stays, for its caller to remove, best behind the drop. A provider whose data root is
@@ -180,6 +191,22 @@ fn error(text: impl Into<String>) -> ProviderError {
 
 fn failed(what: &str, cause: impl std::fmt::Display) -> ProviderError {
     error(format!("{what}: {cause}"))
+}
+
+/// Lays the seeding marker down at `path` as a new file, through no link: a regular file that stands there is the
+/// marker, and a link or anything else is refused.
+fn lay_marker(path: &Path) -> std::io::Result<()> {
+    let created = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path);
+    match created {
+        Err(cause) if cause.kind() == std::io::ErrorKind::AlreadyExists => {
+            let stands = std::fs::symlink_metadata(path)?;
+            if stands.is_file() { Ok(()) } else { Err(cause) }
+        }
+        created => created.map(drop),
+    }
 }
 
 impl BuildProvider {
@@ -545,7 +572,7 @@ impl BuildProvider {
     fn mark(&mut self) -> Result<(), ProviderError> {
         let path = self.data_root.join(MANAGED_DIR).join(SEEDING_MARKER);
         if !self.marked {
-            std::fs::write(path, b"").map_err(|cause| failed("the seeding marker", cause))?;
+            lay_marker(&path).map_err(|cause| failed("the seeding marker", cause))?;
             self.marked = true;
         }
         Ok(())
@@ -555,11 +582,23 @@ impl BuildProvider {
     /// is sent again while the daemon is up, within [`RESEND_WINDOW`]; an unknown outcome is sent again with the same
     /// arguments, and fails past [`MAX_UNKNOWN_RESENDS`] resends or when two consecutive sends print the same kept
     /// word. [`SEED_WITHHELD`], alone or behind `unavailable: `, resets repeat detection.
-    fn seeded(&mut self, workspace: &str, write: Value) -> Result<Written, ProviderError> {
+    fn seeded(
+        &mut self,
+        workspace: &str,
+        memory: &Memory,
+        write: Value,
+    ) -> Result<Written, ProviderError> {
         let stated = (self.store.workspaces.get(workspace))
             .ok_or_else(|| error(format!("no statement names the workspace {workspace:?}")))?;
         let mut statement = stated.clone();
         statement["write"] = write;
+        // The pinned build of release 1 takes neither member, and its cases state none.
+        if let Some(author) = &memory.author {
+            statement["author"] = json!(author);
+        }
+        if memory.own {
+            statement["own"] = json!(true);
+        }
         self.mark()?;
         let text = statement.to_string();
         let mut args = vec!["gateway"];
@@ -605,7 +644,9 @@ impl BuildProvider {
     /// Sends `line` on the gateway `name`, started at its first call and with `restart_ended` again once it ended,
     /// waits at most [`EXIT_PROBE`] and `wait`, as [`Gateway::answer`] says, and decodes the answer. A failure is the
     /// call's, an answer that does not decode among them, so the gateway leaves the case's set and its end is judged
-    /// no second time.
+    /// no second time. `None` is a gateway that ended with its daemon ahead of an answer to a line that the contract's
+    /// decoder takes. A line that the decoder refuses gets its refusal here then, `malformed_request` under the id that
+    /// the decoder yields, or with no `request_id` where it yields none.
     fn call<T: Answer + Serialize + StandIn>(
         &mut self,
         name: &str,
@@ -641,8 +682,13 @@ impl BuildProvider {
             self.store.gateways.remove(name);
         }
         // The form of a line stands ahead of what its gateway holds, also behind the end of the gateway.
-        if let (Ok(None), (id, true)) = (&answer, judged(line)) {
-            let refused = json!({"request_id": id, "refusal": Refusal::MalformedRequest});
+        if matches!(answer, Ok(None))
+            && let (id, true) = judged(line)
+        {
+            let mut refused = json!({"refusal": Refusal::MalformedRequest});
+            if let Some(id) = id {
+                refused["request_id"] = id.into();
+            }
             return Ok(decode_answer(refused.to_string().as_bytes()));
         }
         answer
@@ -722,13 +768,13 @@ impl Provider for BuildProvider {
                 directory,
                 existing_project,
                 resolves,
+                has_repository,
             } => {
                 if !self.stated.insert(workspace.clone()) {
                     return Err(error("a workspace id stated twice: one provider, one run"));
                 }
                 if let Some(directory) = directory.as_deref().filter(|_| *resolves) {
-                    std::fs::create_dir_all(Path::new(directory).join(".git"))
-                        .map_err(|cause| failed("a project directory", cause))?;
+                    make_directory(directory, *has_repository)?;
                 }
                 let mut stated =
                     json!({"workspace": workspace, "existing_project": existing_project});
@@ -743,7 +789,9 @@ impl Provider for BuildProvider {
                 let put =
                     json!({"put": {"name": format!("put-{}", self.puts), "memory": text(memory)}});
                 let kept = Kept {
-                    head: receipt(self.seeded(workspace, put)?, |head| head.revision == 1)?,
+                    head: receipt(self.seeded(workspace, memory, put)?, |head| {
+                        head.revision == 1
+                    })?,
                     workspace: workspace.clone(),
                     memory: memory.clone(),
                 };
@@ -760,7 +808,7 @@ impl Provider for BuildProvider {
                 kept.memory.content.rationale.clone_from(rationale);
                 let correct =
                     json!({"correct": {"predecessor": kept.head, "memory": text(&kept.memory)}});
-                let head = self.seeded(&kept.workspace, correct)?;
+                let head = self.seeded(&kept.workspace, &kept.memory, correct)?;
                 kept.head = receipt(head, |head| {
                     head.revision == kept.head.revision + 1 && head.object_id != kept.head.object_id
                 })?;
@@ -769,9 +817,10 @@ impl Provider for BuildProvider {
             Statement::Retire { key, revision } => {
                 let kept = self.take(key, *revision)?;
                 let retire = json!({"retire": {"memory": kept.head}});
-                receipt(self.seeded(&kept.workspace, retire)?, |head| {
-                    *head == kept.head
-                })?;
+                receipt(
+                    self.seeded(&kept.workspace, &kept.memory, retire)?,
+                    |head| *head == kept.head,
+                )?;
                 return Ok(None);
             }
             Statement::Caution { .. } => return Err(error("the build serves no caution")),
@@ -828,6 +877,8 @@ impl Provider for BuildProvider {
             {
                 let grant = Grant::of(&request.request, *version);
                 answering.grant = Some((handle.clone(), grant));
+                answering.is_version_1_alone = *version == CONTRACT_VERSION
+                    && request.request.versions.contains(&CONTRACT_VERSION_2);
             }
             let refused = echoed
                 && valid
@@ -869,11 +920,15 @@ impl Provider for BuildProvider {
             }
             return Ok(answer);
         }
-        // The gateway ended with its daemon: a `reach` that its binding does not allow is denied as it was, and any other is
-        // taken to find no daemon, also one whose directory does not resolve.
+        // The gateway ended with its daemon: one of version 1 alone refuses a `reach` as a line it does not know. Else a
+        // `reach` that its binding does not allow is denied as it was, and any other is taken to find no daemon, also one
+        // whose directory does not resolve.
         let grant = answering.grant(&request.request.handle);
         let outcome = ReachOutcome::Denied;
-        let body = if grant.is_some_and(|grant| grant.takes(&entries)) {
+        let body = if answering.is_version_1_alone {
+            let refusal = Refusal::MalformedRequest;
+            ReachBody::Refused { refusal }
+        } else if grant.is_some_and(|grant| grant.takes(&entries)) {
             unreachable
         } else {
             ReachBody::Answered { outcome }
@@ -887,7 +942,7 @@ impl Provider for BuildProvider {
         request: &Sent<EndRequest>,
     ) -> Result<EndAnswer, ProviderError> {
         let answer = self.call::<EndAnswer>(gateway, false, &request.line(), READY_WAIT)?;
-        // The contract gives this `end` no answer, and this provider makes none.
+        // The contract gives this `end` no answer, but where the build serves version 1 alone, and this provider makes none.
         let answer = answer.ok_or_else(|| error("the gateway ended ahead of the `end`"))?;
         let answering = self.store.gateways.get_mut(gateway).expect("called");
         let request = &request.request;
@@ -900,6 +955,33 @@ impl Provider for BuildProvider {
             answering.may_end = !self.ready && request.source.iter().all(|it| grant.maps(it));
             grant.end(request.source.as_ref());
         }
+        Ok(answer)
+    }
+
+    fn write(
+        &mut self,
+        gateway: &str,
+        request: &Sent<WriteRequest>,
+    ) -> Result<WriteAnswer, ProviderError> {
+        let wait = with_grace(request.request.deadline_ms);
+        let answer = self.call::<WriteAnswer>(gateway, false, &request.line(), wait)?;
+        answer.ok_or_else(|| error("the gateway ended ahead of the `write`"))
+    }
+
+    fn capture(
+        &mut self,
+        gateway: &str,
+        request: &SentCapture,
+    ) -> Result<CaptureAnswer, ProviderError> {
+        let wait = with_grace(request.deadline_ms);
+        let answer = self.call::<CaptureAnswer>(gateway, false, &request.line(), wait)?;
+        let answer = answer.ok_or_else(|| error("the gateway ended ahead of the `capture`"))?;
+        let outcome = CaptureOutcome::Unavailable;
+        let lost = !self.ready
+            && answer.request_id.as_deref() == Some(request.request_id.as_str())
+            && answer.body == (CaptureBody::Answered { outcome });
+        let gateways = &mut self.store.gateways;
+        gateways.get_mut(gateway).expect("called").may_end |= lost;
         Ok(answer)
     }
 
@@ -998,13 +1080,16 @@ struct Gateway {
     unreported: usize,
     /// `may_end` that the last answer, to the line sent while the provider holds its daemon down, may have found the
     /// daemon lost: `memory` or an alias unavailable in a Find whose query has a term, with each other source unavailable or
-    /// denied, a Read answered unavailable, a `reach` refused with `daemon_unreachable`, or an `end` answered `ended` that ended a route, whose close can find it. Behind it the gateway may end with status 1. `unavailable` is needed for a detected loss and does not prove one: a Find
+    /// denied, a Read or a `capture` answered unavailable, a `reach` refused with `daemon_unreachable`, or an `end` answered `ended` that ended a route, whose close can find it. Behind it the gateway may end with status 1. `unavailable` is needed for a detected loss and does not prove one: a Find
     /// with no term answers it with no read of the daemon, and so do a Find with a term whose budget is spent before
     /// its first page and a Read whose budget is spent before its lookup, neither of which can be told apart on the
     /// wire from one that found the daemon lost.
     may_end: bool,
     /// The handle of its accepted Bind, and what the binding allows behind each `reach` and `end` answered since.
     grant: Option<(String, Grant)>,
+    /// The Bind it accepted offered version 2 and it bound version 1: its build serves version 1 alone, which defines no
+    /// `reach`.
+    is_version_1_alone: bool,
 }
 
 impl Gateway {
@@ -1033,6 +1118,7 @@ impl Gateway {
             unreported: 0,
             may_end: false,
             grant: None,
+            is_version_1_alone: false,
         };
         spawn(move || {
             // A first write that takes no byte reports 0: the line never reached the gateway.
@@ -1390,6 +1476,30 @@ impl Drop for Scratch {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The marker is laid as a new file and through no link: a link at its path is refused, to a file, whose bytes stay,
+    /// and to nothing, and a marker that stands as a regular file is taken as it is.
+    #[test]
+    fn the_marker_is_laid_as_a_new_file_and_through_no_link() {
+        let dir = std::env::temp_dir().join(format!("marker-link-{}", std::process::id()));
+        std::fs::create_dir(&dir).expect("a directory");
+        let (kept, marker) = (dir.join("kept"), dir.join(SEEDING_MARKER));
+        std::fs::write(&kept, b"bytes").expect("a file");
+        for target in [&kept, &dir.join("absent")] {
+            std::os::unix::fs::symlink(target, &marker).expect("a link");
+            let laid = lay_marker(&marker);
+            let (bytes, absent) = (std::fs::read(&kept).ok(), !dir.join("absent").exists());
+            std::fs::remove_file(&marker).expect("the link goes");
+            assert!(laid.is_err() && absent, "{laid:?}");
+            assert_eq!(bytes.as_deref(), Some(&b"bytes"[..]));
+        }
+        for _ in 0..2 {
+            lay_marker(&marker).expect("the marker is laid");
+            let stands = std::fs::symlink_metadata(&marker).expect("the marker stands");
+            assert!(stands.is_file() && stands.len() == 0);
+        }
+        std::fs::remove_dir_all(&dir).expect("the directory goes");
+    }
 
     /// A child that another thread of the process forks holds a copy of the lease's open file until it replaces its
     /// image, so a copy can outlive the provider. Rejects a drop that closes the provider's own descriptor alone.

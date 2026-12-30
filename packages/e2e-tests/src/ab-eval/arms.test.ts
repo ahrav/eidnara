@@ -35,6 +35,7 @@ describe("Pi arm process", () => {
             ["pi-off", []],
             ["pi-on", ["--extension", plugin]],
             ["pi-onraw", ["--extension", plugin]],
+            ["pi-keyed", ["--extension", "builtin:mcp"]],
         ] as const) {
             expect(piArmLaunch(armSpec(name), "/install")).toEqual({
                 args: [entry, ...flags, ...extension, "--model", MODEL_REF],
@@ -45,6 +46,16 @@ describe("Pi arm process", () => {
                 },
             });
         }
+    });
+
+    it("loads the plugin with its memory off as with it on, under the model that a run names", () => {
+        const launch = (memory: "eidnara" | "eidnara_off", model?: string) =>
+            piArmLaunch({ memory }, "/install", model).args;
+        expect(launch("eidnara_off")).toEqual(launch("eidnara"));
+        expect(launch("eidnara_off", "amazon-bedrock/invented").slice(-2)).toEqual([
+            "--model",
+            "amazon-bedrock/invented",
+        ]);
     });
 
     it("keeps ambient secrets out of the agent's inherited environment", () => {
@@ -66,11 +77,28 @@ describe("Pi arm process", () => {
 describe("arm names", () => {
     it("maps the five supported names to their specs", () => {
         expect(["pi-off", "pi-on", "pi-onraw", "oc-off", "oc-on"].map(armSpec)).toEqual([
-            { name: "pi-off", harness: "pi", eidnara: false, stripClosureTemperature: false },
-            { name: "pi-on", harness: "pi", eidnara: true, stripClosureTemperature: true },
-            { name: "pi-onraw", harness: "pi", eidnara: true, stripClosureTemperature: false },
-            { name: "oc-off", harness: "opencode", eidnara: false, stripClosureTemperature: false },
-            { name: "oc-on", harness: "opencode", eidnara: true, stripClosureTemperature: true },
+            { name: "pi-off", harness: "pi", memory: "none", stripClosureTemperature: false },
+            { name: "pi-on", harness: "pi", memory: "eidnara", stripClosureTemperature: true },
+            { name: "pi-onraw", harness: "pi", memory: "eidnara", stripClosureTemperature: false },
+            { name: "oc-off", harness: "opencode", memory: "none", stripClosureTemperature: false },
+            {
+                name: "oc-on",
+                harness: "opencode",
+                memory: "eidnara",
+                stripClosureTemperature: true,
+            },
+        ]);
+    });
+
+    it("names a keyed arm for each harness, which strips nothing", () => {
+        expect(["pi-keyed", "oc-keyed"].map(armSpec)).toEqual([
+            { name: "pi-keyed", harness: "pi", memory: "keyed", stripClosureTemperature: false },
+            {
+                name: "oc-keyed",
+                harness: "opencode",
+                memory: "keyed",
+                stripClosureTemperature: false,
+            },
         ]);
     });
 
@@ -99,16 +127,18 @@ class FailingTeardownArm extends Arm {
     }
 }
 
+/** An arm of no directory, for the cases that write nothing. */
+const ctx = {
+    root: "/nonexistent/arm",
+    resultsDir: "/nonexistent/results",
+    workdir: "/nonexistent/work",
+    sandboxDir: "",
+    enforceWindow: false,
+    onCall: () => {},
+    fixtureBin: "/nonexistent/fixture",
+};
+
 describe("host liveness", () => {
-    const ctx = {
-        root: "/nonexistent/arm",
-        resultsDir: "/nonexistent/results",
-        workdir: "/nonexistent/work",
-        sandboxDir: "",
-        enforceWindow: false,
-        onCall: () => {},
-        fixtureBin: "/nonexistent/fixture",
-    };
     class DeadHostArm extends FailingTeardownArm {
         harnessPid(): number | undefined {
             return process.pid;
@@ -149,6 +179,67 @@ describe("host liveness", () => {
         }
     });
 
+    it("fails a keyed arm whose turn was offered fewer than its two tools", async () => {
+        const root = mkdtempSync(join(tmpdir(), "ab-keyed-arm-"));
+        const arm = new DeadHostArm(armSpec("oc-keyed"), {
+            ...ctx,
+            root,
+            resultsDir: root,
+            upstream: async () => {
+                throw new Error("a scripted turn forwards no call");
+            },
+        });
+        const request = async (...offers: string[]) => {
+            const response = await fetch(`${arm.main.http1Url}/model/x/converse`, {
+                method: "POST",
+                body: JSON.stringify({
+                    messages: [{ role: "user", content: [{ text: "hello" }] }],
+                    toolConfig: { tools: offers.map((name) => ({ toolSpec: { name } })) },
+                }),
+            });
+            expect(response.status).toBe(200);
+        };
+        const turn = (key: string) => {
+            const steps = [{ kind: "text" as const, text: "Hello." }];
+            const scripted = {
+                index: 0,
+                kind: "filler" as const,
+                user: "hello",
+                steps,
+                factIds: [],
+            };
+            arm.setTurn({ key, turn: scripted, probe: null, deadlineAt: Date.now() + 10_000 });
+        };
+        try {
+            await arm.start();
+            turn("0:0");
+            // A turn that ended ahead of its first request says nothing of the tools.
+            expect(() => arm.assertAlive("0:0", "timeout")).not.toThrow();
+            // One that was answered without a request the gateway knows is no turn of a keyed arm.
+            expect(() => arm.assertAlive("0:0")).toThrow("offered no keyed_lookup, keyed_search");
+            await request("bash", "keyed_lookup");
+            // The two tools come too late for a turn that began without one of them.
+            await request("bash", "keyed_lookup", "keyed_search");
+            expect(() => arm.assertAlive("0:0")).toThrow("turn 0:0 offered no keyed_search");
+            turn("0:2");
+            await request("bash", "keyed_search");
+            expect(() => arm.assertAlive("0:2")).toThrow("turn 0:2 offered no keyed_lookup");
+            // An error behind a request says nothing for the turn: the request had its tools or it had not.
+            expect(() => arm.assertAlive("0:2", "timeout")).toThrow(
+                "turn 0:2 offered no keyed_lookup",
+            );
+            turn("0:1");
+            await request("bash", "keyed_lookup", "keyed_search");
+            // A subagent of the harness can have fewer tools than the agent that started it.
+            await request("bash");
+            expect(() => arm.assertAlive("0:1")).not.toThrow();
+        } finally {
+            await arm.main.stop();
+            await arm.closure.stop();
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
     it("fails any arm whose harness is gone", () => {
         class DeadHarnessArm extends FailingTeardownArm {
             harnessPid(): number | undefined {
@@ -158,6 +249,38 @@ describe("host liveness", () => {
         expect(() => new DeadHarnessArm(armSpec("pi-off"), ctx).assertAlive("0:1")).toThrow(
             /harness.*0:1/,
         );
+    });
+});
+
+describe("an arm's gateways", () => {
+    it("both forward to the upstream of the arm's context", async () => {
+        const sent: unknown[] = [];
+        const arm = new FailingTeardownArm(armSpec("pi-off"), {
+            ...ctx,
+            upstream: async (command) => {
+                sent.push(command.input.messages);
+                return { usage: { inputTokens: 1 } };
+            },
+        });
+        // A request that offers no `bash` is no call of the agent, so a gateway forwards it.
+        const forward = async (gateway: Arm["main"], said: string) => {
+            const messages = [{ role: "user", content: [{ text: said }] }];
+            const response = await fetch(`${gateway.http1Url}/model/x/converse`, {
+                method: "POST",
+                body: JSON.stringify({ messages }),
+            });
+            expect(response.status).toBe(200);
+            return messages;
+        };
+        try {
+            await arm.start();
+            const main = await forward(arm.main, "An invented call of the main gateway.");
+            const closure = await forward(arm.closure, "An invented call of the closure gateway.");
+            expect(sent).toEqual([main, closure]);
+        } finally {
+            await arm.main.stop();
+            await arm.closure.stop();
+        }
     });
 });
 
@@ -235,6 +358,74 @@ describe("OpenCode arm process", () => {
     });
 });
 
+describe("what an arm reads of its processes and its stores", () => {
+    const armAt = (root: string) =>
+        new OpencodeArm(armSpec("oc-on"), {
+            root,
+            resultsDir: root,
+            workdir: root,
+            sandboxDir: "",
+            enforceWindow: false,
+            onCall: () => {},
+            fixtureBin: "/nonexistent/fixture",
+        });
+
+    it("finds the server in the tree of the process it started, and no other one of that shape", async () => {
+        const root = mkdtempSync(join(tmpdir(), "ab-oc-arm-"));
+        const start = (...words: string[]) =>
+            spawn("sh", ["-c", "sleep 30 & wait", ...words], { stdio: "ignore" });
+        const [child, other] = [start("serve", "65431"), start("another")];
+        try {
+            const arm = armAt(root) as unknown as { oc: unknown; harnessPid(): number | undefined };
+            for (const pid of [undefined, other.pid]) {
+                arm.oc = { port: 65_431, pid };
+                expect(arm.harnessPid()).toBeUndefined();
+            }
+            arm.oc = { port: 65_431, pid: child.pid };
+            expect(arm.harnessPid()).toBe(child.pid as number);
+        } finally {
+            for (const { pid } of [child, other] as { pid: number }[])
+                for (const one of [...descendants(pid), pid]) process.kill(one, "SIGKILL");
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    it("turns memory off in the plugin's own file for the one arm that asks for it", () => {
+        for (const memory of ["eidnara", "eidnara_off"] as const) {
+            const root = mkdtempSync(join(tmpdir(), "ab-pi-arm-"));
+            const arm = new PiArm({ ...armSpec("pi-on"), memory }, armAt(root).ctx);
+            const gateway = arm as unknown as { main: unknown; writeConfigs(): void };
+            gateway.main = { h2Url: "http://127.0.0.1:1" };
+            gateway.writeConfigs();
+            const path = join(root, "home/config/eidnara/eidnara.jsonc");
+            const { enabled, memory: written } = JSON.parse(readFileSync(path, "utf8"));
+            rmSync(root, { recursive: true, force: true });
+            expect([enabled, written.enabled]).toEqual([true, memory === "eidnara"]);
+        }
+    });
+
+    it("sums the two stores and their sidecars by kind, and nothing else beside them", () => {
+        const root = mkdtempSync(join(tmpdir(), "ab-oc-arm-"));
+        try {
+            const arm = armAt(root);
+            const stores = join(root, "host-data/eidnara/context");
+            mkdirSync(join(stores, "kernel/leases"), { recursive: true });
+            const write = (name: string, bytes: number) =>
+                writeFileSync(join(stores, name), "x".repeat(bytes));
+            write("store.db", 1);
+            write("store.db-wal", 10);
+            write("kernel/leases/a.lease", 7_000);
+            expect(() => arm.storeBytes()).toThrow("kernel.sqlite");
+            write("kernel/kernel.sqlite", 100);
+            write("kernel/kernel.sqlite-wal", 1_000);
+            write("kernel/kernel.sqlite-shm", 10_000);
+            expect(arm.storeBytes()).toEqual({ file: 101, wal: 1_010, shm: 10_000 });
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+});
+
 describe("Pi prompt outcome", () => {
     const text = (t: string, extra: Record<string, unknown> = {}) => ({
         role: "assistant",
@@ -255,6 +446,9 @@ describe("Pi prompt outcome", () => {
                 { role: "assistant", content: [], stopReason: "error", errorMessage: "boom" },
             ]),
         ).toEqual({ answer: "", error: "boom" });
+        // An error that Pi gives no words for is one all the same, whatever text came first.
+        const cut = text("41877", { stopReason: "error", errorMessage: "" });
+        expect(piOutcome([cut])).toEqual({ answer: "41877", error: "error" });
     });
 });
 

@@ -7,16 +7,24 @@ import { dirname, join } from "node:path";
 import { HostCallError, HostClient } from "../../shared/host-client";
 import * as hostLifecycle from "../../shared/host-lifecycle";
 import { connectionFilePath } from "../../shared/host-lifecycle/paths";
+import { setSessionOutdated } from "../../shared/host-lifecycle/unconfirmed-daemon";
 import {
     ConnectionIdentityChangedError,
     isAvailable,
     KernelClient,
     type KernelTransport,
     type KernelTransportCall,
+    type MemoryState,
+    renderToolStateText,
+    stateKey,
     TokenCache,
 } from "../../shared/kernel-client";
-import { FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
+import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
+import * as logger from "../../shared/logger";
 import { renderMemoryList } from "../../shared/memory-list";
+import { ALICE } from "../../testing/named-person";
+import { UPDATED_SENTENCE } from "../../testing/updated-package";
+import { executeEidnaraMemory } from "../../tools/eidnara-memory/execute";
 import { executeEidnaraSearch } from "../../tools/eidnara-search/execute";
 import { summariesCall } from "../../tools/eidnara-search/session-summaries";
 import {
@@ -300,7 +308,166 @@ describe("createKernelTransport store lifecycle translation", () => {
     });
 });
 
-describe("a start that a running daemon refused", () => {
+describe("createKernelTransport full lane translation", () => {
+    const BUSY =
+        "Memory is busy with other calls. Nothing is wrong: send this call again by itself.";
+    const INTERNAL = "Memory hit an internal error; see the plugin log.";
+    const told = ({ state }: { state: MemoryState }) => [
+        stateKey(state),
+        renderToolStateText(state),
+    ];
+
+    /** Its route opens for no call, so the first call of a session keeps the lane until its signal ends it. */
+    function heldTransport(): HostModuleTransport {
+        const ensureRoute = (
+            _session: string,
+            _root: string,
+            _until: unknown,
+            signal: AbortSignal,
+        ) =>
+            new Promise((_, reject) => {
+                signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+            });
+        return Object.assign(managedTransport(), { ensureRoute });
+    }
+
+    test("of twelve reads in one step, the three without a place read as busy", async () => {
+        const module = heldTransport();
+        const sends = spyOn(module, "call");
+        const kernel = client(createKernelTransport(module));
+        const caller = new AbortController();
+        const { signal } = caller;
+        const answers = Array.from({ length: 12 }, () =>
+            kernel.read({ surface: "explicit_search", signal }).then(told),
+        );
+        const refused = await Promise.all(answers.slice(9));
+        // No refused call is tried again behind the model's back.
+        expect(sends).toHaveBeenCalledTimes(12);
+        caller.abort();
+        const placed = await Promise.all(answers.slice(0, 9));
+        expect(refused).toEqual(Array(3).fill(["unavailable:lane_full", BUSY]));
+        expect(placed.map(([key]) => key)).toEqual(Array(9).fill("cancelled"));
+    });
+
+    test("a write reads as busy too, also where other sessions hold the places that wait", async () => {
+        const transport = createKernelTransport(heldTransport());
+        const caller = new AbortController();
+        const { signal } = caller;
+        const of = (sessionId: string) =>
+            new KernelClient({ transport, enabled: true, sessionId, projectRoot: PROJECT });
+        // Two sessions of nine calls have sixteen that wait, and the third session has one that runs.
+        const held = ["one", "two"].flatMap((session) =>
+            Array.from({ length: 9 }, () => of(session).read({ surface: "auto_inject", signal })),
+        );
+        const third = of("three");
+        held.push(third.read({ surface: "auto_inject", signal }));
+        // With its token in hand, the write is the one call that is refused.
+        const write = await third.commit({
+            actor: "agent",
+            operationId: "made-up",
+            cause: "made up",
+            tokens: [{ object_id: "mem_made_up", known_as_of: 1 }],
+            operations: [{ op: "retire_decision", object_id: "mem_made_up" }],
+        });
+        caller.abort();
+        const placed = await Promise.all(held);
+        expect(placed.map(({ state }) => state.kind)).toEqual(Array(19).fill("cancelled"));
+        expect(told(write)).toEqual(["unavailable:lane_full", BUSY]);
+    });
+
+    test("every other failed call keeps its state and its text", async () => {
+        const absent = [
+            "unavailable:daemon_absent",
+            "Memory is unavailable because the daemon is not running.",
+        ];
+        const internal = ["invalid:internal", INTERNAL];
+        const named = (name: string, code: string) =>
+            Object.assign(new Error("made up"), { name, code });
+        for (const [error, today] of [
+            [new HostCallError("terminal", "made up", "internal_error"), internal],
+            [Object.assign(new Error("made up"), { code: "EBUSY" }), internal],
+            [named("MadeUpError", "EBUSY"), internal],
+            [named("ModuleLaneFullError", "EIO"), internal],
+            // The two further errors of a call out of place.
+            [new HostCallError("not_sent", "made up", "ring_full"), absent],
+            [
+                new HostCallError("terminal", "made up", "authority_transform_page_in_progress"),
+                internal,
+            ],
+        ] as const) {
+            const module = managedTransport();
+            module.call = () => Promise.reject(error);
+            const read = await client(createKernelTransport(module)).read({
+                surface: "explicit_search",
+            });
+            expect([error, told(read)]).toEqual([error, [...today]]);
+        }
+    });
+
+    test("eight searches in one step are all answered", async () => {
+        const kernel = new FakeKernel();
+        kernel.seedDecision({
+            object_id: `mem_${"a".repeat(32)}`,
+            decision_kind: "NAMING",
+            summary: "Made-up handlers end in Handler.",
+        });
+        const daemon = new FakeKernelTransport(kernel);
+        // The lane is the transport's own. Only the route and the daemon behind it are made up.
+        const module = Object.assign(managedTransport(), {
+            ensureRoute: async () => ({ client: null, generation: 0, projectRoot: PROJECT }),
+            requestUntil: async (_route: unknown, body: { method: string }) =>
+                daemon.call({
+                    sessionId: SESSION,
+                    projectRoot: PROJECT,
+                    method: body.method,
+                    body,
+                }),
+        });
+        const memory = client(createKernelTransport(module));
+        const found = await Promise.all(
+            Array.from({ length: 8 }, () =>
+                executeEidnaraSearch(
+                    { kernelClient: () => memory, resolveProjectPath: () => PROJECT },
+                    { query: "handlers", sources: ["memory"] },
+                    { sessionID: SESSION, directory: "/tmp" },
+                ),
+            ),
+        );
+        for (const { status, text } of found) {
+            expect([status, text]).toEqual([
+                "complete",
+                expect.stringContaining("Made-up handlers"),
+            ]);
+        }
+    });
+
+    test("the plugin's log names the full queue and holds no text of the query", async () => {
+        const warn = spyOn(logger.sessionLog, "warn").mockImplementation(() => {});
+        const kernel = client(createKernelTransport(heldTransport()));
+        const caller = new AbortController();
+        const ask = {
+            query: "made-up words",
+            destination: "local",
+            signal: caller.signal,
+        } as const;
+        try {
+            const held = Array.from({ length: 9 }, () => kernel.query(ask));
+            await kernel.query(ask);
+            caller.abort();
+            await Promise.all(held);
+            expect(warn.mock.calls).toEqual([
+                [
+                    SESSION,
+                    "memory retrieval.query failed as unavailable:lane_full: module transport queue is full",
+                ],
+            ]);
+        } finally {
+            warn.mockRestore();
+        }
+    });
+});
+
+describe("a refused start", () => {
     // Written by hand from the start notice that the user reads.
     const SENTENCE =
         "The daemon that runs is not confirmed as this install's. It can be from before an upgrade. " +
@@ -310,12 +477,18 @@ describe("a start that a running daemon refused", () => {
         "Then open the harness. If this comes back and you use two harnesses, install the same release for both.";
 
     test.each([
-        ["running", "native_payload_invalid", true],
-        ["running", "incompatible_daemon", true],
-        ["running", "authentication_failed", false],
-        ["stopped", "native_payload_invalid", false],
-        ["stopped", "incompatible_daemon", false],
-    ] as const)("is told by its cause to a caller, the list and a search: %s, %s", async (state, reason, isUnconfirmed) => {
+        ["running", "native_payload_invalid", "as it was", SENTENCE],
+        ["running", "incompatible_daemon", "as it was", SENTENCE],
+        ["running", "authentication_failed", "as it was", undefined],
+        ["stopped", "native_payload_invalid", "as it was", undefined],
+        ["stopped", "incompatible_daemon", "as it was", undefined],
+        ["running", "incompatible_daemon", "updated", UPDATED_SENTENCE],
+        ["stopped", "native_payload_invalid", "updated", UPDATED_SENTENCE],
+        ["stopped", "authentication_failed", "updated", undefined],
+    ] as const)("is told by its cause to a caller, the tools and the list: %s, %s, package %s", async (state, reason, found, said) => {
+        const isUpdated = found === "updated";
+        const isUnconfirmed = said !== undefined;
+        setSessionOutdated(isUpdated);
         let asked = 0;
         let now: string = state;
         // The pause is a second at first, and a slow host may take longer between two calls.
@@ -347,12 +520,12 @@ describe("a start that a running daemon refused", () => {
                         body: { method: "session.status" },
                     })
                     .then(String, ({ code, message }) => [code, message]);
-            const refused = isUnconfirmed ? SENTENCE : `managed daemon demand failed: ${reason}`;
+            const refused = said ?? `managed daemon demand failed: ${reason}`;
             expect(await failed()).toEqual([reason, refused]);
             // The second call meets the pause that the first one began.
             const [code, paused] = await failed();
             expect(code).toBe("EIDNARA_HOST_CONNECTION_BACKOFF");
-            if (isUnconfirmed) expect(paused).toBe(SENTENCE);
+            if (isUnconfirmed) expect(paused).toBe(said);
             else expect(paused).toStartWith("daemon connection backoff active for another ");
             expect(asked).toBe(1);
 
@@ -372,13 +545,22 @@ describe("a start that a running daemon refused", () => {
                 projectRoot: PROJECT,
                 request: { page: 1, words: [] },
             });
-            expect(list?.text).toBe(`${SENTENCE} (unavailable:daemon_unconfirmed)`);
+            expect(list?.text).toBe(`${said} (unavailable:daemon_unconfirmed)`);
+            const got = await executeEidnaraMemory({
+                client: kernel,
+                args: { action: "get", objectIds: ["mem_asked"] },
+                action: "get",
+                identity: { sessionId: SESSION, toolCallId: "call-get" },
+                actor: "a test",
+                disputeAdmitted: false,
+            });
+            expect(got).toBe(`Error: ${said}`);
             const found = await executeEidnaraSearch(
                 { kernelClient: () => kernel, resolveProjectPath: () => PROJECT },
                 { query: "tabs", sources: ["memory"] },
                 { sessionID: SESSION, directory: "/tmp" },
             );
-            expect(found).toEqual({ status: "invalid", text: `Error: ${SENTENCE}` });
+            expect(found).toEqual({ status: "invalid", text: `Error: ${said}` });
             const summaries = await executeEidnaraSearch(
                 {
                     kernelClient: () => kernel,
@@ -388,13 +570,17 @@ describe("a start that a running daemon refused", () => {
                 { query: "tabs", sources: ["session"] },
                 { sessionID: SESSION, directory: "/tmp" },
             );
-            expect(summaries).toEqual({ status: "invalid", text: `Error: ${SENTENCE}` });
+            expect(summaries).toEqual({ status: "invalid", text: `Error: ${said}` });
 
-            // Once the other daemon has ended, the same reason is told by its code again.
+            // Once the other daemon has ended, the same reason is told by its code again. An update lasts.
             now = "stopped";
             module.endBackoff();
-            expect(await failed()).toEqual([reason, `managed daemon demand failed: ${reason}`]);
+            expect(await failed()).toEqual([
+                reason,
+                isUpdated ? said : `managed daemon demand failed: ${reason}`,
+            ]);
         } finally {
+            setSessionOutdated(false);
             clock.mockRestore();
             policy.mockRestore();
         }
@@ -839,6 +1025,27 @@ describe("shared-path connection identity", () => {
         expect(sharedStateForTest(config)).toBeUndefined();
         expect(sharedConnectionFilesForTest()).toHaveLength(MAX_CONNECTION_FILE_STATES);
         expect(module.generation).toBe(1);
+    });
+
+    test("a client says whose name its session's route on the shared transport was opened with", () => {
+        const config = { host: { connection_file: connectionFile } };
+        const identity = { sessionId: SESSION, projectRoot: PROJECT, config };
+        const lifetime = new AbortController().signal;
+        const clients = [
+            createKernelClient(identity),
+            createKernelClient({ ...identity, lifetime }),
+        ];
+        const personOf = spyOn(
+            sharedStateForTest(config)?.module as HostModuleTransport,
+            "personOf",
+        ).mockReturnValue(ALICE);
+        try {
+            expect(clients.map((client) => client.person())).toEqual([ALICE, ALICE]);
+            const session = [SESSION, clients[0]?.projectRoot];
+            expect(personOf.mock.calls as unknown[]).toEqual([session, session]);
+        } finally {
+            personOf.mockRestore();
+        }
     });
 
     test("a token write that names a superseded connection identity is dropped", () => {

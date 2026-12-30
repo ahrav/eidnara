@@ -22,6 +22,7 @@ mod current_input;
 mod durable_fs;
 mod eligibility;
 mod envelope;
+mod evidence_holder;
 mod evidence_liveness;
 mod facts;
 mod local_file;
@@ -73,12 +74,14 @@ pub use backup::{
     RestoreFault, RestorePhase, owner_is_current_for_test, restore_marker_is_valid_for_test,
     sensitivity_bearing_tables_for_test, verify_backup_with_deadline_for_test,
 };
+pub use cas::ENDED_ARTIFACTS_BYTES_BOUND;
 pub use cas::{
     ARTIFACT_DELETION_SOURCE_KIND, ArtifactDeletionIdentity, ArtifactDeletionKind,
     ArtifactDeletionRequest, ArtifactDeletionResult, ArtifactDestination, ArtifactEgressFacts,
     ArtifactEligibility, ArtifactError, ArtifactErrorKind, ArtifactGcResult, ArtifactHandle,
     ArtifactIngestRequest, BarrierConsumerStatus, DeletionBarrierStatus, EligibilityDeniedReason,
     MAX_PAYLOAD_BYTES, MAX_TEXT_FIELD_BYTES, ProviderEgress, exact_text_refusal,
+    is_forgotten_address,
 };
 #[cfg(feature = "test-support")]
 pub use cas::{
@@ -117,9 +120,9 @@ pub use eligibility::{
 pub use envelope::{
     AlignmentProjectionSpec, CommitIntent, CommitReceipt, DependentObservationQuery, DomainSpec,
     Envelope, KnownAsOf, OPERATOR_REDACTION_PLACEHOLDER, ObjectRow, ObjectState, Preview,
-    RemediationTarget, RepositoryProvenance, Sensitivity, StagingCandidateRow,
-    StagingCandidateSpec, SupersessionPredecessor, SupersessionPredecessors, SupersessionRow,
-    TokenCheck, TokenConflict,
+    ProjectDecisionCount, RemediationTarget, RepositoryProvenance, Sensitivity,
+    StagingCandidateRow, StagingCandidateSpec, SupersessionPredecessor, SupersessionPredecessors,
+    SupersessionRow, TokenCheck, TokenConflict,
 };
 pub use evidence_liveness::{EvidenceLiveness, EvidenceLivenessError, MAX_EVIDENCE_LIVENESS_IDS};
 pub use facts::{ArtifactBudgetFacts, KernelFacts, MAIN_FILE_WARN_BYTES, OutboxLag};
@@ -138,7 +141,9 @@ pub use memory_reviewer_hold::{
 };
 #[cfg(feature = "test-support")]
 pub use open::{ClassificationChange, OpenPhase};
-pub use open::{KernelError, KernelStore, kernel_baseline_digest, store_refused_by_its_record};
+pub use open::{
+    KernelError, KernelStore, kernel_baseline_digest, reads_within, store_refused_by_its_record,
+};
 pub use outbox::{ConsumerAbandonment, ConsumerTipSnapshot, OutboxEntry, OutboxPruneResult};
 pub use redaction::is_clean_identity;
 pub use retention::{
@@ -158,8 +163,8 @@ pub use review_staging::{
     REVIEW_WITNESS_KIND, ReviewBinding, ReviewDependencies, ReviewLifecycle, ReviewOwner,
     ReviewPayload, ReviewProposal, ReviewQuestionTemplate, ReviewReadError, ReviewReadRefusal,
     ReviewStageError, ReviewStageRefusal, ReviewStagedReference, ReviewStagedRow,
-    ReviewStagingSpec, ReviewSubject, SourceDependency, SourceSpan, SubjectOrigin, Uncertainty,
-    provisional_result_identity,
+    ReviewStagingSpec, ReviewSubject, SourceDependency, SourceSpan, SubjectOrigin,
+    TRANSIENT_DIGEST, Uncertainty, provisional_result_identity,
 };
 pub use scope::{
     CanonicalScope, Dimension, GraphOracle, MatchOutcome, ScopeFormError, ScopeMatchContext,
@@ -175,7 +180,7 @@ pub use slice::{
     DecisionSpec, DecisionWriteOutcome, EvidenceStanding, LINKED_EVENT_WINDOW, LinkedEvidence,
     OPERATOR_REMEDIATION_KIND, ObservationDependencySpec, ObservationPayload, ObservationRow,
     ObservationSpec, ObservationWriteOutcome, PagedDecision, PayloadScan, RetirementOutcome,
-    SliceSnapshot,
+    SliceSnapshot, StoredDecision,
 };
 pub use snapshot_read::SnapshotRead;
 pub use source_descriptor::{

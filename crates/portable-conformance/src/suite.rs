@@ -2,28 +2,30 @@
 //!
 //! Each call uses a fresh request id. The answer's id must match the id the contract decoder reads from the sent
 //! line: the sent id, or none for a line refused unread. The suite sends each call once and waits for its
-//! answer. The provider bounds that wait: Find and Read by the request's deadline plus the client's grace, and
-//! each other call by a provider-set timeout. Behind an answer its gateway may end behind, a provider over a process
+//! answer. The provider bounds that wait: Find, Read, `write` and `capture` by the request's deadline plus the client's grace,
+//! and each other call by a provider-set timeout. Behind an answer its gateway may end behind, a provider over a process
 //! first waits a bound of its own for that gateway's exit, ahead of the next call's wait.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 use portable_contract::{
-    BindBody, BindRequest, BindingScope, CONTRACT_VERSION, CONTRACT_VERSION_2, Capability,
-    Coverage, EndBody, EndOutcome, EndRequest, FindBody, FindRequest, FindResult, Freshness,
-    HANDLE_BYTES, KEY_BYTES, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES, MAX_REVISION,
-    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Malformed, MemoryContent, NAME_BYTES, Operation,
-    ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadBody, ReadOutcome, ReadRequest,
-    Refusal, Scope, choose_version, decode_request,
+    Attribution, BindBody, BindRequest, BindingScope, CONTRACT_VERSION, CONTRACT_VERSION_2,
+    Capability, CaptureBody, CaptureOutcome, Coverage, EndBody, EndOutcome, EndRequest, FindBody,
+    FindRequest, FindResult, Freshness, HANDLE_BYTES, KEY_BYTES, MAX_LINEAGE_BYTES,
+    MAX_LIST_ENTRIES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Malformed,
+    MemoryContent, NAME_BYTES, Operation, PutForm, ReachBody, ReachOutcome, ReachRequest,
+    ReachSource, ReadBody, ReadOutcome, ReadRequest, Refusal, Retention, Scope, WriteBody,
+    WriteForm, WriteOutcome, WriteRequest, choose_version, decode_request,
 };
 use serde::Serialize;
 use serde_json::Map;
 
 use crate::case::{
-    BindCall, BindExpect, Case, CaseError, EndCall, EndExpect, FindCall, FindExpect, Grant, KeyRef,
-    MEMORY_SOURCE, Needed, ReachCall, ReachExpect, ReadCall, ReadWord, Step, WorkspaceStatement,
-    load_cases, of_contract, one_report, source_name,
+    BindCall, BindExpect, CaptureCall, CaptureExpect, Case, CaseError, EndCall, EndExpect,
+    FindCall, FindExpect, Grant, KeyRef, MEMORY_SOURCE, Needed, ReachCall, ReachExpect, ReadCall,
+    ReadWord, Step, WorkspaceStatement, WriteCall, WriteCallForm, WriteExpect, WriteStep,
+    holds_alike, load_cases, may_name, of_contract, one_report, source_name,
 };
 use crate::provider::{
     Caution, MAX_ROOT_BYTES, Memory, PROGRAM_FAILED, Provider, ProviderError, Sent, Statement,
@@ -51,9 +53,10 @@ pub struct Report {
     /// The revision of the host the run served, as the caller passed it in.
     pub host_revision: String,
     pub cases: Vec<CaseReport>,
-    /// Every case that was not served, with the first capability it lacks: the one it names, then Find on
-    /// `CAUTIONED_SOURCE` where it states a caution or hides a memory, else the first that its Finds and then its
-    /// Reads need. The case may lack others, and `listed_but_not_served` weighs each.
+    /// Every case that was not served, with the first capability it lacks: the one it names, then, by its first step that
+    /// needs one of these, an operation on `memory` that a Bind expects under `unsupported`, Find on `CAUTIONED_SOURCE`
+    /// where it states a caution or hides a memory and `write` or `capture` on `memory` where a binding allows one, else the
+    /// first that its Finds and then its Reads need. The case may lack others, and `listed_but_not_served` weighs each.
     pub not_served: Vec<NotServed>,
     /// The cases that were not served although a Bind answer of the run, of the version that the case's own Bind answer
     /// is of, lists a capability which that answer lacked. Any of them fails the run.
@@ -133,6 +136,8 @@ fn report(
         listed: HashSet::new(),
         lacking: Vec::new(),
         issued_handles: HashSet::new(),
+        classes: HashMap::new(),
+        further: None,
     };
     let cases: Vec<CaseReport> = cases
         .iter()
@@ -185,6 +190,12 @@ struct Run<'p> {
     lacking: Vec<Vec<(u32, Needed)>>,
     /// Every handle an accepted Bind answer of the run issued, which no later one, of any case, issues again.
     issued_handles: HashSet<String>,
+    /// The retention class that the run's first capability of a source under version 2 names, or that it names none: a
+    /// constant of the build, which every later one names alike.
+    classes: HashMap<String, Option<Retention>>,
+    /// The operations beside Find and Read that `memory` lists in the run's first bound answer, which each later one of
+    /// either version lists alike.
+    further: Option<HashSet<Operation>>,
 }
 
 /// What one case has learned so far: its names' values, the pairs the provider stored and the answers it
@@ -209,10 +220,12 @@ struct CaseState {
     /// The versions the build serves, once an `unsupported_version` refusal of the case has listed them.
     served: Option<Vec<u32>>,
     /// Whether the build serves a version, for each that a binding of the case has shown served or not, and version 2
-    /// where the answer to a `reach` or an `end` has.
+    /// where the answer to a `reach`, an `end`, a `write` or a `capture` has.
     versions: BTreeMap<u32, bool>,
     finds: HashMap<String, FindBody>,
     reads: HashMap<String, ReadBody>,
+    /// Each named `write` as it was sent, with its answer.
+    writes: HashMap<String, (WriteRequest, WriteBody)>,
 }
 
 struct BindTarget {
@@ -223,7 +236,7 @@ struct BindTarget {
 
 struct Remembered {
     memory: Memory,
-    /// The case's name of the workspace the put named, which the memory belongs to.
+    /// The case's name of the workspace the memory belongs to: the one its put named, or that of the binding of a `write`.
     home: String,
     /// The key the put returned, which every correction keeps.
     key: String,
@@ -235,12 +248,43 @@ struct Remembered {
     issued: Vec<u64>,
     /// The revisions whose text, as the put or correction that returned them gave it, passes a field's bound.
     past_bound: HashSet<u64>,
-    /// The latest revision when a store state last put a copy of `memory` behind, at which the copy may answer.
-    copied: Option<u64>,
+    /// The latest revision when a store state last put a copy of `memory` behind, at which the copy may answer, and its
+    /// author.
+    copied: Option<(u64, Option<String>)>,
     /// The caution stated of the memory since its latest correction, which every answer that holds it carries.
     caution: Option<Caution>,
     /// Whether a hide or a retirement named the memory, which every binding then reads as an unwritten key.
     gone: bool,
+    /// Whether the source kind and the lineage are the provider's choice, since a `write` put the memory, and no Read has
+    /// answered them yet: the first that does states them for every later one.
+    is_unstated: bool,
+}
+
+impl Remembered {
+    /// Moves the memory to the pair that a correction gave it, by a statement or by a `write`, and to its text.
+    fn corrected(&mut self, stored: Stored, content: MemoryContent) -> Result<(), String> {
+        let Stored { key, revision } = stored;
+        if key != self.key {
+            return Err(
+                "a correction keeps its key, and the provider gave the memory another".into(),
+            );
+        }
+        if self.issued.contains(&revision) {
+            return Err(
+                "a correction gives the memory another revision, and the provider kept its own"
+                    .into(),
+            );
+        }
+        self.latest = revision;
+        self.issued.push(revision);
+        self.caution = None;
+        self.memory.content = content;
+        let held = &self.memory;
+        if !within_bounds(&held.content, &held.writer, &held.lineage) {
+            self.past_bound.insert(revision);
+        }
+        Ok(())
+    }
 }
 
 /// The words of the report for a provider's failure, with its party first.
@@ -368,6 +412,7 @@ impl Run<'_> {
             served: None,
             versions: BTreeMap::new(),
             reads: HashMap::new(),
+            writes: HashMap::new(),
         };
         for (index, step) in case.steps.iter().enumerate() {
             match self.step(&mut state, step) {
@@ -407,6 +452,7 @@ impl Run<'_> {
                         directory: target.directory.clone(),
                         existing_project: statement.existing_project,
                         resolves: !statement.unresolved,
+                        has_repository: !statement.without_repository,
                     })
                     .map_err(failed)?;
                 state.workspaces.insert(statement.name.clone(), target);
@@ -421,30 +467,16 @@ impl Run<'_> {
                     content,
                     writer: put.writer.clone(),
                     lineage: put.lineage.clone(),
+                    author: put.author.clone(),
+                    own: put.own,
                 };
                 let workspace = state.workspaces[&put.workspace].id.clone();
                 let statement = Statement::Put {
                     workspace,
                     memory: memory.clone(),
                 };
-                let Stored { key, revision } = self.stored(&statement)?;
-                if state.memories.values().any(|other| other.key == key) {
-                    return Err("the provider stored the memory under another memory's key".into());
-                }
-                let past = !within_bounds(&memory.content, &memory.writer, &memory.lineage);
-                let remembered = Remembered {
-                    memory,
-                    home: put.workspace.clone(),
-                    key,
-                    first: revision,
-                    latest: revision,
-                    issued: vec![revision],
-                    past_bound: past.then_some(revision).into_iter().collect(),
-                    copied: None,
-                    caution: None,
-                    gone: false,
-                };
-                state.memories.insert(put.memory.clone(), remembered);
+                let stored = self.stored(&statement)?;
+                state.remember(&put.memory, &put.workspace, memory, stored)?;
             }
             Step::Correct(correct) => {
                 let memory = state.memories.get_mut(&correct.memory).expect("checked");
@@ -454,26 +486,12 @@ impl Run<'_> {
                     summary: correct.summary.clone(),
                     rationale: correct.rationale.clone(),
                 };
-                let Stored { key, revision } = self.stored(&statement)?;
-                if key != memory.key {
-                    return Err(
-                        "a correction keeps its key, and the provider gave the memory another"
-                            .into(),
-                    );
-                }
-                if memory.issued.contains(&revision) {
-                    return Err("a correction gives the memory another revision, and the provider kept its own".into());
-                }
-                memory.latest = revision;
-                memory.issued.push(revision);
-                memory.caution = None;
-                let content = &mut memory.memory.content;
-                content.summary.clone_from(&correct.summary);
-                content.rationale.clone_from(&correct.rationale);
-                let held = &memory.memory;
-                if !within_bounds(&held.content, &held.writer, &held.lineage) {
-                    memory.past_bound.insert(revision);
-                }
+                let content = MemoryContent {
+                    category: memory.memory.content.category.clone(),
+                    summary: correct.summary.clone(),
+                    rationale: correct.rationale.clone(),
+                };
+                memory.corrected(self.stored(&statement)?, content)?;
             }
             Step::Retire(retire) => {
                 let memory = state.memories.get_mut(&retire.memory).expect("checked");
@@ -511,13 +529,17 @@ impl Run<'_> {
                 if matches!(store, crate::provider::StoreState::Behind { source } if source == MEMORY_SOURCE)
                 {
                     let memories = state.memories.values_mut();
-                    memories.for_each(|memory| memory.copied = Some(memory.latest));
+                    memories.for_each(|memory| {
+                        memory.copied = Some((memory.latest, memory.memory.author.clone()));
+                    });
                 }
                 self.provider.set_store(store).map_err(failed)?;
             }
             Step::Bind(bind) => return self.bind(state, bind),
             Step::Reach(reach) => self.reach(state, reach)?,
             Step::End(end) => self.end(state, end)?,
+            Step::Write(write) => self.write(state, write)?,
+            Step::Capture(capture) => self.capture(state, capture)?,
             Step::Find(find) => self.find(state, find)?,
             Step::Read(read) => self.read(state, read)?,
             // A call on the gateway sends the closed handle after this, so a close that ends nothing is seen.
@@ -566,11 +588,16 @@ impl Run<'_> {
         let request = sent.request;
         match (&bind.expect, answer.body) {
             (
-                BindExpect::Bound { version },
+                BindExpect::Bound {
+                    version,
+                    retention,
+                    unsupported: stated,
+                },
                 BindBody::Bound {
                     version: bound,
                     handle,
                     capabilities,
+                    unsupported,
                     scope,
                 },
             ) => {
@@ -644,10 +671,51 @@ impl Run<'_> {
                     return Err("a binding of version 2 lists more than `memory` and `host_records`, the latter with Find alone and candidates, and every other name is an alias of the host's".into());
                 }
                 let offered = listed(&capabilities);
+                for Capability {
+                    source, retention, ..
+                } in &capabilities
+                {
+                    if !may_name(source, *retention, bound == CONTRACT_VERSION_2) {
+                        return Err(format!(
+                            "the capability of {source:?} names the retention class {retention:?}, which the contract does not give it under version {bound}"
+                        ));
+                    }
+                    if bound == CONTRACT_VERSION_2
+                        && *self.classes.entry(source.clone()).or_insert(*retention) != *retention
+                    {
+                        return Err(format!(
+                            "a retention class is a constant of the build, and the capability of {source:?} names another than the run's first"
+                        ));
+                    }
+                }
+                let is_listed = |operation: Operation| {
+                    let source = MEMORY_SOURCE.into();
+                    offered.contains(&Needed { source, operation })
+                };
+                let further: HashSet<Operation> = (offered.iter())
+                    .filter(|needed| needed.source == MEMORY_SOURCE)
+                    .map(|needed| needed.operation)
+                    .filter(|operation| !matches!(operation, Operation::Find | Operation::Read))
+                    .collect();
+                let first = self.further.get_or_insert_with(|| further.clone());
+                if *first != further {
+                    return Err(format!(
+                        "a build lists each further operation of `memory` for every binding of either version, and this one lists {further:?}, not the run's first {first:?}"
+                    ));
+                }
+                // Ahead of the needs: a build that does not serve the case is held to this all the same.
+                let expected: Vec<_> = (stated.iter().copied())
+                    .filter(|entry| is_listed(entry.operation))
+                    .collect();
+                if !holds_alike(&unsupported, &expected) {
+                    return Err(format!(
+                        "expected the binding's `unsupported` to hold {expected:?}, what the case states of the operations that `memory` lists, it holds {unsupported:?}"
+                    ));
+                }
                 let mut taking = HashSet::new();
-                for capability in capabilities.into_iter().filter(|c| c.candidates) {
+                for capability in capabilities.iter().filter(|c| c.candidates) {
                     let find = Needed {
-                        source: capability.source,
+                        source: capability.source.clone(),
                         operation: Operation::Find,
                     };
                     if !offered.contains(&find) {
@@ -667,14 +735,36 @@ impl Run<'_> {
                 if *first.or_insert_with(|| listing.clone()) != listing {
                     return Err("the build's capabilities are the same for every binding of one version, and this Bind answer lists others than the case's first of its version".into());
                 }
+                if state
+                    .listings
+                    .values()
+                    .any(|(_, other)| *other != listing.1)
+                {
+                    return Err("which sources take candidates is the same for every binding of a build, and this Bind answer lists others than an earlier one of the case, of another version".into());
+                }
                 let needs = state.pending.take().into_iter().flatten();
                 let lacking: Vec<Needed> = needs.filter(|n| !offered.contains(n)).collect();
                 let first = lacking.first().cloned();
                 if first.is_some() {
                     let lacking = lacking.into_iter().map(|needed| (bound, needed));
                     self.lacking.push(lacking.collect());
+                    return Ok(first);
                 }
-                Ok(first)
+                // Behind the needs, since a case that the build does not serve is no failure.
+                for (source, expected) in retention {
+                    let Some(listed) = capabilities.iter().find(|c| c.source == *source) else {
+                        return Err(format!(
+                            "the case expects the retention class of {source:?}, which no capability lists"
+                        ));
+                    };
+                    let named = listed.retention;
+                    if named != *expected {
+                        return Err(format!(
+                            "the retention class of {source:?} is {named:?}, not {expected:?}"
+                        ));
+                    }
+                }
+                Ok(None)
             }
             (BindExpect::Refused(expected), BindBody::Refused { refusal, versions })
                 if *expected == refusal =>
@@ -793,6 +883,152 @@ impl Run<'_> {
         }
         Ok(())
     }
+
+    /// Holds a `write` to its case, and to `denied` exactly where its binding does not allow it, and moves the memory of one
+    /// that is `written`. A build that answers one `denied` serves version 2, which defines it. One that is sent again is held
+    /// to the first answer where it is `written`, and moves nothing.
+    fn write(&mut self, state: &mut CaseState, write: &WriteStep) -> Result<(), String> {
+        let request_id = self.request_id();
+        let (gateway, handle_of, expect, request) = match write {
+            WriteStep::Call(write) => {
+                let handle = state.handle(write.handle_of.as_ref().unwrap_or(&write.gateway));
+                let request = write.request(request_id, handle, |key| state.pair(key));
+                (
+                    &write.gateway,
+                    write.handle_of.as_ref(),
+                    &write.expect,
+                    request,
+                )
+            }
+            WriteStep::Again(again) => {
+                let request = WriteRequest {
+                    request_id,
+                    handle: state.handle(&again.gateway),
+                    ..state.writes[&again.again].0.clone()
+                };
+                (&again.gateway, None, &again.expect, request)
+            }
+        };
+        let extra = Map::new();
+        let sent = Sent { request, extra };
+        let answer = self.provider.write(gateway, &sent).map_err(failed)?;
+        let (id, malformed) = judged(&sent.line());
+        echoed(id.as_deref(), answer.request_id.as_deref())?;
+        encodes(&answer.body)?;
+        let is_met = match (expect, &answer.body) {
+            (WriteExpect::Refused(expected), WriteBody::Refused { refusal }) => expected == refusal,
+            (expected, WriteBody::Answered(outcome)) => matches!(
+                (expected, outcome),
+                (WriteExpect::Written { .. }, WriteOutcome::Written { .. })
+                    | (WriteExpect::Changed { .. }, WriteOutcome::Changed { .. })
+                    | (WriteExpect::Missing { .. }, WriteOutcome::Missing)
+                    | (WriteExpect::Denied, WriteOutcome::Denied)
+                    | (WriteExpect::Unavailable, WriteOutcome::Unavailable)
+            ),
+            _ => false,
+        };
+        if !is_met {
+            let answered = match &answer.body {
+                WriteBody::Refused { refusal } => format!("the refusal {refusal:?}"),
+                WriteBody::Answered(outcome) => write_word(outcome).to_owned(),
+            };
+            return Err(format!(
+                "expected the `write` to answer {expect:?}, it answers {answered}"
+            ));
+        }
+        if let WriteBody::Answered(outcome) = &answer.body {
+            names_its_pair(&sent.request.form, outcome)?;
+        }
+        if malformed {
+            return Ok(());
+        }
+        if state.allows(gateway, handle_of, &sent.request.source, Operation::Write)
+            == (*expect == WriteExpect::Denied)
+        {
+            return Err(
+                "a `write` answers denied exactly where its binding does not allow it".into(),
+            );
+        }
+        state.shows_version(CONTRACT_VERSION_2, true)?;
+        match write {
+            WriteStep::Call(write) => {
+                if let WriteBody::Answered(outcome) = &answer.body {
+                    state.took_effect(write, outcome)?;
+                }
+                if let Some(name) = &write.name {
+                    (state.writes).insert(name.clone(), (sent.request, answer.body));
+                }
+            }
+            WriteStep::Again(again) => {
+                let is_written = matches!(expect, WriteExpect::Written { .. });
+                if is_written && answer.body != state.writes[&again.again].1 {
+                    return Err(
+                        "the `write` sent again answers another pair than it did the first time"
+                            .into(),
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Holds a `capture` to its case and to its binding as [`Run::write`] holds a `write`.
+    fn capture(&mut self, state: &mut CaseState, capture: &CaptureCall) -> Result<(), String> {
+        let (gateway, handle_of) = (&capture.gateway, capture.handle_of.as_ref());
+        let handle = state.handle(handle_of.unwrap_or(gateway));
+        let sent = capture.sent(self.request_id(), handle);
+        let answer = self.provider.capture(gateway, &sent).map_err(failed)?;
+        let (id, malformed) = judged(&sent.line());
+        echoed(id.as_deref(), answer.request_id.as_deref())?;
+        encodes(&answer.body)?;
+        let answered = match answer.body {
+            CaptureBody::Refused { refusal } => CaptureExpect::Refused(refusal),
+            CaptureBody::Answered { outcome } => match outcome {
+                CaptureOutcome::Accepted => CaptureExpect::Accepted,
+                CaptureOutcome::Denied => CaptureExpect::Denied,
+                CaptureOutcome::Unavailable => CaptureExpect::Unavailable,
+                _ => return Err("the `capture` answers a word this suite does not know".into()),
+            },
+        };
+        if answered != capture.expect {
+            return Err(format!(
+                "expected the `capture` to answer {:?}, it answers {answered:?}",
+                capture.expect
+            ));
+        }
+        if malformed {
+            return Ok(());
+        }
+        if state.allows(gateway, handle_of, MEMORY_SOURCE, Operation::Capture)
+            == (answered == CaptureExpect::Denied)
+        {
+            return Err(
+                "a `capture` answers denied exactly where its binding does not allow it".into(),
+            );
+        }
+        state.shows_version(CONTRACT_VERSION_2, true)
+    }
+}
+
+fn names_its_pair(form: &WriteForm, outcome: &WriteOutcome) -> Result<(), String> {
+    let (key, revision, is_written) = match outcome {
+        WriteOutcome::Written { key, revision } => (key, *revision, true),
+        WriteOutcome::Changed { key, revision } => (key, *revision, false),
+        _ => return Ok(()),
+    };
+    pair_bounds(key, revision).map_err(|bound| format!("the `write`'s answer names {bound}"))?;
+    let is_its_own = match form {
+        WriteForm::Put(_) => is_written,
+        // A pair at the last revision has no next one, so its `correct` is refused.
+        WriteForm::Correct(sent) if is_written => {
+            *key == sent.key && ![revision, MAX_REVISION].contains(&sent.revision)
+        }
+        WriteForm::Correct(sent) => (key, revision) != (&sent.key, sent.revision),
+        WriteForm::Retire(sent) => ((key, revision) == (&sent.key, sent.revision)) == is_written,
+    };
+    is_its_own
+        .then_some(())
+        .ok_or_else(|| "the `write`'s answer names a pair that its form rules out".into())
 }
 
 /// Each source and operation a Bind answer's capabilities list.
@@ -832,6 +1068,80 @@ fn served_versions(
 }
 
 impl CaseState {
+    /// Keeps a memory that a statement or a `write` put, under the pair the provider gave it.
+    fn remember(
+        &mut self,
+        name: &str,
+        home: &str,
+        memory: Memory,
+        Stored { key, revision }: Stored,
+    ) -> Result<&mut Remembered, String> {
+        if self.memories.values().any(|other| other.key == key) {
+            return Err("the provider stored the memory under another memory's key".into());
+        }
+        let past = !within_bounds(&memory.content, &memory.writer, &memory.lineage);
+        let remembered = Remembered {
+            memory,
+            home: home.to_owned(),
+            key,
+            first: revision,
+            latest: revision,
+            issued: vec![revision],
+            past_bound: past.then_some(revision).into_iter().collect(),
+            copied: None,
+            caution: None,
+            gone: false,
+            is_unstated: false,
+        };
+        let entry = self.memories.entry(name.to_owned());
+        Ok(entry.insert_entry(remembered).into_mut())
+    }
+
+    /// Moves the memory that a `write` names by the effect its answer states, so that each later step is held to the
+    /// record as the `write` left it, and holds `changed` to the head's pair. The record's author is the principal of the
+    /// binding, in whose name the revision is written.
+    fn took_effect(&mut self, write: &WriteCall, outcome: &WriteOutcome) -> Result<(), String> {
+        match (&write.expect, outcome) {
+            (WriteExpect::Written { memory }, WriteOutcome::Written { key, revision }) => {
+                let (key, revision) = (key.clone(), *revision);
+                let grant = &self.grants[&write.gateway];
+                let (home, author) = (grant.workspace.clone(), Some(grant.principal.clone()));
+                let stored = Stored { key, revision };
+                match &write.form {
+                    WriteCallForm::Put(PutForm { content }) => {
+                        let content = content.clone();
+                        let (writer, lineage) = (String::new(), String::new());
+                        let own = false;
+                        let put = Memory {
+                            content,
+                            writer,
+                            lineage,
+                            author,
+                            own,
+                        };
+                        self.remember(memory, &home, put, stored)?.is_unstated = true;
+                    }
+                    WriteCallForm::Correct { content, .. } => {
+                        let corrected = self.memories.get_mut(memory).expect("checked");
+                        corrected.corrected(stored, content.clone())?;
+                        corrected.memory.author = author;
+                    }
+                    WriteCallForm::Retire { .. } => {
+                        self.memories.get_mut(memory).expect("checked").gone = true;
+                    }
+                }
+            }
+            (WriteExpect::Changed { memory }, WriteOutcome::Changed { key, revision }) => {
+                let head = &self.memories[memory];
+                if (key, *revision) != (&head.key, head.latest) {
+                    return Err("the `changed` answer names another pair than the head's".into());
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
     /// Whether the call's handle is its own gateway's binding, and both what the binding allows and the Bind answer's
     /// capabilities, those of `memory` for an alias a `reach` mapped, allow the operation on the source.
     fn allows(
@@ -852,16 +1162,10 @@ impl CaseState {
         })
     }
 
-    /// The sources that take candidates: as the version of the gateway's binding lists them, or where it holds none, as
-    /// every version that the case has bound does, version 1 among them. `None` elsewhere.
-    fn taking(&self, gateway: &str) -> Option<&HashSet<String>> {
-        let own = self.grants.get(gateway).and_then(|grant| grant.version);
-        if let Some(version) = own {
-            return self.listings.get(&version).map(|(_, taking)| taking);
-        }
-        let first = &self.listings.get(&CONTRACT_VERSION)?.1;
-        let mut all = self.listings.values();
-        all.all(|(_, taking)| taking == first).then_some(first)
+    /// The sources that take candidates, one set for every binding of a build, so for a gateway that holds a binding and
+    /// for one that holds none alike. `None` ahead of the case's first accepted Bind.
+    fn taking(&self) -> Option<&HashSet<String>> {
+        self.listings.values().next().map(|(_, taking)| taking)
     }
 
     /// Keeps what an answer shows of a version, and refuses what another answer of the case rules out.
@@ -911,8 +1215,58 @@ impl CaseState {
         let Some(grant) = self.grants.get(gateway) else {
             return true;
         };
+        let reader = memory.memory.author.as_ref().filter(|_| memory.memory.own);
+        if !grant.reads(reader) {
+            return false;
+        }
         let stated = |name: &str| &self.workspaces[name].statement;
         grant.source(&memory.home, stated) == Some(grant.records_source(source))
+    }
+
+    /// What an answer on the gateway says of who finds and reads the memory at the revision, who wrote it and whom it applies
+    /// to, and `None` on another binding than one of version 2. The author is the one that a statement's put names, or the
+    /// principal whose `write` gave the revision; a copy of `memory` keeps that of its own.
+    fn attribution(
+        &self,
+        gateway: &str,
+        memory: &Remembered,
+        revision: u64,
+    ) -> Option<Attribution> {
+        let grant = self.grants.get(gateway)?;
+        let own = memory.memory.own;
+        let copied = (memory.copied.iter()).find(|(at, _)| *at == revision);
+        let author = copied.map_or(&memory.memory.author, |(_, author)| author);
+        (grant.version == Some(CONTRACT_VERSION_2)).then(|| Attribution {
+            scope: if own {
+                Scope::Principal
+            } else {
+                Scope::Workspace
+            },
+            author: author.clone(),
+            applies_to: author.clone().filter(|_| own),
+        })
+    }
+
+    /// The key and the revision that a call sends for the key reference.
+    fn pair(&self, key: &KeyRef) -> (String, u64) {
+        match key {
+            KeyRef::First(memory) => {
+                let memory = &self.memories[memory];
+                (memory.key.clone(), memory.first)
+            }
+            KeyRef::Latest(memory) => {
+                let memory = &self.memories[memory];
+                (memory.key.clone(), memory.latest)
+            }
+            KeyRef::Ahead(memory) => {
+                let memory = &self.memories[memory];
+                (
+                    memory.key.clone(),
+                    ahead_revision(memory.latest, &memory.issued),
+                )
+            }
+            KeyRef::Unwritten => (self.unwritten_key(), 0),
+        }
     }
 
     fn unwritten_key(&self) -> String {
@@ -945,16 +1299,13 @@ impl Run<'_> {
         encodes(&answer.body)?;
         // A Find's candidates pass only where each names a source that takes them and the Find asks one that does.
         let request = &sent.request;
-        let taking = state.taking(&find.gateway);
+        let taking = state.taking();
         let passes = request.candidates.as_ref().zip(taking);
         let passes = passes.map(|(candidates, takes)| {
             request.sources.iter().any(|source| takes.contains(source))
                 && candidates.iter().all(|entry| takes.contains(&entry.source))
         });
         match &answer.body {
-            FindBody::Refused { refusal } if *refusal != Refusal::MalformedRequest => {
-                return Err(format!("the Find is refused with {refusal:?}"));
-            }
             FindBody::Refused { .. } if !malformed && request.candidates.is_none() => {
                 return Err("a well-formed Find with no candidates is refused".into());
             }
@@ -1002,10 +1353,14 @@ impl Run<'_> {
         // was searched. `current` says that the state searched is not behind the records visible to the binding. Once the
         // store is lost, neither `memory` nor a source that a store state put behind holds a result or reports that it
         // was read; `complete` with `current` stays open, since the provider may find no term in the query. The revision
-        // is judged behind `found` and ahead of the joins, the loss and the mix behind the joins, so an answer that
+        // is judged behind `found` and ahead of the joins, the loss, the mix and the provenance behind the joins, so an answer that
         // breaks several rules keeps the reason of the first one judged.
         let (mut any_lost, mut unheld, mut of_records, mut of_copy) = (false, false, true, true);
         if let FindBody::Found { results, sources } = &answer.body {
+            let hosted = |result: &&FindResult| supplied(&sent.request, result);
+            if (results.iter().filter(hosted)).any(|result| result.label.is_some()) {
+                return Err("a result that the request supplied carries a label, the store's caution on a record of its own".into());
+            }
             let stale = sources.iter().any(|report| match &report.coverage {
                 Coverage::Complete { freshness } | Coverage::Partial { freshness, .. } => {
                     report.source == MEMORY_SOURCE && *freshness == Freshness::Stale
@@ -1051,7 +1406,8 @@ impl Run<'_> {
                     }
                     Some(memory) if result.source == MEMORY_SOURCE => {
                         let latest = memory.latest == result.revision;
-                        let copied = stale && memory.copied == Some(result.revision);
+                        let copy = memory.copied.as_ref();
+                        let copied = stale && copy.is_some_and(|(at, _)| *at == result.revision);
                         unheld |= !(latest || copied);
                         of_records &= latest;
                         of_copy &= copied;
@@ -1088,6 +1444,18 @@ impl Run<'_> {
         }
         if !(of_records || of_copy) {
             return Err("the results of memory are neither all from its records nor all from the copy of memory behind them".into());
+        }
+        // Each other result names a memory's key, as judged above.
+        let attributed = |result: &FindResult| {
+            let mut memories = state.memories.values();
+            let memory = memories.find(|m| m.key == result.key && !supplied(&sent.request, result));
+            result.provenance
+                == memory.and_then(|m| state.attribution(&find.gateway, m, result.revision))
+        };
+        if let FindBody::Found { results, .. } = &answer.body
+            && !results.iter().all(attributed)
+        {
+            return Err("a result's provenance is not its memory's scope, author and applicability, which a binding of version 2 is sent, or stands on a binding of version 1 or on a candidate".into());
         }
         if let Some(name) = &find.name {
             state.finds.insert(name.clone(), answer.body);
@@ -1259,24 +1627,7 @@ fn found(
 
 impl Run<'_> {
     fn read(&mut self, state: &mut CaseState, read: &ReadCall) -> Result<(), String> {
-        let (key, revision) = match &read.key {
-            KeyRef::First(memory) => {
-                let memory = &state.memories[memory];
-                (memory.key.clone(), memory.first)
-            }
-            KeyRef::Latest(memory) => {
-                let memory = &state.memories[memory];
-                (memory.key.clone(), memory.latest)
-            }
-            KeyRef::Ahead(memory) => {
-                let memory = &state.memories[memory];
-                (
-                    memory.key.clone(),
-                    ahead_revision(memory.latest, &memory.issued),
-                )
-            }
-            KeyRef::Unwritten => (state.unwritten_key(), 0),
-        };
+        let (key, revision) = state.pair(&read.key);
         let request = ReadRequest {
             request_id: self.request_id(),
             handle: state.handle(read.handle_of.as_ref().unwrap_or(&read.gateway)),
@@ -1294,9 +1645,6 @@ impl Run<'_> {
         echoed(id.as_deref(), answer.request_id.as_deref())?;
         encodes(&answer.body)?;
         match &answer.body {
-            ReadBody::Refused { refusal } if *refusal != Refusal::MalformedRequest => {
-                return Err(format!("the Read is refused with {refusal:?}"));
-            }
             ReadBody::Refused { .. } if !malformed => {
                 return Err("a well-formed Read is refused".into());
             }
@@ -1322,6 +1670,17 @@ impl Run<'_> {
             && state.reads[earlier] != answer.body
         {
             return Err(format!("the answer differs from the answer of {earlier:?}"));
+        }
+        // The answer passed, so it is of the record: the first for a `put` of a `write` states its source kind and lineage.
+        if of_records
+            && let ReadBody::Answered(ReadOutcome::Content { provenance, .. }) = &answer.body
+            && let Some(memory) = read.key.memory()
+            && let Some(memory) = state.memories.get_mut(memory)
+            && memory.is_unstated
+        {
+            memory.is_unstated = false;
+            memory.memory.writer.clone_from(&provenance.source_kind);
+            memory.memory.lineage.clone_from(&provenance.lineage);
         }
         if let Some(name) = &read.name {
             state.reads.insert(name.clone(), answer.body);
@@ -1367,7 +1726,7 @@ fn read_met(
     let source = request.source.as_str();
     let of_records = state.of_records(&read.gateway, source);
     // A Read of a memory's own key is held to the pair the suite remembers, whatever the case states of it.
-    let own = (read.keyed().filter(|_| of_records)).map(|memory| &state.memories[memory]);
+    let own = (read.key.memory().filter(|_| of_records)).map(|memory| &state.memories[memory]);
     match (outcome, own) {
         (ReadOutcome::Content { .. } | ReadOutcome::Changed { .. }, Some(memory))
             if memory.gone
@@ -1433,14 +1792,18 @@ fn read_met(
                 Err("the content is not the memory's text".into())
             } else if stated || cautioned {
                 Err("the provenance's label is not the one the memory is served with".into())
-            } else if provenance.source_kind != memory.writer {
+            } else if !remembered.is_unstated && provenance.source_kind != memory.writer {
                 Err("the provenance's source kind is not the memory's writer".into())
-            } else if provenance.lineage != memory.lineage {
+            } else if !remembered.is_unstated && provenance.lineage != memory.lineage {
                 Err("the provenance's lineage is not the memory's".into())
-            } else if provenance.scope != Scope::Workspace {
-                Err("the provenance's scope is not workspace".into())
             } else {
-                Ok(())
+                // A binding of version 1 is sent neither member, and each record it reads has the scope `workspace`.
+                let expected = state.attribution(&read.gateway, remembered, request.revision);
+                if provenance.attribution() == expected.unwrap_or(Attribution::WORKSPACE) {
+                    Ok(())
+                } else {
+                    Err("the provenance's scope, author and applicability are not the memory's, or not those of the binding's version".into())
+                }
             }
         }
         (ReadOutcome::Changed { .. }, ReadWord::Changed, Some(_))
@@ -1466,6 +1829,17 @@ fn outcome_in_range(outcome: &ReadOutcome) -> bool {
         }
         ReadOutcome::Changed { key, revision } => pair_bounds(key, *revision).is_ok(),
         _ => true,
+    }
+}
+
+/// The word of a `write`'s answer, without the pair, which differs between two runs of one provider.
+fn write_word(outcome: &WriteOutcome) -> &'static str {
+    match outcome {
+        WriteOutcome::Written { .. } => "written",
+        WriteOutcome::Changed { .. } => "changed",
+        WriteOutcome::Missing => "missing",
+        WriteOutcome::Denied => "denied",
+        _ => "unavailable",
     }
 }
 

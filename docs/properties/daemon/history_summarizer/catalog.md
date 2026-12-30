@@ -471,6 +471,17 @@ Open questions:
   deliberately permitted. Whether that is safe depends on the validated end
   boundary, which is the sibling validation lens's question. Unresolved, needs
   cross-lens reconciliation.
+- Update, 2026-12-28 (#2054): the fence does not see an edit of a transient
+  tool's result (`retention.transient_tools`). Its identity entry holds the
+  fixed word `transient` (`crates/daemon/src/wire.rs#kept_digest`) in the place
+  of a digest, in the stored row and in the selected range alike, so both sides
+  stay equal over an edit. The summarizer is shown that result's status and size
+  beside the call that it answers, and none of its text
+  (`crates/daemon/src/tool_outcome.rs#shown_outcome`), so an edit can make only
+  these stale: the status, the size and, where the result takes another call's
+  id, which call the summary names it with. Where a pass under a changed list takes
+  the message in between the fire and the commit, the two sides differ and the
+  commit is rejected. The guarantee holds for every other block.
 - Update, 2026-09-27, superseded by the 2026-09-29 update: at `f2442b2f`,
   #833 (spec D12) pruned the session's `block_identities` rows to the
   submitted window inside the transform's meta CAS, so a selected mid
@@ -798,7 +809,15 @@ live model attempts on one chunk are bounded. A firing that ends in a
 validation rejection, a context-overflow producer failure, or a permanent
 failure the model provider reported increments the durable `chunk_retry` count
 for the chunk start (`lib.rs:6325`, `history_summarizer.rs:361-418`); a reattached
-run that ends the same way counts too (`lib.rs:5628`). Only the
+run that ends the same way counts too (`lib.rs:5628`). Two ends count for the
+fourth failure at least (`crates/daemon/src/history_summarizer.rs#count_on_chunk`),
+since the same bytes would meet them again: an answer that the provider's content
+filter ended, by a word that is known for one in Pi or OpenCode, and a request over
+the host's bound in bytes, which goes to no model. The first of these in a firing
+counts at once, also where the firing falls back
+(`crates/daemon/src/history_summarizer.rs#counted_behind_a_model`). The models behind
+it are asked without a `retry_key`, so nothing else of the firing counts, also
+where a restart comes between. Otherwise only the
 firing's final error counts: a rejection or provider failure that falls back to
 the next model in the chain (`history_summarizer.rs:2018-2023`, `:2055-2060`)
 and then publishes clears the count instead. The host classes harness setup

@@ -55,8 +55,9 @@ const OMISSION_MARK: &str = "…";
 /// remark, stores four.
 const MAX_PASTED_BLOCKS: usize = 4;
 
-/// The bytes one field of a search result shows. The search tool renders a
-/// memory's stored text and, after a line feed, its rationale as one field
+/// The bytes one field of a search result shows. For a pasted block, as for
+/// every memory but a finding and a rejected approach, the search tool renders
+/// the stored text and, after a line feed, a nonempty rationale as one field
 /// cut at this length (`MAX_RENDER_FIELD_BYTES` of the search tool). The
 /// stored text comes first, so one of at most this length, label included,
 /// is shown whole through its closing fence, and what the field shows of
@@ -276,6 +277,8 @@ mod tests {
                 assert_eq!(memory.category, "PASTED_TEXT");
                 assert_eq!(memory.speaker, Some(Speaker::Other));
                 assert_eq!(memory.lifetime, Some(Lifetime::Status));
+                assert_eq!((&memory.replaces, &memory.duplicate_of), (&None, &None));
+                assert!(memory.also_replaces.is_empty() && memory.contests.is_empty());
                 let text = memory
                     .content
                     .strip_prefix("From a user message: ")

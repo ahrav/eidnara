@@ -63,16 +63,16 @@ function renderingContext(sessionId: string, width: number, keepOpen = false) {
         ui: {
             async custom(factory: unknown) {
                 const makeComponent = factory as (
-                    tui: { requestRender: () => void },
+                    tui: unknown,
                     theme: {
                         fg: (_name: string, text: string) => string;
                         bold: (text: string) => string;
                     },
                     keybindings: unknown,
-                    done: (value: undefined) => void,
+                    done: (isShown: boolean) => void,
                 ) => { render: (width: number) => string[]; dispose?: () => void };
                 component = makeComponent(
-                    { requestRender: () => undefined },
+                    { requestRender: () => undefined, terminal: { columns: width, rows: 200 } },
                     {
                         fg: (name, text) => {
                             if (name === "warning") warnings.push(text);
@@ -86,7 +86,7 @@ function renderingContext(sessionId: string, width: number, keepOpen = false) {
                 rendered.push(component.render(width));
                 // Disposing clears the dialog's refresh interval; a `keepOpen` caller drives `refresh` and disposes itself.
                 if (!keepOpen) component.dispose?.();
-                return undefined;
+                return true;
             },
         },
         getSystemPrompt: () => "system prompt",
@@ -164,6 +164,47 @@ describe("Pi status dialog", () => {
             newWorkTokens: 0,
             totalInputTokens: 0,
         });
+    });
+
+    // Rejects a dialog that keeps the line of its start, and a refresh that drops it.
+    it("says which of Eidnara's four tools are off, and nothing where none is", async () => {
+        const four = ["eidnara_search", "eidnara_memory", "eidnara_note", "eidnara_reduce"];
+        const said =
+            "Tools of Eidnara's that are off in this session: eidnara_note, eidnara_reduce. To have one on again, open the session once with `pi --session /s/a.jsonl --tools +eidnara_note`.";
+        const two = four.slice(0, 2);
+        for (const [first, then] of [
+            [two, four],
+            [four, two],
+        ] as const) {
+            const open = renderingContext("ses-status-tools", 78, true);
+            let active = first;
+            const pi = {
+                getAllTools: () => four.map((name) => ({ name })),
+                getActiveTools: () => active,
+            } as never;
+            const { ctx } = open;
+            const sessionManager = { ...ctx.sessionManager, getSessionFile: () => "/s/a.jsonl" };
+            const says = () => {
+                const words = open
+                    .rows()
+                    .map((row) => row.replace(/^│ | *│$/g, "").trim())
+                    .join(" ");
+                expect(words).toContain("Pending drops: 2");
+                expect(words.includes("Tools of Eidnara's")).toBe(words.includes(said));
+                return words.includes(said);
+            };
+            try {
+                const at = { ...ctx, sessionManager } as never;
+                await showStatusDialog(pi, at, deps(), daemonSource(DAEMON_STATUS));
+                expect(says()).toBe(first === two);
+                active = then;
+                open.reset();
+                await open.refresh();
+                expect(says()).toBe(then === two);
+            } finally {
+                open.dispose();
+            }
+        }
     });
 
     it("renders the daemon hygiene ratio and counts", async () => {
@@ -278,7 +319,7 @@ describe("Pi status dialog", () => {
             await showStatusDialog(fakePi, ctx as never, moved, daemonSource(status));
             const shown = text().replace(/[\s│]+/g, " ");
             expect(shown.includes("eidnara daemon stop")).toBe(!isNamedDaemon);
-            expect(shown.includes("where it was started")).toBe(isNamedDaemon);
+            expect(shown.includes("connection_file names again")).toBe(isNamedDaemon);
         }
     });
 
@@ -449,6 +490,23 @@ describe("Pi status dialog", () => {
         }
     });
 
+    it("renders why the session's requests are refused, ahead of the memory notice", async () => {
+        for (const memoryNotice of [MEMORY_EXTRACTION_WAITS_NOTICE, undefined]) {
+            const { ctx, rows } = renderingContext("ses-status-refused", 80);
+            const standingNotice = "The requests of this session are refused.";
+            await showStatusDialog(
+                fakePi,
+                ctx as never,
+                { ...deps(), memoryNotice, standingNotice },
+                daemonSource(DAEMON_STATUS),
+            );
+            const text = rows()
+                .map((row) => row.replace(/^│ | *│$/g, ""))
+                .join(" ");
+            expect(text).toContain([standingNotice, memoryNotice].filter(Boolean).join(" "));
+        }
+    });
+
     it("renders which settings file is not read as rows under the memory notice, and without one", async () => {
         const file = "/r/api/.eidnara/eidnara.jsonc";
         const unreadFileNotice = `${file} is not read: a Pi session takes a project's settings from /r/.eidnara/eidnara.jsonc. Put the setting there.`;
@@ -478,22 +536,62 @@ describe("Pi status dialog", () => {
             deps(),
             daemonSource({ ...DAEMON_STATUS, waiting_messages }),
         );
-        expect(rows().join(" ")).toContain(
-            "2 messages wait to be read for memory, the oldest since",
+        const text = rows()
+            .map((row) => row.replace(/^│ | *│$/g, ""))
+            .join(" ");
+        expect(text).toContain("2 messages wait to be read for memory, the oldest since");
+        expect(text).toContain(
+            " One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.",
         );
     });
 
-    it("says that capture is on, and not where this process hands in nothing", async () => {
-        for (const offersCapture of [true, false]) {
-            const { ctx, rows } = renderingContext(`ses-status-capture-${offersCapture}`, 120);
-            await showStatusDialog(
-                fakePi,
-                ctx as never,
-                { ...deps(), offersCapture },
-                daemonSource({ ...DAEMON_STATUS, capture: "on" }),
+    it("says what the calls of Eidnara's daemon took, and nothing where the daemon counts none", async () => {
+        const tokens = { input: 5_000, output: 900, cache_read: 0, cache_write: 0 };
+        const row = { kind: "summary", calls: 3, refused: 1, ...tokens };
+        const word = "Reviews under the recorded approval are not counted.";
+        for (const [model_usage, isExcluded] of [
+            [undefined, false],
+            [undefined, true],
+            [{ since_ms: 1, session: [row] }, true],
+        ] as const) {
+            const name = `ses-status-usage-${!!model_usage}-${isExcluded}`;
+            const { ctx, rows } = renderingContext(name, 120);
+            const excluded = isExcluded ? { recorded_review_usage_excluded: true } : {};
+            const status = { ...DAEMON_STATUS, model_usage, ...excluded };
+            await showStatusDialog(fakePi, ctx as never, deps(), daemonSource(status));
+            const text = rows().join("\n");
+            const isCounted = model_usage !== undefined;
+            expect(text.includes("Model calls of Eidnara's daemon since ")).toBe(isCounted);
+            expect(text.includes(" Summaries of this session: 3 calls, 5,000 tokens ")).toBe(
+                isCounted,
             );
-            expect(rows().join(" ").includes("Capture is on: ")).toBe(offersCapture);
+            expect(text.includes(" Answers among them that Eidnara could not use: 1.")).toBe(
+                isCounted,
+            );
+            expect(text.split(word)).toHaveLength(isExcluded ? 2 : 1);
         }
+    });
+
+    it("says that capture is on, and not where this process hands in nothing", async () => {
+        for (const [capture, says] of [
+            ["on", "Capture is on: "],
+            ["unanswered", "cannot tell now whether capture is on"],
+        ] as const)
+            for (const offersCapture of [true, false]) {
+                const name = `ses-status-capture-${offersCapture}-${capture}`;
+                const { ctx, rows } = renderingContext(name, 120);
+                await showStatusDialog(
+                    fakePi,
+                    ctx as never,
+                    { ...deps(), offersCapture },
+                    daemonSource({ ...DAEMON_STATUS, capture }),
+                );
+                const text = rows().join(" ");
+                // A status that failed says nothing of capture either.
+                expect(text).toContain(`${DAEMON_STATUS.history_segment_count} history_segments`);
+                expect(text.includes(says)).toBe(offersCapture);
+                expect(text).not.toContain("Automatic capture is off");
+            }
     });
 
     it("keeps every row within the render width, including widths under 24 columns", async () => {
@@ -577,6 +675,40 @@ describe("Pi status dialog", () => {
         expect(text()).toContain("52.5%");
         expect(text()).toContain("Window ");
         expect(text()).not.toContain("42.0%");
+    });
+
+    it("says in one line that the model has no window here, with what it states, and only under 16,000 tokens", async () => {
+        const line =
+            "Context: no window for this model (12,000 tokens stated; Eidnara reads one from 16,000 on)";
+        for (const [contextWindow, times] of [
+            [12_000, 1],
+            [15_999, 1],
+            [16_000, 0],
+            [0, 0],
+            [undefined, 0],
+        ] as const) {
+            // The line is longer than this dialog, and wraps.
+            const { ctx, rows } = renderingContext("ses-status-no-window", 60);
+            const model = { provider: "local", id: "small", contextWindow };
+            await showStatusDialog(
+                fakePi,
+                { ...ctx, model } as never,
+                deps(),
+                // Pi's own count of the usage names 100,000, as behind a virtual model's last answer.
+                daemonSource({ ...DAEMON_STATUS, usage: { current_total_input_tokens: 42_000 } }),
+            );
+            const text = rows()
+                .map((row) => row.replace(/^│ | *│$/g, ""))
+                .join(" ");
+            expect([contextWindow, text.split("no window for this model").length - 1]).toEqual([
+                contextWindow,
+                times,
+            ]);
+            if (contextWindow === 12_000) expect(text).toContain(line);
+            if (contextWindow === 15_999) expect(text).toContain("(15,999 tokens stated;");
+            expect(text).toContain(times > 0 ? "42K / ? tokens" : "42K / 100K tokens");
+            expect(text.includes("Window ")).toBe(times === 0);
+        }
     });
 
     it("labels the history block's budget as history compression on its own row", async () => {
@@ -681,7 +813,7 @@ describe("Pi status dialog", () => {
         });
         reset();
         await showStatusDialog(fakePi, ctx as never, deps(fake.kernelClient));
-        expect(text()).toContain("· memories 2, 1 by search alone ");
+        expect(text()).toContain("· memories 2, 1+ by search alone ");
         reset();
         const off = { ...deps(fake.kernelClient), beginsWithMemories: false };
         await showStatusDialog(fakePi, ctx as never, off);
@@ -734,7 +866,7 @@ describe("Pi status dialog", () => {
         await showStatusDialog(fakePi, ctx as never, deps(fake.kernelClient));
         const shown = text().replace(/[│\s]+/g, " ");
         expect(shown).toContain(
-            "· memories 4, 1 by search alone (unavailable:no_required_consumer) ",
+            "· memories 4, 1+ by search alone (unavailable:no_required_consumer) ",
         );
     });
 
@@ -883,10 +1015,13 @@ describe("Pi status dialog", () => {
             const uncounted = await rowsAt(tree.first, 78, undefined, undefined, fake);
             expect(uncounted).toContain("Counts: 0 history_segments · memories 0");
             expect(uncounted.join(" ")).not.toContain("This checkout was made");
-            for (const outside of [{ labeled: true }, { disposition: "stale" }] as const) {
+            for (const [outside, count] of [
+                [{ labeled: true }, "1 by search alone"],
+                [{ disposition: "stale" }, "1 (1 marked stale)"],
+            ] as const) {
                 fake.kernel.seedDecision({ ...row, ...outside });
                 const rows = await rowsAt(tree.first, 78, undefined, undefined, fake);
-                expect(rows).toContain("Counts: 0 history_segments · memories 1 by search alone");
+                expect(rows).toContain(`Counts: 0 history_segments · memories ${count}`);
                 expect(rows.join(" ")).not.toContain("This checkout was made");
             }
             fake.kernel.seedDecision(row);

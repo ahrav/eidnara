@@ -11,6 +11,7 @@ pub use crate::local_embeddings::protocol::RequestError;
 
 use super::backend::{BackendError, FinishReason, Harness};
 use super::config::{MAX_OUTPUT_TOKENS_BOUND, MAX_SEND_BODY_BYTES};
+use super::usage::TokenUsage;
 
 const MAX_BODY_DEPTH: usize = 8;
 /// The encoder caps error-unit diagnostics at 512 bytes to preserve terminal replay headroom.
@@ -264,7 +265,9 @@ fn parse_send(params: SendParams) -> Result<Request, RequestError> {
 /// The error code of a `session.send` that a host which verifies credentials does not admit for its
 /// credential: the host holds no usable row for the provider the send names, it supports none for
 /// that provider on this harness, or the route claims no row or another one, as one does whose
-/// harness calls the provider at another address. No model runs and no session is made. A caller
+/// harness calls the provider at another address. Behind a credential that is the host's own it is
+/// the code for the address, where the route does not state that its harness calls the provider at
+/// the provider's own, or the first route of the harness stated another. No model runs and no session is made. A caller
 /// sends the text to no other provider for it: the user has not asked for that. A harness that
 /// cannot run is refused before this check, as `harness_unavailable`.
 pub const CREDENTIAL_UNAVAILABLE_CODE: &str = "credential_unavailable";
@@ -333,20 +336,38 @@ pub fn assistant_message_unit(
     control_event(unit)
 }
 
-/// `run_finished` is the successful in-band terminal.
-/// Preserving length-class reasons prevents length-capped completions from being reported as errors.
-pub fn run_finished_unit(run_id: &str, finish_reason: FinishReason) -> Vec<u8> {
-    control_event(serde_json::json!({
-        "type": "run_finished",
-        "run_id": run_id,
-        "finish_reason": finish_reason.as_wire_str(),
-    }))
+fn terminal_event(mut unit: serde_json::Value, usage: Option<TokenUsage>) -> Vec<u8> {
+    if let Some(usage) = usage {
+        unit["usage"] = serde_json::json!(usage);
+    }
+    control_event(unit)
 }
 
-/// `error` is the classified in-band error terminal.
-/// `bounded` prevents provider messages from exceeding the diagnostic byte limit after JSON escaping.
-/// An absent `scope` means `model`, so only a credential-source error names its scope.
-pub fn error_unit(run_id: &str, error: &BackendError, scope: ErrorScope) -> Vec<u8> {
+/// The successful in-band terminal, with the deciding attempt's optional report. A length-capped
+/// completion keeps its finish reason rather than becoming a provider error.
+pub fn run_finished_unit(
+    run_id: &str,
+    finish_reason: FinishReason,
+    usage: Option<TokenUsage>,
+) -> Vec<u8> {
+    terminal_event(
+        serde_json::json!({
+            "type": "run_finished",
+            "run_id": run_id,
+            "finish_reason": finish_reason.as_wire_str(),
+        }),
+        usage,
+    )
+}
+
+/// The classified in-band error terminal. The diagnostics are bounded after JSON escaping.
+/// Only a credential-source error names its scope, and it never carries a tally.
+pub fn error_unit(
+    run_id: &str,
+    error: &BackendError,
+    scope: ErrorScope,
+    usage: Option<TokenUsage>,
+) -> Vec<u8> {
     let mut body = serde_json::json!({
         "class": error.class.as_wire_str(),
         "message": bounded(&error.message),
@@ -360,11 +381,14 @@ pub fn error_unit(run_id: &str, error: &BackendError, scope: ErrorScope) -> Vec<
     if let Some(code) = &error.provider_code {
         body["provider_code"] = bounded(code).into();
     }
-    control_event(serde_json::json!({
-        "type": "error",
-        "run_id": run_id,
-        "error": body,
-    }))
+    terminal_event(
+        serde_json::json!({
+            "type": "error",
+            "run_id": run_id,
+            "error": body,
+        }),
+        usage.filter(|_| scope == ErrorScope::Model),
+    )
 }
 
 /// The origin an `error` unit's `scope` names. An absent `scope` is `Model`.

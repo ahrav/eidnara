@@ -19,8 +19,9 @@ const CASES = [
 ];
 const RUN_BY_A_JOB = ["gates", "budget", "scripted+build"];
 const RUNS = [...RUN_BY_A_JOB, "scripted", "none"];
-// Units of issue #1622, an issue, or issue #2027 with the name of one of its changes.
-const CLOSER = /^(U\d+(,U\d+)*|#[1-9]\d*|#2027 T(1[ab]|[2-6]|7[ab]))$/;
+// Units of issue #1622 and tickets of issue #2021, an issue, which can close a row of probes too, or issue #2027 with
+// the name of one of its changes.
+const CLOSER = /^([UT]\d+(,[UT]\d+)*|#[1-9]\d*|#2027 T(1[ab]|[2-6]|7[ab]))$/;
 
 const RUST_STRING = String.raw`"(?:[^"\\]|\\[\s\S])*"`;
 // A comment, or a string or character whose text could be taken for one.
@@ -106,12 +107,13 @@ function evidenceFaults(path: string, name: string, probes: string[], runs: stri
     return [...rustFaults(source, name, runs), ...absent.map((probe) => `its case file has no probe ${probe}`)];
 }
 
-// The closer of a row that names probes is the units of their findings. A probe behind the test may have no finding.
+// The closer of a row that names probes is the units, tickets or issue of their findings. A probe behind the test may
+// have no finding.
 function closerFaults(probes: string[], open: string[], gap: string, closes: string, units: Map<string, string>) {
     if (/\d\.\d+ ?(to|through|-|–) ?\d/.test(gap) && open.length > 0) return ["its gap names a range of probes"];
     const settled = open.filter((probe) => !units.has(probe));
     if (settled.length > 0) return [`its gap names a probe with no finding: ${settled.join(", ")}`];
-    if (probes.length === 0) return closes.startsWith("U") ? ["a unit closes it with no probe named"] : [];
+    if (probes.length === 0) return /^[UT]/.test(closes) ? ["a unit closes it with no probe named"] : [];
     const closers = [...new Set(probes.flatMap((probe) => units.get(probe) ?? []))].sort().join(",") || "-";
     return closes.split(",").sort().join(",") === closers ? [] : ["its closer is not the units of its probes"];
 }
@@ -214,6 +216,8 @@ test.each([
     ["the unit of the test's probe alone", open(`${CASE_1}#1.1`, "Probe 1.5 is open.", "U1"), UNITS],
     ["the unit of the gap's probe alone", open(`${CASE_1}#1.1`, "Probe 1.5 is open.", "U2"), UNITS],
     ["a unit and no probe", open(CASE_1, "The answer of 1.1 is open.", "U1"), "a unit closes it with no probe named"],
+    ["a ticket and no probe", open(CASE_1, "The answer of 1.1 is open.", "T1"), "a unit closes it with no probe named"],
+    ["a closer of another letter", open(CASE_1, "The answer of 1.1 is open.", "X1"), PAIR],
     ["a range of probes", open(CASE_1, "Probes 1.1 to 1.5 are open.", "U1,U2"), "its gap names a range of probes"],
     ["a settled probe", open(CASE_1, "Probes 1.1, 1.6.", "U1"), "its gap names a probe with no finding: 1.6"],
     ["a probe its case file lacks", row("replay", `${CASE_1}#harbor`), "its case file has no probe harbor"],
@@ -237,6 +241,11 @@ test("a planted registry fails with its case named: a case that no job runs", ()
     expect(faultsWith(...idle)).toEqual([`crashes ${FIXTURE}, -: ${none}`]);
     expect(faultsWith(row("crashes", KILLED, "budget"))).toEqual([]);
     expect(faultsWith(row("crashes", FIXTURE, "scripted+build"))).toEqual([]);
+    const ticket = [...SOUND, open(CASE_1, "Probe 1.5 is open.", "T2")].join("\n");
+    expect(faults(ticket, FOUND.replace("U2", "T2"))).toEqual([]);
+    const closedBy = (issue: string) => [...SOUND, open(CASE_1, "Probe 1.5 is open.", issue)].join("\n");
+    expect(faults(closedBy("#1926"), FOUND.replace("U2", "#1926"))).toEqual([]);
+    expect(faults(closedBy("#2160"), FOUND.replace("U2", "#1926"))).toEqual([`replay ${CASE_1}: ${UNITS}`]);
 });
 
 test("a Rust test counts by its own whole attributes, and none in a comment", () => {

@@ -32,6 +32,7 @@ pub fn capability(source: &str) -> Capability {
         source: source.into(),
         operations: vec![Operation::Find, Operation::Read],
         candidates: false,
+        retention: None,
     }
 }
 
@@ -419,6 +420,7 @@ impl Provider for Stub {
                 directory,
                 existing_project,
                 resolves,
+                has_repository: _,
             } => {
                 self.called("workspace")?;
                 if !resolves {
@@ -608,6 +610,7 @@ impl Provider for Stub {
             version: version + u32::from(self.is(Fault::UnofferedVersion)),
             handle,
             capabilities: listed,
+            unsupported: Vec::new(),
             scope: BindingScope {
                 workspace: pick(
                     self.is(Fault::WrongWorkspace),
@@ -707,6 +710,7 @@ impl Provider for Stub {
                             key,
                             revision,
                             label,
+                            provenance: None,
                         };
                         ranked.push((terms.iter().filter(matches).count(), number, result));
                     }
@@ -849,6 +853,8 @@ impl Provider for Stub {
                             lineage: "l".into(),
                             label: None,
                             scope: Scope::Workspace,
+                            author: None,
+                            applies_to: None,
                         },
                     },
                     None if self.is(Fault::InventsChange) => ReadOutcome::Changed {
@@ -956,6 +962,8 @@ impl Stub {
                 } else {
                     Scope::Workspace
                 },
+                author: None,
+                applies_to: None,
             },
         }
     }
@@ -1027,6 +1035,7 @@ impl Stub {
             if matched > 0 {
                 let result = FindResult {
                     source: source.into(),
+                    provenance: None,
                     key: row.key.clone(),
                     revision: match self.fault {
                         Some(

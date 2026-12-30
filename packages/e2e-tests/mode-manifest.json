@@ -1,6 +1,6 @@
 {
     "schema": 1,
-    "header": "Every entry runs under `--mode rust`. Tier `rust-only` runs through the rust-mode direct-host fixture and skips itself when Cargo or the fixture is unavailable; tier `pi-rust` runs Pi against the rust-mode direct-host fixture, in process under `createAgentSession` and as the Pi RPC process under Node, and skips itself when the fixture, Pi, node, or the built extension is unavailable, unless `EIDNARA_E2E_REQUIRE_PI=1` turns that skip into a failure; `pi-rust-eviction` reads no such variable and skips with it set too. The `pi-rust` payload suites (`installed-start`, `payload-fused-search`, `payload-gateway-memory`) run Pi against the built payload instead and skip when `EIDNARA_E2E_PAYLOAD_DIR` is unset or empty, whatever `EIDNARA_E2E_REQUIRE_PI` says, and fail on a missing payload, Rust prerequisite, OpenCode or Pi once it names a directory; the `rust-only` `fixture-production-search` is gated on that variable alone as well and then fails on a missing payload or Rust prerequisite. The `rust-only` `opencode-sidebar-proxy` runs no daemon: it needs the pinned OpenCode on PATH alone and skips itself without it. An entry whose every test is skipped carries `quarantined` with the reason; `validate-mode-manifest` refuses a fully skipped file without it and a marked file with live tests, and lists the quarantines it validated.",
+    "header": "Every entry runs under `--mode rust`. Tier `rust-only` runs through the rust-mode direct-host fixture and skips itself when Cargo or the fixture is unavailable; tier `pi-rust` runs Pi against the rust-mode direct-host fixture, in process under `createAgentSession` and as the Pi RPC process under Node, and skips itself when the fixture, Pi, node, or the built extension is unavailable, unless `EIDNARA_E2E_REQUIRE_PI=1` turns that skip into a failure; `pi-rust-eviction` reads no such variable and skips with it set too. The `pi-rust` payload suites (`installed-start`, `payload-fused-search`, `payload-gateway-memory`) run Pi against the built payload instead and skip when `EIDNARA_E2E_PAYLOAD_DIR` is unset or empty, whatever `EIDNARA_E2E_REQUIRE_PI` says, and fail on a missing payload, Rust prerequisite, OpenCode or Pi once it names a directory; the `rust-only` `fixture-production-search` is gated on that variable alone as well and then fails on a missing payload or Rust prerequisite. The `rust-only` `opencode-sidebar-proxy` runs no daemon: it needs the pinned OpenCode on PATH alone and skips itself without it. `compare-command` runs no daemon and needs none of these: its harness is a program of its own. The keyed arms run no daemon either: `keyed-arm-opencode` needs the pinned OpenCode on PATH and skips itself without it, and `keyed-arm-pi` needs the pinned Node on PATH and skips itself without it, unless `EIDNARA_E2E_REQUIRE_PI=1` turns that skip into a failure. An entry whose every test is skipped carries `quarantined` with the reason; `validate-mode-manifest` refuses a fully skipped file without it and a marked file with live tests, and lists the quarantines it validated.",
     "entries": [
         {
             "path": "tests/bedrock-only-opencode.test.ts",
@@ -38,6 +38,22 @@
             "path": "tests/cassette-replay.test.ts",
             "tier": "rust-only",
             "rationale": "agent-loop cassette faithfulness: a recorded tool loop replays with the same tool-call sequence, arguments, request count, and outcome without entering the scripted block; a request past the recording is one typed miss that stops the run; a planted credential is refused before persistence",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/compare-command.test.ts",
+            "tier": "rust-only",
+            "rationale": "a harness as a file (#2250): an invented program that the test writes beside its harness file lives one scripted task with no memory and with the keyed tools through the comparison's command driver, with no line of the tree for it; a turn at its deadline ends that program's process by its pid and no other of its name",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/compare-scripted.test.ts",
+            "tier": "rust-only",
+            "rationale": "comparison of memory means (#2056): an invented workflow lived by OpenCode on a fresh and an aged project alone, with the keyed tools and with Eidnara against a scripted model leaves six records and a manifest that compare-score grades as worked out ahead of the run; memory turned off answers and calls the model as the harness alone; a turn at its deadline is censored and counted",
             "contract_refs": [
                 "U5-PORT"
             ]
@@ -135,6 +151,22 @@
             ]
         },
         {
+            "path": "tests/keyed-arm-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "the keyed arm of OpenCode in eval:ab: through the arm's own configuration and with no plugin loaded, the first call of the agent offers the lookup and the search over the log of the turns the arm lived, under the names OpenCode gives them, and the title call is the only one the gateway forwards",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/keyed-arm-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "the keyed arm of Pi in eval:ab: Pi's own process with every other extension off connects the log's tool server through its built-in client, and its first model call offers the lookup and the search under the names Pi gives them, with nothing forwarded and nothing of Eidnara offered",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/memory-epoch-opencode.test.ts",
             "tier": "rust-only",
             "rationale": "OpenCode under native authority: a control tool call shows OpenCode replaying a tool-use turn's signed thinking; a project memory admitted while the next tool call runs leaves the follow-up's m0 unchanged, so a mock provider that binds signed thinking to its prefix with the error behavior accepts the follow-up, which replays the in-flight signed block and the issued call byte for byte with its exact result, and the next turn, which keeps every signed block and an m0 without the memory",
@@ -185,7 +217,7 @@
         {
             "path": "tests/other-root-reads-pi.test.ts",
             "tier": "pi-rust",
-            "rationale": "two project roots of one daemon, against the direct-host fixture: a route at a root without a session's transform lineage is refused by session.status and session.delete as by the facade tools, so it is served no history segment and deletes no row, while the session's own root is served; a route at another root that sends mirror.pull is given no note, while the root that wrote the note reads it",
+            "rationale": "two project roots of one daemon, against the direct-host fixture: a route at a root without a session's transform lineage is refused by session.status, session.delete and a pass of another conversation as by the facade tools, so it is served no history segment and changes no row, also from a Pi session and through the OpenCode adapter there, while the session's own root is served; a route at another root that sends mirror.pull is given no note, while the root that wrote the note reads it",
             "contract_refs": [
                 "U5-PORT"
             ]
@@ -340,7 +372,7 @@
         {
             "path": "tests/rust-multi-frame-delta.test.ts",
             "tier": "rust-only",
-            "rationale": "with no coverage every pass sends the whole captured array as one unpaged request, and a large provider-visible tail under the store's durable text limit stays intact",
+            "rationale": "with no coverage every pass sends the whole captured array as one unpaged request, and a large provider-visible tail over the store's durable text limit stays intact and refuses no pass",
             "contract_refs": [
                 "U5-PORT"
             ]
@@ -437,6 +469,14 @@
             ]
         },
         {
+            "path": "tests/stored-credential-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "what the plugin takes from the pinned OpenCode of the credential of its calls (#1973): its own answer to `config/providers`, unedited, has OpenAI stated as not moved with the key of the environment alone, and as well with a stored key, a ChatGPT login, such a login beneath a configured key, or a configured header with a credential beside it",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/typed-capture-pi.test.ts",
             "tier": "pi-rust",
             "rationale": "capture offers what the user typed (#1379): the Pi RPC process, with the project's prompt templates on and the project trusted, offers the typed line of a template and not its body, before the first model call and at the run's end, and stores the product's record of the typed line beside the user entry in its session file",
@@ -488,6 +528,14 @@
             "path": "tests/thinking-block-safety.test.ts",
             "tier": "rust-only",
             "rationale": "thinking-block wire safety: no nudge text in a signed assistant",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/named-session-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "a Pi session keeps the name that its extension was loaded with, in its status and for what it captures, while the user file names another person; a new session in the same process, a reload and a resumed session take the name of the file; what was stated under no name reaches a named session, whose mark on it holds for the others",
             "contract_refs": [
                 "U5-PORT"
             ]

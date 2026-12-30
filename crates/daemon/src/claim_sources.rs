@@ -206,6 +206,10 @@ fn descriptor_ids(subject: &ClaimSubject) -> Result<Vec<String>, OccurrenceRefus
         .collect()
 }
 
+/// The object ids that [`published_ids`] names of one decision at most: a descriptor and an evidence object for each
+/// representation.
+pub(crate) const PUBLISHED_OBJECTS: usize = 2 * REPRESENTATIONS.len();
+
 /// The object ids of every descriptor and of every evidence object that a materializer can have published from `decisions`, whether or not each exists. They rest on the registry rows alone, so they are found behind an erase of the text. A decision whose id the encoding refuses published nothing.
 pub(crate) fn published_ids<'r>(
     decisions: impl Iterator<Item = &'r ObjectRow>,
@@ -1344,7 +1348,7 @@ impl<'a> ClaimMaterializer<'a> {
             sensitivity: subject.sensitivity,
         };
         for unit in &units.units {
-            let published = match publisher.publish_within(unit, now, self.budget.as_ref()) {
+            let published = match publisher.publish_in_one_commit(unit, now, self.budget.as_ref()) {
                 Ok(published) => published,
                 Err(PublishError::Kernel {
                     error: KernelError::Deadline,

@@ -19,6 +19,7 @@ use super::open::AcquireLimit;
 use super::redaction::{RedactedField, clear_owner, clear_owner_kind, identity, record, redact};
 use super::{KernelError, KernelStore, map_sqlite, map_sqlite_to_io};
 use crate::CachedSql;
+use crate::ProjectScope;
 use crate::current_time_ms;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -311,6 +312,13 @@ const LIVE_CITING_SCOPE_SEEKS: [&str; 3] = [
 
 pub const OPERATOR_REDACTION_PLACEHOLDER: &str = super::schema::operator_redaction_placeholder!();
 
+/// The decisions one call of [`Envelope::remediate_project`] takes at most.
+const MAX_REMEDIATED_DECISIONS: i64 = 256;
+
+/// The bytes of the change events, about, that end one call of [`Envelope::remediate_project`]. A consumer reads whole
+/// commits of at most 64 MiB, and a domain's id, which each event of a row repeats, can hold 512 KiB.
+const MAX_REMEDIATED_BYTES: usize = 16 * 1024 * 1024;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum RemediationTarget {
@@ -588,11 +596,7 @@ impl Envelope<'_> {
                 if object.object_kind != "decision" {
                     return Err(KernelError::InvalidInput);
                 }
-                let marker = serde_json::to_vec(&super::DecisionPayload {
-                    summary: OPERATOR_REDACTION_PLACEHOLDER.to_string(),
-                    rationale: String::new(),
-                })
-                .map_err(|_| KernelError::InvalidInput)?;
+                let marker = operator_marker()?;
                 let stored: Vec<u8> = self
                     .tx
                     .query_row_cached(
@@ -631,6 +635,186 @@ impl Envelope<'_> {
             audit: Some(audit),
         });
         Ok(())
+    }
+
+    /// [`Self::remediate_text`] of a project: overwrites the stored payload of up to 256 decisions, fewer where their
+    /// change events pass 16 MiB, that stand under a
+    /// scope with the exact `project` term and still hold text or are live, then retires those that are live, and
+    /// returns how many it took. An `entity` term of `project` is not read: the rows of every principal are taken. A
+    /// caller repeats it, a commit each, until it takes none.
+    /// Each text goes ahead of its row's retirement, one row a statement, so that no statement's journal of old pages
+    /// leaves memory.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::remediate_text`] and [`Self::retire_decision`] of each decision.
+    pub fn remediate_project(
+        &mut self,
+        project: &ProjectScope,
+        operator_id: &str,
+        remediated_at: i64,
+    ) -> Result<usize, KernelError> {
+        self.guarded(|envelope| {
+            envelope.remediate_project_inner(project, operator_id, remediated_at)
+        })
+    }
+
+    fn remediate_project_inner(
+        &mut self,
+        project: &ProjectScope,
+        operator_id: &str,
+        remediated_at: i64,
+    ) -> Result<usize, KernelError> {
+        if operator_id.trim().is_empty() || remediated_at < 0 {
+            return Err(KernelError::InvalidInput);
+        }
+        let mut rows = self.project_decisions(project, false)?;
+        let mut bytes = 0;
+        let fitting = rows.iter().take_while(|row| {
+            let fits = bytes < MAX_REMEDIATED_BYTES;
+            // One event for the text and one for the retirement.
+            bytes += 2 * serde_json::to_vec(row).map_or(0, |row| row.len());
+            fits
+        });
+        rows.truncate(fitting.count());
+        for row in &rows {
+            let target = RemediationTarget::DecisionPayload {
+                object_id: row.object_id.clone(),
+            };
+            self.remediate_text(target, operator_id, remediated_at)?;
+        }
+        for row in rows
+            .iter()
+            .filter(|row| row.invalidated_commit_seq.is_none())
+        {
+            self.retire_decision(&row.object_id)?;
+        }
+        Ok(rows.len())
+    }
+
+    /// The decisions of `project` that [`Self::remediate_project`] passes over: retired, with no text of their own,
+    /// those of every principal among them.
+    pub fn remediated_decisions(
+        &self,
+        project: &ProjectScope,
+    ) -> Result<Vec<ObjectRow>, KernelError> {
+        self.project_decisions(project, true)
+    }
+
+    /// How many live decisions of the domain `domain_id` stand under a scope with the exact `project` term, and how many
+    /// of them under one that holds an `entity` term too: the rows of every principal are counted, whatever `project`
+    /// resolves. A decision that a read hides counts, and one that a correction, a retirement or an erase ended does not.
+    /// The join starts at the project's rows: a store without statistics starts a plain one at the domain's, which every
+    /// project of the store fills.
+    ///
+    /// # Errors
+    ///
+    /// [`KernelError::CorruptCanonicalRow`] where one of those scopes does not decode, such as one that names a second
+    /// project, and where one table holds a row of the domain as live and the other as ended, as
+    /// [`Self::remediate_project`] refuses it.
+    pub fn count_project_decisions(
+        &self,
+        project: &ProjectScope,
+        domain_id: &str,
+    ) -> Result<ProjectDecisionCount, KernelError> {
+        self.check_project_scopes(project)?;
+        static SQL: LazyLock<String> = LazyLock::new(|| {
+            format!(
+                "SELECT COUNT(*) FILTER (WHERE o.invalidated_commit_seq IS NULL),
+                        COUNT(*) FILTER (WHERE o.invalidated_commit_seq IS NULL AND EXISTS(
+                     SELECT 1 FROM scope_term t WHERE t.scope_id=d.scope_id AND t.dimension='entity')),
+                        COUNT(*) FILTER (WHERE d.invalidated_commit_seq IS NOT o.invalidated_commit_seq)
+                 FROM decisions d CROSS JOIN object_registry o ON o.object_id=d.object_id
+                 WHERE d.scope_id IN ({PROJECT_SCOPES_SQL}) AND o.domain_id=?2"
+            )
+        });
+        let (count, torn) = self
+            .tx
+            .query_row_cached(SQL.as_str(), [project.digest(), domain_id], |row| {
+                let count = ProjectDecisionCount {
+                    live: row.get(0)?,
+                    kept_for_one_principal: row.get(1)?,
+                };
+                Ok((count, row.get::<_, i64>(2)?))
+            })
+            .map_err(map_sqlite)?;
+        if torn > 0 {
+            return Err(KernelError::CorruptCanonicalRow);
+        }
+        Ok(count)
+    }
+
+    /// One matching term is no proof: a damaged scope can name a second project, whose rows are not this one's.
+    fn check_project_scopes(&self, project: &ProjectScope) -> Result<(), KernelError> {
+        let scopes: Vec<String> = self
+            .tx
+            .prepare_cached(PROJECT_SCOPES_SQL)
+            .and_then(|mut statement| {
+                let scopes = statement.query_map([project.digest()], |row| row.get(0))?;
+                scopes.collect()
+            })
+            .map_err(map_sqlite)?;
+        for scope_id in &scopes {
+            crate::scope::check_scope_at(self.tx, scope_id, i64::MAX, None)?;
+        }
+        Ok(())
+    }
+
+    fn project_decisions(
+        &self,
+        project: &ProjectScope,
+        remediated: bool,
+    ) -> Result<Vec<ObjectRow>, KernelError> {
+        // A limit in the text, since SQLite prepares a cached statement again for one that is bound.
+        let limit = if remediated {
+            i64::MAX
+        } else {
+            MAX_REMEDIATED_DECISIONS
+        };
+        let sql = format!(
+            "SELECT {OBJECT_ROW_COLUMNS},d.invalidated_commit_seq IS o.invalidated_commit_seq
+             FROM decisions d JOIN object_registry o ON o.object_id=d.object_id
+             WHERE d.scope_id IN ({PROJECT_SCOPES_SQL})
+               AND (d.invalidated_commit_seq IS NOT NULL AND d.decision_payload=?2)=?3 LIMIT {limit}"
+        );
+        let marker = operator_marker()?;
+        self.check_project_scopes(project)?;
+        let mut statement = self.tx.prepare_cached(&sql).map_err(map_sqlite)?;
+        let mut rows = statement
+            .query(params![project.digest(), marker, remediated])
+            .map_err(map_sqlite)?;
+        let mut decisions = Vec::new();
+        while let Some(row) = rows.next().map_err(map_sqlite)? {
+            // A row that one table holds as live and the other as retired would be selected by each batch.
+            if !row.get::<_, bool>(10).map_err(map_sqlite)? {
+                return Err(KernelError::CorruptCanonicalRow);
+            }
+            decisions.push(object_row_from(row).map_err(map_sqlite)?);
+        }
+        Ok(decisions)
+    }
+
+    /// The newest commit of `producer` whose operation key begins with `prefix`.
+    ///
+    /// # Errors
+    ///
+    /// `InvalidInput` for a prefix that does not end in an ASCII character.
+    pub fn newest_commit_under(
+        &self,
+        producer: &str,
+        prefix: &str,
+    ) -> Result<Option<i64>, KernelError> {
+        if !prefix.ends_with(|last: char| last.is_ascii()) {
+            return Err(KernelError::InvalidInput);
+        }
+        self.tx
+            .query_row_cached(
+                "SELECT MAX(commit_seq) FROM commit_log
+                 WHERE producer=?1 AND operation_key>=?2 AND operation_key<?3",
+                params![producer, prefix, prefix_upper_bound(prefix)],
+                |row| row.get(0),
+            )
+            .map_err(map_sqlite)
     }
 
     /// Reads inside the envelope's transaction, so a check here and the write
@@ -940,8 +1124,26 @@ impl Envelope<'_> {
         &self,
         intent: CommitIntent,
     ) -> Result<Option<CommitReceipt>, KernelError> {
+        self.look_up_receipt(intent, false)
+    }
+
+    /// [`Self::stored_receipt`] for a caller that must not confirm a guess of an erased text: a key whose commit wrote a
+    /// decision that a later commit remediated answers `Conflict` under every digest, as
+    /// [`KernelStore::commit_with_cancellable_wait`] refuses it.
+    pub fn stored_receipt_unless_remediated(
+        &self,
+        intent: CommitIntent,
+    ) -> Result<Option<CommitReceipt>, KernelError> {
+        self.look_up_receipt(intent, true)
+    }
+
+    fn look_up_receipt(
+        &self,
+        intent: CommitIntent,
+        refuse_remediated: bool,
+    ) -> Result<Option<CommitReceipt>, KernelError> {
         intent.refuse_reserved_producer()?;
-        let receipt = stored_receipt(self.tx, &RedactedIntent::new(intent)?);
+        let receipt = stored_receipt(self.tx, &RedactedIntent::new(intent)?, refuse_remediated);
         // A key held under another digest, which answers `Conflict`, proves its commit as a receipt does.
         let proves = matches!(receipt, Ok(Some(_)) | Err(KernelError::Conflict));
         if let (true, Some(store)) = (proves, self.previewed) {
@@ -1104,7 +1306,7 @@ impl KernelStore {
         intent: CommitIntent,
         operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
     ) -> Result<CommitReceipt, KernelError> {
-        self.commit_inner(intent, operation, || Ok(()), None, None)
+        self.commit_inner(intent, false, operation, || Ok(()), None, None)
     }
 
     #[cfg(feature = "test-support")]
@@ -1113,7 +1315,14 @@ impl KernelStore {
         intent: CommitIntent,
         operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
     ) -> Result<CommitReceipt, KernelError> {
-        self.commit_inner(intent, operation, || Err(KernelError::Fault), None, None)
+        self.commit_inner(
+            intent,
+            false,
+            operation,
+            || Err(KernelError::Fault),
+            None,
+            None,
+        )
     }
 
     /// `commit` takes the writer with `Mutex::lock`, which has no timeout.
@@ -1145,11 +1354,15 @@ impl KernelStore {
     /// instead of sleeping inside SQLite. `stopped` is checked while acquiring or replacing
     /// the pooled writer, while waiting for SQLite's write lock, and again before admission.
     /// It need not be relayed to `budget`. Once admitted, the transaction runs to its own outcome.
+    ///
+    /// With `refuse_remediated`, a key whose commit wrote a decision that a later commit remediated answers `Conflict`
+    /// under every digest, ahead of `operation` and of any row of the store, so no answer confirms a guess of the erased text.
     pub fn commit_with_cancellable_wait(
         &self,
         budget: &crate::applicability::EvalBudget,
         stopped: impl Fn() -> bool,
         intent: CommitIntent,
+        refuse_remediated: bool,
         operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
     ) -> Result<CommitReceipt, KernelError> {
         let stopped = || stopped() || budget.is_exhausted();
@@ -1158,6 +1371,7 @@ impl KernelStore {
         }
         self.commit_inner(
             intent,
+            refuse_remediated,
             operation,
             || Ok(()),
             Some(budget.acquire_limit()),
@@ -1173,13 +1387,21 @@ impl KernelStore {
         intent: CommitIntent,
         operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
     ) -> Result<CommitReceipt, KernelError> {
-        self.commit_inner(intent, operation, || Ok(()), Some(limit.clone()), None)
+        self.commit_inner(
+            intent,
+            false,
+            operation,
+            || Ok(()),
+            Some(limit.clone()),
+            None,
+        )
     }
 
     /// `limit` of `None` waits for the writer without a bound.
     fn commit_inner(
         &self,
         intent: CommitIntent,
+        refuse_remediated: bool,
         operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
         after_events: impl FnOnce() -> Result<(), KernelError>,
         limit: Option<AcquireLimit>,
@@ -1196,6 +1418,7 @@ impl KernelStore {
             &mut writer,
             self,
             intent,
+            refuse_remediated,
             transaction_id,
             operation,
             after_events,
@@ -1768,7 +1991,7 @@ pub(crate) fn recorded_receipt(
     tx: &Transaction<'_>,
     intent: &PreparedIntent,
 ) -> Result<Option<CommitReceipt>, KernelError> {
-    stored_receipt(tx, &intent.0)
+    stored_receipt(tx, &intent.0, false)
 }
 
 /// `PreparedIntent` reuses a single redaction across receipt lookups and commits.
@@ -1802,9 +2025,12 @@ impl PreparedIntent {
 
 /// The receipt a repeat of `intent` replays; a stored key under a different
 /// digest is `Conflict`, since the caller reused an identity for other bytes.
+/// With `refuse_remediated`, so is a key whose commit wrote a decision that was
+/// remediated since. That is asked ahead of the digest, so every digest takes one road.
 fn stored_receipt(
     tx: &Transaction<'_>,
     intent: &RedactedIntent,
+    refuse_remediated: bool,
 ) -> Result<Option<CommitReceipt>, KernelError> {
     let Some((digest, commit_seq, result)) = tx
         .query_row_cached(
@@ -1824,6 +2050,9 @@ fn stored_receipt(
     else {
         return Ok(None);
     };
+    if refuse_remediated && wrote_remediated_decision(tx, commit_seq)? {
+        return Err(KernelError::Conflict);
+    }
     if digest != intent.request_digest {
         return Err(KernelError::Conflict);
     }
@@ -1834,11 +2063,34 @@ fn stored_receipt(
     }))
 }
 
+/// Whether a later commit remediated a decision that the commit `commit_seq` inserted, or corrected another into. It
+/// reads change events and not `created_commit_seq`: a fold's survivor was created by an earlier commit, and a domain
+/// that this commit created can be remediated while its decisions keep their text.
+pub(crate) fn wrote_remediated_decision(
+    tx: &Transaction<'_>,
+    commit_seq: i64,
+) -> Result<bool, KernelError> {
+    tx.query_row_cached(
+        "SELECT EXISTS(SELECT 1 FROM change_event
+          WHERE commit_seq>?1 AND change_kind=?4 AND object_id IN (
+            SELECT object_id FROM change_event WHERE commit_seq=?1 AND change_kind IN (?2,?3)))",
+        params![
+            commit_seq,
+            super::DECISION_INSERT_KIND,
+            super::DECISION_CORRECT_KIND,
+            super::OPERATOR_REMEDIATION_KIND,
+        ],
+        |row| row.get(0),
+    )
+    .map_err(map_sqlite)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn commit_prepared_with_writer(
     writer: &mut Connection,
     store: &KernelStore,
     intent: RedactedIntent,
+    refuse_remediated: bool,
     transaction_id: String,
     operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
     after_events: impl FnOnce() -> Result<(), KernelError>,
@@ -1856,7 +2108,7 @@ fn commit_prepared_with_writer(
     // it failed, and a commit there would be one more that is durable and answered as failed.
     store.record_acknowledged_tip(&tx)?;
 
-    if let Some(receipt) = stored_receipt(&tx, &intent)? {
+    if let Some(receipt) = stored_receipt(&tx, &intent, refuse_remediated)? {
         let repair_alignment = commit_affects_alignment(&tx, receipt.commit_seq)?;
         tx.commit().map_err(map_sqlite)?;
         if repair_alignment {
@@ -2125,6 +2377,7 @@ pub(crate) fn commit_intent_with_writer(
         writer,
         store,
         intent.0,
+        false,
         transaction_id,
         operation,
         after_events,
@@ -2307,6 +2560,27 @@ fn insert_domain(
 pub(super) const OBJECT_ROW_COLUMNS: &str = "o.object_id,o.object_kind,o.domain_id,o.source_kind,\
      o.source_id,o.source_revision,o.created_commit_seq,o.invalidated_commit_seq,\
      o.superseded_by,o.sensitivity_class";
+
+/// The scopes that hold the exact `project` term `?1`, whatever terms stand beside it.
+const PROJECT_SCOPES_SQL: &str = "SELECT scope_id FROM scope_term
+     WHERE dimension='project' AND operator='exact' AND exact_value=?1";
+
+/// What [`Envelope::count_project_decisions`] counts of one project and one domain.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProjectDecisionCount {
+    pub live: i64,
+    /// Those of `live` that are kept for one principal, whichever it is.
+    pub kept_for_one_principal: i64,
+}
+
+/// What an operator's rewrite stores in a decision's payload, and what tells a rewritten row from another.
+fn operator_marker() -> Result<Vec<u8>, KernelError> {
+    serde_json::to_vec(&super::DecisionPayload {
+        summary: OPERATOR_REDACTION_PLACEHOLDER.to_string(),
+        rationale: String::new(),
+    })
+    .map_err(|_| KernelError::InvalidInput)
+}
 
 /// `prefix_upper_bound` returns an exclusive upper bound under SQLite's BINARY collation, so `object_id>=prefix AND object_id<bound` selects exactly the IDs starting with `prefix`.
 ///
@@ -2591,6 +2865,38 @@ impl KernelStore {
         self.read_snapshot_with(0, SnapshotReader::Limited(budget), |tx, tip| {
             read(&mut Preview::at_tip(self, tx, tip, self.incarnation()))
         })
+    }
+
+    /// The owner and the artifact that a route's egress decision names, as [`Self::egress_candidates`] reads a
+    /// candidate, and whether an event of that owner, a live decision, cites live evidence of the artifact, as
+    /// [`Envelope::evidence_cited_in`] counts one. Both are of one snapshot.
+    pub fn egress_owner(
+        &self,
+        object_id: &str,
+        digest: &str,
+        destination: crate::ArtifactDestination,
+    ) -> Result<(crate::EgressCandidate, bool), KernelError> {
+        use crate::admission::{ArtifactFacts, egress_candidates_tx};
+        let named = [(object_id, Some(digest))];
+        let read = |tx: &Transaction<'_>, tip| {
+            let candidate =
+                egress_candidates_tx(tx, tip, &named, destination, ArtifactFacts::Always)?
+                    .pop()
+                    .ok_or(KernelError::Io)?;
+            let cites_by_event = tx
+                .query_row_cached(
+                    "SELECT EXISTS(SELECT 1 FROM decisions d
+                       JOIN decision_events e ON e.decision_id=d.decision_id
+                       JOIN evidence_meta m ON m.evidence_id=e.evidence_id
+                      WHERE d.object_id=?1 AND d.invalidated_commit_seq IS NULL
+                        AND m.artifact_digest=?2 AND m.invalidated_commit_seq IS NULL)",
+                    [object_id, digest],
+                    |row| row.get(0),
+                )
+                .map_err(map_sqlite)?;
+            Ok((candidate, cites_by_event))
+        };
+        self.egress_read(read).map(|(_, owner)| owner)
     }
 }
 
@@ -3021,10 +3327,12 @@ fn rewrite_user_version(writer: &mut Connection, lease_epoch: u64) -> Result<(),
 }
 
 /// [`commit_prepared_with_writer`] under the store's watch: every intent commit runs through here.
+#[allow(clippy::too_many_arguments)]
 fn commit_watched(
     writer: &mut Connection,
     store: &KernelStore,
     intent: RedactedIntent,
+    refuse_remediated: bool,
     transaction_id: String,
     operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
     after_events: impl FnOnce() -> Result<(), KernelError>,
@@ -3035,6 +3343,7 @@ fn commit_watched(
             writer,
             store,
             intent,
+            refuse_remediated,
             transaction_id,
             operation,
             after_events,

@@ -8,14 +8,19 @@
 //! of generated sequences on a real build, with the generator and runner of `portable_gateway/sequences.rs`, which the
 //! `portable_gateway` tests share and whose in-memory half, the planted defects, stands there.
 //!
-//! The build identity is checked against the binary's SHA-256 computed here with `sha2`, beside the provider's own
-//! `sha256sum`.
+//! The provider seeds through the launcher it is given, so these tests give it one that hands `gateway --seed` to the test
+//! seeder and every other call to the binary, and whose text holds the SHA-256 of the binary's bytes. The build identity
+//! is checked against that launcher's SHA-256, and the launcher's text against the binary's, each computed here with
+//! `sha2`, beside the provider's and the launcher's own `sha256sum`.
 
 #![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #![forbid(unsafe_code)]
 
 #[path = "support/cargo_build.rs"]
 mod cargo_build;
+#[allow(dead_code)]
+#[path = "support/data_files.rs"]
+mod data_files;
 #[path = "support/data_root.rs"]
 mod data_root;
 #[allow(dead_code)]
@@ -25,6 +30,12 @@ mod gateway_process;
 mod host_records;
 #[path = "portable_gateway/sequences.rs"]
 mod sequences;
+#[path = "portable_build/shared_cases.rs"]
+mod shared_cases;
+#[path = "portable_gateway/six_scopes.rs"]
+mod six_scopes;
+#[path = "portable_gateway/version_2.rs"]
+mod version_2;
 
 use std::collections::HashSet;
 use std::io::Write as _;
@@ -34,19 +45,24 @@ use std::os::unix::fs::{
 };
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-use gateway_process::{GatewayProcess, private_dir};
+use cargo_build::example_of;
+use gateway_process::{
+    GatewayProcess, TEST_SEEDER_BIN, private_dir, seeding_launcher, shell_word, test_seeder,
+};
 use portable_conformance::{
-    BindExpect, BuildProvider, CAUTIONED_SOURCE, Case, CaseResult, Caution, Launch, Memory, Needed,
-    Provider, ProviderError, Routes, ScriptedProvider, Sent, Statement, Step, StoreState, Stored,
-    ThroughClient, comparison, fixtures_dir, fixtures_version_2_dir, load_cases, run, run_dir,
+    BindExpect, BuildProvider, CAUTIONED_SOURCE, CaptureCallForm, Case, CaseResult, Caution,
+    Launch, Memory, Needed, Provider, ProviderError, Routes, ScriptedProvider, Sent, SentCapture,
+    Statement, Step, StoreState, Stored, ThroughClient, comparison, fixtures_dir, load_cases, run,
+    run_dir,
 };
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, Client, Coverage, DEADLINE_MS, EndRequest,
-    FindAnswer, FindBody, FindRequest, FindResult, Freshness, MemoryContent, Operation, ReachBody,
-    ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest,
-    Refusal, SourceReport,
+    BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, CaptureBody, CaptureOutcome, Client,
+    Coverage, DEADLINE_MS, EndBody, EndRequest, FindAnswer, FindBody, FindRequest, FindResult,
+    Freshness, MemoryContent, Operation, ReachBody, ReachOutcome, ReachRequest, ReachSource,
+    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, SourceReport,
 };
 use sequences::sent;
 use serde_json::Value;
@@ -57,9 +73,12 @@ const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
 /// The host revision the test passes in, which the report names.
 const HOST_REVISION: &str = "daemon-crate-conformance-test";
 
-/// A data root behind a symbolic link, a development payload and the launch of this crate's binary over it.
+/// A data root behind a symbolic link, a development payload and the launch of this crate's binary over it, with the
+/// test seeder in the place of its seeding mode.
 struct Build {
     scratch: tempfile::TempDir,
+    /// The launcher that hands `gateway --seed` to the test seeder, made at its first use.
+    launcher: OnceLock<PathBuf>,
 }
 
 /// Writes `text` as a new program at `path`, executable for its owner alone from its first moment.
@@ -84,7 +103,8 @@ impl Build {
             .expect("the data root");
         std::os::unix::fs::symlink(scratch.path().join("data"), scratch.path().join("link"))
             .expect("a link to the data root");
-        Self { scratch }
+        let launcher = OnceLock::new();
+        Self { scratch, launcher }
     }
 
     /// The data root's real path.
@@ -92,15 +112,20 @@ impl Build {
         std::fs::canonicalize(self.scratch.path().join("data")).expect("the data root resolves")
     }
 
-    /// A provider over this crate's binary, given the data root through its link.
+    /// A provider over [`Build::launch`], given the data root through its link.
     fn provider(&self) -> BuildProvider {
         BuildProvider::new(self.launch(), &self.scratch.path().join("link")).expect("the provider")
+    }
+
+    fn launcher(&self) -> &Path {
+        let make = || seeding_launcher(self.scratch.path());
+        self.launcher.get_or_init(make)
     }
 
     fn launch(&self) -> Launch {
         let payload = self.scratch.path().join("payload");
         Launch {
-            launcher: BIN.into(),
+            launcher: self.launcher().to_owned(),
             start_args: vec!["--payload-dir".into(), payload.into_os_string()],
             env: vec![
                 ("EIDNARA_HOST_TEST_PHASE_CAP_MS".into(), "30000".into()),
@@ -133,11 +158,14 @@ fn state(data_root: &Path) -> String {
 fn the_builds_fixture_is_private_under_an_open_umask() {
     const OPEN: &str = "PORTABLE_BUILD_UNDER_AN_OPEN_UMASK";
     if std::env::var_os(OPEN).is_none() {
+        // Built ahead of the open umask, under which a build would leave its files open to everyone, and handed on.
+        let seeder = test_seeder();
         let again = Command::new("sh")
             .args(["-c", r#"umask 000 && exec "$0" --exact "$1""#])
             .arg(std::env::current_exe().expect("this test's program"))
             .arg("the_builds_fixture_is_private_under_an_open_umask")
             .env(OPEN, "1")
+            .env(TEST_SEEDER_BIN, seeder)
             .output()
             .expect("the test runs again");
         let said = String::from_utf8_lossy(&again.stdout);
@@ -188,11 +216,12 @@ fn case_names(files: &[&str]) -> Vec<String> {
 }
 
 /// CF1, C3, RT1, the isolation cases and the store's outage on a real build, with its data root given through a
-/// symbolic link: every case passes but the four `stale` cases, which need the derived source the build does not
-/// list, and the cautions file and the two files that hide a memory, which need Find on the cautioned source it does not
+/// symbolic link: every case passes but the five `stale` cases, which need the derived source the build does not
+/// list, and the cautions file and the three files that hide a memory, which need Find on the cautioned source it does not
 /// list; named here by their files, they are the report's whole not-served list. A case behind the outage passes on a
-/// store that is up again. The report names the contract version, the binary's SHA-256 and the host revision passed
-/// in, and is written beside the test's target files. No daemon is left behind the run.
+/// store that is up again. The report names the contract version, the SHA-256 of the launcher the provider is given,
+/// whose text names the binary by its path and by the SHA-256 of its bytes, so that the identity moves with the binary,
+/// and the host revision passed in, and is written beside the test's target files. No daemon is left behind the run.
 #[test]
 fn every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve() {
     let cases = load_cases(&fixtures_dir()).expect("the case files load");
@@ -201,15 +230,19 @@ fn every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve() {
         "find-stale-corrected",
         "find-stale-retired",
         "find-stale-scan-bound",
+        "shared-case-2-delayed-search",
     ];
     let stale: HashSet<String> = case_names(&stale_files).into_iter().collect();
     for case in cases.iter().filter(|case| stale.contains(&case.name)) {
         assert_eq!(case.capability, Some(derived_find()), "{}", case.name);
     }
-    let marked: HashSet<String> =
-        case_names(&["label-cautioned", "hide", "host-records-beside-hidden"])
-            .into_iter()
-            .collect();
+    let marked_files = [
+        "label-cautioned",
+        "hide",
+        "host-records-beside-hidden",
+        "shared-case-3-fresh-run-behind-a-hide",
+    ];
+    let marked: HashSet<String> = case_names(&marked_files).into_iter().collect();
     let lacking = |name: &String| {
         (stale.contains(name).then(derived_find))
             .or_else(|| marked.contains(name).then(cautioned_find))
@@ -236,8 +269,15 @@ fn every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve() {
     );
     assert_eq!(build.state(), "stopped", "the run left its daemon running");
     assert_eq!(report.contract_version, CONTRACT_VERSION);
+    let launcher = std::fs::read_to_string(build.launcher()).expect("the launcher reads");
+    assert!(launcher.contains(&shell_word(BIN)), "{launcher}");
     let binary = std::fs::read(BIN).expect("the binary reads");
-    assert_eq!(report.build, format!("{:x}", sha2::Sha256::digest(binary)));
+    let binary = format!("sha256 {:x}\n", sha2::Sha256::digest(binary));
+    assert!(launcher.contains(&binary), "{launcher}");
+    assert_eq!(
+        report.build,
+        format!("{:x}", sha2::Sha256::digest(launcher))
+    );
     assert_eq!(report.host_revision, HOST_REVISION);
     assert_eq!(report.cases.len(), cases.len());
     let mismatched: Vec<String> = (report.cases.iter())
@@ -295,26 +335,6 @@ fn generated_sequences_answer_alike_on_the_scripted_provider_and_a_real_build() 
 /// alone builds no example of another package.
 fn example(name: &str) -> PathBuf {
     example_of(&["-p", "portable-conformance"], name)
-}
-
-/// The example `name` of the packages, and with the features, that `selected` gives cargo.
-fn example_of(selected: &[&str], name: &str) -> PathBuf {
-    let output = cargo_build::without_the_tests_package(Command::new(env!("CARGO")))
-        .args(["build", "--locked"])
-        .args(selected)
-        .args(["--example", name, "--message-format=json"])
-        .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
-        .output()
-        .expect("cargo runs");
-    assert!(output.status.success(), "{output:?}");
-    let printed = String::from_utf8(output.stdout).expect("UTF-8 messages");
-    (printed.lines())
-        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-        .find(|message| {
-            message["reason"] == "compiler-artifact" && message["target"]["name"] == name
-        })
-        .and_then(|message| message["executable"].as_str().map(PathBuf::from))
-        .expect("cargo names the example's executable")
 }
 
 /// Runs the reference client against the gateway of `eidnara-host` under `data_root` and returns its exit code,
@@ -378,12 +398,7 @@ fn the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon() 
     let mut provider = build.provider();
     provider.open(None).expect("the build starts");
     let workspace = "ws-reference";
-    let statement = Statement::Workspace {
-        workspace: workspace.to_owned(),
-        directory: None,
-        existing_project: false,
-        resolves: true,
-    };
+    let statement = Statement::workspace(workspace);
     provider.seed(&statement).expect("the workspace is stated");
     let content = MemoryContent {
         category: "FACT".to_owned(),
@@ -394,6 +409,8 @@ fn the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon() 
         content: content.clone(),
         writer: "assistant".to_owned(),
         lineage: "reference".to_owned(),
+        author: None,
+        own: false,
     };
     let put = Statement::Put {
         workspace: workspace.to_owned(),
@@ -839,12 +856,7 @@ fn a_query_that_is_a_record_s_key_finds_no_record_whose_text_lacks_it() {
     let build = Build::new();
     let mut provider = build.provider();
     provider.open(None).expect("the build starts");
-    let workspace = Statement::Workspace {
-        workspace: "ws".to_owned(),
-        directory: None,
-        existing_project: false,
-        resolves: true,
-    };
+    let workspace = Statement::workspace("ws");
     provider.seed(&workspace).expect("the workspace is stated");
     let put = |provider: &mut BuildProvider, summary: &str| {
         let put = Statement::Put {
@@ -857,6 +869,8 @@ fn a_query_that_is_a_record_s_key_finds_no_record_whose_text_lacks_it() {
                 },
                 writer: "assistant".to_owned(),
                 lineage: "kept".to_owned(),
+                author: None,
+                own: false,
             },
         };
         (provider.seed(&put).expect("the put is stored")).expect("a put returns its pair")
@@ -937,12 +951,7 @@ fn a_gateway_that_ended_for_a_lost_daemon_answers_unavailable_and_binds_anew() {
     let build = Build::new();
     let mut provider = build.provider();
     provider.open(None).expect("the build starts");
-    let workspace = Statement::Workspace {
-        workspace: "ws-lost".to_owned(),
-        directory: None,
-        existing_project: false,
-        resolves: true,
-    };
+    let workspace = Statement::workspace("ws-lost");
     provider.seed(&workspace).expect("the workspace is stated");
     let bind = || {
         sent(BindRequest {
@@ -1094,6 +1103,150 @@ fn a_gateway_that_ended_answers_a_later_call_as_its_binding_and_the_form_of_the_
     let answer = provider.reach("g", &reach).expect("a `reach`");
     assert_eq!(answer.request_id.as_deref(), Some("m"));
     assert_eq!(answer.body, ReachBody::Refused { refusal });
+}
+
+/// The provider answers a `reach` in the place of an ended gateway in the order the contract gives a live one: a line
+/// the decoder refuses is `malformed_request`, whatever the binding and the handle, under the id the decoder yields or
+/// none, and so for a Find, a Read and an `end`; a `reach` the binding does not take is `denied`; any other finds no
+/// daemon, and maps nothing, so a second one is answered alike. A Find behind them finds the aliases of the `reach` that
+/// mapped the binding, where one did, and no other. Each row but the last breaks one condition of a `reach` alone, so a
+/// stand-in that leaves that condition out fails there. A binding of version 1 whose Bind offered that version alone is
+/// taken as one of a build that serves version 2 as well, since that Bind does not tell. A build that binds version 1
+/// where 2 is offered serves version 1 alone, and refuses each `reach` as a line it does not know, whatever the handle.
+#[test]
+fn an_ended_gateways_stand_in_answers_a_reach_in_the_gateways_order() {
+    let denied = ReachBody::Answered {
+        outcome: ReachOutcome::Denied,
+    };
+    let refused = |refusal| ReachBody::Refused { refusal };
+    let unreachable = refused(Refusal::DaemonUnreachable);
+    let unknown = refused(Refusal::MalformedRequest);
+    let words = |words: &[&str]| {
+        words
+            .iter()
+            .map(|&word| word.to_owned())
+            .collect::<Vec<_>>()
+    };
+    let (both, all) = (["north", "south"], ["find", "reach"]);
+    let two = [1, 2];
+    let rows = [
+        ("mapped", "reach1", &two[..], &both[..], &all[..], &denied),
+        ("version 1", "gone1", &two[..1], &both, &all, &denied),
+        ("version 1 alone", "gone1", &two, &both, &all, &unknown),
+        ("no `reach`", "reach1", &two, &both, &all[..1], &denied),
+        ("one alias", "reach1", &two, &both[..1], &all, &denied),
+        ("unmapped", "reach1", &two, &both, &all, &unreachable),
+    ];
+    for (row, gateway, offered, aliases, operations, expected) in rows {
+        let maps = row == "mapped";
+        let foreign = if expected == &unknown {
+            &unknown
+        } else {
+            &denied
+        };
+        let recorded = Recorded::new();
+        let mut provider = recorded.provider(&[("GATEWAY", gateway)]);
+        provider.open(None).expect("the launcher starts");
+        let bind = BindRequest {
+            versions: offered.to_vec(),
+            sources: words(&[&["memory"], aliases].concat()),
+            operations: words(operations),
+            ..bind_ws()
+        };
+        let bound = provider.bind("g", &sent(bind)).expect("the Bind").body;
+        let selected = if gateway == "gone1" { 1 } else { 2 };
+        assert!(
+            matches!(bound, BindBody::Bound { version, .. } if version == selected),
+            "{row}: {bound:?}"
+        );
+        let reach = |handle: &str| {
+            sent(ReachRequest {
+                request_id: "m".to_owned(),
+                handle: handle.to_owned(),
+                sources: (both.iter())
+                    .map(|alias| ReachSource {
+                        source: (*alias).to_owned(),
+                        workspace: format!("ws-{alias}"),
+                        directory: None,
+                        existing_project: false,
+                    })
+                    .collect(),
+            })
+        };
+        if maps {
+            let outcome = ReachOutcome::Reached;
+            let answer = provider.reach("g", &reach("h-1")).expect("the first one");
+            assert_eq!(answer.body, ReachBody::Answered { outcome }, "{row}");
+        }
+        let down = provider.set_store(&StoreState::Unavailable);
+        down.expect("the store goes down");
+        let find = |request_id: &str| {
+            sent(FindRequest {
+                request_id: request_id.to_owned(),
+                handle: "h-1".to_owned(),
+                query: "kilo".to_owned(),
+                sources: vec!["memory".to_owned()],
+                limit: 1,
+                deadline_ms: 1000,
+                candidates: None,
+            })
+        };
+        provider.find("g", &find("f")).expect("the gateway answers");
+
+        let mut malformed = reach("h-2");
+        malformed.extra.insert("end".to_owned(), Value::from(true));
+        let mut nameless = reach("h-1");
+        nameless.request.request_id.clear();
+        let refusal = Refusal::MalformedRequest;
+        for (line, request, id, body) in [
+            ("malformed", malformed, Some("m"), &unknown),
+            ("an empty id", nameless, None, &unknown),
+            ("another handle", reach("h-2"), Some("m"), foreign),
+            ("well-formed", reach("h-1"), Some("m"), expected),
+            ("a second time", reach("h-1"), Some("m"), expected),
+        ] {
+            let answer = provider.reach("g", &request).expect("a `reach`");
+            assert_eq!(answer.request_id.as_deref(), id, "{row}, {line}");
+            assert_eq!(&answer.body, body, "{row}, {line}");
+        }
+        let mut aliased = find("f");
+        aliased.request.sources = words(&both);
+        let answer = provider.find("g", &aliased).expect("a Find of the aliases");
+        let coverage = if maps {
+            Coverage::Unavailable
+        } else {
+            Coverage::Denied
+        };
+        let report = |source| SourceReport { source, coverage };
+        let found = FindBody::Found {
+            results: Vec::new(),
+            sources: words(&both).into_iter().map(report).collect(),
+        };
+        assert_eq!(answer.body, found, "{row}");
+
+        let answer = provider.find("g", &find("")).expect("a Find");
+        assert_eq!(answer.request_id, None, "{row}");
+        assert_eq!(answer.body, FindBody::Refused { refusal }, "{row}");
+        let read = sent(ReadRequest {
+            request_id: String::new(),
+            handle: "h-1".to_owned(),
+            source: "memory".to_owned(),
+            key: "a-key".to_owned(),
+            revision: 1,
+            deadline_ms: 1000,
+        });
+        let answer = provider.read("g", &read).expect("a Read");
+        assert_eq!(answer.request_id, None, "{row}");
+        assert_eq!(answer.body, ReadBody::Refused { refusal }, "{row}");
+        let end = sent(EndRequest {
+            request_id: String::new(),
+            handle: "h-1".to_owned(),
+            source: None,
+        });
+        let answer = provider.end("g", &end).expect("an `end`");
+        assert_eq!(answer.request_id, None, "{row}");
+        assert_eq!(answer.body, EndBody::Refused { refusal }, "{row}");
+    }
 }
 
 /// A case the build answers but whose expectation it does not meet: the store holds one match, the case expects none.
@@ -1311,9 +1464,11 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 /// status 1 behind a second answer; `alien`, status 1 behind an answer to another request id; `linger`, status 1
 /// past 5 s with its input open; `shut`, status 1 past 6.5 s with its input closed at once), or stays, with a second
 /// answer behind it (`hold`) or answering the next line
-/// 1.5 s after it reads it (`slow`), answers one Read `unavailable` for another request id and ends with status 1
-/// (`stray`), answers one Read `unavailable` and ends with status 1 at once (`away`), answers one `end` `ended` and ends
-/// with status 1 at once (`ends`), writes a second line with its
+/// 1.5 s after it reads it (`slow`), answers one Read or `capture` `unavailable` for another request id and ends with status 1
+/// (`stray`), answers one Read or `capture` `unavailable` and ends with status 1 at once (`away`), answers one `capture`
+/// `denied` and ends with status 1 at once (`denies`), answers one `end` `ended` and ends
+/// with status 1 at once (`ends`), binds at version 2, answers a `reach` ahead of its Find `reached` and the Find
+/// `unavailable` and ends with status 1 at once (`reach1`), writes a second line with its
 /// Bind answer (`surplus`), or writes one at the end of its input (`late`).
 /// `SEARCH` has `search status` print 2,000,000 bytes ahead of its record (`flood`), leave a grandchild that holds
 /// its standard output (`held`), print a terminal word with no terminal record (`bare`), or answer `store_starting`
@@ -1358,7 +1513,7 @@ case "$1" in
       [ "$GATEWAY" = silent ] && sleep 30
       [ "$GATEWAY" = exit3 ] && echo '{"request_id":"b","refusal":"already_bound"}' && read -r line
       [ "$GATEWAY" = exit3 ] && exit 3
-      bound='{"request_id":"b","version":1,"handle":"h-1","capabilities":[],"scope":{"workspace":"ws","principal":"p"}}'
+      bound='{"request_id":"b","version":1,"handle":"h-1","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws","principal":"p"}}'
       [ "$GATEWAY" = quit ] && echo "$bound" && echo $$ > "$XDG_DATA_HOME/pid" && exit 0
       found() { echo "{\"request_id\":\"f\",\"results\":[],\"sources\":[{\"source\":\"memory\",$1}]}"; }
       case "$GATEWAY" in
@@ -1377,7 +1532,13 @@ case "$1" in
         alien) echo "$bound"; read -r line; echo '{"request_id":"x","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}'; exit 1 ;;
         stray) echo "$bound"; read -r line; echo '{"request_id":"x","outcome":"unavailable"}'; exit 1 ;;
         ends) echo "$bound"; read -r line; echo '{"request_id":"e","outcome":"ended"}'; exit 1 ;;
+        reach1)
+          echo "$bound" | sed 's/"version":1/"version":2/'
+          read -r line
+          case "$line" in '{"reach":'*) echo '{"request_id":"m","outcome":"reached"}'; read -r line ;; esac
+          found '"outcome":"unavailable"'; exit 1 ;;
         away) echo "$bound"; read -r line; echo '{"request_id":"r","outcome":"unavailable"}'; exit 1 ;;
+        denies) echo "$bound"; read -r line; echo '{"request_id":"r","outcome":"denied"}'; exit 1 ;;
         again)
           printf '%s\n' "$line" >> "$XDG_DATA_HOME/binds"
           if [ -e "$XDG_DATA_HOME/refused" ]; then echo "$bound"
@@ -1694,29 +1855,29 @@ fn seed_said() -> Vec<(String, String)> {
 /// The resends of a seed: one refused as unreachable is sent again past eight refusals within the window; one whose
 /// outcome is unknown is sent again with the same arguments, also under a changing word or behind a refusal between
 /// two sends of one word; the same unknown word on two sends in a row fails with that word, so does a ninth unknown
-/// send past the cap of eight, and a rejection fails at once. The binary's own standard error carries the prefix and
-/// the `SeedError` display the provider reads, which a run of the seeding mode with no daemon, and so no
-/// publication of the marked root's own, shows.
+/// send past the cap of eight, and a rejection fails at once. The test seeder's own standard error carries the prefix
+/// and the `SeedError` display the provider reads, which a run of [`Build::launcher`] with no daemon, and so no
+/// publication of the marked root's own, shows. It is one line there, where the binary's own mode says two, so the
+/// launcher hands the seed to the seeder.
 /// A withheld word resets repeat detection, also between two sends of one kept word.
 #[test]
 fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unknown_word() {
-    let root = tempfile::tempdir().expect("a data root");
+    let root = private_dir();
     std::fs::create_dir(root.path().join("eidnara")).expect("a managed directory");
     std::fs::write(root.path().join("eidnara/portable-seeding.marker"), b"").expect("the marker");
-    let statement = r#"{"workspace":"w","write":{"put":{"name":"n","memory":{"category":"F","summary":"s","rationale":"","source_kind":"assistant","lineage":"l"}}}}"#;
-    let output = Command::new(BIN)
-        .args(["gateway", "--seed", statement])
+    let output = Command::new(Build::new().launcher())
+        .args(["gateway", "--seed", &gateway_process::put("w", "n", "s")])
         .env_clear()
         .env("XDG_DATA_HOME", root.path())
         .output()
-        .expect("the seeding mode runs");
+        .expect("the launcher runs");
     let said = String::from_utf8_lossy(&output.stderr);
     let foreign = portable_gateway::SeedError::Rejected("seeding_publication_foreign".to_owned());
     assert_eq!(
         said.lines().next(),
         Some(&*format!("eidnara-host gateway: seeding {foreign}"))
     );
-    assert_eq!(said.lines().count(), 2, "{said}");
+    assert_eq!(said.lines().count(), 1, "{said}");
     let unreachable = ["unreachable"; 9].join(" ") + " ok";
     let withheld = ["withheld"; 9].join(" ") + " ok";
     let rows: [(&str, Option<&str>, usize); 12] = [
@@ -1734,12 +1895,7 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
         ("x withheld x ok", None, 4),
     ];
     // The workspace and the one memory each provider below seeds.
-    let workspace = Statement::Workspace {
-        workspace: "ws-seed".to_owned(),
-        directory: None,
-        existing_project: false,
-        resolves: true,
-    };
+    let workspace = Statement::workspace("ws-seed");
     let memory = Memory {
         content: MemoryContent {
             category: "FACT".to_owned(),
@@ -1748,6 +1904,8 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
         },
         writer: "assistant".to_owned(),
         lineage: "seed".to_owned(),
+        author: None,
+        own: false,
     };
     let put = Statement::Put {
         workspace: "ws-seed".to_owned(),
@@ -1920,7 +2078,21 @@ fn an_answer_with_a_dropped_member_or_no_answer_in_time_fails_the_call() {
         "{:?}",
         began.elapsed()
     );
-    // The failure is the Find's, and no later call's.
+    // A `capture` is given up at its own deadline and the grace as well, on the gateway that this call starts.
+    let form = CaptureCallForm::Offer { parts: Vec::new() };
+    let capture = SentCapture {
+        request_id: "c".to_owned(),
+        handle: "h".to_owned(),
+        deadline_ms: 100,
+        form,
+    };
+    let late = provider.capture("g", &capture).err();
+    assert!(
+        late.as_ref()
+            .is_some_and(|error| error.0.contains("within 350 ms")),
+        "{late:?}"
+    );
+    // Each failure is its own call's, and no later call's.
     provider.open(None).expect("the next case opens");
     provider.stop().expect("the provider stops");
 
@@ -2091,12 +2263,7 @@ fn a_close_with_a_crash_status_and_a_second_run_on_one_provider_fail() {
         "a stop whose gateway fails to close still stops the daemon"
     );
     provider.open(None).expect("the launcher starts again");
-    let workspace = Statement::Workspace {
-        workspace: "ws".to_owned(),
-        directory: None,
-        existing_project: false,
-        resolves: true,
-    };
+    let workspace = Statement::workspace("ws");
     provider.seed(&workspace).expect("the first statement");
     provider.open(None).expect("the next case opens");
     let again = provider.seed(&workspace).err();
@@ -2307,6 +2474,41 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
             "{source:?}: {next:?}"
         );
     }
+    // A `capture` gives leave to end where it is answered `unavailable` under its own request id with the store down. One
+    // with the store up gives none, nor does one answered under another id (`stray`) or `denied` (`denies`).
+    let unavailable = CaptureOutcome::Unavailable;
+    for (gateway, is_down, outcome, leave) in [
+        ("away", true, unavailable, true),
+        ("away", false, unavailable, false),
+        ("stray", true, unavailable, false),
+        ("denies", true, CaptureOutcome::Denied, false),
+    ] {
+        let (_recorded, mut provider) = bound(gateway);
+        if is_down {
+            provider
+                .set_store(&StoreState::Unavailable)
+                .expect("the store goes down");
+        }
+        let form = CaptureCallForm::Offer { parts: Vec::new() };
+        let capture = SentCapture {
+            request_id: "r".to_owned(),
+            handle: "h-1".to_owned(),
+            deadline_ms: 1000,
+            form,
+        };
+        let answer = provider
+            .capture("g", &capture)
+            .expect("the gateway answers");
+        assert_eq!(answer.body, CaptureBody::Answered { outcome });
+        let next = provider.find("g", &find());
+        let refused =
+            (next.as_ref()).is_err_and(|error| error.0.contains("ended before it answered"));
+        assert_eq!(
+            (next.is_ok(), refused),
+            (leave, !leave),
+            "{gateway}: {next:?}"
+        );
+    }
     // A line written behind a loss answer with no request pending fails the next call at once, ahead of the probe.
     let (_recorded, mut provider) = bound("hold");
     provider
@@ -2400,12 +2602,7 @@ fn a_restart_of_the_store_closes_the_open_gateway_and_stops_and_starts_the_daemo
         ("SEED_ANSWERS", "ok ok"),
     ]);
     provider.open(None).expect("the launcher starts");
-    let workspace = Statement::Workspace {
-        workspace: "ws".to_owned(),
-        directory: None,
-        existing_project: false,
-        resolves: true,
-    };
+    let workspace = Statement::workspace("ws");
     provider.seed(&workspace).expect("the workspace is stated");
     let memory = Memory {
         content: MemoryContent {
@@ -2415,6 +2612,8 @@ fn a_restart_of_the_store_closes_the_open_gateway_and_stops_and_starts_the_daemo
         },
         writer: "assistant".to_owned(),
         lineage: "restart".to_owned(),
+        author: None,
+        own: false,
     };
     let put = Statement::Put {
         workspace: "ws".to_owned(),
@@ -2712,11 +2911,11 @@ fn through_client(cases: &[portable_conformance::Case]) -> (portable_conformance
     (report, routes)
 }
 
-/// CF1 through a client on a real build: every case has the result of the run at the interface, the four `stale`
-/// cases, the cautions file and the two files that hide a memory not served in both runs, no step leaves its route, and
-/// the counts by route are 310 sent, 6 refused and 14 raw: the scripted provider's 391 steps less the 61 of the seven
-/// cases not served, which stop at their first Bind (33 of the `stale` cases, 9 of the cautions file, 14 of `hide.json`
-/// and 5 of `host-records-beside-hidden.json`).
+/// CF1 through a client on a real build: every case has the result of the run at the interface, the five `stale`
+/// cases, the cautions file and the three files that hide a memory not served in both runs, no step leaves its route, and
+/// the counts by route are 379 sent, 6 refused and 14 raw: the scripted provider's 478 steps less the 79 of the nine
+/// cases not served, which stop at their first Bind (42 of the `stale` cases, 9 of the cautions file, 14 of `hide.json`,
+/// 5 of `host-records-beside-hidden.json` and 9 of `shared-case-3-fresh-run-behind-a-hide.json`).
 /// The client answers at most three steps with its own `unavailable`: the calls `behind-the-end.json` sends behind
 /// its gateway's own `unavailable` answer, where the provider waits for the gateway's exit up to its probe of 6 s
 /// and the client 1,250 ms, so a slow teardown lets the client answer first, with the answer the provider gives.
@@ -2744,6 +2943,8 @@ fn the_release_set_gives_the_same_results_through_the_contract_s_client_on_a_rea
         "label-cautioned",
         "hide",
         "host-records-beside-hidden",
+        "shared-case-2-delayed-search",
+        "shared-case-3-fresh-run-behind-a-hide",
     ])
     .into_iter()
     .collect();
@@ -2760,14 +2961,14 @@ fn the_release_set_gives_the_same_results_through_the_contract_s_client_on_a_rea
         Vec::<String>::new(),
         "steps where the client left its route"
     );
-    assert_eq!((routes.sent, routes.refused, routes.raw), (310, 6, 14));
+    assert_eq!((routes.sent, routes.refused, routes.raw), (379, 6, 14));
     let own = routes.unavailable;
     assert!(own <= 3, "{own} steps the client answered itself");
 }
 
 /// The planted faults of a client on a real build: the release set runs through each, twelve builds at a time, each
 /// with a data root and a daemon of its own, and the comparison with the run at the interface names the faults the
-/// set catches there, where the four `stale` cases, the cautions file and the files that hide a memory are not served. Each run
+/// set catches there, where the five `stale` cases, the cautions file and the files that hide a memory are not served. Each run
 /// allows the client's own `unavailable` at three steps, the calls behind a gateway's end, as the run with no fault
 /// does.
 #[test]
@@ -2824,8 +3025,9 @@ fn the_release_set_catches_all_but_the_listed_faults_of_a_client_on_a_real_build
     assert_eq!(passing, expected, "the faults under which the run passes");
 }
 
-/// The launcher that puts a program in a serving gateway's place, ahead of the binary's path and the gateway's
-/// arguments. Every other command, `gateway --seed` among them, runs on the binary.
+/// The launcher that puts a program in a serving gateway's place, ahead of the path in `LAUNCHED_HOST` and the gateway's
+/// arguments. Every other command runs on that path, the launcher of [`Build::launch`], which hands `gateway --seed` to
+/// the test seeder and the rest to the binary.
 const PROGRAM_LAUNCHER: &str = r#"#!/bin/sh
 if [ "$1" = gateway ] && [ "$2" != --seed ]; then
   exec "$LAUNCHED_PROGRAM" "$LAUNCHED_HOST" "$@"
@@ -2847,9 +3049,9 @@ fn through_a_program(
     );
     write_program(&launcher, PROGRAM_LAUNCHER);
     let mut launch = build.launch();
-    launch.launcher = launcher;
+    let host = std::mem::replace(&mut launch.launcher, launcher);
     launch.env.extend([
-        ("LAUNCHED_HOST".into(), BIN.into()),
+        ("LAUNCHED_HOST".into(), host.into_os_string()),
         ("LAUNCHED_PROGRAM".into(), program.into()),
         (log_variable.into(), log.clone().into_os_string()),
     ]);
@@ -2919,12 +3121,12 @@ fn a_calls_binding_ends_at_its_close_and_its_own_handle_is_its_own() {
     }
 }
 
-/// CF1 through the tool mode on a real build: 30 of the 42 case files run with the example `tool_caller` in
+/// CF1 through the tool mode on a real build: 36 of the 49 case files run with the example `tool_caller` in
 /// each gateway's place, which starts `gateway --tools` with the case's Bind and sends each Find and Read as a tool
-/// call, and each gives the result it has at the interface and through the contract crate's client: 24 pass, the
-/// isolation cases of two servers at once among them, and 6 are not served, as by every build of release 1. The other 12
+/// call, and each gives the result it has at the interface and through the contract crate's client: 28 pass, the
+/// isolation cases of two servers at once among them, and 8 are not served, as by every build of release 1. The other 13
 /// stand here by name, each with its reason, which the files' own steps give. The program's log holds one word for each
-/// Find and Read of the 24. The server works each call under its launch's one deadline, 5,000 ms, where most of the files
+/// Find and Read of the 28. The server works each call under its launch's one deadline, 5,000 ms, where most of the files
 /// state 1,000 for theirs, so this run holds the results and no deadline of a case; `portable_gateway/scripted.rs` holds
 /// that a call has its launch's.
 #[test]
@@ -2944,6 +3146,10 @@ fn the_carried_release_cases_give_the_same_results_through_the_tool_mode_on_a_re
         ("host-records-withheld", "candidates no call carries"),
         ("identity-project", "a Bind expected refused"),
         ("out-of-range", "a deadline no call carries"),
+        (
+            "shared-case-3-replay-and-fresh-work",
+            "a Bind expected refused",
+        ),
         ("unavailable", "a Bind expected refused"),
     ];
     let unserved = [
@@ -2953,9 +3159,11 @@ fn the_carried_release_cases_give_the_same_results_through_the_tool_mode_on_a_re
         "find-stale-scan-bound",
         "hide",
         "label-cautioned",
+        "shared-case-2-delayed-search",
+        "shared-case-3-fresh-run-behind-a-hide",
     ];
     let mut cases = load_cases(&fixtures_dir()).expect("the case files load");
-    assert_eq!(cases.len(), 42);
+    assert_eq!(cases.len(), 49);
     let beyond: Vec<(String, &str)> = (cases.iter())
         .filter_map(|case| Some((case.name.clone(), beyond_a_tool_call(case)?)))
         .collect();
@@ -3032,12 +3240,7 @@ fn a_tool_server_leaves_the_active_selection_and_the_connection_record_as_they_s
     let mut provider = build.provider();
     provider.open(None).expect("the build starts");
     let workspace = "ws-kept".to_owned();
-    let statement = Statement::Workspace {
-        workspace: workspace.clone(),
-        directory: None,
-        existing_project: false,
-        resolves: true,
-    };
+    let statement = Statement::workspace(&workspace);
     provider.seed(&statement).expect("the workspace is stated");
     let memory = Memory {
         content: MemoryContent {
@@ -3047,6 +3250,8 @@ fn a_tool_server_leaves_the_active_selection_and_the_connection_record_as_they_s
         },
         writer: "assistant".to_owned(),
         lineage: "kept".to_owned(),
+        author: None,
+        own: false,
     };
     let stored = (provider.seed(&Statement::Put { workspace, memory }))
         .expect("the memory is written")
@@ -3105,13 +3310,14 @@ fn a_tool_server_leaves_the_active_selection_and_the_connection_record_as_they_s
 
 /// CF1 through a client that is a program in a gateway's place on a real build, with no change to the provider: the
 /// build provider is given a launcher of the test's own, a shell script that runs `gateway` in its serving mode
-/// behind the conformance crate's example `client_filter` and every other command, `gateway --seed` among them, on
-/// the binary. The provider writes its raw lines to the filter, and the filter's client writes each request it can
+/// behind the conformance crate's example `client_filter`, `gateway --seed` on the test seeder, and every other command
+/// on the binary. The provider writes its raw lines to the filter, and the filter's client writes each request it can
 /// say to the real gateway. Every case has the result of the run at the interface, and the filter's log holds the
-/// count worked by hand from the case files: of the 391 Bind, Find and Read steps, the seven cases not served stop
-/// behind their first Bind and leave 61 unsent (33 of the `stale` cases, 9 of the cautions file, 14 of `hide.json` and 5
-/// of `host-records-beside-hidden.json`); of the 330 lines left, the 14 with a member the contract does not define and
-/// the 6 of `out-of-range.json` out of range are refused by the filter itself; and of the 310 that go to its client, the three steps of
+/// count worked by hand from the case files: of the 478 Bind, Find and Read steps, the nine cases not served stop
+/// behind their first Bind and leave 79 unsent (42 of the `stale` cases, 9 of the cautions file, 14 of `hide.json`, 5
+/// of `host-records-beside-hidden.json` and 9 of `shared-case-3-fresh-run-behind-a-hide.json`); of the 399 lines left,
+/// the 14 with a member the contract does not define and
+/// the 6 of `out-of-range.json` out of range are refused by the filter itself; and of the 379 that go to its client, the three steps of
 /// `behind-the-end.json` behind the Find whose answer found the store lost are the client's own `unavailable`,
 /// since the gateway ended behind that answer. The filter keeps serving there, and at that gateway's close it exits
 /// with 1, which the provider's check of the exit accepts behind a lost daemon; the case passes only where that
@@ -3137,8 +3343,8 @@ fn the_release_cases_give_the_same_results_through_a_client_that_is_a_program_in
     assert_eq!(through.build, format!("{launcher:x}"));
     let count = |word: &str| words.lines().filter(|line| *line == word).count();
     let counted = (count("client"), count("itself"), count("unavailable"));
-    assert_eq!(counted, (307, 20, 3), "the filter's lines");
-    assert_eq!(words.lines().count(), 330, "one word for each line sent");
+    assert_eq!(counted, (376, 20, 3), "the filter's lines");
+    assert_eq!(words.lines().count(), 399, "one word for each line sent");
 }
 
 /// Runs the case files of `dir` on a real build, which serves and passes each of the `count` and leaves no daemon
@@ -3164,10 +3370,38 @@ fn every_reach_case_passes_on_a_real_build() {
     passes_on_a_real_build(&fixtures_dir().join("../tests/cases/reach"), 3);
 }
 
-/// Version 2's cases, `fixtures-version-2` of the conformance crate.
+/// Version 2's cases, `fixtures-version-2` of the conformance crate. This build lists no `write` and none of `capture`,
+/// `select`, `summarize` and `edit`, so the cases that need one are not served.
 #[test]
-fn every_case_of_version_2_passes_on_a_real_build() {
-    passes_on_a_real_build(&fixtures_version_2_dir(), 14);
+fn every_case_of_version_2_that_a_real_build_serves_passes_on_it() {
+    let build = Build::new();
+    let mut provider = build.provider();
+    version_2::passes_but_for_the_operations_it_does_not_list(&mut provider, HOST_REVISION);
+    provider
+        .stop()
+        .expect("the last case's gateways close and the daemon stops");
+    assert_eq!(build.state(), "stopped", "the run left its daemon running");
+}
+
+#[test]
+fn the_provider_of_a_real_build_makes_a_repository_entry_but_where_none_is_stated() {
+    let build = Build::new();
+    let mut provider = build.provider();
+    version_2::makes_a_repository_entry_but_where_none_is_stated(&mut provider);
+    provider.stop().expect("the daemon stops");
+}
+
+/// One Find answers each of three people what her host granted of the six scopes, on a real build, which leaves no daemon
+/// behind the run.
+#[test]
+fn one_find_over_the_six_scopes_passes_on_a_real_build() {
+    let build = Build::new();
+    let mut provider = build.provider();
+    six_scopes::passes_one_find_over_the_six_scopes(&mut provider, HOST_REVISION);
+    provider
+        .stop()
+        .expect("the last case's gateways close and the daemon stops");
+    assert_eq!(build.state(), "stopped", "the run left its daemon running");
 }
 
 /// The build's own matcher, which counts the terms of a query of forty and more in one pass over a text: it finds a
@@ -3181,7 +3415,8 @@ fn a_query_of_forty_six_terms_finds_what_the_query_of_thirty_nine_does_on_a_real
 
 /// RT1 from the release's own install text, the README's section on the pinned build, which lays CF3's marker itself: its
 /// blocks behind the first run as written, in order, each as one shell command with `PATH` alone in the environment, in
-/// a directory laid out as the unpacked build. The seed prints its pair, the reference client is bound, finds that memory
+/// a directory laid out as the unpacked build, where the launcher hands the seed to the test seeder and every other call
+/// to the binary. The seed prints its pair, the reference client is bound, finds that memory
 /// first with complete coverage and reads the walk's memory with its source kind and lineage, and `host stop` stops the
 /// daemon that the client was answered by, which the reason tells from one that had ended before. This crate's build has
 /// no release file, so the daemon's start is the test's own: of the first block, the line that defines `host` is used
@@ -3217,7 +3452,7 @@ fn the_install_text_of_the_pinned_build_runs_from_its_seed_to_its_stop() {
     let contract = build.scratch.path();
     std::fs::create_dir_all(contract.join("build/payload/bin")).expect("the unpacked build");
     for (program, place) in [
-        (Path::new(BIN), "build/payload/bin/eidnara-host"),
+        (build.launcher(), "build/payload/bin/eidnara-host"),
         (&example("reference_client"), "build/reference_client"),
     ] {
         std::os::unix::fs::symlink(program, contract.join(place)).expect("a program of the build");

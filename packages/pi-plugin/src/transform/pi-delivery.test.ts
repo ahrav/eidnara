@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
-import type { FauxResponseStep } from "@earendil-works/pi-ai";
+import { type FauxResponseStep, getCurrentTools } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/compat";
 import { type ExtensionFactory, SessionManager } from "@earendil-works/pi-coding-agent";
 import { __setProjectIdentityTestHooks } from "@eidnara/opencode/features/context/project-identity";
@@ -12,7 +12,7 @@ import { SUMMARY_WAIT_NOTICES } from "@eidnara/opencode/hooks/context/request-ah
 import { defaultTransformCaptureAdmission } from "@eidnara/opencode/hooks/context/transform-capture";
 import {
     BARE_NOTICE,
-    OVER_LIMIT_NOTICE,
+    refusedNotice,
 } from "@eidnara/opencode/hooks/context/transform-session-client";
 import { HALF_CAP_BLOCKS } from "@eidnara/opencode/hooks/context/window-cap";
 import { HostCallError } from "@eidnara/opencode/shared/host-client";
@@ -22,15 +22,25 @@ import {
     SESSION_STATE_UNSUPPORTED_NOTICE,
 } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
+import { KEEPS_FAILING_NOTICE } from "@eidnara/opencode/shared/summarizer-failure";
 
 import { createTestAgentSession, type TestAgentSession } from "../__tests__/agent-session";
 import { createCountingPi, textOf, userMessage } from "../__tests__/test-utils";
 import eidnaraPiExtension, { __test, showPendingStartNotices } from "../index";
 import { EIDNARA_PI_SUBAGENT_ENV } from "../subagent-runner";
+import { NOTE_LEFT_OUT } from "./pi-changed-context";
 import { missingTurnsNotice } from "./pi-transform";
 
 type Json = Record<string, unknown>;
 type Row = { id: string; message: Json };
+
+const refusedFor = (cause: "form" | "changed" | "half") =>
+    refusedNotice(
+        { kind: "declined", servedLastApplied: false, refusedFor: cause },
+        "pi",
+    ) as string;
+const FORM_NOTICE = refusedFor("form");
+const isAnswer = (message: Json) => message.role !== "user";
 
 const saved = {
     XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME,
@@ -38,6 +48,7 @@ const saved = {
 };
 let root: string;
 let harness: TestAgentSession | undefined;
+let serves: ReturnType<typeof spyOn>;
 
 const CHAIN = { history_summarizer: { model: "fixture/deterministic" } };
 const CAP_BLOCKS = 2 * HALF_CAP_BLOCKS;
@@ -65,6 +76,7 @@ function unresolvedProject(): string {
 }
 
 beforeEach(() => {
+    serves = spyOn(HostModuleTransport.prototype, "hasSessionRoute").mockReturnValue(true);
     root = mkdtempSync(join(tmpdir(), "eidnara-pi-delivery-"));
     process.env.XDG_CONFIG_HOME = join(root, "config");
     process.env.XDG_DATA_HOME = join(root, "data");
@@ -75,6 +87,7 @@ beforeEach(() => {
 afterEach(async () => {
     await harness?.dispose();
     harness = undefined;
+    serves.mockRestore();
     __test.clearPiEidnaraActive();
     __setProjectIdentityTestHooks({});
     for (const [key, value] of Object.entries(saved)) {
@@ -267,6 +280,8 @@ function png(width: number, height: number): string {
         chunk("IEND", Buffer.alloc(0)),
     ]).toString("base64");
 }
+
+const isOverLimit = (notice: string) => notice.includes("do not fit this model");
 
 describe("Pi context handler in compaction-off mode", () => {
     it.each(
@@ -737,6 +752,211 @@ describe("Pi context handler in compaction-off mode", () => {
         }
     });
 
+    it("says in a session whose requests are refused for what stands in it, and in its status until one is answered", async () => {
+        writeUserConfig(CHAIN);
+        let failure: string | undefined;
+        const { call } = daemon((body) => {
+            if (!failure) return keepWindow(body);
+            throw new HostCallError("terminal", "refused", failure);
+        });
+        const answers = call.getMockImplementation() as (input: Json) => Promise<unknown>;
+        // Without an answer of the daemon the status is a text and no dialog.
+        call.mockImplementation(async (input) => {
+            if (input.method === "session.status") throw new Error("no answer");
+            return answers(input as unknown as Json);
+        });
+        const notices: string[] = [];
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+                ui: { notify: (message) => void notices.push(message) },
+            });
+            const { session, sessionManager } = harness;
+            const status = async () => {
+                await session.prompt("/eidnara-status");
+                const entry = sessionManager.getEntries().at(-1) as unknown as { data?: Json };
+                return String(entry.data?.text);
+            };
+            const form = "unrecognized_request_shape";
+            for (const [prompt, code, times, isSaid] of [
+                ["first", form, 0, false],
+                ["second", form, 1, true],
+                ["third", form, 1, true],
+                ["fourth", "transform_failed", 1, false],
+                ["fifth", form, 1, false],
+                ["sixth", form, 1, true],
+                ["seventh", undefined, 1, false],
+            ] as const) {
+                failure = code;
+                await session.prompt(prompt);
+                expect(notices.filter((notice) => notice === FORM_NOTICE)).toHaveLength(times);
+                expect((await status()).includes(FORM_NOTICE)).toBe(isSaid);
+            }
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    // Rejects a way out that the notice names and that does not lead out.
+    it("goes on with memory and summaries once /tree has left a message with half of a character behind", async () => {
+        writeUserConfig(CHAIN);
+        const { call, transforms } = daemon((body) => {
+            // The daemon's JSON has no half of a character, so it refuses each request that holds one.
+            if (/\\ud83d/.test(JSON.stringify(body)))
+                throw new HostCallError("terminal", "refused", "bad_request");
+            return keepWindow(body);
+        });
+        const notices: string[] = [];
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+                ui: { notify: (message) => void notices.push(message) },
+            });
+            const { session, sessionManager, requests } = harness;
+            await session.prompt("before it");
+            const before = sessionManager.getLeafId() as string;
+            await session.prompt("cut in two: \ud83d");
+            await session.prompt("behind it");
+            expect(notices.filter((notice) => notice === refusedFor("half"))).toHaveLength(1);
+            await session.navigateTree(before, { summarize: false });
+            const passes = transforms.length;
+            await session.prompt("on the other branch");
+            expect(transforms).toHaveLength(passes + 1);
+            expect(rowsOf(transforms.at(-1) as Json).map(({ message }) => message.role)).toEqual([
+                "user",
+                "assistant",
+                "user",
+            ]);
+            expect(served(requests.at(-1)).join()).not.toContain("cut in two");
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("keeps memory and summaries behind plan mode, as Pi's own example takes its lines out of ten requests", async () => {
+        writeUserConfig(CHAIN);
+        const example = import.meta
+            .resolve("@earendil-works/pi-coding-agent")
+            .replace(/\/dist\/.*$/, "/examples/extensions/plan-mode/index.ts");
+        const { default: planMode } = (await import(example)) as {
+            default: ExtensionFactory;
+        };
+        const { call, transforms } = daemon(keepWindow);
+        const theme = { fg: (_color: string, text: string) => text };
+        const ui = {
+            notify() {},
+            setStatus() {},
+            setWidget() {},
+            select: async () => undefined,
+            theme,
+        };
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                // A file in Pi's own directory loads ahead of a package.
+                extensionFactories: [planMode, eidnaraPiExtension],
+                ui: ui as never,
+            });
+            const { session, requests } = harness;
+            await session.prompt("/plan");
+            await session.prompt("prompt 0");
+            expect(served(requests.at(-1)).join()).toContain("[PLAN MODE ACTIVE]");
+            await session.prompt("/plan");
+            for (let at = 1; at <= 10; at += 1) {
+                await session.prompt(`prompt ${at}`);
+                const texts = served(requests.at(-1));
+                expect(texts.join()).not.toContain("[PLAN MODE ACTIVE]");
+                expect(texts.filter((text) => text.startsWith("prompt "))).toEqual(
+                    Array.from({ length: at + 1 }, (_, before) => `prompt ${before}`),
+                );
+                const rows = rowsOf(transforms.at(-1) as Json);
+                expect(transforms).toHaveLength(at + 1);
+                expect(JSON.stringify(rows)).not.toContain("[PLAN MODE ACTIVE]");
+                expect(JSON.stringify(rows).split(JSON.stringify(NOTE_LEFT_OUT))).toHaveLength(2);
+            }
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    // Rejects silence where the daemon is asked for nothing any more, and a word that outlasts the extension's change.
+    it.each([
+        ["takes the user's lines out", (messages: Json[]) => messages.filter(isAnswer)],
+        ["sends the first line twice", (messages: Json[]) => [...messages, { ...messages[0] }]],
+        ["takes the oldest line out", (messages: Json[]) => messages.slice(1)],
+    ])("says in a session that another extension changes it, where one %s", async (_, change) => {
+        writeUserConfig(CHAIN);
+        let isChanged = true;
+        const other: ExtensionFactory = (pi) => {
+            pi.on("context", ({ messages }) =>
+                isChanged
+                    ? { messages: change(messages as unknown as Json[]) as never }
+                    : undefined,
+            );
+        };
+        const { call } = daemon(keepWindow);
+        const notices: string[] = [];
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                // A file in Pi's own directory loads ahead of a package.
+                extensionFactories: [other, eidnaraPiExtension],
+                ui: { notify: (message) => void notices.push(message) },
+            });
+            const told = () => notices.filter((notice) => notice === refusedFor("changed")).length;
+            const times: number[] = [];
+            for (const prompt of ["first", "second", "third", "fourth"]) {
+                await harness.session.prompt(prompt);
+                times.push(told());
+            }
+            // Of the first request nothing is left but the prompt itself, where the user's lines are gone.
+            expect(times.at(-1)).toBe(1);
+            expect(times.indexOf(1)).toBeGreaterThan(0);
+            expect(notices).not.toContain(FORM_NOTICE);
+            isChanged = false;
+            await harness.session.prompt("fifth");
+            expect(told()).toBe(1);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    // Rejects silence of a session that gets no summary any more, a word at each request, and a compaction handed to Pi.
+    it("tells a session once that its summaries keep failing, and goes on to fold it", async () => {
+        writeUserConfig(CHAIN);
+        let rests = false;
+        const { call } = daemon((body) => ({
+            ...keepWindow(body),
+            history_summarizer: { fired: false, keeps_failing: rests },
+        }));
+        const notices: string[] = [];
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+                ui: { notify: (message) => void notices.push(message) },
+                settings: { compaction: { enabled: true, keepRecentTokens: 1 } },
+            });
+            const told: number[] = [];
+            for (const isTold of [false, true, true, false, true]) {
+                rests = isTold;
+                await harness.session.prompt("go on");
+                told.push(notices.filter((notice) => notice === KEEPS_FAILING_NOTICE).length);
+                // Another extension can cancel the switch behind this one, and the session goes on.
+                await harness.session.extensionRunner?.emit({
+                    type: "session_before_switch",
+                    reason: "new",
+                });
+            }
+            expect(told).toEqual([0, 1, 1, 1, 1]);
+            await expect(harness.session.compact()).rejects.toThrow("Compaction cancelled");
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("tells a session once of each configured model that Pi does not have", async () => {
         writeUserConfig(CHAIN);
         const gpt = { named: "openai/gpt-6", taken: "openai/gpt-6.3-astra" };
@@ -858,10 +1078,13 @@ describe("Pi context handler in compaction-off mode", () => {
 
     /** 65,001 bytes, which the estimate takes for less than the 20,000 tokens a turn may bring. */
     const PART = `${"word ".repeat(13_000)}.`;
-    /** 585,009 bytes: over the estimate of the window, and 146,000 tokens by Pi's own count. */
-    const LONG_SESSION = Array.from({ length: 9 }, () => PART);
+    /**
+     * 780,012 bytes: over the window by the estimate, and by the count too, which is 195,000 tokens in the end, where
+     * the model can use 191,808. Pi's own threshold is beyond that where `reserveTokens` is 1.
+     */
+    const LONG_SESSION = Array.from({ length: 12 }, () => PART);
 
-    it("serves the memory block in every request of a session past the byte estimate of the window", async () => {
+    it("serves the memory block in every request of a session past what the model can use", async () => {
         writeUserConfig({});
         const { call } = daemon((body) => additive(body));
         try {
@@ -916,7 +1139,7 @@ describe("Pi context handler in compaction-off mode", () => {
     it("loses one request and has the block back when a late block makes a long session too long", async () => {
         writeUserConfig({});
         const block = `${M0}${"m".repeat(40_000)}`;
-        const long = `${"word ".repeat(110_000)}end`;
+        const long = `${"word ".repeat(150_000)}end`;
         let failing = true;
         const { call } = daemon((body) =>
             failing ? daemonError("queue_full")() : additive(body, null, block),
@@ -925,7 +1148,7 @@ describe("Pi context handler in compaction-off mode", () => {
             harness = await createTestAgentSession({
                 cwd: root,
                 extensionFactories: [eidnaraPiExtension],
-                settings: { compaction: { enabled: true, keepRecentTokens: 1 } },
+                settings: { compaction: { enabled: true, keepRecentTokens: 1, reserveTokens: 1 } },
                 contextWindow: 200_000,
             });
             const provider = limitedProvider(harness);
@@ -946,7 +1169,8 @@ describe("Pi context handler in compaction-off mode", () => {
 
             // The retry fitted, which ended the hold: over the estimate the block goes out again.
             provider.limit = Number.POSITIVE_INFINITY;
-            for (const turn of LONG_SESSION) await harness.session.prompt(turn);
+            for (const turn of [...LONG_SESSION.slice(1), "word ".repeat(3_000)])
+                await harness.session.prompt(turn);
             expect(compactions(harness)).toHaveLength(1);
             expect(served(harness.requests.at(-1))[0]).toBe(block);
         } finally {
@@ -967,7 +1191,7 @@ describe("Pi context handler in compaction-off mode", () => {
     ])("answers the next message without the block after one refusal %s", async (_, refusal) => {
         writeUserConfig({});
         const block = `${M0}${"m".repeat(40_000)}`;
-        const long = `${"word ".repeat(110_000)}end`;
+        const long = `${"word ".repeat(150_000)}end`;
         let failing = true;
         const { call } = daemon((body) =>
             failing ? daemonError("queue_full")() : additive(body, null, block),
@@ -977,7 +1201,9 @@ describe("Pi context handler in compaction-off mode", () => {
                 cwd: root,
                 extensionFactories: [eidnaraPiExtension],
                 // The whole session is within what Pi keeps out of a compaction.
-                settings: { compaction: { enabled: true, keepRecentTokens: 150_000 } },
+                settings: {
+                    compaction: { enabled: true, keepRecentTokens: 200_000, reserveTokens: 1 },
+                },
                 contextWindow: 200_000,
             });
             const provider = limitedProvider(harness, refusal);
@@ -1001,10 +1227,62 @@ describe("Pi context handler in compaction-off mode", () => {
         }
     });
 
+    // Rejects a hold that only a small addition over the limit begins. The block is charged 50,000 tokens, over the share
+    // for a small growth, and by the count the message of 137,500 tokens and the block fit.
+    it.each([
+        ["where Pi has nothing to compact", { enabled: true, keepRecentTokens: 150_000 }],
+        ["where Pi's compaction is off", { enabled: false }],
+    ])("holds the block back behind a refused request that only the provider's count let in, %s", async (_, compaction) => {
+        writeUserConfig({});
+        const block = `${M0}${"m".repeat(140_000)}`;
+        const long = `${"word ".repeat(110_000)}end`;
+        let failing = true;
+        const { call } = daemon((body) =>
+            failing ? daemonError("queue_full")() : additive(body, null, block),
+        );
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+                settings: { compaction },
+                contextWindow: 200_000,
+            });
+            const provider = limitedProvider(harness);
+            for (const turn of ["first", long]) await harness.session.prompt(turn);
+            provider.limit = provider.largest + 20_000;
+            failing = false;
+            const { length } = harness.requests;
+            for (const turn of ["third", "fourth", "fifth"]) await harness.session.prompt(turn);
+            const sent = harness.requests.slice(length).map((request) => served(request)[0]);
+            expect(sent).toEqual([block, "first", "first"]);
+            expect([provider.refused, compactions(harness).length]).toEqual([1, 0]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    // Rejects a count that does not come from Pi's own rows. Below 48,000 tokens no small addition goes out over the limit.
+    it("serves the block by the provider's count in a small window, where the bytes would keep it out", async () => {
+        writeUserConfig({});
+        const { call } = daemon((body) => additive(body));
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+                contextWindow: 32_000,
+            });
+            for (const turn of ["word ".repeat(16_000), "next", "word ".repeat(4_000)])
+                await harness.session.prompt(turn);
+            expect(harness.requests.map(blockServed)).toEqual([false, true, false]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("sends a very large message as Pi has it, and the block again with the next one", async () => {
         writeUserConfig({});
         const { call } = daemon((body) => additive(body));
-        const paste = `${"word ".repeat(110_000)}end`;
+        const paste = `${"word ".repeat(154_000)}end`;
         try {
             harness = await createTestAgentSession({
                 cwd: root,
@@ -1027,7 +1305,7 @@ describe("Pi context handler in compaction-off mode", () => {
     ])("holds the block back after one refusal by %s where Pi's compaction leaves the long part in place", async (_, refusal) => {
         writeUserConfig({});
         const block = `${M0}${"m".repeat(40_000)}`;
-        const long = `${"word ".repeat(110_000)}end`;
+        const long = `${"word ".repeat(150_000)}end`;
         let failing = true;
         const { call } = daemon((body) =>
             failing ? daemonError("queue_full")() : additive(body, null, block),
@@ -1036,7 +1314,7 @@ describe("Pi context handler in compaction-off mode", () => {
             harness = await createTestAgentSession({
                 cwd: root,
                 extensionFactories: [eidnaraPiExtension],
-                settings: { compaction: { enabled: true } },
+                settings: { compaction: { enabled: true, reserveTokens: 1 } },
                 contextWindow: 200_000,
             });
             const provider = limitedProvider(harness, refusal);
@@ -1055,7 +1333,7 @@ describe("Pi context handler in compaction-off mode", () => {
         }
     });
 
-    /** A session past the estimate whose latest request, block and all, ended in `answer`. */
+    /** A session over the limit whose latest request, block and all, ended in `answer`. */
     async function refusedSession(
         args: Partial<Parameters<typeof createTestAgentSession>[0]> = {},
         answer = tooLong(),
@@ -1064,7 +1342,9 @@ describe("Pi context handler in compaction-off mode", () => {
             cwd: root,
             extensionFactories: [eidnaraPiExtension],
             // Pi keeps the whole session out of a compaction, so none follows the refusal.
-            settings: { compaction: { enabled: true, keepRecentTokens: 190_000 } },
+            settings: {
+                compaction: { enabled: true, keepRecentTokens: 400_000, reserveTokens: 1 },
+            },
             contextWindow: 200_000,
             ...args,
         });
@@ -1299,8 +1579,8 @@ describe("Pi context handler in compaction-off mode", () => {
                 contextWindow: 200_000,
             });
             await harness.session.prompt("first");
-            // Pi compacts over 140,000 tokens, which the ninth turn passes.
-            for (const turn of LONG_SESSION) await harness.session.prompt(turn);
+            // Pi compacts over 140,000 tokens, which the ninth turn passes. The count alone lets that one in.
+            for (const turn of LONG_SESSION.slice(3)) await harness.session.prompt(turn);
 
             expect(harness.requests.slice(0, 10).map(blockServed)).not.toContain(false);
             expect(compactions(harness)).toHaveLength(1);
@@ -1383,10 +1663,158 @@ describe("Pi context handler in compaction-off mode", () => {
             await harness.session.prompt("second");
 
             expect(harness.requests.map(served)).toEqual([["first"], ["first", "ok", "second"]]);
-            expect(notices.filter((notice) => notice === OVER_LIMIT_NOTICE)).toHaveLength(1);
+            expect(notices.filter(isOverLimit)).toEqual([
+                expect.stringMatching(
+                    /with them the request is about 143,\d{3} tokens, and the model can use 12,000, so its requests go out without them\. They cannot come back while they are this large\./,
+                ),
+            ]);
         } finally {
             call.mockRestore();
         }
+    });
+
+    describe("a model whose window Pi states under 16,000 tokens", () => {
+        const NOTICE =
+            "Eidnara has no context window for this model: the harness states 12,000 tokens, and Eidnara reads a " +
+            "window from 16,000 tokens on. It makes no summary to keep this session inside that window. " +
+            "The model can cut its answers or refuse a long session; a model with a larger window has more room.";
+        const SMALL = "faux-small";
+        let notices: string[];
+
+        const opened = async (more: Partial<Parameters<typeof createTestAgentSession>[0]>) => {
+            writeUserConfig(CHAIN);
+            notices = [];
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+                ui: { notify: (message) => void notices.push(message) },
+                ...more,
+            });
+            return harness;
+        };
+
+        it("is told of once in a session, with the figure", async () => {
+            const { call, transforms } = daemon(keepWindow);
+            try {
+                const { session } = await opened({ contextWindow: 12_000 });
+                for (const turn of ["first", "second", "third"]) await session.prompt(turn);
+                expect(transforms.map(({ geometry }) => geometry)).toEqual([
+                    undefined,
+                    undefined,
+                    undefined,
+                ]);
+                expect(notices).toEqual([NOTICE]);
+            } finally {
+                call.mockRestore();
+            }
+        });
+
+        it("is told of once also behind a switch that was called off, and anew in the next session", async () => {
+            const { call } = daemon(keepWindow);
+            try {
+                const { session, sessionManager } = await opened({ contextWindow: 12_000 });
+                await session.prompt("first");
+                await session.extensionRunner?.emit({
+                    type: "session_before_switch",
+                    reason: "new",
+                });
+                await session.prompt("second");
+                expect(notices).toEqual([NOTICE]);
+                sessionManager.newSession();
+                await session.prompt("third");
+                expect(notices).toEqual([NOTICE, NOTICE]);
+            } finally {
+                call.mockRestore();
+            }
+        });
+
+        it("is told of where the daemon refuses the pass as well", async () => {
+            const { call } = daemon(daemonError("store_load_failed"));
+            try {
+                const { session } = await opened({ contextWindow: 12_000 });
+                await session.prompt("first");
+                expect(notices).toEqual([NOTICE]);
+            } finally {
+                call.mockRestore();
+            }
+        });
+
+        it("is not told of at 16,000 tokens, and not where the model states none", async () => {
+            const { call, transforms } = daemon(keepWindow);
+            try {
+                for (const [contextWindow, isRead] of [
+                    [16_000, true],
+                    [0, false],
+                ] as const) {
+                    const { session } = await opened({ contextWindow });
+                    for (const turn of ["first", "second"]) await session.prompt(turn);
+                    expect([contextWindow, notices]).toEqual([contextWindow, []]);
+                    expect(transforms.at(-1)?.geometry !== undefined).toBe(isRead);
+                    await disposeHarness();
+                }
+                expect(transforms).toHaveLength(4);
+            } finally {
+                call.mockRestore();
+            }
+        });
+
+        it("is told of once where an open session changes into it", async () => {
+            const { call } = daemon(keepWindow);
+            try {
+                const { session, modelRuntime } = await opened({
+                    contextWindow: 200_000,
+                    additionalModelId: SMALL,
+                    additionalContextWindow: 12_000,
+                });
+                const large = session.model;
+                const small = modelRuntime.getModel("faux", SMALL);
+                if (!large || !small) throw new Error("the test session has no second model");
+                await session.prompt("first");
+                expect(notices).toEqual([]);
+                for (const model of [small, large, small]) {
+                    await session.setModel(model);
+                    await session.prompt("on");
+                }
+                expect(notices).toEqual([NOTICE]);
+            } finally {
+                call.mockRestore();
+            }
+        });
+
+        it("still has the tools and the guidance that Eidnara registers in each request", async () => {
+            const { call } = daemon(keepWindow);
+            const tools = [
+                "eidnara_memory",
+                "eidnara_note",
+                "eidnara_reduce",
+                "eidnara_search",
+                "todowrite",
+            ];
+            const offered: string[][] = [];
+            const answer: FauxResponseStep = ({ messages }) => {
+                offered.push(
+                    getCurrentTools(messages)
+                        .map(({ name }) => name)
+                        .sort(),
+                );
+                return fauxAssistantMessage("ok");
+            };
+            try {
+                // Pi enables of these the ones that an extension registered.
+                const h = await opened({ contextWindow: 12_000, tools });
+                h.respond([answer, answer]);
+                for (const turn of ["first", "second"]) await h.session.prompt(turn);
+                expect(offered).toEqual([tools, tools]);
+                const guidance = "Pass the COMPLETE updated todo list every time.";
+                const guided = h.requests.map(({ systemPrompt }) =>
+                    systemPrompt?.includes(guidance),
+                );
+                expect(guided).toEqual([true, true]);
+                expect(notices).toEqual([NOTICE]);
+            } finally {
+                call.mockRestore();
+            }
+        });
     });
 
     it("says once in a session that two requests in a row went out without the summary that it has", async () => {
@@ -1478,7 +1906,7 @@ describe("Pi context handler in compaction-off mode", () => {
                 contextWindow: 16_000,
                 ui: {
                     notify: (message) => {
-                        if (message !== OVER_LIMIT_NOTICE) return;
+                        if (!isOverLimit(message)) return;
                         if (fails) {
                             fails = false;
                             throw new Error("this context was replaced");

@@ -2,14 +2,16 @@
 //! and one route bound, and builds `kernel.*` requests.
 
 use std::fs;
+use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use daemon::context_capabilities::CapabilitySource;
 use daemon::dispatch::PreparedOutcome;
 use daemon::kernel_route_fixtures::route_identity;
 use daemon::kernel_routes::KernelState;
+use daemon::search_lifecycle_owner::{SearchLifecycleOwner, SliceEvent};
 use daemon::{Handler, dev_descriptor_at};
 use host_runtime::{
     BindOutcome, CompositeComponent, HostInit, PrimaryComponent, RouteHandle, RouteIdentity,
@@ -61,6 +63,25 @@ pub fn foldable_transform(revision: &str) -> Value {
     })
 }
 
+/// A whole answer for every message of `work`'s prompt, each memory quoting its own message.
+pub fn whole_answer(work: &Value) -> String {
+    let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+    let decisions: Vec<Value> = prompt["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|message| {
+            json!({"message_id": message["id"], "memories": [{
+                "category": "PROJECT_RULES",
+                "content": message["text"],
+                "quote": message["text"],
+                "speaker": "user",
+            }]})
+        })
+        .collect();
+    json!({"version": 1, "decisions": decisions}).to_string()
+}
+
 pub struct StartOptions {
     pub data: Option<tempfile::TempDir>,
     pub project_config: Option<Value>,
@@ -102,11 +123,15 @@ impl Default for StartOptions {
 }
 
 pub struct KernelDaemon {
+    /// Dropped to end what [`Self::hold_slice`] holds, and so ahead of the handler.
+    held_slice: Arc<Mutex<Option<std::sync::mpsc::Sender<()>>>>,
     handler: Handler,
     /// The engine behind the handler's embedding lane, so a test can script one inference outcome.
     engine: Arc<super::embedding_fixtures::TestEngine>,
     route: RouteHandle,
     project: PathBuf,
+    /// The data directory's resolved form, which the store descriptor is composed from.
+    home: PathBuf,
     // Fields drop in declaration order; the directory must outlive the handler
     // that holds files inside it.
     _data: tempfile::TempDir,
@@ -136,7 +161,10 @@ impl KernelDaemon {
     pub async fn start_with(options: StartOptions) -> Self {
         let data = options.data.unwrap_or_else(|| tempfile::tempdir().unwrap());
         let project_config = options.project_config;
-        let descriptor: StorageDescriptor = dev_descriptor_at(data.path().to_str().unwrap());
+        // A route is pinned to the resolved form of its root, and a count and a delete name that form byte for byte:
+        // the directory is resolved once here, so a temporary directory under a link gives every caller the real path.
+        let home = fs::canonicalize(data.path()).unwrap();
+        let descriptor: StorageDescriptor = dev_descriptor_at(home.to_str().unwrap());
         let engine = super::embedding_fixtures::TestEngine::new();
         let lane = options.lane.unwrap_or_else(|| {
             super::embedding_fixtures::component(
@@ -160,7 +188,7 @@ impl KernelDaemon {
         if let Some(bound) = options.open_load_bound {
             handler = handler.with_open_load_bound_for_test(bound);
         }
-        handler.disable_kernel_sampler_for_test();
+        handler.disable_background_samplers_for_test();
         if !options.claim_sources {
             handler.pause_claim_sources_for_test();
         }
@@ -171,7 +199,8 @@ impl KernelDaemon {
         PrimaryComponent::initialize(&handler, init).await.unwrap();
         PrimaryComponent::activate(&handler).await.unwrap();
         let started = Instant::now();
-        while handler.kernel_state() != KernelState::Ready {
+        // The lifecycle's owner is bound right behind the kernel.
+        while handler.kernel_state() != KernelState::Ready || handler.search_lifecycle().is_none() {
             assert_ne!(
                 handler.kernel_state(),
                 KernelState::Unavailable,
@@ -185,7 +214,7 @@ impl KernelDaemon {
             );
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
-        let project = data.path().join("project");
+        let project = home.join("project");
         fs::create_dir_all(&project).unwrap();
         if let Some(config) = project_config {
             let config_dir = project.join(".eidnara");
@@ -217,10 +246,12 @@ impl KernelDaemon {
             BindOutcome::Accept
         ));
         Self {
+            held_slice: Arc::default(),
             handler,
             engine,
             route,
             project,
+            home,
             _data: data,
         }
     }
@@ -388,7 +419,54 @@ impl KernelDaemon {
 
     /// Root path the store descriptor was composed from.
     pub fn data_home(&self) -> &Path {
-        self._data.path()
+        &self.home
+    }
+
+    /// Holds the search lifecycle's loop at the start of the first slice at which `look` finds what it looks for, and
+    /// answers that. The hold ends with the next call, which takes its place, or with the end of the daemon.
+    ///
+    /// The loop runs the claim-source slices, the lifecycle's slices and their recordings one after the other, so none
+    /// of them commits, moves the family or writes a file meanwhile. Other tasks of the daemon go on, among them a
+    /// supervisor of the embeddings that an earlier slice started, which can write to the family. A slice that a test
+    /// runs itself meets the hold as the loop's do, so a test that holds the loop runs none.
+    pub async fn hold_slice<T: Send + 'static>(
+        &self,
+        look: impl Fn(&SearchLifecycleOwner) -> Option<T> + Send + Sync + 'static,
+    ) -> T {
+        let owner = self.handler.search_lifecycle().expect("a bound owner");
+        let (looked_at, holder) = (Arc::downgrade(&owner), Arc::downgrade(&self.held_slice));
+        let (found, mut finds) = tokio::sync::mpsc::unbounded_channel();
+        let (release, held) = std::sync::mpsc::channel();
+        let held = Mutex::new(held);
+        let tap = move |event: &SliceEvent| match event {
+            SliceEvent::Waiting { .. } => {
+                let look = || looked_at.upgrade().and_then(|owner| look(&owner));
+                if let Some(find) = catch_unwind(AssertUnwindSafe(look)).transpose() {
+                    let holds = find.is_ok();
+                    let _ = found.send(find);
+                    if holds {
+                        // Nothing is sent: the wait ends when `release` is dropped.
+                        let _ = held.lock().unwrap().recv();
+                    }
+                }
+            }
+            SliceEvent::Cancelled => {
+                holder.upgrade().map(|held| held.lock().unwrap().take());
+            }
+            _ => {}
+        };
+        {
+            // Of two calls at once, one leaves both the tap and what ends its wait.
+            let mut held_slice = self.held_slice.lock().unwrap();
+            owner.tap_slice_events_for_test(tap);
+            *held_slice = Some(release);
+        }
+        owner.wake_slices_for_test();
+        let find = tokio::time::timeout(Duration::from_secs(120), finds.recv()).await;
+        let find =
+            find.unwrap_or_else(|_| panic!("no slice found it: {:?}", owner.lifecycle_record()));
+        find.expect("no later call took its place")
+            .unwrap_or_else(|panic| resume_unwind(panic))
     }
 
     pub async fn shutdown(self) {

@@ -21,6 +21,7 @@ import {
     foldAuthorityOf,
     normalizeSummarizerChain,
     readTierFile,
+    screenUserTier,
 } from "@eidnara/opencode/config/fold-authority";
 import { keysWithoutEffectText } from "@eidnara/opencode/config/keys-without-effect";
 import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
@@ -561,7 +562,9 @@ export async function runDoctor(
         for (const file of opencodeFiles) if (file.present) pass(`OpenCode config: ${file.path}`);
     }
 
-    // Both loader tiers are checked; a project-only config is a supported layout.
+    // Both loader tiers are checked; a project-only config is a supported layout. A link can come or go while the path is
+    // made, which then names the folded place, so a fault on either side of that counts, as for the loaders.
+    const before = homeFault();
     const userTierBase = eidnaraUserConfigBasePath() ?? null;
     if (userTierBase === null && userPathsAvailable) {
         fail(
@@ -569,7 +572,7 @@ export async function runDoctor(
         );
     }
     // Under a home that no reader reads there is no user's file, and the loader's warning says why.
-    const fault = homeFault();
+    const fault = before ?? homeFault();
     const eidnaraConfigTiers = (
         [
             ...(userTierBase !== null && !fault
@@ -601,13 +604,16 @@ export async function runDoctor(
             failed = "parse failed";
             checkNesting(rawText, 1);
             const substituted = substituteConfigVariables({
-                text: rawText,
+                // The keys that take literals alone go out first, as in the loader.
+                text: tier.isProjectConfig ? rawText : screenUserTier(rawText).text,
                 configPath: tier.path,
                 isProjectConfig: tier.isProjectConfig,
             }).text;
             checkNesting(substituted);
             const { plain } = parseJsoncObject(substituted);
-            pass(`Eidnara ${tier.label} ${fileName} parses as valid JSONC`);
+            const isWhole = tier.isProjectConfig || !screenUserTier(rawText).unread;
+            const behind = isWhole ? "" : " only behind the replacement of its tokens";
+            pass(`Eidnara ${tier.label} ${fileName} parses as valid JSONC${behind}`);
             const withoutEffect = tier.isProjectConfig ? undefined : keysWithoutEffectText(plain);
             if (withoutEffect !== undefined) warn(withoutEffect);
         } catch (err) {

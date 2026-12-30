@@ -18,6 +18,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { userEidnaraConfigPath } from "../opencode-runner/spawn";
 import { isSensitiveEnvKey } from "../secret-env-keys";
+import { writeUserFile } from "../user-file";
 
 export const REPO_ROOT = resolve(import.meta.dir, "../../../..");
 export const PI_PLUGIN_ROOT = join(REPO_ROOT, "packages/pi-plugin");
@@ -199,8 +200,6 @@ export interface PiRunnerOptions {
      * with the project trusted for the run (`--approve`); Pi otherwise starts with them off.
      */
     promptTemplates?: boolean;
-    /** The `ANTHROPIC_API_KEY` that the plugin shows the daemon. Pi itself takes the key of its command line. */
-    anthropicKey?: string;
     /**
      * The file that the user's `pi` command runs. Pi is started from it as the user starts it: the plugin comes from
      * the `packages` of its settings and from no flag, and none of this process's credentials reaches it, as the
@@ -223,6 +222,10 @@ export interface PiRunnerOptions {
     };
     /** The file of the session that Pi goes on with; a new session when unset. */
     sessionFile?: string;
+    /** Pi begins a fork of `sessionFile` (`pi --fork`) and leaves that session as it is. */
+    isFork?: boolean;
+    /** Starts Pi over the files that `writeConfigs` and a step since have left, and writes none. */
+    keepsConfigs?: boolean;
 }
 
 export function createPiIsolatedEnv(): PiIsolatedEnv {
@@ -337,7 +340,7 @@ export function writeConfigs(env: PiIsolatedEnv, opts: PiRunnerOptions): void {
     };
     const userConfigPath = userEidnaraConfigPath(env);
     mkdirSync(dirname(userConfigPath), { recursive: true });
-    writeFileSync(userConfigPath, JSON.stringify(eidnara, null, 2));
+    writeUserFile(userConfigPath, JSON.stringify(eidnara, null, 2));
 }
 
 /**
@@ -353,7 +356,7 @@ const INHERITED_ROLE_MARKERS = new Set([
 
 export function childEnv(
     env: PiIsolatedEnv,
-    opts: Pick<PiRunnerOptions, "anthropicKey" | "bedrock" | "command" | "extraEnv"> = {},
+    opts: Pick<PiRunnerOptions, "bedrock" | "command" | "extraEnv"> = {},
 ): Record<string, string> {
     const result: Record<string, string> = {};
     for (const [key, value] of Object.entries(process.env)) {
@@ -373,7 +376,7 @@ export function childEnv(
     // a path under `baseDir` ties the log's lifetime to the isolated environment.
     result.EIDNARA_LOG_PATH = join(env.baseDir, "eidnara.log");
     if (opts.bedrock) Object.assign(result, opts.bedrock.env);
-    else result.ANTHROPIC_API_KEY = opts.anthropicKey ?? "test-key-not-real";
+    else result.ANTHROPIC_API_KEY = "test-key-not-real";
     result.PI_OFFLINE = "1";
     result.PI_SKIP_VERSION_CHECK = "1";
     return { ...result, ...opts.extraEnv };

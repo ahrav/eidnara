@@ -238,7 +238,9 @@ impl KernelStore {
     /// returns `ReferenceCommit`, and so does a new deletion ahead of which a
     /// reservation that an earlier ingest left could not be removed. So does a
     /// deletion that is durable and that the store could not record as
-    /// acknowledged; a repeat reports it.
+    /// acknowledged; a repeat reports it, but for one by an evidence id whose
+    /// address was forgotten since ([`KernelStore::forget_artifact_address`]),
+    /// which is `ReferenceUnavailable`.
     pub fn delete_artifact(
         &self,
         request: ArtifactDeletionRequest,
@@ -812,6 +814,9 @@ fn load_artifact_state(
                 .ok_or_else(|| ArtifactError::new(ArtifactErrorKind::ReferenceUnavailable))?;
             if !is_artifact_digest(&stored) {
                 return Err(ArtifactError::new(ArtifactErrorKind::InvalidInput));
+            }
+            if super::is_forgotten_address(&stored) {
+                return Err(ArtifactError::new(ArtifactErrorKind::ReferenceUnavailable));
             }
             stored
         }

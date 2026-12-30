@@ -8,8 +8,8 @@
 
 import type { BindIdentity } from "@eidnara/opencode/shared/host-client";
 import type { ScriptedCapture } from "./bedrock-peer/answers";
-import { waitFor } from "./bedrock-peer/scenario";
 import type { BedrockPeer, CapturedBedrockRequest } from "./bedrock-peer/server";
+import { waitFor } from "./harness-primitives";
 import type { HermeticHostStack } from "./rust-runner/hermetic-host";
 
 export interface Rule {
@@ -52,10 +52,10 @@ export interface Talk {
 }
 
 /** The last `<project-memory>` block of a request. The guidance in the system prompt names the tag as well. */
-export function memoryBlock(request: CapturedBedrockRequest): string {
+export function memoryBlock(request: Pick<CapturedBedrockRequest, "request">): string {
     const text = `${request.request?.system ?? ""}\n${request.request?.messages ?? ""}`;
     const end = text.lastIndexOf("</project-memory>");
-    const start = text.lastIndexOf("<project-memory>", end);
+    const start = text.lastIndexOf("<project-memory>\n", end);
     return end < 0 || start < 0 ? "" : text.slice(start, end);
 }
 
@@ -67,7 +67,8 @@ export function standingRules(request: CapturedBedrockRequest): string[] {
     const section = /<PROJECT_RULES(?: [^>]*)?>\n([\s\S]*?)\n<\/PROJECT_RULES>/.exec(
         memoryBlock(request),
     )?.[1];
-    return (section ?? "").split("\n").map((row) => row.replace(/^\S+: /, ""));
+    // A row goes on in the lines below it that are indented.
+    return (section ?? "").split(/\n(?! )/).map((row) => row.replace(/^\S+: /, ""));
 }
 
 const FIRST_FILLER = "filler turn 1:";
@@ -99,7 +100,14 @@ export function requestsFor(peer: BedrockPeer, prompt: string): CapturedBedrockR
     );
 }
 
-/** What memory holds of the project, by its text, with whether it is `visible` or only `labeled` for the search. */
+/** A read left rows out. `held` counts the texts of memory on the page that came. */
+export class CutPageError extends Error {
+    constructor(readonly held: number) {
+        super("memory was not read whole: the page was cut");
+    }
+}
+
+/** What memory holds of the project, by its text, with whether it is `visible` or only `labeled` for the search. A read that was refused or cut throws. */
 export async function storedStatements(
     host: HermeticHostStack,
     identity: BindIdentity,
@@ -111,12 +119,15 @@ export async function storedStatements(
         surface: "explicit_search",
         gated: false,
     });
-    const rows = (read.rows ?? []) as {
+    if (!Array.isArray(read.rows)) {
+        throw new Error(`memory was not read: ${JSON.stringify(read.state ?? read)}`);
+    }
+    const rows = read.rows as {
         object?: { domain_id?: unknown };
         visibility?: unknown;
         decision?: { payload?: { summary?: unknown } } | null;
     }[];
-    return new Map(
+    const texts = new Map(
         rows.flatMap(({ object, visibility, decision }) => {
             const summary = decision?.payload?.summary;
             return object?.domain_id === "memory" && typeof summary === "string"
@@ -124,6 +135,8 @@ export async function storedStatements(
                 : [];
         }),
     );
+    if (read.truncated === true) throw new CutPageError(texts.size);
+    return texts;
 }
 
 /** Types each rule in a session of its own turn, and waits until each has been read for memory. */

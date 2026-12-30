@@ -36,9 +36,9 @@ const BUDGET: Duration = Duration::from_secs(30);
 /// Pinned digests of the committed release files, restated from `release_contract_tests` so the
 /// binary's metadata output is checked against an independent literal instead of the same embedded string.
 const RELEASE_CONTRACT_SHA256: &str =
-    "e8dbf8769fc218e15645eb678d99a5d5e925c6b57400242472a733cc2c08b7f4";
+    "237efe2a543330c8160a2c6b79bca4b9b17e949c6350adf20c7e24a2f53e91ea";
 const PRODUCTION_INPUTS_LOCK_SHA256: &str =
-    "cf7fc4472a152a2a5c9002ee92bbc6e6fbe39fa26615eebaee480d652b859d51";
+    "13c30c5b8d147b85f625bd4bf4ba3f5a2a95100b279b76949827cfc0d5acd70d";
 /// The name of the key that an envelope of these tests carries. A scanner for secrets takes such a name beside a value
 /// for a secret, so each line holds one of the two.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
@@ -129,6 +129,18 @@ fn run_with_envelope_and_env(
             .expect("eidnara-host exits with a code"),
         stdout: String::from_utf8(output.stdout).expect("stdout is UTF-8"),
         stderr: String::from_utf8(output.stderr).expect("stderr is UTF-8"),
+    }
+}
+
+/// Runs the test seeder with `statement` under the data root `root`.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn seed_with(root: &Path, statement: &str) -> CliOutput {
+    use support::gateway_process::{ended, seeding_command};
+    let (code, stdout, stderr) = ended(seeding_command(root, statement));
+    CliOutput {
+        code,
+        stdout,
+        stderr,
     }
 }
 
@@ -2449,6 +2461,9 @@ fn await_model_call(
         identity
             .credential_fingerprints
             .insert(provider.to_owned(), claim);
+        identity
+            .provider_addresses
+            .insert(provider.to_owned(), "not_moved".to_owned());
         let target = host_runtime::RouteTarget {
             module_id: "model_execution".to_owned(),
             kind: host_runtime::TargetKind::ManagementSurface,
@@ -3843,7 +3858,7 @@ async fn a_started_daemon_reads_the_configuration_home_whose_name_is_no_utf8() {
         "ledger",
         "the ledger sits under the north window",
     );
-    let seeded = run(&data, &["gateway", "--seed", &seed]);
+    let seeded = seed_with(&data, &seed);
     assert_eq!(seeded.code, 0, "seeding failed: {}", seeded.stderr);
 
     let found = || {
@@ -4007,7 +4022,8 @@ fn full_pipe() -> (std::io::PipeReader, std::io::PipeWriter) {
 /// waited for the reader
 /// would keep every other one out, and one that gave the line the 2 s of a gateway's exit would hold the lock as long.
 /// A `start` writes the cause of a refused payload under the same lock, and is held to the same on the target that
-/// it stages a payload for.
+/// it stages a payload for. So are a `start` and a `restart` whose envelope cannot be read, which write its cause ahead
+/// of any lock and answer the state that a look at the daemon finds, as `wedged` beside the held fence.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_full_standard_error_that_nobody_reads_withholds_no_result() {
@@ -4031,10 +4047,21 @@ fn a_full_standard_error_that_nobody_reads_withholds_no_result() {
     assert_result(&wedged.json(), "stop", false, "wedged", "wedged");
 
     let (_unread, writer) = full_pipe();
+    let malformed = root.path().join("malformed");
+    std::fs::write(&malformed, "{").expect("an envelope that is cut");
+    let input_of = |args: &[&str]| {
+        let is_envelope = matches!(args, ["start" | "restart"]);
+        let path = if is_envelope {
+            malformed.as_path()
+        } else {
+            Path::new("/dev/null")
+        };
+        std::fs::File::open(path).expect("standard input")
+    };
     let ends = |data: &Path, args: &[&str], read: &CliOutput| {
         let began = Instant::now();
         let mut child = host_command(data, args)
-            .stdin(Stdio::null())
+            .stdin(input_of(args))
             .stdout(Stdio::piped())
             .stderr(writer.try_clone().expect("the full pipe"))
             .spawn()
@@ -4066,6 +4093,23 @@ fn a_full_standard_error_that_nobody_reads_withholds_no_result() {
     for (command, read) in [("stop", &wedged), ("status", &looked), ("probe", &looked)] {
         within_a_second(&fenced, &[command], read);
     }
+    let empty = root.path().join("empty");
+    for (data, state) in [(&empty, "stopped"), (&fenced, "wedged")] {
+        for command in ["start", "restart"] {
+            let output = host_command(data, &[command])
+                .stdin(input_of(&[command]))
+                .output()
+                .expect("eidnara-host runs");
+            let read = CliOutput {
+                code: output.status.code().expect("an exit code"),
+                stdout: String::from_utf8(output.stdout).expect("stdout is UTF-8"),
+                stderr: String::from_utf8(output.stderr).expect("stderr is UTF-8"),
+            };
+            assert_result(&read.json(), command, false, state, "internal_error");
+            assert_cause_or_nothing(&read.stderr, "launcher envelope is malformed");
+            within_a_second(data, &[command], &read);
+        }
+    }
     // On another target a `start` is refused for the platform, ahead of its payload and with no line.
     if cfg!(all(target_arch = "x86_64", target_env = "gnu")) {
         let fresh = root.path().join("fresh");
@@ -4082,6 +4126,53 @@ fn a_full_standard_error_that_nobody_reads_withholds_no_result() {
         assert!(coordination_dir(&fresh).join("transaction.lock").exists());
         within_a_second(&fresh, &named, &invalid);
     }
+}
+
+#[cfg(target_os = "linux")]
+const ENVELOPE_TIMED_OUT: &str = "launcher envelope read timed out";
+
+/// Holds that standard error has the line of `cause` and no other byte, or nothing. The command gives the line 100 ms to
+/// be written, so a loaded host can lose it beside a right answer.
+#[cfg(target_os = "linux")]
+fn assert_cause_or_nothing(stderr: &str, cause: &str) {
+    assert!(
+        stderr.is_empty() || stderr == format!("eidnara-host: {cause}\n"),
+        "standard error holds more than the line of {cause:?}: {stderr:?}"
+    );
+}
+
+/// Runs `command` for a caller that keeps its end of standard input open and writes nothing, and says how long it took.
+/// One that has not ended behind 30 seconds is killed and fails the test.
+#[cfg(target_os = "linux")]
+fn run_with_held_input(command: &str, data: &Path) -> (CliOutput, Duration) {
+    let asked = Instant::now();
+    let mut child = Command::new(BIN)
+        .arg(command)
+        .env_clear()
+        .env("XDG_DATA_HOME", data)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("eidnara-host spawns");
+    let held = child.stdin.take();
+    while child.try_wait().expect("the command's status").is_none() {
+        if asked.elapsed() >= Duration::from_secs(30) {
+            child.kill().expect("the command ends");
+            child.wait().expect("the command is reaped");
+            panic!("{command} waited for its caller's input without end");
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let took = asked.elapsed();
+    let output = child.wait_with_output().expect("the command's output");
+    drop(held);
+    let ended = CliOutput {
+        code: output.status.code().expect("an exit code"),
+        stdout: String::from_utf8(output.stdout).expect("stdout is UTF-8"),
+        stderr: String::from_utf8(output.stderr).expect("stderr is UTF-8"),
+    };
+    (ended, took)
 }
 
 /// A path of `bytes` bytes below `root`, which is not created.
@@ -4188,23 +4279,10 @@ fn a_data_root_too_long_for_the_setup_socket_is_refused_before_anything_is_writt
 
     // A caller that keeps its end of standard input open gets the same answer: no launcher envelope is waited for.
     for command in ["start", "restart"] {
-        let asked = Instant::now();
-        let mut child = Command::new(BIN)
-            .arg(command)
-            .env_clear()
-            .env("XDG_DATA_HOME", &too_long)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .expect("eidnara-host spawns");
-        let held = child.stdin.take();
-        let output = child.wait_with_output().expect("eidnara-host exits");
-        let took = asked.elapsed();
-        drop(held);
+        let (refused, took) = run_with_held_input(command, &too_long);
         assert!(took < Duration::from_secs(1), "{command} took {took:?}");
-        assert_eq!(output.status.code(), Some(1), "{command}");
-        let answer: Value = serde_json::from_slice(&output.stdout).expect("one result line");
+        assert_eq!(refused.code, 1, "{command}");
+        let answer = refused.json();
         assert_result(&answer, command, false, "unavailable", "data_dir_too_long");
         assert_eq!(answer["remediation"], "set_data_directory");
     }
@@ -4687,8 +4765,9 @@ fn a_look_without_a_daemon_judges_the_directories_as_a_start_does() {
 /// A caller that keeps its end of standard input open is refused an insecure data root as a caller that hands the
 /// command no input is: `start` and `restart` wait for no launcher envelope and answer the root's reason and
 /// remediation, with the directory in the one line of standard error. A command that looks at the root only behind
-/// the envelope answers `internal_error` after the five seconds it waits for one. A directory above the root that does
-/// not open is refused by the same look, so a look that takes the rule's refusals alone waits there for an envelope.
+/// the envelope answers the end of its wait of five seconds in place of the root's reason. A directory above the root
+/// that does not open is refused by the same look, so a look that takes the rule's refusals alone waits there for an
+/// envelope.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn a_caller_that_holds_standard_input_open_is_refused_an_insecure_data_root_at_once() {
@@ -4698,28 +4777,6 @@ fn a_caller_that_holds_standard_input_open_is_refused_an_insecure_data_root_at_o
     std::fs::create_dir(&shared).expect("directory");
     std::fs::set_permissions(&shared, std::fs::Permissions::from_mode(0o777)).expect("its mode");
 
-    let ask = |command: &str, data: &Path| {
-        let asked = Instant::now();
-        let mut child = Command::new(BIN)
-            .arg(command)
-            .env_clear()
-            .env("XDG_DATA_HOME", data)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .expect("eidnara-host spawns");
-        let held = child.stdin.take();
-        let output = child.wait_with_output().expect("eidnara-host exits");
-        let took = asked.elapsed();
-        drop(held);
-        let refused = CliOutput {
-            code: output.status.code().expect("an exit code"),
-            stdout: String::from_utf8(output.stdout).expect("stdout is UTF-8"),
-            stderr: String::from_utf8(output.stderr).expect("stderr is UTF-8"),
-        };
-        (refused, took)
-    };
     // An envelope is waited for five seconds, so half a second less tells the two answers apart under any load.
     let at_once = |command: &str, took: Duration| {
         assert!(
@@ -4728,7 +4785,7 @@ fn a_caller_that_holds_standard_input_open_is_refused_an_insecure_data_root_at_o
         );
     };
     for command in ["start", "restart"] {
-        let (refused, took) = ask(command, &shared);
+        let (refused, took) = run_with_held_input(command, &shared);
         assert_insecure_root(&refused, command, &shared);
         assert_eq!(refused.stderr.lines().count(), 1, "{:?}", refused.stderr);
         at_once(command, took);
@@ -4745,7 +4802,7 @@ fn a_caller_that_holds_standard_input_open_is_refused_an_insecure_data_root_at_o
     std::fs::create_dir_all(&below).expect("directories");
     for command in ["start", "restart"] {
         std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).expect("close");
-        let (refused, took) = ask(command, &below);
+        let (refused, took) = run_with_held_input(command, &below);
         std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700)).expect("open");
         assert_eq!(refused.code, 1, "{command}: {}", refused.stdout);
         let answer = refused.json();
@@ -4965,11 +5022,7 @@ fn an_invalid_launcher_envelope_reports_harness_unavailable_not_internal_error()
         "restart_with_supported_harness",
         "the remediation comes from the `credential_value_too_large` subreason"
     );
-    assert!(
-        out.stderr.contains("credential value exceeds its size cap"),
-        "stderr names the validation failure: {:?}",
-        out.stderr
-    );
+    assert_cause_or_nothing(&out.stderr, "credential value exceeds its size cap");
     let restart = run_with_envelope(&data, &["restart"], Some(&oversized));
     assert_eq!(restart.code, 1);
     assert_result(
@@ -4987,38 +5040,83 @@ fn an_invalid_launcher_envelope_reports_harness_unavailable_not_internal_error()
     );
 }
 
+/// The wait of a start that got no envelope ends by itself behind its five seconds, no sooner and not ten seconds
+/// later, as a start that ran out of its time, which a harness asks for again.
 #[cfg(target_os = "linux")]
 #[test]
 fn an_open_envelope_pipe_with_no_writer_cannot_hold_start_indefinitely() {
     let root = tempfile::tempdir().expect("root");
-    let data = root.path().join("data");
-    let mut child = Command::new(BIN)
-        .arg("start")
-        .env_clear()
-        .env("XDG_DATA_HOME", &data)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("eidnara-host spawns");
-    // The parent keeps its end of stdin open and writes nothing, like a supervisor that supplies no envelope.
-    let held_stdin = child.stdin.take().expect("launcher stdin");
-    let started = Instant::now();
-    let output = child.wait_with_output().expect("start exits");
-    drop(held_stdin);
+    let (cut, took) = run_with_held_input("start", &root.path().join("data"));
     assert!(
-        started.elapsed() < Duration::from_secs(30),
-        "start must give up on the envelope read, took {:?}",
-        started.elapsed()
+        (Duration::from_secs(5)..Duration::from_secs(15)).contains(&took),
+        "the wait ended after {took:?}"
     );
+    assert_eq!(cut.code, 1);
+    let answer = cut.json();
+    assert_result(&answer, "start", false, "stopped", "startup_timeout");
+    assert_eq!(answer["remediation"], "inspect_daemon_process");
+    assert_eq!(answer["effects"], Value::Null);
+    assert_cause_or_nothing(&cut.stderr, ENVELOPE_TIMED_OUT);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_restart_whose_envelope_never_came_is_an_internal_error() {
+    let root = tempfile::tempdir().expect("root");
+    let (cut, _) = run_with_held_input("restart", &root.path().join("data"));
+    assert_eq!(cut.code, 1);
+    let answer = cut.json();
+    assert_result(&answer, "restart", false, "stopped", "internal_error");
+    assert_eq!(answer["remediation"], "report_bug");
+    assert_eq!(effects(&answer), (false, false));
+    assert_cause_or_nothing(&cut.stderr, ENVELOPE_TIMED_OUT);
+}
+
+/// A start whose standard input no read can read got no time to run out of: it is no start that was cut.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_start_whose_envelope_read_fails_is_an_internal_error() {
+    let root = tempfile::tempdir().expect("root");
+    let directory = std::fs::File::open(root.path()).expect("a directory");
+    let output = host_command(&root.path().join("data"), &["start"])
+        .stdin(directory)
+        .output()
+        .expect("eidnara-host runs");
     assert_eq!(output.status.code(), Some(1));
     let value: Value = serde_json::from_slice(&output.stdout).expect("one JSON result");
     assert_result(&value, "start", false, "stopped", "internal_error");
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(
-        stderr.contains("launcher envelope read timed out"),
-        "stderr must name the cause: {stderr:?}"
-    );
+}
+
+/// An envelope that is over the bound of 64 KiB, and one of a schema that the command does not know, came in time:
+/// neither is a start that was cut. The first one is a whole envelope but for its length, so its length alone refuses
+/// it.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_start_whose_envelope_is_too_long_or_of_an_unknown_schema_is_an_internal_error() {
+    let root = tempfile::tempdir().expect("root");
+    let envelope = root.path().join("envelope");
+    for (bytes, cause) in [
+        (
+            format!("{}{}", r#"{"schema":2}"#, " ".repeat(64 * 1024)),
+            "launcher envelope exceeds size bound",
+        ),
+        (
+            r#"{"schema":0}"#.to_owned(),
+            "unsupported launcher envelope schema",
+        ),
+    ] {
+        std::fs::write(&envelope, bytes).expect("an envelope");
+        let output = host_command(&root.path().join("data"), &["start"])
+            .stdin(std::fs::File::open(&envelope).expect("standard input"))
+            .output()
+            .expect("eidnara-host runs");
+        assert_eq!(output.status.code(), Some(1), "{cause}");
+        let value: Value = serde_json::from_slice(&output.stdout).expect("one JSON result");
+        assert_eq!(value["remediation"], "report_bug", "{cause}");
+        assert_result(&value, "start", false, "stopped", "internal_error");
+        let stderr = String::from_utf8(output.stderr).expect("stderr is UTF-8");
+        assert_cause_or_nothing(&stderr, cause);
+    }
 }
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
@@ -5856,8 +5954,8 @@ async fn activated_connections(observer: &host_runtime::Client) -> u64 {
 
 /// ID5 and C8: on a daemon the binary started with no harness, a gateway's connect, Bind, Find and Read leave the
 /// active selection file, its bytes and its inode, and the daemon id as they were read before the session, and the
-/// daemon still answers `healthy`. The test captures `selection_before` and `id_before` before a gateway seeds one
-/// memory, so the comparison covers both gateway processes. ID5's "sends no start request": an observer's connection
+/// daemon still answers `healthy`. The test captures `selection_before` and `id_before` before the test seeder writes
+/// one memory, so the comparison covers the seeder and the gateway. ID5's "sends no start request": an observer's connection
 /// counts the connections the daemon activated across the session, which is the gateway's own and no other, and a
 /// `start` at the running daemon, which answers `already_running` and changes nothing else, raises that count. Once
 /// the daemon is stopped, a gateway under the same data root, where the staged payload a start
@@ -5894,10 +5992,7 @@ async fn a_gateway_leaves_a_running_daemon_as_it_was_and_starts_none_once_it_sto
     let (workspace, summary) = ("ws-preserved", "the ledger sits under the north window");
     std::fs::write(data.join("eidnara").join("portable-seeding.marker"), b"")
         .expect("the seeding marker is written");
-    let seeded = run(
-        &data,
-        &["gateway", "--seed", &put(workspace, "ledger", summary)],
-    );
+    let seeded = seed_with(&data, &put(workspace, "ledger", summary));
     assert_eq!(seeded.code, 0, "seeding failed: {}", seeded.stderr);
     let written = seeded.json();
     let key = written["object_id"]
@@ -6137,10 +6232,7 @@ async fn a_daemon_killed_inside_its_stores_inspection_leaves_no_copy_of_the_stor
     let (workspace, summary) = ("ws-killed", "the lantern rests under the stair");
     std::fs::write(data.join("eidnara").join("portable-seeding.marker"), b"")
         .expect("the seeding marker is written");
-    let seeded = run(
-        &data,
-        &["gateway", "--seed", &put(workspace, "lantern", summary)],
-    );
+    let seeded = seed_with(&data, &put(workspace, "lantern", summary));
     assert_eq!(seeded.code, 0, "seeding failed: {}", seeded.stderr);
     let written = seeded.json();
     let key = written["object_id"]
@@ -6314,7 +6406,7 @@ async fn a_daemon_started_behind_a_lost_kernel_log_answers_unavailable_and_behin
     std::fs::write(data.join("eidnara").join("portable-seeding.marker"), b"")
         .expect("the seeding marker is written");
     let seed = |write: &str| {
-        let seeded = run(&data, &["gateway", "--seed", write]);
+        let seeded = seed_with(&data, write);
         assert_eq!(seeded.code, 0, "seeding failed: {}", seeded.stderr);
         seeded.json()
     };
@@ -6616,6 +6708,45 @@ fn status_does_not_answer_healthy_for_a_daemon_that_refused_a_store_another_buil
     janitor.active = stopped.code != 0;
     assert_eq!(stopped.code, 0, "{} {}", stopped.stdout, stopped.stderr);
     assert!(family() == before, "the refused store's files changed");
+}
+
+/// A data root whose `eidnara/context/store.db` the engine reads as malformed: the open refuses the store at its first
+/// attempt, as the log's first line of it says, and the `status` behind it fails on `readiness.storage` with
+/// `storage_unavailable`. A daemon that tries such a store again writes the attempt's line, which has other first words.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn status_fails_for_a_daemon_that_refused_a_malformed_store() {
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let descriptor = daemon::managed_store_descriptor(&data).expect("the store's descriptor");
+    drop(memory_store::MemoryStore::open(&descriptor).expect("a store"));
+    let store = data.join("eidnara/context/store.db");
+    let mut bytes = std::fs::read(&store).expect("the store's file");
+    // The first page's tree, behind the file's header of 100 bytes.
+    bytes[100..200].fill(0xff);
+    std::fs::write(&store, bytes).expect("the damaged store");
+
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: true,
+    };
+    let payload_arg = payload.to_str().expect("payload path");
+    let out = run(&data, &["start", "--payload-dir", payload_arg]);
+    assert_eq!(out.code, 0, "start failed: {} {}", out.stdout, out.stderr);
+    let line = wait_for_log_line(&data, "daemon: store open ");
+    assert!(
+        line.contains("daemon: store open failed: ")
+            && line.contains("database disk image is malformed")
+            && line.contains(store.to_str().expect("the store's path")),
+        "{line}"
+    );
+    assert_status_fails(&data, "readiness.storage", "storage_unavailable");
+    let stopped = run(&data, &["stop"]);
+    janitor.active = stopped.code != 0;
+    assert_eq!(stopped.code, 0, "{} {}", stopped.stdout, stopped.stderr);
 }
 
 /// Runs the host binary under `root` as [`run`] does, with its standard error on `/dev/full`, which refuses every

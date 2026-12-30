@@ -15,6 +15,24 @@ const areUnread = (summaries: string): boolean =>
         .split(/\n+(?=## )/)
         .every((summary) => UNREAD_SUMMARY.test(summary));
 
+/** Whether an m0 text has the project's memory. The wire document puts that block at its end. */
+export const endsInMemory = (m0: string): boolean => m0.endsWith("\n</project-memory>");
+
+/** Whether an m0 text without that block is whole up to its end, where its history stands, also an empty one. */
+export const endsInHistory = (m0: string): boolean => m0.endsWith("</session-history>");
+
+/**
+ * An m0 text without the `<project-memory>` block that ends it, or `undefined` where the block does
+ * not begin. The daemon escapes its rows, so the last opening tag is the block's own. A mask that begins
+ * ahead of the block can take that tag along and leave rows behind it.
+ */
+export function withoutMemoryBlock(m0: string): string | undefined {
+    if (!endsInMemory(m0)) return m0;
+    const opening = m0.lastIndexOf("\n\n<project-memory>\n");
+    if (opening >= 0) return m0.slice(0, opening);
+    return m0.startsWith("<project-memory>\n") ? "" : undefined;
+}
+
 /**
  * The place behind the block `tag` that begins at `from` in `text`, and behind the `gap` that follows
  * it: `from` where none begins there, -1 where it does not end. A closing tag counts only where

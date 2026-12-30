@@ -209,6 +209,8 @@ export function foldAuthorityStatus(
     const rootMismatch =
         daemon.userConfigPath !== undefined &&
         plugin.userConfigPath !== undefined &&
+        // Most often the two are spelled alike, and a sidebar asks at each poll.
+        daemon.userConfigPath !== plugin.userConfigPath &&
         configRoot(daemon.userConfigPath) !== configRoot(plugin.userConfigPath);
     const warnings: string[] = [];
     const labels: string[] = [];

@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
@@ -94,6 +94,15 @@ const PAYLOAD_TARBALL = [
 ]
     .map((path) => `package/${path}`)
     .sort();
+const { pi } = JSON.parse(
+    readFileSync(join(rootDir, "release/production-inputs.lock.json"), "utf8"),
+).harnesses as {
+    pi: { closure: { manifest_path: string }; also_qualified?: { closure: { manifest_path: string } }[] };
+};
+/** The files of each pinned Pi, which setup and doctor of the CLI compare a Pi with. */
+const PI_MANIFESTS = [pi, ...(pi.also_qualified ?? [])].map(
+    ({ closure }) => `package/dist/${basename(closure.manifest_path)}`,
+);
 const TEST_FILE = /\.test\./;
 type Pattern = string | RegExp;
 interface TarballRule {
@@ -156,8 +165,9 @@ const TARBALL_RULES: Record<string, TarballRule> = {
             "package/package.json",
             "package/dist/index.js",
             "package/dist/dispatch.js",
+            ...PI_MANIFESTS,
         ],
-        ships: ["package/dist/index.js", "package/dist/dispatch.js"],
+        ships: ["package/dist/index.js", "package/dist/dispatch.js", ...PI_MANIFESTS],
         omits: [TEST_FILE],
     },
     "@eidnara/shm-native": {
@@ -1028,6 +1038,33 @@ function main(): void {
                 ready.check?.status === "pass",
             "the installed payload's embedding lane reports ready in daemon status and passes daemon doctor",
             JSON.stringify({ status: ready.status.parsed.readiness, check: ready.check }),
+        );
+        // A read that a busy machine held past its second leaves the block out until the daemon's next health report.
+        const queueDeadline = performance.now() + 2 * LANE_OBSERVATION_LAG_MS;
+        let queued = ready.status;
+        while (queued.parsed.memory_capture === undefined && performance.now() < queueDeadline) {
+            Bun.sleepSync(250);
+            queued = daemon(cli, project, "status");
+        }
+        assertDaemon("status", queued, 0, { ok: true, state: "running", command: "status" });
+        const { sampled_at_ms, ...counts } = record(queued.parsed.memory_capture) ?? {};
+        const empty = {
+            waiting: 0,
+            leased: 0,
+            retrying: 0,
+            paused: 0,
+            prepared: 0,
+            oldest_pending_age_ms: 0,
+            next_pause_end_in_ms: 0,
+            stored: 0,
+            given_up: 0,
+            ended: 0,
+            refused: 0,
+        };
+        assert(
+            Number(sampled_at_ms) > 0 && Bun.deepEquals(counts, empty),
+            "daemon status holds the twelve counts of the daemon's capture queue",
+            describe(queued.result),
         );
         // The shipped review commands reach the running daemon through the
         // installed transport.

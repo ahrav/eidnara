@@ -51,7 +51,7 @@ pub enum MemoryClassifierTerminalKind {
     Cancelled,
     /// A dispatch marker exists but the run's outcome can no longer be learned.
     Unknown,
-    /// The producer proved that no model saw the request: it was not sent, or the host refused it for its credential.
+    /// The producer proved that no model saw the request: it was not sent, or the host refused it for its credential or its address.
     /// Only attempt rows end this way; `count_memory_classifier_attempts` excludes them.
     NotSent,
 }

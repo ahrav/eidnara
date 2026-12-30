@@ -12,11 +12,12 @@ use tokio_util::sync::CancellationToken;
 use super::{Mark, Room, Statement};
 use crate::history_summarizer::HistorySummarizerProducerDriver;
 use crate::history_summarizer_producer::{
-    ErrorClass, HistorySummarizerProducerError, HistorySummarizerSendOutcome,
+    ErrorClass, HistorySummarizerProducerError, HistorySummarizerSendOutcome, StatedAddresses,
 };
 use crate::kernel_routes::{self, KernelOpenCoordinator, ProjectBinding};
 use crate::memory_capture::UserConsent;
 use crate::memory_capture::switch::CaptureWord;
+use crate::model_usage::{self, AttachedCall, Call, ModelUsage, PendingCall, ProjectKind};
 use crate::{HandlerCore, HistorySummarizerProducerFactory, RouteBindings, TaskAdmission};
 
 /// Judging runs under way at once in the daemon. A run's calls share the
@@ -191,6 +192,7 @@ impl Judging {
 pub(crate) struct Starter {
     judging: Arc<Judging>,
     factory: Arc<dyn HistorySummarizerProducerFactory>,
+    model_usage: Arc<ModelUsage>,
     admission: TaskAdmission,
     bindings: Arc<Mutex<RouteBindings>>,
 }
@@ -203,6 +205,7 @@ pub(crate) struct Run {
     pub(crate) project_root: PathBuf,
     pub(crate) harness: String,
     pub(crate) credential_fingerprints: BTreeMap<String, String>,
+    pub(crate) provider_addresses: StatedAddresses,
     pub(crate) model: String,
     /// The room of the block of the session whose drain starts the run, and then those of the project's open sessions.
     pub(crate) rooms: Vec<Room>,
@@ -215,6 +218,7 @@ impl HandlerCore {
         Starter {
             judging: Arc::clone(&self.block_order),
             factory: Arc::clone(&self.producer_factory),
+            model_usage: Arc::clone(&self.model_usage),
             admission: self.admission(),
             bindings: Arc::clone(&self.bindings),
         }
@@ -229,8 +233,9 @@ impl Starter {
         };
         run.rooms.extend(self.open_rooms(&run.project));
         let factory = Arc::clone(&self.factory);
+        let usage = Arc::clone(&self.model_usage);
         let _ = self.admission.spawn(async move {
-            let failed = run.judge(&slot, factory.as_ref()).await;
+            let failed = run.judge(&slot, factory.as_ref(), &usage).await;
             let judging = Arc::clone(&slot.judging);
             drop(slot);
             if let Some(class) = failed {
@@ -286,12 +291,14 @@ impl Failed {
 /// Why a model call left no reply.
 enum CallFailure {
     Class(&'static str),
+    OutputCapped,
     /// The provider refused the request ([`may_refuse`]). The run reports
     /// it as `model_failed`.
     Refused,
     /// No model has seen the request: Pi does not have the model that the call
-    /// named, the host refused the send for its provider's credential, or the
-    /// call's wait ended before the send was let go. Holds the class that the
+    /// named, the host refused the send for its provider's credential, for
+    /// where the session's harness calls it or for the harness, or the call's
+    /// wait ended before the send was let go. Holds the class that the
     /// run reports.
     Unsent(&'static str),
     /// [`Asked::NotPermitted`]. Where `may_be_asked`, a first send had gone out
@@ -305,8 +312,9 @@ enum CallFailure {
 /// request for what it holds. The run's failure is the model's and the
 /// host classes it as a context overflow, or as permanent with the text of
 /// a Pi run whose provider completed the response under a stop such as a
-/// content filter, or of an OpenCode run whose provider answered with a
-/// status that rejects the request as sent. The same request meets the
+/// content filter, of an OpenCode run that the provider's content filter
+/// ended, or of one whose provider answered with a status that rejects the
+/// request as sent. The same request meets the
 /// same end again, and a provider's content filter ends a run this way for
 /// one statement among the 40 a prompt holds. Every other failed run, among
 /// them a transient failure, a credential's, one the host gave no class,
@@ -336,6 +344,7 @@ fn may_refuse(error: &HistorySummarizerProducerError) -> bool {
 struct Answer {
     statements: Vec<Statement>,
     reply: String,
+    usage: Option<Call>,
     /// Whether the purge of the call's execution session counted as a
     /// deletion ([`Run::ask`]). A run whose purge did not starts no further
     /// batch.
@@ -366,6 +375,7 @@ impl Run {
         &self,
         slot: &Slot,
         factory: &dyn HistorySummarizerProducerFactory,
+        usage: &ModelUsage,
     ) -> Option<&'static str> {
         for batch in 0..MAX_BATCHES {
             if self.cancel.is_cancelled() {
@@ -383,7 +393,7 @@ impl Run {
             if batch == 0 && !self.crowds_a_block().await {
                 return None;
             }
-            let answer = match self.ask(&slot.judging, factory, batch, None).await {
+            let answer = match self.ask(&slot.judging, factory, usage, batch, None).await {
                 Ok(Asked::Reply(answer)) => answer,
                 Ok(Asked::NoRows | Asked::ReadFailed | Asked::Cancelled | Asked::NotPermitted) => {
                     return None;
@@ -391,7 +401,11 @@ impl Run {
                 Err(Failed {
                     class,
                     refused: Some(rows),
-                }) => return self.isolate(&slot.judging, factory, rows, class).await,
+                }) => {
+                    return self
+                        .isolate(&slot.judging, factory, usage, rows, class)
+                        .await;
+                }
                 Err(failed) => return Some(failed.class),
             };
             if let ControlFlow::Break(ended) = self.keep(answer).await {
@@ -410,6 +424,9 @@ impl Run {
             .map(|(number, mark)| (answer.statements[number - 1].memory.clone(), mark))
             .collect();
         if marks.is_empty() {
+            if let Some(usage) = answer.usage {
+                usage.refuse();
+            }
             return ControlFlow::Break(Some("reply_unreadable"));
         }
         if !self.record(marks).await {
@@ -449,6 +466,7 @@ impl Run {
         &self,
         judging: &Arc<Judging>,
         factory: &dyn HistorySummarizerProducerFactory,
+        usage: &ModelUsage,
         rows: Vec<Statement>,
         batch_class: &'static str,
     ) -> Option<&'static str> {
@@ -468,7 +486,7 @@ impl Run {
                 return None;
             }
             let only: HashSet<String> = self.mark_ids(&part).into_iter().collect();
-            let asked = self.ask(judging, factory, MAX_BATCHES + call, Some(&only));
+            let asked = self.ask(judging, factory, usage, MAX_BATCHES + call, Some(&only));
             match asked.await {
                 Ok(Asked::Reply(answer)) => {
                     if let ControlFlow::Break(ended) = self.keep(answer).await {
@@ -555,7 +573,7 @@ impl Run {
     /// its start, or its reply. From the read on a batch's rows
     /// are noted as asked, whether or not the request left the daemon, and
     /// forgotten when Pi does not have the model or the host refused the send
-    /// for its provider's credential, since the user can put either right,
+    /// for its provider's credential or address, since the user can put each right,
     /// when the call's wait ended before the send was let go, and when the
     /// user's file does not permit the request,
     /// which is asked just before it goes out, or says once the reply is in
@@ -594,6 +612,7 @@ impl Run {
         &self,
         judging: &Arc<Judging>,
         factory: &dyn HistorySummarizerProducerFactory,
+        usage: &ModelUsage,
         batch: usize,
         only: Option<&HashSet<String>>,
     ) -> Result<Asked, Failed> {
@@ -609,6 +628,7 @@ impl Run {
             &self.project_root,
             &self.harness,
             &self.credential_fingerprints,
+            &self.provider_addresses,
         );
         let mut producer = tokio::select! {
             biased;
@@ -630,7 +650,16 @@ impl Run {
             judging.note_asked(marks.clone());
         }
         let prompt = super::prompt(&statements);
-        let call = self.call(producer.as_mut(), &session, &prompt, remaining);
+        let pending = usage.prepare_project(self.project.digest(), ProjectKind::Sorting);
+        let mut attached = None;
+        let call = self.call(
+            producer.as_mut(),
+            &session,
+            &prompt,
+            remaining,
+            pending,
+            &mut attached,
+        );
         let reply = tokio::select! {
             biased;
             () = self.cancel.cancelled() => return Ok(Asked::Cancelled),
@@ -640,6 +669,7 @@ impl Run {
             producer.purge_session(&session).await,
             Ok(()) | Err(HistorySummarizerProducerError::CleanupFailed { primary: None, .. })
         );
+        let usage = attached.as_mut().and_then(AttachedCall::settle);
         if !session_deleted && !self.cancel.is_cancelled() {
             judging.report("session_not_deleted");
         }
@@ -655,8 +685,15 @@ impl Run {
             Ok(reply) => Ok(Asked::Reply(Answer {
                 statements,
                 reply,
+                usage,
                 session_deleted,
             })),
+            Err(CallFailure::OutputCapped) => {
+                if let Some(usage) = usage {
+                    usage.refuse();
+                }
+                Err(Failed::class("output_capped"))
+            }
             Err(CallFailure::Class(class)) => Err(Failed::class(class)),
             Err(CallFailure::Unsent(class)) => {
                 judging.forget_asked(&marks);
@@ -688,6 +725,8 @@ impl Run {
         session: &str,
         prompt: &str,
         remaining: impl Fn() -> Duration + Sync,
+        pending: Option<PendingCall>,
+        attached: &mut Option<AttachedCall>,
     ) -> Result<String, CallFailure> {
         let in_time = || !remaining().is_zero();
         let held_back = AtomicBool::new(false);
@@ -726,7 +765,7 @@ impl Run {
             Ok(Err(HistorySummarizerProducerError::TimedOut)) | Err(_) => {
                 return Err(out_of_time());
             }
-            Ok(Err(error)) if error.is_credential_refusal() => {
+            Ok(Err(error)) if error.is_host_terminal() && error.is_unsent() => {
                 return Err(CallFailure::Unsent("model_failed"));
             }
             // The producer asks once more ahead of a repeat, and gives the end of the first send where that is refused.
@@ -737,11 +776,12 @@ impl Run {
             Ok(Err(_)) if !in_time() => return Err(out_of_time()),
             Ok(Err(_)) => return Err(CallFailure::Class("model_failed")),
         };
+        *attached = model_usage::attach(pending, || producer.claim_usage_receipt(&handle.run_id));
         match producer
             .await_output_with_timeout(&handle.run_id, remaining())
             .await
         {
-            Ok(output) if output.length_capped => Err(CallFailure::Class("output_capped")),
+            Ok(output) if output.length_capped => Err(CallFailure::OutputCapped),
             Ok(output) => Ok(output.text),
             Err(HistorySummarizerProducerError::TimedOut) => Err(CallFailure::Class("timed_out")),
             Err(error) if may_refuse(&error) => Err(CallFailure::Refused),

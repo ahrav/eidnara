@@ -6,12 +6,13 @@ use std::sync::Mutex;
 use host_runtime::model_execution::config::MAX_ROUTE_SESSION_BYTES;
 
 /// Ids the gate keeps. The session whose last deletion is the oldest leaves first.
-const MAX_DELETED_SESSIONS: usize = 4096;
+pub(crate) const MAX_DELETED_SESSIONS: usize = 4096;
 /// The ids of a full set, each as long as a route's session can be, and the queue's slots.
 pub(super) const RETAINED_BYTES_BOUND: u64 =
     (MAX_DELETED_SESSIONS * (MAX_ROUTE_SESSION_BYTES + size_of::<(String, u64)>())) as u64;
 
-/// The capture commit gate. `session.delete` holds it while it deletes the session's rows, and
+/// The capture commit gate. `session.delete` holds it while it deletes the session's rows, a delete of a project's
+/// memory while it abandons the project's waiting messages, and
 /// every writer of a session's text or facts holds it while it writes, so that no deletion runs
 /// between two writes of one hold. A `memory.capture` request and the checkpoint of a transform ask what
 /// the gate guards whether their session is gone; the other writers ask fences of their own.
@@ -41,7 +42,8 @@ impl DeletedSessions {
         self.0.push_back((session.to_owned(), number));
     }
 
-    pub(super) fn contains(&self, session: &str) -> bool {
+    /// Whether the gate still names this session as deleted.
+    pub(crate) fn contains(&self, session: &str) -> bool {
         self.0.iter().any(|(deleted, _)| deleted == session)
     }
 

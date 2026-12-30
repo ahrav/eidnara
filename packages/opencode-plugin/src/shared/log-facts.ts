@@ -46,6 +46,7 @@ export const PASS_DECLINE_REASONS = [
     "capture_bytes",
     "invocation_budget",
     "unsupported_source",
+    "context_changed",
     "host_container",
     "source_changed",
     "publication_failed",
@@ -69,8 +70,10 @@ const ERROR_CLASSES = [
     ...["StaleRouteHandleError", "ProducerError", "DecodeError", "InboundFrameError"],
     ...["BootstrapError", "NativeLaunchError", "ContractViolation", "ReadinessProbeControlError"],
     ...["WaiterDetachedError", "StorageProbeDaemonMismatchError", "StoreLifecycleError"],
+    ...["LaneFullError", "ModuleLaneFullError"],
     ...["NativeCaptureError", "CaptureBudgetExceeded", "SourceRejected", "PassDeclined"],
     ...["AwsSourceError", "ProjectIdentityError", "UnknownConfigKeyError", "MemoryInputError"],
+    "UnusablePrincipalError",
     ...["QueryBoundsError", "RustToolSessionDeletedError", "SqliteRuntimeUnavailableError"],
     ...["OutputValidationError", "ReviewClassifierError"],
 ];

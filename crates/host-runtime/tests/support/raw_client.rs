@@ -517,6 +517,12 @@ impl RawClient {
             "harness": harness,
             "session": session,
         });
+        // As the plugins do it: a harness that calls a provider elsewhere claims it by zeros and states nothing of it.
+        let not_moved = credential_fingerprints
+            .iter()
+            .filter(|(_, claim)| **claim != "0".repeat(64))
+            .map(|(provider, _)| (provider.clone(), "not_moved".into()));
+        identity["provider_addresses"] = not_moved.collect::<serde_json::Map<_, _>>().into();
         identity["credential_fingerprints"] = credential_fingerprints.into();
         self.route_open_identity(kind, module_id, &identity).await
     }

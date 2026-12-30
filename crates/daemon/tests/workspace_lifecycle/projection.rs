@@ -6,63 +6,78 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use daemon::claim_sources::ClaimMaterializer;
+use daemon::kernel_route_fixtures::sha256_hex;
 use daemon::projection_gates::ProjectionHook;
-use daemon::projection_lifecycle::{ControlState, ProjectionLifecycle};
+use daemon::projection_lifecycle::ControlState;
+use daemon::search_lifecycle_owner::SearchLifecycleOwner;
 use daemon::search_seed::SeedVerification;
 use kernel::KernelStore;
 use serde_json::json;
 
-use super::claims::{NOW, late_publisher, materialize};
+use super::claims::{NOW, erased_record, late_publisher, materialize, object, traces};
 use super::route::write;
 use super::scene::*;
+use super::support::data_files::holding;
 use super::support::embedding_fixtures::{identity, kernel_incarnation_id};
-use super::support::kernel_daemon::{KernelDaemon, envelope};
+use super::support::kernel_daemon::{KernelDaemon, StartOptions, envelope};
 use super::support::projection_gate::{campaign_json, manifest_json, write_records};
 
 /// The places a projection's database stands in, below the data root.
-const FAMILIES: &str = "search-families/";
-const SEEDS: &str = "eidnara/lifecycle/generations/";
-const REPLACEMENT: &str = "search-lifecycle/replacement/";
+pub const FAMILIES: &str = "search-families/";
+pub const SEEDS: &str = "eidnara/lifecycle/generations/";
+pub const REPLACEMENT: &str = "search-lifecycle/replacement/";
 
 /// The daemon whose lifecycle owner may build a projection, with the claim consumer registered.
-async fn start() -> KernelDaemon {
+pub async fn start() -> KernelDaemon {
+    start_as("test").await
+}
+
+/// [`start`] with the bound route of `harness`.
+pub async fn start_as(harness: &str) -> KernelDaemon {
     let data = tempfile::tempdir().unwrap();
     let context = data.path().join("eidnara").join("context");
     drop(KernelStore::open(context.join("kernel")).unwrap());
     let identity = identity(&kernel_incarnation_id(&context));
     let hooks = manifest_json(&identity, &ProjectionHook::ALL);
     write_records(data.path(), &hooks, &campaign_json(&identity));
-    let daemon = KernelDaemon::start_in(data, None).await;
+    let options = StartOptions {
+        data: Some(data),
+        harness: harness.to_owned(),
+        ..StartOptions::default()
+    };
+    let daemon = KernelDaemon::start_with(options).await;
     ClaimMaterializer::register(&daemon.store(), NOW).unwrap();
     daemon
 }
 
-/// Waits until the daemon's own slices have brought the attempt, or any where none is named, to the current family.
-async fn current(daemon: &KernelDaemon, attempt: Option<&str>) {
-    let deadline = Instant::now() + Duration::from_secs(60);
-    loop {
-        // A slice holds the record's lock while it runs.
-        let state = ProjectionLifecycle::open(daemon.data_home()).map(|record| record.read());
-        if matches!(&state, Ok(ControlState::Current(intent))
-            if attempt.is_none_or(|attempt| attempt == intent.attempt_id))
-        {
-            return;
-        }
-        assert!(
-            Instant::now() < deadline,
-            "{attempt:?} is not current: {state:?}"
-        );
-        tokio::time::sleep(Duration::from_millis(50)).await;
+/// The lifecycle's record as the daemon's owner reads it, which takes no lock that a slice needs.
+fn record(daemon: &KernelDaemon) -> Option<ControlState> {
+    let owner = daemon.handler().search_lifecycle();
+    owner.map(|owner| owner.lifecycle_record())
+}
+
+/// The attempt that the lifecycle's record brought to the current family.
+fn current(owner: &SearchLifecycleOwner) -> Option<String> {
+    match owner.lifecycle_record() {
+        ControlState::Current(intent) => Some(intent.attempt_id),
+        _ => None,
     }
 }
 
-/// Has the operator's request rebuild the projection, behind the first build, which the daemon registers itself.
-async fn rebuild(daemon: &KernelDaemon) {
-    current(daemon, None).await;
+/// Has the operator's request rebuild the projection, behind the first build, which the daemon registers itself. The
+/// lifecycle's loop stands still while the request is recorded, and again behind the rebuild, until the next call or the
+/// daemon's end: its next slice starts the embeddings' supervisor on the new family, and the two write the family's
+/// files while a test reads them.
+pub async fn rebuild(daemon: &KernelDaemon) {
+    daemon.hold_slice(current).await;
     let request = envelope("search.lifecycle.rebuild", daemon.project(), json!({}));
     let recorded = daemon.call(request).await;
     assert_eq!(recorded["kind"], "recorded", "{recorded}");
-    current(daemon, recorded["attempt_id"].as_str()).await;
+    let attempt = recorded["attempt_id"].as_str().unwrap().to_owned();
+    let rebuilt = move |owner: &SearchLifecycleOwner| current(owner).filter(|it| *it == attempt);
+    daemon.hold_slice(rebuilt).await;
+    let owner = daemon.handler().search_lifecycle().unwrap();
+    assert!(owner.maintenance().is_none(), "a supervisor runs already");
 }
 
 /// The projection's places that hold a text.
@@ -91,15 +106,17 @@ async fn an_erase_waits_for_the_projection_to_be_rebuilt() {
     let all = BTreeSet::from([FAMILIES, SEEDS]);
     assert_eq!(places(root, &texts), all);
 
-    let attempt = || ProjectionLifecycle::open(root).map(|record| format!("{:?}", record.read()));
-    let stood = attempt().unwrap();
+    let attempt = || format!("{:?}", record(&daemon).expect("the owner"));
+    let stood = attempt();
     let first = write(&daemon, "erase", vec![erase("note")]).await;
     assert_eq!(first["erase"], pending("search_projection"));
     materialize(&store);
     let second = write(&daemon, "erase", vec![erase("note")]).await;
     assert_eq!(second["erase"], pending("search_projection"));
     assert_eq!(places(root, &texts), all);
-    assert_eq!(attempt().unwrap(), stood, "no rebuild was asked for");
+    // The slice that was held catches the family up with the erase and records what it asks for.
+    daemon.hold_slice(|_| Some(())).await;
+    assert_eq!(attempt(), stood, "no rebuild was asked for");
 
     rebuild(&daemon).await;
     materialize(&store);
@@ -176,8 +193,49 @@ async fn an_erase_waits_for_the_projection_to_be_rebuilt() {
     daemon.shutdown().await;
 }
 
+/// A rebuilt family keeps the receipt of the one ahead of it, with the address of each source of that time, and a disable
+/// compares the receipt with the Kernel's sources again. Behind an erase that overwrote one of these addresses the disable
+/// still ends the family. It rejects a comparison that takes the overwritten address for damage.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn search_is_disabled_behind_the_overwrite_of_an_address_that_its_receipt_names() {
+    let daemon = start().await;
+    let store = daemon.store();
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    write(&daemon, "kept", vec![insert("kept", "kept")]).await;
+    materialize(&store);
+    rebuild(&daemon).await;
+    write(&daemon, "erase", vec![erase("note")]).await;
+    materialize(&store);
+    rebuild(&daemon).await;
+    erased_record(&daemon, "note").await;
+    let texts = [prose("note", 12), prose("notewhy", 12)];
+    assert_eq!(traces(daemon.data_home(), &texts), (0, 0));
+    let address = sha256_hex(texts[0].as_bytes());
+    let named = holding(&daemon.data_home().join(FAMILIES), &[&address]);
+    assert!(!named[0].is_empty(), "the family's receipt names the text");
+
+    let ask = |method| envelope(method, daemon.project(), json!({}));
+    // A disable leaves its consumer registered where that has yet to pass a commit. The rebuild left the lifecycle's loop
+    // held, and each hold lets one slice through.
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        daemon.hold_slice(|_| Some(())).await;
+        let status = daemon.call(ask("search.lifecycle.status")).await;
+        if status["progress"]["lag_commits"] == 0 {
+            break;
+        }
+        assert!(Instant::now() < deadline, "{status}");
+    }
+    let answer = daemon.call(ask("search.lifecycle.disable")).await;
+    assert_eq!(answer["kind"], "disabled", "{answer}");
+    assert_eq!(answer["record"]["state"], "disabled", "{answer}");
+    assert_eq!(answer["record"]["deregistered"], true, "{answer}");
+    daemon.shutdown().await;
+}
+
 /// A family built behind the erase can hold the text too: one built while a late publication of it was live. Its
-/// snapshot stands behind the erase's commit and ahead of the descriptor's end, and the erase asks for another.
+/// snapshot stands behind the erase's commit and ahead of the descriptor's end, and the erase asks for another. Behind
+/// `done` that one's receipt still names the text's address, and the family of one more rebuild does not.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_projection_that_took_up_a_late_publication_is_pending() {
     let daemon = start().await;
@@ -199,7 +257,40 @@ async fn a_projection_that_took_up_a_late_publication_is_pending() {
     let answer = write(&daemon, "erase", vec![erase("note")]).await;
     assert_eq!(answer["erase"], done());
     assert_gone(daemon.data_home(), &texts);
+
+    let address = sha256_hex(prose("note", 12).as_bytes());
+    let named = || holding(&daemon.data_home().join(FAMILIES), &[&address]).remove(0);
+    assert!(!named().is_empty(), "the family's receipt names the text");
+    rebuild(&daemon).await;
+    assert_eq!(named(), Vec::<String>::new());
     daemon.shutdown().await;
+}
+
+/// The claim consumer has passed the erase, no artifact is left and the log is clear: a projection's file of unknown origin
+/// is the one cause of `pending`. No address is overwritten beside it, so the tip stands and both rows hold theirs, and
+/// the repeat without the file overwrites them. It rejects an overwrite that waits for the claims and the log alone.
+#[tokio::test]
+async fn no_address_is_overwritten_while_a_projection_is_the_cause() {
+    let daemon = KernelDaemon::start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    ClaimMaterializer::register(&store, NOW).unwrap();
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    materialize(&store);
+    write(&daemon, "erase", vec![erase("note")]).await;
+    materialize(&store);
+    let texts = [prose("note", 12), prose("notewhy", 12)];
+    let database = root.join(FAMILIES).join("lost/search/search.sqlite");
+    std::fs::create_dir_all(database.parent().unwrap()).unwrap();
+    std::fs::write(&database, b"").unwrap();
+    let tip = daemon.tip();
+    let beside = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!(beside["erase"], pending("search_projection"));
+    assert_eq!((daemon.tip(), traces(root, &texts).0), (tip, 2));
+    assert!(texts.iter().all(|text| !object(&daemon, text).exists()));
+    std::fs::remove_file(&database).unwrap();
+    let answer = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!(answer["erase"], done());
+    assert_eq!(traces(root, &texts), (0, 0));
 }
 
 /// A projection's file whose origin the daemon cannot tell is `pending` in each of the three places: a database of a

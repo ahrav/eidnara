@@ -31,7 +31,7 @@ record. No permanent prohibition on adding capabilities is inferred.
   exposes memory-only sources and calls `executeEidnaraSearch`. Its
   [execution, lines 188-304](../../../../../packages/opencode-plugin/src/tools/eidnara-search/execute.ts#searchPass)
   performs kernel-client reads. The
-  [client, lines 550-585](../../../../../packages/opencode-plugin/src/shared/kernel-client/client.ts#L577)
+  [client, lines 550-585](../../../../../packages/opencode-plugin/src/shared/kernel-client/client.ts#L589)
   sends `kernel.read`, not an `eidnara_search` facade request. That holds of
   the inspected revision. Since 2026-12-26 the wrapper has a second source,
   `session`: where Eidnara folds the project, it sends the facade below a
@@ -43,9 +43,14 @@ record. No permanent prohibition on adding capabilities is inferred.
   calls `search_history_segments_and_notes_for_session` and emits history
   title/body or note snippets. A direct facade test is not a registered
   model-tool witness and does not expose exact native occurrence bytes.
-- [Memory ranking, lines 474-496](../../../../../packages/opencode-plugin/src/tools/eidnara-search/kernel-memory-search.ts#L472)
+- [Memory ranking](../../../../../packages/opencode-plugin/src/tools/eidnara-search/kernel-memory-search.ts#searchKernelMemoryRows)
   emits exact object-id matches over memory decisions. The word `exact`
-  here does not certify native occurrence/revision fidelity.
+  here does not certify native occurrence/revision fidelity. Since #2110, which
+  is later than the inspected revision, the plugin's own scan also answers
+  `exact` where the query, with at least one ranking term, equals the session or
+  message id that the record of a captured memory names. That equality proves
+  no origin, and a ranked answer of the daemon's route ends the search ahead of
+  the scan.
 - [Pi entrypoint, lines 84-89, 367-370](../../../../../packages/pi-plugin/src/index.ts#L170)
   declared `PI_TRANSFORM_AVAILABLE = false` at the inspected revision and
   forced compaction off even when requested. Since `4ba36413a` (#850) it

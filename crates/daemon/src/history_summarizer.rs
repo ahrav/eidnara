@@ -31,7 +31,7 @@ use crate::history_summarizer_chunk::{counted_retry, is_placeholder_run_id};
 use crate::history_summarizer_citations::{ClaimsOutcome, ExtractionOutcome, FrozenAliasTable};
 use crate::history_summarizer_producer::{
     ErrorClass, ErrorClassification, HistorySummarizerProducer, HistorySummarizerProducerError,
-    INVALID_MODEL_CODE, ProducerOutput, RunHandle, RunState, attach_cleanup,
+    INVALID_MODEL_CODE, OVER_HOST_BOUND_CODE, ProducerOutput, RunHandle, RunState, attach_cleanup,
 };
 use crate::history_summarizer_validate::{
     HistorySummarizerChunk, HistorySummarizerValidationError, StoredHistorySegmentRange,
@@ -43,7 +43,8 @@ use crate::memory_reviewer::handoff::{
 use crate::summarizer_failures::AdmittedRun;
 use crate::transform::MAX_CAS_RETRIES;
 use host_runtime::model_execution::backend::{
-    HARNESS_UNAVAILABLE_DETAIL, is_provider_answer, is_provider_unavailable,
+    HARNESS_UNAVAILABLE_DETAIL, is_content_filter, is_provider_answer, is_provider_stop,
+    is_provider_unavailable, is_provider_unreached, is_stream_error,
 };
 use host_runtime::model_execution::protocol::ErrorScope;
 use host_runtime::model_execution::subprocess::canonical_provider;
@@ -77,6 +78,44 @@ pub(crate) fn paused_backoff_until(
         .map(|until| until.saturating_add(pause_ms))
         .filter(|until| *until > now_ms)
 }
+
+/// The extra pause limits repeat charges when any attempt in the latest run has an unexplained failure. The first [`UNEXPLAINED_AT_A_MINUTE`] consecutive runs on the same model chain add zero to the stored cooldown. Each later run doubles the total wait until the extra pause reaches [`EXHAUSTED_CHUNK_PAUSE_MS`]. A successful summary or a model chain change resets the extra pause to zero.
+///
+/// [`EXHAUSTED_CHUNK_PAUSE_MS`]: crate::history_summarizer_chunk::EXHAUSTED_CHUNK_PAUSE_MS
+pub(crate) fn unexplained_pause_ms(
+    summarizer: &HistorySummarizerDurableState,
+    model_chain: &[String],
+) -> i64 {
+    let Some(ended) = summarizer.model_failures.as_ref() else {
+        return 0;
+    };
+    if !ended.unexplained || ended.model_chain_digest != model_chain_digest(model_chain) {
+        return 0;
+    }
+    let doublings = ended.runs.saturating_sub(UNEXPLAINED_AT_A_MINUTE);
+    let wait =
+        HISTORY_SUMMARIZER_FAILURE_BACKOFF_MS.saturating_mul(2_i64.saturating_pow(doublings));
+    let longer = wait - HISTORY_SUMMARIZER_FAILURE_BACKOFF_MS;
+    longer.min(crate::history_summarizer_chunk::EXHAUSTED_CHUNK_PAUSE_MS)
+}
+
+/// Whether at least as many runs in a row ended without a summary as a chunk has before a placeholder can take its place, whatever the cause was: up to there each run tries something else. A user is told of it once. A placeholder does not end the row, and a run that gave way or that a restart cut is none of it. It is `false` where every model of the chain failed for what the harness has told already.
+pub(crate) fn keeps_failing(
+    summarizer: &HistorySummarizerDurableState,
+    model_chain: &[String],
+) -> bool {
+    summarizer.model_failures.as_ref().is_some_and(|ended| {
+        ended.runs >= crate::history_summarizer_chunk::PLACEHOLDER_AFTER_FAILURES
+            && ended.model_chain_digest == model_chain_digest(model_chain)
+            && ended
+                .models
+                .iter()
+                .any(|model| !model.cause.is_told_at_the_route())
+    })
+}
+
+/// The failed firings in a row behind which [`unexplained_pause_ms`] adds nothing yet.
+const UNEXPLAINED_AT_A_MINUTE: u32 = 3;
 
 const CHAIN_EXHAUSTED_PERMANENT_PREFIX: &str = "chain-exhausted-permanent:";
 const AUTH_REQUIRED_PREFIX: &str = "auth-required:";
@@ -449,7 +488,13 @@ fn count_on_chunk(
         chunk_start: range.from_ordinal,
         chunk_end: range.to_ordinal,
         chunk_head: head.map(str::to_owned),
-        failures: failures.saturating_add(u32::from(fault == ChunkFault::Failed)),
+        failures: match fault {
+            ChunkFault::Failed => failures.saturating_add(1),
+            ChunkFault::Certain => failures
+                .saturating_add(1)
+                .max(crate::history_summarizer_chunk::SHRINK_CHUNK_AFTER_FAILURES),
+            ChunkFault::Overran => failures,
+        },
         overruns: overruns.saturating_add(u32::from(fault == ChunkFault::Overran)),
         model_chain_digest: key.model_chain_digest.clone(),
         token_budget: key.token_budget,
@@ -461,6 +506,8 @@ fn count_on_chunk(
 pub enum ChunkFault {
     /// A retry of the same bytes would likely fail again: the answer was refused, the provider found the text too long, or it refused the request for good.
     Failed,
+    /// The same bytes would fail again for certain: the provider's content filter ended the answer, which is paid each time, or the request is over the host's bound. It is one failure, and the next chunk is built under half of the budget at once.
+    Certain,
     /// The run was ended by its time limit. A shorter chunk can be done in time, and a provider that hangs ends a run the same way, so this is no fault of the text.
     Overran,
 }
@@ -468,6 +515,9 @@ pub enum ChunkFault {
 /// What the end of a run by `err` says of the chunk that it was sent, `None` where that is nothing. A failed cancel or close around the run's own error says nothing of it either.
 pub fn chunk_fault(err: &HistorySummarizerProducerError) -> Option<ChunkFault> {
     let err = without_cleanup(err);
+    if is_over_host_bound(err) || ended_by_content_filter(err) {
+        return Some(ChunkFault::Certain);
+    }
     if chunk_failed_the_run(err) {
         return Some(ChunkFault::Failed);
     }
@@ -493,6 +543,23 @@ fn without_cleanup(err: &HistorySummarizerProducerError) -> &HistorySummarizerPr
         err = primary.as_ref();
     }
     err
+}
+
+fn is_over_host_bound(err: &HistorySummarizerProducerError) -> bool {
+    err.code() == Some(OVER_HOST_BOUND_CODE)
+}
+
+/// Whether the content filter of the model's provider ended the answer of the run, by a word that is known for one.
+fn ended_by_content_filter(err: &HistorySummarizerProducerError) -> bool {
+    matches!(without_cleanup(err), HistorySummarizerProducerError::RunFailed { detail, .. } if is_content_filter(detail))
+}
+
+/// What the end of one model's run by `err` adds to the count of the chunk, where `falls_back` says that the firing asks another model behind it. An end that would come again for certain counts there as well, since the next firing asks this model with the same bytes whatever the ones behind it say. They are asked without a `retry_key` then, so a firing counts once, also where a restart comes between.
+fn counted_behind_a_model(
+    err: &HistorySummarizerProducerError,
+    falls_back: bool,
+) -> Option<ChunkFault> {
+    chunk_fault(err).filter(|fault| !falls_back || *fault == ChunkFault::Certain)
 }
 
 /// Whether a run's own error says something about the chunk itself, so a retry of the same bytes would likely fail again.
@@ -1597,6 +1664,14 @@ impl From<MemoryStoreError> for HistorySummarizerDriveError {
 
 #[async_trait::async_trait]
 pub trait HistorySummarizerProducerDriver: Send {
+    /// One local accounting receipt for an acknowledged run. No transport read is needed.
+    fn claim_usage_receipt(
+        &self,
+        _run_id: &str,
+    ) -> Option<host_runtime::model_execution::usage::UsageReceipt> {
+        None
+    }
+
     async fn bind_session(
         &mut self,
         session_id: &str,
@@ -1676,6 +1751,13 @@ pub trait HistorySummarizerProducerDriver: Send {
 
 #[async_trait::async_trait]
 impl HistorySummarizerProducerDriver for HistorySummarizerProducer {
+    fn claim_usage_receipt(
+        &self,
+        run_id: &str,
+    ) -> Option<host_runtime::model_execution::usage::UsageReceipt> {
+        HistorySummarizerProducer::claim_usage_receipt(self, run_id)
+    }
+
     async fn bind_session(
         &mut self,
         session_id: &str,
@@ -1797,6 +1879,8 @@ pub struct HistorySummarizerFireRequest<'a> {
     pub harness: &'a str,
     /// Told how the firing ended as soon as the session's row holds it, ahead of any cleanup that a cancellation can cut off. It is told nothing of the daemon's own placeholder, which is no run of a model.
     pub(crate) summarizer_run: Option<&'a AdmittedRun>,
+    /// Reservation from the live session scope. Each actual attempt borrows a separate slot.
+    pub(crate) usage_scope: Option<&'a crate::model_usage::PendingCall>,
     /// The producer sends `HISTORY_SUMMARIZER_SYSTEM_PROMPT` through `system`, never concatenates it into `prompt`, and omits `system` when the value is empty.
     pub system: &'a str,
     pub prompt: &'a str,
@@ -2052,7 +2136,7 @@ fn decide_producer_failure<'m>(
     }
 }
 
-/// What can be said of a send of `model` that the host refused for its credential. The host's client drops the reason, so this tells what is known beside it: a provider that no run can call. For every other one the daemon has no credential, or another than the session.
+/// What can be said of a send of `model` that the host refused for its credential, or for where the session's harness calls the provider. The host's client drops the reason, so this tells what is known beside it: a provider that no run can call. For every other one the daemon has no credential, or another than the session, or makes no call by the address that the session's route stated.
 fn refused_send_cause(harness: &str, model: &str) -> ModelFailureCause {
     match canonical_provider(harness, provider_prefix(model)) {
         Ok(_) => ModelFailureCause::CredentialMissing,
@@ -2103,6 +2187,10 @@ fn model_failure_cause(
             if let Some((_, reason)) = detail.split_once(HARNESS_UNAVAILABLE_DETAIL) {
                 return unavailable_run_cause(reason);
             }
+            // Whatever class the harness's words have: the next try can pass, and this one cost nothing.
+            if is_provider_unreached(detail) {
+                return ModelFailureCause::Unavailable;
+            }
         }
         _ => {}
     }
@@ -2125,8 +2213,14 @@ fn model_failure_cause(
                 _ => ModelFailureCause::Unavailable,
             },
             ErrorClass::Permanent => match run {
+                // The model took the call, and another piece of the session can pass.
                 HistorySummarizerProducerError::RunFailed { detail, .. }
-                    if is_provider_answer(detail) =>
+                    if is_provider_stop(detail) =>
+                {
+                    ModelFailureCause::UnusableAnswer
+                }
+                HistorySummarizerProducerError::RunFailed { detail, .. }
+                    if is_provider_answer(detail) && !is_stream_error(detail) =>
                 {
                     ModelFailureCause::Refused
                 }
@@ -2166,6 +2260,7 @@ struct FailedAttempts {
     model_chain_digest: String,
     /// The place, from 1, and what the session's row keeps.
     models: Vec<(u64, ModelFailure)>,
+    unexplained: bool,
 }
 
 impl FailedAttempts {
@@ -2173,21 +2268,42 @@ impl FailedAttempts {
         FailedAttempts {
             model_chain_digest: model_chain_digest(model_chain),
             models: Vec::new(),
+            unexplained: false,
         }
     }
 
-    /// `index` is that of `model` in the chain.
-    fn note(&mut self, index: usize, model: &str, cause: ModelFailureCause) {
+    /// `index` is that of `model` in the chain, and `err` the end of its run where it gave no answer.
+    fn note(
+        &mut self,
+        index: usize,
+        model: &str,
+        cause: ModelFailureCause,
+        err: Option<&HistorySummarizerProducerError>,
+    ) {
+        let content_filter = err.is_some_and(ended_by_content_filter);
+        let is_unnamed_stop =
+            cause == ModelFailureCause::UnusableAnswer && err.is_some() && !content_filter;
+        self.unexplained |= cause.is_unexplained() || is_unnamed_stop;
         if self.models.len() < MODEL_FAILURES_CAPACITY {
-            self.models
-                .push((index as u64 + 1, ModelFailure::new(model, cause)));
+            let failure = ModelFailure {
+                content_filter,
+                over_host_bound: err.is_some_and(is_over_host_bound),
+                ..ModelFailure::new(model, cause)
+            };
+            self.models.push((index as u64 + 1, failure));
         }
     }
 
-    fn record(&self) -> ModelFailures {
+    /// What the end of this firing leaves in the row that held `before`.
+    fn record(&self, before: Option<&ModelFailures>) -> ModelFailures {
+        let runs = before
+            .filter(|before| before.model_chain_digest == self.model_chain_digest)
+            .map_or(0, |before| before.runs);
         ModelFailures {
             model_chain_digest: self.model_chain_digest.clone(),
             models: self.models.iter().map(|(_, model)| model.clone()).collect(),
+            runs: runs.saturating_add(1),
+            unexplained: self.unexplained,
         }
     }
 
@@ -2219,7 +2335,7 @@ fn with_model_failures(
 ) -> HistorySummarizerDurableState {
     let mut next = state.clone();
     if ends {
-        next.model_failures = Some(failures.record());
+        next.model_failures = Some(failures.record(state.model_failures.as_ref()));
     }
     next
 }
@@ -2477,6 +2593,8 @@ where
     // The latest credential-source retry deadline this firing has seen. A failed fallback
     // preserves it for the next firing.
     let mut source_retry_at_ms: Option<i64> = None;
+    // Whether a model ahead has added to the count of the chunk.
+    let mut is_counted = false;
     // Set by each attempt that a further model can follow.
     let mut passes_behind: Option<PassesBehindAttempt> = None;
 
@@ -2530,10 +2648,8 @@ where
                         .map(classify_no_fire),
                 );
                 state.presented_token_budget = Some(request.presented_token_budget);
-                state.retry_key = Some(retry_key(
-                    request.model_chain,
-                    request.configured_token_budget,
-                ));
+                state.retry_key = (!is_counted)
+                    .then(|| retry_key(request.model_chain, request.configured_token_budget));
                 state.source_retry_at_ms = source_retry_at_ms;
                 state
             }
@@ -2556,6 +2672,9 @@ where
             request.session_id,
             fired.firing_seq,
         );
+        let pending_usage = request
+            .usage_scope
+            .and_then(crate::model_usage::PendingCall::fork);
         let started = match producer
             .start(&producer_session_id, request.system, request.prompt, model)
             .await
@@ -2605,11 +2724,14 @@ where
                     index,
                     model,
                     model_failure_cause(&err, request.harness, model),
+                    Some(&err),
                 );
                 let behind = PassesBehindAttempt::read(request.store, request.session_id);
                 let falls_back =
                     decision.try_next_model && start_effect_proven(&err) && !behind.is_message_gone;
                 passes_behind = Some(behind);
+                let fault = counted_behind_a_model(&err, falls_back);
+                is_counted |= fault.is_some();
                 write_firing_state(
                     request.store,
                     request.session_id,
@@ -2622,7 +2744,7 @@ where
                         )),
                         AbandonClass::ProducerFailed,
                     ),
-                    chunk_fault(&err).filter(|_| !falls_back),
+                    fault,
                 )?;
                 if falls_back {
                     let cleanup = producer.close_attempt().await;
@@ -2639,6 +2761,9 @@ where
             }
         };
 
+        let mut accounting = crate::model_usage::attach(pending_usage, || {
+            producer.claim_usage_receipt(&handle.run_id)
+        });
         let mut awaiting = producer_started(
             &fired,
             producer_session_id.clone(),
@@ -2708,7 +2833,7 @@ where
                             }
                             cause => cause,
                         };
-                        model_failures.note(index, model, cause);
+                        model_failures.note(index, model, cause, Some(&recovery_err));
                         let written = write_firing_state(
                             request.store,
                             request.session_id,
@@ -2766,12 +2891,15 @@ where
                     index,
                     model,
                     model_failure_cause(&err, request.harness, model),
+                    Some(&err),
                 );
                 let behind = PassesBehindAttempt::read(request.store, request.session_id);
                 let falls_back = decision.try_next_model
                     && cancellation_confirmed_stopped(&cancel_result)
                     && !behind.is_message_gone;
                 passes_behind = Some(behind);
+                let fault = counted_behind_a_model(&err, falls_back);
+                is_counted |= fault.is_some();
                 let written = write_firing_state(
                     request.store,
                     request.session_id,
@@ -2784,7 +2912,7 @@ where
                         )),
                         AbandonClass::ProducerFailed,
                     ),
-                    chunk_fault(&err).filter(|_| !falls_back),
+                    fault,
                 );
                 if let Err(error) = written {
                     return Err(leave_unwritten_run(
@@ -2813,18 +2941,20 @@ where
         };
 
         // Counts only if validation refuses the answer.
-        model_failures.note(index, model, ModelFailureCause::UnusableAnswer);
+        model_failures.note(index, model, ModelFailureCause::UnusableAnswer, None);
         let behind = PassesBehindAttempt::read(request.store, request.session_id);
         let falls_back = has_eligible_model(&request.model_chain[index + 1..], &blocked_providers)
             && !behind.is_message_gone;
         passes_behind = Some(behind);
+        let failures_if_refused = (by_a_model && !falls_back)
+            .then(|| model_failures.record(awaiting.model_failures.as_ref()));
         let publish_result = publish_output_from_awaiting(PublishOutputRequest {
             store: request.store,
             session_id: request.session_id,
             project_path: request.project_path,
             awaiting,
             output,
-            failures_if_refused: (by_a_model && !falls_back).then(|| model_failures.record()),
+            failures_if_refused,
             falls_back,
             observed_chunk_fingerprint: request.observed_chunk_fingerprint,
             validation_chunk: request.validation_chunk,
@@ -2846,6 +2976,12 @@ where
         let row_version = match publish_result {
             Ok(row_version) => row_version,
             Err(HistorySummarizerDriveError::Validation(err)) => {
+                if let Some(credit) = accounting
+                    .as_mut()
+                    .and_then(crate::model_usage::AttachedCall::settle)
+                {
+                    credit.refuse();
+                }
                 if falls_back {
                     let cleanup = producer.close_attempt().await;
                     log_cleanup_failure(request.session_id, "attempt close", &cleanup);
@@ -4414,6 +4550,7 @@ mod tests {
             memory_reviewer_handoff: None,
             producer_started: None,
             summarizer_run: None,
+            usage_scope: None,
             trigger: Default::default(),
         }
     }
@@ -4507,6 +4644,8 @@ mod tests {
                 .zip(causes)
                 .map(|(model, cause)| ModelFailure::new(model, *cause))
                 .collect(),
+            runs: 1,
+            unexplained: causes.contains(&ModelFailureCause::Unknown),
         }
     }
 
@@ -5400,14 +5539,33 @@ mod tests {
         vec![Err(provider_rejection(ErrorScope::Model))]
     }
 
+    fn provider_stop(message: &str) -> HistorySummarizerProducerError {
+        HistorySummarizerProducerError::RunFailed {
+            run_id: "run-1".to_owned(),
+            detail: message.to_owned(),
+            classification: Some(ErrorClassification {
+                class: ErrorClass::Permanent,
+                retry_after_secs: None,
+                scope: ErrorScope::Model,
+            }),
+            class_field_present: true,
+        }
+    }
+
+    fn stopped_by_the_content_filter() -> RunEnds {
+        let message = host_runtime::model_execution::backend::PI_CONTENT_FILTER_MESSAGE;
+        vec![Err(provider_stop(message))]
+    }
+
     fn refused_by_validation() -> RunEnds {
         vec![Ok(producer_output(flat_history_summarizer_xml("flat")))]
     }
 
     #[tokio::test]
     async fn the_commit_that_ends_a_run_counts_its_fault_ahead_of_the_close() {
-        let ends: [EndAndCounts; 3] = [
+        let ends: [EndAndCounts; 4] = [
             (timed_out_twice, (0, 1)),
+            (stopped_by_the_content_filter, (4, 0)),
             (refused_by_the_provider, (1, 0)),
             (refused_by_validation, (1, 0)),
         ];
@@ -5552,6 +5710,157 @@ mod tests {
             let ended = (HistorySummarizerPhase::Idle, Some((0, 1)));
             assert_eq!(phase_and_counts(&store), ended, "{error:?}");
         }
+    }
+
+    /// The next firing asks the first model again with the same bytes, so its stop counts whatever the model behind it
+    /// does, and once for the firing. A summary of that model ends the count.
+    #[tokio::test]
+    async fn a_content_filters_stop_counts_once_where_another_model_is_asked_behind_it() {
+        let answered = || vec![Ok(producer_output(history_summarizer_xml("summary")))];
+        let busy = || {
+            vec![Err(HistorySummarizerProducerError::RunFailed {
+                run_id: "run-2".to_owned(),
+                detail: "the provider is overloaded".to_owned(),
+                classification: Some(ErrorClassification {
+                    class: ErrorClass::Transient,
+                    retry_after_secs: None,
+                    scope: ErrorScope::Model,
+                }),
+                class_field_present: true,
+            })]
+        };
+        let seconds: [fn() -> RunEnds; 6] = [
+            answered,
+            busy,
+            timed_out_twice,
+            refused_by_the_provider,
+            refused_by_validation,
+            stopped_by_the_content_filter,
+        ];
+        for (case, second) in seconds.into_iter().enumerate() {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            seed_prior_history_segment(&store);
+            let chunk = history_summarizer_chunk();
+            let prior = prior_ranges();
+            let models = vec!["prov/model-a".to_string(), "other/model-b".to_string()];
+            let mut producer = ScriptedProducer::default()
+                .with_start(Ok(run_handle("run-1")))
+                .with_start(Ok(run_handle("run-2")));
+            for output in stopped_by_the_content_filter().into_iter().chain(second()) {
+                producer = producer.with_output(output);
+            }
+            let request = fire_request(&store, "prompt", &models, &chunk, &prior);
+            let ended = run_history_summarizer_firing(&mut producer, request).await;
+            assert_eq!(producer.observed_starts.len(), 2, "case {case}");
+            assert_eq!(ended.is_ok(), case == 0, "case {case}");
+            let counts = (case != 0).then_some((4, 0));
+            assert_eq!(
+                phase_and_counts(&store),
+                (HistorySummarizerPhase::Idle, counts),
+                "case {case}"
+            );
+            let state = store.load("ses").unwrap().meta.history_summarizer;
+            let told: Vec<bool> = (state.model_failures.iter())
+                .flat_map(|failures| failures.models.iter().map(|model| model.content_filter))
+                .collect();
+            let expected = match case {
+                0 => Vec::new(),
+                _ => vec![true, case == 5],
+            };
+            assert_eq!(told, expected, "case {case}");
+        }
+    }
+
+    /// The daemon goes down while the second model is at work, and the next one takes that run up. The stop ahead of it was
+    /// counted as this model was asked, so its own end adds nothing.
+    #[tokio::test]
+    async fn a_run_behind_a_counted_stop_adds_nothing_where_a_restart_comes_between() {
+        let ends: [fn() -> RunEnds; 4] = [
+            timed_out_twice,
+            refused_by_the_provider,
+            refused_by_validation,
+            stopped_by_the_content_filter,
+        ];
+        for outputs in ends {
+            let dir = tempfile::tempdir().unwrap();
+            let store = std::sync::Arc::new(store(dir.path()));
+            seed_prior_history_segment(&store);
+            let chunk = history_summarizer_chunk();
+            let prior = prior_ranges();
+            let models = vec!["prov/model-a".to_string(), "other/model-b".to_string()];
+            let row_at_the_end = std::sync::Arc::new(std::sync::Mutex::new(None));
+            let seen_by_hook = std::sync::Arc::clone(&row_at_the_end);
+            let hook_store = std::sync::Arc::clone(&store);
+            let mut producer = ScriptedProducer::default()
+                .with_start(Ok(run_handle("run-1")))
+                .with_start(Ok(run_handle("run-2")))
+                .with_await_output_passthrough()
+                .with_await_output_hook(move || {
+                    *seen_by_hook.lock().unwrap() = Some(hook_store.load("ses").unwrap().meta);
+                });
+            for output in stopped_by_the_content_filter()
+                .into_iter()
+                .chain(refused_by_the_provider())
+            {
+                producer = producer.with_output(output);
+            }
+            let request = fire_request(&store, "prompt", &models, &chunk, &prior);
+            run_history_summarizer_firing(&mut producer, request)
+                .await
+                .unwrap_err();
+
+            let loaded = store.load("ses").unwrap();
+            let meta = row_at_the_end.lock().unwrap().take().unwrap();
+            store
+                .commit("ses", loaded.row_version, &loaded.core, &meta)
+                .unwrap();
+            let counted = Some((4, 0));
+            assert_eq!(
+                phase_and_counts(&store),
+                (HistorySummarizerPhase::AwaitingProducer, counted)
+            );
+            let mut later = ScriptedProducer::default().with_status(Ok(RunState::Active));
+            for output in outputs() {
+                later = later.with_output(output);
+            }
+            let request = reattach_request(&store, &chunk, &prior);
+            let error = reattach_history_summarizer_producer(&mut later, request)
+                .await
+                .unwrap_err();
+            assert_eq!(
+                phase_and_counts(&store),
+                (HistorySummarizerPhase::Idle, counted),
+                "{error:?}"
+            );
+        }
+    }
+
+    /// The bound is the same for every model, so a request over it asks none, and the record says what it was.
+    #[tokio::test]
+    async fn a_start_over_the_hosts_bound_counts_and_ends_the_chain() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        seed_prior_history_segment(&store);
+        let chunk = history_summarizer_chunk();
+        let prior = prior_ranges();
+        let models = vec!["prov/model-a".to_string(), "other/model-b".to_string()];
+        let mut producer = ScriptedProducer::default().with_start(Err(over_the_hosts_bound()));
+        let request = fire_request(&store, "prompt", &models, &chunk, &prior);
+        run_history_summarizer_firing(&mut producer, request)
+            .await
+            .unwrap_err();
+        assert_eq!(producer.observed_starts.len(), 1);
+        assert_eq!(
+            phase_and_counts(&store),
+            (HistorySummarizerPhase::Idle, Some((4, 0)))
+        );
+        let state = store.load("ses").unwrap().meta.history_summarizer;
+        let told = ModelFailure {
+            over_host_bound: true,
+            ..ModelFailure::new("prov/model-a", ModelFailureCause::TooLong)
+        };
+        assert_eq!(state.model_failures.unwrap().models, [told]);
     }
 
     #[test]
@@ -6728,7 +7037,9 @@ mod tests {
             primary: Some(Box::new(primary)),
             cleanup: Box::new(HistorySummarizerProducerError::TimedOut),
         };
+        use host_runtime::model_execution::backend;
         let overran = Some(ChunkFault::Overran);
+        let certain = Some(ChunkFault::Certain);
         let ended_by_the_host = "pi backend timed out after 660s";
         for (error, fault) in [
             (HistorySummarizerProducerError::TimedOut, overran),
@@ -6758,9 +7069,70 @@ mod tests {
                 Some(ChunkFault::Failed),
             ),
             (provider_rejection(ErrorScope::CredentialSource), None),
+            (provider_stop(backend::PI_CONTENT_FILTER_MESSAGE), certain),
+            (
+                wrapped(provider_stop(backend::OPENCODE_CONTENT_FILTER_MESSAGE)),
+                certain,
+            ),
+            (over_the_hosts_bound(), certain),
+            // Nobody named a filter, so a second try can pass.
+            (provider_stop(backend::PI_PROVIDER_STOP_MESSAGE), None),
+            (
+                provider_stop("pi connection to the provider failed or broke off"),
+                None,
+            ),
         ] {
             assert_eq!(chunk_fault(&error), fault, "{error:?}");
         }
+    }
+
+    fn over_the_hosts_bound() -> HistorySummarizerProducerError {
+        HistorySummarizerProducerError::over_host_bound(524_289)
+    }
+
+    /// The failures counted and the budget of the next chunk behind each of eight stops. The second request is half as long
+    /// already. From there on it is one by one, as behind each other failure, and no count ends the tries.
+    #[test]
+    fn a_chunk_that_would_fail_again_for_certain_is_halved_at_once_and_then_as_every_other() {
+        let chain = vec!["prov/model".to_string()];
+        let budget = 32_000;
+        let next = |state: &HistorySummarizerDurableState| {
+            let retry = state.chunk_retry.as_ref();
+            let next =
+                crate::history_summarizer_chunk::firing_token_budget(budget, retry, 5, &chain);
+            (retry.unwrap().failures, next)
+        };
+        let stopped = |state: &HistorySummarizerDurableState| {
+            record_fault(state, (5, 7), &chain, budget, ChunkFault::Certain)
+        };
+        let mut state = HistorySummarizerDurableState::default();
+        let mut behind_each = Vec::new();
+        for _ in 0..8 {
+            state = stopped(&state);
+            behind_each.push(next(&state));
+        }
+        assert_eq!(
+            behind_each,
+            [
+                (4, 16_000),
+                (5, 8_000),
+                (6, 4_000),
+                (7, 2_000),
+                (8, 1_000),
+                (9, 1_000),
+                (10, 1_000),
+                (11, 1_000),
+            ]
+        );
+        let mut failed = HistorySummarizerDurableState::default();
+        for _ in 0..2 {
+            failed = record_chunk_failure(&failed, 5, 7, &chain, budget);
+        }
+        assert_eq!(next(&stopped(&failed)), (4, 16_000), "behind two failures");
+        for _ in 0..3 {
+            failed = record_chunk_failure(&failed, 5, 7, &chain, budget);
+        }
+        assert_eq!(next(&stopped(&failed)), (6, 4_000), "behind five");
     }
 
     #[test]
@@ -7201,15 +7573,17 @@ mod tests {
             Some(10_000 + 120_000),
             "the re-drained source failure holds its typed retry-after"
         );
-        let first_failed = |cause| {
+        let first_failed = |cause, runs| {
             Some(ModelFailures {
                 model_chain_digest: model_chain_digest(&models),
                 models: vec![ModelFailure::new(&models[0], cause)],
+                runs,
+                unexplained: false,
             })
         };
         assert_eq!(
             state.model_failures,
-            first_failed(ModelFailureCause::AwsCredentials),
+            first_failed(ModelFailureCause::AwsCredentials, 1),
             "the second look knows more than that the first one timed out"
         );
 
@@ -7226,7 +7600,7 @@ mod tests {
         let state = store.load("ses").unwrap().meta.history_summarizer;
         assert_eq!(
             state.model_failures,
-            first_failed(ModelFailureCause::Unavailable)
+            first_failed(ModelFailureCause::Unavailable, 2)
         );
     }
 
@@ -7291,6 +7665,110 @@ mod tests {
         let hour = now + MAX_BACKOFF_MS;
         assert_eq!(until(hour, 50), Some(hour + 50));
         assert_eq!(until(hour + 1, 50), None);
+    }
+
+    /// A cause that nobody has named is bounded like one that has a name, and an outage that the provider answers itself waits no longer than before.
+    #[test]
+    fn runs_that_end_without_a_named_cause_come_again_less_and_less() {
+        let chain = ["prov/model-a".to_string(), "prov/model-b".to_string()];
+        let minutes = |runs: u32, causes: &[ModelFailureCause], chain: &[String]| {
+            let state = HistorySummarizerDurableState {
+                model_failures: Some(ModelFailures {
+                    runs,
+                    ..failed_models(&["prov/model-a", "prov/model-b"], causes)
+                }),
+                ..Default::default()
+            };
+            (HISTORY_SUMMARIZER_FAILURE_BACKOFF_MS + unexplained_pause_ms(&state, chain)) / 60_000
+        };
+        let unknown = [ModelFailureCause::Unknown];
+        let waits: Vec<i64> = (1..=10).map(|n| minutes(n, &unknown, &chain)).collect();
+        assert_eq!(waits, [1, 1, 1, 2, 4, 8, 15, 15, 15, 15]);
+        assert_eq!(minutes(0, &unknown, &chain), 1, "an earlier release's row");
+        assert_eq!(minutes(u32::MAX, &unknown, &chain), 15);
+
+        let busy = [ModelFailureCause::Unavailable; 2];
+        assert_eq!(minutes(10, &busy, &chain), 1, "the provider said it");
+        assert_eq!(minutes(10, &unknown, &chain[..1]), 1, "another chain");
+    }
+
+    /// Rejects a wait by the last attempt alone, and one by the models that the record has room for.
+    #[tokio::test]
+    async fn a_run_waits_longer_where_any_of_its_attempts_ended_without_a_named_cause() {
+        use host_runtime::model_execution::backend::PI_PROVIDER_STOP_MESSAGE;
+        type Attempt = fn() -> RunEnds;
+        let stopped: Attempt = || vec![Err(provider_stop(PI_PROVIDER_STOP_MESSAGE))];
+        let killed: Attempt = || vec![Err(provider_stop("pi backend was terminated by a signal"))];
+        let named: Attempt = refused_by_the_provider;
+        let cases: [(&[Attempt], i64); 7] = [
+            (&[stopped], 60_000),
+            (&[stopped, refused_by_validation], 60_000),
+            (&[killed, named], 60_000),
+            (&[named, named, named, named, killed], 60_000),
+            (&[named, timed_out_twice], 0),
+            (&[refused_by_validation], 0),
+            (&[stopped_by_the_content_filter, refused_by_validation], 0),
+        ];
+        for (case, (ends, pause)) in cases.into_iter().enumerate() {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            seed_prior_history_segment(&store);
+            let chunk = history_summarizer_chunk();
+            let prior = prior_ranges();
+            let models: Vec<String> = (1..=ends.len()).map(|n| format!("prov/{n}")).collect();
+            let mut producer = ScriptedProducer::default();
+            for (model, end) in models.iter().zip(ends) {
+                producer = producer.with_start(Ok(run_handle(model)));
+                for output in end() {
+                    producer = producer.with_output(output);
+                }
+            }
+            let request = fire_request(&store, "prompt", &models, &chunk, &prior);
+            run_history_summarizer_firing(&mut producer, request)
+                .await
+                .unwrap_err();
+            assert_eq!(producer.observed_starts.len(), ends.len(), "case {case}");
+            let mut state = store.load("ses").unwrap().meta.history_summarizer;
+            state.model_failures.as_mut().unwrap().runs = 4;
+            assert_eq!(unexplained_pause_ms(&state, &models), pause, "case {case}");
+        }
+    }
+
+    #[test]
+    fn a_session_keeps_failing_behind_eight_runs_that_failed_in_a_row() {
+        let chain = ["prov/model-a".to_string(), "prov/model-b".to_string()];
+        let keeps_on = |chain: &[String], runs: u32, causes: &[ModelFailureCause]| {
+            let state = HistorySummarizerDurableState {
+                model_failures: Some(ModelFailures {
+                    runs,
+                    ..failed_models(&["prov/model-a", "prov/model-b"], causes)
+                }),
+                ..Default::default()
+            };
+            keeps_failing(&state, chain)
+        };
+        let keeps = |runs: u32, causes: &[ModelFailureCause]| keeps_on(&chain, runs, causes);
+        let busy = [ModelFailureCause::Unavailable; 2];
+        assert!(!keeps(7, &busy), "two models a run, and seven runs");
+        assert!(keeps(8, &busy));
+        assert!(keeps(9, &busy));
+        assert!(!keeps_on(&chain[..1], 8, &busy), "another chain");
+        assert!(!keeps_failing(&Default::default(), &chain));
+
+        // The harness has told of the first two by the route, and of no other.
+        let told = [
+            ModelFailureCause::CredentialMissing,
+            ModelFailureCause::HarnessUnavailable,
+        ];
+        assert!(!keeps(8, &told));
+        assert!(keeps(8, &[told[0], ModelFailureCause::TooLong]));
+        for cause in [
+            ModelFailureCause::Unknown,
+            ModelFailureCause::UnusableAnswer,
+            ModelFailureCause::CredentialRefused,
+        ] {
+            assert!(keeps(8, &[cause]), "{cause:?}");
+        }
     }
 
     /// `retry_after_secs` is a floor input: a short value cannot shorten the
@@ -7511,7 +7989,29 @@ mod tests {
             cause(&host_rejected_start("rejected"), "openai/a"),
             ModelFailureCause::Unknown
         );
-        // Permanent as well, but nobody refused anything: the host or the harness lost the run.
+        // Permanent as well: the provider ended the answer, which says nothing of the model's name, the credential or the
+        // account.
+        for stopped in [
+            host_runtime::model_execution::backend::PI_PROVIDER_STOP_MESSAGE,
+            host_runtime::model_execution::backend::PI_CONTENT_FILTER_MESSAGE,
+            host_runtime::model_execution::backend::OPENCODE_CONTENT_FILTER_MESSAGE,
+        ] {
+            let stopped = run(ErrorClass::Permanent, ErrorScope::Model, stopped);
+            let expected = ModelFailureCause::UnusableAnswer;
+            assert_eq!(cause(&stopped, "openai/a"), expected, "{stopped:?}");
+        }
+        for class in [ErrorClass::Permanent, ErrorClass::Transient] {
+            for harness in ["pi", "opencode"] {
+                let detail = format!("{harness} could not reach the provider");
+                let unreached = run(class, ErrorScope::Model, &detail);
+                assert_eq!(
+                    cause(&unreached, "openai/a"),
+                    ModelFailureCause::Unavailable
+                );
+            }
+        }
+        // Permanent as well, but nobody is known to have refused anything: the host or the harness lost the run, or an error
+        // event of a stream has a text that names no other class.
         for lost in [
             "pi backend was terminated by a signal",
             "pi backend exited with status 1",
@@ -7520,6 +8020,8 @@ mod tests {
             "opencode backend exceeded its bounded output limit",
             "pi connection to the provider failed or broke off",
             "pi reported an error without a reason",
+            "opencode provider reported an error inside its answer (invalid_request_error) before it exited with status 1",
+            "opencode provider reported an error inside its answer (response.failed)",
         ] {
             let lost = run(ErrorClass::Permanent, ErrorScope::Model, lost);
             assert_eq!(
@@ -7528,10 +8030,14 @@ mod tests {
                 "{lost:?}"
             );
         }
-        // A second run is worth a try behind each of these, and only the first three tell of the provider.
+        // A second run is worth a try behind each of these, and only the first four tell of the provider.
         for (detail, expected) in [
             (
                 "opencode provider reported an error (status 429) before it exited with status 1",
+                ModelFailureCause::Unavailable,
+            ),
+            (
+                "opencode provider reported an error inside its answer (overloaded_error) before it exited with status 1",
                 ModelFailureCause::Unavailable,
             ),
             (
@@ -7680,24 +8186,31 @@ mod tests {
             ))
         };
 
-        let mut producer = ScriptedProducer::default()
-            .with_start(refused_key())
-            .with_start(Ok(run_handle("run-2")))
-            .with_output(Ok(producer_output(flat_history_summarizer_xml("flat"))));
-        run_history_summarizer_firing(
-            &mut producer,
-            fire_request(&store, "placeholder prompt", &models, &chunk, &prior),
-        )
-        .await
-        .expect_err("no model gave a summary");
-        let both = Some(failed_models(
-            &["openai/model-a", "prov/model-b"],
-            &[
-                ModelFailureCause::CredentialRefused,
-                ModelFailureCause::UnusableAnswer,
-            ],
-        ));
-        assert_eq!(failures(), both);
+        let both = |runs| {
+            Some(ModelFailures {
+                runs,
+                ..failed_models(
+                    &["openai/model-a", "prov/model-b"],
+                    &[
+                        ModelFailureCause::CredentialRefused,
+                        ModelFailureCause::UnusableAnswer,
+                    ],
+                )
+            })
+        };
+        for runs in 1..=2 {
+            let mut producer = ScriptedProducer::default()
+                .with_start(refused_key())
+                .with_start(Ok(run_handle("run-2")))
+                .with_output(Ok(producer_output(flat_history_summarizer_xml("flat"))));
+            run_history_summarizer_firing(
+                &mut producer,
+                fire_request(&store, "placeholder prompt", &models, &chunk, &prior),
+            )
+            .await
+            .expect_err("no model gave a summary");
+            assert_eq!(failures(), both(runs), "two models, and one more run");
+        }
 
         // The first model fails again. While the second one runs, the last firing's failures stand.
         let seen = std::sync::Arc::new(std::sync::Mutex::new(None));
@@ -7716,7 +8229,7 @@ mod tests {
         )
         .await
         .expect("the second model answers");
-        assert_eq!(*seen.lock().unwrap(), both);
+        assert_eq!(*seen.lock().unwrap(), both(2));
         assert_eq!(failures(), None, "a model that answers clears them");
     }
 

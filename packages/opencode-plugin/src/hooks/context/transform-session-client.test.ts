@@ -2,6 +2,7 @@ import { describe, expect, it, spyOn } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { HostCallError } from "../../shared/host-client";
+import { WaiterDetachedError } from "../../shared/host-lifecycle/policy";
 import { checkedFields } from "../../shared/log-facts";
 import * as logger from "../../shared/logger";
 import { canonicalJsonLength } from "./edit-recipe";
@@ -15,6 +16,7 @@ import {
 import {
     createTransformSessionClient,
     isOtherFront,
+    overLimitNotice,
     type RustModeModuleClient,
     type TransformPassOutcome,
     type TransformPassSource,
@@ -100,7 +102,7 @@ function fakeTransport(replies: Record<string, Reply[]>): {
 let outputCounter = 0;
 
 /** An `ok` response that keeps the submitted window after one synthetic summary value. */
-function foldReply(boundary: { mid: string; sequence: number } | null): Reply {
+function foldReply(boundary: { mid: string; sequence: number } | null, text = "summary"): Reply {
     return (body) => {
         outputCounter += 1;
         const window = body.native_messages as unknown[];
@@ -111,7 +113,7 @@ function foldReply(boundary: { mid: string; sequence: number } | null): Reply {
             base_revision: body.base_revision,
             output_revision: `out-${outputCounter}`,
             operations: [
-                { op: "insert", values: [{ id: "eidnara:synthetic:m0", text: "summary" }] },
+                { op: "insert", values: [{ id: "eidnara:synthetic:m0", text }] },
                 { op: "keep", source: "input", start: 0, count: window.length },
             ],
         };
@@ -131,7 +133,344 @@ async function pass(
 
 const ids = (values: unknown) => (values as { id: string }[]).map((value) => value.id);
 
+describe("a session whose requests are refused", () => {
+    const refusal = (code: string) => () => {
+        throw new HostCallError("terminal", `refused: ${code}`, code);
+    };
+    /** What each request of a session gets, with one more message ahead of each but where `again` says so. */
+    async function told(answers: Reply[], texts: string[] = [], again: number[] = []) {
+        const host = plainHost(2);
+        const { client: moduleClient } = fakeTransport({
+            "transform.boundary": Array.from({ length: 20 }, () => () => ({ anchors: [] })),
+            transform: answers.flatMap((answer) => [answer]),
+        });
+        const client = createTransformSessionClient({ moduleClient });
+        const admission = new TransformCaptureAdmission();
+        const warn = spyOn(logger.sessionLog, "warn").mockImplementation(() => {});
+        try {
+            const outcomes: unknown[] = [];
+            for (const at of answers.keys()) {
+                if (!again.includes(at))
+                    host.values.push({ id: `n${at}`, text: texts[at] ?? `text ${at}` });
+                const outcome = await pass(client, admission, host);
+                outcomes.push(causeOf(outcome));
+            }
+            const lines = warn.mock.calls.map((call) => String(call[1]));
+            return { outcomes, lines: lines.filter((line) => line.startsWith("each request")) };
+        } finally {
+            warn.mockRestore();
+        }
+    }
+    const shape = refusal("unrecognized_request_shape");
+    const failure = refusal("transform_failed");
+    const away = () => {
+        throw new WaiterDetachedError("deadline");
+    };
+    const lostUnderway = () => {
+        throw new HostCallError("terminal", "the connection closed", "internal_error");
+    };
+    const causeOf = (outcome: TransformPassOutcome) =>
+        outcome.kind === "applied" ? "applied" : outcome.refusedFor;
+
+    // Rejects a word at a failure that passes, silence at one that stays, and a count of one request sent twice.
+    it.each<[string, Reply[], unknown[], number[]]>([
+        [
+            "a form that the daemon does not read",
+            [shape, shape, shape],
+            [undefined, "form", "form"],
+            [],
+        ],
+        [
+            "one request sent twice, and the next one",
+            [shape, shape, shape],
+            [undefined, undefined, "form"],
+            [1],
+        ],
+        [
+            "a failure three times in a row",
+            Array.from({ length: 4 }, () => failure),
+            [undefined, undefined, "failed", "failed"],
+            [],
+        ],
+        [
+            "a failure that passes",
+            [shape, foldReply(null), shape, shape],
+            [undefined, "applied", undefined, "form"],
+            [],
+        ],
+        [
+            "a daemon that is full",
+            Array.from({ length: 4 }, () => refusal("queue_full")),
+            [undefined, undefined, undefined, undefined],
+            [],
+        ],
+        [
+            "one cause behind another",
+            [shape, shape, failure, failure, failure, shape, shape],
+            [undefined, "form", undefined, undefined, "failed", undefined, "form"],
+            [],
+        ],
+        [
+            "two causes in turn",
+            [shape, failure, shape, failure, shape, failure],
+            Array.from({ length: 6 }, () => undefined),
+            [],
+        ],
+    ])("says so of %s", async (_, answers, outcomes, again) => {
+        const said = await told(answers, [], again);
+        expect(said.outcomes).toStrictEqual(outcomes);
+        const begins = outcomes.filter(
+            (outcome, at) =>
+                (outcome === "form" || outcome === "failed") && outcome !== outcomes[at - 1],
+        );
+        expect(said.lines).toHaveLength(begins.length);
+    });
+
+    // Rejects a refusal that is told for a daemon that is not up, and a count that such a pass sets back.
+    it.each<[string, Reply[], unknown[]]>([
+        ["ahead of the first refusal", [away, shape, shape], ["not up", undefined, "form"]],
+        [
+            "between two, and behind what was told",
+            [shape, away, shape, away, shape, foldReply(null), shape],
+            [undefined, "not up", "form", "not up", "form", "applied", undefined],
+        ],
+        [
+            "where the last output goes out once more",
+            [foldReply(null), shape, away, shape],
+            ["applied", undefined, undefined, "form"],
+        ],
+        [
+            "under a code that refuses too",
+            [lostUnderway, lostUnderway, lostUnderway],
+            ["not up", "not up", "not up"],
+        ],
+        [
+            "beside a failure that needs three",
+            [failure, away, failure, away, failure],
+            [undefined, "not up", undefined, "not up", "failed"],
+        ],
+    ])("is counted without the requests of a daemon that is not up: %s", async (_, answers, expected) => {
+        const host = plainHost(2);
+        const { client: moduleClient } = fakeTransport({
+            "transform.boundary": Array.from({ length: 20 }, () => () => ({ anchors: [] })),
+            transform: [...answers],
+        });
+        const client = createTransformSessionClient({
+            moduleClient: { ...moduleClient, hasSessionRoute: () => false },
+        });
+        const outcomes: unknown[] = [];
+        for (const at of answers.keys()) {
+            host.values.push({ id: `n${at}`, text: "a line" });
+            const outcome = await pass(client, new TransformCaptureAdmission(), host);
+            const isNotUp = outcome.kind === "declined" && outcome.isNotUp;
+            if (isNotUp) expect(causeOf(outcome)).toBeUndefined();
+            outcomes.push(isNotUp ? "not up" : causeOf(outcome));
+        }
+        expect(outcomes).toStrictEqual(expected);
+    });
+
+    // Rejects a status that names half of a character on, when the message that held it is gone.
+    it("names what is there now, behind a message that was taken back", async () => {
+        const host = plainHost(2);
+        const { client: moduleClient } = fakeTransport({
+            "transform.boundary": Array.from({ length: 20 }, () => () => ({ anchors: [] })),
+            transform: [shape, shape, shape],
+        });
+        const client = createTransformSessionClient({ moduleClient });
+        const outcomes: unknown[] = [];
+        for (const [id, text] of [
+            ["n1", "a line \ud83d..."],
+            ["n2", "a line"],
+            ["n3", "a line"],
+        ]) {
+            host.values.splice(2, host.values.length, { id, text });
+            outcomes.push(causeOf(await pass(client, new TransformCaptureAdmission(), host)));
+        }
+        expect(outcomes).toStrictEqual(["half", undefined, "form"]);
+    });
+
+    // Rejects a status that falls silent, or that a stopped turn sets back to its start.
+    it("stands behind a turn that the user stopped", async () => {
+        const host = plainHost(2);
+        const turn = new AbortController();
+        const stopped = () => {
+            turn.abort();
+            throw new Error("the call was given up");
+        };
+        const { client: moduleClient } = fakeTransport({
+            "transform.boundary": Array.from({ length: 20 }, () => () => ({ anchors: [] })),
+            transform: [shape, shape, stopped, shape],
+        });
+        const client = createTransformSessionClient({ moduleClient });
+        const outcomes: unknown[] = [];
+        for (const [at, isStopped] of [false, false, true, false].entries()) {
+            host.values.push({ id: `n${at}`, text: "a line" });
+            const admitted = new TransformCaptureAdmission().admit("ses");
+            if (!("lease" in admitted)) throw new Error("admission declined");
+            const outcome = await client.run("ses", admitted.lease, {
+                ...source(host),
+                ...(isStopped ? { turn: turn.signal } : {}),
+            });
+            outcomes.push(causeOf(outcome));
+        }
+        expect(outcomes).toStrictEqual([undefined, "form", "form", "form"]);
+    });
+
+    // Rejects silence where no request can ever fit, and a word where another session holds the room.
+    it.each([
+        ["more than a pass may hold", 0, [undefined, undefined, "large", "large"]],
+        [
+            "what another session leaves no room for",
+            1,
+            [undefined, undefined, undefined, undefined],
+        ],
+    ])("says so of %s", async (_, others, expected) => {
+        const maxBytes = 400_000;
+        const admission = new TransformCaptureAdmission({ maxPasses: 4, maxBytes });
+        if (others > 0) {
+            const other = admission.admit("another");
+            if (!("lease" in other)) throw new Error("admission declined");
+            expect(other.lease.reserve(maxBytes - 1_000)).toBe(true);
+        }
+        const host = plainHost(2);
+        const { client: moduleClient } = fakeTransport({
+            "transform.boundary": Array.from({ length: 20 }, () => () => ({ anchors: [] })),
+        });
+        const client = createTransformSessionClient({ moduleClient });
+        const text = others > 0 ? "x".repeat(10_000) : "x".repeat(maxBytes);
+        const outcomes: unknown[] = [];
+        for (const at of expected.keys()) {
+            host.values.push({ id: `n${at}`, text });
+            const outcome = await pass(client, admission, host);
+            outcomes.push(causeOf(outcome));
+        }
+        expect(outcomes).toStrictEqual(expected);
+    });
+
+    // Rejects a session that is told that it holds too much, where another one holds the room for the list of its ids.
+    it("says nothing where another session leaves no room for the ids of the messages", async () => {
+        const maxBytes = 400_000;
+        const admission = new TransformCaptureAdmission({ maxPasses: 4, maxBytes });
+        const other = admission.admit("another");
+        if (!("lease" in other)) throw new Error("admission declined");
+        expect(other.lease.reserve(maxBytes - 8)).toBe(true);
+        const host = plainHost(2);
+        const gone = () => ({ anchors: [{ mid: "gone", sequence: 9 }] });
+        const { client: moduleClient, calls } = fakeTransport({
+            "transform.boundary": Array.from({ length: 20 }, () => gone),
+        });
+        const client = createTransformSessionClient({ moduleClient });
+        const outcomes: unknown[] = [];
+        for (let at = 0; at < 4; at += 1) {
+            host.values.push({ id: `n${at}`, text: "a line" });
+            outcomes.push(causeOf(await pass(client, admission, host)));
+        }
+        expect(outcomes).toStrictEqual([undefined, undefined, undefined, undefined]);
+        expect(calls.map(({ method }) => method)).toEqual(Array(4).fill("transform.boundary"));
+    });
+
+    // Rejects a count that stands still, since a message that no session holds has no id.
+    it("counts a request whose newest message has no id, and one that is sent twice once", async () => {
+        const host = plainHost(2);
+        const { client: moduleClient } = fakeTransport({
+            "transform.boundary": Array.from({ length: 20 }, () => () => ({ anchors: [] })),
+            transform: [shape, shape, shape],
+        });
+        const client = createTransformSessionClient({ moduleClient });
+        const outcomes: unknown[] = [];
+        for (const isAnother of [true, false, true]) {
+            if (isAnother) host.values.push({ text: "a line" });
+            outcomes.push(causeOf(await pass(client, new TransformCaptureAdmission(), host)));
+        }
+        expect(outcomes).toStrictEqual([undefined, undefined, "form"]);
+    });
+
+    it("names half of a character at the first refusal, by the message's id and none of its words", async () => {
+        const half = await told([shape, shape], ["a line \ud83d..."]);
+        expect(half.outcomes).toEqual(["half", "half"]);
+        expect(half.lines).toEqual([
+            "each request of the session is refused: message n0 holds half of a surrogate pair",
+        ]);
+        // A source file can spell the escape, and a whole emoji is none.
+        const whole = await told([shape], ["\\ud83d and \u{1f600}"]);
+        expect(whole.outcomes).toEqual([undefined]);
+    });
+
+    it("keeps the names inside of a message out of the log", async () => {
+        const host = plainHost(2);
+        const message = { details: { "a) name/of the\nuser's (own)": new Date(0) } };
+        const deep = { id: "m3", text: "t", message };
+        const { client: moduleClient } = fakeTransport({
+            "transform.boundary": [() => ({ anchors: [] }), () => ({ anchors: [] })],
+        });
+        const client = createTransformSessionClient({ moduleClient });
+        const warn = spyOn(logger.sessionLog, "warn").mockImplementation(() => {});
+        const debug = spyOn(logger.sessionLog, "debug").mockImplementation(() => {});
+        try {
+            host.values.push(deep);
+            await pass(client, new TransformCaptureAdmission(), host);
+            host.values.push({ id: "m4", text: "t" });
+            const outcome = await pass(client, new TransformCaptureAdmission(), host);
+            expect(outcome).toMatchObject({ refusedFor: "form" });
+            expect(warn.mock.calls.map((call) => String(call[1]))).toEqual([
+                "each request of the session is refused: rust session ses pass declined: unsupported_source (prototype at /2/message/details)",
+            ]);
+            const older = debug.mock.calls.map((call) => String(call[1]));
+            expect(older.filter((line) => line.includes("pass declined"))).toEqual([
+                "rust session ses pass declined: unsupported_source (prototype at /2/message/details)",
+                "rust session ses pass declined: unsupported_source (prototype at /2/message/details)",
+            ]);
+        } finally {
+            debug.mockRestore();
+            warn.mockRestore();
+        }
+    });
+});
+
 describe("transform session client over plain data", () => {
+    const MISSING = [{ named: "openai/gpt", taken: "openai/gpt-mini" }];
+    it.each<[string, unknown, object]>([
+        [
+            "keeps failing",
+            { fired: false, no_fire: "backoff", keeps_failing: true },
+            { keepsFailing: true },
+        ],
+        [
+            "has failed less often",
+            { fired: false, no_fire: "backoff", keeps_failing: false },
+            { keepsFailing: false },
+        ],
+        ["the daemon did not look at", { fired: false, no_fire: "native_authority" }, {}],
+        ["is told in no form that is known", { keeps_failing: "yes" }, {}],
+        ["is not told of", undefined, {}],
+        [
+            "has a notice of its own, since Pi has none of the models",
+            { keeps_failing: true, refused_models: { models: MISSING, summarizer_stopped: true } },
+            { refusedModels: { models: MISSING, summarizerStopped: true }, keepsFailing: false },
+        ],
+        [
+            "keeps failing with the model that Pi has",
+            { keeps_failing: true, refused_models: { models: MISSING } },
+            { refusedModels: { models: MISSING, summarizerStopped: false }, keepsFailing: true },
+        ],
+    ])("reports whether the session's summaries keep failing: one that %s", async (_, history_summarizer, told) => {
+        const transport = fakeTransport({
+            "transform.boundary": [() => ({ anchors: [] })],
+            transform: [
+                (body) => ({
+                    ...(foldReply(null)(body) as object),
+                    ...(history_summarizer ? { history_summarizer } : {}),
+                }),
+            ],
+        });
+        const client = createTransformSessionClient({ moduleClient: transport.client });
+        expect(await pass(client, new TransformCaptureAdmission(), plainHost(2))).toEqual({
+            kind: "applied",
+            boundary: null,
+            ...told,
+        });
+    });
+
     it("discovers an anchor through the id reader and reaches a steady state", async () => {
         const host = plainHost(10);
         const transport = fakeTransport({
@@ -1004,7 +1343,11 @@ describe("transform session client invocation gate before the window", () => {
 
     it("counts what the user sent last no further than the share allows", async () => {
         for (const [bytes, asked, outcome] of [
-            [40_000, [9, 8], { kind: "declined", servedLastApplied: false, overLimit: true }],
+            [
+                40_000,
+                [9, 8],
+                { kind: "declined", servedLastApplied: false, overLimit: expect.anything() },
+            ],
             [9, [9, 8, 7, 6, 5, 4, 3, 2, 1, 0], { kind: "applied", boundary: null, grew: true }],
         ] as const) {
             const host = plainHost(10);
@@ -1046,7 +1389,7 @@ describe("transform session client invocation gate before the window", () => {
         expect(await gatedPass(host, anchor)).toEqual({
             kind: "declined",
             servedLastApplied: false,
-            overLimit: true,
+            overLimit: expect.anything(),
         });
         expect(host.published).toEqual([]);
         expect(host.windows).toEqual([
@@ -1071,7 +1414,7 @@ describe("transform session client invocation gate before the window", () => {
         expect(await gatedPass(host, null, { reply: wideFoldReply(9), source: gate })).toEqual({
             kind: "declined",
             servedLastApplied: false,
-            overLimit: true,
+            overLimit: expect.anything(),
         });
         // A fold that takes away more than it adds goes out, though the request stays over the limit.
         const folded = await gatedPass(host, null, {
@@ -1119,7 +1462,7 @@ describe("transform session client invocation gate before the window", () => {
         expect(await gatedPass(host, anchor)).toEqual({
             kind: "declined",
             servedLastApplied: false,
-            overLimit: true,
+            overLimit: expect.anything(),
         });
         expect(host.published).toEqual([]);
     });
@@ -1133,7 +1476,7 @@ describe("transform session client invocation gate before the window", () => {
         expect(await gatedPass(host, anchor)).toEqual({
             kind: "declined",
             servedLastApplied: false,
-            overLimit: true,
+            overLimit: expect.anything(),
         });
         expect(host.published).toEqual([]);
     });
@@ -1178,7 +1521,11 @@ describe("transform session client invocation gate before the window", () => {
                 release: () => lease.release(),
             }),
         });
-        expect(outcome).toEqual({ kind: "declined", servedLastApplied: false, overLimit: true });
+        expect(outcome).toEqual({
+            kind: "declined",
+            servedLastApplied: false,
+            overLimit: expect.anything(),
+        });
         expect(host.published).toEqual([]);
         expect(host.windows.filter(([, end]) => end <= 190)).toHaveLength(1);
     });
@@ -1302,6 +1649,7 @@ describe("a request that would pass the model's limit", () => {
         const turn = new AbortController();
         const fields = { geometry: { usable_soft: LIMIT, usable_hard: LIMIT } };
         return {
+            client,
             told,
             turn,
             settled,
@@ -1522,6 +1870,19 @@ describe("a request that would pass the model's limit", () => {
         expect((await send()).kind).toBe("applied");
         expect(ids(host.published.at(-1))).toEqual(all(host));
         expect(asked()).toEqual(["pass", "look", "look", AHEAD]);
+        expect(told).toEqual(["begins", "without"]);
+    });
+
+    it("says of the memory block also beside the advice behind a wait in vain", async () => {
+        const host = edgeHost(LIMIT - 200);
+        const memory = "<project-memory>\nA rule.\n</project-memory>";
+        const { send, told } = edge(host, [whole(BUSY), withBlock(FAILED, memory)], [alive, over]);
+        const textAhead = (value: unknown) => {
+            const { id, text } = value as { id: string; text?: string };
+            return id.startsWith("eidnara:") ? text : undefined;
+        };
+        // The plugin's notice of it waits for its turn behind that advice.
+        expect(await send({ textAhead })).toMatchObject({ kind: "applied", hasMemoryBlock: true });
         expect(told).toEqual(["begins", "without"]);
     });
 
@@ -1985,7 +2346,7 @@ describe("a request that would pass the model's limit", () => {
                     expect(outcome).toEqual({
                         kind: "declined",
                         servedLastApplied: false,
-                        overLimit: true,
+                        overLimit: expect.anything(),
                     });
                     expect(host.published).toEqual([]);
                     expect(asked()).toEqual(["pass", "look"]);
@@ -2008,7 +2369,7 @@ describe("a request that would pass the model's limit", () => {
             expect(outcome).toEqual({
                 kind: "declined",
                 servedLastApplied: false,
-                overLimit: true,
+                overLimit: expect.anything(),
             });
             expect(asked()).toEqual(["pass"]);
             expect(told).toEqual([]);
@@ -2029,6 +2390,548 @@ describe("a request that would pass the model's limit", () => {
                 expect(asked()).toEqual(["pass"]);
                 expect(told).toEqual([]);
             }
+        });
+    });
+
+    describe("under a gate that has the provider's count", () => {
+        const USABLE = 27_904;
+        /** 46 percent of a window of 32,000 tokens. */
+        const COUNTED = 14_720;
+        const ENGLISH = "The harbour crew paints the northern pier before the winter storms. ";
+        const JAPANESE = "港の作業員は冬の嵐が来る前に北の桟橋を塗る。";
+        /** 1,750 bytes are 500 tokens, at 3.5 bytes each. */
+        const RULES = "Name each boat by its berth. ".repeat(70).slice(0, 1_750);
+
+        /** `bytes` of text at least, an answer to a request of `tokens`, and 7 bytes since: 2 tokens. */
+        function talk(sentence: string, bytes: number, tokens?: number): CountedHost {
+            const host: CountedHost = plainHost(8);
+            const times = Math.ceil(bytes / 8 / Buffer.byteLength(sentence));
+            for (const value of host.values) value.text = sentence.repeat(times);
+            host.values.push(
+                { id: "m9", text: "ok", ...(tokens === undefined ? {} : { tokens }) },
+                { id: "m10", text: "go on" },
+            );
+            return host;
+        }
+        const english = (tokens?: number) => talk(ENGLISH, 78_000, tokens);
+        const japanese = (tokens?: number, bytes = 44_000) => talk(JAPANESE, bytes, tokens);
+
+        /** The next answer and the next message, 7 bytes again. */
+        const goOn = (host: CountedHost, at: number, tokens?: number) =>
+            host.values.push(
+                { id: `a${at}`, text: "ok", ...(tokens === undefined ? {} : { tokens }) },
+                { id: `u${at}`, text: "go on" },
+            );
+
+        /** How an end of the request before is reported: whether it was answered, and the id of the row that ended. */
+        type Ended = [answered: boolean, rowId?: string];
+        /** A session whose daemon puts one of `blocks` in front of each request, and what its log says of it. */
+        function gated(host: CountedHost, blocks: (string | Reply)[], anchors: unknown[] = []) {
+            const { send, discoveries, client } = edge(
+                host,
+                blocks.map((block) => (typeof block === "string" ? withBlock(IDLE, block) : block)),
+            );
+            discoveries.splice(0, 1, ...blocks.map(() => () => ({ anchors })));
+            return async (changes: Partial<TransformPassSource> = {}, ends: Ended[] = [[true]]) => {
+                const lines: string[] = [];
+                const log = (["info", "warn", "debug"] as const).map((level) =>
+                    spyOn(logger.sessionLog, level).mockImplementation((_, line) => {
+                        lines.push(line);
+                    }),
+                );
+                try {
+                    for (const end of ends) client.settle("ses", ...end);
+                    const outcome = await send({
+                        ...stays,
+                        contextLimit: () => USABLE,
+                        longestInput: () => undefined,
+                        prepare: async () => ({ fields: {} }),
+                        ...changes,
+                    });
+                    const passLine = lines.find((line) => line.startsWith("rust pass:")) ?? "";
+                    const [, branch, charged] =
+                        /admission=(\w+) .*invocation_charged=(\d+)/.exec(passLine) ?? [];
+                    return {
+                        outcome,
+                        branch,
+                        charged: Number(charged),
+                        decline: lines.find((line) => line.includes("invocation_budget")),
+                    };
+                } finally {
+                    for (const spy of log) spy.mockRestore();
+                }
+            };
+        }
+        /** The charge of `host` behind a block, worked from the JSON of its rows. */
+        const chargeOf = (host: CountedHost, block: string) => {
+            const rows = [{ id: "eidnara:synthetic:memory", text: block }, ...host.values];
+            const bytes = rows.reduce(
+                (sum, row) => sum + Buffer.byteLength(JSON.stringify(row)),
+                0,
+            );
+            return Math.ceil(Math.ceil(bytes / 3.5) * 1.25);
+        };
+        const over = (tokens: number, isAloneOver = false) => ({
+            kind: "declined",
+            servedLastApplied: false,
+            overLimit: { tokens, usable: USABLE, isAloneOver },
+        });
+
+        // Rejects the charge as the judge. Any other divisor that lets the English one in lets the shorter Japanese one of
+        // the next test in as well, which the provider's count puts over the limit.
+        it("keeps the block of a request under the usable tokens, in English and in Japanese, also behind a declined one", async () => {
+            for (const [make, isOver] of [
+                [english, true],
+                [japanese, false],
+            ] as const) {
+                const first = make(COUNTED);
+                const grew = isOver ? { grew: true } : {};
+                expect(await gated(first, [RULES])()).toEqual({
+                    outcome: { kind: "applied", boundary: null, ...grew },
+                    branch: "fits",
+                    charged: chargeOf(first, RULES),
+                    decline: undefined,
+                });
+                expect(chargeOf(first, RULES) > USABLE).toBe(isOver);
+
+                const host = make(COUNTED);
+                const request = gated(host, [RULES, RULES]);
+                const declined = await request({ contextLimit: () => 14_000 });
+                expect(declined.outcome).toEqual({
+                    ...over(15_222),
+                    overLimit: { tokens: 15_222, usable: 14_000, isAloneOver: false },
+                });
+                goOn(host, 1, COUNTED + 40);
+                const { outcome, branch } = await request();
+                expect([outcome.kind, branch]).toEqual(["applied", "fits"]);
+                expect(ids(host.published.at(-1))[0]).toBe("eidnara:synthetic:memory");
+            }
+        });
+
+        // Rejects a gate that reads the count only to admit, and one that puts the headroom on it. Each total is the count,
+        // 2 tokens since, and 500 of the block.
+        it("does not take a request for fitting that the count puts over the limit, though its charge is under it", async () => {
+            for (const [tokens, total] of [
+                [27_402, 27_904],
+                [27_403, 27_905],
+                [27_500, 28_002],
+                [USABLE + 1_000, 29_406],
+            ] as const) {
+                const host = japanese(tokens, 70_000);
+                const charge = chargeOf(host, RULES);
+                expect(charge).toBeLessThan(USABLE);
+                const { outcome, branch, charged, decline } = await gated(host, [RULES])();
+                expect(charged).toBe(charge);
+                if (total <= USABLE) expect([outcome.kind, branch]).toEqual(["applied", "fits"]);
+                else {
+                    expect([outcome, branch]).toEqual([over(total), "declined"]);
+                    expect(decline).toContain(
+                        `(${charge} charged tokens, ${total} counted, over ${USABLE}, growing from`,
+                    );
+                    expect(decline).toContain("under pi-heuristic utf8-bytes-div-3.5-v1");
+                }
+            }
+        });
+
+        // Rejects a gate that counts the block once more behind each request that carried it.
+        it("counts the block once where the request before had it", async () => {
+            for (const [tokens, total] of [
+                [27_902, 27_904],
+                [27_903, 27_905],
+            ] as const) {
+                const host = japanese(COUNTED);
+                const request = gated(host, [RULES, RULES]);
+                expect((await request()).branch).toBe("fits");
+                goOn(host, 1, tokens);
+                const { outcome, branch } = await request();
+                if (total <= USABLE) expect([outcome.kind, branch]).toEqual(["applied", "fits"]);
+                else expect([outcome, branch]).toEqual([over(total), "declined"]);
+            }
+        });
+
+        // Rejects a record of the harness's own array for a request that went out as the last output. By that record the
+        // next gate adds the block to a count that holds it, 28,404 and 28,405. Behind a compaction of the harness it sets
+        // the count aside, and the charge keeps the English session out.
+        it("counts the block once where the request before was the last output, sent again behind a busy daemon", async () => {
+            const busy: Reply = () => ({ status: "session_busy" });
+            for (const [make, isCompacted, tokens, total] of [
+                [japanese, false, 27_902, 27_904],
+                [japanese, false, 27_903, 27_905],
+                [english, true, 27_902, 27_904],
+                [english, true, 27_903, 27_905],
+            ] as const) {
+                const host = make(COUNTED);
+                const request = gated(host, [RULES, busy, RULES]);
+                expect((await request()).branch).toBe("fits");
+                goOn(host, 1, COUNTED);
+                expect((await request()).outcome).toEqual({
+                    kind: "declined",
+                    servedLastApplied: true,
+                });
+                goOn(host, 2, tokens);
+                const { outcome, branch, charged } = await request({
+                    isCompacted: () => isCompacted,
+                });
+                expect(charged > USABLE).toBe(isCompacted);
+                if (total <= USABLE) expect([outcome.kind, branch]).toEqual(["applied", "fits"]);
+                else expect([outcome, branch]).toEqual([over(total), "declined"]);
+            }
+        });
+
+        // Rejects a count that is left alone once a session has folds. By the charge both requests are over the limit.
+        it("keeps the count in a session with summaries, where the request before is on record", async () => {
+            for (const [tokens, total] of [
+                [27_902, 27_904],
+                [27_903, 27_905],
+            ] as const) {
+                const host = talk(ENGLISH, 100_000, COUNTED);
+                host.values[0] = { id: "m1", text: "hi" };
+                const fold = foldedWith(IDLE, "m1");
+                const request = gated(host, [fold, fold]);
+                expect((await request()).outcome.kind).toBe("applied");
+                goOn(host, 1, tokens);
+                const { outcome, branch, charged } = await request();
+                expect(charged).toBeGreaterThan(USABLE);
+                if (total <= USABLE) expect([outcome.kind, branch]).toEqual(["applied", "fits"]);
+                else expect([outcome, branch]).toEqual([over(total), "declined"]);
+            }
+        });
+
+        // Rejects a charge as the judge of what is sent again. The English one is over the usable tokens by it.
+        it("judges the last output by the count too, where the daemon is busy", async () => {
+            const busy: Reply = () => ({ status: "session_busy" });
+            for (const [tokens, total] of [
+                [COUNTED, 14_722],
+                [27_903, 27_905],
+            ] as const) {
+                const host = english(COUNTED);
+                const request = gated(host, [RULES, busy]);
+                expect((await request()).branch).toBe("fits");
+                goOn(host, 1, tokens);
+                const { outcome, branch } = await request();
+                const isServed = total <= USABLE;
+                expect([outcome, branch]).toEqual(
+                    isServed
+                        ? [{ kind: "declined", servedLastApplied: true }, "fits"]
+                        : [over(total), "declined"],
+                );
+                expect(host.published).toHaveLength(isServed ? 2 : 1);
+            }
+        });
+
+        // Rejects a fold that is taken for one of before this answer, by which the count could not be compared.
+        it("judges the last output by the count behind an answer that brings the session's first fold", async () => {
+            const host = english(COUNTED);
+            const unreadable: Reply = (body) => {
+                const reply = unread(body) as { operations: unknown[] };
+                return { ...reply, boundary: { mid: "m9", sequence: 1 } };
+            };
+            const request = gated(host, [RULES, RULES, unreadable]);
+            expect((await request()).branch).toBe("fits");
+            goOn(host, 1, COUNTED);
+            expect((await request({ contextLimit: () => 14_000 })).branch).toBe("declined");
+            goOn(host, 2, COUNTED);
+            const { outcome, branch } = await request();
+            expect([outcome, branch]).toEqual([
+                { kind: "declined", servedLastApplied: true },
+                "fits",
+            ]);
+        });
+
+        // The first request is let in by its count alone. Rejects a hold that such a request does not begin, one that the end
+        // of an older row begins or keeps from beginning, also behind a message of more than 70,000 bytes, and one that sets
+        // the count aside where that is over the limit.
+        it("holds additions back by the charge behind a counted request without an answer, and lets no count over the limit in", async () => {
+            for (const [ends, latest, tokens, limit, expected] of [
+                [[[true]], 5, COUNTED, 16_000, "fits"],
+                [[[false]], 5, COUNTED, 16_000, "declined"],
+                [[[false]], 5, 15_998, 16_000, "declined"],
+                [[[false, "m9"], [true]], 5, COUNTED, 16_000, "fits"],
+                [[[false, "m9"], [true]], 80_000, 38_100, 40_000, "fits"],
+                [[[true, "m9"], [false]], 80_000, 38_100, 40_000, "declined"],
+                [[[false]], 5, COUNTED, USABLE, "fits"],
+                [[[false]], 5, 27_903, USABLE, "declined"],
+            ] as [Ended[], number, number, number, string][]) {
+                const host = japanese(COUNTED);
+                host.values[9] = { id: "m10", text: "w".repeat(latest) };
+                const rows = (contextLimit: number): Partial<TransformPassSource> => ({
+                    contextLimit: () => contextLimit,
+                    userBytesAt: (index) => {
+                        const { id = "", text = "" } = host.values[index] ?? {};
+                        return id === "m9" || id.startsWith("a") ? null : text.length;
+                    },
+                });
+                const request = gated(host, [RULES, RULES]);
+                const first = await request(rows(latest > 5 ? 40_000 : 16_000));
+                expect([first.outcome, first.branch]).toEqual([
+                    { kind: "applied", boundary: null, grew: true },
+                    "fits",
+                ]);
+                goOn(host, 1, tokens);
+                const { branch } = await request(rows(limit), ends);
+                expect([ends, latest, tokens, branch]).toEqual([ends, latest, tokens, expected]);
+            }
+        });
+
+        /** Limits between the count and the charge of `japanese`, with a host that names its answers. */
+        const below = { contextLimit: () => 16_000, userBytesAt: () => null };
+        const foldedAt =
+            (mid: string): Reply =>
+            (body) => ({
+                ...(withBlock(IDLE, RULES)(body) as Record<string, unknown>),
+                boundary: { mid, sequence: 1 },
+            });
+
+        // Rejects a record of a request that never went out, which the next pass would take for one without an answer.
+        it("lets a turn that the user stopped ahead of its request begin no hold", async () => {
+            const host = japanese(COUNTED);
+            const turn = new AbortController();
+            const stopped: Reply = (body) => {
+                turn.abort();
+                return withBlock(IDLE, RULES)(body);
+            };
+            const request = gated(host, [stopped, RULES]);
+            expect((await request({ ...below, turn: turn.signal })).outcome.kind).toBe("applied");
+            expect((await request(below, [])).branch).toBe("fits");
+        });
+
+        // Rejects a hold that stands behind no known fold, so that no later one is another.
+        it("ends the hold of an output that went out again at the first fold behind it", async () => {
+            const host = japanese(COUNTED);
+            const busy: Reply = () => ({ status: "session_busy" });
+            const request = gated(host, [RULES, busy, foldedAt("m1"), RULES]);
+            expect((await request()).branch).toBe("fits");
+            goOn(host, 1, COUNTED);
+            const again = await request(below);
+            expect(again.outcome).toEqual({ kind: "declined", servedLastApplied: true });
+            goOn(host, 2, COUNTED);
+            expect((await request({}, [[false]])).branch).toBe("fits");
+            goOn(host, 3, COUNTED);
+            expect((await request(below)).branch).toBe("fits");
+        });
+
+        // Rejects an older answer whose error puts the hold back behind its own fold, so that the next fitting request ends it.
+        it("keeps the hold of a request without a reported end from the late error of the answer before it", async () => {
+            const host = japanese(COUNTED);
+            const request = gated(host, [RULES, foldedAt("m1"), RULES, RULES, RULES]);
+            expect((await request(below)).branch).toBe("fits");
+            goOn(host, 1, COUNTED);
+            expect((await request(below, [[true, "n1"]])).branch).toBe("fits");
+            goOn(host, 2, COUNTED);
+            expect((await request(below, [])).branch).toBe("declined");
+            goOn(host, 3, COUNTED);
+            expect((await request({}, [[false, "n1"]])).branch).toBe("fits");
+            goOn(host, 4, COUNTED);
+            expect((await request(below)).branch).toBe("declined");
+        });
+
+        // Rejects a plain read of the host's objects ahead of the check of what was captured.
+        it("reads no message for the count that has changed since the last output or this window was taken", async () => {
+            for (const changed of ["output", "window"] as const) {
+                const host = english(COUNTED);
+                let reads = 0;
+                const busy: Reply = () => {
+                    const value =
+                        changed === "output" ? host.published[0]?.[0] : host.values.at(-1);
+                    const get = () => {
+                        reads += 1;
+                        return "x";
+                    };
+                    Object.defineProperty(value, "text", { get, enumerable: true });
+                    return { status: "session_busy" };
+                };
+                const own = (start: number, end: number) => host.values.slice(start, end);
+                const plain = { readWindow: own, liveWindow: own };
+                const request = gated(host, [RULES, busy]);
+                expect((await request(plain)).branch).toBe("fits");
+                goOn(host, 1, COUNTED);
+                const { outcome } = await request(plain);
+                expect([changed, outcome, reads]).toEqual([
+                    changed,
+                    { kind: "declined", servedLastApplied: false },
+                    0,
+                ]);
+            }
+        });
+
+        // Rejects a search that ends at a count which is none.
+        it("goes by the last whole count behind an answer whose count is endless", async () => {
+            const host = english(COUNTED);
+            goOn(host, 1);
+            const requestTokensAt = (index: number) =>
+                host.values[index]?.id === "a1"
+                    ? Number.POSITIVE_INFINITY
+                    : host.values[index]?.tokens;
+            expect((await gated(host, [RULES])({ requestTokensAt })).branch).toBe("fits");
+        });
+
+        // Rejects two divisions, whose sum is a little over 27,904: 14,339 bytes of text and 151 beside them are 4,140 tokens.
+        it("adds the text and what stands beside the window ahead of the one division", async () => {
+            const beside = { besideBytes: () => 151 };
+            for (const [tokens, branch] of [
+                [23_764, "fits"],
+                [23_765, "declined"],
+            ] as const) {
+                const host = japanese(tokens);
+                const { branch: read } = await gated(host, ["r".repeat(14_332)])(beside);
+                expect([tokens, read]).toEqual([tokens, branch]);
+            }
+        });
+
+        // Its count is under the limit and its charge is over it, and by the charge alone it goes out as one that shrinks.
+        // Rejects a record of growth for it, which would hold memory back once its request got no answer.
+        it("takes no fold that makes the request shorter for a growth", async () => {
+            const host = talk(ENGLISH, 100_000, COUNTED);
+            const fold = foldedWith(IDLE, "m1");
+            const { outcome, branch, charged } = await gated(host, [fold])();
+            expect(charged).toBeGreaterThan(USABLE);
+            expect([outcome, branch]).toEqual([
+                { kind: "applied", boundary: { mid: "m1", sequence: 1 } },
+                "fits",
+            ]);
+
+            // Behind a later fold what it takes away stands ahead of the window.
+            const later = talk(ENGLISH, 120_000, COUNTED);
+            later.values[1] = { id: "m2", text: "hi" };
+            const again = foldedWith(IDLE, "m2");
+            const request = gated(later, [again, again], [{ mid: "m2", sequence: 1 }]);
+            expect((await request()).branch).toBe("shrinks");
+            goOn(later, 1, COUNTED);
+            const next = await request();
+            expect([next.outcome, next.branch]).toEqual([
+                { kind: "applied", boundary: { mid: "m2", sequence: 1 } },
+                "fits",
+            ]);
+        });
+
+        // Rejects a count that leaves out what another plugin puts beside the window: 350 bytes are 100 tokens.
+        it("counts what goes out beside the window", async () => {
+            for (const [tokens, kind] of [
+                [27_302, "applied"],
+                [27_303, "declined"],
+            ] as const) {
+                const request = gated(japanese(tokens, 44_000), [RULES]);
+                const { outcome } = await request({ besideBytes: () => 350 });
+                expect([tokens, outcome.kind]).toEqual([tokens, kind]);
+            }
+        });
+
+        // Rejects a gate that lets everything in without a count, and one that takes a count that it cannot compare.
+        it.each<[string, number | undefined, Partial<TransformPassSource>, unknown[]]>([
+            ["before a first answer", undefined, {}, []],
+            ["where the harness states no count", COUNTED, { requestTokensAt: undefined }, []],
+            ["behind a change of the model", COUNTED, { requestTokensAt: () => undefined }, []],
+            ["for a summary call", COUNTED, { summarizes: true }, []],
+            ["behind a compaction of the harness", COUNTED, { isCompacted: () => true }, []],
+            [
+                "in a session with summaries behind a restart",
+                COUNTED,
+                {},
+                [{ mid: "m1", sequence: 1 }],
+            ],
+        ])("decides by the charge as before: %s", async (_, tokens, changes, anchors) => {
+            for (const [host, isOver] of [
+                [english(tokens), true],
+                [japanese(tokens), false],
+            ] as const) {
+                const charge = chargeOf(host, RULES);
+                const { outcome, branch, charged, decline } = await gated(
+                    host,
+                    [RULES],
+                    anchors,
+                )(changes);
+                expect(charged).toBe(charge);
+                expect([outcome.kind, branch]).toEqual(
+                    isOver ? ["declined", "declined"] : ["applied", "fits"],
+                );
+                if (!isOver) continue;
+                expect(decline).toContain(`(${charge} charged tokens over ${USABLE}, growing from`);
+                expect(decline).toContain("under pi-heuristic utf8-bytes-div-3.5-v1");
+                expect(outcome).toEqual(
+                    changes.summarizes
+                        ? { kind: "declined", servedLastApplied: false }
+                        : over(charge),
+                );
+            }
+        });
+
+        const noticeOf = (outcome: TransformPassOutcome): string | undefined =>
+            outcome.kind === "declined" && outcome.overLimit
+                ? overLimitNotice(outcome.overLimit)
+                : undefined;
+
+        // Rejects a text without figures, and a promise that the session's room cannot keep. The document's 100,000 bytes
+        // are 28,571 tokens, and 35,740 charged with the message.
+        it("names what a declined request takes and what the model can use, and says that they come back only where they can", async () => {
+            const long = await gated(japanese(27_500, 70_000), [RULES])();
+            expect(noticeOf(long.outcome)).toBe(
+                "Eidnara's memory and project documents do not fit this model's context window beside this session: with them the request is about 28,002 tokens, and the model can use 27,904, so its requests go out without them. They come back with a later message that leaves room, or once a summary or a compaction has made room. A smaller memory.injection_budget_tokens, or fewer or shorter files in project_docs.files, makes them take less of it.",
+            );
+
+            const host: CountedHost = plainHost(0);
+            host.values.push({ id: "m1", text: "go on" });
+            const request = gated(host, ["d".repeat(100_000), "d".repeat(100_000)]);
+            expect(noticeOf((await request()).outcome)).toBe(
+                "Eidnara's memory and project documents do not fit this model's context window beside this session: with them the request is about 35,740 tokens, and the model can use 27,904, so its requests go out without them. They cannot come back while they are this large. A smaller memory.injection_budget_tokens, or fewer or shorter files in project_docs.files, makes them take less of it.",
+            );
+            goOn(host, 1, 100);
+            expect((await request()).outcome).toEqual(over(28_674, true));
+
+            // Two messages of 49,500 bytes and 16,500 characters each: 28,286 tokens together, and 14,143 for one.
+            const rules = "港".repeat(16_500);
+            const two: Reply = (body) => {
+                const reply = withBlock(IDLE, rules)(body) as { operations: unknown[] };
+                const value = { id: "eidnara:synthetic:m1", text: rules };
+                return {
+                    ...reply,
+                    operations: [{ op: "insert", values: [value] }, ...reply.operations],
+                };
+            };
+            const short: CountedHost = plainHost(1);
+            expect((await gated(short, [two])()).outcome).toMatchObject({
+                overLimit: { isAloneOver: true },
+            });
+            expect((await gated(short, [rules])()).branch).toBe("fits");
+        });
+
+        // Rejects a judgment by the charge of what is added: 96,775 bytes are 27,650 tokens, and over the usable ones with
+        // the headroom.
+        it("lets a document come back that fits beside the session's first answer", async () => {
+            const document = "d".repeat(96_775);
+            const host: CountedHost = plainHost(0);
+            host.values.push({ id: "m1", text: "go on" });
+            const request = gated(host, [document, document]);
+            const { outcome } = await request();
+            expect(outcome).toEqual(over(34_588));
+            expect(noticeOf(outcome)).toContain(
+                "They come back with a later message that leaves room,",
+            );
+            goOn(host, 1, 100);
+            const next = await request();
+            expect([next.outcome.kind, next.branch]).toEqual(["applied", "fits"]);
+        });
+
+        // Rejects a document that is measured without the headroom where the charge has it for good: 90,000 bytes are 25,715
+        // tokens, and 32,144 charged.
+        it("promises no document back that the charge alone keeps out, where no request is ever counted", async () => {
+            const host: CountedHost = plainHost(0);
+            host.values.push({ id: "m1", text: "go on" });
+            const request = gated(host, ["d".repeat(90_000), "d".repeat(90_000)]);
+            const uncounted = { requestTokensAt: undefined };
+            for (const { outcome } of [await request(uncounted), await request(uncounted)])
+                expect(outcome).toEqual(over(32_168, true));
+        });
+
+        // Rejects the measure without the headroom while the charge decides: the document's own charge never fits.
+        it("promises no document back that a hold keeps out", async () => {
+            const document = "d".repeat(96_775);
+            const host: CountedHost = plainHost(0);
+            goOn(host, 1, 100);
+            const request = gated(host, [document, document]);
+            expect((await request()).outcome).toMatchObject({ kind: "applied", grew: true });
+            goOn(host, 2, 27_752);
+            const { outcome } = await request({}, [[false]]);
+            expect(outcome).toEqual(over(chargeOf(host, document), true));
         });
     });
 
@@ -2093,7 +2996,7 @@ describe("a request that would pass the model's limit", () => {
             expect(outcome).toEqual({
                 kind: "declined",
                 servedLastApplied: false,
-                overLimit: true,
+                overLimit: expect.anything(),
             });
             expect(host.published).toHaveLength(2);
         });
@@ -2480,7 +3383,7 @@ describe("a request that the daemon does not answer", () => {
         return host;
     }
 
-    function lone(host: PlainHost & { values: Row[] }, wait = NOW) {
+    function lone(host: PlainHost & { values: Row[] }, wait = NOW, isServed?: boolean) {
         const looks: Reply[] = [];
         const passes: Reply[] = [];
         const times: (number | undefined)[] = [];
@@ -2499,6 +3402,7 @@ describe("a request that the daemon does not answer", () => {
                 endBackoff() {
                     backoffs += 1;
                 },
+                ...(isServed === undefined ? {} : { hasSessionRoute: () => isServed }),
             },
             summaryWait: wait,
         });
@@ -2808,6 +3712,78 @@ describe("a request that the daemon does not answer", () => {
         absent();
         await send();
         expect(told).toEqual(["absent", "unanswered", "absent", "unanswered"]);
+    });
+
+    it("says of a daemon that is not up by the outcome, also behind a wait that told of no answer", async () => {
+        const bare = { kind: "declined", servedLastApplied: false } as const;
+        for (const isServed of [false, true]) {
+            const host = longHost(11);
+            // The second try is the last one, and begins well ahead of the end of the wait, which would cut it off.
+            const wait = { forMs: 500, everyMs: 300, lastMs: 0 };
+            const { send, told, looks } = lone(host, wait, isServed);
+            looks.push(lost, lost, lost, lost);
+            const said = isServed ? bare : { ...bare, isNotUp: true };
+            expect(await send()).toEqual(said);
+            expect(told).toEqual(["absent", "unanswered"]);
+            // The next request waits no more, and the harness's own summary is no request of the session.
+            expect(await send()).toEqual(said);
+            expect(await send({ summarizes: true })).toEqual(bare);
+            // A look that the daemon had, and that was lost behind it, says nothing of a start.
+            looks.push(() => {
+                throw new HostCallError("outcome_unknown", "lost", "connection_dropped");
+            });
+            expect(await send()).toEqual(bare);
+            expect(told).toHaveLength(2);
+            // A last try that is under way when the wait ends says what the try ahead of it said.
+            const cut = lone(longHost(11), { forMs: 40, everyMs: 0, lastMs: 0 }, isServed);
+            cut.looks.push(lost, () => new Promise(() => {}));
+            expect(await cut.send()).toEqual(said);
+            expect(cut.told).toEqual(["absent", "unanswered"]);
+        }
+        // A request that has the daemon's last answer once more can hold the memory block.
+        const warm = lone(longHost(9), NOW, false);
+        warm.looks.push(page);
+        warm.passes.push(foldReply(null), lost);
+        expect((await warm.send()).kind).toBe("applied");
+        expect(await warm.send()).toEqual({ kind: "declined", servedLastApplied: true });
+    });
+
+    it("says of the memory block only for a request of the session that has it", async () => {
+        const block =
+            "<session-history>\nIt began.\n</session-history>\n\n<project-memory>\nA rule.\n</project-memory>";
+        const withBlock =
+            (more: object = {}): Reply =>
+            (body) => ({
+                ...(foldReply({ mid: "m8", sequence: 1 }, block)(body) as object),
+                ...more,
+            });
+        const textAhead = (value: unknown) => {
+            const { id, text } = value as { id: string; text?: string };
+            return id.startsWith("eidnara:") ? text : undefined;
+        };
+        const refusedStore = {
+            project_memory: { kind: "withheld", state: "unavailable:store_unavailable" },
+        };
+        for (const [name, reply, changes, waits, expected] of [
+            ["a request", withBlock(), {}, false, true],
+            ["the harness's own summary", withBlock(), { summarizes: true }, false, undefined],
+            ["a store that the daemon refused", withBlock(refusedStore), {}, false, undefined],
+            ["a request that waited for the daemon", withBlock(), {}, true, true],
+            // Its request is never sent.
+            ["a turn that was stopped while the daemon answered", "stops", {}, false, undefined],
+        ] as const) {
+            const { send, looks, passes, told, turn } = lone(longHost(waits ? 11 : 9));
+            looks.push(...(waits ? [lost, page] : [page]));
+            passes.push((body) => {
+                if (reply !== "stops") return reply(body);
+                turn.abort();
+                return withBlock()(body);
+            });
+            const outcome = await send({ textAhead, ...changes });
+            expect([name, outcome.kind]).toEqual([name, "applied"]);
+            const { hasMemoryBlock } = outcome as { hasMemoryBlock?: true };
+            expect([name, hasMemoryBlock, told.length]).toEqual([name, expected, waits ? 1 : 0]);
+        }
     });
 
     it("ends a try that gets no answer when the time is over", async () => {
@@ -3160,6 +4136,9 @@ describe("an answer with a placeholder in the place of the history", () => {
                     /ack$/.test(method) ? [[method, body.transform_pass_id]] : [],
                 ),
             sent: () => ids(host.published.at(-1) ?? []),
+            /** The texts of what went out last. */
+            texts: () =>
+                (host.published.at(-1) ?? []).map((value) => (value as { text: string }).text),
             published: () => host.published.length,
             async send(changes: Partial<TransformPassSource> = {}): Promise<TransformPassOutcome> {
                 const admitted = admission.admit("ses");
@@ -3216,8 +4195,49 @@ describe("an answer with a placeholder in the place of the history", () => {
         expect(published()).toBe(2);
     });
 
+    it("gives nothing of it behind a refusal that stays where its first message cannot be read or cut", async () => {
+        const HISTORY = "<session-history>\nsummary\n</session-history>";
+        const MEMORY = "<project-memory>\nmem_1: Tag it.\n</project-memory>";
+        const told = answer([HISTORY], FIRST);
+        // A message that is none of the daemon's stands ahead of the history, which has the memory behind it.
+        const behind: Reply = (body) => {
+            const reply = answer([`${HISTORY}\n\n${MEMORY}`], FIRST)(body);
+            const [{ values }] = (reply as { operations: [{ values: unknown[] }] }).operations;
+            values.unshift({ id: "system", text: "Be brief." });
+            return reply;
+        };
+        const refused: Reply = () => {
+            throw Object.assign(new Error("refused"), { code: "native_payload_invalid" });
+        };
+        const withTextAhead = (value: unknown, text: string) => ({ ...(value as object), text });
+        for (const [reply, first, cut] of [
+            [told, [HISTORY], [HISTORY]],
+            [behind, ["Be brief.", `${HISTORY}\n\n${MEMORY}`], ["Be brief.", HISTORY]],
+        ] as const)
+            for (const [changes, servedLastApplied] of [
+                [{ withTextAhead }, true],
+                [{ withTextAhead, textAhead: undefined }, false],
+                [{ withTextAhead: () => undefined }, false],
+                [{}, false],
+            ] as const) {
+                const { send, say, texts } = talk(6, [reply, reply, refused]);
+                for (const count of [6, 7]) {
+                    say(count);
+                    expect((await send(changes)).kind).toBe("applied");
+                }
+                expect(texts().slice(0, first.length)).toEqual([...first]);
+                say(8);
+                expect(await send(changes)).toMatchObject({ kind: "declined", servedLastApplied });
+                // The copy stands in the place of the message that it was cut from.
+                if (servedLastApplied) expect(texts().slice(0, cut.length)).toEqual([...cut]);
+            }
+    });
+
     it("puts what it served last there, while the model takes that", async () => {
-        const told = answer(["summary"], FIRST);
+        const told = answer(
+            ["summary\n\n<project-memory>\nmem_1: Tag it.\n</project-memory>"],
+            FIRST,
+        );
         const { send, say, sent, passes } = talk(6, [told, told, unread, unread]);
         expect((await send()).kind).toBe("applied");
         say(7);
@@ -3809,6 +4829,7 @@ const CLIENT_MODULES = [
     "shared/atomic-file.ts",
     "shared/bedrock.ts",
     "shared/bounded-session-map.ts",
+    "shared/capture-queue.ts",
     "shared/context-limit-provenance.ts",
     "shared/data-path.ts",
     "shared/error-message.ts",
@@ -3862,12 +4883,14 @@ const CLIENT_MODULES = [
     "shared/record-type-guard.ts",
     "shared/redaction.ts",
     "shared/regular-file.ts",
+    "shared/runner-offer.ts",
     "shared/safe-ancestor.ts",
     "shared/setup-answers.ts",
     "shared/shell-quote.ts",
     "shared/source-health.ts",
     "shared/stable-json.ts",
     "shared/summarizer-failure.ts",
+    "shared/with-timeout.ts",
     "shared/write-all.ts",
 ];
 

@@ -106,25 +106,25 @@ impl OutputText<'_> {
             }))
     }
 
-    /// `head` returns the first nonblank line with trailing whitespace trimmed.
+    /// `head` returns the first line that is not blank by [`is_blank`], without the blanks at its end.
     fn head(&self) -> Option<&str> {
         self.pieces().find_map(|piece| {
-            let rest = piece.trim_start();
+            let rest = piece.trim_start_matches(is_blank);
             let first = piece.len() - rest.len();
             (!rest.is_empty()).then(|| {
                 let start = piece[..first].rfind('\n').map_or(0, |newline| newline + 1);
                 let end = rest
                     .find('\n')
                     .map_or(piece.len(), |newline| first + newline);
-                piece[start..end].trim_end()
+                piece[start..end].trim_end_matches(is_blank)
             })
         })
     }
 
-    /// `tail` returns the last nonblank line with trailing whitespace trimmed.
+    /// `tail` returns the last line that is not blank by [`is_blank`], without the blanks at its end.
     fn tail(&self) -> Option<&str> {
         self.pieces().rev().find_map(|piece| {
-            let body = piece.trim_end();
+            let body = piece.trim_end_matches(is_blank);
             (!body.is_empty()).then(|| &body[body.rfind('\n').map_or(0, |newline| newline + 1)..])
         })
     }
@@ -135,6 +135,12 @@ impl OutputText<'_> {
         let tail = head.and_then(|head| self.tail().filter(|tail| !std::ptr::eq(*tail, head)));
         (head, tail)
     }
+}
+
+/// Whether a chunk shows `character` as white space: a control character is a space there
+/// ([`crate::history_summarizer_chunk::blank_controls`]), so a line of them alone is no line to show.
+fn is_blank(character: char) -> bool {
+    character.is_whitespace() || character.is_ascii_control()
 }
 
 /// The status and output text of a tool result as its wire block holds it, the shape the summarizer reads. An error output variant or a denied execution is `error`. The text is the output variant's text as is, its JSON serialized, the text of its content blocks joined by newlines, or a denial's reason.
@@ -170,7 +176,7 @@ const MIN_CALL_SUMMARY_BYTES: usize = MAX_DIGEST_BYTES - OUTCOME_CAPACITY;
 /// A whole outcome is its output text, at most [`WHOLE_OUTPUT_MAX_BYTES`], after a status, a size, and a label that fit in [`OUTCOME_CAPACITY`].
 const MAX_WHOLE_DIGEST_BYTES: usize = MAX_DIGEST_BYTES + WHOLE_OUTPUT_MAX_BYTES;
 
-/// The outcome digest starts with `; <status>; bytes=N`. `N` counts bytes in all `text` pieces plus one separator byte between adjacent pieces. [`push_whole`] formats text of at most [`WHOLE_OUTPUT_MAX_BYTES`] bytes. Larger text appends `; head="…"` and, when the last nonblank line differs from the first, `; tail="…"`: the first and last nonblank lines with trailing whitespace trimmed, each written by [`push_excerpt`].
+/// The outcome digest starts with `; <status>; bytes=N`. `N` counts bytes in all `text` pieces plus one separator byte between adjacent pieces. [`push_whole`] formats text of at most [`WHOLE_OUTPUT_MAX_BYTES`] bytes. Larger text appends `; head="…"` and, when the last nonblank line differs from the first, `; tail="…"`: the first and last lines that are not blank by [`is_blank`], without the blanks at their end, each written by [`push_excerpt`]. A control character inside of a line stands in the digest as it is, and the chunk shows a space for it.
 pub(crate) fn outcome_digest(status: ToolStatus, text: &OutputText<'_>) -> String {
     let bytes = joined_len(text);
     let mut digest = digest_prefix(status, bytes);
@@ -209,6 +215,15 @@ fn push_excerpts(digest: &mut String, head: Option<&str>, tail: Option<&str>) {
             digest.push('"');
         }
     }
+}
+
+/// The outcome half of the digest of a result as the summarizer, the boundary and the fold are shown it: of a transient one ([`crate::transient`]) its status and its size alone, whatever the size.
+pub(crate) fn shown_outcome(is_transient: bool, output: &memory_store::ToolOutput) -> String {
+    if !is_transient {
+        return output_outcome(output);
+    }
+    let (status, text) = from_output(output);
+    digest_prefix(status, joined_len(&text))
 }
 
 /// The outcome half of the digest of `output`, read through [`from_output`].
@@ -452,6 +467,36 @@ mod digest_tests {
         clipped
     }
 
+    /// A result over the length up to which a durable one is shown whole gives no excerpt either, and a failed one of several texts none.
+    #[test]
+    fn a_transient_outcome_is_the_status_and_the_size_alone() {
+        use memory_store::{OutputKind, ResultBlock, ResultBlockKind, ToolOutput};
+        let text = format!("amber first\n{}\ncopper last", filler());
+        let bytes = text.len();
+        let block = |text: String| ResultBlock {
+            kind: ResultBlockKind::Text { text },
+            provider_extras: Default::default(),
+        };
+        let long = ToolOutput::bare(OutputKind::Text { text });
+        let failed = ToolOutput::bare(OutputKind::ErrorContent {
+            blocks: vec![
+                block("amber first".to_owned()),
+                block("copper last".to_owned()),
+            ],
+        });
+        for (output, shown) in [
+            (long, format!("; completed; bytes={bytes}")),
+            (failed, "; error; bytes=23".to_owned()),
+        ] {
+            let durable = shown_outcome(false, &output);
+            assert!(
+                durable.contains("amber first") && durable.contains("copper last"),
+                "{durable}"
+            );
+            assert_eq!(shown_outcome(true, &output), shown);
+        }
+    }
+
     /// `sc-digest-bounded-deterministic-char-boundary`: CRLF lines lose their carriage returns and trailing whitespace; a single nonblank line is `head` alone; quotes and marker brackets become single quotes; only the first and last nonblank lines appear.
     #[test]
     fn a_digest_shows_status_bytes_and_the_outer_nonblank_lines() {
@@ -486,6 +531,29 @@ mod digest_tests {
                 error.len()
             )
         );
+    }
+
+    /// Excerpts are of the text as the chunk shows it: a line of control characters alone is blank, and one at the end of a
+    /// line is no part of it.
+    #[test]
+    fn the_outer_lines_of_a_long_output_are_chosen_with_its_control_characters_blank() {
+        let shown = |output: &str| {
+            let digest = outcome_digest(ToolStatus::Completed, &OutputText::Text(output));
+            crate::history_summarizer_chunk::blank_controls(&digest).unwrap_or(digest)
+        };
+        for control in ["\0", "\u{8}", "\u{1b}", "\u{7f}"] {
+            let output = format!(
+                "{control}\n\n {control}first{control}line {control}\n{}last line{control}\n{control}{control}\n{control}",
+                filler()
+            );
+            let bytes = output.len();
+            assert_eq!(
+                shown(&output),
+                format!("; completed; bytes={bytes}; head=\"  first line\"; tail=\"last line\""),
+                "{control:?}"
+            );
+            assert_eq!(shown(&output), shown(&output.replace(control, " ")));
+        }
     }
 
     /// Middle lines that carry an output past [`WHOLE_OUTPUT_MAX_BYTES`], so its digest shows excerpts.

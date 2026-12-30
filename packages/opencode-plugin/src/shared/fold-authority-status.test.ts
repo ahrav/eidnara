@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import {
     mkdirSync,
     mkdtempSync,
@@ -302,6 +302,15 @@ describe("foldAuthorityStatus", () => {
                 ).warnings;
             expect(warnings("two/cfg")).toEqual([]);
             expect(warnings("two/other")[0]).toStartWith(ROOT_MISMATCH_WARNING);
+            const looks = spyOn(realpathSync, "native");
+            try {
+                expect(warnings("one/cfg")).toEqual([]);
+                expect(looks).not.toHaveBeenCalled();
+                expect(warnings("two/cfg")).toEqual([]);
+                expect(looks).toHaveBeenCalled();
+            } finally {
+                looks.mockRestore();
+            }
         } finally {
             rmSync(dir, { recursive: true, force: true });
         }

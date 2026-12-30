@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import {
     appendFileSync,
     existsSync,
@@ -13,13 +14,22 @@ import {
     type Arm,
     armRoot,
     armSpec,
+    hasAnswer,
+    MODEL,
     MODEL_REF,
     makeArm,
     type PromptResult,
 } from "../src/ab-eval/arms";
-import type { CallRecord } from "../src/ab-eval/gateway";
+import { checkModel, daemonOf } from "../src/ab-eval/compare";
+import {
+    type CallRecord,
+    providerRegion,
+    providerUpstream,
+    REQUEST_DEADLINE_MS,
+    type Upstream,
+} from "../src/ab-eval/gateway";
 import { procStats, stallFor, treeStats } from "../src/ab-eval/procs";
-import { claimRunDir, pointLatest, timestampedRunDir } from "../src/ab-eval/run-dir";
+import { claimRunDir, isUsedRunDir, pointLatest, timestampedRunDir } from "../src/ab-eval/run-dir";
 import {
     assertRunRootMaskable,
     plainPath,
@@ -27,10 +37,20 @@ import {
     sharedKeep,
 } from "../src/ab-eval/sandbox";
 import {
+    AB_USAGE,
+    type ArmEnd,
+    answersHelp,
+    endLines,
+    FIXTURE_BUILD,
+    FLAGS,
+    planText,
+} from "../src/ab-eval/usage";
+import {
     buildWorld,
     gradeOutcome,
     initRepo,
     PROJECT_SIZES,
+    TIERS,
     type World,
     writeRepo,
 } from "../src/ab-eval/world";
@@ -39,13 +59,8 @@ import {
     pinnedNodeOnPath,
     pinnedOpencodeOnPath,
 } from "../src/bedrock-peer/harness-runtime";
-import {
-    cargoBuildExampleArgs,
-    DIRECT_HOST_FIXTURE,
-    isExecutableFile,
-} from "../src/rust-runner/daemon-examples";
-
-const REPO_ROOT = resolve(import.meta.dir, "../../..");
+import { isExecutableFile } from "../src/rust-runner/daemon-examples";
+import { CutPageError, storedStatements } from "../src/standing-rules";
 
 interface Options {
     tier: string;
@@ -65,21 +80,27 @@ interface Options {
     stallMs: number;
 }
 
-function parseArgs(argv: string[]): Options {
+/** What the arguments ask for, where `auto` leaves open whether this host can isolate the arms. */
+type Asked = Omit<Options, "sandbox"> & {
+    sandbox: (typeof FLAGS.sandbox.values)[number];
+    plan: boolean;
+};
+
+export function parseArgs(argv: string[]): Asked {
     /** Positions `get` consumed, as a flag or its operand; every argument must be one of them. */
     const consumed = new Set<number>();
-    const get = (name: string, fallback: string): string => {
+    const get = (name: keyof typeof FLAGS): string => {
         const flag = `--${name}`;
         const i = argv.indexOf(flag);
-        if (i < 0) return fallback;
+        if (i < 0) return FLAGS[name].fallback;
         if (argv.indexOf(flag, i + 1) >= 0) throw new Error(`${flag} given twice`);
         const value = argv[i + 1];
         if (value === undefined || value.startsWith("--")) throw new Error(`${flag} needs a value`);
         consumed.add(i).add(i + 1);
         return value;
     };
-    const num = (name: string, fallback: string): number => {
-        const value = Number(get(name, fallback));
+    const num = (name: keyof typeof FLAGS): number => {
+        const value = Number(get(name));
         if (!Number.isFinite(value) || value < 0) {
             throw new Error(`--${name} must be a non-negative number`);
         }
@@ -87,42 +108,43 @@ function parseArgs(argv: string[]): Options {
     };
     // The world's generator keeps the low 32 bits of the seed, so wider or fractional seeds
     // would label one world with several seed values.
-    const seed = num("seed", "7");
+    const seed = num("seed");
     if (!Number.isInteger(seed) || seed >= 2 ** 32) {
         throw new Error("--seed must be an integer below 2^32");
     }
-    const choice = <T extends string>(name: string, values: readonly T[], fallback: T): T => {
-        const value = get(name, fallback);
+    const choice = <T extends string>(name: keyof typeof FLAGS, values: readonly T[]): T => {
+        const value = get(name);
         if (!values.includes(value as T)) {
             throw new Error(`--${name} ${JSON.stringify(value)}; accepted: ${values.join(", ")}`);
         }
         return value as T;
     };
-    const out = get("out", "");
-    const arms = get("arms", "pi-on,pi-off,oc-on,oc-off").split(",");
+    const out = get("out");
+    const arms = get("arms").split(",");
     const repeated = arms.find((name, i) => arms.indexOf(name) !== i);
     if (repeated !== undefined) throw new Error(`--arms names ${repeated} twice`);
-    const sandbox = choice("sandbox", ["auto", "on", "off"], "auto");
-    const options: Options = {
-        tier: get("tier", "xs"),
+    const plan = argv.indexOf("--plan");
+    if (plan >= 0) consumed.add(plan);
+    const options: Asked = {
+        plan: plan >= 0,
+        // The table as it stands now: a test adds a tier of its own.
+        tier: choice("tier", Object.keys(TIERS)),
         seed,
         arms,
         out: out ? resolve(out) : timestampedRunDir(join(tmpdir(), "ab-eval/runs")),
         linkLatest: !out,
-        paceMs: num("pace-ms", "1500"),
-        sessionGapMs: num("session-gap-ms", "30000"),
-        fixtureBin: resolve(
-            get("fixture-bin", join(REPO_ROOT, "target/release/examples/direct_host_fixture")),
-        ),
-        sandbox: sandbox === "auto" ? sandboxAvailable() : sandbox === "on",
+        paceMs: num("pace-ms"),
+        sessionGapMs: num("session-gap-ms"),
+        fixtureBin: resolve(get("fixture-bin")),
+        sandbox: choice("sandbox", FLAGS.sandbox.values),
         stallAt: new Set(
-            get("stall-at", "")
+            get("stall-at")
                 .split(",")
                 .filter((key) => key.length > 0),
         ),
-        stallMs: num("stall-ms", "6000"),
-        enforceWindow: choice("enforce-window", ["on", "off"], "on") === "on",
-        projectSize: choice("project-size", Object.keys(PROJECT_SIZES), "small"),
+        stallMs: num("stall-ms"),
+        enforceWindow: choice("enforce-window", FLAGS["enforce-window"].values) === "on",
+        projectSize: choice("project-size", FLAGS["project-size"].values),
     };
     const unexpected = argv.filter((_, i) => !consumed.has(i));
     if (unexpected.length > 0) throw new Error(`unexpected arguments: ${unexpected.join(", ")}`);
@@ -136,9 +158,28 @@ function prepareWorkdir(world: World, dir: string): void {
     initRepo(dir);
 }
 
-async function runArm(arm: Arm, world: World, opts: Options, outDir: string): Promise<void> {
+/** Whether the arm's daemon holds a statement of its project. */
+async function storesMemory(arm: Arm): Promise<boolean> {
+    const { host, identity } = daemonOf(arm);
+    try {
+        return (await storedStatements(host, identity)).size > 0;
+    } catch (error) {
+        if (error instanceof CutPageError && error.held > 0) return true;
+        throw error;
+    }
+}
+
+export async function runArm(
+    arm: Arm,
+    world: World,
+    opts: Pick<Options, "paceMs" | "sessionGapMs" | "stallAt" | "stallMs">,
+    outDir: string,
+): Promise<ArmEnd> {
     const turnsFile = join(outDir, "turns.jsonl");
     const log = (msg: string) => console.log(`[${arm.spec.name}] ${msg}`);
+    let probes = 0;
+    let unanswered = 0;
+    let memory: PromiseSettledResult<boolean> | undefined;
     await arm.start();
     log("started");
     for (const session of world.sessions) {
@@ -166,7 +207,7 @@ async function runArm(arm: Arm, world: World, opts: Options, outDir: string): Pr
 
             const hostPid = arm.hostPid();
             let resume = () => {};
-            if (opts.stallAt.has(key) && arm.spec.eidnara) {
+            if (opts.stallAt.has(key) && arm.spec.memory === "eidnara") {
                 if (hostPid === undefined) throw new Error(`no daemon PID to stall before ${key}`);
                 resume = await stallFor(hostPid, opts.stallMs);
                 log(`stalled the daemon for ${opts.stallMs}ms before ${key}`);
@@ -178,7 +219,14 @@ async function runArm(arm: Arm, world: World, opts: Options, outDir: string): Pr
                 // The stall belongs to this turn alone; the daemon runs again before the next one.
                 resume();
             }
-            arm.assertAlive(key);
+            arm.assertAlive(key, result.error);
+            arm.logTurn({
+                id: key,
+                session: session.index,
+                turn: turn.index,
+                user: turn.user,
+                answer: result.answer,
+            });
             const harness = treeStats(arm.harnessPid());
             const host = procStats(arm.hostPid());
             const forwarded = arm.main.forwardedCallsFor(key);
@@ -212,10 +260,13 @@ async function runArm(arm: Arm, world: World, opts: Options, outDir: string): Pr
                 ts: Date.now(),
             };
             appendFileSync(turnsFile, `${JSON.stringify(row)}\n`);
-            if (turn.kind === "probe")
+            if (turn.kind === "probe") {
+                probes++;
+                if (!hasAnswer(result)) unanswered++;
                 log(
                     `probe ${key} ${fact?.kind} -> ${row.grade} (${Math.round(result.ms)}ms) ${result.answer.slice(0, 80).replace(/\n/g, " ")}`,
                 );
+            }
             if (result.error) log(`turn ${key} error: ${result.error.slice(0, 300)}`);
             if (turn.index % 25 === 0)
                 log(
@@ -225,6 +276,7 @@ async function runArm(arm: Arm, world: World, opts: Options, outDir: string): Pr
         }
         arm.setTurn(null);
         await arm.closeSession();
+        arm.saveCallLog();
         const disk = arm.diskBytes();
         appendFileSync(
             join(outDir, "sessions.jsonl"),
@@ -243,6 +295,7 @@ async function runArm(arm: Arm, world: World, opts: Options, outDir: string): Pr
                 "status",
             );
             writeFileSync(join(outDir, "host-status.json"), JSON.stringify(status, null, 2));
+            [memory] = await Promise.allSettled([storesMemory(arm)]);
         } finally {
             writeFileSync(join(outDir, "host.log"), arm.host.hostLog());
         }
@@ -250,6 +303,9 @@ async function runArm(arm: Arm, world: World, opts: Options, outDir: string): Pr
     await arm.stop();
     writeFileSync(join(outDir, "done.json"), JSON.stringify({ ts: Date.now() }));
     log("done");
+    // A read of memory that was refused fails the arm behind its teardown, so its results stay whole.
+    if (memory?.status === "rejected") throw memory.reason;
+    return { arm: arm.spec.name, probes, unanswered, stored: memory?.value ?? null };
 }
 
 /** `out` with its existing ancestor resolved through symlinks, as the sandbox will see it once it exists. */
@@ -263,18 +319,29 @@ function realRunRoot(out: string): string {
     return join(realpathSync(dir), ...missing);
 }
 
-async function main(): Promise<void> {
-    const opts = parseArgs(process.argv.slice(2));
+/** What stands in the place of the provider, of a harness and of the two builds. A test gives its own. */
+interface Given {
+    upstream?: Upstream;
+    makeArm?: typeof makeArm;
+    build?: () => void;
+}
+
+/** Bundles the OpenCode plugin and the Pi extension from the current sources. */
+function buildBundles(): void {
+    const { status } = spawnSync(process.execPath, ["run", "eval:ab:build"], {
+        cwd: resolve(import.meta.dir, ".."),
+        stdio: "inherit",
+    });
+    if (status !== 0) throw new Error("the plugin bundles were not built");
+}
+
+/** Runs the command for `argv` and returns its exit status. A run that cannot start here throws. */
+export async function main(argv: string[], given: Given = {}): Promise<number> {
+    if (answersHelp(argv, AB_USAGE)) return 0;
+    const { plan, ...opts } = parseArgs(argv);
     const specs = opts.arms.map(armSpec);
-    const eidnaraArms = specs.some((spec) => spec.eidnara);
-    if (opts.sandbox && !sandboxAvailable()) {
-        throw new Error(
-            "--sandbox on needs passwordless sudo that can create mount and PID namespaces",
-        );
-    }
-    const componentCount = PROJECT_SIZES[opts.projectSize];
-    if (componentCount === undefined) throw new Error(`unknown --project-size ${opts.projectSize}`);
-    const world = buildWorld(opts.seed, opts.tier, componentCount);
+    const eidnaraArms = specs.some((spec) => spec.memory === "eidnara");
+    const world = buildWorld(opts.seed, opts.tier, PROJECT_SIZES[opts.projectSize]);
     const turnKeys = new Set(
         world.sessions.flatMap((s) => s.turns.map((t) => `${s.index}:${t.index}`)),
     );
@@ -285,9 +352,20 @@ async function main(): Promise<void> {
     if (opts.stallAt.size > 0 && !eidnaraArms) {
         throw new Error("--stall-at stops an arm's daemon; no selected arm runs one");
     }
+    // The check of the sandbox runs `sudo`, and a plan starts nothing.
+    if (plan) {
+        console.log(planText(world, opts.arms));
+        return 0;
+    }
+    const sandbox = opts.sandbox !== "off" && sandboxAvailable();
+    if (opts.sandbox === "on" && !sandbox) {
+        throw new Error(
+            "--sandbox on needs passwordless sudo that can create mount and PID namespaces",
+        );
+    }
     if (eidnaraArms && !isExecutableFile(opts.fixtureBin)) {
         throw new Error(
-            `${opts.fixtureBin} is not an executable file; build the release fixture with \`cargo ${cargoBuildExampleArgs(DIRECT_HOST_FIXTURE).join(" ")} --release\` or pass --fixture-bin`,
+            `${opts.fixtureBin} is not an executable file; build the release fixture with \`${FIXTURE_BUILD}\` or pass --fixture-bin`,
         );
     }
     const channel = probeCapabilities();
@@ -311,6 +389,7 @@ async function main(): Promise<void> {
     if (harnesses.has("pi") && !Bun.which("npm")) {
         throw new Error("pi arms need npm on PATH to install the pinned Pi CLI");
     }
+    if (!Bun.which("git")) throw new Error("the arms need git on PATH for their projects");
     // An Eidnara arm materializes both harness closures, so it needs npm and both toolchains.
     if (eidnaraArms) {
         const sources = detectHarnessRuntimeSources();
@@ -318,13 +397,42 @@ async function main(): Promise<void> {
     }
     // The run root is checked against the kept paths before it exists, so a refused location
     // leaves nothing behind.
-    if (opts.sandbox) {
+    if (sandbox) {
         const runRoot = realRunRoot(opts.out);
         const keep = sharedKeep(specs);
         assertRunRootMaskable(runRoot, keep);
         // The launcher takes every path as one plain word; a path it cannot name fails here.
         for (const path of [...keep, resolve(opts.out), runRoot]) plainPath(path);
-    } else console.warn("arms run unsandboxed: agents can read other arms and the answer key");
+    }
+    return runArms({ ...opts, sandbox }, world, given);
+}
+
+/**
+ * Asks the provider for one answer, builds the bundles, then lives `world` once in each arm, all at once. Returns the
+ * exit status: 1 where the provider gave no answer, and no arm has started then, or where an arm failed or was not
+ * whole. An `--out` that an earlier run used is refused ahead of the request.
+ */
+export async function runArms(
+    opts: Options,
+    world: World,
+    { upstream, makeArm: make = makeArm, build = buildBundles }: Given = {},
+): Promise<number> {
+    if (isUsedRunDir(opts.out))
+        throw new Error(`${opts.out} already holds an earlier run; pass a fresh --out`);
+    try {
+        await checkModel(MODEL, REQUEST_DEADLINE_MS, upstream ?? providerUpstream());
+    } catch (error) {
+        const cause = String((error as Error | undefined)?.message || error)
+            .replace(/\s+/g, " ")
+            .replace(/\.$/, "");
+        console.error(
+            `eval:ab: Amazon Bedrock in ${providerRegion()} gave no answer for ${MODEL}: ${cause}. No arm was started.`,
+        );
+        return 1;
+    }
+    if (!opts.sandbox)
+        console.warn("arms run unsandboxed: agents can read other arms and the answer key");
+    build();
     claimRunDir(opts.out);
     if (opts.linkLatest) pointLatest(dirname(opts.out), opts.out);
     writeFileSync(
@@ -335,27 +443,29 @@ async function main(): Promise<void> {
         join(opts.out, "options.json"),
         JSON.stringify({ ...opts, stallAt: [...opts.stallAt], model: MODEL_REF }, null, 2),
     );
+    // Read ahead of the arms, so that nothing they do to the file keeps their ends from the last lines.
+    const summary = readFileSync(join(opts.out, "options.json"), "utf8");
     const results = await Promise.allSettled(
-        specs.map(async (spec) => {
-            const name = spec.name;
+        opts.arms.map(async (name) => {
+            const spec = armSpec(name);
             const root = armRoot(join(opts.out, "arms"), name);
             const workdir = join(root, "work");
             prepareWorkdir(world, workdir);
             const outDir = armRoot(join(opts.out, "results"), name);
             const callsFile = join(outDir, "calls.jsonl");
-            const arm = makeArm(spec, {
+            const arm = make(spec, {
                 root,
                 resultsDir: outDir,
                 sandboxDir: opts.sandbox ? opts.out : "",
                 enforceWindow: opts.enforceWindow,
                 workdir,
                 fixtureBin: opts.fixtureBin,
+                upstream,
                 onCall: (record: CallRecord) =>
                     appendFileSync(callsFile, `${JSON.stringify(record)}\n`),
             });
             try {
-                await runArm(arm, world, opts, outDir);
-                return name;
+                return await runArm(arm, world, opts, outDir);
             } catch (error) {
                 console.error(`[${name}] failed: ${String(error)}`);
                 await arm.stop().catch(() => undefined);
@@ -363,14 +473,17 @@ async function main(): Promise<void> {
             }
         }),
     );
-    for (const [i, r] of results.entries()) {
-        console.log(
-            `${opts.arms[i]}: ${r.status}${r.status === "rejected" ? ` ${String(r.reason).slice(0, 500)}` : ""}`,
-        );
-    }
-    if (results.some((r) => r.status === "rejected")) process.exitCode = 1;
-    const summary = readFileSync(join(opts.out, "options.json"), "utf8");
+    // An arm's reason can quote what its harness wrote, so it stands here and not in the last lines.
+    for (const [i, r] of results.entries())
+        if (r.status === "rejected") console.error(`${opts.arms[i]} failed: ${String(r.reason)}`);
     console.log(`out: ${opts.out}\n${summary}`);
+    for (const [i, r] of results.entries()) {
+        console.log(`${opts.arms[i]}: ${r.status}`);
+    }
+    const lacks = endLines(results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : [])));
+    for (const line of lacks) console.log(line);
+    return lacks.length > 0 || results.some((r) => r.status === "rejected") ? 1 : 0;
 }
 
-await main();
+// A client that the deadline left behind would hold the process open.
+if (import.meta.main) process.exit(await main(process.argv.slice(2)));
