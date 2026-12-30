@@ -24,7 +24,7 @@ use portable_contract::{
     ReadRequest, Refusal, Request, WriteAnswer, WriteBody, WriteRequest, decode_request,
 };
 use portable_gateway::{
-    Gateway, GatewayConfig, MemoryDelete, Received, RecordErase, SeedError, SeedMemory,
+    Gateway, GatewayConfig, MemoryAct, MemoryOrder, Received, RecordErase, SeedError, SeedMemory,
     SeedStanding, SeedStatement, Written, seed_as, unmapped_root,
 };
 use serde_json::{Value, json};
@@ -511,12 +511,17 @@ impl Provider for Library {
                     let refused = "a delete of no stated workspace, or of an existing project";
                     return Err(ProviderError(refused.to_owned()));
                 }
-                let delete = MemoryDelete {
+                let delete = MemoryOrder {
+                    act: MemoryAct::Delete,
                     workspace: workspace.clone(),
                     directory: None,
                     operator: OPERATOR.to_owned(),
                 };
-                runtime.block_on(whole(async || delete.send(&config).await))
+                // A delete's line is the member `erase` as the daemon sent it, which is what an erase returns.
+                runtime.block_on(whole(async || {
+                    let (erase, _) = delete.send(&config).await?;
+                    Ok(serde_json::to_value(erase).expect("a delete's line is JSON"))
+                }))
             }
             // The seeding function states no caution, so this goes as a disposition operation of `kernel.commit` through
             // a plugin's route at the workspace's root. The library's Bind lists no Find on the cautioned source, so the
