@@ -3,9 +3,11 @@
 //! other tests, which has a rule's text stand once ahead of the messages.
 
 use super::*;
+use crate::canonical_memory::TIME_FOR_TEST;
 use crate::kernel_routes::commit::{accept_statement, admit_capture, decision_scope};
 use crate::memory_capture::{Change, STATEMENT_DOMAIN_ID};
 use kernel::EventKind::{ExplicitReject, MarkDisputed, MarkStale};
+use std::time::Duration;
 
 const OPEN: &str = "<CHANGED_SINCE_STATED note=\"Rules stated in this session that changed since; a summary above may still state them.\">";
 const CLOSE: &str = "</CHANGED_SINCE_STATED>";
@@ -810,7 +812,7 @@ async fn a_session_with_no_changed_rule_looks_no_chain_up() {
     assert!(looked.load(Ordering::SeqCst));
 }
 
-/// The look at the chains gets no reader of the store in its time. That proves nothing: the lines that stood go on, no new
+/// The look at the chains has no time. That proves nothing: the lines that stood go on, no new
 /// one comes, no id goes, and the rule that stands is served. A rule that was erased meanwhile goes on with its quote for that
 /// long, and the next look that answers takes it out.
 #[tokio::test(flavor = "current_thread")]
@@ -825,9 +827,9 @@ async fn a_look_at_the_chains_that_fails_leaves_the_lines_that_stood() {
     ];
     s.erase(2).await;
     let ids = [&ids[..1], &[String::new()], &ids[1..]].concat();
-    let release = hold_readers_at("changes", &s);
+    let time = TIME_FOR_TEST.replace(Duration::ZERO);
     let read = look(&s, &ids, &stood);
-    release();
+    TIME_FOR_TEST.set(time);
     assert_eq!(lines_of(&read), stood);
     assert_eq!(read.inventory().own, ids);
     assert!(read.served_ids().contains(&"mem-own-4"));
@@ -836,16 +838,6 @@ async fn a_look_at_the_chains_that_fails_leaves_the_lines_that_stood() {
         lines_of(&found),
         [&stale(3), "taken out: mem-own-2", &stale(1)]
     );
-}
-
-/// Holds each reader of the store from the cut `point` of the next look on, until what comes back is called behind it.
-fn hold_readers_at(point: &'static str, s: &OwnSession) -> impl FnOnce() {
-    let (held, is_held) = std::sync::mpsc::channel();
-    let kernel = Arc::clone(&s.0.kernel);
-    canonical_memory::cut_read_for_test(point, move || {
-        held.send(hold_readers(&kernel)).unwrap();
-    });
-    move || is_held.try_recv().expect("the look reaches its cut")()
 }
 
 /// The chains are read in time and the texts are not. The line that quotes goes on as it stood, and a rule that was found
@@ -857,9 +849,8 @@ async fn texts_that_are_not_read_bring_back_no_rule_that_was_taken_out() {
     s.mark(1, MarkStale);
     s.mark(2, ExplicitReject);
     let stood = [1, 2].map(|n| format!("mem-own-{n}: marked stale: \"as it stood\""));
-    let release = hold_readers_at("quotes", &s);
+    canonical_memory::cut_read_for_test("quotes", || TIME_FOR_TEST.set(Duration::ZERO));
     let read = look(&s, &[1, 2].map(OwnSession::id), &stood);
-    release();
     assert_eq!(lines_of(&read), [&stood[0], "taken out: mem-own-2"]);
 }
 

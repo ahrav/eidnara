@@ -3127,6 +3127,7 @@ fn look_for_a_fold(
 /// message is sent goes, as where the look does not fail. With none that stood the look has failed.
 #[tokio::test(flavor = "current_thread")]
 async fn a_look_that_fails_goes_on_with_the_own_statements_that_stood() {
+    canonical_memory::TIME_FOR_TEST.set(canonical_memory::OWN_STATEMENTS_TIME);
     let s = OwnSession::new().await;
     (1..=3).for_each(|turn| s.state(turn, OwnSession::said_in(turn)));
     let common = s.common();
@@ -3142,6 +3143,7 @@ async fn a_look_that_fails_goes_on_with_the_own_statements_that_stood() {
 /// The reads of what the look found end by its time as well: those by the ids, and the one of a fact that contests a rule.
 #[tokio::test(flavor = "current_thread")]
 async fn the_reads_behind_a_look_for_own_statements_end_by_its_time() {
+    canonical_memory::TIME_FOR_TEST.set(canonical_memory::OWN_STATEMENTS_TIME);
     let s = OwnSession::new().await;
     s.state(9, json!({ "session": "another", "message": "m1" }));
     let mut said = OwnSession::said_in(1);

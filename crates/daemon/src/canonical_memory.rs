@@ -787,7 +787,23 @@ const OWN_STATEMENTS_SHARE: f64 = 0.25;
 
 /// How long the look for a session's own statements goes on, with the reads of what it finds. Where the look fails, those
 /// that stood are read for as long once more. The look at what became of changed ones has as long for itself.
-const OWN_STATEMENTS_TIME: std::time::Duration = std::time::Duration::from_millis(250);
+pub(crate) const OWN_STATEMENTS_TIME: std::time::Duration = std::time::Duration::from_millis(250);
+
+#[cfg(test)]
+thread_local! {
+    /// The time of a look on this thread in its place: so long that no loaded machine takes a line from a test.
+    pub(crate) static TIME_FOR_TEST: std::cell::Cell<std::time::Duration> =
+        const { std::cell::Cell::new(std::time::Duration::from_secs(60)) };
+}
+
+/// The limit of a look that starts now.
+fn own_statements_limit() -> EvalBudget {
+    #[cfg(not(test))]
+    let time = OWN_STATEMENTS_TIME;
+    #[cfg(test)]
+    let time = TIME_FOR_TEST.get();
+    EvalBudget::unbounded().bounded_by(std::time::Instant::now() + time)
+}
 
 /// The most lines that tell of a session's own rules which changed, and the most ids that are kept for them.
 const MAX_CHANGES_TOLD: usize = 8;
@@ -828,10 +844,8 @@ pub(crate) fn with_own_statements(
             None => lined.iter().any(|own| own == id),
         })
     };
-    let limit =
-        || EvalBudget::unbounded().bounded_by(std::time::Instant::now() + OWN_STATEMENTS_TIME);
     // Without `joins` the reads wait as the common read does.
-    let mut time = joins.map(|_| limit());
+    let mut time = joins.map(|_| own_statements_limit());
     let lists = kernel::ScopeListSlot::default();
     let mut ids: Vec<String> = Vec::new();
     if let Some(time_of_walk) = &time {
@@ -858,7 +872,7 @@ pub(crate) fn with_own_statements(
         run_read_cut("walked");
         match found {
             Ok(found) => ids.extend(found.candidates.into_iter().map(|found| found.object_id)),
-            Err(_) if !stood.is_empty() => time = Some(limit()),
+            Err(_) if !stood.is_empty() => time = Some(own_statements_limit()),
             Err(error) => return Err(error.into()),
         }
     }
@@ -953,7 +967,7 @@ pub(crate) fn with_own_statements(
     if !gone.is_empty() {
         let of = (kernel, &*store, project, &lists);
         // A failure proves nothing of any of them.
-        let found = changes_of(of, &gone, &block, &limit()).unwrap_or_default();
+        let found = changes_of(of, &gone, &block, &own_statements_limit()).unwrap_or_default();
         let (told, changed) = told_changes(gone, found, lines);
         kept.extend(changed);
         if !told.is_empty() {
@@ -1068,6 +1082,8 @@ fn changes_of(
     let texts: Vec<String> = ids.iter().zip(&changes).filter_map(quoted).collect();
     #[cfg(test)]
     run_read_cut("quotes");
+    #[cfg(test)]
+    let budget = &own_statements_limit();
     // What carries a caution is left out above, where the line does not tell of it.
     let read = |ids: &[String]| quotable_observations(store, project, tip, ids, Some(budget), true);
     let texts = read(&texts).and_then(|texts| {
