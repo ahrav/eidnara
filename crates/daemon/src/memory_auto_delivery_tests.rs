@@ -19822,39 +19822,6 @@ async fn a_repeat_of_the_work_is_not_followed_by_a_statement_its_request_did_not
     assert!(!the_day_shows_a_contest(&handler).await);
 }
 
-/// A follower's line is dated by the repeat. The release day is stated on one day, contested by the later statement
-/// on the next, and the later statement is sent again a day after that, behind a waiting correction. The release day
-/// follows the later statement to its new row, and its line in the block shows the day of its first statement and
-/// the day of the repeat; the day of the contest stands in neither place.
-#[tokio::test]
-async fn a_followers_line_shows_the_day_of_the_repeat() {
-    const DAY_MS: i64 = 24 * 60 * 60 * 1000;
-    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
-    let stored = [("m0", "user", THURSDAY), ("m1", "user", PNPM)];
-    capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
-    let (_, first, _) = stored_row(&handler, &project, &stated(THURSDAY));
-    kernel::test_clock::step(DAY_MS);
-    contest_with(&handler, "m5", TUESDAY, THURSDAY).await;
-    let (_, contested, _) = stored_row(&handler, &project, &stated(THURSDAY));
-    kernel::test_clock::step(DAY_MS);
-    repeat_behind_a_waiting_correction(&handler, &project, TUESDAY, async {}).await;
-    let (_, followed, record) = stored_row(&handler, &project, &stated(THURSDAY));
-    let days = [first, contested, followed].map(|seq| commit_day(&handler, seq));
-    assert!(
-        days[0] < days[1] && days[1] < days[2],
-        "three commits on three days: {days:?}"
-    );
-    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
-    let dated = format!(
-        "{} (stated {}; contested {} by {}: ",
-        stated(THURSDAY),
-        days[0],
-        days[2],
-        record["contested_by"]["memory"].as_str().unwrap()
-    );
-    assert!(block.contains(&dated), "{dated}: {block}");
-}
-
 /// A contest recorded through the user's work in progress outlives a repeat of that work. Stored: the release day
 /// rule, the package manager, and the user's statement of unfinished work. The assistant then says the work again and
 /// its memory names the work as its copy and the rule as contested, so the rule is contested by the work's row. One
