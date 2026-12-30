@@ -200,6 +200,13 @@ type Context = { root: string; workdir: string; resultsDir: string; model?: { id
 const PLANT_ARM = process.env.H318_PLANT_ARM ?? "";
 const PLANTS = (process.env.H318_PLANT ?? "").split(";;").filter(Boolean);
 const kept: Record<string, string | undefined> = {};
+/** The plugin's bundle as it stood ahead of a plant that changed it. */
+const BUNDLE = join(REPO, "packages/opencode-plugin/dist/index.js");
+let bundle: Buffer | undefined;
+function restoreBundle(): void {
+    if (bundle) writeFileSync(BUNDLE, bundle);
+    bundle = undefined;
+}
 let open: { name: string; context: Context } | undefined;
 let seq = 0;
 
@@ -220,6 +227,7 @@ function closeArm(): void {
 
 function plant(name: string, context: Context): string[] {
     // What an earlier arm's plant changed in the driver's environment goes back first.
+    restoreBundle();
     for (const [variable, value] of Object.entries(kept)) {
         if (value === undefined) delete process.env[variable];
         else process.env[variable] = value;
@@ -242,6 +250,14 @@ function plant(name: string, context: Context): string[] {
         else if (kind === "window" && context.model) context.model.contextTokens = Number(value);
         else if (kind === "output" && context.model) context.model.outputTokens = Number(value);
         else if (kind === "model" && context.model) context.model.id = value;
+        else if (kind === "bundle") {
+            // Another build of the product's TypeScript half for one arm: one text of the plugin's bundle is replaced.
+            const [from, to] = value.split("=>") as [string, string];
+            bundle = readFileSync(BUNDLE);
+            const text = bundle.toString("utf8");
+            if (!text.includes(from)) throw new Error(`the bundle does not hold ${from}`);
+            writeFileSync(BUNDLE, text.replace(from, to));
+        }
         else if (kind === "file") {
             const path = join(context.root, value.slice(0, value.indexOf("=")));
             mkdirSync(dirname(path), { recursive: true });
@@ -349,5 +365,6 @@ try {
     ended = { ended: "refused", error: String(error).slice(0, 2000) };
 }
 closeArm();
+restoreBundle();
 console.log(JSON.stringify({ ...ended, ms: Date.now() - started, requests: seq, existed: existsSync(join(out, "records")) }));
 process.exit("error" in ended ? 1 : 0);
