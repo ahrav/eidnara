@@ -215,6 +215,8 @@ async function main(): Promise<void> {
         end(): Promise<void>;
     }
     /** Starts OpenCode's server for `who`, with her name in the user file or with the name out. */
+    /** Every server that was started, so that one left open by an error is stopped at the end. */
+    const servers: (() => Promise<void>)[] = [];
     const serve = async (who: Person, named: boolean): Promise<Open> => {
         const opencode = await spawnOpencode({
             mockProviderURL: sentinel.http1Url,
@@ -239,6 +241,7 @@ async function main(): Promise<void> {
                 throw error;
             },
         );
+        servers.push(opencode.kill);
         return { talk, end: opencode.kill };
     };
     /** One `opencode run --command` of `who`, with the user file as the last start of her server left it. */
@@ -413,6 +416,7 @@ async function main(): Promise<void> {
         out(`\nERROR: ${String(error instanceof Error ? error.stack : error).slice(0, 6_000)}\n`);
         throw error;
     } finally {
+        for (const stop of servers) await stop().catch(() => undefined);
         await host.stop().catch(() => undefined);
         await product.stop().catch(() => undefined);
     }
