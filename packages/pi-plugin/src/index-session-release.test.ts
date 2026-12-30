@@ -2316,7 +2316,7 @@ describe("Pi daemon transport across runtime teardown", () => {
 
     // The scan reads `Authorization`, a colon and `Bearer` or `Basic` as a label with or without white space at the colon.
     // Of these made-up values it masks each behind a name of the rows that are `true`, and none behind a name of the
-    // others or in the words alone.
+    // others or in the words alone. The row of `green today` holds the name's end with no value.
     it.each([
         ["Authorization:Bearer", "prompt", "qZrkLmTx", true],
         ["authorization:basic", "prompt", "Ym9iOnB3MTIz", true],
@@ -2324,6 +2324,7 @@ describe("Pi daemon transport across runtime teardown", () => {
         ["auth:Bearer", "prompt", "qZrkLmTx", false],
         ["skill:bearer", "skill", "qZrkLmTx", false],
         ["skill:basic", "skill", "Ym9iOnB3MTIz", false],
+        ["Authorization:Basics", "prompt", "green today", false],
     ])("offers the line whole where the name %j ends in a credential's label: %s, %j, %p", (name, source, words, isWhole) => {
         const line = `/${name} ${words}`;
         expect(piTypedWords(line, [{ name, source }])).toBe(isWhole ? line : words);
