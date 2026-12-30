@@ -1655,6 +1655,9 @@ describe("capture native source adapters", () => {
             ["-mode", true],
             ["v7-mode", false],
             ["v\u0667-mode", true],
+            // No letter outside ASCII counts as a letter ahead of the dash, the long s and the Kelvin sign included.
+            ["\u017f-mode", true],
+            ["\u212a-mode", true],
             ["skill:set-password", false],
             ["set-password", false],
         ])("are offered with the name %j where its end labels a value: %p", (name, isWhole) => {
@@ -1668,8 +1671,8 @@ describe("capture native source adapters", () => {
 
         // The scan reads `Authorization`, a colon and `Bearer` or `Basic` as a label with or without white space at the
         // colon. Of these made-up values it masks each behind a name of the rows that are `true`, and none behind a name
-        // of the others or in the words alone. The rows of `green today` hold the edges of the name with no value; the
-        // scan reads the long s of the last one as an `s`, and the plugin does not.
+        // of the others or in the words alone. The rows of `green today` hold the edges of the name with no value. The
+        // scan reads a long s (U+017F) as the `s` of `Basic` and folds no other letter outside ASCII onto the label.
         it.each([
             ["Authorization:Bearer", "qZrkLmTx", true],
             ["authorization:basic", "Ym9iOnB3MTIz", true],
@@ -1684,7 +1687,10 @@ describe("capture native source adapters", () => {
             ["Authorization\t:Basic", "green today", true],
             ["x0Authorization:Basic", "green today", false],
             ["x\u00e9Authorization:Basic", "green today", true],
-            ["Authorization:Ba\u017fic", "green today", false],
+            ["Authorization:Ba\u017fic", btoa("bob:pw123"), true],
+            ["Authorization:Ba\u017fic", "green today", true],
+            ["AUTHORIZATION:BA\u017fIC", "green today", true],
+            ["Authorization:Bas\u0131c", "green today", false],
         ])("are offered with the name %j where it ends in a credential's label: %j, %p", (name, words, isWhole) => {
             const offer = isWhole ? `/${name} ${words}` : words;
             expect(read(name, words, [name])).toEqual({ offered: [offer], unlisted: [] });
