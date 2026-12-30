@@ -1493,29 +1493,28 @@ mod tests {
 
         let restarted = provider.set_store(&StoreState::Restarted);
         restarted.expect("a state");
-        provider.close("g").expect("it closes");
-        let own = bound(&mut provider, "g", ["w", "p", "s"], words);
-        let late = returns(&mut provider, "g", &own, &first.work_id, output);
+        let own = bound(&mut provider, "back", ["w", "p", "s"], words);
+        let late = returns(&mut provider, "back", &own, &first.work_id, output);
         assert_eq!(late, EXPIRED);
-        let second = asked(&mut provider, "g", &own).expect("the piece again");
+        let second = asked(&mut provider, "back", &own).expect("the piece again");
         assert_eq!(second.prompt, first.prompt);
         assert_ne!(second.work_id, first.work_id);
         let lamp = [["l", "user", "lamp"]];
-        assert_eq!(offered(&mut provider, "g", &own, &lamp), ACCEPTED);
+        assert_eq!(offered(&mut provider, "back", &own, &lamp), ACCEPTED);
         // Each output quotes a part of its own piece and one that stands in another piece.
         let both = r#"[{"id":"k","quote":"kite","speaker":"user"},{"id":"l","quote":"lamp","speaker":"user"}]"#;
-        let answer = returns(&mut provider, "g", &own, &second.work_id, both);
+        let answer = returns(&mut provider, "back", &own, &second.work_id, both);
         assert_eq!(answer, TAKEN);
         assert_eq!(summaries(&provider), ["User stated: kite"]);
         // The statement's author is the binding's principal.
         assert_eq!(provider.store.rows[0].memory.author.as_deref(), Some("p"));
-        let third = asked(&mut provider, "g", &own).expect("the later part's");
+        let third = asked(&mut provider, "back", &own).expect("the later part's");
         assert!(third.prompt.contains("lamp") && !third.prompt.contains("kite"));
         provider.store.unavailable = true;
-        let lost = returns(&mut provider, "g", &own, &third.work_id, both);
+        let lost = returns(&mut provider, "back", &own, &third.work_id, both);
         assert_eq!(lost, CaptureBody::Answered(CaptureOutcome::Unavailable));
         provider.store.unavailable = false;
-        let answer = returns(&mut provider, "g", &own, &third.work_id, both);
+        let answer = returns(&mut provider, "back", &own, &third.work_id, both);
         assert_eq!(answer, TAKEN);
         let stated = ["User stated: kite", "User stated: lamp"];
         assert_eq!(summaries(&provider), stated);
