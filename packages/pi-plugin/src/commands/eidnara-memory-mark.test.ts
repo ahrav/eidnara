@@ -1119,7 +1119,7 @@ describe("Pi /eidnara-memory-mark", () => {
                 return { method, user_list, object_ids, preview };
             });
         expect((await h.run("list")).text).toStartWith(
-            `## Eidnara Memory\n\nMemory is off for this project: ${cause}. The 3 memories listed here are given to no session.\n3 memories of ${PROJECT}, page 1 of 1.\n`,
+            `## Eidnara Memory\n\nMemory is off for this project: ${cause}. The 3 memories listed here are given to no session.\nThis folder lies in the checkout ${PROJECT} and shares its memory.\n3 memories of ${PROJECT}, page 1 of 1.\n`,
         );
         expect(sent()).toEqual([{ method: "kernel.read", user_list: true }]);
         const judged = { method: "kernel.commit", preview: true };
