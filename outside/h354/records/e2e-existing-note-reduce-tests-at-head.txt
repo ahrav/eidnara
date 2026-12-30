@@ -1,0 +1,48 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/opencode-own-compaction.test.ts:
+(pass) opencode's own compaction inside a session Eidnara serves > with Eidnara folding, keeps what the user typed ahead of OpenCode's own compaction in the requests behind it [11941.24ms]
+(pass) opencode's own compaction inside a session Eidnara serves > with Eidnara's compaction off, keeps OpenCode's own summary in the requests behind its compaction [8927.48ms]
+(pass) opencode's own compaction inside a session Eidnara serves > with Eidnara's compaction off, keeps OpenCode's own summary behind the compaction OpenCode starts at a refusal for length [9347.53ms]
+(pass) opencode's own compaction inside a session Eidnara serves > with Eidnara disabled, OpenCode's requests behind its own compaction hold its summary [8715.63ms]
+(pass) opencode's own compaction inside a session Eidnara serves > with Eidnara folding, keeps the fold and the statement where OpenCode's tail starts at the rendered boundary [10543.35ms]
+(pass) opencode's own compaction inside a session Eidnara serves > with Eidnara disabled, the request behind OpenCode's compaction at a full window ends with OpenCode's message to go on [8223.36ms]
+(pass) opencode's own compaction inside a session Eidnara serves > with compaction off at the daemon and the plugin alike, keeps OpenCode's own summary in the requests behind its compaction [9042.89ms]
+(pass) opencode's own compaction inside a session Eidnara serves > with no summarizer named at the daemon or the plugin, keeps OpenCode's own summary in the requests behind its compaction [8983.83ms]
+(pass) opencode's own compaction inside a session Eidnara serves > with compaction off at the daemon and the plugin alike, keeps OpenCode's own summary behind the compaction OpenCode starts at a refusal for length [9247.05ms]
+(pass) opencode's own compaction inside a session Eidnara serves > with compaction off at the daemon and the plugin alike, the request behind OpenCode's compaction at a full window ends with OpenCode's message to go on [8627.74ms]
+(pass) opencode's own compaction inside a session Eidnara serves > with the fold kept through two compactions of OpenCode's own, holds the fold and neither summary in the requests behind the second [10790.70ms]
+(pass) opencode's own compaction inside a session Eidnara serves > under Eidnara's floor for a window, sends Eidnara's tools in each request of a turn, folds nothing in eight turns, and leaves a compaction that the user asks for to OpenCode [18877.19ms]
+(pass) opencode's own compaction inside a session Eidnara serves > with Eidnara folding, writes the first fold behind OpenCode's own compaction over its summary [12077.03ms]
+
+tests/other-root-reads-pi.test.ts:
+(pass) a route of one project root and what another root holds > is given no history segment of a session whose lineage is on the other root [1084.08ms]
+(pass) a route of one project root and what another root holds > deletes no session whose lineage is on the other root [385.21ms]
+(pass) a route of one project root and what another root holds > changes nothing of a session whose lineage is on the other root by a pass of another conversation [371.80ms]
+(pass) a route of one project root and what another root holds > gives a Pi session there no history segment for the session's id and its messages' ids [442.70ms]
+(pass) a route of one project root and what another root holds > leaves the session's history segments behind a turn of a Pi session there [468.44ms]
+(pass) a route of one project root and what another root holds > gives OpenCode's transform adapter there no history segment for the session's id and its messages' ids [380.76ms]
+(pass) a route of one project root and what another root holds > leaves the session's history segments behind a turn of OpenCode's transform adapter there [417.02ms]
+(pass) a route of one project root and what another root holds > tells the person of a refused Pi session once, and nobody of a session that has its pass [604.59ms]
+(pass) a route of one project root and what another root holds > is given no note of the other root through mirror.pull [357.46ms]
+(skip) prerequisites of the two-root tests > are present when EIDNARA_E2E_REQUIRE_PI=1
+
+tests/pi-smoke.test.ts:
+(pass) pi smoke > loads the built extension, completes one mock turn, and leaves no storage file [874.52ms]
+(skip) pi smoke prerequisites > are present when EIDNARA_E2E_REQUIRE_PI=1
+(skip) pi smoke skip visibility > prints a skip reason when prerequisites are unmet
+
+tests/rust-eidnara-reduce-roundtrip.test.ts:
+(pass) rust invariant: eidnara_reduce round-trip > consumes an agent eidnara_reduce drop on the next producer-backed bust [12806.99ms]
+
+3 tests skipped:
+(skip) prerequisites of the two-root tests > are present when EIDNARA_E2E_REQUIRE_PI=1
+(skip) pi smoke prerequisites > are present when EIDNARA_E2E_REQUIRE_PI=1
+(skip) pi smoke skip visibility > prints a skip reason when prerequisites are unmet
+
+ 24 pass
+ 3 skip
+ 0 fail
+ 417 expect() calls
+Ran 27 tests across 4 files. [206.95s]
+exit 0
