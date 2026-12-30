@@ -4,6 +4,7 @@
 //   bun fuzz.ts <out dir> <seed> [harnesses]
 //
 // It writes `<out>/records/` (a manifest and the records), `<out>/labels.json` and `<out>/thresholds.json`.
+// With FUZZ_NEGATIVE=1 in the environment, half of the bounds on a difference take a value below zero.
 import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -185,7 +186,10 @@ function bound(scores: string[]) {
     const by = gcd(numerator, denominator) || 1;
     const means = pick(MEANS);
     const against = chance(0.3) ? pick(MEANS.filter((kind) => kind !== means)) : undefined;
-    return { score, means, age: pick(AGES), ...(against && { against }), direction: pick(["at_least", "at_most"]), value: { numerator: numerator / by, denominator: denominator / by } };
+    // With FUZZ_NEGATIVE set, a bound on a difference can lie below zero, as a difference can. The draws of a run
+    // without it are untouched.
+    const sign = process.env.FUZZ_NEGATIVE && against && chance(0.5) ? -1 : 1;
+    return { score, means, age: pick(AGES), ...(against && { against }), direction: pick(["at_least", "at_most"]), value: { numerator: (sign * numerator) / by || 0, denominator: denominator / by } };
 }
 const section = (scores: string[], name: string) => Object.fromEntries(Array.from({ length: 1 + below(6) }, (_, i) => [`${name}${i + 1}`, bound(scores)]));
 const thresholds = {
