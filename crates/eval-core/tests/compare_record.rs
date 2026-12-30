@@ -772,7 +772,8 @@ fn stated(from: &str, to: &str) -> String {
 }
 
 /// Rejects a member that is required, one that is read and dropped, an open member that refuses a
-/// name standing twice or keeps its first, and an agreement that compares what an arm lived.
+/// name standing twice or keeps its first, and an agreement that compares what an arm lived beside
+/// what the driver saw that it had.
 #[test]
 fn a_manifest_and_a_head_state_what_the_run_was() {
     let manifest = parse_comparison_manifest(STATED_MANIFEST).unwrap();
@@ -807,6 +808,7 @@ fn a_manifest_and_a_head_state_what_the_run_was() {
     };
     let lived = LivedRun {
         sandbox: Some(LivedSandbox::On),
+        had: None,
         search_route: Some(LivedSearchRoute::FixtureScan),
         search_admission: Some(json!({"state": "invented", "waiting": 0})),
         fused_searches: Some(vec![true, false]),
@@ -840,7 +842,58 @@ fn a_manifest_and_a_head_state_what_the_run_was() {
     assert_eq!(run.search_admission, Some(json!({"state": "last"})));
     let mut unstated = record.clone();
     unstated.head.run = None;
-    assert_eq!(cell_agreement(&[record, unstated]), Ok(()));
+    assert_eq!(cell_agreement(&[record.clone(), unstated.clone()]), Ok(()));
+
+    // What an arm had is the one part of `run` that a cell is held to: two arms that state it and
+    // differ are refused by the member's name, and one that leaves it out agrees with any. A reader
+    // that compared no member of `run`, or that refused an arm for leaving one out, fails here.
+    let having = |environment: Option<&str>, workspace: Option<&str>| {
+        let had = [("environment", environment), ("workspace", workspace)];
+        let had: Vec<String> = had
+            .iter()
+            .filter_map(|(name, digest)| digest.map(|digest| format!(r#""{name}":"{digest}""#)))
+            .collect();
+        let had = format!(r#""sandbox":"on","had":{{{}}}"#, had.join(","));
+        parse_comparison_record(&stated(r#""sandbox":"on""#, &had)).unwrap()
+    };
+    let (one, other) = ("0a".repeat(32), "0b".repeat(32));
+    let whole = having(Some(&one), Some(&one));
+    assert_eq!(
+        serde_json::to_string(&whole.head.run)
+            .unwrap()
+            .matches(&one)
+            .count(),
+        2
+    );
+    assert_eq!(
+        cell_agreement(&[whole.clone(), having(Some(&one), Some(&one))]),
+        Ok(())
+    );
+    assert_eq!(
+        cell_agreement(&[whole.clone(), having(Some(&other), Some(&one))]),
+        Err(CellDisagreement::Head {
+            member: "environment"
+        })
+    );
+    assert_eq!(
+        cell_agreement(&[whole.clone(), having(Some(&one), Some(&other))]),
+        Err(CellDisagreement::Head {
+            member: "workspace"
+        })
+    );
+    assert_eq!(
+        cell_agreement(&[whole.clone(), having(None, Some(&one))]),
+        Ok(())
+    );
+    assert_eq!(cell_agreement(&[whole.clone(), record.clone()]), Ok(()));
+    assert_eq!(cell_agreement(&[whole, unstated]), Ok(()));
+    assert!(
+        parse_comparison_record(&stated(
+            r#""sandbox":"on""#,
+            r#""sandbox":"on","had":{"home":"x"}"#
+        ))
+        .is_err()
+    );
 
     // No reader holds the instant to a form, the version to those served, or the checkout to clean.
     let mut form: Value = serde_json::from_str(STATED_MANIFEST).unwrap();

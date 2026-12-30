@@ -191,12 +191,14 @@ pub struct ComparisonHead {
     pub tasks: usize,
 }
 
-/// What the arm of a record lived. [`cell_agreement`] compares none of it.
+/// What the arm of a record lived. [`cell_agreement`] compares `had` alone.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct LivedRun {
     #[serde(deserialize_with = "stated", skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<LivedSandbox>,
+    #[serde(deserialize_with = "stated", skip_serializing_if = "Option::is_none")]
+    pub had: Option<ArmHad>,
     #[serde(deserialize_with = "stated", skip_serializing_if = "Option::is_none")]
     pub search_route: Option<LivedSearchRoute>,
     /// What the daemon's status reported of the route. Beside a stated `search_route`, a member left
@@ -209,6 +211,18 @@ pub struct LivedRun {
     pub stored_memories: Option<StoredMemories>,
     #[serde(deserialize_with = "stated", skip_serializing_if = "Option::is_none")]
     pub work_turns: Option<WorkTurns>,
+}
+
+/// What the driver saw that the arm had, each a digest that the driver took where it stood: of the
+/// harness's environment and of the workspace's files at the arm's start. A head's fixed inputs state
+/// what the run was asked; these state what one arm was given. No reader holds a digest to a form.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ArmHad {
+    #[serde(deserialize_with = "stated", skip_serializing_if = "Option::is_none")]
+    pub environment: Option<String>,
+    #[serde(deserialize_with = "stated", skip_serializing_if = "Option::is_none")]
+    pub workspace: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -592,10 +606,34 @@ fn prompts(record: &ComparisonRecord) -> BTreeSet<(&str, &str)> {
     rows.map(|row| (&*row.task, &*row.prompt_digest)).collect()
 }
 
+/// Whether two records agree in a member of what their arms had. One that leaves the member out
+/// agrees with any, as a record with no `run` does.
+fn had_agrees(
+    a: &ComparisonRecord,
+    b: &ComparisonRecord,
+    member: fn(&ArmHad) -> Option<&String>,
+) -> bool {
+    let of = |record: &'_ ComparisonRecord| -> Option<String> {
+        record
+            .head
+            .run
+            .as_ref()?
+            .had
+            .as_ref()
+            .and_then(member)
+            .cloned()
+    };
+    match (of(a), of(b)) {
+        (Some(a), Some(b)) => a == b,
+        _ => true,
+    }
+}
+
 /// Whether the records of one cell (a harness, a workflow and an age) can be compared: they hold
-/// the five fixed inputs equal and were asked each task in the same words. Of a digest's input
-/// the digest is compared alone, so a record that also states the value agrees with one that
-/// does not.
+/// the five fixed inputs equal, were asked each task in the same words, and, where two of them
+/// state what their arms had, had the same environment and the same workspace. Of a digest's
+/// input the digest is compared alone, so a record that also states the value agrees with one
+/// that does not.
 pub fn cell_agreement(records: &[ComparisonRecord]) -> Result<(), CellDisagreement> {
     records_agree(records.iter())
 }
@@ -618,6 +656,14 @@ pub(crate) fn records_agree<'a>(
             ("evidence", a.evidence.digest == b.evidence.digest),
             ("model", a.model.digest == b.model.digest),
             ("budget", a.budget == b.budget),
+            (
+                "environment",
+                had_agrees(first, other, |had| had.environment.as_ref()),
+            ),
+            (
+                "workspace",
+                had_agrees(first, other, |had| had.workspace.as_ref()),
+            ),
         ];
         if let Some((member, _)) = members.into_iter().find(|(_, same)| !same) {
             return Err(CellDisagreement::Head { member });

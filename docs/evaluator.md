@@ -4730,7 +4730,14 @@ workflow, and age (`parse_comparison_record`). Its first line is the head:
 `schema` (`eval-compare-record/v1`), `harness`, `means`, `workflow`, `age`,
 `fixed`, and `tasks`, the count of lines that follow, so that a file cut short
 is refused. A head can also hold `run`, between `fixed` and `tasks`: what its
-arm lived. `sandbox` is `on` or `off`, as the arm was launched. `search_route`
+arm lived. `sandbox` is `on` or `off`, as the arm was launched. `had` holds what
+the driver saw that the arm had, each a lower-hex SHA-256 digest that the driver
+took where it stood: `environment`, of the harness's environment at its first
+start, with the arm's own directory and the port of a loopback address taken out
+of each value and the variables by their names; and `workspace`, of the
+workspace's files at the arm's start, each path with the digest of its bytes and
+Git's own directory left out. A fixed input states what the run was asked, and
+`had` states what one arm was given. `search_route`
 is `production` or `fixture_scan`, `search_admission`, what the daemon's status
 reported of that route, is any JSON value but null, and `fused_searches` is a
 list of true and false that says of each search of the product whose result a
@@ -4739,7 +4746,7 @@ a `count` of the distinct texts among the statements that memory serves to a
 search, or `unseen` with a reason. `work_turns` holds a `basis`, `measured` or
 `estimated`, and in `turns` for each scripted turn of history its `turn`,
 `requests`, `request_bytes` and `input_tokens`. Each member of `run` is optional
-and left out when absent, and the agreement of a cell compares none of them.
+and left out when absent, and the agreement of a cell compares `had` alone.
 `search_admission` is open as a fixed input's `value` is: a name that stands
 twice in it is read as its last, and a writer puts its names in their order.
 Each later line is one task, named once, and the lines stand in the order in
@@ -4804,6 +4811,8 @@ Beside the form of each line, a record is refused by its row and member for
 `cell_agreement` takes the records of one cell. It refuses two whose heads differ
 in the `digest` of `time`, `permissions`, `evidence`, or `model`, in the `budget`
 as a whole, or in the harness, the workflow, or the age, by that member's name.
+It refuses two that both state `environment` or `workspace` of `run.had` and
+differ in it, by that member's name; a record that leaves one out agrees with any.
 Two records under one digest agree whatever `value` either states. It refuses two
 whose prompts for one task differ, or of which one lacks the task, by the task.
 

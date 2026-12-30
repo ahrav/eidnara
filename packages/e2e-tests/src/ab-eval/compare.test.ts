@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -8,6 +9,7 @@ import {
     type Comparison,
     checkModel,
     compare,
+    environmentDigest,
     fusedOf,
     livedRun,
     type Means,
@@ -166,6 +168,27 @@ describe("pastBudget", () => {
     });
 });
 
+describe("environmentDigest", () => {
+    const digest = (text: string) => createHash("sha256").update(text).digest("hex");
+
+    // A head's fixed inputs are digests of what the run was asked, so an arm that was started with a variable more
+    // (a clock's shim, a registry's address, a zone) stated the same head as its twin.
+    it("is one for two arms started alike, whatever their directories, ports and order, and another for a variable more or changed", () => {
+        const one = "HOME=/runs/r/arms/0-aa/home\0PATH=/usr/bin\0BASE=http://127.0.0.1:40111/v1\0";
+        const other =
+            "BASE=http://127.0.0.1:38222/v1\0PATH=/usr/bin\0HOME=/runs/r/arms/0-bb/home\0";
+        // Worked by hand: the arm's directory and the port taken out, the variables by their names.
+        const expected = digest("BASE=http://127.0.0.1:<port>/v1\nHOME=<arm>/home\nPATH=/usr/bin");
+        expect(environmentDigest(one, "/runs/r/arms/0-aa")).toBe(expected);
+        expect(environmentDigest(other, "/runs/r/arms/0-bb")).toBe(expected);
+        expect(environmentDigest(`${one}TZ=Etc/GMT+12\0`, "/runs/r/arms/0-aa")).not.toBe(expected);
+        const moved = one.replace("PATH=/usr/bin", "PATH=/opt/node/bin:/usr/bin");
+        expect(environmentDigest(moved, "/runs/r/arms/0-aa")).not.toBe(expected);
+        // Another arm's directory in a value is no directory of this arm's.
+        expect(environmentDigest(other, "/runs/r/arms/0-aa")).not.toBe(expected);
+    });
+});
+
 describe("treeDigest", () => {
     // The manifest's `build` is the daemon's alone, and an arm loads its harness's plugin from files that a build
     // beside the run can replace: a digest of the names alone, or of the bytes alone, would pass a changed file or a
@@ -197,6 +220,19 @@ describe("treeDigest", () => {
                 ["hooks/capture.js", "a"],
             ]),
         ).not.toBe(digest);
+        // What `skip` takes is left out with everything below it.
+        const skipped = (files: [string, string][]) => {
+            const dir = mkdtempSync(join(tmpdir(), "tree-digest-"));
+            for (const [path, text] of files) {
+                mkdirSync(join(dir, path, ".."), { recursive: true });
+                writeFileSync(join(dir, path), text);
+            }
+            const digest = treeDigest(dir, (path) => path === ".git");
+            rmSync(dir, { recursive: true });
+            return digest;
+        };
+        expect(skipped([...files, [".git/index", "x"], [".git/objects/aa", "y"]])).toBe(digest);
+        expect(skipped([...files, [".gitignore", "x"]])).not.toBe(digest);
     });
 });
 

@@ -102,9 +102,18 @@ export interface FixedInputs {
     budget: { task_budgets: Record<string, number>; context_window_tokens: number };
 }
 
+/** What the driver saw that an arm had, each a digest: a head's fixed inputs state what the run was asked. */
+export interface ArmHad {
+    /** Of the harness's environment at its first start. */
+    environment?: string;
+    /** Of the workspace's files at the arm's start. */
+    workspace: string;
+}
+
 /** What the arm of a record lived. */
 export interface LivedRun {
     sandbox: "on" | "off";
+    had?: ArmHad;
     search_route?: "fixture_scan";
     search_admission?: unknown;
     fused_searches?: boolean[];
@@ -169,7 +178,7 @@ const ORDER = `
     fixed time permissions evidence model budget digest value
     task_budgets max_model_calls max_tool_calls max_tokens_in max_tokens_out hard_deadline_ms
     max_no_progress_iterations context_window_tokens
-    run sandbox search_route search_admission fused_searches stored_memories count
+    run sandbox had environment workspace search_route search_admission fused_searches stored_memories count
     work_turns basis turns turn requests request_bytes input_tokens tasks
     task prompt_digest answer censored
     owner tokens_in cache_read cache_write tokens_out elapsed_ms model_calls tool_calls name key
@@ -589,8 +598,10 @@ async function livedSessions(
     const fusedSearches: boolean[] = [];
     let searchAdmission: unknown = null;
     let storedCount: number | undefined;
+    let environment: string | undefined;
     for (const [session, turns] of workflow.projects[age].sessions.entries()) {
         await arm.openSession(session);
+        if (session === 0) environment = environmentOf(arm);
         for (const [index, turn] of turns.entries()) {
             const at = { id: `${session}:${index}`, session, turn: index };
             if ("task" in turn) {
@@ -613,17 +624,19 @@ async function livedSessions(
         await arm.closeSession();
         await Bun.sleep(time.session_gap_ms);
     }
-    return { rows, storedCount, told: { searchAdmission, fusedSearches, workTurns } };
+    return { rows, storedCount, environment, told: { searchAdmission, fusedSearches, workTurns } };
 }
 
 /** What a record's head says of the arm that lived it. A member that the arm cannot give is left out. */
 export function livedRun(
     { spec, ctx }: Pick<Arm, "spec" | "ctx">,
-    { storedCount, told }: Omit<Awaited<ReturnType<typeof livedSessions>>, "rows">,
+    { storedCount, told }: Pick<Awaited<ReturnType<typeof livedSessions>>, "storedCount" | "told">,
+    had?: ArmHad,
 ): LivedRun {
     const { searchAdmission, fusedSearches, workTurns } = told;
     return {
         sandbox: ctx.sandboxDir ? "on" : "off",
+        ...(had && { had }),
         ...(runsEidnara(spec) && {
             // An arm starts the daemon's fixture without its option for the production route.
             search_route: "fixture_scan",
@@ -660,12 +673,40 @@ function meansOf({ means }: Comparison, { memory }: HarnessFile): Means[] {
     return means.filter((kind) => memory.includes(kind));
 }
 
-/** The digest of a directory's files: each path below it with the digest of its bytes, in the order of the paths. */
-export function treeDigest(dir: string): string {
+/**
+ * The digest of a process's environment as `/proc` gives it, `NAME=value` after `NAME=value` with a NUL between: the
+ * arm's own directory and the port of a loopback address are taken out of each value, and the variables stand in the
+ * order of their names, so two arms that were started alike give one digest.
+ */
+export function environmentDigest(environ: string, root: string): string {
+    const variables = environ
+        .split("\0")
+        .filter(Boolean)
+        .map((variable) =>
+            variable
+                .replaceAll(root, "<arm>")
+                .replace(/(127\.0\.0\.1|localhost):\d+/g, "$1:<port>"),
+        );
+    return sha256(variables.sort().join("\n"));
+}
+
+/** The digest of the environment of an arm's harness, or undefined where the driver holds no process of it. */
+function environmentOf(arm: Arm): string | undefined {
+    const pid = arm.harnessPid();
+    if (pid === undefined) return undefined;
+    return environmentDigest(readFileSync(`/proc/${pid}/environ`, "utf8"), arm.ctx.root);
+}
+
+/**
+ * The digest of a directory's files: each path below it with the digest of its bytes, in the order of the paths. A
+ * path that `skip` takes, and what stands below it, is left out.
+ */
+export function treeDigest(dir: string, skip: (path: string) => boolean = () => false): string {
     const files: string[] = [];
     const walk = (at: string) => {
         for (const entry of readdirSync(at, { withFileTypes: true })) {
             const path = join(at, entry.name);
+            if (skip(relative(dir, path))) continue;
             if (entry.isDirectory()) walk(path);
             else if (entry.isFile()) files.push(relative(dir, path));
         }
@@ -749,8 +790,11 @@ async function runArm(
             throw new Error("the plugin's files are not those that the manifest states");
         }
     };
+    let workspace: string;
     try {
         holdPlugin();
+        // Git's own files hold the times and the inodes of this arm's writing.
+        workspace = treeDigest(workdir, (path) => path === ".git");
         await arm.start();
         const pid = arm.hostPid();
         if (pid !== undefined && fileMark(`/proc/${pid}/exe`) !== build) {
@@ -774,7 +818,7 @@ async function runArm(
         workflow: workflow.id,
         age,
         fixed: fixedInputs(comparison, cell),
-        run: livedRun(arm, lived),
+        run: livedRun(arm, lived, { environment: lived.environment, workspace }),
         tasks: rows.length,
     };
     writeFileSync(join(dir, "records", `${name}.jsonl`), recordText(head, rows), { flag: "wx" });
