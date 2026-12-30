@@ -5,10 +5,13 @@ import { join, resolve } from "node:path";
 import type { Arm } from "./arms";
 import {
     type Comparison,
+    checkModel,
     compare,
     fusedOf,
+    type Heard,
     livedRun,
     type Means,
+    productBehind,
     type RecordHead,
     type RecordRow,
     recordText,
@@ -47,6 +50,7 @@ describe("recordText", () => {
         // The same from what the driver holds of an arm behind its last session.
         const turn = (turn: string, requests: number, requestBytes: number, tokens: number) => ({
             ...{ turn, requests, requestBytes, estimatedInputTokens: tokens, productCalls: 3 },
+            productTokens: { tokens_in: 7, tokens_out: 5, lower_bound: true },
         });
         const told = {
             searchAdmission: { waiting: 0, state: "invented" },
@@ -66,6 +70,28 @@ describe("recordText", () => {
         expect(livedRun(arm("keyed", ""), { storedCount: undefined, told: unread })).toEqual({
             sandbox: "off",
             work_turns: lived.work_turns,
+        });
+    });
+
+    it("sums the tokens of the product's calls behind a turn, a lower bound where a figure never arrived", () => {
+        const call = (turn: string, reported?: object, role = "closure", status = 200) =>
+            ({ turn, role, status, caller: "main", ms: 1, reported }) as unknown as Heard;
+        const whole = [
+            call("0:1", { inputTokens: 100, cacheReadInputTokens: 20, outputTokens: 3 }),
+            call("0:1", { inputTokens: 1_000, cacheWriteInputTokens: 400, outputTokens: 50 }),
+            // The agent's own call, and one behind another turn.
+            call("0:1", { inputTokens: 7_000, outputTokens: 7_000 }, "main"),
+            call("0:2", { inputTokens: 9_000, outputTokens: 9_000 }),
+        ];
+        const tokens = { tokens_in: 1_520, tokens_out: 53 };
+        expect(productBehind(whole, "0:1")).toEqual({
+            productCalls: 2,
+            productTokens: { ...tokens, lower_bound: false },
+        });
+        const cut = call("0:1", undefined, "closure", 500);
+        expect(productBehind([...whole, cut], "0:1")).toEqual({
+            productCalls: 3,
+            productTokens: { ...tokens, lower_bound: true },
         });
     });
 
@@ -113,6 +139,13 @@ const WORKFLOW: Comparison["workflow"] = {
     outcome: { rule: "whole_word", abstain: "UNKNOWN" },
     projects: { fresh: PROJECT, aged: PROJECT },
     tasks: [{ id: "task-1", prompt: "What is the invented port?" }],
+};
+
+const RECORD: Comparison["stated"] = {
+    kind: "held_out",
+    started_at: "2026-01-02T03:04:05Z",
+    binaries: [],
+    checkout: { commit: "0".repeat(40), clean: true },
 };
 
 const HARNESSES = resolve(import.meta.dir, "../../harnesses");
@@ -170,11 +203,75 @@ describe("compare", () => {
             const stop = { messageStop: { stopReason: "end_turn" } };
             const bare = comparison(silent, answering(stop));
             await expect(compare(bare)).rejects.toThrow("does not answer");
-            const whole = answering(stop, { metadata: { usage: {} } });
+            const usage = { metadata: { usage: {} } };
+            // An answer that an exception of the provider's stream broke is none, whatever came behind it.
+            const failed = { modelStreamErrorException: { message: "invented" } };
+            const broke = comparison(silent, answering(failed, stop, usage));
+            await expect(compare(broke)).rejects.toThrow("does not answer");
+            const whole = answering(stop, usage);
             await expect(compare(comparison(dir, whole))).rejects.toThrow("an earlier run");
         } finally {
             rmSync(dir, { recursive: true, force: true });
         }
+    });
+
+    // A wait that nothing ends would hang the suite in place of failing it.
+    const late = (signal: AbortSignal) =>
+        Promise.race([
+            new Promise((done) => signal.addEventListener("abort", done)),
+            Bun.sleep(1_000),
+        ]);
+    /** Gives `events` and holds the stream open to the abort, at which the provider's client ends it and throws nothing. */
+    const holding =
+        (...events: object[]): Comparison["upstream"] =>
+        async (_, { abortSignal }) => ({
+            stream: (async function* () {
+                yield* events;
+                await late(abortSignal);
+            })(),
+        });
+
+    it.each<[string, Comparison["upstream"]]>([
+        ["its answer began and did not end", holding({ messageStart: { role: "assistant" } })],
+        [
+            "it does not hear the signal and gives up long behind the deadline",
+            () => new Promise((_, reject) => setTimeout(reject, 1_000, new Error("too late"))),
+        ],
+        [
+            "its client gives the call up",
+            async (_, { abortSignal }) => {
+                await late(abortSignal);
+                throw new Error("Request aborted");
+            },
+        ],
+        [
+            "its answer began and its stream does not hear the signal",
+            async () => ({
+                stream: (async function* () {
+                    yield { messageStart: { role: "assistant" } };
+                    await Bun.sleep(1_000);
+                    throw new Error("too late");
+                })(),
+            }),
+        ],
+    ])("names the deadline of a model where %s, and ends its call", async (_name, upstream) => {
+        let call: AbortSignal | undefined;
+        const asked: Comparison["upstream"] = (command, sent) => {
+            call = sent.abortSignal;
+            return upstream(command, sent);
+        };
+        await expect(checkModel("invented.model", 20, asked)).rejects.toThrow("timed out");
+        expect(call?.aborted).toBe(true);
+    });
+
+    it("takes a whole answer, however late its stream closes, and ends its call", async () => {
+        let call: AbortSignal | undefined;
+        const whole = holding({ messageStop: { stopReason: "end_turn" } }, { metadata: {} });
+        await checkModel("invented.model", 20, (command, sent) => {
+            call = sent.abortSignal;
+            return whole(command, sent);
+        });
+        expect(call?.aborted).toBe(true);
     });
 
     it("refuses inputs that no file of a run can state, ahead of asking the model", async () => {
@@ -188,6 +285,24 @@ describe("compare", () => {
             [{ means: ["../none" as "none"] }, "distinct"],
             [{ inputs: { ...inputs, time: { ...inputs.time, pace_ms: 0.5 } } }, "pace_ms"],
             [{ harnesses: [] }, "one or more"],
+            // The longest data root of an arm with Eidnara stands 35 bytes below the run's directory, and takes 82.
+            [
+                {
+                    dir: `/nonexistent/${"x".repeat(35)}`,
+                    means: ["eidnara_off"],
+                    inputs: {
+                        ...inputs,
+                        permissions: { tools: { opencode: { eidnara_off: [] } } },
+                    },
+                },
+                "--out is 48 bytes long, and an arm with Eidnara has room for 47. Nothing was started.",
+            ],
+            // A caller of the driver makes no run of record without its sandbox or its route.
+            [{ sandbox: true, stated: RECORD }, "a run of record has the sandbox"],
+            [
+                { productionSearchManifest: "/invented", stated: RECORD },
+                "and the production search",
+            ],
             [{ harnesses: [OPENCODE, { ...OPENCODE, version: "0.0.0" }] }, "distinct names"],
             [{ harnesses: [{ ...OPENCODE, extra: 1 } as HarnessFile] }, "$.extra"],
             [{ harnesses: [{ ...OPENCODE, memory: ["keyed"] }] }, "opencode runs none"],
@@ -213,5 +328,13 @@ describe("compare", () => {
         for (const [change, named] of refused)
             await expect(compare({ ...sound, ...change })).rejects.toThrow(named);
         expect(asked).toEqual([]);
+        // A directory of 47 bytes has room for each arm, so the model is asked.
+        const longest = {
+            dir: `/nonexistent/${"x".repeat(34)}`,
+            means: ["eidnara_off" as const],
+            inputs: { ...inputs, permissions: { tools: { opencode: { eidnara_off: [] } } } },
+        };
+        await expect(compare({ ...sound, ...longest })).rejects.toThrow();
+        expect(asked.length).toBe(1);
     });
 });
