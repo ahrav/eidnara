@@ -109,15 +109,16 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
             JSON.stringify({ case: number, daemon, probes }),
         );
     const NOT_RUN = { not_run: "an invented reason" };
-    /** Six cases, of which the first has a probe that the real build did not run and the fixture daemon registered. */
+    /** Six cases: a count of its own for each class, and a probe that the real build did not run and the fixture did. */
     const planted = (records: string, daemon: string) => {
         if (daemon === "fixture")
             return record(records, 1, daemon, {
                 "1.1": "same",
                 "1.8": { registered: "duplicate_effect" },
             });
-        for (let number = 2; number <= 6; number++)
-            record(records, number, daemon, { [`${number}.1`]: "same" });
+        const [hidden, kept] = ["unauthorized_disclosure", "prohibited_retention"];
+        for (const [place, registered] of [hidden, hidden, hidden, kept, kept].entries())
+            record(records, place + 2, daemon, { [`${place + 2}.1`]: { registered } });
         record(records, 1, daemon, { "1.1": "same", "1.8": NOT_RUN });
     };
 
@@ -171,8 +172,8 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                 expect(gate).toMatchObject({
                     kind: "held-out",
                     combinations: [{ harness: "outside", workflow: "invented-workflow" }],
-                    unauthorized_disclosures: 0,
-                    prohibited_retention: 0,
+                    unauthorized_disclosures: 3,
+                    prohibited_retention: 2,
                     duplicate_effects: 1,
                 });
                 expect(gate.cases.length).toBe(6);
