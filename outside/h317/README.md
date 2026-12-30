@@ -18,6 +18,10 @@ membership as for a grant.
   pseudo terminal (`out/02` to `out/04`). Pi 1.10.0 from npm, OpenCode 1.19.6, Node.js 24.24.0, Bun 1.3.14.
 - A third walk ran on a build of `origin/main` `3a878c455`, built by the same block and installed over the release
   by the README's update steps (`logs/build-tip.log`, `out/30`, `out/31`), on a new data root for the team.
+- Further runs on that build, with ivy: her tool-mode registration removed by mistake and put back, and the tool
+  mode's membership taken at a fold at work in each harness (`out/33-tool-mode-fold-at-work.txt`, and
+  `out/console.log` from the lines `--- the wrong one, by the tool mode` and `--- the membership by the tool mode, a
+  fold at work`).
 - The model: a script (`rig/peer.ts`, after the peers of seats h229, h252 and h300). It answers Amazon Bedrock's
   `converse-stream` under Bedrock's host name behind a CONNECT proxy, for the harnesses and for the daemon's own
   calls; no request left the machine but npm's and the model lists'. A typed line `CALL <tool> <json>` makes the

@@ -31,3 +31,21 @@
 {"at":"2026-12-30T06:20:35.790Z","who":"ivy","session":"ivy-oc","what":"gateway-log","value":"{\"event\":\"answered\",\"request_id\":\"r-7\",\"outcome\":\"reached\",\"duration_us\":345,\"wait_us\":10}"}
 {"at":"2026-12-30T06:21:34.259Z","who":"ivy","session":"ivy-oc","what":"end","value":"the harness closed the input"}
 {"at":"2026-12-30T06:21:34.260Z","who":"ivy","session":"ivy-oc","what":"gateway-exit","value":{"code":null,"signal":"SIGTERM"}}
+{"at":"2026-12-30T06:24:14.715Z","who":"ivy","session":"ivy-oc","what":"start","value":{"roster":{"workspace":"quay","grants":{"tide":"tide"}}}}
+{"at":"2026-12-30T06:24:14.724Z","who":"ivy","session":"ivy-oc","what":"to-gateway","value":"{\"bind\":{\"request_id\":\"b-1\",\"versions\":[2],\"workspace\":\"quay\",\"principal\":\"ivy\",\"host_session\":\"ivy-oc-195555-1798611854724\",\"sources\":[\"memory\",\"tide\"],\"operations\":[\"find\",\"read\",\"reach\",\"end\"]}}"}
+{"at":"2026-12-30T06:24:14.729Z","who":"ivy","session":"ivy-oc","what":"from-gateway","value":"{\"request_id\":\"b-1\",\"version\":2,\"handle\":\"cbcd6abd…\",\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"quay\",\"principal\":\"ivy\"}}"}
+{"at":"2026-12-30T06:24:14.729Z","who":"ivy","session":"ivy-oc","what":"to-gateway","value":"{\"reach\":{\"request_id\":\"r-2\",\"handle\":\"cbcd6abd…\",\"sources\":[{\"source\":\"tide\",\"workspace\":\"tide\"}]}}"}
+{"at":"2026-12-30T06:24:14.730Z","who":"ivy","session":"ivy-oc","what":"gateway-log","value":"{\"event\":\"answered\",\"request_id\":\"b-1\",\"outcome\":\"bound\",\"duration_us\":3027,\"wait_us\":365}"}
+{"at":"2026-12-30T06:24:14.730Z","who":"ivy","session":"ivy-oc","what":"from-gateway","value":"{\"request_id\":\"r-2\",\"outcome\":\"reached\"}"}
+{"at":"2026-12-30T06:24:14.730Z","who":"ivy","session":"ivy-oc","what":"gateway-log","value":"{\"event\":\"answered\",\"request_id\":\"r-2\",\"outcome\":\"reached\",\"duration_us\":430,\"wait_us\":29}"}
+{"at":"2026-12-30T06:24:18.977Z","who":"ivy","session":"ivy-oc","what":"end","value":"the harness closed the input"}
+{"at":"2026-12-30T06:24:18.982Z","who":"ivy","session":"ivy-oc","what":"gateway-exit","value":{"code":null,"signal":"SIGTERM"}}
+{"at":"2026-12-30T06:27:09.726Z","who":"ivy","session":"ivy-oc","what":"start","value":{"roster":{"workspace":"quay","grants":{"tide":"tide"}}}}
+{"at":"2026-12-30T06:27:09.738Z","who":"ivy","session":"ivy-oc","what":"to-gateway","value":"{\"bind\":{\"request_id\":\"b-1\",\"versions\":[2],\"workspace\":\"quay\",\"principal\":\"ivy\",\"host_session\":\"ivy-oc-196875-1798612029738\",\"sources\":[\"memory\",\"tide\"],\"operations\":[\"find\",\"read\",\"reach\",\"end\"]}}"}
+{"at":"2026-12-30T06:27:09.742Z","who":"ivy","session":"ivy-oc","what":"from-gateway","value":"{\"request_id\":\"b-1\",\"version\":2,\"handle\":\"6f7742fb…\",\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"quay\",\"principal\":\"ivy\"}}"}
+{"at":"2026-12-30T06:27:09.742Z","who":"ivy","session":"ivy-oc","what":"to-gateway","value":"{\"reach\":{\"request_id\":\"r-2\",\"handle\":\"6f7742fb…\",\"sources\":[{\"source\":\"tide\",\"workspace\":\"tide\"}]}}"}
+{"at":"2026-12-30T06:27:09.743Z","who":"ivy","session":"ivy-oc","what":"gateway-log","value":"{\"event\":\"answered\",\"request_id\":\"b-1\",\"outcome\":\"bound\",\"duration_us\":2997,\"wait_us\":25}"}
+{"at":"2026-12-30T06:27:09.743Z","who":"ivy","session":"ivy-oc","what":"from-gateway","value":"{\"request_id\":\"r-2\",\"outcome\":\"reached\"}"}
+{"at":"2026-12-30T06:27:09.743Z","who":"ivy","session":"ivy-oc","what":"gateway-log","value":"{\"event\":\"answered\",\"request_id\":\"r-2\",\"outcome\":\"reached\",\"duration_us\":358,\"wait_us\":14}"}
+{"at":"2026-12-30T06:27:31.559Z","who":"ivy","session":"ivy-oc","what":"end","value":"the harness closed the input"}
+{"at":"2026-12-30T06:27:31.561Z","who":"ivy","session":"ivy-oc","what":"gateway-exit","value":{"code":null,"signal":"SIGTERM"}}
