@@ -987,9 +987,7 @@ async fn a_stale_rule_that_was_stated_again_is_not_told_as_stale() {
         }
         let next = s.pass().await;
         let (lines, changes, _) = told(&next);
-        let line = lines
-            .iter()
-            .find(|line| line.starts_with(&format!("{again}")));
+        let line = lines.iter().find(|line| line.starts_with(&again));
         let line = line.unwrap_or_else(|| panic!("{beside}: {lines:?}"));
         let (ahead, behind) = line.split_once(&stored(1)).unwrap();
         let shows = match beside {
