@@ -92,6 +92,7 @@ Of the directory, `records/`, `isolation/`, `fault-cases.tsv`, `scores.json` and
 | `a clean checkout; <file> is not tracked` | name the checkout's own `harnesses/*.json` |
 | `Eidnara arms need both toolchains: node on PATH is not the Node runtime the Pi closure pins`, or `npm is not on PATH` | Node 24.24.0 with its `npm` first on the PATH |
 | `opencode arms need the pinned toolchain: opencode is not on PATH`, or `is not the pinned 1.19.6` | OpenCode 1.19.6 on the PATH |
+| `npm install of @earendil-works/pi-coding-agent@1.10.0 failed: ...`, behind a minute of silence | the first arm with Eidnara or Pi installs Pi through npm into `~/.cache/eidnara/e2e`: give it the registry once |
 | `the isolation target ended with 101 on build` behind `error: no such command: +1.98` | rustup's `cargo` first on the PATH |
 | `eval_runner: ".../manifest.json": No such file or directory` | the other `--run`, see step 8 |
 
