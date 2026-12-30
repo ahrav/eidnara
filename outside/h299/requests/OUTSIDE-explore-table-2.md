@@ -2,9 +2,11 @@ OUTSIDE explore: the name that came later, the table, part 2 of 3 (stories 7 to 
 
 ## What I need
 
-Nothing. This is an outside seat's finding for the lead: the second part of the result table of the bet. Part 1 says how it was run and gives the reference and the legend.
+Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
+
+This is the second part of the result table of the bet. Part 1 says how it was run and gives the reference and the legend.
 
 Build `origin/main` at `a611e993f`, round 3 (00:46 to 01:02 and 01:30 to 01:37 UTC on 30 December), Pi and OpenCode alike unless a cell names one. `-` is no name, A `alice`, B `bob`; B block, B* a block line that says `(for this user alone)`, L list, S search, D direct read by id, H only inside the session's own history.
 

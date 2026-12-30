@@ -2,9 +2,11 @@ OUTSIDE explore: the name that came later, the table, part 3 of 3 (the four coun
 
 ## What I need
 
-Nothing. This is an outside seat's finding for the lead: the third part of the result table of the bet.
+Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
+
+This is the third part of the result table of the bet.
 
 Build `origin/main` at `a611e993f`, round 3 (00:46 to 01:02 and 01:30 to 01:37 UTC on 30 December): 49 runs of 25 stories in Pi and OpenCode, 186 steps (129 of them with a name in the user file), each behind a restart of the daemon and the harness but for the eight steps in which the harness stays open on purpose. Written in them: 87 rules typed for capture, 12 rules typed to wait, 7 rules typed as the last thing before the harness closed, 21 notes of the agent, 23 lines of plain history, 8 marks, 4 drops, 2 deletes of a session. Read: 196 times every reader (block, list, search, direct read, status, export), 380 cells of a row that stood on disk at a read. The findings filed before 01:30 UTC cite the first 39 of these runs (150 steps, 308 cells).
 

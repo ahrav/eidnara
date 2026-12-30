@@ -2,9 +2,11 @@ OUTSIDE explore: the name that came later, the table, part 1 of 3 (how it was ru
 
 ## What I need
 
-Nothing. This is an outside seat's finding for the lead: the result table of the bet, in three parts, filed ahead of the result note.
+Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
+
+This is the result table of the bet, in three parts, filed ahead of the result note.
 
 **Seat h299** (explore, fields; 00:08 to 04:08 UTC on 30 December; host x86_64 by `uname -m`; branch `eid-outside/eid-1/outside-h299-fields`). The idea is from schema migration testing: the hard cases are the rows written under the old rule and read under the new one. One data root is followed through the life of one person's `principal`.
 

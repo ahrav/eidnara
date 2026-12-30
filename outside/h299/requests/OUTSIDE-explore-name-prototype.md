@@ -2,9 +2,11 @@ OUTSIDE explore: a prototype that says the name: the refusal's cause, the status
 
 ## What I need
 
-Nothing. This is an outside seat's finding for the lead: the measured comparison behind the findings `OUTSIDE-explore-refused-for-the-folder` and `OUTSIDE-explore-no-reader-names-the-name`. It opens no pull request.
+Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
+
+This is the measured comparison behind the findings `OUTSIDE-explore-refused-for-the-folder`, `OUTSIDE-explore-no-reader-names-the-name` and `OUTSIDE-explore-waits-under-the-old-name`. It opens no pull request.
 
 **Where.** Branch `eid-outside/eid-1/outside-h299-fields`, commit `e429f40a8` ("Prototype of outside seat h299: a name, not a folder, keeps a reopened session out of capture, and the status says so"), cut from `origin/main` at `a611e993f`. 10 files, 121 lines added and 23 taken out: 8 files of the product, one sentence in `docs/host-wire-protocol.md` and one expectation of a test.
 
