@@ -62,6 +62,13 @@ const HOLDERS: [&str; 3] = [
 ];
 
 impl Layout {
+    const ALL: [Self; 4] = [
+        Self::Unheld,
+        Self::OneHolder,
+        Self::TwoHolders,
+        Self::OneUnheld,
+    ];
+
     /// The holder in [`HOLDERS`] of the reference at `ordinal`.
     fn holder(self, ordinal: usize) -> Option<usize> {
         match self {
@@ -72,12 +79,14 @@ impl Layout {
         }
     }
 
-    /// The classes of `references` that govern for `holder`: its own and those that name no holder.
-    fn governing(self, references: &[usize], holder: usize) -> Vec<usize> {
+    /// The classes of `references` that govern for `holder`: its own and those that name none, and for no holder, all.
+    fn governing(self, references: &[usize], holder: Option<usize>) -> Vec<usize> {
         references
             .iter()
             .enumerate()
-            .filter(|&(ordinal, _)| self.holder(ordinal).is_none_or(|of| of == holder))
+            .filter(|&(at, _)| {
+                holder.is_none() || self.holder(at).is_none_or(|of| Some(of) == holder)
+            })
             .map(|(_, &class)| class)
             .collect()
     }
@@ -199,13 +208,17 @@ fn ingest_merged(
     handle.unwrap()
 }
 
-/// What the project `holder` is answered of the bytes of `handle`.
+/// What the project `holder` is answered of the bytes of `handle`, or a reader that names none.
 fn verdict(
     proof: &Proof,
-    holder: usize,
+    holder: Option<usize>,
     handle: &ArtifactHandle,
     destination: ArtifactDestination,
 ) -> ArtifactEligibility {
+    let Some(holder) = holder else {
+        let verdict = proof.store().artifact_eligibility(handle, destination);
+        return verdict.unwrap();
+    };
     let holder = ProjectScope::new(HOLDERS[holder]).unwrap();
     let facts = proof
         .store()
@@ -247,7 +260,7 @@ fn holds_the_matrix(layout: Layout) {
         let handle = ingest_merged(&proof, point, references, layout);
         let mut holds = |holder: usize, governing: &[usize]| {
             for &destination in ArtifactDestination::ALL {
-                let actual = verdict(&proof, holder, &handle, destination);
+                let actual = verdict(&proof, Some(holder), &handle, destination);
                 assert_eq!(
                     actual,
                     expected(governing, destination),
@@ -273,7 +286,7 @@ fn holds_the_matrix(layout: Layout) {
             }
         };
         for holder in [0, 1] {
-            holds(holder, &layout.governing(references, holder));
+            holds(holder, &layout.governing(references, Some(holder)));
         }
         if layout == Layout::OneUnheld {
             // Class 0 is the laxest of [`CLASSES`].
@@ -343,9 +356,8 @@ fn eligibility_matrix_is_exhaustive() {
     assert!(allowed > 0);
 }
 
-/// The fold of one holder's references reads rows in query order, and
-/// `expected` reads the set with `any`, so every ordering owes the same
-/// decision.
+/// The merged-reference fold reads rows in query order, and `expected` reads
+/// the set with `any`, so every ordering owes the same decision.
 #[test]
 fn eligibility_ignores_the_order_references_were_ingested_in() {
     let mut proof = Proof::open();
@@ -361,14 +373,15 @@ fn eligibility_ignores_the_order_references_were_ingested_in() {
             continue;
         }
         reordered += 1;
-        for ordering in orderings {
-            let handle = ingest_merged(&proof, point, &ordering, Layout::OneHolder);
+        let layouts = [Layout::Unheld, Layout::OneHolder];
+        for (ordering, layout) in orderings.iter().flat_map(|o| layouts.map(|l| (o, l))) {
+            let handle = ingest_merged(&proof, point, ordering, layout);
             point += 1;
             for &destination in ArtifactDestination::ALL {
                 assert_eq!(
-                    verdict(&proof, 0, &handle, destination),
+                    verdict(&proof, layout.holder(0), &handle, destination),
                     expected(&references, destination),
-                    "{ordering:?} to {destination:?}"
+                    "{ordering:?}, {layout:?} to {destination:?}"
                 );
             }
         }
@@ -409,8 +422,8 @@ fn stored_class(references: &[usize]) -> (&'static str, &'static str) {
 /// An ingest rewrites every live row that its holder has of the digest to the
 /// merged class, so they all carry the strictest one, and no other row. That
 /// invariant, not the read-side fold, is what makes a decision independent of
-/// which rows a query returns or in what order. A row that names no holder
-/// keeps the class it was ingested with.
+/// which rows a query returns or in what order. An ingest that names no holder
+/// rewrites every live row. One that names a holder leaves a row that names none.
 #[test]
 fn merging_a_reference_rewrites_every_live_row_of_its_holder_to_the_restrictive_class() {
     let mut proof = Proof::open();
@@ -424,8 +437,7 @@ fn merging_a_reference_rewrites_every_live_row_of_its_holder_to_the_restrictive_
         [0, 1, 0, 4, 0, 0],
         [3, 0, 0, 0, 0, 0],
     ];
-    let layouts = [Layout::OneHolder, Layout::TwoHolders, Layout::OneUnheld];
-    let cases = layouts
+    let cases = Layout::ALL
         .iter()
         .flat_map(|&layout| sets.map(|references| (layout, references)));
     for (point, (layout, references)) in cases.enumerate() {
@@ -448,8 +460,8 @@ fn merging_a_reference_rewrites_every_live_row_of_its_holder_to_the_restrictive_
         assert_eq!(rows.len(), references.len(), "{references:?}");
         for (ordinal, row) in rows.iter().enumerate() {
             let governing = match layout.holder(ordinal) {
-                Some(holder) => layout.governing(&references, holder),
-                None => vec![references[ordinal]],
+                None if layout == Layout::OneUnheld => vec![references[ordinal]],
+                holder => layout.governing(&references, holder),
             };
             assert_eq!(
                 (row.0.as_str(), row.1.as_str()),
@@ -483,16 +495,16 @@ fn a_restrictive_reference_past_the_matrix_edge_still_governs() {
             expected(&references[..leading], ArtifactDestination::Remote),
             "control: {references:?} must differ from its permissive prefix"
         );
-        for layout in [Layout::OneHolder, Layout::TwoHolders, Layout::OneUnheld] {
+        for layout in Layout::ALL {
             let point = 10 * point + layout as usize;
             let handle = ingest_merged(&proof, point, &references, layout);
-            for holder in [0, 1] {
+            for holder in [None, Some(0), Some(1)] {
                 let governing = layout.governing(&references, holder);
                 for &destination in ArtifactDestination::ALL {
                     assert_eq!(
                         verdict(&proof, holder, &handle, destination),
                         expected(&governing, destination),
-                        "{references:?}, {layout:?}, holder {holder} to {destination:?}"
+                        "{references:?}, {layout:?}, holder {holder:?} to {destination:?}"
                     );
                 }
             }

@@ -152,7 +152,8 @@ impl KernelStore {
     /// [`Self::artifact_egress_facts`] as `asker` holds the bytes: by the live
     /// rows of its own project and those whose holder
     /// [`Self::evidence_holder`] cannot read or refuses as
-    /// `CorruptCanonicalRow`. Bytes of which it holds none read as bytes
+    /// `CorruptCanonicalRow`. Where a live row of the second kind enters the
+    /// class, the ended rows of both kinds count too. Bytes of which it holds none read as bytes
     /// that nobody holds, which for a local destination is `Allowed` with no
     /// class: a caller that gives bytes out refuses it. A purge is told only
     /// where a row, live or ended, is one of those and still names the digest,
