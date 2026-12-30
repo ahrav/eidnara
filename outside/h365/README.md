@@ -1,7 +1,7 @@
 # Outside seat h365 (use, ergonomics), campaign eid-1: the consumer's side of one history edit, by the wire document alone
 
 For the source's statement O5.3: an applied edit is confirmed before history advances, and a user instruction stays
-distinct from untrusted tool output. 30 December 2026, 19:48 to about 21:30 UTC, x86_64 Linux, Bun 1.3.14,
+distinct from untrusted tool output. 30 December 2026, 19:48 to 21:10 UTC, x86_64 Linux, Bun 1.3.14,
 Node.js 24.24.0. Build: `origin/main` at `f3f162da0e5cff24c507b4abe6bf6440f40de00e`, the daemon as the example
 `direct_host_fixture` (the daemon's own handler with the repository's scripted summarizer).
 
@@ -40,6 +40,8 @@ against the tip's daemon. The requests that the seat filed stand in `requests/` 
   rows, every answer without its recipe's values, what was applied, the looks. `marks2.prompt-lines.txt` and
   `marks2.system-lines.txt`: the lines of the summarizer's prompt and system text that the finding quotes.
   `real-pi.json`, `real-pi-2.json`, `real-oc.json`, `real-oc-2.json`: the two runs of each real session.
+  `c01.daemon.log`: the fixture daemon's log of the seat's first run of `c01` (five passes, four folds), kept for
+  what the log says of a fold.
 - `outside/h365/out/proto/`: the same marks cases and the real Pi session with the patch applied, and what the
   daemon's unit tests ended with (`unit-test-results.txt`, `failed-with-patch.txt`, `failed-baseline.txt`).
 - `outside/h365/prototype/h-tag.patch`: the patch.
