@@ -559,7 +559,7 @@ async function stepBack(): Promise<void> {
 // `W:idle@<ms>` behind the Read's answer. The cell's directory is searched, and a new gateway does the whole round.
 const GATEWAY_BIN = process.env.H322_GATEWAY;
 const wKills = kills.filter((kill) => kill.startsWith("W:")).map((kill) => kill.slice(2));
-interface GatewayRound { ended: string | undefined; answeredBeforeTheEnd: boolean | undefined; inItsShutdown: boolean; at: string; logLines: number; bind: string; finds: Record<string, string>; read: string }
+interface GatewayRound { ended: string | undefined; answeredBeforeTheEnd: boolean | undefined; inItsShutdown: boolean; at: string; logLines: number; bind: string; finds: Record<string, string>; read: string; records?: string }
 async function gatewayRound(endAt: string | undefined, number: number): Promise<GatewayRound> {
     const [endKind, countText] = (endAt ?? "").split("@");
     const count = Number(countText ?? "0");
@@ -614,7 +614,7 @@ async function gatewayRound(endAt: string | undefined, number: number): Promise<
             }, count);
         });
     try {
-        round.bind = await ask("bind", { bind: { request_id: `b-${number}`, versions: [1], workspace: "ws-h322", principal: "me", host_session: `g-${number}`, sources: ["memory"], operations: ["find", "read"], directory: env.workdir, existing_project: true } });
+        round.bind = await ask("bind", { bind: { request_id: `b-${number}`, versions: [1], workspace: "ws-h322", principal: "me", host_session: `g-${number}`, sources: process.env.H322_GATEWAY_RECORDS === "1" ? ["memory", "host_records"] : ["memory"], operations: ["find", "read"], directory: env.workdir, existing_project: true } });
         const handle = (JSON.parse(round.bind.startsWith("{") ? round.bind : "{}") as { handle?: string }).handle;
         if (handle === undefined || round.ended) return round;
         let first: { key: string; revision: number } | undefined;
@@ -629,6 +629,19 @@ async function gatewayRound(endAt: string | undefined, number: number): Promise<
         if (first) {
             const answer = await ask("read", { read: { request_id: `r-${number}`, handle, source: "memory", key: first.key, revision: first.revision, deadline_ms: 3_000 } });
             round.read = answer.startsWith("{") ? `${answer.length} bytes; words of the cell by form: ${JSON.stringify(formsOf(answer, tag))}` : answer;
+        }
+        // H322_GATEWAY_RECORDS=1: one more Find, of the source `host_records`, whose candidates are the host's own
+        // records: here the whole text of two listed results and one line of no weight. The contract says that the
+        // provider keeps nothing of them, also no digest; the searches behind it look for every form.
+        if (process.env.H322_GATEWAY_RECORDS === "1" && !round.ended && !closed) {
+            const candidates = [
+                { source: "host_records", key: "rec-1", revision: 1, fields: [texts["l:1"] as string] },
+                { source: "host_records", key: "rec-2", revision: 1, fields: [texts["l:2"] as string] },
+                { source: "host_records", key: "rec-3", revision: 1, fields: ["a line of no weight"] },
+            ];
+            const answer = await ask("find-records", { find: { request_id: `f-${number}-records`, handle, query: mark("l", "p", tag, 1), sources: ["host_records"], limit: 5, deadline_ms: 3_000, candidates } });
+            const parsed = JSON.parse(answer.startsWith("{") ? answer : "{}") as { sources?: Array<{ source?: string; outcome?: string }>; refusal?: string; results?: Array<{ key: string }> };
+            round.records = answer.startsWith("{") ? `${parsed.refusal ?? (parsed.sources ?? []).map((source) => `${source.source} ${source.outcome}`).join(", ")}: results ${(parsed.results ?? []).map((result) => result.key).join(",") || "none"}; ${answer.length} bytes; words of the cell by form: ${JSON.stringify(formsOf(answer, tag))}` : answer;
         }
         if (endKind === "idle" && !round.ended) { await Bun.sleep(count); child.kill("SIGKILL"); round.ended = endAt; }
         return round;

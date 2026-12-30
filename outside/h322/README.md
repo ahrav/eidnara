@@ -52,7 +52,8 @@ started again; then every byte that any of them wrote is searched.
   `W:main@<n>` at the n-th write call of its main thread, which writes the answers, and `W:<line>@<ms>` that long
   behind the rig's write of a line (`bind`, `find-listed`, `find-memory`, `find-unlisted`, `find-answer`, `read`) or
   behind the Read's answer (`idle`). Each kill is followed by a search and by a new gateway that does the whole round.
-  `H322_GATEWAY_TRACE` names the calls that strace records (default `write`).
+  `H322_GATEWAY_TRACE` names the calls that strace records (default `write`). `H322_GATEWAY_RECORDS=1` adds one Find
+  of the source `host_records` to each round, with the whole text of two listed results as the host's candidates.
 
 One cell again, from the repository's root, after `cargo build --release -p daemon --example direct_host_fixture
 --features direct-host-fixture --locked`, `bun install --frozen-lockfile` and the builds of `packages/shm-native`,
@@ -73,5 +74,6 @@ The tag (`abc123`) is six characters of `[a-z0-9]` and goes into every word of t
 - `tables/`: the tables of the final run and of the earlier runs.
 - `records/`: each cell's report (packed), the lists of cells, the last lines of each strace record, and the whole
   record of the daemon's writing calls in one day without a kill (`strace-clean-day-daemon.txt.xz`, buffers not printed).
-  `gateway-*` and `tables/gateway.md` are the set with the gateway (147 cells); `tables/all.md` is the four sets before it.
+  `gateway-*` and `tables/gateway.md` are the set with the gateway (147 cells), `gateway-records-*` and
+  `tables/gateway-records.md` the set with a host's records (78 cells); `tables/all.md` is the four sets before them.
 - `requests/`: the requests to the lead as filed.
