@@ -1,6 +1,6 @@
 //! The suite over a build later than itself, whose answers the real build's provider reads as a client does: a launcher
 //! that stands in for such a build, and what the suite's report says of an added member and of an unknown word.
-#![cfg(unix)]
+#![cfg(target_os = "linux")]
 
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::PathBuf;

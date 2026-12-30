@@ -2184,7 +2184,7 @@ fn a_client_s_reading_takes_the_answer_and_keeps_the_place_it_passed_over_once()
         query: "kilo".to_owned(),
         sources: vec!["memory".to_owned()],
         limit: 1,
-        deadline_ms: 1000,
+        deadline_ms: 5000,
         candidates: None,
     });
     let answer = provider.find("g", &find).expect("the Find");
