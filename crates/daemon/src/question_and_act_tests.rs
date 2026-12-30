@@ -7,7 +7,9 @@ use super::*;
 /// The steps of a request at which a hook of its handler runs, once: behind the answer of the lineage question about `ses`,
 /// behind the whole of a method's question and of a facade tool's, behind the look for the authority of the project that a
 /// note names, behind the reads that an answer or a write is made of, behind the answer that a status has built, between
-/// what a wrap-up answers early and its work, and ahead of each run of the transform for `fork`, which holds the copy.
+/// what a wrap-up answers early and its work, and ahead of each run of the transform for `fork`, which holds the copy. The
+/// last is a step of the transform's own, behind its projection and ahead of what it reads for the copy: its hooks are of the
+/// process, so the session is named by one test alone.
 const ASKED: &str = "lineage_asked:ses";
 const BOUND: &str = "session_bound:ses";
 const FACADE_ASKED: &str = "facade_asked:ses";
@@ -20,6 +22,7 @@ const WRAPUP_READ: &str = "wrapup_read:ses";
 const STATUS_ANSWERED: &str = "status_answered";
 const WRAPUP_ADMITTED: &str = "wrapup_admitted:ses";
 const AHEAD_OF_THE_COPY: &str = "transform_run:fork";
+const IN_THE_TRANSFORM: &str = "lineage_descent:marked-behind";
 
 /// Leaves `hook` at `step` for the next request of `handler` that comes there. A hook can leave another.
 fn leave_at(handler: &HandlerCore, step: &str, hook: impl FnOnce() + Send + 'static) {
@@ -349,37 +352,50 @@ fn descent_from_ses() -> Value {
 /// Her first pass on the prior conversation stands between the descent's questions and its copy, whether the edge names the
 /// conversation as its prior or in a constituent alone: nothing of it is copied, the pass is refused by the question that it
 /// asks again, and no table holds a row of it. In the second order bob holds a mark of the prior, and none of the
-/// constituent. It rejects a compare ahead of the call that copies, a second question about the prior alone, and a compare
-/// that the last of the questions decides.
+/// constituent. It rejects a compare ahead of the transform's work on the descent, a second question about the prior alone,
+/// and a compare that the last of the questions decides.
 #[tokio::test(flavor = "current_thread")]
 async fn a_descent_copies_nothing_of_a_conversation_marked_behind_its_question() {
     let by_a_constituent = json!([["shared", "ses", 2], ["ses", "fork", 3]]);
+    let onto_its_own = |descent: Value| -> Value {
+        let named = descent.to_string().replace("\"fork\"", "\"marked-behind\"");
+        serde_json::from_str(&named).unwrap()
+    };
+    let (his, hers) = (22, 23);
     for descent in [descent_from_ses(), fork_of("shared", by_a_constituent)] {
+        let descent = onto_its_own(descent);
         let (handler, store, _dir, root) = session_of_nobody().await;
+        for (channel, person) in [(his, "bob"), (hers, "alice")] {
+            let root = root.to_str().unwrap();
+            let mut binding = binding_with_harness(root, OPENCODE_HARNESS, "marked-behind");
+            binding.principal = Some(person.to_owned());
+            handler.bind_route(test_route(channel), binding);
+        }
         bobs_pass_on_a_second_prior(&handler, &root).await;
         let (pass, behind) = (her_first_pass(&handler), Arc::new(Mutex::new(None)));
         let (stored, saw) = (Arc::clone(&store), Arc::clone(&behind));
-        leave_at(&handler, AHEAD_OF_THE_COPY, move || {
+        transform::install_transform_attempt_hook(IN_THE_TRANSFORM, move || {
             pass();
             *saw.lock().unwrap() = Some(rows_of_each_table(&stored));
         });
-        let answer = answer_on(&handler, HIS_FORK, descent.clone()).await;
+        let answer = answer_on(&handler, his, descent.clone()).await;
         assert_eq!(answer, ANOTHER_ROOTS_SESSION);
         passes_settled(&handler).await;
         let behind = behind.lock().unwrap().take().expect("the hook ran");
         assert!(rows_of_each_table(&store) == behind);
         assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[ALICES_TERM]));
         assert_eq!(
-            answer_on(&handler, HIS_FORK, descent).await,
+            answer_on(&handler, his, descent).await,
             ANOTHER_ROOTS_SESSION
         );
-        let hers = accepted_pass(&handler, HER_FORK, descent_from_ses()).await;
+        let hers = accepted_pass(&handler, hers, onto_its_own(descent_from_ses())).await;
         assert_eq!(hers["lineage_descent_disposition"], "descended");
     }
 }
 
 /// A delete asks its second question with no hold of the gate that other deletes and captures wait for, each on a thread of
-/// the pool that the question needs one of. It rejects a second question under the gate.
+/// the pool that the question needs one of, and from no such thread. It rejects a second question under the gate, and one
+/// that a thread of the pool waits for.
 #[tokio::test(flavor = "current_thread")]
 async fn a_delete_asks_again_with_the_capture_gate_free() {
     let (handler, store, _dir, root) = session_of_nobody().await;
@@ -390,16 +406,18 @@ async fn a_delete_asks_again_with_the_capture_gate_free() {
     );
     let marked = Arc::clone(&store);
     let core = Arc::clone(&handler.core);
+    let own = std::thread::current().id();
     leave_at(&handler, ASKED, move || {
         mark_another_session(&marked, &root, 0);
         let (gate, saw) = (Arc::clone(&gate), Arc::clone(&saw));
         leave_at(&core, ASKED, move || {
-            *saw.lock().unwrap() = Some(gate.try_lock().is_ok());
+            let is_own = std::thread::current().id() == own;
+            *saw.lock().unwrap() = Some((gate.try_lock().is_ok(), is_own));
         });
     });
     let answer = answer_on(&handler, HIS, delete_ses()).await;
     assert!(answer.contains("\"ok\":true"), "{answer}");
-    assert_eq!(*is_free.lock().unwrap(), Some(true));
+    assert_eq!(*is_free.lock().unwrap(), Some((true, true)));
 }
 
 /// The count that the copy compares is read ahead of the first question about the prior conversations. A pass asks them
@@ -430,13 +448,14 @@ async fn bobs_pass_on_a_second_prior(handler: &Handler, root: &Path) {
 
 /// A first mark on another session sends the copy to another attempt, which copies. Where one overtakes every attempt, the
 /// pass asks as often as a lineage lookup that deletes overtake, answers `store_unavailable` and has copied nothing. The
-/// clock stands still but for the hook, which moves it by the lookup's wait or not at all: within the wait more attempts
-/// follow. A descent of nobody, and one of a person who holds a mark of the prior in this process, compare nothing and copy
-/// at the first attempt. It rejects a loop with no end, a pass that gives up behind one attempt or behind three within the
-/// wait, and a compare for either of the two. The marks are bounded, so that a loop with no end copies and fails here.
+/// clock stands still but for the hook, which moves it by the lookup's wait, by two fifths of it or not at all: behind an
+/// attempt that began within the wait another follows. A descent of nobody, and one of a person who holds a mark of the prior in this process, compare nothing and copy
+/// at the first attempt. It rejects a loop with no end, a pass that gives up behind one attempt, behind three within the
+/// wait or behind the third that ends past it, and a compare for either of the two. The marks are bounded, so that a loop with no end copies and fails here.
 #[tokio::test(flavor = "current_thread")]
 async fn a_descent_that_first_marks_overtake_is_tried_again_and_ends() {
     let fork_of_nobody = 21;
+    let (two_fifths, no_end) = (LINEAGE_WAIT * 2 / 5, LINEAGE_QUESTIONS + 3);
     for (channel, overtaken, step, attempted) in [
         (HIS_FORK, 1, LINEAGE_WAIT, 1),
         (
@@ -451,6 +470,7 @@ async fn a_descent_that_first_marks_overtake_is_tried_again_and_ends() {
             LINEAGE_WAIT,
             LINEAGE_QUESTIONS,
         ),
+        (HIS_FORK, no_end, two_fifths, LINEAGE_QUESTIONS + 1),
         (fork_of_nobody, 2, LINEAGE_WAIT, 1),
         (HER_FORK, 2, LINEAGE_WAIT, 1),
     ] {
@@ -469,7 +489,7 @@ async fn a_descent_that_first_marks_overtake_is_tried_again_and_ends() {
         tokio::time::resume();
         let copied = rows_of(&store, "fork");
         assert_eq!(attempts.load(Ordering::SeqCst), attempted, "{answer}");
-        if attempted == LINEAGE_QUESTIONS {
+        if attempted < overtaken && channel == HIS_FORK {
             assert!(answer.starts_with("store_unavailable: "), "{answer}");
             assert_eq!(copied, (None, 0, Vec::new()));
         } else {
@@ -580,7 +600,7 @@ async fn a_facade_call_whose_session_the_resolver_names_compares_nothing() {
 }
 
 /// A first mark on another session stands behind each of the two questions of a status. The status is served by the second
-/// answer and asks no third time. It holds that no method but `transform` asks in a loop, and rejects one that does.
+/// answer and asks no third time. It rejects a status that asks until the count stands still.
 #[tokio::test(flavor = "current_thread")]
 async fn a_status_asks_twice_and_takes_the_second_answer() {
     let (handler, store, _dir, root) = session_of_nobody().await;
@@ -733,11 +753,19 @@ async fn an_overtaken_state_sync_discards_no_pending_seed() {
 /// descent has handed the new assistant message of its own window to capture, and its route stays registered as a live
 /// transform route of its session until it closes: until then a route of that session at another root is refused, and
 /// behind it served. Nothing of the prior is written, and the target gains no lineage row. It rejects a refusal that copies,
-/// and holds what the wire document says of the last check.
+/// and holds what the wire document says of the last check. On a route with a transient tool nothing is handed to capture
+/// until a pass has committed, so there the refused descent has handed none.
 #[tokio::test(flavor = "current_thread")]
 async fn a_descent_refused_at_its_copy_has_handed_its_window_to_capture() {
+    for (transient_tools, pending) in [(&[][..], 1), (&["vault_read"][..], 0)] {
+        refuse_a_descent_that_captures(transient_tests::listed(transient_tools), pending).await;
+    }
+}
+
+async fn refuse_a_descent_that_captures(transient_tools: transient::TransientTools, pending: i64) {
     let captures = DaemonConfig {
         memory_auto_capture: true,
+        transient_tools,
         ..default_test_config()
     };
     let producer = Arc::new(ProducerState::default());
@@ -785,7 +813,10 @@ async fn a_descent_refused_at_its_copy_has_handed_its_window_to_capture() {
     assert_eq!(rows_of(&store, "ses"), rows);
     assert_eq!(store.load("ses").unwrap().meta, meta);
     assert_eq!(rows_of(&store, "fork"), (None, 0, Vec::new()));
-    assert_eq!(store.memory_capture_status(&queue).unwrap().pending, 1);
+    assert_eq!(
+        store.memory_capture_status(&queue).unwrap().pending,
+        pending
+    );
 
     let mut status = status_with_segments();
     status["session_id"] = json!("fork");
@@ -817,8 +848,8 @@ async fn a_route_that_names_nobody_asks_nothing_again() {
 }
 
 /// Behind the first note that names it, a route is bound to the project's authority, and each later note finds it so: the
-/// bind writes nothing, and the note's own write is the first. Her first pass behind the look for the authority refuses it.
-/// It rejects a request that counts as settled by a bind that changed nothing.
+/// bind binds nothing anew, and the note is settled ahead of its own write. Her first pass behind the look for the authority
+/// refuses it. It rejects a request that counts as settled by the bind of a route that was bound already.
 #[tokio::test(flavor = "current_thread")]
 async fn a_note_on_a_bound_route_is_settled_ahead_of_its_own_write() {
     let (handler, store, _dir, root) = session_of_nobody().await;
@@ -839,4 +870,21 @@ async fn a_note_on_a_bound_route_is_settled_ahead_of_its_own_write() {
     assert_eq!(answer, ANOTHER_ROOTS_SESSION);
     assert_eq!(store.first_marks(), 1, "the hook ran");
     assert_eq!(notes(), before);
+}
+
+/// On a route with a transient tool `todo_state.set` stores nothing and answers `ok`. Behind her first pass it is refused
+/// there as on each other route. The control: ahead of her pass it is answered `ok`. It rejects a compare behind that answer.
+#[tokio::test(flavor = "current_thread")]
+async fn a_todo_list_on_a_route_with_a_transient_tool_is_refused_too() {
+    let (handler, store, _dir, root) = session_of_nobody().await;
+    let mut his = binding_with_harness(root.to_str().unwrap(), OPENCODE_HARNESS, "ses");
+    his.principal = Some("bob".to_owned());
+    his.config.transient_tools = transient_tests::listed(&["vault_read"]);
+    handler.bind_route(test_route(20), his);
+    let served = answer_on(&handler, 20, todo_of_ses()).await;
+    assert!(served.contains("\"ok\":true"), "{served}");
+    leave_at(&handler, BOUND, her_first_pass(&handler));
+    let refused = answer_on(&handler, 20, todo_of_ses()).await;
+    assert_eq!(refused, ANOTHER_ROOTS_SESSION);
+    assert_eq!(store.first_marks(), 1, "the hook ran");
 }

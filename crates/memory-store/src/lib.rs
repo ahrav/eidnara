@@ -25328,8 +25328,8 @@ mod tests {
     }
 
     /// A bound root that names another directory while the rows are compared proves nothing, also where it names itself
-    /// again behind the read, and the marks on what it named are given, so that they refuse. It rejects a read that takes
-    /// what the root names then for the root that was bound.
+    /// again behind the read, and the marks on what it named are given, so that they refuse; one of a root's two names that does
+    /// so is enough. It rejects a read that takes what the root names then for the root that was bound.
     #[cfg(unix)]
     #[test]
     fn a_root_that_names_another_during_the_read_proves_nothing() {
@@ -25346,6 +25346,8 @@ mod tests {
         std::fs::rename(&bound, &aside).unwrap();
         std::os::unix::fs::symlink(&theirs, &bound).unwrap();
         assert_eq!(ask(), (Some(false), vec![HERS.to_owned()]));
+        let by_two_names = store.session_lineage("ses", [&aside, &bound]).unwrap();
+        assert_eq!(by_two_names, (Some(false), vec![HERS.to_owned()]));
         std::fs::remove_file(&bound).unwrap();
         std::fs::rename(&aside, &bound).unwrap();
         assert_eq!(ask(), (Some(false), Vec::new()));

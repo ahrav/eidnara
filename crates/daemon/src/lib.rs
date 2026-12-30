@@ -2105,7 +2105,7 @@ struct FacadeScope {
     binding: SessionBinding,
     store: Option<Arc<MemoryStore>>,
     /// The count of first marks ahead of the question, for `ask_again`; `None` under a harness whose session the resolver
-    /// names, since the question is not asked there, and behind the bind of the route's authority, which it settled.
+    /// names, since the question is not asked there, and behind the bind that binds the route to an authority, ahead of which it was settled.
     asked: Option<Option<u64>>,
 }
 
@@ -5969,8 +5969,8 @@ impl HandlerCore {
     /// another root, since the store cannot say whose it is. The proof of a root that was gone at its bind is not published: a
     /// route that was bound while a directory stood there has the same root and no share in it. The outer `None`: a `session.delete` ran
     /// while the store was asked, and the answer is of rows that may be gone. A read that fails is no answer of the
-    /// rows and ends in `store_unavailable`. Beside the answer stand the persons whose marks the session holds on the
-    /// root, where a row is the root, and none in every other case. They are published with the root, whoever asks, so that
+    /// rows and ends in `store_unavailable`. Beside the answer stand the persons whose marks the session holds on what
+    /// the root names during the read, where a row is that, and none in every other case. They are published with the root, whoever asks, so that
     /// no root stands in this process without the marks that it was read with.
     async fn stored_lineage(
         &self,
@@ -8302,7 +8302,8 @@ impl HandlerCore {
     }
 
     /// Settles an act behind the lineage question that its request asked, for each method that acts on the session of its
-    /// route: behind the built answer of one that only answers, and directly ahead of the first write of one that writes.
+    /// route: behind the built answer of one that only answers, and ahead of the first write of one that writes: directly, but for `session.delete`,
+    /// whose wait for a thread and for the capture gate stands behind it.
     /// `asked` is `first_marks` as it stood ahead of that question. Where the count has moved since, or a store has opened, a
     /// first accepted transform of another person can have made the session hers, so the question is asked once more, and its
     /// answer settles the act. A request that asked no question or has written already (`None`), a route that names nobody, and
@@ -14475,8 +14476,10 @@ impl HandlerCore {
         }
     }
 
-    /// Binds the route to the authority of the project that the arguments name. `false` where that writes nothing: they name
-    /// none, it has none, or the route is bound to it already.
+    /// Binds the route to the authority of the project that the arguments name, and says whether the route had none ahead of
+    /// that. `false` where they name no project, it has no authority, or the route is bound already. The store writes such a
+    /// binding again: it moves notes that still stand under the route's root to the project, and takes the authority's store
+    /// where two hold the project.
     fn bind_facade_route_for_write(
         &self,
         store: &Option<Arc<MemoryStore>>,
@@ -14618,7 +14621,7 @@ impl HandlerCore {
             if store.is_some() && requested_project.is_some() {
                 self.ask_again(asked, &binding).await?;
             }
-            // Where the bind writes, it is the request's first write, and no refusal stands behind it.
+            // Where the route had no authority, the bind is the first write of the request, and no refusal stands behind it.
             if self.bind_facade_route_for_write(&store, channel, arguments, authority_domain)? {
                 asked = None;
             }
@@ -19377,7 +19380,7 @@ fn delete_step_error(context: &str, error: kernel::KernelError) -> DeleteStepErr
     }
 }
 
-/// How often a call asks the store for a session's lineage behind deletes at the least, and a facade call for each of its questions: once, and again behind each of two deletes. It is also how often `first_transform` runs a descent whose copy a first mark overtakes, at the least.
+/// How often a call asks the store for a session's lineage behind deletes at the least, and a facade call at the most for its first question: once, and again behind each of two deletes. It is also how often `first_transform` runs a descent whose copy first marks keep overtaking, at the least.
 const LINEAGE_QUESTIONS: usize = 3;
 
 /// How long from its first question on `ask_lineage` begins questions that are each followed by another where a delete overtakes them, beyond [`LINEAGE_QUESTIONS`]. The question is given no deadline of its call, so this is `storage`'s `BUSY_TIMEOUT`, the time that a statement of the method waits for another connection. `session.wrapup` takes its deadline ahead of the question, and the wait counts against it. `first_transform` goes on for as long with a descent whose copy is overtaken: it runs again behind each run that began within the wait, so the last one can end behind it.
@@ -40772,7 +40775,7 @@ mod tests {
         });
     }
 
-    /// A facade call asks the store for a session's lineage [`LINEAGE_QUESTIONS`] times at the most, one lookup at a time. With a delete of another session behind each question it ends as a call with no store does: on no answer of rows that a delete may have removed, and not as a session with no lineage.
+    /// A facade call's first question asks the store for a session's lineage [`LINEAGE_QUESTIONS`] times at the most, one lookup at a time. With a delete of another session behind each question it ends as a call with no store does: on no answer of rows that a delete may have removed, and not as a session with no lineage.
     #[test]
     fn a_lineage_lookup_that_deletes_keep_overtaking_ends_as_a_store_with_no_answer() {
         runtime_with_a_small_pool().block_on(async {

@@ -136,8 +136,8 @@ These bounds are of one run of the loop. Since
 [#2454](https://github.com/ahrav/eidnara/issues/2454) a request can run it again: where a
 person's first mark overtakes a descent's copy, the store writes nothing and gives
 `DescentOvertaken`, which the loop does not retry, and `crates/daemon/src/lib.rs#first_transform`
-asks the lineage rule of each prior conversation again and starts another run. An overtaken
-descent has at least `LINEAGE_QUESTIONS` runs in all, and one more behind each run that began
+asks the lineage rule of each prior conversation again and starts another run. A descent
+that stays overtaken has at least `LINEAGE_QUESTIONS` runs in all, and one more behind each run that began
 within `LINEAGE_WAIT`, so the last run can end behind that wait. The test
 `a_descent_that_first_marks_overtake_is_tried_again_and_ends` counts those runs on a clock that
 it moves itself.
