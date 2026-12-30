@@ -1027,18 +1027,14 @@ fn names_provider_stop(provider_text: &str) -> bool {
             .is_some_and(|reason| !reason.starts_with("error") && reason != "MALFORMED_RESPONSE")
 }
 
-/// What a run ends with where Bedrock refused the time that its request was signed at.
-const PI_HOST_CLOCK_MESSAGE: &str = "pi's request was refused for the time at which it was signed; the clock of this computer is wrong";
+/// What a run ends with where Bedrock refused the time that its request was signed at. It counts as no provider's answer, since the model and the credential can be right.
+const PI_HOST_CLOCK_MESSAGE: &str = "pi's request was refused for the time at which it was signed; check the clock of this computer";
 
-/// Whether Pi's error text is Bedrock's refusal of a request's signing time: the first words are for a clock that is behind, the second for one that is ahead.
+/// Whether Pi's error text is Bedrock's refusal of a request's signing time: the first words are for a clock that is behind or a request that came late, the second for a clock that is ahead.
 fn names_refused_signing_time(provider_text: &str) -> bool {
-    [
-        "Signature expired: ",
-        "Signature not yet current: ",
-        "RequestTimeTooSkewed",
-    ]
-    .iter()
-    .any(|words| provider_text.contains(words))
+    ["Signature expired: ", "Signature not yet current: "]
+        .iter()
+        .any(|words| provider_text.contains(words))
 }
 
 /// A completed answer selects the first nonempty string from `responseModel`, then `model`. If the selected id fits within [`protocol::MAX_ANSWERING_MODEL_BYTES`], the answer emits `AnsweringModel` before `AssistantText`. Otherwise, the answer emits only `AssistantText`.
@@ -1747,7 +1743,6 @@ mod tests {
         for refused in [
             "InvalidSignatureException: Signature expired: 20260101T000000Z is now earlier than 20260101T000500Z",
             "InvalidSignatureException: 403: Signature not yet current: 20260101T001000Z is still later than 20260101T000500Z",
-            "RequestTimeTooSkewed: made-up text",
         ] {
             let error = terminal(refused);
             assert_eq!(error.class, ErrorClass::Permanent, "{refused}");

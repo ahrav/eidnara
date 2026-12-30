@@ -1736,13 +1736,13 @@ fn child_runs_the_closure_hook_at_a_provider_peer() {
             "{case}: {terminal:?}"
         );
     }
-    // The AWS client would correct its clock by the answer and send again. With one attempt the run ends there, and its
-    // message names the clock.
+    // The AWS client would sign and send this one again as well. With one attempt the run ends there, and its message
+    // names the clock.
     let (terminal, requests) = run("wrong-clock", "amazon-bedrock", BEDROCK_MODEL);
     assert_eq!(requests.len(), 1, "{terminal:?}");
     assert!(
         matches!(&terminal, BackendTerminal::Failed(error)
-            if error.message.contains("the clock of this computer is wrong")),
+            if error.message.contains("check the clock of this computer")),
         "{terminal:?}"
     );
     // Each qualified Pi release lists `gpt-5.3-codex` and no `gpt-5.3`, and would use the one for the other.
@@ -1808,8 +1808,8 @@ type PeerLog = std::sync::Arc<std::sync::Mutex<Vec<(String, String)>>>;
 
 /// A local provider endpoint that records each request's target and body of up to 1 MiB, and answers each with an
 /// HTTP 503 error, which Pi and the AWS client send again unless they are told not to. While `case_file` holds
-/// `wrong-clock` it refuses the time of the signature, as Bedrock does, by a clock that is ten minutes ahead. A
-/// connection that sends nothing for 30 seconds is dropped.
+/// `wrong-clock` it refuses the time of each signature, in Bedrock's words. A connection that sends nothing for 30
+/// seconds is dropped.
 fn provider_peer(case_file: PathBuf) -> (String, PeerLog) {
     use std::io::{BufRead, Read, Write};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind provider peer");
@@ -1871,23 +1871,16 @@ fn provider_peer(case_file: PathBuf) -> (String, PeerLog) {
                     r#"{"type":"error","error":{"type":"overloaded_error","message":"peer refuses"},"message":"peer refuses"}"#,
                 )
             };
-            let ahead = std::process::Command::new("date")
-                .args(["-u", "-d", "10 minutes", "+%a, %d %b %Y %H:%M:%S GMT"])
-                .env("LC_ALL", "C")
-                .output()
-                .expect("the peer's clock");
             let _ = write!(
                 stream,
                 concat!(
                     "HTTP/1.1 {}\r\n",
-                    "date: {}\r\n",
                     "x-amzn-errortype: {}\r\n",
                     "content-type: application/json\r\n",
                     "content-length: {}\r\n",
                     "connection: close\r\n\r\n{}",
                 ),
                 status,
-                String::from_utf8_lossy(&ahead.stdout).trim(),
                 error_type,
                 answer.len(),
                 answer
