@@ -1767,11 +1767,12 @@ describe("buildSidebarSnapshot — kernel memory", () => {
             const config = { ...CONFIG, memory };
             const live = createLiveSessionState();
             const at = [undefined, undefined, directory] as const;
-            const { handlers } = register(config, DAEMON_STATUS, live, ...at);
+            const { handlers, roots } = register(config, DAEMON_STATUS, live, ...at);
             const sessionId = `ses-memory-root-${method}-${directory}`;
             const answer = await handlers.get(method)?.({ sessionId });
             const { memoryCount, memoryRoot, checkoutNotice } = answer as unknown as StatusDetail;
             clearSessionPollCaches(sessionId);
+            expect(new Set(roots)).toEqual(new Set([tree.first]));
             return { memoryCount, memoryRoot, checkoutNotice };
         };
         try {

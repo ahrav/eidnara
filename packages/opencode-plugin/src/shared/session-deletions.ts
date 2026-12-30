@@ -49,14 +49,16 @@ interface Deletion {
 
 /**
  * Where the daemon can keep the session. Its directory comes first, where an earlier release kept it: a deletion at the root
- * of its routes takes what proves the session there. The checkout around the directory comes last. It is the root where
- * the folder has become a repository since and an earlier process ran the session.
+ * of its routes takes what proves the session there. A root that has moved since is known only to the process that ran the
+ * session. So folders above the directory are asked last: each checkout, since a `.git` can have come below it, and each
+ * folder that is gone, as a removed worktree is.
  */
 function rootsOf({ projectRoot, directory }: Deletion): Set<string> {
-    const physical = (path: string) => physicalIdentityPath(path) ?? path;
-    const above = resolveProjectRootDirectory(dirname(physical(directory)));
-    const around = readGitEntry(above) ? [above] : [];
-    return new Set([physical(directory), physical(projectRoot), ...around]);
+    const own = physicalIdentityPath(directory) ?? directory;
+    const roots = new Set([own, physicalIdentityPath(projectRoot) ?? projectRoot]);
+    for (let at = own; at !== dirname(at); at = dirname(at))
+        if (readGitEntry(at) || !existsSync(at)) roots.add(at);
+    return roots;
 }
 
 type DeletingClient = Pick<RustModeModuleClient, "deleteSession" | "closeSession">;

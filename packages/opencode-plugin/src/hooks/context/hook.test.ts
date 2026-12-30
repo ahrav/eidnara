@@ -10014,6 +10014,17 @@ describe("eidnara hook", () => {
             for (let turn = 0; turn < 3; turn++) await refused.prompt();
             expect(shown.mock.calls.map(([{ body }]) => body.message)).toEqual([shared, shared]);
 
+            const unread = start("ses-unread-folder", { directory: tree.below });
+            const { get } = unread.client.session;
+            let reads = 0;
+            unread.client.session.get = mock(async (request: never) => {
+                if (reads++ === 0) throw new Error("starting");
+                return get(request);
+            }) as never;
+            const told = [];
+            for (let turn = 0; turn < 3; turn++) told.push((await unread.prompt()).length);
+            expect(told).toEqual([0, 1, 1]);
+
             // A server with no terminal shows a toast to nobody, so it keeps the sentence for the first one.
             const served = start("ses-served", { processArgv: ["bun", "opencode", "serve"] });
             expect(await served.prompt()).toEqual([]);
@@ -10043,10 +10054,10 @@ describe("eidnara hook", () => {
         }
     });
 
-    it("keeps a session's root and its deletion where the folder becomes a repository, or the folder above it does", async () => {
+    it("keeps a session's root and its deletion where the folder becomes a repository, or the folder above it does, or the worktree goes", async () => {
         useTempDataHome("hook-root-moves-");
         const tree = checkoutTree();
-        const deletionsOf = async (directory: string, made: string) => {
+        const deletionsOf = async (directory: string, change: () => void) => {
             const fake = createFakeModuleClient();
             const client = createClientMock(undefined, directory);
             const hook = requireHook(
@@ -10056,7 +10067,7 @@ describe("eidnara hook", () => {
             const read = () =>
                 hook.rustToolBackends?.note?.({ sessionId: sessionID, action: "read" });
             await read();
-            mkdirSync(join(made, ".git"));
+            change();
             await read();
             const roots = fake.calls.map(({ projectRoot }) => projectRoot);
             expect(await hook.resolveSessionDirectory(sessionID)).toBe(roots[0] ?? "");
@@ -10066,11 +10077,17 @@ describe("eidnara hook", () => {
             return [roots, fake.deleteSession.mock.calls.map(([, root]) => root)];
         };
         try {
-            expect(await deletionsOf(tree.below, tree.below)).toEqual([
+            const init = (at: string) => () => mkdirSync(join(at, ".git"));
+            expect(await deletionsOf(tree.below, init(tree.below))).toEqual([
                 [tree.first, tree.first],
                 [tree.below, tree.first],
             ]);
-            expect(await deletionsOf(tree.plain, tree.base)).toEqual([
+            const unlink = () => rmSync(join(tree.linked, ".git"));
+            expect(await deletionsOf(tree.belowLinked, unlink)).toEqual([
+                [tree.linked, tree.linked],
+                [tree.belowLinked, tree.linked],
+            ]);
+            expect(await deletionsOf(tree.plain, init(tree.base))).toEqual([
                 [tree.plain, tree.plain],
                 [tree.plain, tree.base],
             ]);
@@ -12368,6 +12385,7 @@ describe("rust-mode guidance fetch", () => {
     });
 
     describe("a session deleted while the daemon is off", () => {
+        const DELETED_IN = realpathSync(tmpdir());
         const NEXT_IDLE = {
             event: { type: "session.idle", properties: { sessionID: "ses-next" } },
         };
@@ -12380,7 +12398,7 @@ describe("rust-mode guidance fetch", () => {
             });
             const deps = createDeps({ rustModeModuleClient: fake.client });
             const hook = requireHook(createEidnaraHook(deps));
-            const info = { id: "ses-gone", directory: "/client/repo" };
+            const info = { id: "ses-gone", directory: DELETED_IN };
             await hook.event({ event: { type: "session.deleted", properties: { info } } });
             await Bun.sleep(0);
             expect(fake.deleteSession).toHaveBeenCalledTimes(1);
@@ -12403,7 +12421,7 @@ describe("rust-mode guidance fetch", () => {
             const hook = requireHook(createEidnaraHook(deps));
             await hook.event(NEXT_IDLE);
             await hook.event(NEXT_IDLE);
-            expect(fake.deleteSession.mock.calls).toEqual([["ses-gone", "/client/repo"]]);
+            expect(fake.deleteSession.mock.calls).toEqual([["ses-gone", DELETED_IN]]);
             expect(fake.closeSession).toHaveBeenCalledWith("ses-gone");
         });
 
