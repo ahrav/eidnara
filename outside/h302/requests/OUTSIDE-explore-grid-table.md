@@ -6,11 +6,11 @@ Nothing. This is an outside seat's finding for the lead: the result table of the
 
 ## What I have
 
-Seat h302 (explore, system), host x86_64 (`uname -m`), 96 cores, 30 December 2026, 00:18 to about 01:40 UTC for the runs. Branch `eid-outside/eid-1/outside-h302-system`, files under `outside/h302/`; the same records under `~/research/outside/h302/`.
+Seat h302 (explore, system), host x86_64 (`uname -m`), 96 cores, 30 December 2026, 00:18 to about 02:25 UTC for the runs. Branch `eid-outside/eid-1/outside-h302-system`, files under `outside/h302/`; the same records under `~/research/outside/h302/`.
 
 **The nine builds.** `r1` `contract-release-1` (`9e3cff10a6cf`), `r2` `eidnara-2026.12.27` (`9bf1e8da97ec`), `r3` `.27.2` (`56769b1cbe57`), `r4` `.28` (`6b9105fe6bc8`), `r5` `.28.2` (`873e59cb362d`), `r6` `.28.3` (`0e915779a4fc`), `r7` `.28.4` (`a932e6fb7f44`), `r8` `.29` (`64398ec5bae7`), `tip` the default branch at `a611e993f0d3`. Of each: a debug `eidnara-host` (`cargo build --locked -p daemon --bin eidnara-host`, 45 to 183 s a build on this host), a release `shm_native.node`, the built plugin bundles (`bun install --frozen-lockfile --ignore-scripts`, `bun run build`, Bun 1.3.14, Node 24.24.0 first on `PATH`), and its `portable-conformance` crate with one example of 40 lines. Every daemon ran on a data root of its own under my scratch directory with a development payload (`--payload-dir`, as `crates/daemon/tests/support/two_builds.rs` starts another build) and an environment that holds nothing but the data root and the two test variables of that file.
 
-**The joints and the runs.** A is the client side, B the daemon and gateway. 81 ordered pairs a joint, the 9 equal pairs as the control; joints G, R, P, L, S and U ran twice and agree in every cell, P2, S2, D, C and F ran once.
+**The joints and the runs.** A is the client side, B the daemon and gateway. 81 ordered pairs a joint, the 9 equal pairs as the control; every joint ran twice and agrees in every cell by its one-line summaries, but the two probes in OpenCode (C and F there), which ran once, and twice for the pairs that differ.
 
 | joint | what A is and does | runs |
 | --- | --- | --- |
@@ -47,6 +47,8 @@ Seat h302 (explore, system), host x86_64 (`uname -m`), 96 cores, 30 December 202
 | U (81) | 81 | 0 | 0 | 0 | 0 |
 
 No pair of the nine builds leaves a store that the other does not open, in either order: 243 starts of joint S, 243 of S2 and 243 of U read `"ok":true,"state":"running"`, and no erased or deleted text came back.
+
+**What the three prototypes of the branch move in this table**, each measured on this host and each with its test. The 11 cells of joint G with no sentence: read as a client reads, all 140 case results pass (by a switch in the four older tags), and at the tip `BuildProvider::read_as_a_client()` with `ahead()` passes the tip's cases on a planted later build and prints the line that names the suite as the side to update. The 20 `R-` cells of joint P: with the earlier releases' wire words carried in the build, the plugin of `r7` tells the person at `r8` and at the tip to update the install, and keeps the old sentence at the six earlier daemons (8 of 8 refused cells of that plugin, 7 of 7 of the tip's). The 54 refused cells' tool results: with one more state in the memory client, all 42 results of the tip's plugin at the seven daemons of another word name the cause.
 
 **Joint P, the plugin of the row at the daemon of the column.** `=` equal pair, `W` works, `R+` refused and the plugin is the newer part, `R-` refused and the plugin is the older part. Pi and OpenCode agree in every cell.
 

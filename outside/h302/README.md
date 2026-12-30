@@ -36,7 +36,8 @@ line (`S=`); set it to a directory of your own.
   one line), `plant-later-member-tip.patch` and `plant-later-member-any-version-tip.patch` (a tip gateway that adds one
   member to a bound answer), `tolerant-r*.patch` (the provider's check of an answer line under an environment switch).
 - `results/`: the one-line summaries of each joint, `records.tar.gz`, the records of every run (the suite's reports,
-  the sessions' records, the walks), and `records-second-run.tar.gz`, the second run of joints G, R, P, L, S and U, whose
+  the sessions' records, the walks), and `records-second-run.tar.gz`, the second run of every joint but the two probes in
+  OpenCode, whose
   summaries equal the first run's line for line.
 - `requests/`: the seat's requests as filed.
 
