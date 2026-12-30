@@ -3,7 +3,10 @@
 use std::collections::HashMap;
 
 use super::candidate_pass_tests::find_file;
-use super::memory_auto_delivery_tests::{body, capture, classed, offered_id, replacing};
+use super::memory_auto_delivery_tests::{
+    SMALL_WINDOW_SHARE, body, capture, classed, delivered_block, offered_id, replacing, serve_with,
+    stating,
+};
 use super::named_files_tests::{record_use, store_statement};
 use super::*;
 use crate::block_order::{self, Mark};
@@ -1338,6 +1341,41 @@ async fn the_users_statements_are_measured_with_the_dates_that_a_listed_file_bri
     settle(&handler).await;
     assert_eq!(attempts(&producer).len(), 1);
     assert_eq!(stored_marks(&handler, &project).len(), count);
+}
+
+/// The room that a drain counts is the configured one. Rows that take less than three quarters of it are judged by nobody
+/// where the window that a session states leaves its block no room for them all.
+#[tokio::test]
+async fn a_stated_window_starts_no_judging() {
+    const ROWS: usize = 120;
+    let (handler, producer, _dir, project) = project().await;
+    seed(&handler, &project, 0..ROWS);
+    let rows = delivered(&handler, &project, UNBOUNDED);
+    let room = room_of(&rows, RowHandle::ObjectId);
+    assert!(SMALL_WINDOW_SHARE < room && room <= 3_000.0, "{room}");
+    let with_room = |memory_budget_tokens: f64| DaemonConfig {
+        memory_budget_tokens,
+        ..capture_config()
+    };
+    bind(&handler, WRITER, &project, "writer", with_room(4_000.0));
+    let fields = stating(Some(12_000), Some(SMALL_WINDOW_SHARE));
+    let served = serve_with(&handler, WRITER, "writer", fields).await;
+    let block = delivered_block(&served).unwrap();
+    let shown = (0..ROWS).filter(|index| block.contains(&convention(*index)));
+    assert!((1..ROWS).contains(&shown.count()), "{block}");
+    // Three calls of 40 rows each.
+    let reply: String = (1..=40).map(|n| format!("{n} standing\n")).collect();
+    (0..3).for_each(|_| script(&producer, &reply));
+    drained_next(&handler).await;
+    settle(&handler).await;
+    assert_eq!(attempts(&producer).len(), 0);
+
+    // The same rows are judged where the setting itself leaves them no room.
+    let config = with_room(SMALL_WINDOW_SHARE);
+    bind(&handler, WRITER, &project, "writer", config);
+    drained_next(&handler).await;
+    settle(&handler).await;
+    assert_eq!(attempts(&producer).len(), 3);
 }
 
 /// A look at the rows that fails asks nobody, and the next drain looks again.

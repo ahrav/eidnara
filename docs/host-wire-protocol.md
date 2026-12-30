@@ -1662,7 +1662,7 @@ user, take more than three quarters of the room that one of its
 blocks has where a pass states no window: `memory.injection_budget_tokens` as the calling session was bound with it, and
 as each other open session of the project with memory on was, a subagent's among
 them. The rooms are those of the sessions that are open as the queue runs empty: a
-session that opens later with a smaller room can leave memories out by their age
+session that opens later with a smaller configured room can leave memories out by their age
 until the next drain. Each model call asks about up to 40 of the
 lasting memories a `<project-memory>` block serves, under an id of the form
 capture and the memory tool give (`mem_` and 32 lowercase hexadecimal
@@ -2771,7 +2771,7 @@ source that names `duplicate_of` beside `replaces` or `also_replaces`, or `also_
 refused as invalid input; a stored plan of another source that names a replacement meets a conflict and is planned
 again. The `<project-memory>` block of a session's m0 holds the live, positive-category facts visible on `auto_inject`
 that are kept for the project and, on a route that names a principal, those kept for that principal alone (Section 7.2),
-selected newest first until the block's budget is spent and rendered grouped by category,
+selected in the order below as the block's budget allows and rendered grouped by category,
 and leaves out facts captured from that session's own messages, with one exception. Where a pass that Eidnara folds
 composes m0 behind a summary, the block can have a lasting fact of the session's own whose message the request does not
 send behind that summary. These facts take a quarter of the budget at most, the newest first, and they stand ahead of
@@ -2794,9 +2794,11 @@ m0 behind a summary and the question of that composition succeeds.
 These facts join where m0 is shorter than 256 KiB with them. From there on the pass goes as it does for a session that has
 none: a composition leaves them out, and a summary that can stand behind the m0 of before does. A pass that composes
 m0 more than once puts one serve on record, that of the block in its answer. The block's budget is
-`memory.injection_budget_tokens`; where a pass states a `geometry` whose `usable_soft` is at least 1,024, it is the
-smaller of that and the pass's finite `history_budget_tokens`, the latter counted as at least 500. Where the block is
-there, it is the last section of m0:
+`memory.injection_budget_tokens`. Where a pass states a `geometry` whose `usable_soft` is at least 1,024 and a
+`history_budget_tokens`, the budget is the smaller of that setting and that `history_budget_tokens`, and a
+`history_budget_tokens` below 500 counts as 500 here. The budget holds for a block as a pass composes it: a block that
+later passes keep, in a held m0 or in a subagent's session (both below), keeps its size when the budget falls. Where the
+block is there, it is the last section of m0:
 one blank line stands before it, and its closing tag, on a line of its own, ends the text. The user's profile, where m0
 has one, is the section `<user-profile>` at the start of m0, or right behind the `<project-docs>` that m0 starts with.
 The daemon escapes what stands in these three, a blank line stands behind each of the first two, and a covered system
@@ -3089,10 +3091,10 @@ line of the element, and `eidnara_search` shows no such mark. A summarizer that 
 holds the facts as that read rendered them, the times and the contest marks included; a summarizer read that no pass
 read serves lists no file and so carries no such time. The daemon's clock dates a record and a committer's clock dates a
 commit, so two machines whose clocks disagree can order a record and a commit made within that disagreement the other
-way. The element is charged first, to an eighth of the block's budget: it holds the longest leading run of
-the lines that fits that share with its tags, the other facts are then selected against the rest of the budget, and the
-element is absent when no line fits. Its `note` says that a message of the user named the files, that the agent read
-them or named them in a command it ran, that the paths are relative to the project root, that each file existed when the
+way. An eighth of the block's budget at most, and no more than the room the frame leaves, goes first to `CHANGED_DOCS`
+and then to `NAMED_FILES`: the latter holds the longest leading run of its lines that fits the share left to it with its
+tags, the other facts are then selected against the rest of the budget, and the element is absent when no line fits. Its
+`note` says that a message of the user named the files, that the agent read them or named them in a command it ran, that the paths are relative to the project root, that each file existed when the
 block was composed, that memory holds none of their content, that a line ends with when the file last changed, which is
 its last commit's time or, marked on disk, its modification time, which a checkout also sets, that a `User stated` line
 that ends with a time in square brackets was recorded then, at or after the user made it, and what the times order: a
@@ -3101,7 +3103,8 @@ newer than the statement in the lines changed since then. A pass that re-renders
 that serves the m0 of an earlier pass serves that pass's list. The block the summarizer's prompt carries holds no
 `NAMED_FILES` element: a summarizer that fires on a pass whose read serves it holds the facts that read selected beside
 the element, and a summarizer read that no pass read serves, the wrapup's among them, selects the facts with no share of
-the budget set aside for files. Live work in progress renders after the categories in one element,
+the budget set aside for files. That read's budget is `memory.injection_budget_tokens`, whatever window the pass
+states. Live work in progress renders after the categories in one element,
 `<CURRENT_WORK note="...">`, whose `note` states that its lines are work the user left open in earlier sessions that no
 later statement of the user ended, that they set no standing rule, and that the repository shows whether one is
 finished; its lines are newest first by the commit that first recorded each statement, so a contest, which supersedes
@@ -3116,8 +3119,8 @@ eight-page limit above counts every fact the read judges, work in progress past 
 takes the newest live work in progress, in order, until one statement exceeds the element's budget, which is the smaller
 of a quarter of the block's budget and the tokens the other facts left; that statement and every older one
 are left out, so the element holds one unbroken newest run and older work in progress leaves the block as newer work is
-stated. The share is a quarter for two reasons. The element has to hold a statement of the largest size capture stores,
-2,048 bytes, which is about 700 tokens when the statement is paths and identifiers at three bytes a token, with room for
+stated. The share is a quarter for two reasons. At the default budget the element has to hold a statement
+of the largest size capture stores, 2,048 bytes, which is about 700 tokens when the statement is paths and identifiers at three bytes a token, with room for
 a few sentence-sized statements beside it; an eighth of the default 4,000 tokens holds less than that one statement. And
 work in progress is short-lived text that a later session may find finished, so it is held to a minor part of the block
 however little else the block holds: a half would let it reach 2,000 tokens of every request at the default budget. A
@@ -4115,7 +4118,7 @@ A `transform` request is one JSON object on the Context route, discriminated by 
 | `provider_id`, `model_key`, `cache_ttl`, `upgrade_state`, `provider_error` | optional | strings |
 | `system_prompt_hash` | optional | prompt digest used in the pass's render identity; `""` means unknown |
 | `prev_response_completed_at_ms`, `request_observed_at_ms` | optional | unsigned integers (milliseconds) |
-| `effective_execute_threshold`, `history_budget_tokens` | optional | numbers |
+| `effective_execute_threshold`, `history_budget_tokens` | optional | numbers. Beside a `geometry` whose `usable_soft` is at least 1,024, `history_budget_tokens` also bounds the `<project-memory>` block (Section 7.9). |
 | `protected_tags` (default 20), `clear_reasoning_age`, `detected_context_limit` | optional | unsigned integers |
 | `memory_enabled` | optional, default `true` | boolean: the consumer's own reading of `memory.enabled`, which `pi` and `opencode-aisdk` send with every pass. For a pass that carries `false` the daemon composes no project memory and reads no record, as for a pass on a route whose memory is off (Section 7.12), and the first such pass rebuilds m0 without its memory (Section 7.9); and the pass hands nothing to capture. `true`, or no member, changes nothing and turns on no memory that the route's configuration turned off. A value that is not a boolean fails the request, and no pass is served. A daemon that predates the member ignores it as an unknown field and serves the pass by the route's configuration alone, and no answer tells the consumer so |
 | `auto_search_enabled`, `auto_search_score_threshold`, `auto_search_min_prompt_chars`, `terse_text_compression_enabled`, `terse_text_compression_min_chars` | optional | the automatic-hint and compression switches |
@@ -4746,6 +4749,8 @@ left out of this one for its room, in the order in which a block takes them and 
 kept nowhere: the read, the order and the token budget are those of a pass that states no window, for a session that has stated none of
 the memories. So a rule that the asking session has stated itself is judged as any other, though its own block
 leaves it out while its messages hold it. The answer is no word of what a session that is open now was given.
+A memory that finds room in this answer can be left out when a pass states a window and fits its block to a smaller
+budget.
 
 `block_left_out` is absent where `block_room` is not `true`; where memory is off for the route; where the
 configuration, as it stands now, gives the next session no block, by `memory.enabled` or

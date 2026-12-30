@@ -307,7 +307,12 @@ async fn serve_as(handler: &Handler, channel: u16, session: &str, is_subagent: b
 }
 
 /// `serve` with `fields` set in the request before it is sent.
-async fn serve_with(handler: &Handler, channel: u16, session: &str, fields: Value) -> Value {
+pub(super) async fn serve_with(
+    handler: &Handler,
+    channel: u16,
+    session: &str,
+    fields: Value,
+) -> Value {
     let messages = vec![
         ck("00000001", 1, "Please tidy the README headings."),
         wire_with_role(
@@ -328,7 +333,7 @@ const BLOCK_CLOSE: &str = "</project-memory>";
 
 /// The tokens of a served block that [`delivered_block`] returned: the
 /// count of the delivered bytes through the block's closing tag.
-fn block_tokens(block: &str) -> f64 {
+pub(super) fn block_tokens(block: &str) -> f64 {
     assert!(block.ends_with(BLOCK_CLOSE), "{block}");
     crate::token_cache::cached_estimate_tokens(block) as f64
 }
@@ -3716,7 +3721,7 @@ async fn hundreds_of_statements_across_projects_are_all_approved_and_delivered_w
 /// The tokens that a harness states for the summaries of a window of 16,000 tokens: an output reserve of 4,000
 /// leaves 12,000 usable, a session may fill 65 percent of those before a fold, and the summaries take 15 percent of
 /// the 7,800.
-const SMALL_WINDOW_SHARE: f64 = 1_170.0;
+pub(super) const SMALL_WINDOW_SHARE: f64 = 1_170.0;
 
 /// The newest statement of [`project_with_a_full_block`].
 const NEWEST: &str = "The billing service number 119 listens on its own port.";
@@ -3730,7 +3735,7 @@ async fn project_with_a_full_block() -> (Handler, Arc<MemoryStore>, tempfile::Te
 
 /// The fields of a pass that states these usable tokens of its window and this budget for its summaries, each where it
 /// states one.
-fn stating(usable: Option<u64>, share: Option<f64>) -> Value {
+pub(super) fn stating(usable: Option<u64>, share: Option<f64>) -> Value {
     let mut fields = json!({});
     if let Some(usable) = usable {
         fields["geometry"] =
@@ -3792,6 +3797,68 @@ async fn a_share_with_no_stated_window_leaves_the_block_its_configured_budget() 
         );
         assert!(block.contains(NEWEST), "{session}: {block}");
     }
+}
+
+/// The list of what a new session's block has no room for counts no window. Of two rules that the block of a small window
+/// leaves out, it names the one that the configured budget leaves out too, and not the other.
+#[tokio::test]
+async fn the_list_of_rules_without_room_counts_no_window() {
+    let (handler, _store, _dir, project) = project_with_a_full_block().await;
+    let fields = stating(Some(12_000), Some(SMALL_WINDOW_SHARE));
+    let block = delivered_block(&serve_with(&handler, SECOND, "s2", fields).await).unwrap();
+    let mut request = kernel_route_fixtures::read_request(&project, "s2", "explicit_search", None);
+    request["block_room"] = json!(true);
+    let asked = handler.dispatch_value_for_test(test_route(SECOND), request);
+    let page = body(asked.await);
+    let left_out = page["block_left_out"].as_array().unwrap();
+    let rows = page["rows"].as_array().unwrap();
+    for (rule, is_named) in [(0, true), (60, false)] {
+        let rule = format!("The billing service number {rule} listens");
+        assert!(!block.contains(&rule), "{rule}: {block}");
+        let of_rule = |row: &&Value| {
+            let summary = row["decision"]["payload"]["summary"].as_str();
+            summary.is_some_and(|summary| summary.contains(&rule))
+        };
+        let id = &rows.iter().find(of_rule).unwrap()["object"]["object_id"];
+        assert_eq!(left_out.contains(id), is_named, "{rule}: {left_out:?}");
+    }
+}
+
+/// With automatic injection off a pass reads no block, and the summarizer that it starts reads the facts for its prompt
+/// itself: with the configured budget, whatever window the pass states.
+#[tokio::test(flavor = "current_thread")]
+async fn a_summarizers_own_read_of_the_facts_counts_no_window() {
+    let producer = Arc::new(ProducerState::default());
+    let (handler, _store, _dir, project) =
+        handler_with_store_and_kernel(Arc::clone(&producer), default_test_config()).await;
+    let config = DaemonConfig {
+        memory_auto_inject: false,
+        ..default_test_config()
+    };
+    bind(&handler, FIRST, &project, "s1", config);
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let rules: Vec<(String, String)> = (0..60)
+        .map(|index| {
+            let rule = "every handler of the service logs its request id once.";
+            (format!("mem-rule-{index}"), format!("Rule {index}: {rule}"))
+        })
+        .collect();
+    let rules: Vec<(&str, &str)> = (rules.iter())
+        .map(|(id, rule)| (id.as_str(), rule.as_str()))
+        .collect();
+    use_outcome_writer_tests::seed_memories(&kernel, &project, &rules);
+    let mut fields = stating(Some(50_000), Some(SMALL_WINDOW_SHARE));
+    fields["geometry"]["usable_hard"] = json!(50_000);
+    fields["usage"] =
+        json!({ "current_total_input_tokens": 45_000, "context_limit_tokens": 50_000 });
+    fields["messages"] = json!(big_messages());
+    let served = serve_with(&handler, FIRST, "s1", fields).await;
+    assert_eq!(delivered_block(&served), None);
+    assert_eq!(served["history_summarizer"]["fired"], true, "{served}");
+    wait_for_count(&producer.starts, 1).await;
+    let prompt = producer.prompts.lock().unwrap()[0].clone();
+    let tokens = block_tokens(block_in(&prompt).expect("the prompt holds the facts"));
+    assert!(tokens > SMALL_WINDOW_SHARE, "{tokens} tokens of facts");
 }
 
 /// Behind a summary the block is fitted anew with the statements of its own session whose messages the request does not
@@ -20194,7 +20261,7 @@ async fn the_delivered_block_ends_with_the_sentence_about_what_it_holds() {
 
 /// The project-memory block of `text`: its bytes from `<project-memory>`
 /// through the first `</project-memory>`.
-fn block_in(text: &str) -> Option<&str> {
+pub(super) fn block_in(text: &str) -> Option<&str> {
     let block = &text[text.find("<project-memory>")?..];
     Some(&block[..block.find(BLOCK_CLOSE)? + BLOCK_CLOSE.len()])
 }
@@ -20202,7 +20269,7 @@ fn block_in(text: &str) -> Option<&str> {
 /// The block `response` delivers, read from the decoded text of its m0, the
 /// first synthetic message. A response whose m0 holds no whole block holds
 /// the block's opening tag in no field.
-fn delivered_block(response: &Value) -> Option<String> {
+pub(super) fn delivered_block(response: &Value) -> Option<String> {
     let block = response["messages"]
         .as_array()
         .and_then(|messages| {

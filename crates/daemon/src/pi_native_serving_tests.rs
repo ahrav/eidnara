@@ -4,6 +4,7 @@
 use super::fold_authority_handler_tests::{
     assert_native_state, bind_with, native_config, restarted,
 };
+use super::memory_auto_delivery_tests::{SMALL_WINDOW_SHARE, block_in, block_tokens, stating};
 use super::*;
 
 const SYNTHETIC_ID_PREFIX: &str = "eidnara:synthetic:";
@@ -3155,6 +3156,73 @@ async fn the_reads_behind_a_look_for_own_statements_end_by_its_time() {
         assert!(took < std::time::Duration::from_secs(9), "{point} {took:?}");
         is_held.recv().unwrap()();
     }
+}
+
+/// The block of `pass`, one that the daemon answered a Pi session with.
+fn block_of(pass: &Value) -> String {
+    let [lead, _] = OwnSession::parts(pass);
+    block_in(&lead).expect("a block").to_owned()
+}
+
+/// What a smaller share does to a block that is served already. Where Pi manages the window, the block stands while the
+/// model does, and another model composes it anew for its own share. Where Eidnara folds, the share alone does that. A
+/// subagent that Eidnara folds keeps its block through both.
+#[tokio::test(flavor = "current_thread")]
+async fn a_served_block_keeps_its_size_until_a_pass_composes_it_anew() {
+    for (case, compaction_enabled, is_subagent, stands) in [
+        ("Pi's window", false, false, [true, false]),
+        ("Eidnara's folds", true, false, [false, false]),
+        ("a folded subagent", true, true, [true, true]),
+    ] {
+        let config = DaemonConfig {
+            compaction_enabled,
+            ..default_test_config()
+        };
+        let mut memory = NativeMemory::new(config).await;
+        memory.rows.clear();
+        let mut s = OwnSession(memory);
+        s.say(1, false);
+        for rule in 201..=400 {
+            s.state(rule, json!({ "session": "another", "message": "m1" }));
+        }
+        let pass = async |model: &str, mut fields: Value| {
+            fields["render_config"] = json!(model);
+            fields["is_subagent"] = json!(is_subagent);
+            block_of(&s.pass_of(0..2, fields).await)
+        };
+        let whole = pass("model:a", json!({})).await;
+        assert!(block_tokens(&whole) > 3_800.0, "{case}");
+        for (model, stands) in ["model:a", "model:b"].into_iter().zip(stands) {
+            let fields = stating(Some(12_000), Some(SMALL_WINDOW_SHARE));
+            let block = pass(model, fields).await;
+            assert_eq!(block == whole, stands, "{case}, {model}");
+            let tokens = block_tokens(&block);
+            assert!(
+                stands || tokens <= SMALL_WINDOW_SHARE,
+                "{case}, {model}: {tokens}"
+            );
+        }
+    }
+}
+
+/// Open work takes a quarter of the block's budget at most: of the summaries' share where that is the budget.
+#[tokio::test(flavor = "current_thread")]
+async fn open_work_takes_a_quarter_of_the_share_that_bounds_the_block() {
+    let mut s = OwnSession::new().await;
+    s.say(1, false);
+    s.state(201, json!({ "session": "another", "message": "m1" }));
+    for work in 301..=340 {
+        let source = json!({ "session": "another", "message": "m1", "source": "memory_capture", "lifetime": "current_work" });
+        s.state(work, source);
+    }
+    let fields = stating(Some(12_000), Some(2_000.0));
+    let block = block_of(&s.pass_of(0..2, fields).await);
+    let (_, work) = block.split_once("<CURRENT_WORK").expect("open work");
+    let (work, _) = work.split_once("</CURRENT_WORK>").unwrap();
+    assert!(work.contains(&OwnSession::rule(340)), "{block}");
+    let element = format!("<CURRENT_WORK{work}</CURRENT_WORK>");
+    let tokens = crate::token_cache::cached_estimate_tokens(&element);
+    assert!(tokens <= 500, "{tokens}: {block}");
 }
 
 /// A session's own statement stands in no block of its own, and yet it is one of those that a new session's block has no

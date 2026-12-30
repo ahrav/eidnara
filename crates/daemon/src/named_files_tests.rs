@@ -1,6 +1,7 @@
 //! Tests for the record of a project file the user named and the agent used, and for the
 //! `NAMED_FILES` element a later session's `<project-memory>` block holds.
 
+use super::memory_auto_delivery_tests::{delivered_block, serve_with, stating};
 use super::*;
 
 const NOTES: &str = "docs/release-notes.md";
@@ -1487,6 +1488,52 @@ async fn a_summarizer_prompt_holds_the_facts_and_no_named_file() {
             "the pass's read lists the file, so its revision differs from the facts-only read's"
         );
     }
+}
+
+/// The changed documents and the named files share one eighth of the block's budget: of the summaries' share where that is
+/// the budget. A changed document goes first, so lines of the files give way to it.
+#[tokio::test]
+async fn a_changed_document_takes_room_from_the_files_in_one_eighth_of_a_stated_share() {
+    use named_files::change_fixtures::{check_out, commit, repository_at};
+    const SHARE: f64 = 2_400.0;
+    let paths: Vec<String> = (0..8).map(|n| format!("src/part{n}.rs")).collect();
+    let files: Vec<(&str, &str)> = paths.iter().map(|path| (path.as_str(), "x\n")).collect();
+    let (handler, _dir, project) = project_with(&files).await;
+    for path in &paths {
+        record_use(&handler, &project, "s1", path);
+    }
+    let elements = async |session: String| {
+        handler.bind_route(test_route(7), session_binding(&project, &session));
+        let fields = stating(Some(30_000), Some(SHARE));
+        let block = delivered_block(&serve_with(&handler, 7, &session, fields).await).unwrap();
+        ["CHANGED_DOCS", "NAMED_FILES"].map(|name| {
+            let (_, open) = block.split_once(&format!("<{name}"))?;
+            let (element, _) = open.split_once(&format!("</{name}>"))?;
+            let element = format!("<{name}{element}</{name}>");
+            let tokens = crate::token_cache::cached_estimate_tokens(&element);
+            Some((tokens as f64, element.matches("src/part").count()))
+        })
+    };
+    let [no_document, listed] = elements("before".to_owned()).await;
+    let (tokens, before) = listed.expect("the files");
+    assert!(no_document.is_none() && tokens <= SHARE / 8.0, "{tokens}");
+
+    let repo = repository_at(&project);
+    let guide = [("Guide.md", "Root convention.\n")];
+    let tomorrow = now_ms() / 1_000 + 86_400;
+    check_out(&project, commit(&repo, tomorrow, &[], &guide), &guide);
+    // A pass whose read of the history gets no answer in its time lists no document, so another session asks again.
+    let mut found = None;
+    for n in 0..20 {
+        let [document, files] = elements(format!("behind-{n}")).await;
+        if let Some(document) = document {
+            found = Some((document, files.unwrap_or((0.0, 0))));
+            break;
+        }
+    }
+    let ((document, _), (files, behind)) = found.expect("the changed document");
+    assert!(behind < before, "{behind} of {before} lines");
+    assert!(document + files <= SHARE / 8.0, "{document} and {files}");
 }
 
 /// A summarizer read that no pass read serves sets aside no share of the budget for files:
