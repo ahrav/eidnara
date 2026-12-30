@@ -72,7 +72,7 @@ One host. The lines of the default branch's build and the harness walk ran twice
 
 ### The lead's answers
 
-`OUTSIDE-use-bet.answer.md` (20:30 UTC: taken as filed). None of the other requests had an answer file when I wrote this (looked at 21:38 UTC and once more before the end). None asks anything.
+Every answer that has arrived reads "taken" as filed, with a ruling to follow in its file, and none asks anything of me. When I wrote this (21:44 UTC) six stood: `OUTSIDE-use-bet.answer.md` (20:30 UTC), and of 21:22 UTC `OUTSIDE-use-a-harness-projects-rules-arrive-in-no-block.answer.md`, `OUTSIDE-use-a-persons-memories-carry-a-digest-and-no-name.answer.md`, `OUTSIDE-use-a-project-whose-folder-is-gone-cannot-be-handed-over.answer.md`, `OUTSIDE-use-export-advice-archives-a-mistyped-id.answer.md` and `OUTSIDE-use-hand-over-table-1.answer.md`; the campaign's timer was still bringing the others one by one. Behind 21:22 UTC I changed four requests that such an answer names or will name. The finding on a harness's project got its second pass with the control, the run with the import of ticket #2304's head, and the line on decision D25. The finding on the bound got the run that reaches 8 MiB. The table went from four parts to six: parts 1 and 2 kept their records; part 3 gained the records G09 to G11 and the harness walk's second pass, and its records of ticket #2304's head moved to part 4 with the later ones; the lists that part 4 held are part 6 now; part 5 is new. What the first walks measured stands in each as it was filed. The finding on a project whose folder is gone stands in its corrected form of 21:12 UTC.
 
 ### What stands on the host
 
