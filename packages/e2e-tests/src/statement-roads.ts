@@ -139,12 +139,12 @@ const create = (content: string) => ({ action: "create", content, category: "PRO
 
 /**
  * The line below the header of each hit for `token`. Below that can stand a record, which quotes the sentence as well.
- * A cut read throws, and so does a result with no hit that does not end in the miss for `token`.
+ * A cut read throws, and so does a result that states neither a hit nor the miss for `token`.
  */
 function hitTexts(result: string, token: string): string[] {
     const lines = result.trimEnd().split("\n");
     const texts = lines.filter((_, at) => /^\[\d+\] \[memory\] /.test(lines[at - 1] ?? ""));
-    const isMiss = lines.at(-1)?.includes(`No results found for "${token}" in the memories of `);
+    const isMiss = result.includes(`No results found for "${token}" in the memories of `);
     if (result.includes("read was truncated") || (texts.length === 0 && !isMiss))
         throw new Error(`memory was not searched: ${result}`);
     return texts;
@@ -174,34 +174,46 @@ export async function takeRoads({ name, host, workdir, open }: RoadHarness) {
     const first = await open();
     model.install(first.mock);
     const identity = { project_root: workdir, harness: name, session: first.id };
-    /** Waits until capture offered the extractor `text`, where one is given, and has nothing left to read. */
-    const settled = (text?: string) =>
-        waitFor(
+    /**
+     * Waits until capture offered the extractor `text`, where one is given, and has nothing left to read. A drain of the
+     * queue that ended early leaves the rest to the session's next turn, so the wait takes up to four of its own.
+     */
+    const settled = async (text?: string) => {
+        const turnsAt = [30_000, 60_000, 90_000, 120_000].map((behind) => Date.now() + behind);
+        let status: Record<string, unknown> = {};
+        const said = () => `${JSON.stringify(status)}, offered: ${[...model.offered.keys()]}`;
+        await waitFor(
             `memory's reading of ${text ?? "what was said"}`,
             async () => {
                 // Read ahead of the status: an idle queue counts only behind the offer.
                 const isOffered = text === undefined || model.offered.has(text);
-                const status = await host.contextRequest(identity, {
+                status = await host.contextRequest(identity, {
                     method: "memory.capture.status",
                     session_id: first.id,
                 });
                 if (status.state !== "available" || status.failed !== 0)
                     throw new Error(`a message was not read: ${JSON.stringify(status)}`);
-                return (isOffered && status.pending === 0) || undefined;
+                if (isOffered && status.pending === 0) return true;
+                if (Date.now() > (turnsAt[0] ?? Number.POSITIVE_INFINITY)) {
+                    turnsAt.shift();
+                    await first.prompt("Please go on.");
+                }
             },
             180_000,
-            () => `offered: ${[...model.offered.keys()]}\n${host.hostLog().slice(-6_000)}`,
+            () => `${said()}\n${host.hostLog().slice(-6_000)}`,
         );
+    };
     const type = async (text: string) => {
         await first.prompt(text);
         await settled(text);
     };
     const answer = async (sentence: string) => {
         const plain = model.answer;
-        model.answer = `Here is what I found. ${sentence}`;
+        const said = `Here is what I found. ${sentence}`;
+        model.answer = said;
         await first.prompt("What did you find?");
-        await settled(model.answer);
         model.answer = plain;
+        await settled(said);
     };
 
     const command = { command: "cat notes/printed.txt", description: "Prints a file" };
