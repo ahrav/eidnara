@@ -1,0 +1,41 @@
+$ /eidnara-memory-mark list timeout
+[notify] ## Eidnara Memory
+
+3 of 43 memories of /data/tsw/tmp/h337.07iL/w/s/shop with "timeout".
+
+- mem_1f6f8e60e8fdaadf5bf35257d12b32ee
+  block: User stated: Correction: the timeout is 60 seconds now.
+- mem_80febded956b074d687fe88f00fd5978
+  block, contested: User stated: The HTTP client timeout for the pricing API is 10 seconds.
+  contested by mem_1f6f8e60e8fdaadf5bf35257d12b32ee: "User stated: Correction: the timeout is 60 seconds now."
+- mem_b11b0d54b79457df7bd3bbcd6f23b7f8
+  block: User stated: The HTTP client timeout for the inventory API is 30 seconds.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+"contested": another stored statement says otherwise; the row names it. To settle it, reject that statement, or mark this one stale and state again what is right. Where that statement is the agent's report of a project file such as AGENTS.md, your rule and the file disagree: if the file is wrong, change it and reject the report.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+
+$ /eidnara-memory-mark list database
+[notify] ## Eidnara Memory
+
+3 of 43 memories of /data/tsw/tmp/h337.07iL/w/s/shop with "database".
+
+- mem_9af359293e97729c332df27080ce4d67
+  block: User stated: Correction: the database is named shop_ci.
+- mem_c1b6b58457af781bb605cb54127282a8
+  block, contested: User stated: The release database is named shop_release.
+  contested by mem_9af359293e97729c332df27080ce4d67: "User stated: Correction: the database is named shop_ci."
+- mem_d14b8b6d187d79c01cd094e983ce399e
+  block: User stated: The test database is named shop_test.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+"contested": another stored statement says otherwise; the row names it. To settle it, reject that statement, or mark this one stale and state again what is right. Where that statement is the agent's report of a project file such as AGENTS.md, your rule and the file disagree: if the file is wrong, change it and reject the report.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID

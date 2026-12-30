@@ -8,7 +8,7 @@ in the afternoon, on one project of forty stored rules of which several resemble
 by five roads (said in a message, the agent asked, the memory tool by an id, the operator's commands, a note), 29 of
 them in the other harness than the one that recorded the rule. For each: which rows changed, which should have, what
 the person was told, what the next session of each harness is given. Walked on 30 December 2026 between 11:40 and
-13:15 UTC on one x86_64 host, on `origin/main` at d16cd9156, built in one tree and installed by the README's Install
+13:25 UTC on one x86_64 host, on `origin/main` at d16cd9156, built in one tree and installed by the README's Install
 block, with Pi 1.10.0 and OpenCode 1.19.6 as the worker holds them.
 
 - `rig/cast.ts`: the forty rules (who recorded each, and by which road) and the thirty corrections (road, harness,
@@ -28,6 +28,8 @@ block, with Pi 1.10.0 and OpenCode 1.19.6 as the worker holds them.
 - `out/run-<lane>.json`: the tellings. a and d: the careful reader, twice. b and e: the eager reader, twice. c: the
   eager reader with C03 alone, kept open for `out/c/after-C03.txt`. f: the first prototype's build with C13 alone.
   g: the build of both prototypes with C13 and C14, and `out/g/pi-dialog.txt`, Pi's dialog for the same mark.
+  s and t: the careful and the eager reader with `memory.statement_reading.enabled` and `.changes` on
+  (`out/s/eidnara.jsonc`), for C01, C03, C04, C19 and for C03, C19; `out/s/after.txt` is the list behind s.
   One member a correction: the steps typed and what each answered, what the product told unasked, what the reader
   model answered and why, the rows that changed, and what the next Pi and OpenCode session were given (the block
   whole, the search answer's head).
