@@ -332,9 +332,9 @@ const OPERATOR_MARKER: &str = concat!(
 
 /// Whether a row of `decisions` is erased, as an SQL expression in parentheses that is 0 or 1: the row is retired now,
 /// whatever commit it is read at, and its stored payload is the operator's marker to the byte. A live row whose own text
-/// is the marker is not. `row` is the row's name in the statement with its dot, or nothing. SQLite answers the payload's
-/// length from the row's header, so a text of another length is not read; the `CASE` holds that also where the expression
-/// is a result column, whose `AND` SQLite does not cut short.
+/// is the marker is not. `row` is the row's name in the statement with its dot, or nothing. SQLite answers the length of
+/// a payload on overflow pages from the row's header, so such a payload of another length is not loaded for the
+/// comparison; the `CASE` holds that also where the expression is a result column, whose `AND` SQLite does not cut short.
 pub(crate) fn erased_sql(row: &str) -> String {
     format!(
         "(CASE WHEN {row}invalidated_commit_seq IS NOT NULL

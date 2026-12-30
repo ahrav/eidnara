@@ -5,7 +5,7 @@ use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use super::cas::{ArtifactDestination, ArtifactEgressFacts};
 use super::envelope::{
     DomainSpec, Envelope, OBJECT_ROW_COLUMNS, ObjectRow, ObjectState, PendingChange, Preview,
-    SnapshotReader, erased_sql, load_object_states, object_row_from,
+    SnapshotReader, load_object_states, object_row_from,
 };
 use super::object_write;
 use super::redaction::{identity, record, redact};
@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 pub const POLICY_REVISION: i64 = 1;
 #[cfg(test)]
 const REVISION_1_SOURCE_DIGEST: &str =
-    "9f8be65de36ab5a9cbaab3b2c021c56257fcf59f7807504d9184ad4b1e4bb183";
+    "f169c3f4c02baa4ed39be1b10606e3dd0661804777b6e1e455753b4a931640b1";
 
 macro_rules! string_enum {
     ($name:ident { $($variant:ident => $value:literal),+ $(,)? }) => {
@@ -321,7 +321,8 @@ pub struct ChunkDecision {
     pub payload_bytes: u64,
     /// The decision's kind and stored payload, held while the kind and payload bytes the chunk holds stay within
     /// the caller's budget. `None` past the budget and for a payload over 64 KiB, which the page statement leaves in
-    /// its row, so a caller reads that decision by id when it serves it.
+    /// its row, so a caller reads that decision by id when it serves it. `None` for an erased decision, which no caller
+    /// serves.
     pub content: Option<DecisionContent>,
     /// [`DecisionRow::erased`](crate::DecisionRow::erased), as the chunk's transaction finds the row.
     pub erased: bool,
@@ -4159,7 +4160,7 @@ fn walk_one_scope<'a>(
          WHERE scope_id=:scope AND rowid<=:last_row
            AND (invalidated_commit_seq IS NULL OR invalidated_commit_seq>:requested)
          ORDER BY rowid DESC",
-        erased_sql("")
+        super::envelope::erased_sql("")
     );
     let newest: Option<i64> = tx
         .query_row_cached(
@@ -4260,7 +4261,7 @@ fn walk_commits(
          WHERE created_commit_seq<=:from
            AND (invalidated_commit_seq IS NULL OR invalidated_commit_seq>:requested)
          ORDER BY created_commit_seq DESC",
-        erased_sql("")
+        super::envelope::erased_sql("")
     );
     let mut statement = tx.prepare_cached(&rows_sql).map_err(map_sqlite)?;
     let mut rows = statement
@@ -4656,7 +4657,8 @@ fn chunk_decision(
     let payload_bytes = row.get::<_, i64>(first + 2)?.max(0) as u64;
     let decision_bytes = payload_bytes.saturating_add(column_bytes(row, first + 4)?);
     let mut content = None;
-    if held_bytes.saturating_add(decision_bytes) <= payload_budget
+    if !row.get::<_, bool>(first + 5)?
+        && held_bytes.saturating_add(decision_bytes) <= payload_budget
         && let Some(payload) = bytes_column(row, first + 3)?
     {
         *held_bytes = held_bytes.saturating_add(decision_bytes);
@@ -4858,7 +4860,7 @@ fn served_classes_sql(selection: ServedSelection<'_>) -> String {
                          THEN dec.decision_payload END AS dec_decision_payload,
                     dec.decision_kind AS dec_decision_kind,
                     {} AS dec_erased",
-        erased_sql("dec.")
+        super::envelope::erased_sql("dec.")
     );
     // The page statement orders by the registry's commit index read backwards, so the planner walks
     // `idx_objects_known_as_of` and a reader that stops early leaves the older commits unread. The order names
@@ -9565,14 +9567,7 @@ mod tests {
         // At the commit at which the row was live, ahead of its retirement and behind it.
         for retired in [false, true] {
             if retired {
-                let retire = crate::CommitIntent {
-                    producer: "served-fold-test".to_string(),
-                    operation_key: "retire".to_string(),
-                    request_digest: "b".repeat(64),
-                    actor: "test".to_string(),
-                    cause: "proof".to_string(),
-                };
-                let ended = store.commit(retire, |envelope| {
+                let ended = store.commit(scoped_chunk_intent("retire"), |envelope| {
                     envelope.retire_decision("one")?;
                     Ok(String::new())
                 });

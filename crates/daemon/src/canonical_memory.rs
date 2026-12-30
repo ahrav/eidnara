@@ -687,8 +687,11 @@ type ReadCut = (&'static str, Box<dyn FnOnce()>);
 
 #[cfg(test)]
 thread_local! {
-    /// The cut a test set on this thread at a named point of a read: `facts`, after the facts,
-    /// or `marks`, after the block-order marks, the read's last component read.
+    /// The cut a test set on this thread at a named point of a read: `facts`, after the facts; `marks`, after the
+    /// block-order marks, the read's last component read; `walked` and `own rows`, after the walk for a session's own
+    /// statements and after their rows; `block texts`, ahead of the texts of a page of the block's walk; and in
+    /// `kernel_routes::read`, `unread`, ahead of a plain page's read by id, `matched`, after a matching page's walk, and
+    /// `texts`, ahead of the texts of a read by ids.
     static READ_CUT: std::cell::RefCell<Option<ReadCut>> = const { std::cell::RefCell::new(None) };
 }
 
@@ -1140,7 +1143,7 @@ pub(crate) fn lasting_rows(
 /// caller's row and byte caps, so with the read caps of 8,192 rows and
 /// 8 MiB the walk loads up to 64 MiB of payloads before it stops. Every
 /// row the walk judges counts, a session's own newer rows and work in
-/// progress past its caps among them. The limit
+/// progress past its caps among them, but for a page of erased rows alone. The limit
 /// bounds the payloads a pass loads. The list of the project's visible
 /// memory rows, which holds no payload, is read and ordered whole before
 /// the walk, as every bounded read of the domain does.
@@ -1153,8 +1156,9 @@ pub(crate) const WORK_READ_DIVISOR: usize = 4;
 /// The project's injectable memory rows at `tip` that a pass delivers to each
 /// of `sessions`: for one session, the newest rows under the row and byte
 /// caps among the rows whose capture rationale names another session or
-/// none. A reader given as `None` leaves out no row, so its delivery is the
-/// plain newest window. With several readers the response holds the union
+/// none. A reader given as `None` leaves out no row of a session, so its delivery is the
+/// plain newest window. A row that is erased by now is in no delivery, at whatever `tip`,
+/// and spends no cap of one. With several readers the response holds the union
 /// of their deliveries, at most twice the caps in other rows, because a row
 /// a session leaves out is kept only while another reader still has room.
 /// Each delivery counts visible rows that pass
@@ -1242,7 +1246,6 @@ fn read_other_sessions_noting(
             response.truncated = true;
             break;
         }
-        pages += 1;
         let ids: Vec<String> = pending
             .iter()
             .take(max_rows.max(1))
@@ -1275,17 +1278,18 @@ fn read_other_sessions_noting(
             break;
         }
         #[cfg(test)]
-        run_read_cut("texts");
+        run_read_cut("block texts");
         let mut decisions: std::collections::HashMap<String, kernel::DecisionRow> = store
             .decisions_for_objects_as_of(&ids[..page.len()], known_as_of)?
             .into_iter()
             .map(|decision| (decision.object_id.clone(), decision))
             .collect();
+        // A page of erased rows alone held no payload that the limit bounds.
+        pages += usize::from(decisions.values().any(|decision| !decision.erased));
         for (row, size) in page {
             let decision = decisions
                 .remove(&row.object.object_id)
                 .ok_or(kernel::KernelError::CorruptCanonicalRow)?;
-            // It spends no cap of a delivery and is told to no reader.
             if decision.erased {
                 continue;
             }

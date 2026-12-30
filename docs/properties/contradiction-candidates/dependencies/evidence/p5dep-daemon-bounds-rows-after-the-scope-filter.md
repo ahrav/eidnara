@@ -9,7 +9,7 @@ ranks a matching page's rows. Surface S2.
 
 ## Discovery trigger
 
-Plan U1 "Patterns to follow: `crates/daemon/src/kernel_routes/read.rs#read_visible_page`
+Plan U1 "Patterns to follow: `crates/daemon/src/kernel_routes/read.rs#selected_rows`
 for the scope-filtered decision read." (the plan cited line 185).
 In the daemon read, `read_visible_page` is the only consumer
 of the unbounded Kernel API that bounds its rows; `newest_page` reads
@@ -155,10 +155,14 @@ at one `requested` snapshot (`read.rs:440-443`, `:463`), each chunk in its
 own read transaction, and then reads by id at the same `requested`
 (`read.rs:549`) the decisions whose stored payload it cannot serve as stored.
 A decision retired at a later commit between two of those reads is still
-read at `requested`. One that an erase retired there is not served: the later
-statement tells it by the row as it stands
-(`crates/kernel/src/envelope.rs#erased_sql`), and both paths read again without
-it.
+read at `requested`. One that an erase retired there is not served where the
+later statement reads its payload: that statement tells it by the row as it
+stands (`crates/kernel/src/envelope.rs#erased_sql`), and the path reads again
+without it (`crates/daemon/src/kernel_routes/read.rs#read_visible_page`,
+`crates/daemon/src/kernel_routes/read.rs#newest_page`). A row that a chunk finds
+erased is passed over with no new read. A payload that a chunk carried ahead of
+the erase is not asked again, so `newest_page` can serve the text as it stood
+before; it serves the marker as the text of an erased row in no case.
 
 ## What a test must construct
 
@@ -169,12 +173,17 @@ it.
   `crates/daemon/src/kernel_routes/read.rs#a_domain_selection_over_the_row_cap_keeps_the_newest_rows`).
 - Decisions whose sizes sum past `MAX_READ_ROW_BYTES`; assert the cut index
   and that `decisions_for_objects_as_of` was called with exactly the retained
-  ids on `read_visible_page`, and with only the retained decisions the page
+  ids of its attempt on `read_visible_page` (one that finds an erased row is
+  dropped and the next leaves its id out), and with only the retained decisions the page
   cannot serve as stored on `newest_page` (an instrumented store or a count
   of ids in the call).
 - A decision row deleted via raw SQL; assert `CorruptCanonicalRow` (existing
   for `newest_page`: `crates/daemon/tests/kernel_routes.rs:8265` ends the
   decision row at the tip).
+- An erase behind the commit that is read, one between the sizes and the texts
+  of `read_visible_page`, and one between a chunk of `newest_page` and its read
+  by id for a payload that the chunk did not carry; assert the surviving rows,
+  the commit of the read, and `truncated`.
 
 ## Investigation log
 

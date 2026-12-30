@@ -239,7 +239,7 @@ Open questions:
 
 Type: safety
 Reachability: default-production - `domain_decisions_in_serving_order`
-(`canonical_memory.rs:777`) and `read_visible_within` with `RowSelection::DomainDecisions("memory")`
+(`crates/daemon/src/canonical_memory.rs#read_other_sessions_noting`) and `read_visible_within` with `RowSelection::DomainDecisions("memory")`
 (`crates/daemon/src/memory_capture.rs#select_existing_memories`) reach the domain read, both on default paths.
 Status: active
 Exercised: yes - `crates/kernel/tests/kernel_canonical_read.rs:228`, `:502`
@@ -263,7 +263,7 @@ Read `crates/kernel/src/admission.rs#served_classes_sql` (`ids_predicate`),
 `crates/kernel/src/admission.rs#visible_selected_as_of`.
 Existing check: `the_domain_selection_equals_the_filtered_full_read`,
 `the_domain_selection_reads_no_row_of_another_domains_payload_pressure`,
-in-module `crates/kernel/src/admission.rs#the_latest_own_row_at_a_shared_commit_is_the_greater_identifier`. Status unaudited.
+in-module `crates/kernel/src/admission.rs#served_classes_for_one_domain_seek_the_domain_index`, which holds the domain's index alone. Status unaudited.
 Impact: the P5 candidate set would include non-memory decisions or fail on
 another domain's corruption.
 Open questions: None.
@@ -341,12 +341,14 @@ constructs over-cap inputs for `NewestRows` alone,
 Guarantee: after the Kernel read, the optional `before` cursor of
 `kernel.read`, and the daemon `ScopeFilter` (`read.rs:506`, `:1257`),
 both paths keep at most `MAX_READ_ROWS` (8192) newest rows by
-`(created_commit_seq desc, object_id)`, leave out each row whose decision an operator erased, ahead of the row and byte
+`(created_commit_seq desc, object_id)`, leave out each erased row ahead of the row and byte
 caps, set `truncated` when any other row was dropped, cut
 the row list where the rows' cumulative size passes `MAX_READ_ROW_BYTES` (`read_visible_page` by payload bytes,
 `newest_page` by each row's whole stored text, and `matching_page` between two of its reads by its rows' payloads and other stored texts together; on `kernel.read` each keeps a page's first row whatever it weighs), and
 fail the read as `CorruptCanonicalRow` when a kept decision has no decision
-row. Keeping a page's first row is an exception to the page's byte budget and not to the frame
+row. A row is erased where its decision row is retired as the statement that reads its payload finds it, whatever commit the read is at, and that
+payload is the operator's marker to the byte (`crates/kernel/src/envelope.rs#erased_sql`); a live memory whose own text is the marker is not, and
+a retired one is, so an omission proves no operator's act. Keeping a page's first row is an exception to the page's byte budget and not to the frame
 (`MAX_WIRE_BODY_BYTES`): a kept first row fails the read as `CorruptCanonicalRow` where its stored text passes the
 frame on `newest_page` and where its payload passes it on `read_visible_page`. For a matching page's row alone,
 `read_visible_page` holds the payload and the row's other stored texts together to the frame, by the measure of the
@@ -365,18 +367,20 @@ Check: `always` - on both paths, `rows.len() <= 8192`; for a page with no count 
 byte_cut || walk_cut)`, where the row cap is that of the page or of the call, the walk's cut is a matching page's alone, and the filtered set holds the rows that pass the
 selection, the cursor, and the scope filter and are not erased, and a matching page's end ahead of a row past the frame, or behind two rows or more whose payloads and other stored texts together pass `MAX_READ_ROW_BYTES`, counts as a byte cut; for the same two, the retained set is a prefix of
 sort-then-truncate of the filtered set, whole when no byte cut applies; no `decisions_for_objects_as_of` call names an id outside the retained
-set of its page or of its call, but for the ids that the call finds erased, without which the read is made again; `read_visible_page` asks no row behind its cap whether it is erased, so there `truncated` can hold where erased rows alone follow; and the cut's measure (payload sizes, or row text on `newest_page`) of the retained rows is at most
+set of its attempt, where an attempt is one pass that ends in the returned page or is dropped since that call found an erased row, and the next pass of one `read_visible_page` leaves out the ids found so; `read_visible_page` asks no row behind its cap whether it is erased, so there `truncated` can hold where erased rows alone follow; and the cut's measure (payload sizes, or row text on `newest_page`) of the retained rows is at most
 `MAX_READ_ROW_BYTES`, or the retained set is exactly the prefix the cut allows, with its first row among it on `kernel.read`; and no retained row passes the frame by its measure (stored text on `newest_page`; payload on `read_visible_page`, with the row's other stored texts for a matching page's row). `always` because every read must
 hold these bounds.
 Fault/timing angle: the row bound cannot be a SQL `LIMIT` because the filter
 runs after SQL (`read.rs:505-506`, `:1287-1297`); a bound applied before the filter would
 under-serve. `newest_page` reads the next chunk until a row passes the
 filter beyond the cap, the byte cut applies, or a chunk reports the
-surface exhausted (`read.rs:546-597`).
+surface exhausted (`read.rs:546-597`). An erase between a page's chunk and its read by id, or between the sizes and the
+texts of `read_visible_page`, is found by the later statement.
 Required faults and enabling state: more than 8192 same-project visible rows;
 decisions whose payload sizes sum past `MAX_WIRE_BODY_BYTES / 8`, and on `newest_page` rows, observations
 among them, whose stored text sums past it; a decision
-row deleted out of band to force `CorruptCanonicalRow`.
+row deleted out of band to force `CorruptCanonicalRow`; an erase committed behind the commit that is read, and one that lands
+between two statements of one read.
 Confidence: high - [evidence](evidence/p5dep-daemon-bounds-rows-after-the-scope-filter.md).
 Read `read.rs:489-623`, `:919-1003`, `:1032-1170`, `:1237-1302`, and `:1311-1428`.
 Existing check: `a_read_over_the_row_cap_serves_the_newest_rows_and_flags_truncation`,
@@ -394,14 +398,18 @@ cursor under the row cap,
 (`:8395`); for `read_visible_page`,
 `a_domain_selection_over_the_row_cap_keeps_the_newest_rows`
 (`crates/daemon/src/kernel_routes/read.rs#a_domain_selection_over_the_row_cap_keeps_the_newest_rows`). The route tests' over-cap
-and over-budget reads carry no `object_ids` and no `matching`, so `newest_page` serves them.
+and over-budget reads carry no `object_ids` and no `matching`, so `newest_page` serves them. For erased rows:
+`crates/daemon/src/kernel_routes/read.rs#an_erased_row_takes_no_place_under_the_caps_of_a_read`,
+`crates/daemon/src/kernel_routes/read.rs#an_erase_between_the_statements_of_a_page_leaves_its_rows_out`,
+`crates/daemon/src/kernel_routes/read.rs#an_erase_between_the_sizes_and_the_texts_of_a_read_leaves_its_row_out`, and
+`crates/daemon/src/kernel_routes/read.rs#a_visible_decision_without_its_row_fails_the_walks_beside_an_erased_one`.
 Status unaudited.
 Re-exercised by #1167: the pass bounds its candidate set with `NewestRows`
 after the scope filter; the test at
 `crates/daemon/src/candidate_pass_tests.rs:665` cuts the two oldest at a
 reduced cap.
 Impact: a P5 pass that copies the `read_visible_page` pattern (plan U1 "patterns to follow",
-cited there as line 185 and now at `read.rs:1284-1285`) inherits a bound that is applied after full materialization of
+cited there as line 185 and now at `crates/daemon/src/kernel_routes/read.rs#selected_rows`) inherits a bound that is applied after full materialization of
 the Kernel rows; see the next record.
 Open questions: None.
 
@@ -425,7 +433,7 @@ applied afterwards.
 Check: `sometimes` - a campaign must produce at least one history in which
 `rows.len() > MAX_READ_ROWS` is observed on the Kernel API's return value
 inside the over-cap fixture (`kernel_routes.rs:2211`), calling the Kernel
-API directly rather than probing `read.rs:1284-1285`, so that the daemon-side
+API directly rather than probing `crates/daemon/src/kernel_routes/read.rs#selected_rows`, so that the daemon-side
 bound and the plan's OQ5-1 concern are exercised rather than vacuously
 satisfied. `sometimes` because this is situation coverage of the state
 "Kernel returned more rows than the daemon will keep"; it is not a code

@@ -826,9 +826,9 @@ fn a_chunk_carries_each_decision_object_with_its_decision() {
     }
 }
 
-/// A decision reads as erased, by its id and in a chunk, at a commit at which it was live, where its row is retired by now
-/// and holds the operator's marker to the byte. It rejects each of the two facts alone, and a comparison of the
-/// payload's length alone.
+/// A decision reads as erased, by its id, in the full slice and in a chunk, at a commit at which it was live, where its
+/// row is retired by now and holds the operator's marker to the byte; the chunk holds no content of it. It rejects each of
+/// the two facts alone, a comparison of the payload's length alone, and one of the decoded texts.
 #[test]
 fn a_decision_is_erased_where_its_row_is_retired_and_holds_the_marker() {
     let directory = tempfile::tempdir().unwrap();
@@ -839,6 +839,7 @@ fn a_decision_is_erased_where_its_row_is_retired_and_holds_the_marker() {
         ("live-rewritten", "a text", false),
         ("retired", "a text", false),
         ("retired-as-long", "[redacted:operatox]", false),
+        ("retired-reordered", "a text", false),
     ];
     let written = store.commit(intent("rows"), |envelope| {
         envelope.insert_domain(domain(MEMORY))?;
@@ -858,12 +859,21 @@ fn a_decision_is_erased_where_its_row_is_retired_and_holds_the_marker() {
             let target = kernel::RemediationTarget::DecisionPayload { object_id };
             envelope.remediate_text(target, "operator", 1)?;
         }
-        for id in ["erased", "retired", "retired-as-long"] {
+        for id in ["erased", "retired", "retired-as-long", "retired-reordered"] {
             envelope.retire_decision(id)?;
         }
         Ok(String::new())
     });
     ended.unwrap();
+    // The marker's two members in the other order: as long, and the same texts once decoded.
+    let reordered = br#"{"rationale":"","summary":"[redacted:operator]"}"#;
+    let written = Connection::open(directory.path().join("kernel.sqlite"))
+        .unwrap()
+        .execute(
+            "UPDATE decisions SET decision_payload=?1 WHERE object_id='retired-reordered'",
+            [reordered.as_slice()],
+        );
+    assert_eq!(written.unwrap(), 1);
     let expected: HashMap<String, bool> =
         rows.map(|(id, _, erased)| (id.to_string(), erased)).into();
     let ids: Vec<String> = expected.keys().cloned().collect();
@@ -872,12 +882,17 @@ fn a_decision_is_erased_where_its_row_is_retired_and_holds_the_marker() {
         .map(|row| (row.object_id, row.erased))
         .collect();
     assert_eq!(by_id, expected);
+    let slice = store.slice_as_of(noted).unwrap().decisions.into_iter();
+    let in_slice: HashMap<_, _> = slice.map(|row| (row.object_id, row.erased)).collect();
+    assert_eq!(in_slice, expected);
     let surface = Surface::ExplicitSearch;
     let chunk = store
         .visible_chunk_as_of_in_scope(surface, noted, None, 64, u64::MAX, None, None, None)
         .unwrap();
     let in_chunk: HashMap<_, _> = (chunk.rows.into_iter())
-        .filter_map(|entry| Some((entry.row.object.object_id, entry.decision?.erased)))
+        .filter_map(|entry| Some((entry.row.object.object_id, entry.decision?)))
+        .inspect(|(id, decision)| assert_eq!(decision.content.is_none(), decision.erased, "{id}"))
+        .map(|(id, decision)| (id, decision.erased))
         .collect();
     assert_eq!(in_chunk, expected);
 }
