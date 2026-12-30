@@ -13,7 +13,7 @@
 //! texts a payload answers ([`Payload::answered`]) and the budgeted calls.
 
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -36,6 +36,35 @@ use crate::{AVAILABLE, MEMORY_DOMAIN};
 fn own_first() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("EIDNARA_OUTSIDE_H366_OWN_FIRST").is_some())
+}
+
+/// Prototype of the outside seat h366: whether the records of a Find that hold equally many terms take turns by their
+/// places, the newest of each place ahead of the second newest of any ([`turns`]). A place is a source, or with
+/// [`own_first`] one of its two parts. It is read once from the environment of the gateway's process.
+fn by_turns() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("EIDNARA_OUTSIDE_H366_TURNS").is_some())
+}
+
+/// The turn of each of `records`, which stand in rank order place by place: how many records of its place that hold as
+/// many terms stand ahead of it, where `place` gives the two. Zero for each unless they go `by_turns`.
+fn turns<T, P: std::hash::Hash + Eq>(
+    by_turns: bool,
+    records: &[T],
+    place: impl Fn(&T) -> (P, usize),
+) -> Vec<usize> {
+    let mut taken: HashMap<(P, usize), usize> = HashMap::new();
+    let turn = |record: &T| {
+        let next = taken.entry(place(record)).or_default();
+        *next += 1;
+        *next - 1
+    };
+    let turns: Vec<usize> = records.iter().map(turn).collect();
+    if by_turns {
+        turns
+    } else {
+        vec![0; records.len()]
+    }
 }
 
 /// The scan bound a gateway has unless it is given another: a scan counts at most this many rows of the binding's
@@ -957,6 +986,11 @@ pub(crate) async fn search<D: Daemon>(
 /// outside seat h366; on the default branch the newer memory stood ahead of the source's place, which then decided
 /// between no two workspaces of one store, since a store counts its commits across all of them, and a memory stood
 /// ahead of every candidate that held as many terms.)
+///
+/// With [`by_turns`] the records that hold equally many terms take turns ahead of that: the newest of each place, in
+/// the order of the places, then the second newest of each, so that no place takes a second row of the cut while
+/// another that holds a row has none. The tie that a cut parts ([`search`]) is still found between neighbors of one
+/// source alone, which two rows of one turn order are not.
 /// The candidates keep the order they are given in. `memories` are laid in the order of their
 /// sources, each source's in rank order, and the sort is stable.
 fn ranking(
@@ -964,21 +998,44 @@ fn ranking(
     candidates: Vec<Ranked>,
     candidates_at: usize,
 ) -> Vec<Ranked> {
+    ranking_by(memories, candidates, candidates_at, own_first(), by_turns())
+}
+
+/// [`ranking`] with the two switches of the gateway's process given: whether the principal's own rows stand ahead of
+/// the workspace's, and whether the records take turns by their places.
+fn ranking_by(
+    memories: Vec<(usize, Memory)>,
+    candidates: Vec<Ranked>,
+    candidates_at: usize,
+    own_first: bool,
+    by_turns: bool,
+) -> Vec<Ranked> {
     let ranked = |(position, memory)| Ranked::Memory(position, memory);
-    let mut list: Vec<Ranked> = memories.into_iter().map(ranked).chain(candidates).collect();
-    list.sort_by_key(|record| match record {
+    let list: Vec<Ranked> = memories.into_iter().map(ranked).chain(candidates).collect();
+    // What orders a record behind its terms: its place, and whether it stands behind the principal's own rows of that
+    // place.
+    let stands = |record: &Ranked| match record {
         Ranked::Memory(position, memory) => (
-            Reverse(memory.matched),
+            memory.matched,
             2 * *position + 1,
-            // With [`own_first`] the rows that the principal alone reads stand ahead of the workspace's.
-            own_first() && !memory.is_own(),
-            Reverse(Some(memory.recency)),
+            own_first && !memory.is_own(),
+            Some(memory.recency),
         ),
-        Ranked::Candidate(matched, _) => {
-            (Reverse(*matched), 2 * candidates_at, false, Reverse(None))
-        }
+        Ranked::Candidate(matched, _) => (*matched, 2 * candidates_at, false, None),
+    };
+    let turns = turns(by_turns, &list, |record| {
+        let (matched, place, behind, _) = stands(record);
+        ((place, behind), matched)
     });
-    list
+    let mut keyed: Vec<_> = (list.into_iter().zip(turns))
+        .map(|(record, turn)| {
+            let (matched, place, behind, recency) = stands(&record);
+            let key = (Reverse(matched), turn, place, behind, Reverse(recency));
+            (key, record)
+        })
+        .collect();
+    keyed.sort_by_key(|(key, _)| *key);
+    keyed.into_iter().map(|(_, record)| record).collect()
 }
 
 /// The best rows of each of `sources`, each beside its source's position, laid in the order of `sources` and in one
@@ -1049,7 +1106,17 @@ async fn memories<D: Daemon>(
             let held = memories.iter().filter(|(_, memory): &&(usize, Memory)| {
                 memory.matched == terms && !memory.is_undecided
             });
-            if held.count() >= limit {
+            // With [`by_turns`] a first row of this part stands behind the first rows of the places ahead alone, so
+            // the part is passed over where `limit` places ahead each hold a row with every term.
+            let ahead = if by_turns() {
+                let places: HashSet<(usize, bool)> = held
+                    .map(|(of, memory)| (*of, own_first() && !memory.is_own()))
+                    .collect();
+                places.len()
+            } else {
+                held.count()
+            };
+            if ahead >= limit {
                 late = budget.left().is_zero();
                 continue;
             }
@@ -1538,9 +1605,21 @@ async fn keys<D: Daemon>(
         // Equal memories stand on neighboring places, so the places in their order fit the rows in the keys' order.
         let ranks: Vec<usize> = keyed.iter().map(|keyed| keyed.rank).collect();
         keyed = best(usize::MAX, keyed, |keyed| (&keyed.memory, &keyed.first_id));
-        if own_first() {
-            // The order of [`ranking`], in which the principal's own rows stand ahead of the workspace's.
-            keyed.sort_by_key(|keyed| (Reverse(keyed.memory.matched), !keyed.memory.is_own()));
+        if own_first() || by_turns() {
+            // The order of [`ranking`] among the rows of one source: by their terms, then by their turns, then the
+            // principal's own rows ahead of the workspace's.
+            let behind = |keyed: &Keyed| own_first() && !keyed.memory.is_own();
+            let turns = turns(by_turns(), &keyed, |keyed| {
+                (behind(keyed), keyed.memory.matched)
+            });
+            let mut ordered: Vec<_> = (keyed.into_iter().zip(turns))
+                .map(|(keyed, turn)| {
+                    let key = (Reverse(keyed.memory.matched), turn, behind(&keyed));
+                    (key, keyed)
+                })
+                .collect();
+            ordered.sort_by_key(|(key, _)| *key);
+            keyed = ordered.into_iter().map(|(_, keyed)| keyed).collect();
         }
         for (keyed, rank) in keyed.iter_mut().zip(ranks) {
             keyed.rank = rank;
@@ -1682,6 +1761,72 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::*;
+
+    /// Prototype of the outside seat h366. The one list of a Find under each pair of the two switches, over two sources:
+    /// the first holds a row of its principal's own and two of the workspace's, the second one row of the newest commit
+    /// and one that holds both terms. The terms come first in all four. With neither switch the first source's rows
+    /// stand by their commits ahead of the second's; with the first the own row leads them; with the second the newest
+    /// of each source stands ahead of the second newest of either; with both the own rows are a place of their own.
+    /// The default branch's order, by the commit ahead of the source's place, puts the second source's newest row first
+    /// of those that hold one term, which every row of these four lists contradicts.
+    #[test]
+    fn the_one_list_stands_by_terms_then_by_turn_place_own_and_commit() {
+        let row = |id: &str, matched, recency, own| {
+            let scope = if own {
+                Scope::Principal
+            } else {
+                Scope::Workspace
+            };
+            Memory {
+                matched,
+                recency,
+                object_id: id.to_owned(),
+                revision: 1,
+                attribution: Some(Attribution {
+                    scope,
+                    author: None,
+                    applies_to: None,
+                }),
+                is_undecided: false,
+            }
+        };
+        // The rows of a source stand in rank order, and with the first switch its principal's own rows ahead of them.
+        let rows = |own_first: bool| {
+            let own = (0, row("own-1", 1, 1, true));
+            let mut rows = vec![
+                (0, row("first-5", 1, 5, false)),
+                (0, row("first-2", 1, 2, false)),
+            ];
+            rows.insert(if own_first { 0 } else { 2 }, own);
+            rows.push((1, row("both-3", 2, 3, false)));
+            rows.push((1, row("second-9", 1, 9, false)));
+            rows
+        };
+        let laid = |own_first, by_turns| {
+            let list = ranking_by(rows(own_first), Vec::new(), 2, own_first, by_turns);
+            let ids = list.into_iter().map(|record| match record {
+                Ranked::Memory(_, memory) => memory.object_id,
+                Ranked::Candidate(..) => unreachable!("the list holds no candidate"),
+            });
+            ids.collect::<Vec<_>>()
+        };
+        assert_eq!(
+            laid(false, false),
+            ["both-3", "first-5", "first-2", "own-1", "second-9"]
+        );
+        assert_eq!(
+            laid(true, false),
+            ["both-3", "own-1", "first-5", "first-2", "second-9"]
+        );
+        assert_eq!(
+            laid(false, true),
+            ["both-3", "first-5", "second-9", "first-2", "own-1"]
+        );
+        assert_eq!(
+            laid(true, true),
+            ["both-3", "own-1", "first-5", "second-9", "first-2"]
+        );
+    }
 
     /// The words the document's sentence lists in backticks are the constant's, and the bytes it names are the bound
     /// [`scan_query`] holds the kept terms to, so neither changes alone.

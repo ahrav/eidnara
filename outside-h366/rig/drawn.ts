@@ -5,7 +5,9 @@
 //   tip:      more terms, then the newer commit;
 //   place:    more terms, then the place of the source in the request, then the newer commit;
 //   ownfirst: more terms, then the place of the source, then the person's own ahead of the workspace's, then the commit.
-// Usage: H366_BUILD=<build> [H366_OWN_FIRST=1] bun drawn.ts <data-root-name> <tip|place|ownfirst> <seeds>
+//   turns:    more terms, then the turn (the newest of each source ahead of the second newest of any), then the place;
+//   turnsown: the same with each source in two places, the person's own records and the workspace's.
+// Usage: H366_BUILD=<build> [H366_OWN_FIRST=1] [H366_TURNS=1] bun drawn.ts <data-root-name> <tip|place|ownfirst|turns|turnsown> <seeds>
 import { BUILD, Gateway, put, seed, startDaemon, stopDaemon } from "./lib";
 
 const [root, model, seedsText] = process.argv.slice(2);
@@ -61,10 +63,29 @@ for (let s = 1; s <= seeds; s++) {
         for (const query of [[a], [b], [a, b]]) {
             const matched = (record: Drawn) => query.filter((term) => record.terms.has(term)).length;
             const place = (record: Drawn) => (model === "tip" ? 0 : sources.indexOf(record.source));
-            const tier = (record: Drawn) => (model === "ownfirst" && !record.own ? 1 : 0);
+            const tier = (record: Drawn) =>
+                (model === "ownfirst" || model === "turnsown") && !record.own ? 1 : 0;
+            // The turn of a record: how many newer records of its place hold as many of the query's terms.
+            const turn = (record: Drawn) =>
+                model === "turns" || model === "turnsown"
+                    ? drawn.filter(
+                          (other) =>
+                              matched(other) === matched(record) &&
+                              place(other) === place(record) &&
+                              tier(other) === tier(record) &&
+                              other.seq > record.seq,
+                      ).length
+                    : 0;
             const ranked = drawn
                 .filter((record) => matched(record) > 0)
-                .sort((x, y) => matched(y) - matched(x) || place(x) - place(y) || tier(x) - tier(y) || y.seq - x.seq);
+                .sort(
+                    (x, y) =>
+                        matched(y) - matched(x) ||
+                        turn(x) - turn(y) ||
+                        place(x) - place(y) ||
+                        tier(x) - tier(y) ||
+                        y.seq - x.seq,
+                );
             for (const limit of LIMITS) {
                 const expected = ranked.slice(0, limit).map((record) => `${record.source}:${record.key}`);
                 const { answer } = await aun.find(query.join(" "), sources, limit);
@@ -81,7 +102,7 @@ for (let s = 1; s <= seeds; s++) {
         }
     }
 }
-console.log(`build ${BUILD}${process.env.H366_OWN_FIRST ? ", own first" : ""}, reference ${model}: ${seeds} seeds, ${records} records, ${finds} Finds; answers that differ from the reference or hold a source that is not complete: ${differing}`);
+console.log(`build ${BUILD}${process.env.H366_OWN_FIRST ? ", own first" : ""}${process.env.H366_TURNS ? ", by turns" : ""}, reference ${model}: ${seeds} seeds, ${records} records, ${finds} Finds; answers that differ from the reference or hold a source that is not complete: ${differing}`);
 for (const line of shown) console.log(line);
 console.log(`gateway exit ${await aun.close()}`);
 await stopDaemon(root, true);

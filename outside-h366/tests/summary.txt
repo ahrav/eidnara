@@ -1,5 +1,5 @@
 The tests nearest to a Find's ranking, by commit of the prototype (outside seat h366), debug profile, x86_64.
-proto1 = fe3f61e4b, proto2 = 40600b0e4, proto3 = 45c932a25, proto4 = cf32b7396 (its switch off in every test).
+proto1 = fe3f61e4b, proto2 = 40600b0e4, proto3 = 45c932a25, proto4 = cf32b7396, proto5 = the fifth step (the switches off in every test).
 
 == proto1-portable-contract.log
    passed 280, failed 0
@@ -96,6 +96,35 @@ proto1 = fe3f61e4b, proto2 = 40600b0e4, proto3 = 45c932a25, proto4 = cf32b7396 (
 == proto4-clippy.log
    passed 0, failed 0
    exit=0
+== proto4-clippy-daemon.log
+   passed 0, failed 0
+   exit=0
 == proto4-fmt.log
+   passed 0, failed 0
+   exit=0
+== proto5-daemon-portable_gateway.log
+   passed 352, failed 11
+   test end::behind_an_end_of_an_alias_the_gateway_answers_as_one_that_never_reached_it ... FAILED
+   test reach::a_find_over_drawn_workspaces_answers_the_one_sort_of_their_records ... FAILED
+   test reach::a_deadline_ahead_of_the_cut_is_an_earlier_cause_than_a_tie_past_the_bound ... FAILED
+   test reach::a_restore_in_the_middle_of_a_cold_find_leaves_a_gap ... FAILED
+   test reach::a_route_lost_alone_is_its_sources_loss_and_a_lost_connection_the_gateways ... FAILED
+   test reach::a_record_hidden_between_the_checks_of_two_sources_is_no_result ... FAILED
+   test reach::an_alias_whose_memory_is_off_answers_as_binds_own_workspace_does ... FAILED
+   test reach::the_sources_of_a_find_share_one_deadline ... FAILED
+   test scripted::host_records_scripted::a_find_of_both_sources_ranks_and_cuts_one_list ... FAILED
+   test reach::an_alias_under_a_users_directory_that_is_not_followed_answers_as_one_with_no_memory ... FAILED
+   test reach::an_alias_keeps_the_memory_switch_that_its_reach_read ... FAILED
+   exit=101
+== proto5-gateway-conformance-contract.log
+   passed 636, failed 0
+   exit=0
+== proto5-daemon-isolation-build.log
+   passed 89, failed 0
+   exit=0
+== proto5-clippy-gateway.log
+   passed 0, failed 0
+   exit=0
+== proto5-fmt.log
    passed 0, failed 0
    exit=0
