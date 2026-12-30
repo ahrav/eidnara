@@ -25,7 +25,15 @@
    hints, and `eidnara_memory` is one tool for reads and writes. (`OUTSIDE-use-pi-gate-asks-before-reads`)
 4. Under the person's `"permission": "deny"` OpenCode with Eidnara still names `task` to the model, and the refusal
    shows the id of Eidnara's hidden agent. (`OUTSIDE-use-deny-all-leaves-task`)
-5. The prototype and what it changes in the table. (`OUTSIDE-use-ask-prototype`)
+5. The prototype and what it changes in the table; the question as OpenCode's terminal draws it.
+   (`OUTSIDE-use-ask-prototype`)
+6. In Pi the words `--tools -eidnara_memory` do nothing in a new session and take the tool away for good in a
+   continued one; `--tools +eidnara_memory` brings it back; the README names neither. (`OUTSIDE-use-pi-switch-new-and-continued`)
+
+The table was filed as `OUTSIDE-use-result-table` and `OUTSIDE-use-result-table-2`, the result as `OUTSIDE-use-result`.
+Two records with no fault found: the person's own `/eidnara-memory-mark` passes a rule that denies every tool, and typed
+again it answers "Unchanged" and writes nothing; a sentence that the person types is still read by automatic capture
+under such a rule, which has its own switch (`memory.auto_capture`).
 
 ## To run the tables
 
@@ -43,7 +51,8 @@ H373_RECORDS=/path/to/pi.jsonl bun test $PWD/../../outside/h373/rig/say-pi.test.
 ```
 
 `H373_ONLY=<part of a rule's name>` runs the rules whose name holds it; `controls`, `delegated`, `command`,
-`headless` and `denyall` name the other groups of the OpenCode file. `H373_SENTENCES=<file>` writes the lines of each
+`headless`, `denyall`, `typed` and `terminal` name the other groups of the OpenCode file, `controls` and `advice` those
+of the Pi file (`H373_ALWAYS=1` has the terminal cell choose "Allow always"). `H373_SENTENCES=<file>` writes the lines of each
 first request that name `eidnara_memory` outside the tool's own declaration.
 
 At the tip's plugins 8 of OpenCode's 32 tests fail (the four `ask` rules, the two rules by action, the control's
@@ -54,7 +63,7 @@ the tip's plugins put `origin/main`'s copy of the two prototype files in place a
 ## Limits
 
 The model was the repository's scripted mock provider: nothing here says what a real model does at a refusal. The
-questions were counted at `opencode serve`'s `GET /permission` and at Pi's RPC lines; no terminal of either harness was
-opened. A debug build of the daemon served. The final table is one run a build; each cell of the main tables ran at
-least twice at the tip's plugins and twice at the prototype's over the bet, with the same counts. A typed correction
-(automatic capture) under these rules was not run. Pi 1.10.0 and OpenCode 1.19.6 alone were run.
+questions were counted at `opencode serve`'s `GET /permission` and at Pi's RPC lines. A debug build of the daemon served. The final table is one run a build; each cell of the main tables ran at
+least twice at the tip's plugins and twice at the prototype's over the bet, with the same counts. Automatic capture was
+run for one typed sentence under two rules; a typed correction of a stored rule was not. Pi 1.10.0 and OpenCode 1.19.6
+alone were run. OpenCode's terminal was read at a pseudo terminal for the prototype's question alone.
