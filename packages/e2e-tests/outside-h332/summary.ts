@@ -4,7 +4,7 @@
  * turns the model's request went out without the history that the daemon held as rendered (or with a summary that the
  * daemon does not hold), which messages no request told, and whether the last turn has the three things in agreement.
  *
- * Run from packages/e2e-tests: bun outside-h332/summary.ts <out-dir> [family-prefix]
+ * Run from packages/e2e-tests: bun outside-h332/summary.ts <out-dir> [family-prefix | ^pattern]
  */
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -104,7 +104,7 @@ function verdict(events: Json[], control: Json[]): Verdict {
 
 const names = readdirSync(join(OUT, "cases")).sort();
 const families = [...new Set(names.map((name) => name.split(".")[0] as string))].filter(
-    (family) => !FAMILY || family.startsWith(FAMILY),
+    (family) => !FAMILY || (FAMILY.startsWith("^") ? new RegExp(FAMILY).test(family) : family.startsWith(FAMILY)),
 );
 const totals: string[] = [];
 for (const family of families) {

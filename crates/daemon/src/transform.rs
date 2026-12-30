@@ -8698,9 +8698,11 @@ pub(crate) fn split_unrequested_drops(
         .collect::<Vec<_>>();
     pending.into_iter().partition(|drop| {
         let target = drop.target_id.as_str();
-        let (Some(_), Some(tag), Some(place)) =
-            (drop.command_id.as_ref(), tag_of.get(target), place_of.get(target))
-        else {
+        let (Some(_), Some(tag), Some(place)) = (
+            drop.command_id.as_ref(),
+            tag_of.get(target),
+            place_of.get(target),
+        ) else {
             return false;
         };
         !calls.iter().any(|(call_place, tags)| {
