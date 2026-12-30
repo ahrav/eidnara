@@ -3043,6 +3043,45 @@ async fn a_plan_is_recorded_on_no_rule_and_on_no_plan_of_other_words() {
     }
 }
 
+/// A message waits, and the user states a plan again in a message that holds more than the plan. Where the answer quotes
+/// the plan beside an unrelated paragraph and names it as its copy, the plan's record names the message. Where the plan
+/// stands above a fenced block and the answer holds no memory, the row stays as it is: the daemon adds a repeat of a plan
+/// only for a message that is the plan's words alone, and a block under them can say what the user asks of the plan.
+#[tokio::test]
+async fn a_plan_beside_other_words_is_stated_again_where_the_answer_names_it() {
+    if ran_in_a_child("a_plan_beside_other_words_is_stated_again_where_the_answer_names_it") {
+        return;
+    }
+    let quoted = |offered: &Value| {
+        json!({"lifetime": "current_work", "content": PLAN, "quote": PLAN,
+            "duplicate_of": offered_id(offered, PLAN)})
+    };
+    for (typed, answer, recorded) in [
+        (
+            format!("{PLAN}\n\nThe importer tests are slow today."),
+            &quoted as Answer<'_>,
+            true,
+        ),
+        (format!("{PLAN}\n\n```\nretries = 3\n```"), &none, false),
+    ] {
+        let daemon = start().await;
+        let opencode = (bind_opencode(&daemon).await, SECOND);
+        offer_on(&daemon, PI_SESSION, ("typed-1", "user", PLAN)).await;
+        extract_on(&daemon, PI_SESSION, a_plan).await;
+        let before = record_of(&daemon, PLAN).await;
+        offer_on(&daemon, opencode, ("waits", "user", OTHER)).await;
+        offer_on(&daemon, PI_SESSION, ("typed-2", "user", &typed)).await;
+        extract_on(&daemon, PI_SESSION, answer).await;
+        let after = record_of(&daemon, PLAN).await;
+        if recorded {
+            assert_eq!(after.1["stated_again"]["message"], "typed-2", "{after:?}");
+        } else {
+            assert_eq!(after, before, "{typed}");
+        }
+        daemon.shutdown().await;
+    }
+}
+
 /// The user marks a plan stale while the model answers for a message that states it again, and the answer holds no
 /// memory. The Kernel then serves no approved plan of these words, so the commit writes the repeat as a statement of its
 /// own. It is work in progress, as the plan was. A daemon whose repeat names no class writes a lasting rule, which the

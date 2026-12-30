@@ -3221,3 +3221,56 @@ pub(super) fn run_copy(
 mod failure_evidence;
 pub(super) use failure_evidence::{completes_failure_line, is_output_failure_line, printable};
 pub(super) mod pasted_text;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The daemon adds a repeat only of a statement of the user. A row that is
+    /// served on `auto_inject`, that the route may change and whose text is the
+    /// whole message, but that has no label of the user's, gives none.
+    #[test]
+    fn a_row_without_the_users_label_has_no_held_repeat() {
+        let words = "Next, move the retry budget into the client config.";
+        let repeats = |content: String| {
+            let messages = vec![CaptureMessage {
+                id: "m1".into(),
+                role: CaptureRole::User,
+                text: words.into(),
+                own_id: true,
+            }];
+            let row: ExistingCaptureMemory = serde_json::from_value(serde_json::json!({
+                "id": "mem_plan",
+                "category": "PROJECT_RULES",
+                "content": content,
+                "can_replace": true,
+                "source_revision": 1,
+                "created_commit_seq": 1,
+                "user_statement": true,
+                "current_work": true,
+            }))
+            .unwrap();
+            let plan = NativePlan {
+                reference_ids: ReferenceIds::Canonical,
+                jobs: Vec::new(),
+                messages,
+                existing: vec![row],
+                withheld: Vec::new(),
+                model: None,
+                kind: PlanKind::Extraction,
+                last_attempt: Vec::new(),
+                read: Vec::new(),
+            };
+            held_repeats(&plan, 0, [&[], &[]])
+        };
+        assert!(repeats(words.to_owned()).is_empty());
+        let held = repeats(format!("{}: {words}", super::super::USER_STATED));
+        let [held] = held.as_slice() else {
+            panic!("the user's own statement has one, and not {}", held.len());
+        };
+        assert_eq!(
+            (held.duplicate_of.as_deref(), held.lifetime),
+            (Some("mem_plan"), Some(Lifetime::CurrentWork))
+        );
+    }
+}

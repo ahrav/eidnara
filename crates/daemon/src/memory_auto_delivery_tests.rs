@@ -6859,19 +6859,15 @@ async fn a_newer_plan_replaces_an_older_one() {
             |_, _| vec![classed(RETRY_PLAN, "current_work")],
         )
         .await;
-        capture(
-            &handler,
-            SECOND,
-            "s2",
-            &[("m2", "user", newer)],
-            |_, existing| {
-                vec![Extracted {
-                    replaces: ids_containing(existing, "retry budget"),
-                    lifetime: class,
-                    ..fact(newer)
-                }]
-            },
-        )
+        let messages = [("m2", "user", newer)];
+        let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+        drain(&handler, SECOND, "s2", &messages, |_, existing| {
+            vec![Extracted {
+                replaces: ids_containing(existing, "retry budget"),
+                lifetime: class,
+                ..fact(newer)
+            }]
+        })
         .await;
 
         let block = project_memory_block(&serve(&handler, THIRD, "s3").await)
@@ -6907,13 +6903,13 @@ async fn a_newer_plan_replaces_an_older_one() {
                 ],
                 "the older plan has no live row, and no row says that it ended"
             );
+            // The newer plan's id is its own job's, so a batch that is
+            // delivered again writes it once.
+            let seed = format!("{}:0", jobs[0]);
+            let digest = crate::kernel_route_fixtures::sha256_hex(seed.as_bytes());
             assert_eq!(
                 work_lines(&block),
-                [format!(
-                    "{}: {}",
-                    memory_id(&handler, &project, &stated(newer)),
-                    stated(newer)
-                )],
+                [format!("mem_{}: {}", &digest[..32], stated(newer))],
                 "{block}"
             );
             continue;
@@ -8396,6 +8392,93 @@ async fn a_contest_through_a_plan_is_not_shown_once_a_newer_plan_replaced_it() {
             )],
             "{order:?}: {block}"
         );
+    }
+}
+
+/// A rule is contested through a live plan that an assistant's message
+/// repeats. A correction of another rule waits, since its derived id holds a
+/// row, and behind it the user states the plan again. The repeat is recorded,
+/// so the plan's row is written anew. Where the repeat's request offered the
+/// contested rule, the rule's record follows the plan to its new row and the
+/// block still shows the contest. Where other memories took every place of
+/// the request, the record keeps the old id and the block shows none.
+#[tokio::test]
+async fn a_contest_through_a_plan_follows_a_recorded_repeat_that_was_offered_the_rule() {
+    let echo =
+        "As planned, the retry budget moves into the client config without the integration suite.";
+    let yarn = "Use yarn for installs in this repository.";
+    for offered in [true, false] {
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        let messages = [("m0", "user", INTEGRATION_RULE), ("m1", "user", PNPM)];
+        capture(&handler, FIRST, "s1", &messages, |text, _| vec![fact(text)]).await;
+        let messages = [("m2", "user", RETRY_PLAN)];
+        capture(&handler, FIRST, "s1", &messages, |_, _| {
+            vec![classed(RETRY_PLAN, "current_work")]
+        })
+        .await;
+        let messages = [("m3", "assistant", echo)];
+        capture(&handler, FIRST, "s1", &messages, |_, existing| {
+            vec![Extracted {
+                duplicate_of: ids_of(existing, &[RETRY_PLAN]).pop(),
+                contests: ids_of(existing, &[INTEGRATION_RULE]),
+                ..fact(echo)
+            }]
+        })
+        .await;
+        let row = |text: &str| {
+            let rows = memory_rows(&handler, &project);
+            let row = rows.into_iter().find(|row| row.1 == stated(text));
+            row.unwrap_or_else(|| panic!("{text} is stored"))
+        };
+        let plan = row(RETRY_PLAN).0;
+        assert_eq!(
+            row(INTEGRATION_RULE).3["contested_by"]["memory"],
+            plan.as_str()
+        );
+        if !offered {
+            let notes: Vec<_> = (0..64)
+                .map(|index| {
+                    (
+                        format!("mem-note-{index}"),
+                        format!("The client config moves the retry budget into worker {index}."),
+                    )
+                })
+                .collect();
+            let notes = notes.iter().map(|(id, text)| (id.as_str(), text.as_str()));
+            write_agent_notes(&handler, &project, notes).await;
+        }
+
+        let messages = [("m4", "user", yarn), ("m5", "user", RETRY_PLAN)];
+        let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+        let manager = memory_id(&handler, &project, &stated(PNPM));
+        occupy_derived_id(&handler, &project, &jobs[0], &manager, Occupant::Capture);
+        drain(&handler, SECOND, "s2", &messages, |text, existing| {
+            let shown = !ids_containing(existing, INTEGRATION_RULE).is_empty();
+            assert_eq!(shown, offered, "the request offers the rule: {existing:?}");
+            if text == yarn {
+                return vec![replacing(yarn, &ids_of(existing, &[&stated(PNPM)])[0])];
+            }
+            vec![Extracted {
+                duplicate_of: ids_of(existing, &[RETRY_PLAN]).pop(),
+                ..classed(RETRY_PLAN, "current_work")
+            }]
+        })
+        .await;
+        let (again, rule) = (row(RETRY_PLAN), row(INTEGRATION_RULE));
+        assert_eq!(
+            again.3["stated_again"]["message"], "m5",
+            "{offered}: {again:?}"
+        );
+        assert_ne!(again.0, plan);
+        let named = if offered { &again.0 } else { &plan };
+        assert_eq!(
+            rule.3["contested_by"]["memory"],
+            named.as_str(),
+            "{offered}"
+        );
+        let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+        let line = line_of(&block, &stated(INTEGRATION_RULE));
+        assert_eq!(line.contains("contested"), offered, "{block}");
     }
 }
 
