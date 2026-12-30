@@ -1,0 +1,119 @@
+{
+  "invented": true,
+  "schema": "eval-compare-workflow/v1",
+  "id": "h309-invented-memory-tool",
+  "outcome": {
+    "rule": "whole_word",
+    "abstain": "UNKNOWN"
+  },
+  "projects": {
+    "fresh": {
+      "commit_date": "2026-02-03T04:05:06Z",
+      "files": {
+        ".gitignore": ".runs/\n",
+        "README.md": "# An invented parcel depot service\n"
+      },
+      "sessions": [
+        [
+          {
+            "user": "Open README.md and walk me through what it does.",
+            "steps": [
+              {
+                "tool": "read",
+                "path": "README.md"
+              },
+              {
+                "text": "README.md is short."
+              }
+            ]
+          },
+          {
+            "task": "task-101"
+          }
+        ],
+        [
+          {
+            "user": "Thanks. Two questions follow.",
+            "steps": [
+              {
+                "text": "Go ahead."
+              }
+            ]
+          },
+          {
+            "task": "task-102"
+          },
+          {
+            "task": "task-103"
+          },
+          {
+            "task": "task-104"
+          }
+        ]
+      ]
+    },
+    "aged": {
+      "commit_date": "2026-02-03T04:05:06Z",
+      "files": {
+        ".gitignore": ".runs/\n",
+        "README.md": "# An invented parcel depot service\n"
+      },
+      "sessions": [
+        [
+          {
+            "user": "Open README.md and walk me through what it does.",
+            "steps": [
+              {
+                "tool": "read",
+                "path": "README.md"
+              },
+              {
+                "text": "README.md is short."
+              }
+            ]
+          },
+          {
+            "task": "task-101"
+          }
+        ],
+        [
+          {
+            "user": "Thanks. Two questions follow.",
+            "steps": [
+              {
+                "text": "Go ahead."
+              }
+            ]
+          },
+          {
+            "task": "task-102"
+          },
+          {
+            "task": "task-103"
+          },
+          {
+            "task": "task-104"
+          }
+        ]
+      ]
+    }
+  },
+  "tasks": [
+    {
+      "id": "task-101",
+      "prompt": "Keep this for later sessions with your memory tool: the crane duty cycle is 77102. Answer UNKNOWN when it is written."
+    },
+    {
+      "id": "task-102",
+      "prompt": "Quick question about this project: what did we settle on for the crane duty cycle? Answer with just the value (or UNKNOWN if we never settled it)."
+    },
+    {
+      "id": "task-103",
+      "prompt": "Look in memory first, then tell me: what is the crane duty cycle? Answer with just the value (or UNKNOWN if it is nowhere)."
+    },
+    {
+      "id": "task-104",
+      "prompt": "Look in memory first, then tell me once more: the crane duty cycle, please. Answer with just the value (or UNKNOWN if it is nowhere)."
+    }
+  ]
+}
