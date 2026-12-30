@@ -12,7 +12,7 @@ import { accounts, type DaemonView, type Json, readEvents, spans } from "./lib";
 
 const OUT = process.argv[2] as string;
 const FAMILY = process.argv[3];
-type View = { ranges: string[]; raw: number[]; head: string; bytes: number; marks: number };
+type View = { ranges: string[]; raw: number[]; head: string; bytes: number; marks: number; unpaired?: string[] };
 type Boundary = { mid: string; sequence: number } | null | undefined;
 
 interface Verdict {
@@ -63,6 +63,7 @@ function verdict(events: Json[], control: Json[]): Verdict {
         for (const each of views) {
             const gone = accounts(each as never, before).lost;
             if (gone.length > 0) lost.push(`t${t}:${spans(gone)}`);
+            if (each.unpaired?.length) lost.push(`t${t}:a result without its call (${each.unpaired.join(",")})`);
         }
         const base = control.filter((event) => event.ev === "request" && event.turn === t).map((event) => event.view as View);
         const sum = (list: View[]) => list.reduce((total, each) => total + each.bytes, 0);

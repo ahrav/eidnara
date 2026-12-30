@@ -57,6 +57,8 @@ export interface RequestView {
     bytes: number;
     /** How many of its messages hold the mark of the tool output that a case drops. */
     marks: number;
+    /** The calls whose result the request holds without the call in the assistant message before it. A provider refuses such a request. */
+    unpaired: string[];
     /** Where asked for: the role and the first characters of each message. */
     heads?: string[];
 }
@@ -65,6 +67,24 @@ export const PI_COMPACTED =
     "The conversation history before this point was compacted into the following summary:";
 
 export const MARK = "H332MARK";
+
+/** The ids of the tool calls whose result stands in `messages` without the call in the nearest assistant message before it, for Pi's messages. */
+export function unpairedResults(messages: readonly unknown[]): string[] {
+    const unpaired: string[] = [];
+    let calls = new Set<string>();
+    for (const message of messages as { role?: string; content?: unknown; toolCallId?: unknown }[]) {
+        if (message.role === "assistant")
+            calls = new Set(
+                (Array.isArray(message.content) ? (message.content as { type?: string; id?: unknown }[]) : [])
+                    .filter((part) => part.type === "toolCall")
+                    .map((part) => String(part.id)),
+            );
+        else if (message.role === "toolResult") {
+            if (!calls.has(String(message.toolCallId))) unpaired.push(String(message.toolCallId));
+        } else calls = new Set();
+    }
+    return unpaired;
+}
 
 export function requestView(messages: readonly unknown[], withHeads = false): RequestView {
     const texts = messages.map(textOf);
@@ -82,6 +102,7 @@ export function requestView(messages: readonly unknown[], withHeads = false): Re
         histories: texts.filter((text) => text.includes("<session-history>")).length,
         bytes: texts.reduce((sum, text) => sum + Buffer.byteLength(text), 0),
         marks: texts.filter((text) => text.includes(MARK)).length,
+        unpaired: unpairedResults(messages),
         ...(withHeads
             ? {
                   heads: messages.map(

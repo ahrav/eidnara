@@ -31,6 +31,8 @@ interface Case {
     /** What the stored answers and the first turns say of the window: 172,000 of 200,000 begins a summary, 20,000 begins none. */
     pressure?: number;
     inputs?: number[];
+    /** The number of a stored assistant message that calls a tool; the message behind it is the result. */
+    toolAt?: number;
     /** Settings of the user's file for this case. */
     config?: Json;
     child?: string;
@@ -58,7 +60,29 @@ const message = (n: number, timestamp: number, input: number): Json =>
               timestamp,
           };
 
-function writeSession(file: string, session: string, project: string, input: number): void {
+/** The stored step that calls `read`, and its result, whose number is in the call's id. */
+const stored = (n: number, timestamp: number, input: number, toolAt: number | undefined): Json =>
+    n === toolAt
+        ? {
+              ...message(2, timestamp, input),
+              content: [
+                  { type: "text", text: textFor(n, TOKENS) },
+                  { type: "toolCall", id: `call-${n + 1}`, name: "read", arguments: { path: "out-1.txt" } },
+              ],
+              stopReason: "toolUse",
+          }
+        : toolAt !== undefined && n === toolAt + 1
+          ? {
+                role: "toolResult",
+                toolCallId: `call-${n}`,
+                toolName: "read",
+                content: [{ type: "text", text: textFor(n, TOKENS) }],
+                isError: false,
+                timestamp,
+            }
+          : message(n, timestamp, input);
+
+function writeSession(file: string, session: string, project: string, input: number, toolAt?: number): void {
     const lines = [
         { type: "session", version: 3, id: session, timestamp: new Date(BASE_MS).toISOString(), cwd: project },
         ...Array.from({ length: COUNT }, (_, index) => ({
@@ -66,7 +90,7 @@ function writeSession(file: string, session: string, project: string, input: num
             id: `m${index + 1}`,
             parentId: index === 0 ? null : `m${index}`,
             timestamp: new Date(BASE_MS + (index + 1) * 1_000).toISOString(),
-            message: message(index + 1, BASE_MS + (index + 1) * 1_000, input),
+            message: stored(index + 1, BASE_MS + (index + 1) * 1_000, input, toolAt),
         })),
     ];
     writeFileSync(file, lines.map((line) => `${JSON.stringify(line)}\n`).join(""));
@@ -149,7 +173,7 @@ async function runCase(test: Case): Promise<Json[]> {
         await awaitStore(stack, root);
         mkdirSync(project, { recursive: true });
         userConfig(configHome, stack.connectionFile, test.config);
-        if (!isOpenCode) writeSession(file, session, project, test.pressure ?? 172_000);
+        if (!isOpenCode) writeSession(file, session, project, test.pressure ?? 172_000, test.toolAt);
         writeFileSync(join(project, "out-1.txt"), `${MARK} ${SENTENCE.repeat(60)}\n`.repeat(4));
         let startTurn = 1;
         for (let phase = 1; phase <= 4 && startTurn <= TURNS; phase += 1) {
@@ -339,6 +363,7 @@ const CASES: Case[] = [
     ),
     ...family("pi-back-pre", { scenario: "fold", quietFrom: 2, back: { turn: 4, to: "pre" } }, backCuts),
     ...family("pi-back-post", { scenario: "fold", quietFrom: 2, back: { turn: 4, to: "post" } }, backCuts),
+    ...[54, 55, 56].flatMap((toolAt) => family(`pi-fold-tool${toolAt}`, { scenario: "fold", quietFrom: 2, toolAt }, foldCuts)),
     ...family("pi-fork", { scenario: "fold", quietFrom: 2, fork: { turn: 4 } }, forkCuts),
     ...family("pi-dropfork", { ...PI_DROP, fork: { turn: 4 } }, [cut(4, "T", "L"), cut(4, "T+", "Kh"), cut(4, "T+", "Kd")]),
     ...CASES_OPENCODE,
