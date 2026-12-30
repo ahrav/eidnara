@@ -1200,7 +1200,13 @@ pub fn accept_selected_proposal(
         question_template_revision: question.revision(),
         scope_id: Some(scope_id),
     };
-    let accepted = store.accept_review_proposal(&acceptance);
+    // Asked inside the settlement's own commit, so no archive comes between the question and the write.
+    let digest = &acceptance.run.project_digest;
+    let admits = |envelope: &kernel::Envelope<'_>| {
+        let error = kernel::KernelError::AdmissionPolicy;
+        crate::kernel_routes::archive::refuse_write(envelope, digest, error)
+    };
+    let accepted = store.accept_review_proposal(&acceptance, admits);
     let applied = matches!(&accepted, Ok(outcome) if !outcome.replayed);
     if !applied && settled_memory_erased(store, &acceptance.run, &acceptance.proposal)? {
         return Err(AcceptRefusal::Receipt(ReadRefusal::NotSelected));

@@ -3,6 +3,7 @@
 
 mod stub;
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use portable_conformance::{
@@ -865,11 +866,15 @@ fn a_find_with_candidates_is_answered_exactly_where_a_bind_lists_them_for_its_so
         listing
     }
     for listing in [without_find as stub::Listing, once_without_find] {
-        let result = alone(&mut Stub::new(listing), &find("memory", refused));
+        let case: Case = serde_json::from_str(&find("memory", refused)).unwrap();
+        let report = run(&mut Stub::new(listing), &[case], HOST_REVISION);
+        let result = &report.cases[0].result;
         assert!(
-            matches!(&result, CaseResult::Fail { step: Some(1), reason } if reason.contains("candidates for a source it serves no Find on")),
+            matches!(result, CaseResult::Fail { step: Some(1), reason } if reason.contains("candidates for a source it serves no Find on")),
             "{result:?}"
         );
+        // The answer is refused, so its version is none that the run bound.
+        assert_eq!(report.bound_versions, BTreeSet::new());
     }
 }
 
@@ -1181,6 +1186,7 @@ fn a_provider_that_lists_a_capability_and_leaves_its_case_unserved_fails_the_run
 #[test]
 fn a_run_in_which_no_case_passed_fails_and_an_unchecked_case_fails_before_any_call() {
     let mut stub = Stub::new(|_| vec![]);
+    stub.served = vec![1, 2];
     let case: portable_conformance::Case = serde_json::from_str(TWO_BINDS).unwrap();
     let report = run(&mut stub, &[case], HOST_REVISION);
     assert!(matches!(
@@ -1189,6 +1195,8 @@ fn a_run_in_which_no_case_passed_fails_and_an_unchecked_case_fails_before_any_ca
     ));
     assert!(report.listed_but_not_served.is_empty());
     assert!(!report.passed, "a run with nothing passed is not green");
+    // The version counts though its Bind lists nothing and no case is served; the refusal's 2 does not.
+    assert_eq!(report.bound_versions, BTreeSet::from([1]));
 
     let unchecked = r#"{"name": "t", "steps": [{"put": {"memory": "m", "workspace": "nowhere",
         "category": "c", "summary": "s", "rationale": "r", "writer": "w", "lineage": "l"}}]}"#;
@@ -1217,10 +1225,12 @@ fn a_run_in_which_no_case_passed_fails_and_an_unchecked_case_fails_before_any_ca
 fn the_report_names_the_contract_version_the_build_and_the_host_revision() {
     let report = sample_run(&mut Stub::new(memory_only));
     assert_eq!(report.contract_version, 1);
+    assert_eq!(report.bound_versions, BTreeSet::from([1]));
     assert_eq!(report.build, BUILD);
     assert_eq!(report.host_revision, HOST_REVISION);
     let json = serde_json::to_value(&report).unwrap();
     assert_eq!(json["contract_version"], 1);
+    assert_eq!(json["bound_versions"], serde_json::json!([1]));
     assert_eq!(json["build"], BUILD);
     assert_eq!(json["host_revision"], HOST_REVISION);
     assert_eq!(
@@ -1242,6 +1252,11 @@ fn the_report_names_the_contract_version_the_build_and_the_host_revision() {
     assert_eq!(failed["result"], "fail");
     assert_eq!(failed["step"], 3);
     assert!(failed["reason"].is_string(), "{failed}");
+    // A run accepted no version where each Bind is refused, or answered at a version that it did not offer.
+    for fault in [Fault::RefusesBinds, Fault::UnofferedVersion] {
+        let json = serde_json::to_value(sample_run(&mut faulty(fault))).unwrap();
+        assert_eq!(json["bound_versions"], serde_json::json!([]), "{fault:?}");
+    }
 }
 
 #[test]

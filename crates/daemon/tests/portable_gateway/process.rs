@@ -1140,6 +1140,13 @@ fn help_exits_0_with_the_usage_in_lines() {
       (prints a line only where the delete has begun, and exits 0 only where that line says done)
 ";
     assert!(usage.contains(delete), "{usage}");
+    let archive = "
+  workspace archive --workspace <id> [--directory <dir>] --operator <id>
+      (takes one workspace's memory out of use and keeps it; its people are served as with memory off)
+  workspace restore --workspace <id> [--directory <dir>] --operator <id>
+      (ends the archive; the workspace is served the memory that it holds)
+";
+    assert!(usage.contains(archive), "{usage}");
     assert!(usage.lines().all(|line| line.len() <= 110), "{usage}");
     let named = |command: &str| {
         let starts = |line: &&str| {
@@ -1189,7 +1196,7 @@ fn help_exits_0_with_the_usage_in_lines() {
         ),
         (
             &["workspace", "--help"],
-            "workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, or show --workspace <id> [--directory <dir>]",
+            "workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, or restore --workspace <id> [--directory <dir>] --operator <id>",
         ),
     ] {
         let refused = format!("eidnara-host: {reason}\n{usage}");

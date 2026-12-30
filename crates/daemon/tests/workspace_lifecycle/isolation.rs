@@ -1,11 +1,11 @@
 //! What an act of the shipped command on one workspace leaves for each reader of another one. The subject is the workspace
 //! that the two hand-overs and the delete are on; the first write goes to a workspace that held nothing.
 //!
-//! The first two tests share a scene: two fixture daemons at once, each on a data root of its own, and thirteen readers.
+//! The first three tests share a scene: two fixture daemons at once, each on a data root of its own, and thirteen readers.
 //! Each of them is a gateway process that binds once, when every record of the scene is written, and holds that binding
 //! to the test's end. A reader's look is the answer lines to one fixed list of Finds and Reads, the same list for each of
 //! the thirteen, so each is asked for every record of the scene. An act is an entry of `ACTS` with what the subject's
-//! three readers are served behind it. The third test sends statements again behind a delete, on one daemon of its own.
+//! three readers are served behind it. The fourth test sends statements again behind a delete, on one daemon of its own.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::os::unix::fs::DirBuilderExt as _;
@@ -15,13 +15,14 @@ use daemon::kernel_route_fixtures::read_request;
 use portable_gateway::unmapped_root;
 use serde_json::{Value, json};
 
+use super::archive::{archive, restore};
 use super::command::printed;
 use super::files::{send, start};
 use super::scene::{OPERATOR, done};
 use super::support::direct_host::FixtureProcess;
 use super::support::gateway_process::{
     GatewayProcess, bind, delete_command, ended, find, gateway_command, handle_of, private_dir,
-    read, text,
+    read, show_command, text,
 };
 use super::workspaces::{answers, missing, parsed, rows};
 
@@ -483,9 +484,39 @@ const NEWCOMER: Who = (OURS, "liam");
 /// The same name in another workspace, whose alias reaches the subject.
 const THROUGH_AN_ALIAS: Who = (Place::new(0, "workspace-b", By::Alias), "liam");
 
+const SHOW: Act = Act {
+    name: "a look at what the subject holds",
+    run: |scene| {
+        let shown = ended(show_command(
+            scene.daemons[OURS.root].root(),
+            &["--workspace", SUBJECT],
+        ));
+        let line = "{\"memories\":15,\"kept_for_one_person\":8,\"state\":\"open\"}\n";
+        assert_eq!((shown.0, shown.1.as_str()), (0, line), "{}", shown.2);
+        None
+    },
+    subject: Behind::TheFirstLook,
+};
+const ARCHIVE: Act = Act {
+    name: "an archive of the subject",
+    run: |scene| {
+        archive(scene.daemons[OURS.root].root(), SUBJECT);
+        None
+    },
+    subject: Behind::Nothing,
+};
+const RESTORE: Act = Act {
+    name: "a restore of the subject",
+    run: |scene| {
+        restore(scene.daemons[OURS.root].root(), SUBJECT);
+        None
+    },
+    subject: Behind::TheFirstLook,
+};
+
 /// A further act is one more entry. They run in this order on one scene, so one that takes the subject's records for
 /// good stands last.
-const ACTS: [Act; 4] = [
+const ACTS: [Act; 7] = [
     Act {
         name: "a first write to a workspace that held nothing",
         run: |scene| {
@@ -514,6 +545,9 @@ const ACTS: [Act; 4] = [
         run: |scene| Some(scene.first_look(THROUGH_AN_ALIAS).0),
         subject: Behind::TheFirstLook,
     },
+    SHOW,
+    ARCHIVE,
+    RESTORE,
     Act {
         name: "a delete of the subject's memory",
         run: |scene| {
@@ -561,6 +595,35 @@ async fn every_other_reader_reads_the_same_bytes_behind_each_act_on_one_workspac
         }
     }
     assert_eq!(differing, Vec::<String>::new());
+    scene.end(readers);
+}
+
+/// Under an archive the subject's three readers, each bound ahead of it, are answered the bytes that a reader of a
+/// workspace which holds nothing is, and the ten others their first; behind a `show` and behind the restore all thirteen
+/// are answered their first. It rejects a build that carries the state in the user's file, which turns memory off for each workspace of the
+/// data root, and one whose answers tell an archived workspace from an empty one.
+#[tokio::test]
+async fn an_archived_workspace_is_served_as_with_memory_off_and_no_other_reader_changes() {
+    let scene = Scene::lay().await;
+    let keys = scene.keys();
+    let mut readers = scene.readers();
+    let nobody = Place::new(0, "workspace-empty", By::Id);
+    let mut empty = scene.bound((nobody, "liam"));
+    let nothing = empty.look(&keys);
+    assert_eq!(empty.served(&keys, &nothing), Served::new());
+    empty.end();
+    for act in [&SHOW, &ARCHIVE, &RESTORE] {
+        assert!((act.run)(&scene).is_none(), "{} opens no reader", act.name);
+        for (reader, first) in &mut readers {
+            let ours = reader.who.0.memory() == OURS.memory();
+            let expected = match act.subject {
+                Behind::Nothing if ours => &nothing,
+                Behind::Nothing | Behind::TheFirstLook => &*first,
+            };
+            let who = reader.who;
+            assert_eq!(&reader.look(&keys), expected, "{who:?} behind {}", act.name);
+        }
+    }
     scene.end(readers);
 }
 
