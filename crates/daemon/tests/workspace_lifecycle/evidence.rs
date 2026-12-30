@@ -1736,6 +1736,7 @@ mod twins_h343 {
                 capture(&store, project, "msg-ended", &ended, at);
                 capture(&store, project, "msg-same", &same, at);
                 capture_in(STANDING, &store, project, ("msg-same", &same), at);
+                write(daemon, "ours", vec![insert("ours", "same")]).await;
                 let twin = ("msg-same", same.as_str());
                 capture_in("ses-theirs", &store, elsewhere.path(), twin, at + DAY_MS)
             });
@@ -1752,13 +1753,17 @@ mod twins_h343 {
             shelves.insert(STANDING, [(same.clone(), 1)].into());
             shelves.insert("ses-theirs", [(same.clone(), 1)].into());
             settled(&daemon, &shelves).await;
+            // Our memories of the words, each with whether it was erased.
+            let mut memories = vec![("ours".to_string(), false)];
             for step in 0..steps {
-                let act = match dice.roll(10) {
+                let act = match dice.roll(12) {
                     0 | 1 => "delete the session",
                     2 | 3 => "expire",
                     4..=6 => "capture again",
                     7 => "rebuild",
                     8 => "maintain",
+                    9 => "state again",
+                    10 => "erase",
                     _ => "materialize",
                 };
                 println!("seed {seed} step {step}: {act}");
@@ -1794,6 +1799,16 @@ mod twins_h343 {
                         rebuild(&daemon).await;
                     }
                     "maintain" => maintain(&daemon),
+                    "state again" => {
+                        let name = format!("ours-{step}");
+                        write(&daemon, &name, vec![insert(&name, "same")]).await;
+                        memories.push((name, false));
+                    }
+                    "erase" => {
+                        let at = dice.roll(memories.len());
+                        erase_once(&daemon, &memories[at].0).await;
+                        memories[at].1 = true;
+                    }
                     _ => materialize(&store),
                 }
                 drop(store);
@@ -1807,7 +1822,17 @@ mod twins_h343 {
                     "the twin's words are found"
                 );
             }
+            // Everything of ours ends: its memories erased, its session deleted, its captures expired.
             println!("seed {seed}: the end");
+            // A planted fault for the last check's own test: one memory of ours is left as it stands.
+            let kept = std::env::var("H343_PLANT").is_ok_and(|plant| plant == "keep-memory");
+            for (name, _) in memories.iter().skip(usize::from(kept)) {
+                erase_once(&daemon, name).await;
+            }
+            delete_session(&daemon).await;
+            daemon.store().expire_harness_captures(expiry).unwrap();
+            shelves.insert(SESSION, Shelf::new());
+            shelves.insert(STANDING, Shelf::new());
             let ended_went = !shelves[SESSION].contains_key(&ended);
             if seed % 2 == 0 {
                 materialize(&daemon.store());
@@ -1827,6 +1852,14 @@ mod twins_h343 {
                 );
             }
             assert_eq!(live_of(root, "ses-theirs"), [(same.clone(), 1)].into());
+            // Behind the rebuild a search of the family for a word of the shared text finds one row, the twin's, and
+            // the text that our memories alone held stands in no cell.
+            assert_eq!(
+                searched(root, "same0003"),
+                1,
+                "seed {seed}: the rows that hold the words"
+            );
+            assert_eq!(cells(root, families(root), &prose("samewhy", 12)), []);
             let home = daemon.shutdown_keeping_data().await;
             let copy = copied(home.path());
             if ended_went && seed % 2 == 1 {
