@@ -629,6 +629,9 @@ fn normalize_authority_note_route_tx(
     project: &str,
     route_project_root: &str,
 ) -> rusqlite::Result<()> {
+    if project == route_project_root {
+        return Ok(());
+    }
     let route = params![context_store_uuid, project, route_project_root];
     let moved = facade_ledger_scope(route_project_root, "");
     // The rows of the root, for each session: a key that stands under the project already keeps its answer. A project
@@ -9151,8 +9154,7 @@ impl MemoryStore {
             let named = resolved.entry(root).or_insert_with(|| canonical_root(root));
             named.clone()
         };
-        let bound = roots;
-        let roots = roots.map(&mut resolve);
+        let (bound, roots) = (roots, roots.map(&mut resolve));
         let is_bound = roots.iter().all(|root| bound.contains(&root.as_path()));
         let (mut proven, mut persons) = (None, Vec::new());
         for row in &rows {
@@ -9525,15 +9527,15 @@ impl MemoryStore {
     }
 
     /// Associate a daemon-bound route root with an authority identity. The route path
-    /// is transport vocabulary; the identity remains the key used by domain rows.
+    /// is transport vocabulary; the identity remains the key used by domain rows. Returns whether that changed a row, of the
+    /// binding or of what stood under the root.
     pub fn bind_authority_route(
         &self,
         context_store_uuid: &str,
         project: &str,
         route_project_root: &str,
-    ) -> Result<(), MemoryStoreError> {
+    ) -> Result<bool, MemoryStoreError> {
         self.bind_route(context_store_uuid, project, route_project_root, false)
-            .map(|_| ())
     }
 
     /// [`Self::bind_authority_route`] for a caller that yields to a live owner. The transaction that writes the binding first reads the route's row: when it names another `(context_store_uuid, project)` that holds a `PREPARING`, `MODULE`, or `DRAINING` authority in any domain, the row stays as it is and the call writes nothing. Returns whether the route is bound to the given identity when the call returns.
@@ -9546,7 +9548,7 @@ impl MemoryStore {
         self.bind_route(context_store_uuid, project, route_project_root, true)
     }
 
-    /// Writes the route's binding in one fenced transaction. With `yield_to_owner`, a route [`LIVE_ROUTE_BINDING_SQL`] finds bound to another identity keeps its row, and the result is `false`.
+    /// Writes the route's binding in one fenced transaction. With `yield_to_owner`, a route [`LIVE_ROUTE_BINDING_SQL`] finds bound to another identity keeps its row, and the result is `false`; else it is `true`. Without, the result is whether the transaction changed a row, of the binding or of what stood under the root.
     fn bind_route(
         &self,
         context_store_uuid: &str,
@@ -9581,6 +9583,7 @@ impl MemoryStore {
         }
         self.with_prepared_note_conn_fenced(route_project_root, write, |coordinated| {
             let tx = coordinated.tx();
+            let before = tx.total_changes();
             if yield_to_owner {
                 let owner = tx
                     .query_row(LIVE_ROUTE_BINDING_SQL, params![route_project_root], |row| {
@@ -9598,7 +9601,7 @@ impl MemoryStore {
                  VALUES (?1, ?2, ?3)
                  ON CONFLICT(route_project_root) DO UPDATE SET
                     context_store_uuid = excluded.context_store_uuid,
-                    project = excluded.project",
+                    project = excluded.project WHERE (context_store_uuid, project) <> (excluded.context_store_uuid, excluded.project)",
                 params![route_project_root, context_store_uuid, project],
             )?;
             // The trigger remains the direct-SQL safety net, but cleanup also belongs to
@@ -9607,9 +9610,9 @@ impl MemoryStore {
             // the vocabulary law independent of write ordering.
             normalize_authority_note_route_tx(tx, context_store_uuid, project, route_project_root)?;
             Ok(if is_replay {
-                WriteDisposition::Replay(true)
+                WriteDisposition::Replay(yield_to_owner || tx.total_changes() > before)
             } else {
-                WriteDisposition::Applied(true)
+                WriteDisposition::Applied(yield_to_owner || tx.total_changes() > before)
             })
         })
     }
@@ -37907,7 +37910,10 @@ mod shadow_tests {
 
     /// A route that gets a notes authority takes its notes to the authority's project, and the answers of their commands
     /// with them, for each session that ran one: a command delivered again is no new one there, and the session's delete
-    /// finds them. A key that stands there already keeps its answer. It fails a bind that leaves the ledger's rows.
+    /// finds them. A key that stands there already keeps its answer. It fails a bind that leaves the ledger's rows. Each bind
+    /// says whether it changed a row: it did where the route is new to it, where rows still stood under the root and where
+    /// another store of the same project takes the route, and a bind of what stands did not, also where the project is named
+    /// as the root is.
     #[test]
     fn binding_a_module_route_takes_the_answers_of_its_commands_along() {
         let dir = tempfile::tempdir().unwrap();
@@ -37940,7 +37946,7 @@ mod shadow_tests {
         let preparing = store
             .authority_begin_prepare("store-uuid", "project", "notes")
             .unwrap();
-        bind();
+        assert_eq!([bind(), bind()], [true, false]);
         assert_eq!(
             super::tests::answer_rows(&store, "ses\0/repo"),
             2,
@@ -37957,7 +37963,12 @@ mod shadow_tests {
                 true,
             )
             .unwrap();
-        bind();
+        assert_eq!([bind(), bind()], [true, false]);
+        let from_another_store = || {
+            let bound = store.bind_authority_route("another-uuid", "project", "/repo");
+            bound.unwrap()
+        };
+        assert_eq!([from_another_store(), from_another_store()], [true, false]);
         assert_eq!(super::tests::answer_rows(&store, "ses\0/repo"), 0);
         assert_eq!(run("project", "ses", "call", "again"), duplicate("words"));
         assert_eq!(
@@ -37977,9 +37988,18 @@ mod shadow_tests {
         assert_eq!(super::tests::answer_rows(&store, "ses\0/repo"), 0);
 
         // An authority whose project is named as the root is keeps its answers through a bind.
-        store
-            .bind_authority_route("store-uuid", "project", "project")
-            .unwrap();
+        let delivered = "INSERT INTO note_deliveries
+                (delivery_id, note_id, session_id, delivered_pass_fingerprint, project_path)
+            VALUES ('d1', 1, 'ses', 'pass-1', 'project')";
+        let delivery = store
+            .inner
+            .with_conn_unfenced(|conn| conn.execute(delivered, []));
+        assert_eq!(delivery.unwrap(), 1);
+        let to_its_own_name = || {
+            let bound = store.bind_authority_route("store-uuid", "project", "project");
+            bound.unwrap()
+        };
+        assert_eq!([to_its_own_name(), to_its_own_name()], [true, false]);
         assert_eq!(
             run("project", "other", "call", "again"),
             duplicate("other words")

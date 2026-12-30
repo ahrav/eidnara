@@ -2105,7 +2105,8 @@ struct FacadeScope {
     binding: SessionBinding,
     store: Option<Arc<MemoryStore>>,
     /// The count of first marks ahead of the question, for `ask_again`; `None` under a harness whose session the resolver
-    /// names, since the question is not asked there, and behind the bind that binds the route to an authority, ahead of which it was settled.
+    /// names, since the question is not asked there, and behind a bind of the route's authority that changed a row, which the
+    /// request had settled ahead of it.
     asked: Option<Option<u64>>,
 }
 
@@ -6158,7 +6159,8 @@ impl HandlerCore {
             context_store_uuid,
             project,
             binding.project_root.to_string_lossy().as_ref(),
-        )
+        )?;
+        Ok(())
     }
 
     /// The daemon-level `contradiction_candidates.enabled`, read again on each call so the sweep follows the user tier; bound routes keep the value frozen at bind.
@@ -8302,9 +8304,8 @@ impl HandlerCore {
     }
 
     /// Settles an act behind the lineage question that its request asked, for each method that acts on the session of its
-    /// route: behind the built answer of one that only answers, and ahead of the first write of one that writes: directly, but for `session.delete`,
-    /// whose wait for a thread and for the capture gate stands behind it.
-    /// `asked` is `first_marks` as it stood ahead of that question. Where the count has moved since, or a store has opened, a
+    /// route: behind the built answer of one that only answers, and ahead of the first write of one that
+    /// writes: directly, but for `session.delete`, whose wait for a thread and for the capture gate stands behind it. `asked` is `first_marks` as it stood ahead of that question. Where the count has moved since, or a store has opened, a
     /// first accepted transform of another person can have made the session hers, so the question is asked once more, and its
     /// answer settles the act. A request that asked no question or has written already (`None`), a route that names nobody, and
     /// one whose person holds the session's mark in this process compare nothing. The time from here to the write stays open.
@@ -8313,11 +8314,10 @@ impl HandlerCore {
         asked: Option<Option<u64>>,
         binding: &SessionBinding,
     ) -> Result<(), PreparedOutcome> {
-        let session = &binding.session;
         if asked.is_some_and(|asked| asked != self.first_marks())
-            && self.can_lose_session(session, &binding.reader())
+            && self.can_lose_session(&binding.session, &binding.reader())
         {
-            self.ask_lineage(session, binding).await?;
+            self.ask_lineage(&binding.session, binding).await?;
         }
         Ok(())
     }
@@ -14476,10 +14476,8 @@ impl HandlerCore {
         }
     }
 
-    /// Binds the route to the authority of the project that the arguments name, and says whether the route had none ahead of
-    /// that. `false` where they name no project, it has no authority, or the route is bound already. The store writes such a
-    /// binding again: it moves notes that still stand under the route's root to the project, and takes the authority's store
-    /// where two hold the project.
+    /// Binds the route to the authority of the project that the arguments name, and says whether that changed a row. `false`
+    /// where they name no project, it has no authority, or the route is bound to it with nothing left under its root.
     fn bind_facade_route_for_write(
         &self,
         store: &Option<Arc<MemoryStore>>,
@@ -14503,20 +14501,19 @@ impl HandlerCore {
                 code: "authority_route_lookup_failed".to_string(),
                 message: error.to_string(),
             })?;
-        let bound = store.authority_project_for_route(&route_project_root, authority_domain);
-        let binds = authority.is_some() && matches!(bound, Ok(None));
+        let mut wrote = false;
         if let Some((context_store_uuid, project, state)) = authority {
             if state != "MODULE" {
                 return Err(authority_draining_error(authority_domain));
             }
-            store
+            wrote = store
                 .bind_authority_route(&context_store_uuid, &project, &route_project_root)
                 .map_err(|error| PreparedOutcome::Error {
                     code: "authority_route_bind_failed".to_string(),
                     message: error.to_string(),
                 })?;
         }
-        Ok(binds)
+        Ok(wrote)
     }
 
     async fn resolve_facade_scope(
@@ -14621,7 +14618,7 @@ impl HandlerCore {
             if store.is_some() && requested_project.is_some() {
                 self.ask_again(asked, &binding).await?;
             }
-            // Where the route had no authority, the bind is the first write of the request, and no refusal stands behind it.
+            // Where the bind changes a row, it is the request's first write, and no refusal stands behind it.
             if self.bind_facade_route_for_write(&store, channel, arguments, authority_domain)? {
                 asked = None;
             }

@@ -847,29 +847,58 @@ async fn a_route_that_names_nobody_asks_nothing_again() {
     assert_eq!(next, ANOTHER_ROOTS_SESSION);
 }
 
-/// Behind the first note that names it, a route is bound to the project's authority, and each later note finds it so: the
-/// bind binds nothing anew, and the note is settled ahead of its own write. Her first pass behind the look for the authority
-/// refuses it. It rejects a request that counts as settled by the bind of a route that was bound already.
+/// A route is bound to the project's authority already, through the project's memories, and each note that names the project
+/// binds it again. Where nothing is left under the route's root, that changes no row: her first pass behind the bind refuses
+/// the note, and each row is as her pass left it. Where an earlier note still stands under the root, the bind moves it to the
+/// project, so the request has written, and it is served. It rejects a request that counts as settled by a bind that changed
+/// no row, and a refusal behind one that did.
 #[tokio::test(flavor = "current_thread")]
-async fn a_note_on_a_bound_route_is_settled_ahead_of_its_own_write() {
-    let (handler, store, _dir, root) = session_of_nobody().await;
-    let note = || facade_call("eidnara_note", note_of_the_memory_project());
-    let first = answer_on(&handler, NOBODYS, note()).await;
-    assert!(first.contains("Saved session note"), "{first}");
-    let bound = store.authority_project_for_route(root.to_str().unwrap(), "notes");
-    assert_eq!(bound.unwrap().as_deref(), Some(MEMORY_PROJECT));
-    let notes = || {
-        let tables = rows_of_each_table(&store).into_iter();
-        tables
-            .filter(|(name, _)| name == "notes")
-            .collect::<Vec<_>>()
-    };
-    let before = notes();
-    leave_at(&handler, AUTHORITY_LOOKED, her_first_pass(&handler));
-    let answer = answer_on(&handler, HIS, note()).await;
-    assert_eq!(answer, ANOTHER_ROOTS_SESSION);
-    assert_eq!(store.first_marks(), 1, "the hook ran");
-    assert_eq!(notes(), before);
+async fn a_note_on_a_bound_route_is_refused_only_where_the_bind_changed_nothing() {
+    for is_left_under_the_root in [false, true] {
+        let (handler, store, _dir, root) = session_made_by(NOBODYS, default_test_config()).await;
+        let handler = Arc::new(handler);
+        let root = root.to_str().unwrap();
+        activate_module_authority(&store, "context", MEMORY_PROJECT, root, "memories");
+        if is_left_under_the_root {
+            let earlier = json!({ "action": "write", "content": "an earlier note" });
+            let noted = answer_on(&handler, NOBODYS, facade_call("eidnara_note", earlier)).await;
+            assert!(noted.contains("Saved session note"), "{noted}");
+        }
+        activate_module_authority(&store, "context", MEMORY_PROJECT, "/elsewhere", "notes");
+        passes_settled(&handler).await;
+        let under_the_root = || {
+            let count = "SELECT count(*) FROM notes WHERE project_path = ?1";
+            let rows =
+                store.with_conn_for_test(|conn| conn.query_row(count, [root], |row| row.get(0)));
+            let rows: i64 = rows.unwrap();
+            rows
+        };
+        assert_eq!(under_the_root(), i64::from(is_left_under_the_root));
+        let (pass, behind) = (her_first_pass(&handler), Arc::new(Mutex::new(None)));
+        let (stored, saw) = (Arc::clone(&store), Arc::clone(&behind));
+        let bindings = |store: &MemoryStore| {
+            let tables = rows_of_each_table(store).into_iter();
+            let bindings = tables.filter(|(name, _)| name == "authority_route_bindings");
+            bindings.collect::<Vec<_>>()
+        };
+        let bound = bindings(&store);
+        leave_at(&handler, AUTHORITY_LOOKED, move || {
+            pass();
+            *saw.lock().unwrap() = Some(rows_of_each_table(&stored));
+        });
+        let note = facade_call("eidnara_note", note_of_the_memory_project());
+        let answer = answer_on(&handler, HIS, note).await;
+        let behind = behind.lock().unwrap().take().expect("the hook ran");
+        assert_eq!(store.first_marks(), 1);
+        assert_eq!(bindings(&store), bound);
+        assert_eq!(under_the_root(), 0);
+        if is_left_under_the_root {
+            assert!(answer.contains("Saved session note"), "{answer}");
+        } else {
+            assert_eq!(answer, ANOTHER_ROOTS_SESSION);
+            assert!(rows_of_each_table(&store) == behind);
+        }
+    }
 }
 
 /// On a route with a transient tool `todo_state.set` stores nothing and answers `ok`. Behind her first pass it is refused
