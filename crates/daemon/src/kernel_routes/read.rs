@@ -5137,26 +5137,6 @@ mod tests {
         }
     }
 
-    /// More pages of one erased row each than the block's walk loads do not end it ahead of an older live row, and it says
-    /// of no row that it was left out. It rejects a walk that counts each page.
-    #[test]
-    fn pages_of_erased_rows_alone_do_not_end_the_blocks_walk() {
-        let directory = tempfile::tempdir().unwrap();
-        let store = KernelStore::open(directory.path()).unwrap();
-        let project = ProjectBinding::new(directory.path());
-        let erased = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
-        let mut memories = vec![("live", "harbor")];
-        memories.extend(erased.map(|id| (id, "harbor")));
-        remember(&store, &project, &memories);
-        let noted = store.tip().unwrap();
-        erase(&store, &erased);
-        let (sessions, caps) = ([Some("another")], (1, MAX_READ_ROW_BYTES));
-        let read = canonical_memory::read_other_sessions(&store, &project, &sessions, noted, caps)
-            .unwrap();
-        assert!(!read.truncated);
-        assert_eq!(served_of(&Page::from(read)), served(&[("live", "harbor")]));
-    }
-
     /// An erase that lands between a plain page's two statements, for texts that the first does not take, leaves its
     /// rows out of the page, and the page answers the rows behind them. Ten memories of 1 MB fill a page and a part of
     /// another; two erases, the second in the read that the first had made anew, take seven of the eight that the first
@@ -5237,8 +5217,8 @@ mod tests {
         assert_eq!(served_of(&Page::from(block.unwrap())), left);
     }
 
-    /// A delete of the project's memory does what an erase of a record does, in each walk. It rejects a rule that knows
-    /// the erase of one record and not the delete's own batch.
+    /// A delete of the project's memory does what an erase of a record does, in each walk. The erase's rule on the wire is
+    /// held by the delete's own test there.
     #[test]
     fn a_deleted_projects_records_are_in_no_walk_at_an_earlier_commit() {
         use crate::kernel_route_fixtures::intent;

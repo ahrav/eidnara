@@ -1156,7 +1156,7 @@ pub(crate) fn lasting_rows(
 /// caller's row and byte caps, so with the read caps of 8,192 rows and
 /// 8 MiB the walk loads up to 64 MiB of payloads before it stops. Every
 /// row the walk judges counts, a session's own newer rows and work in
-/// progress past its caps among them, but for a page of erased rows alone. The limit
+/// progress past its caps among them. The limit
 /// bounds the payloads a pass loads. The list of the project's visible
 /// memory rows, which holds no payload, is read and ordered whole before
 /// the walk, as every bounded read of the domain does.
@@ -1261,6 +1261,7 @@ fn read_other_sessions_noting(
             response.truncated = true;
             break;
         }
+        pages += 1;
         let ids: Vec<String> = pending
             .iter()
             .take(max_rows.max(1))
@@ -1299,8 +1300,6 @@ fn read_other_sessions_noting(
             .into_iter()
             .map(|decision| (decision.object_id.clone(), decision))
             .collect();
-        // A page of erased rows alone held no payload that the limit bounds.
-        pages += usize::from(decisions.values().any(|decision| !decision.erased));
         for (row, size) in page {
             let decision = decisions
                 .remove(&row.object.object_id)
