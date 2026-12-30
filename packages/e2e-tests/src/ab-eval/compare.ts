@@ -344,13 +344,23 @@ async function memoryStages(
         const stored = await storedStatements(host, identity);
         // The product puts its block ahead of the first message; one that a later message quotes is none of it.
         const first = body && { ...body, messages: body.messages?.slice(0, 1) };
+        // A prototype of the seat outside-h309-system: what the product's own search returned stands in the request as
+        // the keyed tools' results do, and is selected as they are. A value that the search found and the answer passed
+        // over is then lost at the final action, and no longer at no stage.
+        const searched = turnExchanges(body?.messages ?? [], -1).filter(
+            ({ name }) => name === "eidnara_search",
+        );
+        const given = first
+            ? [
+                  memoryBlock({ request: converseRequest(first) }),
+                  ...searched.map(({ output }) => resultText({ text: output })),
+              ]
+            : [];
         return {
             stored: stored.size,
             capture: { text: [...stored.keys()].join("\n") },
             retrieval: { unseen: "no surface returns the candidates of a pass" },
-            selection: first
-                ? { text: memoryBlock({ request: converseRequest(first) }) }
-                : NO_REQUEST,
+            selection: first ? { text: given.join("\n") } : NO_REQUEST,
         };
     }
     if (spec.memory !== "keyed") {
