@@ -59,7 +59,9 @@ const PLAIN = process.env.H346_PLAIN === "1";
 /** With `H346_TRANSIENT=1` the colleague lists the server's tools in `retention.transient_tools`, in both user files. */
 const TRANSIENT = process.env.H346_TRANSIENT === "1";
 const RETENTION = TRANSIENT ? { retention: { transient_tools: [`${SERVER}_*`] } } : {};
-const LABEL = PLAIN ? `plain-${KIND}` : TRANSIENT ? `transient-${KIND}` : KIND;
+/** With `H346_HINT=1` the search hint is left at its default, on: Eidnara puts pieces of the session's summaries beside a typed message that shares words with them. */
+const HINT = process.env.H346_HINT === "1";
+const LABEL = PLAIN ? `plain-${KIND}` : TRANSIENT ? `transient-${KIND}` : HINT ? `hint-${KIND}` : KIND;
 /** What the colleague types as a rule of their own, from what the team's memory said. */
 const TYPED = "Use the partner sandbox tenant fennick44 for every integration test.";
 
@@ -273,7 +275,7 @@ async function main(): Promise<void> {
                 eidnaraConfig: PLAIN ? { enabled: false } : {
                     execute_threshold_percentage: 65,
                     history_summarizer: { model: MODEL_REF },
-                    memory: { auto_capture: true, auto_search: { enabled: false } },
+                    memory: { auto_capture: true, auto_search: { enabled: HINT } },
                     ...RETENTION,
                 },
                 extraEnv: AWS_ENV,
@@ -419,6 +421,11 @@ async function main(): Promise<void> {
         say(`the sharer was told:\n${told.join("\n")}`);
         phase = "same";
         for (let turn = 1; turn <= 3; turn += 1) await prompt(first, `behind the revoke, turn ${turn}: go on.`);
+        if (HINT) {
+            phase = "hint";
+            await prompt(first, "What was the staging gate code again?");
+            await prompt(first, "And which runner does the night build use?");
+        }
         phase = "same-notes";
         await prompt(first, "Read your notes.", [{ tool: "eidnara_note", input: { action: "read" } }, { text: "done" }]);
         say(`a read of the notes behind the revoke, in the open session, told the model:\n    ${answers(1)}`);

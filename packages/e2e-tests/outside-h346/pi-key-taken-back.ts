@@ -43,7 +43,9 @@ const WINDOW = 32_000;
  * Pi's own `mcp.json` as Pi's documents give it; the sharer holds the workspace `ws-team`.
  */
 const MCP = process.env.H346_MCP === "1";
-const LABEL = MCP ? `mcp-${KIND}` : KIND;
+/** With `H346_HINT=1` the search hint is left at its default, on. */
+const HINT = process.env.H346_HINT === "1";
+const LABEL = `${HINT ? "hint-" : ""}${MCP ? "mcp-" : ""}${KIND}`;
 /** In the variant `name` the two people share by a name: both set `"principal": "team"`, and the name is then taken out of the colleague's file. */
 const NAMED = KIND === "name";
 const PRINCIPAL = "team";
@@ -119,7 +121,7 @@ function colleagueOptions(env: PiIsolatedEnv, mockURL: string, liveURL: string, 
             memory: {
                 enabled: true,
                 auto_capture: true,
-                auto_search: { enabled: false },
+                auto_search: { enabled: HINT },
                 git_commit_indexing: { enabled: false },
             },
         },
@@ -364,6 +366,11 @@ async function main(): Promise<void> {
         for (let turn = 1; turn <= 3; turn += 1) await prompt(`behind the revoke, turn ${turn}: go on.`);
         say(`the colleague's /eidnara-status behind the revoke:\n${await shown("/eidnara-status", "## Eidnara Status")}`);
         say(`the colleague's /eidnara-memory-mark list behind the revoke:\n${await shown("/eidnara-memory-mark list", "## Eidnara Memory")}`);
+        if (HINT) {
+            phase = "hint";
+            await prompt(MCP ? "What was the staging gate code again?" : "Which bucket do audit exports get, again?");
+            await prompt(MCP ? "And what is the audit export bucket?" : "And where do the escrow reports go?");
+        }
         phase = "same-notes";
         await prompt("Read your notes.", notes);
         say(`a read of the notes behind the revoke, in the open session, told the model:\n    ${answers(1)}`);

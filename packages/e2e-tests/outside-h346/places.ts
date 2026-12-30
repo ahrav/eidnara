@@ -8,6 +8,7 @@ export type Place =
     | "block" // inside <project-memory>
     | "fold" // inside <session-history>
     | "notes" // inside a block of the agent's notes
+    | "hint" // inside <eidnara-search-hint>, the pieces of summaries that Eidnara puts beside a message unasked
     | "system" // elsewhere in the system prompt
     | "tool_result" // the answer of a tool call, as the transcript keeps it
     | "tool_use" // the arguments of a tool call that the model made
@@ -20,6 +21,7 @@ const WRAPPERS: Array<[RegExp, Place]> = [
     [/<project-memory>[\s\S]*?<\/project-memory>/g, "block"],
     [/<session-history>[\s\S]*?<\/session-history>/g, "fold"],
     [/<session-notes>[\s\S]*?<\/session-notes>/g, "notes"],
+    [/<eidnara-search-hint>[\s\S]*?<\/eidnara-search-hint>/g, "hint"],
     [/<instruction name="session_notes">[\s\S]*?<\/instruction>/g, "notes"],
 ];
 
