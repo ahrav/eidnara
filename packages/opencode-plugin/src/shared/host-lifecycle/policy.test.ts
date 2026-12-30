@@ -8,6 +8,7 @@ import {
     openSync,
     readFileSync,
     rmSync,
+    symlinkSync,
     writeFileSync,
 } from "node:fs";
 import * as os from "node:os";
@@ -402,6 +403,32 @@ describe("observational commands without a trusted bootstrap (U3 scenario 21)", 
             expect(status.reason).toBe("not_running");
             expect(policy.obstacle(status)).toBeUndefined();
             expect(policy.obstacle({ ...doctor, ok: true })).toBeUndefined();
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    test("a wedged answer names the one of its three directories that is a link, and says that it is one", async () => {
+        const root = tempDir("eidnara-policy-link-");
+        try {
+            const policy = policyFor({ env: { XDG_DATA_HOME: root } });
+            const wedged = {
+                ...(await policy.status()),
+                ok: false,
+                state: "wedged",
+                reason: "wedged",
+                remediation: "inspect_daemon_process",
+            } as const;
+            // With no link any of the three can be the one, so the three are named.
+            expect(policy.obstacle(wedged)).toStartWith("A daemon hangs, or one of Eidnara's own");
+            const moved = path.join(root, "moved-to-another-disk");
+            mkdirSync(moved, { mode: 0o700 });
+            mkdirSync(path.join(root, "eidnara"), { mode: 0o700 });
+            const run = path.join(root, "eidnara", "run");
+            symlinkSync(moved, run);
+            expect(policy.obstacle(wedged)).toStartWith(
+                `Eidnara cannot use '${run}': it is a symbolic link, and Eidnara follows a link at its data root or above it and none below: move the directory back to this place. \`namei -l '${run}'\` shows owners, modes and links.`,
+            );
         } finally {
             rmSync(root, { recursive: true, force: true });
         }

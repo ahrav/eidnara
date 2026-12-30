@@ -15,6 +15,7 @@
  * path, stderr text, or native error chain rides on any result.
  */
 
+import { lstatSync } from "node:fs";
 import { relative } from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
 import type { ShownEndpoint } from "../bedrock";
@@ -32,6 +33,7 @@ import type { FailedRuns } from "../summarizer-failure";
 import {
     BootstrapError,
     checkPlatform,
+    LINK_FAULT,
     type LifecycleFailureReason,
     launcherRefusal,
     type PlatformGate,
@@ -568,6 +570,22 @@ export function startObstacle(
     return undefined;
 }
 
+/**
+ * Of the three directories that a `wedged` answer with no known step can mean, the first that is a link. The host
+ * refuses each of them as a link and answers with the state alone, so the look is made here, where the text is.
+ */
+function linkAmongOwn(dataRoot: string): StagingFault | undefined {
+    for (const at of [coordinationDirPath, lifecycleDirPath, runtimeDirPath]) {
+        const directory = at(dataRoot);
+        try {
+            if (lstatSync(directory).isSymbolicLink()) return { directory, fault: LINK_FAULT };
+        } catch {
+            // A directory that is not there is no link.
+        }
+    }
+    return undefined;
+}
+
 /** {@link startObstacle} for a root that the environment names and that was refused before anything looked behind it. */
 export function refusedRootObstacle(
     resolution: DataRootResolution | undefined,
@@ -710,10 +728,11 @@ export class HostLifecyclePolicy {
             return NOT_RUN_HERE;
         const copy = copyBeside(result.reason, data.root);
         if (copy !== undefined) return copy;
+        const known = this.rootFaults.get(result) ?? this.stagingFault;
         return startObstacle(
             result.reason,
             data.root,
-            this.rootFaults.get(result) ?? this.stagingFault,
+            known ?? (result.reason === "wedged" ? linkAmongOwn(data.root) : undefined),
         );
     }
 
