@@ -61,8 +61,11 @@ pub enum FamilyRows {
     KernelKind(&'static str, &'static str, RowHolds, &'static [RowEnd]),
 }
 
-/// `MemoryStore::delete_session`, which deletes by the column `session_id`. Of `notes` it takes the type `session` under the
-/// project of the call alone, so a note of the session under another project stays.
+/// `MemoryStore::delete_session_of`, which deletes by the column `session_id`, and empties the answers of
+/// `facade_mutation_ledger` under the session's scope, whose keys it keeps. Of `notes` it takes the type `session` under
+/// the project of the call alone, so a note of the session under another project stays. Of `memory_capture_jobs` it takes
+/// each row of a session that is proven on the route's project while the store holds its lineage, and else the rows of that
+/// route's own queue and those of the same project that name nobody.
 const DELETE: RowEnd = Call("session.delete");
 /// What `session.recomp`, a pass that changes who folds the session, and a revert that leaves nothing folded run.
 const RESET: RowEnd = Call("reset_session");
@@ -84,8 +87,12 @@ const SWEPT: RowEnd = Clock("delete_aged", "STAGING_RETENTION_MS");
 const STATE: FamilyRows = Kind("cache_state", "a session's", Words, &[DELETE, DESCENT]);
 const PASS_TRACE: FamilyRows = All("pass_trace", Words, &[DELETE]);
 const PASS_ENDS: &[RowEnd] = &[DELETE, RESET, DESCENT, Displaced("commit_transform")];
+/// The result of a tool that the user lists as transient, and what the model answers to it, has a fixed word here in the
+/// place of its digest.
 const IDENTITIES: FamilyRows = All("block_identities", Digest("identities"), PASS_ENDS);
 const FRONTIERS: FamilyRows = All("overlay_frontiers", Neither, &[DELETE, DESCENT]);
+/// The row of a result of a tool that the user lists as transient, or of what the model answers to it, holds none of its
+/// words.
 const TAGS: FamilyRows = All("tags", Words, &[DELETE, DESCENT]);
 const MARKS: FamilyRows = All("temporal_marks", Words, &[DELETE, DESCENT]);
 const HINTS: FamilyRows = All("user_hints", Words, &[DELETE, DESCENT, SYNC]);
@@ -197,6 +204,27 @@ const OBJECTS: FamilyRows = Kernel(
     &[StoreRemoval("a retirement marks it and deletes nothing")],
 );
 const REFUSED: &[RowEnd] = &[StoreRemoval("append-only: a trigger refuses a deletion")];
+const SESSION_ROOTS: FamilyRows = All(
+    "transform_session_roots",
+    Neither,
+    &[
+        Clock("prune_transform_session_roots", "RETENTION_MS"),
+        DELETE,
+    ],
+);
+
+/// The answers of the note tool's commands. The delete empties a row and keeps its key, and the clock takes keys that a
+/// delete emptied: an answer that holds words has no age. A bind that finds the key under the project drops the root's.
+const NOTE_ANSWERS: FamilyRows = All(
+    "facade_mutation_ledger",
+    Words,
+    &[
+        DELETE,
+        Clock("prune_transform_session_roots", "RETENTION_MS"),
+        Displaced("with_facade_command"),
+        Displaced("bind_authority_route"),
+    ],
+);
 
 impl DurableWriteFamily {
     /// The rows that this family's writes insert or change, or an earlier release's did, by table, with every end that they
@@ -207,14 +235,7 @@ impl DurableWriteFamily {
             Self::CacheState => &[
                 STATE,
                 PASS_TRACE,
-                All(
-                    "transform_session_roots",
-                    Neither,
-                    &[
-                        Clock("prune_transform_session_roots", "RETENTION_MS"),
-                        DELETE,
-                    ],
-                ),
+                SESSION_ROOTS,
                 IDENTITIES,
                 All("covered_system_messages", Words, PASS_ENDS),
                 FRONTIERS,
@@ -332,6 +353,7 @@ impl DurableWriteFamily {
                     Neither,
                     &[StoreRemoval("a later bind looks the route's project up")],
                 ),
+                NOTE_ANSWERS,
                 SESSION_NOTES,
                 PROJECT_NOTES,
                 SEEDED_SESSION_NOTES,
@@ -361,11 +383,7 @@ impl DurableWriteFamily {
                 All("user_memories", Words, &[SYNC]),
             ],
             Self::FacadeMutationLedger => &[
-                All(
-                    "facade_mutation_ledger",
-                    Words,
-                    &[Displaced("with_facade_command")],
-                ),
+                NOTE_ANSWERS,
                 SESSION_NOTES,
                 PROJECT_NOTES,
                 SEEDED_SESSION_NOTES,
@@ -376,6 +394,7 @@ impl DurableWriteFamily {
             ],
             Self::LineageCopies => &[
                 STATE,
+                SESSION_ROOTS,
                 SESSION_NOTES,
                 NOTE_FEED,
                 SEGMENTS,
@@ -391,7 +410,7 @@ impl DurableWriteFamily {
                 Kernel("change_event", Words, REFUSED),
                 Kernel("operation_receipts", Words, REFUSED),
                 OBJECTS,
-                Kernel("outbox", Words, &[Uncalled("prune_outbox")]),
+                Kernel("outbox", Words, &[Delivered("prune_outbox")]),
                 KernelKind(
                     "durable_text_redactions",
                     "of a commit and what it writes",
@@ -402,7 +421,7 @@ impl DurableWriteFamily {
                     "durable_text_redactions",
                     "of the outbox",
                     Neither,
-                    &[Uncalled("prune_outbox")],
+                    &[Delivered("prune_outbox")],
                 ),
             ],
             // The overwrite of the name. The row itself stays.
@@ -501,9 +520,10 @@ impl DurableWriteFamily {
                 CLAIMS,
                 STATE,
             ],
-            // The first two kinds hold the text, which each of their ends but the session's own empties: the row is then of
-            // the third. A failure or a refusal does so at the cap of attempts alone, and a conflict below the cap turns the
-            // second kind into the first. Of the product's calls a later enqueue alone reads the clocks.
+            // The first two kinds hold the text, which each of their ends empties but the memory store's own delete of the
+            // session: the row is then of the third. With a Kernel `session.delete` empties it so ahead of that delete. A failure or
+            // a refusal does so at the cap of attempts alone, and a conflict below the cap turns the second kind into the first.
+            // Of the product's calls a later enqueue and the daemon's pass read the clocks.
             Self::MemoryCapture => &[
                 Kind(
                     "memory_capture_jobs",
@@ -516,6 +536,8 @@ impl DurableWriteFamily {
                         ),
                         Call("fail_memory_capture"),
                         Call("drop_unprepared_captures"),
+                        Call("abandon_captures_of_project"),
+                        Call("abandon_captures_of_session"),
                         DELETE,
                     ],
                 ),
@@ -527,6 +549,8 @@ impl DurableWriteFamily {
                         Delivered("complete_memory_capture"),
                         Call("refuse_memory_capture_commit"),
                         Call("retry_memory_capture_reconciliation"),
+                        Call("abandon_captures_of_project"),
+                        Call("abandon_captures_of_session"),
                         DELETE,
                     ],
                 ),
@@ -571,7 +595,7 @@ mod tests {
     use crate::MemoryStore;
 
     /// The columns of each table that a new store holds, by the file's own schema, generated ones among them. SQLite's own
-    /// tables and the two of the storage layer are left out. `MemoryStore::delete_session` does not see a generated
+    /// tables and the two of the storage layer are left out. `MemoryStore::delete_session_of` does not see a generated
     /// column, so it would pass over a table whose `session_id` is one.
     fn schema() -> BTreeMap<String, BTreeSet<String>> {
         let dir = tempfile::tempdir().unwrap();
@@ -691,7 +715,8 @@ mod tests {
         }
     }
 
-    /// The declaration names `session.delete` for each table that has a column `session_id`. Of a table with kinds the route
+    /// The declaration names `session.delete` for each table that has a column `session_id`, and for the command ledger,
+    /// which holds the session's id in `identity_scope`. Of a table with kinds the route
     /// spares the rows named here: a note that is not of the type `session` or names no session, and the switch, whose key
     /// the host refuses as a session's.
     #[test]
@@ -701,13 +726,14 @@ mod tests {
             .iter()
             .filter(|(_, columns)| columns.contains("session_id"))
             .map(|(table, _)| table.as_str())
+            .chain(["facade_mutation_ledger"])
             .collect();
         let is_swept = |rows: &Rows| rows.ends.contains(&Call("session.delete"));
         let named = tables_where(|rows| is_swept(&rows));
         let wrong: Vec<_> = named.symmetric_difference(&by_session).collect();
         assert!(
             wrong.is_empty(),
-            "a table names `session.delete` exactly where it has a `session_id`: {wrong:?}"
+            "the tables that name `session.delete` are those with a `session_id`, and the command ledger: {wrong:?}"
         );
         let spared: BTreeSet<(&str, Option<&str>)> = declared()
             .filter(|(_, rows)| by_session.contains(rows.table) && !is_swept(rows))
@@ -800,14 +826,17 @@ mod tests {
     }
 
     /// Of two messages of one age, the expiry and the user's drop empty the one that has no plan and leave the one that
-    /// has. The declaration names the two ends for the first kind and not for the second.
+    /// has. The declaration names the two ends for the first kind and not for the second. The delete of the project's
+    /// memory and that of the session empty both, and are named for both.
     #[test]
     fn a_waiting_message_names_the_expiry_and_the_drop_where_they_reach_it() {
         use crate::memory_capture::{CaptureEnqueue, CaptureSource};
         const HOUR_MS: i64 = 60 * 60 * 1000;
         let expired_at = 40 * 24 * HOUR_MS;
         let expiry = "expire_unprepared_captures";
-        for end in [expiry, "drop_unprepared_captures"] {
+        let (of_project, of_session) =
+            ("abandon_captures_of_project", "abandon_captures_of_session");
+        for end in [expiry, "drop_unprepared_captures", of_project, of_session] {
             let dir = tempfile::tempdir().unwrap();
             let store = MemoryStore::open_for_test(dir.path(), "row-ends");
             let offer = |message_id: &str, now_ms: i64| {
@@ -831,6 +860,17 @@ mod tests {
             if end == expiry {
                 offer("an hour before", expired_at - HOUR_MS);
                 offer("at the hour", expired_at);
+            } else if end == of_project {
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+                let act = crate::memory_capture::OperatorAct::Delete;
+                store
+                    .abandon_captures_of_project("/project", act, 2, deadline, &|| false)
+                    .unwrap();
+            } else if end == of_session {
+                let own = ["/project".to_owned()];
+                store
+                    .abandon_captures_of_session("session", &own, false, 2)
+                    .unwrap();
             } else {
                 store
                     .drop_unprepared_captures("/project", "pi", false, None, 2)
@@ -838,7 +878,11 @@ mod tests {
             }
             for (job, kind, is_emptied) in [
                 (&bare, "a message that waits for its extraction", true),
-                (&planned, "a message with a frozen plan", false),
+                (
+                    &planned,
+                    "a message with a frozen plan",
+                    end == of_project || end == of_session,
+                ),
             ] {
                 let text: String = store
                     .with_conn_for_test(|conn| {

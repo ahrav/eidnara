@@ -1,7 +1,8 @@
 //! A stub provider for the suite's own tests: it keeps statements in memory and answers Bind, Find and Read by
 //! the contract's rules, closely enough for the sample cases. It labels a memory with its stated caution, else
 //! `inferred`, and a bounded scan reads the rows latest write first. The keys, handles and revisions it issues are
-//! recorded, so a test can show that no case file holds one.
+//! recorded, so a test can show that no case file holds one. It takes a restart of the store in every state, drops every
+//! binding at it and keeps a lost store lost.
 
 use std::collections::HashMap;
 
@@ -127,6 +128,8 @@ pub enum Fault {
     KeepsRevision,
     SharedKey,
     StoresNoPair,
+    /// An erase or a delete is applied and answers a pair.
+    StoresAtAnAct,
     CorrectsToNoPair,
     RevisionOutOfBounds,
     LongKey,
@@ -420,6 +423,7 @@ impl Provider for Stub {
                 directory,
                 existing_project,
                 resolves,
+                has_repository: _,
             } => {
                 self.called("workspace")?;
                 if !resolves {
@@ -484,6 +488,32 @@ impl Provider for Stub {
                 self.called("retire")?;
                 self.row(key, *revision)?.live = false;
                 Ok(None)
+            }
+            Statement::Erase { key, revision } => {
+                self.called("erase")?;
+                let row = self.row(key, *revision)?;
+                if row.memory.own {
+                    return Err(ProviderError("an own memory is erased".into()));
+                }
+                row.live = false;
+                let pair = Stored {
+                    key: key.clone(),
+                    revision: *revision,
+                };
+                Ok(self.is(Fault::StoresAtAnAct).then_some(pair))
+            }
+            Statement::Delete { workspace } => {
+                self.called("delete")?;
+                let scope = (self.scopes.get(workspace))
+                    .filter(|scope| scope.starts_with("workspace "))
+                    .ok_or_else(|| ProviderError("a delete of no stated workspace".into()))?;
+                let taken = self.rows.iter_mut().filter(|row| row.scope == *scope);
+                taken.for_each(|row| row.live = false);
+                let pair = Stored {
+                    key: "deleted".into(),
+                    revision: 1,
+                };
+                Ok(self.is(Fault::StoresAtAnAct).then_some(pair))
             }
             Statement::Caution {
                 key,
@@ -609,6 +639,7 @@ impl Provider for Stub {
             version: version + u32::from(self.is(Fault::UnofferedVersion)),
             handle,
             capabilities: listed,
+            unsupported: Vec::new(),
             scope: BindingScope {
                 workspace: pick(
                     self.is(Fault::WrongWorkspace),
@@ -708,6 +739,7 @@ impl Provider for Stub {
                             key,
                             revision,
                             label,
+                            provenance: None,
                         };
                         ranked.push((terms.iter().filter(matches).count(), number, result));
                     }
@@ -850,6 +882,8 @@ impl Provider for Stub {
                             lineage: "l".into(),
                             label: None,
                             scope: Scope::Workspace,
+                            author: None,
+                            applies_to: None,
                         },
                     },
                     None if self.is(Fault::InventsChange) => ReadOutcome::Changed {
@@ -957,6 +991,8 @@ impl Stub {
                 } else {
                     Scope::Workspace
                 },
+                author: None,
+                applies_to: None,
             },
         }
     }
@@ -1028,6 +1064,7 @@ impl Stub {
             if matched > 0 {
                 let result = FindResult {
                     source: source.into(),
+                    provenance: None,
                     key: row.key.clone(),
                     revision: match self.fault {
                         Some(

@@ -19,7 +19,7 @@ import { fixConflicts } from "../shared/conflict-fixer";
 import { formatThresholdPercent } from "../shared/format-threshold";
 import { formatMemoryStatus } from "../shared/rpc-types";
 import { formatTailHygiene } from "../shared/tail-hygiene-status";
-import { formatWindowDerivationLine } from "../shared/window-geometry";
+import { formatWindowDerivationLine, noWindowLine } from "../shared/window-geometry";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../shared/with-timeout";
 import { nativeCompactionContextLabel } from "./compaction-off";
 import {
@@ -471,6 +471,9 @@ export const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                     {formatWindowDerivationLine(s().inputTokens, s().windowGeometry!)}
                 </text>
             )}
+            {s().windowUnderFloor !== undefined && (
+                <text fg={t().textMuted}>{noWindowLine(s().windowUnderFloor!)}</text>
+            )}
 
             {/* Segmented breakdown bar: flex row of colored boxes filling
                 the dialog width. See barSegments comment above. */}
@@ -597,7 +600,7 @@ export const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                             </box>
                             <R
                                 t={t()}
-                                l="Active"
+                                l="Memories"
                                 v={formatMemoryStatus(s())}
                                 fg={s().memoryState === "available" ? t().accent : t().warning}
                             />
@@ -676,6 +679,12 @@ export const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                 )}
             </box>
 
+            {s().personLine && (
+                <box marginTop={1} width="100%">
+                    <text fg={t().textMuted}>{s().personLine}</text>
+                </box>
+            )}
+
             {s().checkoutNotice && (
                 <box marginTop={1} width="100%">
                     <text fg={t().textMuted}>{s().checkoutNotice}</text>
@@ -692,6 +701,19 @@ export const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                         .compactionTiming?.slice(1)
                         .map((line) => (
                             <text fg={t().textMuted}>{line.replace(/^- /, "")}</text>
+                        ))}
+                </box>
+            )}
+
+            {(s().modelUsage?.length ?? 0) > 0 && (
+                <box marginTop={1} width="100%" flexDirection="column">
+                    <text fg={t().text}>
+                        <b>{s().modelUsage?.[0]?.replace(/^#+ /, "")}</b>
+                    </text>
+                    {s()
+                        .modelUsage?.slice(1)
+                        .map((line) => (
+                            <text fg={t().textMuted}>{line.replace(/^( *)- /, "$1")}</text>
                         ))}
                 </box>
             )}
@@ -780,12 +802,6 @@ function getModelKeyFromMessages(api: TuiPluginApi, sessionId: string): string |
     return undefined;
 }
 
-/** What stands in for the status dialog where no answer has a text of its own. */
-const STATUS_UNREAD = {
-    title: "Eidnara Status: Unavailable",
-    message: "The status could not be read. To check Eidnara's setup, run:\neidnara doctor",
-};
-
 /**
  * Opens the status dialog. Where the read of what it shows fails, a dialog with a text opens instead: that
  * of the `answer`, which is the status as the command read it. An answer leaves an open dialog as it is,
@@ -810,8 +826,9 @@ async function showStatusDialog(
     if (typeof detail === "object") {
         api.ui.dialog.replace(() => <StatusDialog api={api} s={detail} />);
     } else {
-        const { title, message } = answer ?? STATUS_UNREAD;
-        showResultDialog(api, title, answer ? message : (detail ?? message));
+        const unread = { title: "Eidnara Status: Unavailable", message: detail };
+        const { title, message } = answer ?? unread;
+        showResultDialog(api, title, message);
     }
     return true;
 }

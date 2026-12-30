@@ -8,22 +8,27 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet};
 use std::hash::{BuildHasher, RandomState};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use context_core::redaction::{Findings, find_windowed_durable_text};
 use kernel::applicability::EvalBudget;
 use kernel::{
-    ChunkRow, DecisionContent, DecisionRow, KernelError, KernelStore, MatchingCandidate,
-    ScopeListSlot, ServingPosition, Surface, VisibleAsOf, VisibleRow,
+    ChunkRow, DecisionAttribution, DecisionContent, DecisionRow, KernelError, KernelStore,
+    MatchingCandidate, ScopeListSlot, ServingPosition, StoredDecision, Surface, VisibleAsOf,
+    VisibleRow,
 };
 use serde::Deserialize;
 use serde_json::Value;
 use serde_json::value::RawValue;
 
-use super::payload_terms::{PayloadTerms, RATIONALE, SUMMARY, canonical_tokens};
+use super::payload_terms::{
+    APPLIES_TO, AUTHOR, PayloadTerms, RATIONALE, SUMMARY, Tokens, canonical_tokens,
+};
 use super::project::{ProjectBinding, ScopeFilter, stored_terms};
 use super::serving;
 use super::{InvalidReason, KernelOutcome, read_unit, state_only};
 use crate::HandlerCore;
+use crate::canonical_memory;
 use crate::dispatch::{PreparedOutcome, PreparedOutput, PreparedOutputError};
 use crate::edit_recipe::MAX_SAFE_INTEGER;
 use crate::json_string::{escape, json_string_len, push_json_string};
@@ -32,14 +37,21 @@ use crate::transform_unit::PassEntry;
 
 const OPERATION: &str = "kernel.read";
 
+/// How long the Kernel's reads for what finds no room in the block of the next session go on. What comes later is not told.
+const FIT_TIME: Duration = Duration::from_secs(2);
+
 /// Rows served per read. A row's fixed JSON structure (registry fields, token, visibility, scope) encodes to ~500 bytes before payload text, so this cap keeps a payload-light response in the low tens of mebibytes and bounds client-side parse and ranking work; memory surfaces render at most ~100 rows per query, so the newest rows this cap keeps dominate every surface's candidate set.
 pub const MAX_READ_ROWS: usize = 8192;
 
-/// Byte budget for the serialized `rows` array: one eighth of the 64 MiB wire cap. A page keeps its first row whatever it weighs and cuts at the first later row that brings the rows past the budget, so every row the kernel admits is served and a rows array holds at most this budget and one row. The store admits each text's input within 512 KiB, the redaction scan's ceiling (redaction can lengthen a decision's kind, summary or rationale, putting a placeholder for each secret it finds; the figures below are for texts without placeholders), and a row encodes at most ten such texts beside fixed words (a decision's kind, summary and rationale, the object id twice, the object kind, domain, source kind, lineage and scope), each escaped at most six bytes to one, so a row encodes to under 31 MiB and a rows array with the fixed envelope of under 200 bytes stays under 40 MiB, within the cap that would fail the whole response. The assertion below holds the looser sum of this budget, ten such texts and 4 KiB of envelope under the cap. A decision the kernel commits now has an object id within 512 bytes and a lineage within 8 KiB, so its row encodes to under 19 MiB; the ten texts are for rows earlier builds stored. Typical memory rows run ~1 KiB, so thousands fit before [`MAX_READ_ROWS`] binds first.
+/// Byte budget for the serialized `rows` array: one eighth of the 64 MiB wire cap. A page keeps its first row whatever it weighs and cuts at the first later row that brings the rows past the budget, so every row the kernel admits is served and a rows array holds at most this budget and one row. The store admits each text's input within 512 KiB, the redaction scan's ceiling (redaction can lengthen a decision's kind, summary or rationale, putting a placeholder for each secret it finds; the figures below are for texts without placeholders), and a row encodes at most ten such texts beside fixed words and two names of 256 bytes (a decision's kind, summary and rationale, the object id twice, the object kind, domain, source kind, lineage and scope), each escaped at most six bytes to one, so a row encodes to under 31 MiB and a rows array with the fixed envelope of under 200 bytes stays under 40 MiB, within the cap that would fail the whole response. The assertion below holds the looser sum of this budget, ten such texts and 4 KiB of envelope and names under the cap. A decision the kernel commits now has an object id within 512 bytes and a lineage within 8 KiB, so its row encodes to under 19 MiB; the ten texts are for rows earlier builds stored. Typical memory rows run ~1 KiB, so thousands fit before [`MAX_READ_ROWS`] binds first.
 pub const MAX_READ_ROW_BYTES: usize = crate::dispatch::MAX_WIRE_BODY_BYTES / 8;
 
+// The last term is `block_left_out` with as many ids as a page has rows, each of the length that a commit takes.
 const _: () = assert!(
-    MAX_READ_ROW_BYTES + 10 * 6 * context_core::redaction::MAX_REDACTABLE_BYTES + 4096
+    MAX_READ_ROW_BYTES
+        + 10 * 6 * context_core::redaction::MAX_REDACTABLE_BYTES
+        + 4096
+        + (6 * 512 + 3) * MAX_READ_ROWS
         < crate::dispatch::MAX_WIRE_BODY_BYTES
 );
 
@@ -88,6 +100,15 @@ pub(crate) struct ReadRequest {
     /// page whose walk kept no more decisions answers their number in the place of the count, which it does not take.
     #[serde(default)]
     room: Option<u64>,
+    /// Whether the answer names in `block_left_out` the memories that the block of a new session of the project has no
+    /// room for, fitted for this answer and kept nowhere, where the configuration gives one a block. It stands with the first plain page of `explicit_search` at the
+    /// tip.
+    #[serde(default)]
+    block_room: bool,
+    /// Whether the user asks for these rows, so that they are served also where memory is off. The handler reads it ahead
+    /// of the body, whose parse refuses a value that is no boolean.
+    #[serde(default, rename = "user_list")]
+    _user_list: bool,
     /// Clock the lag age is measured against, so a test can place a read on
     /// either side of the age threshold; production reads take the wall clock.
     #[cfg(feature = "test-support")]
@@ -147,6 +168,16 @@ impl ReadRequest {
         Ok(Some(matching))
     }
 
+    /// Whether `block_room` stands beside a member that it does not go with.
+    fn misplaces_block_room(&self) -> bool {
+        self.block_room
+            && (self.surface != Surface::ExplicitSearch.as_str()
+                || self.as_of.is_some()
+                || self.object_ids.is_some()
+                || self.before.is_some()
+                || self.matching.is_some())
+    }
+
     #[cfg(feature = "test-support")]
     fn clock_ms(&self) -> i64 {
         self.now_ms.unwrap_or_else(crate::now_ms)
@@ -183,6 +214,7 @@ impl ReadCursor {
     }
 }
 
+#[derive(Default)]
 pub(crate) struct ReadResponse {
     pub(crate) known_as_of: i64,
     pub(crate) tip: i64,
@@ -193,6 +225,9 @@ pub(crate) struct ReadResponse {
     /// over the visible decision-kind rows in `rows`: a missing entry fails
     /// the read, so a `None` lookup during rendering means a non-decision row.
     pub(crate) decisions: HashMap<String, DecisionRow>,
+    /// What a memory pass says of the statements among `rows`, by `object_id`: the minute at which each was recorded, its
+    /// contest, or the value it replaced. A read leaves it empty.
+    pub(crate) line_marks: HashMap<String, String>,
 }
 
 /// The rows a read admits before [`MAX_READ_ROWS`] and [`MAX_READ_ROW_BYTES`] apply, so a bounded read spends its budget only on rows the caller can use rather than on the rest of the project's surface.
@@ -353,60 +388,93 @@ fn scan<'a>(stored: &[u8], texts: impl FnOnce() -> Option<[Cow<'a, str>; 2]>) ->
     Some(Scan::Masked(shown))
 }
 
+/// The kind of a stored decision and its two texts as a page serves them, and the author that it stores; `None` for a
+/// payload that does not decode.
+pub(super) fn shown_texts(
+    content: &DecisionContent,
+) -> Option<(String, [String; 2], Option<String>)> {
+    let stored = StoredDecision::decode(&content.stored_payload).ok()?;
+    let texts = || Some([stored.summary.clone(), stored.rationale.clone()]);
+    let texts = match scan(&content.stored_payload, texts)? {
+        Scan::Masked(shown) => shown.each_ref().map(|text| text.to_string()),
+        Scan::Clean => [stored.summary, stored.rationale].map(Cow::into_owned),
+    };
+    Some((
+        served(&content.decision_kind).into_owned(),
+        texts,
+        stored.author,
+    ))
+}
+
+/// The bytes that a stored name behind `prefix`, its member's name, takes in a payload.
+fn name_len(prefix: &[u8], name: Option<&str>) -> usize {
+    name.map_or(0, |name| prefix.len() + json_string_len(name))
+}
+
 /// A decision as a page serves it: its kind, and its payload as the JSON string tokens of the payload's two
-/// fields, each the bytes `serde_json` writes for the field's text.
+/// texts and of the names it stores, each the bytes `serde_json` writes for the field's text.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct PageDecision {
     decision_kind: String,
-    /// The payload as the kernel writes one, which holds both tokens. [`SCANNED`] knows the decision by it, so a row that
+    /// The payload as the kernel writes one, which holds each token. [`SCANNED`] knows the decision by it, so a row that
     /// was read by id is the one that the walk of a matching page has scanned, unless its stored payload is another text.
     text: Vec<u8>,
-    summary: std::ops::Range<usize>,
-    rationale: std::ops::Range<usize>,
+    tokens: Tokens,
 }
 
 impl PageDecision {
-    /// The decision of a stored payload that is the text the kernel writes for a decision payload: the two
+    /// The decision of a stored payload that is the text the kernel writes for a decision payload: its
     /// fields in stored order, each string in `serde_json`'s encoding. The stored tokens are then the bytes that
     /// decoding the payload and encoding its fields would write, so the page serves them without that round
     /// trip. Any other text is `None`, and the page reads that decision by id.
     fn from_stored(content: DecisionContent) -> Option<Self> {
         let text = content.stored_payload;
-        let (summary, rationale) = canonical_tokens(std::str::from_utf8(&text).ok()?)?;
+        let tokens = canonical_tokens(std::str::from_utf8(&text).ok()?)?;
         Some(Self {
             decision_kind: content.decision_kind,
             text,
-            summary,
-            rationale,
+            tokens,
         })
     }
 
     fn from_row(decision: DecisionRow) -> Self {
-        let payload = decision.payload;
-        Self::new(decision.decision_kind, &payload.summary, &payload.rationale)
+        let (payload, attribution) = (decision.payload, decision.attribution);
+        let (summary, rationale) = (&payload.summary, &payload.rationale);
+        Self::new(decision.decision_kind, summary, rationale, &attribution)
     }
 
-    fn new(decision_kind: String, summary: &str, rationale: &str) -> Self {
+    fn new(
+        decision_kind: String,
+        summary: &str,
+        rationale: &str,
+        DecisionAttribution { author, applies_to }: &DecisionAttribution,
+    ) -> Self {
         let values = json_string_len(summary) + json_string_len(rationale);
-        let mut text = Vec::with_capacity(SUMMARY.len() + RATIONALE.len() + values + 1);
+        let names =
+            name_len(AUTHOR, author.as_deref()) + name_len(APPLIES_TO, applies_to.as_deref());
+        let mut text = Vec::with_capacity(SUMMARY.len() + RATIONALE.len() + values + names + 1);
         let mut push = |name: &[u8], value: &str| {
             text.extend_from_slice(name);
             let start = text.len();
             push_json_string(&mut text, value);
             start..text.len()
         };
-        let (summary, rationale) = (push(SUMMARY, summary), push(RATIONALE, rationale));
+        let tokens = Tokens {
+            summary: push(SUMMARY, summary),
+            rationale: push(RATIONALE, rationale),
+            author: author.as_ref().map(|name| push(AUTHOR, name)),
+            applies_to: applies_to.as_ref().map(|name| push(APPLIES_TO, name)),
+        };
         text.push(b'}');
         Self {
             decision_kind,
             text,
-            summary,
-            rationale,
+            tokens,
         }
     }
 
-    /// The decision with what the scanner of this build finds in its kind and its two texts masked. A build before this
-    /// one stored what its own scanner did not know, and the kernel changes no stored text. The kind has a scan of its
+    /// The decision with what the scanner of this build finds in its kind and its two texts masked, and its stored names
+    /// unchanged. A build before this one stored what its own scanner did not know, and the kernel changes no stored text. The kind has a scan of its
     /// own, since [`SCANNED`] knows the two texts alone.
     fn masked(&self) -> Cow<'_, Self> {
         let decode = |token: &[u8]| serde_json::from_slice::<String>(token).ok();
@@ -417,7 +485,12 @@ impl PageDecision {
         let kind = served(&self.decision_kind);
         match (scan(&self.text, texts), kind) {
             (Some(Scan::Masked(shown)), kind) => {
-                Cow::Owned(Self::new(kind.into_owned(), &shown[0], &shown[1]))
+                let attribution = DecisionAttribution {
+                    author: self.author_json().and_then(decode),
+                    applies_to: self.applies_to_json().and_then(decode),
+                };
+                let kind = kind.into_owned();
+                Cow::Owned(Self::new(kind, &shown[0], &shown[1], &attribution))
             }
             (Some(Scan::Clean) | None, Cow::Owned(decision_kind)) => Cow::Owned(Self {
                 decision_kind,
@@ -428,11 +501,19 @@ impl PageDecision {
     }
 
     fn summary_json(&self) -> &[u8] {
-        &self.text[self.summary.clone()]
+        &self.text[self.tokens.summary.clone()]
     }
 
     fn rationale_json(&self) -> &[u8] {
-        &self.text[self.rationale.clone()]
+        &self.text[self.tokens.rationale.clone()]
+    }
+
+    fn author_json(&self) -> Option<&[u8]> {
+        Some(&self.text[self.tokens.author.clone()?])
+    }
+
+    fn applies_to_json(&self) -> Option<&[u8]> {
+        Some(&self.text[self.tokens.applies_to.clone()?])
     }
 }
 
@@ -624,7 +705,7 @@ const MAX_MATCHING_BYTES: usize = portable_contract::MAX_QUERY_BYTES;
 
 /// The stored payload bytes behind which the walk of a matching page goes on to no further commit: at two texts of
 /// 512 KiB each a walk of [`MAX_READ_ROWS`] decisions would test gigabytes.
-const MAX_WALK_BYTES: u64 = 64 * 1024 * 1024;
+pub(crate) const MAX_WALK_BYTES: u64 = 64 * 1024 * 1024;
 
 /// The candidates a matching page with no count reads by id at once where it has fewer rows left to fill, so it reads past
 /// candidates its surface does not serve in few reads; their text can make a read smaller. The least number of
@@ -670,17 +751,6 @@ pub(crate) struct Matching {
     room: u64,
 }
 
-/// The two texts of a stored decision payload, borrowed from the payload's bytes where a text holds no escape.
-/// The type has the members of [`kernel::DecisionPayload`], and the read module's generated test holds its
-/// decode to that type's over the payload forms it draws.
-#[derive(Deserialize)]
-struct PayloadTexts<'a> {
-    #[serde(borrow)]
-    summary: Cow<'a, str>,
-    #[serde(borrow)]
-    rationale: Cow<'a, str>,
-}
-
 impl Matching {
     fn new(query: &str, domain_id: &str, max_rows: usize) -> Self {
         let terms = portable_contract::TermMatcher::new(query);
@@ -697,21 +767,29 @@ impl Matching {
 
     /// Whether the walk keeps the decision of a stored payload, and how many of the query's terms the text that a page
     /// serves for it holds; `None` for a payload that does not decode as the kernel decodes it, and for one that is kept and
-    /// whose texts the masks make longer than it. A term that stands inside a secret alone, which the page masks, is no
+    /// whose texts the masks make longer than the stored payload without its names. A term
+    /// that stands inside a secret alone, which the page masks, is no
     /// match, or a caller could learn the secret by its questions. A word that a placeholder alone brings is one.
     ///
     /// Each payload is scanned ahead of the count, whatever the query, and so is each that [`SCANNED`] has forgotten. So
     /// a guess that is right costs the walk no more than one that is wrong.
     fn count(&self, payload: &[u8], scratch: &mut Vec<u8>) -> Option<(bool, usize)> {
         let texts = || {
-            let texts: PayloadTexts<'_> = serde_json::from_slice(payload).ok()?;
-            Some([texts.summary, texts.rationale])
+            let stored = StoredDecision::decode(payload).ok()?;
+            Some([stored.summary, stored.rationale])
         };
         match scan(payload, texts) {
             Some(Scan::Masked(shown)) => {
                 let (held, count) = self.count_texts(&shown[0], &shown[1]);
                 let served = json_string_len(&shown[0]) + json_string_len(&shown[1]);
-                (!held || served <= payload.len()).then_some((held, count))
+                // The names are served as well, whatever the payload's spelling, and leave the masked texts no room.
+                let room = || {
+                    let stored = StoredDecision::decode(payload).ok()?;
+                    let names = name_len(AUTHOR, stored.author.as_deref())
+                        + name_len(APPLIES_TO, stored.applies_to.as_deref());
+                    Some(payload.len().saturating_sub(names))
+                };
+                (!held || room().is_some_and(|room| served <= room)).then_some((held, count))
             }
             Some(Scan::Clean) | None => self.count_as_stored(payload, scratch),
         }
@@ -744,16 +822,20 @@ impl Matching {
     fn count_as_stored(&self, payload: &[u8], scratch: &mut Vec<u8>) -> Option<(bool, usize)> {
         let ranks = self.top.is_some();
         let most = if ranks { usize::MAX } else { 1 };
-        let marks = |mark: &[u8]| memchr::memmem::find(payload, mark).is_some();
         let stored = self.stored.as_ref();
-        match stored.and_then(|terms| terms.count(payload, most, scratch)) {
-            Some(0) if marks(br"\\u") => {}
-            Some(1..) if ranks && (marks(b"memory_capture") || marks(br"\\u")) => {}
-            Some(count) => return Some((count > 0, count)),
-            None => {}
+        if let Some((count, end)) = stored.and_then(|terms| terms.count(payload, most, scratch)) {
+            // The names behind the texts decide nothing.
+            let marks = |mark: &[u8]| memchr::memmem::find(&payload[..end], mark).is_some();
+            let is_open = match count {
+                0 => marks(br"\\u"),
+                _ => ranks && (marks(b"memory_capture") || marks(br"\\u")),
+            };
+            if !is_open {
+                return Some((count > 0, count));
+            }
         }
-        let PayloadTexts { summary, rationale } = serde_json::from_slice(payload).ok()?;
-        Some(self.count_texts(&summary, &rationale))
+        let stored = StoredDecision::decode(payload).ok()?;
+        Some(self.count_texts(&stored.summary, &stored.rationale))
     }
 
     /// Whether a decision with these two texts is kept, and the number of the query's terms in what the gateway answers.
@@ -852,7 +934,7 @@ fn best_first<'a>(
 }
 
 /// What a row weighs against the byte budget ahead of its read, which is no less than its encoding where no mask makes
-/// its texts longer than its stored payload: that payload, which the encoder does not lengthen; six times its other
+/// its two texts longer than the part of its stored payload that holds them: that payload, which the encoder does not lengthen; six times its other
 /// stored texts and its object id once more, since the encoder writes the id twice and a byte as at most six; and 1 KiB,
 /// twice what the names and numbers of its members take. The ids the read holds for it and serves in no row are added,
 /// for what that read holds in memory.
@@ -906,7 +988,8 @@ fn counted_ids<'a>(
 /// next position that [`matching_page`] states for a page with no count:
 /// - the walk kept no more than `top` candidates, so there is nothing to choose;
 /// - a candidate has no count of terms: its payload is too long to be tested or does not decode, or the masks make its
-///   texts longer than that payload, whose size stands for them in its [`weight`] and in what a scan counts;
+///   texts longer than that payload without its names, whose size stands for them in its [`weight`] and in what a scan
+///   counts;
 /// - the registry names another commit for a candidate than its decision does;
 /// - the stored text of a candidate to count and its unserved ids pass the byte budget alone;
 /// - the stored sizes of a served row that every other clause admits do not tell whether a scan counts it;
@@ -1421,6 +1504,7 @@ pub(crate) fn read_visible_page(
         rows,
         truncated,
         decisions,
+        line_marks: HashMap::new(),
     })
 }
 
@@ -1602,7 +1686,18 @@ fn write_row(
         Some(decision) => {
             body.extend_from_slice(b"{\"decision_kind\":");
             push_json_string(body, &decision.decision_kind);
-            body.extend_from_slice(b",\"payload\":{\"rationale\":");
+            body.extend_from_slice(b",\"payload\":{");
+            if let Some(applies_to) = decision.applies_to_json() {
+                body.extend_from_slice(b"\"applies_to\":");
+                body.extend_from_slice(applies_to);
+                body.push(b',');
+            }
+            if let Some(author) = decision.author_json() {
+                body.extend_from_slice(b"\"author\":");
+                body.extend_from_slice(author);
+                body.push(b',');
+            }
+            body.extend_from_slice(b"\"rationale\":");
             body.extend_from_slice(decision.rationale_json());
             body.extend_from_slice(b",\"summary\":");
             body.extend_from_slice(decision.summary_json());
@@ -1652,7 +1747,7 @@ fn write_row(
 /// budget retains a contiguous prefix of the most recent rows. `truncated` reports rows the read or the budget left
 /// out.
 fn encode_page(page: &Page, gated: bool) -> Result<Vec<u8>, EncodeError> {
-    encode(page, Pager::Plain { gated }, &|| false)
+    encode(page, Pager::plain(gated), &|| false)
 }
 
 /// Why a page has no body.
@@ -1671,8 +1766,11 @@ impl From<serde_json::Error> for EncodeError {
 
 /// What a page's body carries beside its rows.
 enum Pager<'a> {
-    /// A plain page, judged by the serving policy or not.
-    Plain { gated: bool },
+    /// A plain page, judged by the serving policy or not, with the ids of its `block_left_out`.
+    Plain {
+        gated: bool,
+        left_out: Option<Vec<String>>,
+    },
     /// A matching page, with the position its pager sends as `before` where the page leaves rows unread; where the
     /// byte budget cuts the page's rows, `next` is the last row the body holds. A page that ranked its rows carries
     /// its count, where that budget does not cut it.
@@ -1680,6 +1778,16 @@ enum Pager<'a> {
         next: Option<ServingPosition<'a>>,
         count: Option<RankedCount>,
     },
+}
+
+impl Pager<'_> {
+    /// A plain page that says nothing of the room of a block.
+    fn plain(gated: bool) -> Self {
+        Self::Plain {
+            gated,
+            left_out: None,
+        }
+    }
 }
 
 /// The body of [`encode_page`], with the members `next`, where a matching page leaves rows out, and `ranked` or
@@ -1697,8 +1805,21 @@ fn encode(
     let capacity = MAX_READ_ROW_BYTES.min(page.rows.len().saturating_mul(1024));
     let matching = matches!(pager, Pager::Matching { .. });
     let mut body = Vec::with_capacity(if matching { 256 } else { capacity + 256 });
-    body.extend_from_slice(b"{\"gated\":");
-    serde_json::to_writer(&mut body, &matches!(pager, Pager::Plain { gated: true }))?;
+    body.push(b'{');
+    if let Pager::Plain {
+        left_out: Some(ids),
+        ..
+    } = &pager
+    {
+        body.extend_from_slice(b"\"block_left_out\":");
+        serde_json::to_writer(&mut body, ids)?;
+        body.push(b',');
+    }
+    body.extend_from_slice(b"\"gated\":");
+    serde_json::to_writer(
+        &mut body,
+        &matches!(pager, Pager::Plain { gated: true, .. }),
+    )?;
     body.extend_from_slice(b",\"known_as_of\":");
     serde_json::to_writer(&mut body, &page.known_as_of)?;
     let truncated = match pager {
@@ -1758,6 +1879,11 @@ fn encode(
     Ok(body)
 }
 
+/// The ids of `fitted` for the page at `known_as_of`. Of another snapshot they can say what is not so of this page.
+fn of_page((at, ids): (i64, Vec<String>), known_as_of: i64) -> Option<Vec<String>> {
+    (at == known_as_of).then_some(ids)
+}
+
 /// Writes into `body` the longest prefix of the page's rows whose encoding, from where `body` ends now, fits
 /// [`MAX_READ_ROW_BYTES`], or the page's first row whatever its encoding weighs, and answers how many rows it
 /// wrote and whether it left rows out.
@@ -1809,11 +1935,17 @@ impl HandlerCore {
         entry: &PassEntry<'_>,
         request: Value,
     ) -> PreparedOutcome {
-        let (scope, parsed) =
-            match self.kernel_memory_request::<ReadRequest>(entry.route, request, OPERATION) {
-                Ok(bound) => bound,
-                Err(outcome) => return outcome,
-            };
+        let bound = if request.get("user_list") == Some(&Value::Bool(true)) {
+            // The list that a user asks for is read on every route as on one whose memory is on.
+            self.kernel_request::<ReadRequest>(entry.route, request, OPERATION)
+                .map(|(scope, parsed)| (Some(scope), parsed))
+        } else {
+            self.kernel_memory_request::<ReadRequest>(entry.route, request, OPERATION)
+        };
+        let (scope, parsed) = match bound {
+            Ok(bound) => bound,
+            Err(outcome) => return outcome,
+        };
         if parsed
             .object_ids
             .as_ref()
@@ -1829,12 +1961,17 @@ impl HandlerCore {
                 return crate::invalid_params_error(format!("{OPERATION} {refusal}"));
             }
         };
+        if parsed.misplaces_block_room() {
+            return crate::invalid_params_error(format!(
+                "{OPERATION} block_room stands with the first plain page of explicit_search at the tip"
+            ));
+        }
         let Ok(surface) = Surface::try_from(parsed.surface.as_str()) else {
             return state_only(KernelOutcome::invalid(InvalidReason::InvalidInput));
         };
-        // A route whose memory is off answers here, behind the checks that ask nothing of the store and ahead of the
-        // store and its state. No store was read, so the page stands at snapshot 0; `as_of` is held to its floor alone,
-        // since only the store knows the tip.
+        // Any other read of a route whose memory is off is answered here, behind the checks that ask nothing of the store
+        // and ahead of the store and its state. No store was read, so the page stands at snapshot 0; `as_of` is held to
+        // its floor alone, since only the store knows the tip.
         let Some(scope) = scope else {
             if parsed.as_of.is_some_and(|as_of| as_of < 0) {
                 return state_only(KernelOutcome::invalid(InvalidReason::InvalidInput));
@@ -1855,6 +1992,21 @@ impl HandlerCore {
         let store = scope.store;
         let project = scope.project;
         let lists = scope.scope_lists;
+        let fit = parsed.block_room.then(|| {
+            let (kernel, load) = (Arc::clone(&self.kernel), self.config_loader());
+            let harness = scope.harness;
+            move |project: &ProjectBinding| {
+                // As the next session finds it, and not as this route was opened with.
+                let config = load(project.root());
+                if !(config.memory_enabled && config.memory_auto_inject) {
+                    return None;
+                }
+                let numbered = config.memory_numbered_block;
+                let handle = canonical_memory::session_row_handle(numbered, &harness);
+                let tokens = config.memory_budget_tokens;
+                canonical_memory::without_room(&kernel, project, tokens, handle)
+            }
+        });
         let object_ids = parsed.object_ids;
         let before = parsed.before;
         let gated = parsed.gated;
@@ -1898,7 +2050,7 @@ impl HandlerCore {
                         Some(budget),
                         Some(&lists),
                     )
-                    .map(|response| encode(&Page::from(response), Pager::Plain { gated }, &stopped))
+                    .map(|response| encode(&Page::from(response), Pager::plain(gated), &stopped))
                 }
                 (None, Some(matching)) => matching_page(
                     &store, &project, surface, as_of, before, matching, &lists, budget,
@@ -1907,8 +2059,20 @@ impl HandlerCore {
                     let next = next.as_ref().map(ReadCursor::position);
                     encode(&page, Pager::Matching { next, count }, &stopped)
                 }),
-                (None, None) => newest_page(&store, &project, surface, as_of, before, budget)
-                    .map(|page| encode(&page, Pager::Plain { gated }, &stopped)),
+                (None, None) => {
+                    let page = newest_page(&store, &project, surface, as_of, before, budget);
+                    page.map(|page| {
+                        // A pass's own read, of functions that take no budget. Its own end is not the page's.
+                        let time = budget.linked().bounded_by(Instant::now() + FIT_TIME);
+                        let fit = fit.filter(|_| !time.is_exhausted());
+                        let fitted =
+                            fit.and_then(|fit| kernel::reads_within(&time, || fit(&project)));
+                        let left_out = fitted
+                            .filter(|_| !time.is_exhausted())
+                            .and_then(|fitted| of_page(fitted, page.known_as_of));
+                        encode(&page, Pager::Plain { gated, left_out }, &stopped)
+                    })
+                }
             };
             match body {
                 Ok(body) => page_outcome(body),
@@ -1972,6 +2136,7 @@ mod tests {
                 summary: "summary with \"quotes\"".to_string(),
                 rationale: "rationale\nwith newline".to_string(),
             },
+            attribution: Default::default(),
             created_commit_seq: 3,
             sensitivity: Sensitivity::Normal,
         }
@@ -1979,6 +2144,40 @@ mod tests {
 
     fn content(decision: &DecisionRow) -> PageDecision {
         PageDecision::from_row(decision.clone())
+    }
+
+    #[test]
+    fn a_fit_of_another_snapshot_says_nothing_of_a_page() {
+        let fitted = || (4, vec!["mem-a".to_owned()]);
+        assert_eq!(of_page(fitted(), 4), Some(vec!["mem-a".to_owned()]));
+        assert_eq!([3, 5].map(|page| of_page(fitted(), page)), [None, None]);
+    }
+
+    #[test]
+    fn block_room_stands_with_the_first_plain_page_of_explicit_search_at_the_tip() {
+        let misplaced = |beside: Value| {
+            let mut body = json!({ "surface": "explicit_search", "block_room": true });
+            (body.as_object_mut().unwrap()).extend(beside.as_object().unwrap().clone());
+            let request: ReadRequest = serde_json::from_value(body).unwrap();
+            request.misplaces_block_room()
+        };
+        for beside in [
+            json!({}),
+            json!({ "gated": true }),
+            json!({ "as_of": null, "object_ids": null, "before": null }),
+            json!({ "surface": "auto_inject", "block_room": false }),
+        ] {
+            assert!(!misplaced(beside.clone()), "{beside}");
+        }
+        for beside in [
+            json!({ "surface": "auto_inject" }),
+            json!({ "as_of": 3 }),
+            json!({ "object_ids": [] }),
+            json!({ "before": { "created_commit_seq": 1, "object_id": "a" } }),
+            json!({ "matching": "clippy", "decisions_of": "memory" }),
+        ] {
+            assert!(misplaced(beside.clone()), "{beside}");
+        }
     }
 
     /// The payload a page decision's tokens decode to.
@@ -1991,9 +2190,17 @@ mod tests {
 
     /// The page decision of the payload text the kernel stores for `decision`.
     fn stored(decision: &DecisionRow) -> PageDecision {
+        let mut stored_payload = serde_json::to_vec(&decision.payload).unwrap();
+        let DecisionAttribution { author, applies_to } = &decision.attribution;
+        for (name, value) in [("author", author), ("applies_to", applies_to)] {
+            if let Some(value) = value {
+                stored_payload.pop();
+                stored_payload.extend(format!(",\"{name}\":{}}}", json!(value)).into_bytes());
+            }
+        }
         PageDecision::from_stored(DecisionContent {
             decision_kind: decision.decision_kind.clone(),
-            stored_payload: serde_json::to_vec(&decision.payload).unwrap(),
+            stored_payload,
         })
         .expect("the kernel's text is served as stored")
     }
@@ -2108,7 +2315,7 @@ mod tests {
             truncated: false,
         };
         for pager in [
-            Pager::Plain { gated: true },
+            Pager::plain(true),
             Pager::Matching {
                 next: None,
                 count: Some(RankedCount::Ranked(3)),
@@ -2488,6 +2695,47 @@ mod tests {
         assert!(masked.rationale == expected);
     }
 
+    /// A page serves each name that a row stores, one alone too, ahead of the two texts in the order of a `Value` map, and a
+    /// row with none is today's to the byte. A row read by id is the one read as stored. A mask changes a text and no name.
+    #[test]
+    fn a_row_carries_the_names_it_stores_and_no_mask_changes_one() {
+        let secret = ["Zx9", "!kq7"].concat();
+        let held = format!("GPG_PASSPHRASE={secret}");
+        let named = |text: &str| Some(text.to_owned());
+        for (author, applies_to, names) in [
+            (None, None, String::new()),
+            (named("al\"ice"), None, r#""author":"al\"ice","#.to_owned()),
+            (None, named("bob"), r#""applies_to":"bob","#.to_owned()),
+            (
+                named(&held),
+                named(&held),
+                format!(r#""applies_to":"{held}","author":"{held}","#),
+            ),
+        ] {
+            for (summary, shown) in [
+                ("a beacon", "a beacon"),
+                (&*held, "GPG_PASSPHRASE=<REDACTED:password>"),
+            ] {
+                let mut decision = decision("memory-named");
+                decision.payload.summary = summary.to_owned();
+                decision.payload.rationale = String::new();
+                decision.attribution = DecisionAttribution {
+                    author: author.clone(),
+                    applies_to: applies_to.clone(),
+                };
+                let row = row("decision", "memory");
+                let expected = format!(
+                    r#"{{"decision":{{"decision_kind":"fact","payload":{{{names}"rationale":"","summary":"{shown}"}}}},"labeled":"#
+                );
+                assert_eq!(stored(&decision), content(&decision));
+                let mut written = Vec::new();
+                write_row(&mut written, &row, Some(&stored(&decision)), 7);
+                let written = String::from_utf8(written).unwrap();
+                assert!(written.starts_with(&expected), "{written}");
+            }
+        }
+    }
+
     /// A column added to `ObjectRow` or `DecisionPayload` fails here instead of silently leaving the wire.
     #[test]
     fn a_written_row_carries_every_field_of_the_kernel_structs() {
@@ -2670,7 +2918,8 @@ mod tests {
     /// A payload the kernel's type refuses is held whatever the query, and one it decodes is held by its decoded
     /// texts alone. Refused: no payload, a payload with no member, with the summary or the rationale alone, with
     /// a member of another name in the summary's or the rationale's place, with a raw byte below 0x20 in a text
-    /// (0x01, 0x1f, a line feed), with a member twice, with a lone surrogate escape, and text that is no JSON.
+    /// (0x01, 0x1f, a line feed), with a member twice, with a lone surrogate escape, and text that is no JSON. So is one
+    /// that the kernel's read refuses for a stored name that is no string or stands twice; `null` names nobody.
     /// Decoded: an escaped line feed, whose letter is no part of the text, and an escaped surrogate pair, which
     /// is one character and lowers as one. A test that drops a refused payload, or one that reads the bytes
     /// between a payload's quotes as its text, answers otherwise.
@@ -2700,6 +2949,21 @@ mod tests {
                 "{}",
                 String::from_utf8_lossy(refused)
             );
+        }
+        for (names, held) in [
+            (r#""author":7"#, true),
+            (r#""applies_to":["a"]"#, true),
+            (r#""author":"a","author":"a""#, true),
+            (r#""author":null,"applies_to":"a""#, true),
+            (r#""author":"a","applies_to":null"#, true),
+        ] {
+            let payload = format!(r#"{{"summary":"s","rationale":"r",{names}}}"#);
+            for top in [None, Some(1)] {
+                let mut matching = Matching::new("zz", "", MAX_READ_ROWS);
+                matching.top = top;
+                let counted = matching.count(payload.as_bytes(), &mut Vec::new());
+                assert_eq!(counted, (!held).then_some((false, 0)), "{payload}");
+            }
         }
         let escaped = b"{\"summary\":\"a\\nb\",\"rationale\":\"a b\"}";
         assert!(
@@ -2808,12 +3072,12 @@ mod tests {
     #[test]
     fn the_term_tests_decode_borrows_a_text_with_no_escape() {
         use std::borrow::Cow;
-        let texts: PayloadTexts =
-            serde_json::from_slice(b"{\"summary\":\"ab\",\"rationale\":\"c\\nd\"}").unwrap();
+        let texts =
+            StoredDecision::decode(b"{\"summary\":\"ab\",\"rationale\":\"c\\nd\"}").unwrap();
         assert!(matches!(texts.summary, Cow::Borrowed("ab")));
         assert!(matches!(&texts.rationale, Cow::Owned(text) if text == "c\nd"));
-        let texts: PayloadTexts =
-            serde_json::from_slice(b"{\"summary\":\"a\\nb\",\"rationale\":\"cd\"}").unwrap();
+        let texts =
+            StoredDecision::decode(b"{\"summary\":\"a\\nb\",\"rationale\":\"cd\"}").unwrap();
         assert!(matches!(&texts.summary, Cow::Owned(text) if text == "a\nb"));
         assert!(matches!(texts.rationale, Cow::Borrowed("cd")));
     }
@@ -2992,6 +3256,7 @@ mod tests {
             rows: vec![populated.clone(), bare.clone()],
             truncated: true,
             decisions: HashMap::from([(populated.object.object_id.clone(), decision.clone())]),
+            line_marks: HashMap::new(),
         };
         let page = Page::from(response);
         assert_eq!((page.known_as_of, page.tip, page.truncated), (41, 42, true));
@@ -3329,6 +3594,7 @@ mod tests {
                 rows: rows.collect(),
                 truncated: false,
                 decisions: ids.iter().map(|id| (id.clone(), decision(id))).collect(),
+                line_marks: HashMap::new(),
             };
             answer(read, before, &mut response)?;
             Ok(response)
@@ -3529,24 +3795,58 @@ mod tests {
     }
 
     /// A page that ranks weighs a row, and tells whether a scan counts it, by the size of its stored payload. So a
-    /// decision whose texts the masks make longer than that payload has no count of terms, and a page with one among
+    /// decision whose texts the masks make longer than that payload without its names has no count of terms, and a page
+    /// with one among
     /// its candidates gives way, also where it would not hold it. For a query that it does not match it is no candidate.
+    /// The names that a payload stores are served too, with the words ahead of them, so neither makes room for a longer
+    /// mask. Each mask here puts 19 bytes for 7. The stored payload holds 27 bytes beside its summary's token and its
+    /// names, where the served texts hold 2 beside theirs: two masks fit and three do not, whatever names stand behind
+    /// the texts. A count that took a name's value alone from the room would take three masks beside an `applies_to`,
+    /// whose word is the longer, and beside an `author` alone in the spelling with a blank ahead of it; one that took a
+    /// name's own length for its token's would take four masks beside a name of quotes.
     #[test]
     fn a_decision_that_its_masks_make_longer_than_its_stored_payload_has_no_count() {
-        for (secrets, counted) in [(1, true), (4, false)] {
+        let author = "\"".repeat(256);
+        for (secrets, counted, author, applies_to) in [
+            (1, true, None, None),
+            (4, false, None, None),
+            (4, false, Some(&*author), None),
+            (2, true, Some("alice"), Some("alice")),
+            (3, false, Some("alice"), None),
+            (3, false, None, Some("alice")),
+            (3, false, Some("alice"), Some("alice")),
+        ] {
             let line = ["sign with GPG_PASSPHRASE=Zx9", "!kq7 set\n"].concat();
-            let payload = serde_json::to_vec(&DecisionPayload {
-                summary: line.repeat(secrets),
-                rationale: String::new(),
-            })
-            .unwrap();
-            for top in [None, Some(1)] {
+            let mut old = decision("memory-longer");
+            old.payload.summary = line.repeat(secrets);
+            old.payload.rationale = String::new();
+            old.attribution = DecisionAttribution {
+                author: author.map(str::to_owned),
+                applies_to: applies_to.map(str::to_owned),
+            };
+            let mut turned = json!({"rationale": "", "summary": old.payload.summary});
+            for (member, name) in [("author", author), ("applies_to", applies_to)] {
+                if let Some(name) = name {
+                    turned[member] = json!(name);
+                }
+            }
+            let payload = stored(&old).text;
+            let spaced = [&b" "[..], &payload].concat();
+            let turned = turned.to_string().into_bytes();
+            for (payload, top) in [&payload, &spaced, &turned]
+                .into_iter()
+                .flat_map(|payload| [(payload, None), (payload, Some(1))])
+            {
                 let count = |query: &str| {
                     let mut matching = Matching::new(query, "", MAX_READ_ROWS);
                     matching.top = top;
-                    matching.count(&payload, &mut Vec::new())
+                    matching.count(payload, &mut Vec::new())
                 };
-                assert_eq!(count("sign"), counted.then_some((true, 1)), "{secrets}");
+                assert_eq!(
+                    count("sign"),
+                    counted.then_some((true, 1)),
+                    "{secrets} {author:?} {applies_to:?}"
+                );
                 assert_eq!(count("kq7"), Some((false, 0)), "{secrets}");
             }
         }

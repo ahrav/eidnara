@@ -1096,8 +1096,9 @@ function shuffle<T>(r: () => number, items: T[]): T[] {
  * The commit runs with signing off and hooks disabled, so the evaluator's own Git configuration
  * leaves the harness-owned repository alone. `commitDate`, which states its zone, dates the
  * commit and runs Git in an environment of its own, so the commit depends on the files and the date
- * alone. The call with one argument runs Git in the caller's environment, whose Git variables,
- * filters and hooks of `git add` apply.
+ * alone. The call with one argument runs Git in the caller's environment, whose filters and hooks of
+ * `git add` and whose Git variables apply, but for those that name another repository than `dir`, as
+ * a hook of Git's has them.
  */
 export function initRepo(dir: string, commitDate?: string): void {
     const dates = { GIT_AUTHOR_DATE: commitDate, GIT_COMMITTER_DATE: commitDate };
@@ -1108,9 +1109,10 @@ export function initRepo(dir: string, commitDate?: string): void {
         [
             "-c",
             [
+                "unset GIT_DIR GIT_COMMON_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY",
                 "git init -q .",
                 "git add -A",
-                "git -c user.email=ab@eval -c user.name=ab -c commit.gpgsign=false -c core.hooksPath=/dev/null commit --no-gpg-sign -qm init",
+                "git -c user.email=ab@eval -c user.name=ab -c commit.gpgsign=false -c core.hooksPath=/dev/null commit --allow-empty --no-gpg-sign -qm init",
             ].join(" && "),
         ],
         { cwd: dir, encoding: "utf8", ...(commitDate && { env }) },
@@ -1123,7 +1125,7 @@ export function initRepo(dir: string, commitDate?: string): void {
     }
 }
 
-export function writeRepo(world: World, dir: string): void {
+export function writeRepo(world: Pick<World, "files">, dir: string): void {
     for (const [path, content] of Object.entries(world.files)) {
         const full = join(dir, path);
         mkdirSync(dirname(full), { recursive: true });
@@ -1150,6 +1152,12 @@ export function standalone(token: string): RegExp {
 /** Whether `text` holds `token` as a whole word, the rule probes are graded by. */
 export function carries(text: string, token: string): boolean {
     return standalone(token).test(text);
+}
+
+/** The names and values a tool input holds, as text; its JSON form would join an escaped line break to the word behind it. */
+export function textOf(value: unknown): string {
+    if (value === null || typeof value !== "object") return String(value);
+    return (Array.isArray(value) ? value : Object.entries(value).flat()).map(textOf).join("\n");
 }
 
 /** The shapes the world's answers take: five-digit numbers and `adjective-noun-NN` codenames. */

@@ -5,7 +5,9 @@
 //! the expiry rule, the reference ranking over those terms, one cut of the sources' rows at the limit, and for each
 //! source with a row in it a chain lookup that maps
 //! each result to its key and its label, with further lookups for the ids one left `unresolved` behind its first id,
-//! at most one lookup for each result in all, and a read of the results' heads at the tip that leaves out a record
+//! at most one lookup for each result in all, the order of equal rows by their keys on a version 2 binding, whose first
+//! lookup also names the rows equal to the last one of the cut,
+//! and a read of the results' heads at the tip that leaves out a record
 //! hidden since the scan read it. Beside it stands the ranking of the candidates a request carries ([`candidates`]), and
 //! [`ranking`] makes one list of the two. Read shares the decoded answers, the rule of the rows the contract serves, the
 //! texts a payload answers ([`Payload::answered`]) and the budgeted calls.
@@ -17,8 +19,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
-    Counted, Coverage, FindRequest, FindResult, Freshness, Gap, KEY_BYTES, Label, MAX_QUERY_BYTES,
-    ScannedRow, TermMatcher, expired, query_terms, rank_counted,
+    Attribution, Counted, Coverage, FindRequest, FindResult, Freshness, Gap, KEY_BYTES, Label,
+    MAX_QUERY_BYTES, NAME_BYTES, ScannedRow, Scope, TermMatcher, expired, query_terms,
+    rank_counted,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -39,6 +42,10 @@ const PAGE_ROWS: usize = 8_192;
 /// twice as many as the page before it, up to [`PAGE_ROWS`], so a scan that settles early has read short pages and a
 /// long one reads few.
 const FIRST_PAGE_ROWS: usize = 512;
+
+/// The most ids the daemon takes in one chain lookup, its `MAX_CHAIN_IDS`: so the most rows of one source, those of the
+/// cut and those equal to the last of them, whose keys decide which of the equal ones a cut takes.
+const LOOKUP_IDS: usize = 64;
 
 /// The largest `room` a page can be asked with, 2^53 - 1.
 const MAX_ROOM: u64 = (1 << 53) - 1;
@@ -99,14 +106,18 @@ impl Received {
 pub(crate) struct Query<'a> {
     request: &'a FindRequest,
     received: Received,
+    /// Whether two equal memories of one source stand in the order of their keys, as version 2 of the contract orders
+    /// them; on a version 1 binding they stand in the order of their object ids.
+    orders_by_key: bool,
     terms: OnceLock<(String, TermMatcher)>,
 }
 
 impl<'a> Query<'a> {
-    pub(crate) fn new(request: &'a FindRequest, received: Received) -> Self {
+    pub(crate) fn new(request: &'a FindRequest, received: Received, orders_by_key: bool) -> Self {
         Self {
             request,
             received,
+            orders_by_key,
             terms: OnceLock::new(),
         }
     }
@@ -123,6 +134,23 @@ impl<'a> Query<'a> {
 
     fn limit(&self) -> usize {
         usize::try_from(self.request.limit).unwrap_or(usize::MAX)
+    }
+
+    /// The rows of `memories` that a scan holds, in rank order: the best `limit` and, where equal memories stand in the
+    /// order of their keys, each one behind them that is equal to the last, up to one row more than [`LOOKUP_IDS`] in
+    /// all. That one row stands for every further equal one: no lookup takes so many, so [`search`] answers none of them.
+    fn kept(&self, memories: Vec<Memory>) -> Vec<Memory> {
+        let most = if self.orders_by_key {
+            LOOKUP_IDS + 1
+        } else {
+            self.limit()
+        };
+        let mut kept = best(most, memories, |memory| (memory, &memory.object_id));
+        let last = kept.iter().take(self.limit()).next_back();
+        if let Some(last) = last.map(Memory::standing) {
+            kept.retain(|memory| memory.standing() >= last);
+        }
+        kept
     }
 }
 
@@ -186,6 +214,8 @@ pub(crate) struct Row {
     pub(crate) decision: Option<Decision>,
     pub(crate) labeled: bool,
     pub(crate) object: Object,
+    /// The scope the row stands under.
+    pub(crate) scope_id: String,
     /// The row's mark on the surface read: `visible`, `labeled` or `hidden`.
     pub(crate) visibility: String,
 }
@@ -197,11 +227,15 @@ pub(crate) struct Decision {
 }
 
 /// The texts of a decision as the daemon serves them, which no code outside this module reads: [`Payload::answered`]
-/// gives the texts a caller gets.
+/// gives the texts a caller gets, and [`Source::take_attribution`] the two stored names.
 #[derive(Deserialize)]
 pub(crate) struct Payload {
     summary: String,
     rationale: String,
+    #[serde(default, deserialize_with = "crate::seed::present")]
+    author: Option<String>,
+    #[serde(default, deserialize_with = "crate::seed::present")]
+    applies_to: Option<String>,
 }
 
 impl Payload {
@@ -338,7 +372,9 @@ impl Row {
         let object = &self.object;
         object.domain_id == MEMORY_DOMAIN
             && self.decision.as_ref().is_some_and(|decision| {
-                let Payload { summary, rationale } = &decision.payload;
+                let Payload {
+                    summary, rationale, ..
+                } = &decision.payload;
                 let longest_text = (decision.decision_kind.len())
                     .max(summary.len())
                     .max(rationale.len());
@@ -364,9 +400,16 @@ impl Row {
 
 /// Whether the gateway names the object id `id` in a chain lookup and in a read of the heads: an id of a key's
 /// length. A record never corrected has its object id as its key, so the bound leaves out no such record that the
-/// contract serves, and it bounds the bytes of the two requests, which name at most 32 ids.
+/// contract serves, and it bounds the bytes of the two requests, which name at most [`LOOKUP_IDS`] and 32 ids.
 fn named(id: &str) -> bool {
     (KEY_BYTES.0..=KEY_BYTES.1).contains(&id.len())
+}
+
+/// Whether an answer of version 2 can carry the stored names, each 1 to 256 bytes. The daemon's route stores no other,
+/// and a client takes no line that holds one.
+pub(crate) fn names_fit(stated: &Attribution) -> bool {
+    let mut names = [&stated.author, &stated.applies_to].into_iter().flatten();
+    names.all(|name| (NAME_BYTES.0..=NAME_BYTES.1).contains(&name.len()))
 }
 
 /// An answer of `kernel.chain`, with the members Find uses.
@@ -425,17 +468,33 @@ struct Memory {
     /// Whole, also where the gateway does not name it: it orders the memory and tells it from every other.
     object_id: String,
     revision: u64,
+    /// As the scan's row holds it, which the result answers.
+    attribution: Option<Attribution>,
+    /// The scan ended with `read_interrupted` and the memory stood on a page that it did not use, or such a page can have
+    /// left out an equal of it or of one ranked ahead of it: the memory holds a place in the ranking and is no result.
+    is_undecided: bool,
 }
 
 impl Memory {
-    /// The memory of a row that [`Row::ranks`], where it has not expired at `unix_ms` and its answered text holds a
-    /// term of `terms`.
-    fn of(row: Row, terms: &TermMatcher, unix_ms: u64) -> Option<Self> {
+    /// What the ranking compares ahead of an id. Two memories of one source with the same standing are equal.
+    fn standing(&self) -> (usize, u64) {
+        (self.matched, self.recency)
+    }
+
+    /// Whether an answer can carry what the row says of its author and its applicability.
+    fn is_carried(&self) -> bool {
+        self.attribution.as_ref().is_none_or(names_fit)
+    }
+
+    /// The memory of a row of `source` that [`Row::ranks`], where it has not expired at `unix_ms` and its answered text
+    /// holds a term of `terms`.
+    fn of<R>(row: Row, source: &Source<'_, R>, terms: &TermMatcher, unix_ms: u64) -> Option<Self> {
         let revision = u64::try_from(row.object.source_revision).ok()?;
-        let decision = row.decision?;
+        let mut decision = row.decision?;
         if expired(&decision.decision_kind, &decision.payload.summary, unix_ms) {
             return None;
         }
+        let attribution = source.take_attribution(&row.scope_id, &mut decision.payload);
         let (mut text, rationale) = decision.payload.answered();
         text.reserve_exact(1 + rationale.len());
         text.push('\n');
@@ -446,22 +505,27 @@ impl Memory {
             recency: row.object.created_commit_seq,
             object_id: row.object.object_id,
             revision,
+            attribution,
+            is_undecided: false,
         })
     }
 }
 
-/// The best `limit` of `memories`, in rank order.
-fn best(limit: usize, memories: Vec<Memory>) -> Vec<Memory> {
-    let counted: Vec<Counted<'_>> = memories
+/// The best `limit` of `rows`, in rank order, each ranked by the memory and the id that `ranked` gives of it.
+fn best<T>(limit: usize, rows: Vec<T>, ranked: impl Fn(&T) -> (&Memory, &str)) -> Vec<T> {
+    let counted: Vec<Counted<'_>> = rows
         .iter()
-        .map(|memory| Counted {
-            matched: memory.matched,
-            recency: memory.recency,
-            id: memory.object_id.as_bytes(),
+        .map(|row| {
+            let (memory, id) = ranked(row);
+            Counted {
+                matched: memory.matched,
+                recency: memory.recency,
+                id: id.as_bytes(),
+            }
         })
         .collect();
     let order = rank_counted(limit, &counted);
-    let mut slots: Vec<Option<Memory>> = memories.into_iter().map(Some).collect();
+    let mut slots: Vec<Option<T>> = rows.into_iter().map(Some).collect();
     order
         .into_iter()
         .filter_map(|position| slots[position].take())
@@ -507,6 +571,7 @@ fn candidates(query: &Query<'_>, budget: &Budget<'_>) -> Option<Vec<Ranked>> {
                 key: sent[position].key.clone(),
                 revision: sent[position].revision,
                 label: None,
+                provenance: None,
             };
             Ranked::Candidate(counted[position].matched, result)
         })
@@ -518,7 +583,7 @@ fn candidates(query: &Query<'_>, budget: &Budget<'_>) -> Option<Vec<Ranked>> {
 /// What one pass of a scan holds of the pages it used.
 #[derive(Default)]
 struct Pass {
-    /// The best rows so far, at most the limit, in rank order.
+    /// The best rows so far, as [`Query::kept`] holds them.
     kept: Vec<Memory>,
     /// The rows counted toward the scan bound, or where `inexact` a number no smaller.
     counted: u64,
@@ -549,8 +614,8 @@ impl Pass {
 }
 
 /// Whether no row of the commit `unranked_from` or of an older one can change `kept`, the best `limit` in rank order
-/// of the rows ranked so far for a query of `terms` terms: `kept` holds `limit` memories, each holds every term, and
-/// each is of a newer commit than `unranked_from`.
+/// of the rows ranked so far for a query of `terms` terms with the rows equal to the last of them ([`Query::kept`]):
+/// `kept` holds `limit` memories at least, each holds every term, and each is of a newer commit than `unranked_from`.
 ///
 /// The read serves a surface newest commit first, so every row still to be counted is of the commit
 /// of the first such row on its page, of the position it would read on from, or of an older one. A counted row that a
@@ -560,7 +625,7 @@ impl Pass {
 /// decides. `kept` is in rank order, so where its last memory holds every term each does, and the last is then of
 /// the oldest commit among them.
 fn settled(kept: &[Memory], limit: usize, terms: usize, unranked_from: u64) -> bool {
-    kept.len() == limit
+    kept.len() >= limit
         && kept
             .last()
             .is_some_and(|last| last.matched == terms && last.recency > unranked_from)
@@ -632,6 +697,44 @@ pub(crate) struct Source<'a, R> {
     /// Whether the route is the Bind's own, whose end the gateway takes for the daemon's loss. The end of a route that a
     /// `reach` opened is the loss of its source alone.
     pub(crate) is_own: bool,
+    /// The scope id of the rows that every principal of the source's workspace reads, on a version 2 binding, whose
+    /// routes name its principal; `None` on a version 1 binding, which is sent no attribution.
+    pub(crate) shared_scope: Option<&'a str>,
+}
+
+impl<R> Source<'_, R> {
+    /// Whether each row of `page` stands under a scope that an answer can name on a version 2 binding: the shared one, or
+    /// one of the form that the daemon gives a principal's own. A row under any other, as of a root that the daemon
+    /// resolved elsewhere than the gateway, makes the page one that the gateway cannot use.
+    fn names_scopes_of(&self, page: &Page) -> bool {
+        self.shared_scope.is_none_or(|shared| {
+            let mut ids = page
+                .rows
+                .iter()
+                .map(|row| row.scope_id.strip_prefix(shared));
+            ids.all(|own| own.is_some_and(|own| own.is_empty() || own.starts_with(":principal:")))
+        })
+    }
+
+    /// What an answer says of the scope, the author and the applicability of a served row under `scope_id`, with the names
+    /// taken out of its `payload`; `None` on a version 1 binding. The daemon serves the route no row of another principal,
+    /// and [`page`] takes no row under a third scope, so a row that stands under another scope than the shared one is the binding's principal's own.
+    pub(crate) fn take_attribution(
+        &self,
+        scope_id: &str,
+        payload: &mut Payload,
+    ) -> Option<Attribution> {
+        let shared = self.shared_scope?;
+        Some(Attribution {
+            scope: if scope_id == shared {
+                Scope::Workspace
+            } else {
+                Scope::Principal
+            },
+            author: payload.author.take(),
+            applies_to: payload.applies_to.take(),
+        })
+    }
 }
 
 /// What the scan of one source gives.
@@ -640,7 +743,7 @@ enum Scan {
     Decided(Coverage),
     /// The source's first page stood at 0 ([`Page::is_empty_at`]): its memory is off, or the store has no commit.
     AtZero,
-    /// The best rows, at most the limit, in rank order, and the first cause met.
+    /// The best rows, as [`Query::kept`] holds them, and the first cause met.
     Read { kept: Vec<Memory>, gap: Option<Gap> },
 }
 
@@ -672,7 +775,15 @@ pub(crate) struct Searched {
 /// The candidates are ranked first ([`candidates`]), then the sources are read ([`memories`]), all on one budget. Both
 /// make one list, cut once at the limit ([`ranking`]). The keys and the labels of a source's rows in the cut are looked up on
 /// its own route ([`keys`]). A row that is left out behind the cut leaves its place empty, so nothing from below the
-/// limit takes it. A memory that the cut leaves out is not looked up, and nothing that befalls it moves the coverage.
+/// limit takes it. A memory that the cut leaves out is not looked up, and nothing that befalls it moves the coverage, but
+/// for the equal memories that the cut parts on a version 2 binding.
+///
+/// There two equal memories of one source stand in the order of their keys, which only the lookup gives. So where the
+/// last memory of the cut has equals behind the cut in its own source, they are looked up beside the rows of the cut, and
+/// [`keys`] says which of them all the cut takes. Where it cannot, since they and the source's rows ahead of them are
+/// more than [`LOOKUP_IDS`], one of them gets no key or two have the same one at the cut, none of the equal memories is
+/// a result, and the source answers `partial` with `read_interrupted` unless an earlier cause set its gap. Nor is one of
+/// them where a scan that ended with `read_interrupted` left the tie open ([`scan`]).
 ///
 /// A daemon lost at a call answers no results, the candidates' among them, and `unavailable` for every source, whatever
 /// time is left. A source whose
@@ -683,7 +794,8 @@ pub(crate) struct Searched {
 /// ends behind the cut, a source whose rows were confirmed ahead of that keeps them, and each other one with a row in the
 /// cut answers `partial` with `deadline` unless an earlier cause set its gap, with no result; the candidates in the cut
 /// are results. A kept
-/// row whose object id the gateway does not name ([`named`]) is left out ahead of the lookup, with `deadline` where the
+/// row whose object id the gateway does not name ([`named`]), or outside such a tie one whose stored author or applicability
+/// is out of an answer's bounds on a version 2 binding ([`names_fit`]), is left out ahead of the lookup, with `deadline` where the
 /// budget is spent at that point and `read_interrupted` otherwise.
 ///
 /// The results of all sources were served at one state: where a write moved the tip between the reads of two sources'
@@ -721,11 +833,20 @@ pub(crate) async fn search<D: Daemon>(
     // A deadline that ended a scan leaves no memory a candidate's place, and the candidates are within the limit.
     let (is_late, limit) = (budget.left().is_zero(), query.limit());
     let list = ranking(memories, candidates.unwrap_or_default());
+    // The source and the standing of the equal memories that the cut parts, where their keys decide which it takes.
+    let parted = match list.get(limit.saturating_sub(1)..=limit) {
+        Some([Ranked::Memory(of, last), Ranked::Memory(of_next, next)])
+            if query.orders_by_key && of == of_next && last.standing() == next.standing() =>
+        {
+            Some((*of, last.standing()))
+        }
+        _ => None,
+    };
     // The result in each place of the list; a memory's place is empty until its row is confirmed.
     let place = |(rank, record)| match record {
         Ranked::Candidate(_, result) => (is_late || rank < limit).then_some(result),
         Ranked::Memory(position, memory) => {
-            if rank < limit {
+            if rank < limit || parted == Some((position, memory.standing())) {
                 waiting[position].push((rank, memory));
             }
             None
@@ -743,11 +864,25 @@ pub(crate) async fn search<D: Daemon>(
             continue;
         };
         behind -= 1;
-        let in_cut = kept.len();
-        kept.retain(|(_, memory)| named(&memory.object_id));
-        let gap = gap.or_else(|| (kept.len() < in_cut).then(|| budget.gap()));
+        let is_parted = |memory: &Memory| parted == Some((position, memory.standing()));
+        // A parted memory whose stored names no answer can carry still has a key, and `keys` leaves it out within the cut.
+        let is_asked = |memory: &Memory| {
+            let is_open = memory.is_undecided || !is_parted(memory) && !memory.is_carried();
+            named(&memory.object_id) && !is_open
+        };
+        let fits = kept.len() <= LOOKUP_IDS;
+        // The cut alone makes such a tie a cause, so a deadline that passed ahead of it is the earlier one.
+        let gap = gap.or(is_late.then_some(Gap::Deadline));
+        let gap = gap.or((!fits).then_some(Gap::ReadInterrupted));
+        let is_short = kept.iter().any(|(_, memory)| !is_asked(memory));
+        let gap = gap.or_else(|| is_short.then(|| budget.gap()));
+        // The keys of the parted memories decide nothing where one lookup does not take them all or one is not in it.
+        let mut parted_rows = kept.iter().filter(|(_, memory)| is_parted(memory));
+        let is_decided = fits && parted_rows.all(|(_, memory)| is_asked(memory));
+        kept.retain(|(_, memory)| is_asked(memory) && (is_decided || !is_parted(memory)));
         let (source, reserve) = (&sources[position], (&mut longest, behind));
-        reports[position] = match keys(daemon, source, &budget, kept, snapshot, reserve).await {
+        let keyed = keys(daemon, source, &budget, query, kept, snapshot, reserve).await;
+        reports[position] = match keyed {
             Ok((_, unkeyed, _)) if budget.left().is_zero() => {
                 Report::Decided(coverage(gap.or(unkeyed), true))
             }
@@ -782,6 +917,7 @@ pub(crate) async fn search<D: Daemon>(
                 key: keyed.first_id,
                 revision: keyed.memory.revision,
                 label: keyed.caution,
+                provenance: keyed.memory.attribution,
             });
         }
     }
@@ -798,7 +934,8 @@ pub(crate) async fn search<D: Daemon>(
 
 /// The one ranked list of a Find, which [`search`] cuts: more distinct terms first, and of records that hold equally many
 /// a memory ahead of a candidate, then the newer memory, then the one whose source stands earlier in the request, then
-/// the lower object id. The candidates keep the order they are given in. `memories` are laid in the order of their
+/// the lower object id, which on a version 2 binding [`keys`] replaces by the key.
+/// The candidates keep the order they are given in. `memories` are laid in the order of their
 /// sources, each source's in rank order, and the sort is stable.
 fn ranking(memories: Vec<(usize, Memory)>, candidates: Vec<Ranked>) -> Vec<Ranked> {
     let ranked = |(position, memory)| Ranked::Memory(position, memory);
@@ -818,10 +955,11 @@ fn ranking(memories: Vec<(usize, Memory)>, candidates: Vec<Ranked>) -> Vec<Ranke
 /// every one behind the first that answers a snapshot at that one, whatever then becomes of that source, so the results
 /// are of one state of the store. A source that answered ahead of it stood at 0, as one whose memory is off does and as
 /// every source of a store with no commit does. Where the gateway has read this store above 0 ahead of the Find, that
-/// source's memory is off. Else one read of no object at the snapshot tells the two apart: it stands at 0 again where the
-/// memory is off, and where it has the state, the store had no commit when the Find began: that is the state searched,
-/// and no source has a result. Where that read fails, or the deadline ends it, no source has a row in the ranking: the
-/// ones that had answer `partial`, and so does the source itself where the read failed with time left, since it read a
+/// source's memory is off. Else one read of no object at the snapshot tells whether it still is: it stands at 0 again
+/// where the memory is off. Where it has the state, the store's first commit or a restore came behind the source's first
+/// page, and nothing tells which, so no one state was searched. There, and where that read fails or the deadline ends it,
+/// no source has a row in the ranking: the
+/// ones that had answer `partial`, and so does the source itself where time is left, since it read a
 /// page.
 ///
 /// A query with no term reads no row: each source answers `complete` while the budget lasts and `unavailable` once it is
@@ -846,7 +984,8 @@ async fn memories<D: Daemon>(
     }
     let had_commit = budget.met.has_commit.load(Ordering::Relaxed);
     let mut snapshot = None;
-    // The sources that answered at 0 ahead of the first that answered a snapshot, where a first commit can explain it.
+    // The sources that answered at 0 ahead of the first that answered a snapshot, where a first commit or a restore can
+    // explain it.
     let mut at_zero = Vec::new();
     let mut memories = Vec::new();
     let mut reports = Vec::with_capacity(sources.len());
@@ -880,17 +1019,6 @@ async fn memories<D: Daemon>(
         let nothing = Rows::Objects { ids, as_of };
         reports[position] = match page(daemon, &sources[position], budget, nothing).await {
             Ok(Some(page)) if page.is_empty_at(0) => continue,
-            Ok(Some(page)) if page.is_empty_at(read_at) => {
-                memories.clear();
-                let failed = [Coverage::Unavailable, interrupted].map(Report::Decided);
-                for report in &mut reports {
-                    if !failed.contains(report) {
-                        *report = Report::Decided(COMPLETE);
-                    }
-                }
-                is_explained = true;
-                break;
-            }
             Ok(_) if budget.left().is_zero() => reports[position],
             Ok(_) => Report::Decided(interrupted),
             Err(Lost::Source) => Report::Decided(Coverage::Unavailable),
@@ -913,7 +1041,8 @@ async fn memories<D: Daemon>(
 /// uses sets `snapshot` where none is set, whatever becomes of the scan.
 /// The scan asks each page for the best `limit` of the memory rows whose served or answered text holds a term of the
 /// query and for their count, since no other row of the page can be among the best `limit` of the scan while it keeps
-/// each of those, and reads on
+/// each of those, on a version 2 binding for one row more, which tells whether a row the page leaves out can be equal to
+/// the page's row `limit` and have the lesser key, and reads on
 /// from the position
 /// a truncated page answers, also behind a page with no row. It stops at the first page that is not truncated, at the
 /// first row of the source's memory past `scan_bound` such rows it counted, or behind the first page that answers a
@@ -933,7 +1062,10 @@ async fn memories<D: Daemon>(
 /// The calls of that second pass, and the one for a page asked again whole behind its answer, are calls that a scan of
 /// whole pages does not make, and an upper bound that counts a record the binding may not see can be the reason for
 /// them: where one fails with time left, the source answers `partial` with the best rows of its passes, or `unavailable`
-/// for the first page of the first pass, though a scan of whole pages may be done and `complete`.
+/// for the first page of the first pass, though a scan of whole pages may be done and `complete`. On a version 2 binding
+/// a row of a page that the scan did not use, equal to a held one and not come to again, then holds its place in the ranking
+/// alone, and is no result. Where the scan can have left out more of their equals, the results are the rows ranked ahead of
+/// them.
 ///
 /// A source is `complete` only when the last page read was not truncated or the held rows are settled, and `partial`
 /// with the first cause met otherwise; a first page the scan does not use, unless the budget ends behind one that was
@@ -949,10 +1081,19 @@ async fn scan<D: Daemon>(
 ) -> Result<Scan, Lost> {
     let (matching, terms) = query.terms();
     let limit = query.limit();
+    // Where keys order equal rows, a page tells by one row more whether its row `limit` has an equal behind it.
+    let top = limit + usize::from(query.orders_by_key);
     let mut pass = Pass::default();
     // The rows the scan held when it started again. They stand inside the bound at the scan's snapshot, so where the
     // second pass ends with `read_interrupted` they are ranked beside its own.
     let mut first_pass: Vec<Memory> = Vec::new();
+    // On a version 2 binding the rows of the pages that the scan read and did not use, since it asked for them again or
+    // started again, and what the last result of each page ranks by: the page is taken to have left out rows equal to that
+    // one, also where a row that is no result ranks below it.
+    let mut unused: Vec<Memory> = Vec::new();
+    let mut open = HashSet::new();
+    // The oldest commit that a page of the scan was asked behind or inside of: every row of a newer one has been read.
+    let mut read_to = u64::MAX;
     // Set once the scan starts again, which it does once: each ranked page is then told no room, so its count is exact.
     let mut counting = false;
     // Set for the page behind a ranked one the scan does not use: the same page, asked without `top`.
@@ -970,11 +1111,13 @@ async fn scan<D: Daemon>(
             decisions_of: MEMORY_DOMAIN,
             matching,
             max_rows,
-            best: (!whole).then_some(Best { top: limit, room }),
+            best: (!whole).then_some(Best { top, room }),
         });
         let rows = (cursor.as_ref()).map_or(Rows::Tip(asked), |next| Rows::Next(next, asked));
+        let behind = (cursor.as_ref()).map_or(read_to, |next| next.created_commit_seq);
+        read_to = read_to.min(behind);
         let page = page(daemon, source, budget, rows).await?;
-        let page = page.filter(|page| page.counts_fit(limit, room));
+        let page = page.filter(|page| page.counts_fit(top, room));
         // The daemon answers a route whose memory is off with a page at 0, whatever snapshot the scan asks for, and so it
         // answers for a store with no commit. No record stands at 0, so no other source is read there.
         if !has_read && page.as_ref().is_some_and(|page| page.is_empty_at(0)) {
@@ -996,7 +1139,7 @@ async fn scan<D: Daemon>(
         snapshot.get_or_insert(page.known_as_of);
         budget.met.has_commit.store(true, Ordering::Relaxed);
         let next = page.read_on_from(cursor.as_ref());
-        let cut = page.cut(limit);
+        let cut = page.cut(top);
         // The commit of the first row of the source's memory past the scan bound, where the page holds one.
         let mut past_bound = None;
         let mut counted = 0;
@@ -1011,14 +1154,27 @@ async fn scan<D: Daemon>(
                     break;
                 }
                 counted += 1;
-                memories.extend(Memory::of(row, terms, query.received.unix_ms));
+                memories.extend(Memory::of(row, source, terms, query.received.unix_ms));
             }
         }
         let over = cut.is_some_and(|count| count > left);
+        // A row that a cut page of `top` results left out is at most equal to the last of them, so it can be equal to the
+        // scan's row `limit` only where fewer than `limit` rows of this page and of those before it stand ahead of that one.
+        let last = memories.iter().map(Memory::standing).min();
+        let is_tied = || {
+            let ranked = pass.kept.iter().chain(&memories);
+            query.orders_by_key && ranked.filter(|row| Some(row.standing()) > last).count() < limit
+        };
+        let is_open = cut.is_some() && (memories.len() < top || is_tied());
+        if query.orders_by_key && (over || is_open) {
+            open.extend(last);
+            unused.append(&mut memories);
+        }
         // The rows a cut page left out are not at hand. Where the bound falls among those it counted, by a count that is
-        // exact so far, or the scan leaves out one of its best, whose place one of them can take, the page is asked again
-        // whole, and the answer stands in this one's place.
-        if over && !pass.inexact || !over && cut.is_some() && memories.len() < limit {
+        // exact so far, or the scan leaves out one of its best, whose place one of them can take, or one of them can be
+        // equal to the scan's row `limit` and have the lesser key, the page is asked again whole, and the answer stands
+        // in this one's place.
+        if over && !pass.inexact || !over && is_open {
             whole = true;
             cursor.get_or_insert_with(|| NextPage::first_of(page.known_as_of));
             continue;
@@ -1032,7 +1188,7 @@ async fn scan<D: Daemon>(
             pass.inexact |= cut.is_some() && page.ranked.is_none();
             pass.read_ids.extend(ids);
             pass.kept.extend(memories);
-            pass.kept = best(limit, pass.kept);
+            pass.kept = query.kept(pass.kept);
             let misplaced =
                 next.is_none() && page.truncated || page.next.is_some() && !page.truncated;
             // Every row still to be counted, on this page or behind it, is of this commit or an older one. An upper bound
@@ -1056,6 +1212,12 @@ async fn scan<D: Daemon>(
                 break Some(Gap::ScanBound);
             }
             first_pass = std::mem::take(&mut pass).kept;
+            // The pass stopped inside a commit, so each row it holds of that commit can have an equal that it did not count:
+            // the rows past the bound are not read for their terms.
+            let stood = first_pass
+                .iter()
+                .filter(|row| Some(row.recency) == past_bound);
+            open.extend(stood.map(Memory::standing).filter(|_| query.orders_by_key));
             counting = true;
             cursor = Some(NextPage::first_of(page.known_as_of));
             continue;
@@ -1071,7 +1233,21 @@ async fn scan<D: Daemon>(
     if gap == Some(Gap::ReadInterrupted) {
         first_pass.retain(|first| (pass.kept.iter()).all(|kept| kept.object_id != first.object_id));
         pass.kept.extend(first_pass);
-        pass.kept = best(limit, pass.kept);
+        // Where keys order equal rows and a page that was not used showed an equal of a held one, that row stands in the
+        // ranking for its place alone. Where the scan can have left out more of them, so do the held ones and each row that
+        // ranks below them.
+        let held: HashSet<_> = pass.kept.iter().map(Memory::standing).collect();
+        open.retain(|open| open.1 <= read_to && held.contains(open));
+        let open = open.into_iter().max();
+        for memory in &mut pass.kept {
+            memory.is_undecided = Some(memory.standing()) <= open;
+        }
+        let ids = pass.kept.iter().map(|kept| kept.object_id.clone());
+        let mut ids: HashSet<_> = ids.collect();
+        unused.retain(|row| held.contains(&row.standing()) && ids.insert(row.object_id.clone()));
+        unused.iter_mut().for_each(|row| row.is_undecided = true);
+        pass.kept.extend(unused);
+        pass.kept = query.kept(pass.kept);
     }
     Ok(Scan::Read {
         kept: pass.kept,
@@ -1091,7 +1267,8 @@ pub(crate) enum Lost {
 }
 
 /// The answer of a `kernel.read` for `rows`, while the budget lasts: `None` when no time is left, the call outlasts
-/// it, the daemon answers it with an error, or the answer holds no page. A ranked page whose call fails is asked for
+/// it, the daemon answers it with an error, or the answer holds no page, or one with a row under a scope that no answer
+/// names ([`Source::names_scopes_of`]). A ranked page whose call fails is asked for
 /// again whole, once, at the same place, since the daemon can fail it, as with `encode_failed`, and serve the whole one.
 /// One answered with a state that is not available is not: behind a fault of the store, a second read takes the kernel's
 /// replacement of the connection that met the fault, and the next replacement waits. A daemon that refuses an ask with
@@ -1124,7 +1301,8 @@ pub(crate) async fn page<D: Daemon>(
             is_refused |= answer == Err(CallFailed::InvalidParams);
         }
     }
-    let answered = decoded(budget, source.is_own, answer, Page::well_formed);
+    let keep = |page: &Page| page.well_formed() && source.names_scopes_of(page);
+    let answered = decoded(budget, source.is_own, answer, keep);
     if is_refused && !matches!(answered, Ok(Some(_))) {
         budget.met.another_build.store(true, Ordering::Relaxed);
     }
@@ -1163,22 +1341,29 @@ fn decoded<T: DeserializeOwned>(
     }
 }
 
-/// The rows of `kept`, rows of `source` each beside its rank in the whole cut, that make results: each with its
+/// The rows of `kept`, rows of `source` each beside its rank in the Find's list, that make results: each with its
 /// own chain's first id as its key, the revision it was read at and the label
 /// the lookup gave its head, as long as its record is still served; and the state its heads were read at, 0 where none was.
 ///
 /// One chain lookup gives each memory's first id and its chain's head. The lookup's row total counts the ids asked
 /// beside an id, so the ids it answers `unresolved` behind its first id are asked again in a request of their own, and
 /// so on while one of them stands behind another; the first id of a request had the whole total, and its `unresolved`
-/// is final, so a Find sends at most one lookup for each kept row. A further lookup is sent only while the time left is
+/// is final, so a Find sends at most one lookup for each kept row of the cut. A row of `kept` behind the cut, which is
+/// equal to the last one of the cut, is asked for in the first lookup alone.
+/// A further lookup is sent only while the time left is
 /// at least twice the longest lookup's time so far in the Find, once for this source and once for each of the `behind`
 /// sources whose rows wait behind it, so by that estimate it does not take the time that a first lookup and the read of
 /// the heads need. None is sent once the budget is spent. A read at the tip of the heads by id, on the surface the scan read, tells which
 /// heads are served. That read is one call unless the heads pass the byte budget of one answer: a truncated answer is
 /// followed by a read of the heads it left out, while it served one, at the first answer's `known_as_of`.
 ///
+/// `kept` holds every one of the equal rows that the cut parts, or none of them. On a version 2 binding equal rows take
+/// their places in the order of their keys once the lookups are done, and the rows then behind the cut leave, whatever
+/// their heads and their stored names are; one within it whose names no answer can carry leaves its place empty. Where one of the equal rows on both sides of the cut has no key by then, or the last of the cut and
+/// the first behind it have the same one, the keys do not tell which of them the cut takes, and all of them are left out.
+///
 /// A memory the lookups leave no key for, whose first id is no key of the contract's length or another memory's of the
-/// source too, whose head is another
+/// source within the cut too, whose head is another
 /// object or is not live, whose head no read serves as the row the scan ranked, or whose head a read serves with the
 /// labeled mark where the lookup gave no caution, is left out with the gap `read_interrupted`. A first lookup or a
 /// read of the heads that the daemon fails or that outlasts the budget leaves out all of them, and a further lookup
@@ -1189,6 +1374,7 @@ async fn keys<D: Daemon>(
     daemon: &D,
     source: &Source<'_, D::Route>,
     budget: &Budget<'_>,
+    query: &Query<'_>,
     kept: Vec<(usize, Memory)>,
     snapshot: u64,
     (longest, behind): (&mut Duration, usize),
@@ -1196,6 +1382,11 @@ async fn keys<D: Daemon>(
     if kept.is_empty() {
         return Ok((Vec::new(), None, 0));
     }
+    let limit = query.limit();
+    let in_cut = kept.partition_point(|(rank, _)| *rank < limit);
+    let parted = (kept[in_cut..].first()).map(|(_, memory)| memory.standing());
+    let is_parted = |memory: &Memory| Some(memory.standing()) == parted;
+    let tied = kept.iter().filter(|(_, memory)| is_parted(memory)).count();
     let ids: Vec<&str> = kept
         .iter()
         .map(|(_, memory)| memory.object_id.as_str())
@@ -1209,7 +1400,7 @@ async fn keys<D: Daemon>(
     let calls = u32::try_from(2 * (1 + behind)).unwrap_or(u32::MAX);
     let unresolved =
         |chains: &[Chain], position: &usize| matches!(chains[*position], Chain::Unresolved);
-    let mut again: Vec<usize> = (1..ids.len())
+    let mut again: Vec<usize> = (1..in_cut)
         .filter(|position| unresolved(&chains, position))
         .collect();
     let mut retry_gap = None;
@@ -1238,13 +1429,12 @@ async fn keys<D: Daemon>(
             Chain::Resolved {
                 first_id,
                 head_id,
-                head_live: true,
+                head_live,
                 caution,
                 ..
-            } if head_id == memory.object_id
-                && (KEY_BYTES.0..=KEY_BYTES.1).contains(&first_id.len()) =>
-            {
+            } if (KEY_BYTES.0..=KEY_BYTES.1).contains(&first_id.len()) => {
                 keyed.push(Keyed {
+                    is_result: head_live && head_id == memory.object_id && memory.is_carried(),
                     rank,
                     memory,
                     first_id,
@@ -1256,6 +1446,28 @@ async fn keys<D: Daemon>(
             Chain::Unresolved if retry_gap.is_some() && again.contains(&position) => {}
             _ => gap = Some(Gap::ReadInterrupted),
         }
+    }
+    if query.orders_by_key {
+        // Equal memories stand on neighboring places, so the places in their order fit the rows in the keys' order.
+        let ranks: Vec<usize> = keyed.iter().map(|keyed| keyed.rank).collect();
+        keyed = best(usize::MAX, keyed, |keyed| (&keyed.memory, &keyed.first_id));
+        for (keyed, rank) in keyed.iter_mut().zip(ranks) {
+            keyed.rank = rank;
+        }
+        let (cut, rest) = keyed.split_at(keyed.partition_point(|keyed| keyed.rank < limit));
+        let ends = cut.last().zip(rest.first());
+        let shares_key = ends.is_some_and(|(last, next)| last.first_id == next.first_id);
+        if shares_key {
+            gap = gap.or(retry_gap).or(Some(Gap::ReadInterrupted));
+        }
+        let equal = keyed.iter().filter(|keyed| is_parted(&keyed.memory));
+        let is_decided = !shares_key && equal.count() == tied;
+        keyed.retain(|keyed| keyed.rank < limit && (is_decided || !is_parted(&keyed.memory)));
+    }
+    let resolved = keyed.len();
+    keyed.retain(|keyed| keyed.is_result);
+    if keyed.len() < resolved {
+        gap = Some(Gap::ReadInterrupted);
     }
     gap = gap.or(retry_gap);
     // An undamaged store gives one first id to one head, and the lookups do not tell which of two it is.
@@ -1291,12 +1503,14 @@ pub(crate) async fn lookup<D: Daemon>(
     Ok(chains.map(|answer| answer.chains))
 }
 
-/// The chain lookup supplies the memory's key, its live head and the head's caution.
+/// The chain lookup supplies the memory's key, whether the memory is its chain's live head, and the head's caution.
+/// `is_result` holds where it is and an answer can carry the memory's names ([`Memory::is_carried`]).
 struct Keyed {
-    /// The memory's place in the Find's cut.
+    /// The memory's place in the Find's list, within its limit once [`keys`] has laid the rows.
     rank: usize,
     memory: Memory,
     first_id: String,
+    is_result: bool,
     caution: Option<Label>,
     /// A read by id determines whether the daemon serves the head as it was scanned, with no labeled mark where the
     /// lookup gave no caution; the mark that read serves it with decides no label.

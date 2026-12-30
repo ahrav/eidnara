@@ -117,6 +117,8 @@ fn write(provider: &mut dyn Provider, pairs: &mut Pairs, write: &Write) {
                 },
                 writer: "assistant".to_owned(),
                 lineage: format!("l-{}", pairs.len()),
+                author: None,
+                own: false,
             },
         },
         Write::Correct(at, text) => {
@@ -144,12 +146,7 @@ fn write(provider: &mut dyn Provider, pairs: &mut Pairs, write: &Write) {
 /// Opens a store with the memories the race begins with.
 fn opened(provider: &mut dyn Provider, race: &Race) -> Pairs {
     provider.open(None).expect("a store opens");
-    let workspace = Statement::Workspace {
-        workspace: WORKSPACE.to_owned(),
-        directory: None,
-        existing_project: false,
-        resolves: true,
-    };
+    let workspace = Statement::workspace(WORKSPACE);
     provider.seed(&workspace).expect("a workspace");
     let mut pairs = Pairs::new();
     for text in &race.base {
@@ -588,6 +585,7 @@ fn a_key_that_no_write_returned_is_no_memory_of_the_race() {
             key: key.to_owned(),
             revision,
             label: None,
+            provenance: None,
         };
         Answer::Find(FindBody::Found {
             results: vec![result],

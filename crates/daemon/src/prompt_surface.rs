@@ -57,7 +57,7 @@ const TOOL_LIGHT_DESCRIPTIONS: Option<&[(&str, &str)]> = Some(&[
     ),
     (
         EIDNARA_NOTE_TOOL,
-        "Save or inspect future session follow-ups; surface_condition is recorded but not evaluated on this Claude Code leg.",
+        "Save or inspect future session follow-ups; surface_condition is recorded but not evaluated on this Claude Code leg. In `<new-notes>` the characters `&`, `<` and `>` are shown as `&amp;`, `&lt;` and `&gt;`; write them plainly in an `update`.",
     ),
 ]);
 
@@ -526,7 +526,7 @@ mod tests {
         for guidance in BUILT_IN_GUIDANCE {
             assert!(
                 guidance.lines().any(|line| line
-                    == "Use `eidnara_memory` for durable project knowledge: create what future sessions must be able to find, and revise/archive/merge stale or duplicate memories of your own. Memories you create persist across sessions and are found with `eidnara_search`; each has no line of its own in `<project-memory>`, and the block of a new session holds what the user stated."),
+                    == "Use `eidnara_memory` for durable project knowledge: create what future sessions must be able to find, and revise/archive/merge stale or duplicate memories of your own. Memories you create persist across sessions and are found with `eidnara_search`; where `eidnara_memory` has the argument `forProject`, set it for a fact of the project: one that you create without it in a session that has a name is kept for this user alone, no other user's search finds it, and this user's own may not. Each has no line of its own in `<project-memory>`, and the block of a new session holds what the user stated."),
                 "{guidance}"
             );
             assert!(
@@ -538,6 +538,18 @@ mod tests {
             eidnara_memory_description(),
             "Read and maintain durable project memories. Memories are addressed by object id (mem_<32hex>) taken from tool results; never use local row IDs. Create standalone facts, revise changed memories, archive them, and merge duplicates through the host commit path; revise and merge supersede their targets with one new object and return its id, and no token is passed."
         );
+    }
+
+    #[test]
+    fn every_guidance_file_says_what_a_block_lines_id_may_be_used_for() {
+        for guidance in BUILT_IN_GUIDANCE {
+            assert!(
+                guidance.lines().any(|line| line
+                    .contains("names a valid `eidnara_memory` handle")
+                    && line.contains(" use it directly for `get`. A line that states the user's own rule takes no `revise`, `archive` or `merge` from you: tell the user to state the new rule in a plain sentence or to run `/eidnara-memory-mark mark_stale` with that ID")),
+                "{guidance}"
+            );
+        }
     }
 
     /// Every guidance asset names the marker shapes the renderer emits, in the grammar its one

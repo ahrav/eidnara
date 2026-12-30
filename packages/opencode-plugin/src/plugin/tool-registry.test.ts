@@ -74,6 +74,21 @@ describe("createToolRegistry — registered tool set", () => {
         expect(Object.keys(tools)).toContain("eidnara_search");
     });
 
+    it("hands a note's write and read to the daemon with memory off, and gives its answer", async () => {
+        const asked: string[] = [];
+        const note: RustToolBackends["note"] = async ({ action }) => {
+            asked.push(action);
+            return `The answer to ${action}`;
+        };
+        const tools = buildRegistry({ memory: { enabled: false } as never }, { note });
+        const context = { sessionID: "ses-note", directory: "/project", callID: "call-1" } as never;
+        for (const args of [{ action: "write", content: "Ask again." }, { action: "read" }])
+            expect(await tools.eidnara_note?.execute(args, context)).toBe(
+                `The answer to ${args.action}`,
+            );
+        expect(asked).toEqual(["write", "read"]);
+    });
+
     it("advertises only real ctx_* fields", () => {
         const tools = buildRegistry({});
         const expectedFields: Record<string, string[]> = {
@@ -96,6 +111,7 @@ describe("createToolRegistry — registered tool set", () => {
                 "objectId",
                 "objectIds",
                 "reason",
+                "evidence",
             ],
         };
 
@@ -403,10 +419,27 @@ describe("createToolRegistry — what serves a memory that the tool wrote", () =
         for (const [, asset] of DAEMON_GUIDANCE_ASSETS) {
             const guidance = readGuidanceAsset(asset);
             expect(guidance.split("\n"), asset).toContain(
-                "Use `eidnara_memory` for durable project knowledge: create what future sessions must be able to find, and revise/archive/merge stale or duplicate memories of your own. Memories you create persist across sessions and are found with `eidnara_search`; each has no line of its own in `<project-memory>`, and the block of a new session holds what the user stated.",
+                "Use `eidnara_memory` for durable project knowledge: create what future sessions must be able to find, and revise/archive/merge stale or duplicate memories of your own. Memories you create persist across sessions and are found with `eidnara_search`; where `eidnara_memory` has the argument `forProject`, set it for a fact of the project: one that you create without it in a session that has a name is kept for this user alone, no other user's search finds it, and this user's own may not. Each has no line of its own in `<project-memory>`, and the block of a new session holds what the user stated.",
             );
             expect(guidance, asset).not.toContain("every new session starts with them");
         }
+    });
+
+    it("every_guidance_file_says_what_a_block_lines_id_may_be_used_for", () => {
+        for (const [, asset] of DAEMON_GUIDANCE_ASSETS) {
+            const lines = readGuidanceAsset(asset)
+                .split("\n")
+                .filter((candidate) => candidate.includes("names a valid `eidnara_memory` handle"));
+            // One line says it. Its end is what the wire document says the guidance tells of a numbered line, and a second such line, as a merge can leave the starting head's, would give the id to every action.
+            expect(lines, asset).toEqual([
+                expect.stringMatching(
+                    /handle[:;] use it directly for `get`\. A line that states the user's own rule takes no `revise`, `archive` or `merge` from you: tell the user to state the new rule in a plain sentence or to run `\/eidnara-memory-mark mark_stale` with that ID[;.] [Aa] line that opens with a number names no ID(?:, and|;) `eidnara_search` on a few distinctive words of that entry returns the matching entries with their IDs, so confirm the match before using one\.$/,
+                ),
+            ]);
+        }
+        expect(buildRegistry({}).eidnara_memory.description.split("\n")).toContain(
+            "A memory that rests on the user's own statement or approval takes no revise, archive or merge from this tool: the daemon refuses it and writes nothing.",
+        );
     });
 
     it("the light preset and a configured description keep their own text", () => {
@@ -546,5 +579,17 @@ describe("createToolRegistry — user-owned registration default", () => {
 
         expect(registry.eidnara_search.description).toBe("User-owned search description");
         expect(warnings).toEqual([]);
+    });
+});
+
+describe("createToolRegistry — eidnara_memory on an install that names a person", () => {
+    // Rejects a registry that leaves the tool without the name of the user's file.
+    it("shows eidnara_memory's forProject where the loaded configuration names a person", () => {
+        const surface = (config: Partial<EidnaraPluginConfig>) => {
+            const memory = buildRegistry(config).eidnara_memory as ToolDefinition;
+            return [memory.description, JSON.stringify(providerParameters(memory))];
+        };
+        for (const text of surface({ principal: "alice" })) expect(text).toContain("forProject");
+        for (const text of surface({})) expect(text).not.toContain("forProject");
     });
 });

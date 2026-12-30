@@ -1,3 +1,4 @@
+import { SESSION_OUTDATED } from "../shared/host-lifecycle/unconfirmed-daemon";
 import { formatMemoryStatus, type SidebarSnapshot } from "../shared/rpc-types";
 
 /** What the summarizer does, and whether that is a warning. A remembered answer leaves it open, whatever it says of the last try. */
@@ -21,6 +22,13 @@ export function sidebarValues(snapshot: SidebarSnapshot | null) {
         memories: formatMemoryStatus(snapshot),
         status: `C:${snapshot.history_segmentCount} Q:${snapshot.pendingOpsCount}`,
     };
+}
+
+/** The one row that takes the place of the values where Eidnara was updated while the session was open. */
+export function offRow(answer: SidebarSnapshot | string | null): string | undefined {
+    return answer === SESSION_OUTDATED
+        ? "Eidnara is off: close and open this harness again"
+        : undefined;
 }
 
 /** The rows under the count of the memories: the root it is of, and the root of the block where that is another one. */

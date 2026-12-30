@@ -8,20 +8,20 @@ every sibling unit of its message.
 
 ## Evidence trail
 
-- OpenCode adapter: `crates/daemon/src/harness_sources.rs:272-362`. The `?`
-  arms inside the part loop are `:313` (text not a string), `:327` (tool part
-  without `state`), `:340` (output not a string), `:343` (no `callID`), `:345-348`
-  (no `state.time.end`), and `:351` (outcome refused). Each returns `Err`
-  before `Ok(Some(kept.units))` at `:361`.
+- OpenCode adapter: `crates/daemon/src/harness_sources.rs#opencode_units_within`.
+  The `?` arms inside the part loop are a text that is no string, a tool part
+  without `state`, an output that is no string, a missing `callID`, a missing
+  `state.time.end`, and a refused outcome. Each returns `Err` before
+  `Ok(Some(kept.units))`.
 - Pi adapter: `harness_sources.rs:381-461`. Tool results: `:424` (no boolean
   `isError`), `:431` (a non-text item), `:433` (no `toolName`). Content items:
   `:452` (text item without string text).
 - Budget stop: `Kept::keep` (`harness_sources.rs:463-482`) returns `false`
   when the copy budget refuses; the adapter returns `Ok(None)` at `:321`,
   `:354`, `:435`, `:443`, or `:454`.
-- Counting: `CaptureJob::units` (`crates/daemon/src/source_capture.rs:1166-1196`)
-  counts each `Err` once (`:1188`) and adds the count to `adapter_refused`
-  (`:1191-1194`), also when a later record stops the pass (`:1184-1187`).
+- Counting: `CaptureJob::units` (`crates/daemon/src/source_capture.rs:1428-1469`)
+  counts each `Err` once (`:1459`) and adds the count to `adapter_refused`
+  (`:1462-1465`), also when a later record stops the pass (`:1455-1458`).
 - Pi shape: `crates/daemon/tests/harness_sources.rs:757-762` sets the second
   content item of a `toolResult` whose first item is text (`TOOL_BYTES`,
   `harness_sources.rs:433`) to an `image` item and asserts the whole record
@@ -82,3 +82,16 @@ discovery trigger, so the Pi fixture stays in the pass.
   `:321`, `:354`, `:435`, `:443`, `:454`.
 - Missing evidence: none.
 - Conclusion: resolved with answer: corrected in the record.
+
+### Q: Is a transient tool's skipped result a refusal (#2054)?
+
+- Sources examined: `crates/daemon/src/harness_sources.rs#opencode_units_within`,
+  `crates/daemon/src/harness_sources.rs#pi_units_within`, and
+  `crates/daemon/src/transient_tests.rs#source_capture_publishes_no_unit_of_a_listed_tool`.
+- Findings: No. The adapter asks its caller by tool name and leaves the result's
+  units out, a typed answer in it among them. It returns `Ok(Some(units))` with
+  the record's other units, and the pass counts the result once in
+  `transient_source_capture`. The line references of the adapters above are of
+  the head they name; the arms have moved since.
+- Missing evidence: none.
+- Conclusion: resolved with answer: `adapter_refused` counts refusals alone.

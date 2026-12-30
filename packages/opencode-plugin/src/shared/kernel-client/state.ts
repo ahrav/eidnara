@@ -2,14 +2,15 @@
  * The daemon-produced members mirror `crates/daemon/src/kernel_routes/state.rs`
  * one to one; the literal sets below must stay byte-identical to that file's
  * serde output. The client-only members describe outcomes the daemon never
- * sees: the feature is off, the caller cancelled, a running daemon refused
- * the start, or no daemon could be
- * reached. `MEMORY_STATE_GUIDANCE` is total over `StateKey`, so adding a member
+ * sees: the feature is off, the caller cancelled, a start was refused for the
+ * build beside a running daemon or behind an update, a start got no answer from
+ * a running daemon, the call's time ran out, a call found no place to
+ * wait, or no daemon could be reached. `MEMORY_STATE_GUIDANCE` is total over `StateKey`, so adding a member
  * without guidance is a compile error.
  */
 
 import type { MemoryOffSource } from "../../config/project-security";
-import { UNCONFIRMED_DAEMON } from "../host-lifecycle/unconfirmed-daemon";
+import { buildRefusalAdvice, UNCONFIRMED_CAUSE } from "../host-lifecycle/unconfirmed-daemon";
 
 export const UNAVAILABLE_REASONS = [
     "store_starting",
@@ -43,15 +44,19 @@ export const INVALID_REASONS = [
     "upload_not_found",
     "ingestion_fail_closed",
     "artifact_unusable",
+    "unsupported_retention",
     "internal",
 ] as const;
 export type DaemonInvalidReason = (typeof INVALID_REASONS)[number];
 
-/** `daemon_absent`, `daemon_unconfirmed` and `outcome_unknown` are minted by the client; the daemon cannot report its own absence, a start that it refused, or a response the transport lost after the request was sent. */
+/** `daemon_absent`, `daemon_unconfirmed`, `daemon_silent`, `deadline_passed`, `lane_full` and `outcome_unknown` are minted by the client; the daemon cannot report its own absence, a start that it refused or gave no answer, a call whose time ran out, a call that found no place in the transport's lane, or a response the transport lost after the request was sent. */
 export type UnavailableReason =
     | DaemonUnavailableReason
     | "daemon_absent"
     | "daemon_unconfirmed"
+    | "daemon_silent"
+    | "deadline_passed"
+    | "lane_full"
     | "outcome_unknown";
 /** `unrecognized_state` is minted by the client for a `state` it cannot classify. */
 export type InvalidReason = DaemonInvalidReason | "unrecognized_state";
@@ -65,9 +70,12 @@ export type MemoryState =
     | { kind: "available" }
     | ({ kind: "stale" } & LagFacts)
     | ({ kind: "abstained" } & LagFacts)
-    | { kind: "unavailable"; reason: UnavailableReason }
+    /** `withoutRemedy` goes with a `daemon_unconfirmed` whose advice does not reach the daemon. */
+    | { kind: "unavailable"; reason: UnavailableReason; withoutRemedy?: true }
     | { kind: "conflict"; reason: ConflictReason }
-    | { kind: "invalid"; reason: InvalidReason }
+    | { kind: "invalid"; reason: Exclude<InvalidReason, "unsupported_retention"> }
+    /** `path` names the daemon's path that refused. */
+    | { kind: "invalid"; reason: "unsupported_retention"; path?: "memory_write" }
     | { kind: "disabled"; sources?: readonly MemoryOffSource[] }
     | { kind: "cancelled" };
 
@@ -150,7 +158,19 @@ export const MEMORY_STATE_GUIDANCE = {
         tool: "Memory is unavailable because the daemon is not running.",
     },
     "unavailable:daemon_unconfirmed": {
-        tool: UNCONFIRMED_DAEMON,
+        // Read at each use, since an update can come behind this process.
+        get tool() {
+            return buildRefusalAdvice();
+        },
+    },
+    "unavailable:daemon_silent": {
+        tool: "Memory is unavailable because a daemon holds this data root and gives no answer; nothing was written. `eidnara daemon status` says more.",
+    },
+    "unavailable:deadline_passed": {
+        tool: "The daemon did not answer in time; nothing was written.",
+    },
+    "unavailable:lane_full": {
+        tool: "Memory is busy with other calls. Nothing is wrong: send this call again by itself.",
     },
     "unavailable:outcome_unknown": {
         tool: "The memory request was interrupted after it was sent and may have been applied; read the memory back to see whether it took effect.",
@@ -168,7 +188,7 @@ export const MEMORY_STATE_GUIDANCE = {
         tool: "The request named a project other than the bound one.",
     },
     "invalid:operation_key_reused": {
-        tool: "The operation key was reused with a different request digest.",
+        tool: "The operation key was already used.",
     },
     "invalid:class_over_declared": {
         tool: "The asserted source or sensitivity class is above what the daemon derives.",
@@ -177,7 +197,7 @@ export const MEMORY_STATE_GUIDANCE = {
         tool: "The kernel rejected the request as invalid input.",
     },
     "invalid:admission_policy": {
-        tool: "Admission policy rejected the request and this delivery wrote nothing: either the policy refuses this content, or the daemon reads memory as off for this session (memory.enabled is false, or it could not read a configuration file whole; its log names the file), and then no retry can succeed.",
+        tool: "Admission policy rejected the request and this delivery wrote nothing: either the policy refuses this content, or the daemon reads memory as off for this session (memory.enabled is false, or it could not read a configuration file whole; its log names the file, or the operator archived it), and then no retry can succeed, or none before the operator's restore.",
     },
     "invalid:not_found": {
         tool: "The named object does not exist, is not live, or is not scoped to this project.",
@@ -215,6 +235,9 @@ export const MEMORY_STATE_GUIDANCE = {
     "invalid:artifact_unusable": {
         tool: "The artifact is not live or holds a secret the redactor cannot rewrite.",
     },
+    "invalid:unsupported_retention": {
+        tool: "Nothing was written, because this request holds the result of a tool whose results the user's configuration keeps out of Eidnara; answer first, then make the write in a later turn and leave out everything that this result told you.",
+    },
     "invalid:internal": {
         tool: "Memory hit an internal error; see the plugin log.",
     },
@@ -231,6 +254,7 @@ export const MEMORY_STATE_GUIDANCE = {
 
 export function guidanceFor(state: MemoryState): Guidance {
     if (state.kind === "disabled") return { tool: memoryOffSentence(state.sources) };
+    if (state.kind === "unavailable" && state.withoutRemedy) return { tool: UNCONFIRMED_CAUSE };
     return MEMORY_STATE_GUIDANCE[stateKey(state)];
 }
 
@@ -250,6 +274,20 @@ export const disabled = (sources?: readonly MemoryOffSource[]): MemoryState => (
 export const cancelled = (): MemoryState => ({ kind: "cancelled" });
 export const stale = (lag: LagFacts): MemoryState => ({ kind: "stale", ...lag });
 export const abstained = (lag: LagFacts): MemoryState => ({ kind: "abstained", ...lag });
+
+/** The states of a write that never got to the store whose text says that nothing was written, or asks for the call again. They say nothing of an earlier delivery of the same call. `daemon_absent` and `daemon_unconfirmed` can be of such a write too, and keep their own answers. */
+export const UNSENT_WRITE_STATES: ReadonlySet<string> = new Set<StateKey>([
+    "unavailable:lane_full",
+    "unavailable:daemon_silent",
+    "unavailable:deadline_passed",
+]);
+
+/** What a write that never got to the store adds to its answer, since an earlier delivery of the same call can stand: `left` says what that one would have left and the check to make of it. The full lane claims nothing of a write, so it is named behind a create alone, where a new call would store a second memory. */
+export function earlierDeliveryText(state: MemoryState, left: string, isCreate = false): string {
+    const key = stateKey(state);
+    if (!UNSENT_WRITE_STATES.has(key) || (key === "unavailable:lane_full" && !isCreate)) return "";
+    return ` If an earlier delivery of this call was stored, ${left} before you send the call again.`;
+}
 
 const CANONICAL_ROW_STATES: ReadonlySet<string> = new Set<StateKey>([
     "stale",

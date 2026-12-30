@@ -7,9 +7,11 @@ import { CANDIDATES_PAGE_MAX } from "../../shared/kernel-client/wire";
 import { unwrapImitatedReducedArgs } from "../unwrap-imitated-reduced-args";
 import {
     actionList,
+    EIDNARA_MEMORY_EVIDENCE_DESCRIPTION,
     EIDNARA_MEMORY_TOOL_NAME,
     EIDNARA_MEMORY_UNWRAP_RULES,
     eidnaraMemoryDescription,
+    FOR_PROJECT_DESCRIPTION,
     objectIdDescription,
     WRITABLE_MEMORY_CATEGORIES,
 } from "./constants";
@@ -78,6 +80,7 @@ const eidnaraMemoryArgsShape = {
         .optional()
         .describe("Object ids for get, or the objects merge folds into one survivor"),
     reason: tool.schema.string().optional().describe("Lifecycle-change reason"),
+    evidence: tool.schema.string().optional().describe(EIDNARA_MEMORY_EVIDENCE_DESCRIPTION),
 };
 
 /** The fields only `dispute` reads; exposed exactly when the allowlist admits it. */
@@ -113,6 +116,11 @@ const candidatesArgsShape = {
         .describe(`candidates page size, 1 to ${CANDIDATES_PAGE_MAX}`),
 };
 
+/** Exposed where the user's file names a person. */
+const forProjectShape = {
+    forProject: tool.schema.boolean().optional().describe(FOR_PROJECT_DESCRIPTION),
+};
+
 const eidnaraMemoryArgsSchema = tool.schema
     .object({ ...eidnaraMemoryArgsShape, ...candidatesArgsShape, ...disputeArgsShape })
     .passthrough();
@@ -125,13 +133,14 @@ function allowedActions(deps: EidnaraMemoryToolDeps): readonly EidnaraMemoryActi
 function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefinition {
     const primaryActions = allowedActions(deps);
     return tool({
-        description: eidnaraMemoryDescription(primaryActions),
+        description: eidnaraMemoryDescription(primaryActions, deps.namesPerson),
         args: {
             ...(eidnaraMemoryArgsShape as typeof eidnaraMemoryArgsShape &
                 typeof candidatesArgsShape &
                 typeof disputeArgsShape),
             ...(primaryActions.includes("candidates") ? candidatesArgsShape : {}),
             ...(primaryActions.includes("dispute") ? disputeArgsShape : {}),
+            ...((deps.namesPerson ? forProjectShape : {}) as typeof forProjectShape),
             action: actionField(primaryActions),
             objectId: eidnaraMemoryArgsShape.objectId.describe(objectIdDescription(primaryActions)),
         },

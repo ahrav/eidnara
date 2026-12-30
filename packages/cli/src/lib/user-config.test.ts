@@ -5,6 +5,7 @@ import {
     mkdirSync,
     mkdtempSync,
     readFileSync,
+    realpathSync,
     rmSync,
     statSync,
     symlinkSync,
@@ -26,7 +27,7 @@ describe("the user's configuration as setup takes it", () => {
     let path: string;
 
     beforeEach(() => {
-        root = mkdtempSync(join(tmpdir(), "eidnara-user-config-"));
+        root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-user-config-")));
         path = join(root, "eidnara.jsonc");
     });
 
@@ -45,17 +46,19 @@ describe("the user's configuration as setup takes it", () => {
         ["a property that stands twice", '{ "language": "fr", "language": "de" }'],
         ["a number that parsing rounds", '{ "language": 12345678901234567890 }'],
         ["text that is no JSONC", "{"],
+        ["a {file:} token in a switch's place", '{ "memory": { "enabled": {file:./on} } }'],
         ["a setting behind U+2028 in a comment", '{ "a": 1 // no\u2028, "language": "de"\n}'],
     ])("refuses what the writer refuses: %s", (_what, text) => {
+        writeFileSync(join(root, "on"), "true");
         writeFileSync(path, text);
         expect(() => takeUserConfig(path)).toThrow("Refusing to overwrite");
+        expect(readFileSync(path, "utf8")).toBe(text);
     });
 
-    // The write makes the directory of its file. Rejects a path that keeps the `..`: no file is found behind `missing`, and once
-    // that directory is made the path leads to the file, which is then written over unread.
-    it("takes the file of a home with a `..` behind a directory that is not there, and does not write over it unread", () => {
+    it("takes the file of a home with a `..` behind a directory that is there, and writes over it", () => {
         const saved = process.env.XDG_CONFIG_HOME;
-        process.env.XDG_CONFIG_HOME = `${root}/missing/../cfg`;
+        mkdirSync(join(root, "real"));
+        process.env.XDG_CONFIG_HOME = `${root}/real/../cfg`;
         try {
             const file = join(root, "cfg", "eidnara", "eidnara.jsonc");
             mkdirSync(join(root, "cfg", "eidnara"), { recursive: true });
@@ -63,8 +66,65 @@ describe("the user's configuration as setup takes it", () => {
             const shared = getSharedUserConfigPath() ?? "";
             const taken = takeUserConfig(shared);
             expect(taken.document).toEqual({ memory: { enabled: false } });
-            expect(writeUserConfig(taken, '{ "written": true }\n', shared)).toBe(true);
+            const next = '{ "written": true }\n';
+            expect(writeUserConfig(taken, next, shared)?.target).toBe(file);
             expect(readFileSync(file, "utf8")).toBe('{ "written": true }\n');
+        } finally {
+            if (saved === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = saved;
+        }
+    });
+
+    // No reader reads a file under such a home. The write makes the directory of its file, so behind `missing` it would write
+    // over the one at the folded place. Rejects a check that looks at the folded path, or for one sign alone, and a take
+    // that reads the file ahead of the look at the home: of a file that the writer would refuse it then says that refusal,
+    // and the cure it names is of a file that nobody reads.
+    it.each([
+        [
+            "home-\uFFFD",
+            "home-\uFFFD",
+            "the name of the directory that `XDG_CONFIG_HOME` gives is not UTF-8. Memory is off until it is.",
+        ],
+        [
+            "missing/../cfg",
+            "cfg",
+            "the path that `XDG_CONFIG_HOME` gives goes up with `..` from a directory that is not there. Memory is off until that directory exists or the `..` is gone.",
+        ],
+    ])("takes no file of a home that was not decoded or not resolved: %s", (home, stands, why) => {
+        const saved = process.env.XDG_CONFIG_HOME;
+        process.env.XDG_CONFIG_HOME = `${root}/${home}`;
+        try {
+            const file = join(root, stands, "eidnara", "eidnara.jsonc");
+            mkdirSync(join(root, stands, "eidnara"), { recursive: true });
+            for (const text of ['{ "memory": { "enabled": false } }\n', "{ no JSONC"]) {
+                writeFileSync(file, text);
+                expect(() => takeUserConfig(getSharedUserConfigPath() ?? "")).toThrow(
+                    `Eidnara did not read your configuration: ${why}`,
+                );
+                expect(readFileSync(file, "utf8")).toBe(text);
+            }
+        } finally {
+            if (saved === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = saved;
+        }
+    });
+
+    // The path that the home folds to stays the same, and so does the file. Rejects a look ahead of a write that goes by these
+    // alone, and answers that nobody would read.
+    it("stops where the directory from which the home goes up is gone since the file was taken", () => {
+        const saved = process.env.XDG_CONFIG_HOME;
+        const up = join(root, "up");
+        mkdirSync(up);
+        process.env.XDG_CONFIG_HOME = `${up}/../cfg`;
+        try {
+            const shared = getSharedUserConfigPath() ?? "";
+            const taken = takeUserConfig(shared);
+            rmSync(up, { recursive: true });
+            expect(getSharedUserConfigPath()).toBe(shared);
+            const why = "Eidnara did not read your configuration: the path that";
+            expect(() => assertUserConfigUnchanged(taken, shared)).toThrow(why);
+            expect(() => writeUserConfig(taken, "{}\n", shared)).toThrow(why);
+            expect(existsSync(shared)).toBe(false);
         } finally {
             if (saved === undefined) delete process.env.XDG_CONFIG_HOME;
             else process.env.XDG_CONFIG_HOME = saved;
@@ -123,10 +183,15 @@ describe("the user's configuration as setup takes it", () => {
         writeFileSync(path, text);
         const taken = takeUserConfig(path);
         const { ino } = statSync(path);
-        expect(writeUserConfig(taken, text, path)).toBe(false);
+        expect(writeUserConfig(taken, text, path)).toBeUndefined();
         // A write goes to a sibling that is renamed over the file.
         expect(statSync(path).ino).toBe(ino);
-        expect(writeUserConfig(taken, "{}\n", path)).toBe(true);
+        expect(writeUserConfig(taken, "{}\n", path)).toEqual({
+            path,
+            target: path,
+            before: text,
+            after: "{}\n",
+        });
         expect(readFileSync(path, "utf-8")).toBe("{}\n");
 
         const refused = `${path} changed while setup was running, so setup did not write your answers there`;
@@ -143,7 +208,21 @@ describe("the user's configuration as setup takes it", () => {
         expect(() => writeUserConfig(missing, "{}\n", path)).toThrow(refused);
         expect(readFileSync(path, "utf-8")).toBe(text);
         rmSync(path);
-        expect(writeUserConfig(missing, "{}\n", path)).toBe(true);
+        expect(writeUserConfig(missing, "{}\n", path)?.before).toBeNull();
         expect(existsSync(path)).toBe(true);
+    });
+
+    it("names in its record the file that it wrote, where the link leads to another one of the same text by then", () => {
+        const [first, second] = [join(root, "first"), join(root, "second")];
+        for (const file of [first, second]) writeFileSync(file, "{}\n");
+        symlinkSync(first, path);
+        const taken = takeUserConfig(path);
+        rmSync(path);
+        symlinkSync(second, path);
+
+        const next = '{ "written": true }\n';
+        expect(writeUserConfig(taken, next, path)?.target).toBe(second);
+        expect(readFileSync(first, "utf-8")).toBe("{}\n");
+        expect(readFileSync(second, "utf-8")).toBe(next);
     });
 });

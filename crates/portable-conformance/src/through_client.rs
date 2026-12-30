@@ -20,7 +20,8 @@
 //!
 //! The adapter hands the client each request with an empty request id, and the client sets its own. The writer the
 //! adapter hands the client counts each line the client writes and keeps the request id of the last line, `None`
-//! for a line that fails to decode and for a `reach` or an `end`, which the adapter carries for no step. The adapter restores the
+//! for a line that fails to decode and for a `reach`, an `end`, a `write` or a `capture`, which the adapter carries for no
+//! step. The adapter restores the
 //! case's request id on an answer that carries the id of the line the client wrote for that step; it does not check that
 //! a line which decodes is of the step's operation. On the client's own refusal that carries an id within
 //! `REQUEST_ID_BYTES`, the adapter sets the id the case's line yields at the interface, `None` for a line of
@@ -58,7 +59,8 @@
 //! where it lands, in the gateway's next step or outside any step. The adapter closes a gateway on the wrapped
 //! provider only where a call of the provider reached that gateway.
 //!
-//! The far end speaks version 1 alone: it refuses a `reach` or an `end` by itself, as a build that serves version 1 alone does. So
+//! The far end speaks version 1 alone: it refuses a `reach`, an `end`, a `write` or a `capture` by itself, as a build that
+//! serves version 1 alone does. So
 //! a wrapped provider that binds another version its Bind offered has failed the step.
 //!
 //! With a client between, the check a provider over a process makes on each answer line no longer stands between
@@ -245,7 +247,8 @@ fn refused_under_any_id(line: &[u8], id: &str) -> bool {
 #[derive(Default)]
 pub(crate) struct Seen {
     /// How many lines the client wrote; the request id of the last line, `None` where that line fails to decode or is a
-    /// `reach` or an `end`; and how many bytes the client wrote behind its last line feed, a line it began and did not end.
+    /// `reach`, an `end`, a `write` or a `capture`; and how many bytes the client wrote behind its last line feed, a line it
+    /// began and did not end.
     pub(crate) written: Mutex<(u64, Option<String>, usize)>,
     /// Why the far end stopped serving, where the wrapped provider failed a call or panicked in it.
     pub(crate) failure: Mutex<Option<ProviderError>>,
@@ -612,8 +615,10 @@ fn decoys(request: &Request, vary: &[Variation]) -> Vec<Decoy> {
             let key = Value::from(&*read.key).to_string();
             (DECOYS_OF_READ, values.to_vec(), ("KEY", key))
         }
-        // The far end refuses a `reach` or an `end` by itself, and no row of these three variations is for one.
-        Request::Reach(_) | Request::End(_) => return Vec::new(),
+        // The far end refuses each of these by itself, and no row of these three variations is for one.
+        Request::Reach(_) | Request::End(_) | Request::Write(_) | Request::Capture(_) => {
+            return Vec::new();
+        }
     };
     let id = Value::from(request.request_id());
     let put = |text: String, (name, value): &(&str, String)| text.replace(name, value);
@@ -634,8 +639,8 @@ fn decoys(request: &Request, vary: &[Variation]) -> Vec<Decoy> {
 }
 
 /// The far end of one client's pipes: reads each line the client wrote, gives its request to the wrapped provider
-/// on `gateway` and writes the answer's line. A line the contract refuses, a `reach` and an `end`, it answers by itself as a
-/// provider of version 1 answers it.
+/// on `gateway` and writes the answer's line. A line the contract refuses, a `reach`, an `end`, a `write` and a `capture`,
+/// it answers by itself as a provider of version 1 answers it.
 /// Where the provider fails a call or panics in it, the far end keeps the failure in `seen` and leaves, so the
 /// client sees its gateway end. Once `seen` is retired, a line the far end reads reaches no provider: the check
 /// stands behind the provider's lock, which a `close` or an `open` behind the retirement takes.
@@ -677,9 +682,12 @@ pub(crate) fn serve<P: Provider>(
             Ok(Request::Read(request)) => forwarded(inner, seen, |provider| {
                 encoded(provider.read(gateway, &plain(request)))
             }),
-            Ok(request @ (Request::Reach(_) | Request::End(_))) => {
-                Some(malformed(Some(request.request_id().to_owned())))
-            }
+            Ok(
+                request @ (Request::Reach(_)
+                | Request::End(_)
+                | Request::Write(_)
+                | Request::Capture(_)),
+            ) => Some(malformed(Some(request.request_id().to_owned()))),
             Err(refused) => Some(malformed(refused.request_id)),
         };
         let Some(answer) = answer else {
@@ -834,10 +842,19 @@ impl Write for Counting {
             let room = (MAX_LINE_BYTES + 1).saturating_sub(self.line.len());
             self.line.extend_from_slice(&part[..part.len().min(room)]);
             if part.ends_with(b"\n") {
-                // The far end refuses a `reach` or an `end` by itself, so its id pairs no answer with a step.
+                // A step waits for an answer to one of the first three alone: the far end refuses each other request by
+                // itself, so its id pairs no answer with a step.
                 let id = match decode_request(&self.line) {
-                    Ok(Request::Reach(_) | Request::End(_)) | Err(_) => None,
-                    Ok(request) => Some(request.request_id().to_owned()),
+                    Ok(Request::Bind(request)) => Some(request.request_id),
+                    Ok(Request::Find(request)) => Some(request.request_id),
+                    Ok(Request::Read(request)) => Some(request.request_id),
+                    Ok(
+                        Request::Reach(_)
+                        | Request::End(_)
+                        | Request::Write(_)
+                        | Request::Capture(_),
+                    )
+                    | Err(_) => None,
                 };
                 let mut written = held(&self.seen.written);
                 *written = (written.0 + 1, id, 0);
@@ -1057,6 +1074,10 @@ impl<P: Provider + Send + 'static, C: CaseClient> Provider for ThroughClient<P, 
         held(&self.inner).build_identity()
     }
 
+    fn passed_over(&self) -> Vec<String> {
+        held(&self.inner).passed_over()
+    }
+
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
         self.retire_open();
         self.raw.clear();
@@ -1219,6 +1240,8 @@ mod tests {
     fn the_far_end_refuses_a_reach_and_an_end_by_itself_and_serves_the_next_line() {
         let lines = br#"{"reach":{"request_id":"h-1","handle":"h","sources":[{"source":"team","workspace":"w"}]}}
 {"end":{"request_id":"h-2","handle":"h"}}
+{"write":{"request_id":"h-3","handle":"h","source":"memory","write_id":"w","deadline_ms":9,"retire":{"key":"k","revision":0}}}
+{"capture":{"request_id":"h-4","handle":"h","deadline_ms":9,"offer":{"parts":[{"id":"p","by":"user","text":"t"}]}}}
 {"read":{"request_id":"r-2"}}
 "#;
         let (inner, seen) = (Mutex::new(ScriptedProvider::new()), Seen::default());
@@ -1239,6 +1262,8 @@ mod tests {
             String::from_utf8(answers).expect("text"),
             "{\"refusal\":\"malformed_request\",\"request_id\":\"h-1\"}\n\
              {\"refusal\":\"malformed_request\",\"request_id\":\"h-2\"}\n\
+             {\"refusal\":\"malformed_request\",\"request_id\":\"h-3\"}\n\
+             {\"refusal\":\"malformed_request\",\"request_id\":\"h-4\"}\n\
              {\"refusal\":\"malformed_request\",\"request_id\":\"r-2\"}\n"
         );
         assert!(!seen.called.load(Ordering::SeqCst));

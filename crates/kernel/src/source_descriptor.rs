@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use super::KernelStore;
 use super::envelope::{Envelope, Sensitivity};
 use super::redaction::{identity, redact};
-use super::slice::{ObservationPayload, ObservationSpec};
+use super::slice::{EVIDENCE_CITED_SQL, EvidenceStanding, ObservationPayload, ObservationSpec};
 use super::source_hold::{Descriptors, descriptor_rows_sql};
 use super::source_identity::{
     self, EncodedOccurrence, Occurrence, OccurrenceClass, OccurrenceRefusal, encode,
@@ -345,6 +345,32 @@ pub(crate) fn stored_detail(payload: &[u8]) -> Result<SourceDescriptorDetail, Ke
         return Err(KernelError::CorruptCanonicalRow);
     }
     Ok(detail)
+}
+
+/// The stored `payload` with `address` in the place of the artifact's digest, in both members that hold it.
+///
+/// # Errors
+///
+/// `Conflict` for a descriptor of a part of the bytes or with a tool's outcome, whose own digest and length would stay;
+/// `CorruptCanonicalRow` for one that names another artifact than `digest`.
+pub(crate) fn readdressed(
+    payload: &[u8],
+    digest: &str,
+    address: &str,
+) -> Result<Vec<u8>, KernelError> {
+    let mut detail = stored_detail(payload)?;
+    if detail.span.is_some() || detail.outcome.is_some() {
+        return Err(KernelError::Conflict);
+    }
+    if detail.artifact_digest != digest || detail.payload_id != digest {
+        return Err(KernelError::CorruptCanonicalRow);
+    }
+    address.clone_into(&mut detail.artifact_digest);
+    address.clone_into(&mut detail.payload_id);
+    let mut stored: ObservationPayload =
+        serde_json::from_slice(payload).map_err(|_| KernelError::CorruptCanonicalRow)?;
+    stored.detail = Some(serde_json::to_string(&detail).map_err(|_| KernelError::InvalidInput)?);
+    serde_json::to_vec(&stored).map_err(|_| KernelError::InvalidInput)
 }
 
 impl SourceDescriptorDetail {
@@ -1360,6 +1386,139 @@ pub enum CitingDescriptor {
     Retired,
     /// Zero descriptors of the class cited the evidence by the sequence.
     Uncited,
+}
+
+impl Envelope<'_> {
+    /// The harness captures left without a live descriptor, as a tool call that ran again and a superseded revision leave one: each live evidence object of [`crate::HARNESS_CAPTURE_RETENTION_CLASS`] that no live row cites and that a retired descriptor of the session names, `session` its project, harness and session id, beside its artifact's digest, once for each such descriptor. At most `max_rows`, the oldest retention deadline first; a caller that retires each answer reads until one is shorter than that. One call reads the live captures of every session.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KernelError::CorruptCanonicalRow`] when a descriptor that may hold the session's id does not decode or fails [`Self::source_descriptor_evidence`], and storage errors.
+    pub fn captures_without_live_descriptor(
+        &self,
+        session: &[&str; 3],
+        max_rows: std::num::NonZeroUsize,
+    ) -> Result<Vec<(String, String)>, KernelError> {
+        // Both classes of a harness capture begin with the same three fields.
+        let fields = OccurrenceClass::Messages.identity_fields();
+        let narrowing = Narrowing::new(2, fields[2], &session[2..]);
+        let sql = format!(
+            "SELECT e.artifact_digest,b.object_id,b.observation_payload
+             FROM evidence_meta e INDEXED BY idx_evidence_live_retention
+             CROSS JOIN observations b ON b.evidence_id=e.evidence_id
+             WHERE e.retention_class=?1 AND e.invalidated_commit_seq IS NULL
+               AND NOT {EVIDENCE_CITED_SQL}
+               AND b.observation_kind='{SOURCE_DESCRIPTOR_KIND}'
+             ORDER BY e.retain_until,e.evidence_id"
+        );
+        let mut statement = self.tx.prepare_cached(&sql).map_err(map_sqlite)?;
+        let mut rows = statement
+            .query([crate::HARNESS_CAPTURE_RETENTION_CLASS])
+            .map_err(map_sqlite)?;
+        let mut found = Vec::new();
+        while found.len() < max_rows.get()
+            && let Some(row) = rows.next().map_err(map_sqlite)?
+        {
+            let payload = row.get_ref(2).map_err(map_sqlite)?;
+            let payload = payload
+                .as_blob()
+                .map_err(|_| KernelError::CorruptCanonicalRow)?;
+            if !narrowing.may_hold(payload) {
+                continue;
+            }
+            let descriptor: String = row.get(1).map_err(map_sqlite)?;
+            let (_, evidence) = self
+                .source_descriptor_evidence(&descriptor)?
+                .ok_or(KernelError::CorruptCanonicalRow)?;
+            let identity = stored_detail(payload)?.identity;
+            let named = identity.iter().map(|(name, value)| (&**name, &**value));
+            let wanted = fields
+                .iter()
+                .zip(session)
+                .map(|(name, value)| (*name, *value));
+            if named.take(session.len()).eq(wanted) {
+                found.push((evidence, row.get(0).map_err(map_sqlite)?));
+            }
+        }
+        Ok(found)
+    }
+
+    /// The harness captures that the decision `object_id`, live or retired, cites by its own row or by one of its events and that no live row cites: each evidence object of [`crate::HARNESS_CAPTURE_RETENTION_CLASS`] by its object id, which is not its evidence id, the ended ones too. One is `retirable` here where it is live. A row of the class whose object is of another kind than `evidence`, as a caller's ingest can store one, is left out, since [`Self::retire_evidence`] refuses it.
+    ///
+    /// # Errors
+    ///
+    /// Returns storage errors.
+    pub fn uncited_captures_of_decision(
+        &self,
+        object_id: &str,
+    ) -> Result<Vec<(String, EvidenceStanding)>, KernelError> {
+        let sql = format!(
+            "SELECT e.object_id,e.artifact_digest,e.invalidated_commit_seq IS NULL
+             FROM evidence_meta e
+             JOIN object_registry g ON g.object_id=e.object_id AND g.object_kind='evidence'
+             WHERE e.evidence_id IN (SELECT n.evidence_id FROM decisions n WHERE n.object_id=?1
+                                     UNION ALL
+                                     SELECT c.evidence_id FROM decision_events c
+                                     JOIN decisions r ON r.decision_id=c.decision_id
+                                     WHERE r.object_id=?1)
+               AND e.retention_class=?2 AND NOT {EVIDENCE_CITED_SQL}"
+        );
+        let standing = |row: &rusqlite::Row<'_>| {
+            let standing = EvidenceStanding {
+                artifact_digest: row.get(1)?,
+                live: row.get(2)?,
+                retirable: row.get(2)?,
+            };
+            Ok((row.get(0)?, standing))
+        };
+        let of = [object_id, crate::HARNESS_CAPTURE_RETENTION_CLASS];
+        self.tx
+            .prepare_cached(&sql)
+            .and_then(|mut statement| statement.query_map(of, standing)?.collect())
+            .map_err(map_sqlite)
+    }
+
+    /// The live harness captures whose last citation ended: each live evidence object of [`crate::HARNESS_CAPTURE_RETENTION_CLASS`], by its object id, that a decision once cited, by its own row or by one of its events, that no live row cites, and that no hold of a memory review, of its run or of its proposal, covers at `now`. A review reads a message through its live row. A backup and a search projection read the file, which the collector keeps under their holds, so those do not count here as they do for the expiry sweep: a row that waited for them would stay readable while one such hold follows the other. The change that adds a kind of hold decides whether it counts here. A hold with no deadline stands until its release. A live source descriptor is a live row that cites its capture. A capture that no decision ever cited is left out, and so is one that [`Self::retire_evidence`] refuses, since its object is of another kind than `evidence` or since today's scanner would rewrite its id: one refusal would roll a caller's page back. At most `max_rows` of the rest, the oldest retention deadline first. One call reads the live captures of every session.
+    ///
+    /// # Errors
+    ///
+    /// Returns storage errors.
+    pub fn captures_past_their_last_citation(
+        &self,
+        now: i64,
+        max_rows: std::num::NonZeroUsize,
+    ) -> Result<Vec<String>, KernelError> {
+        // Two covering indexes answer whether a decision ever cited the row, so that test stands ahead of the others.
+        let sql = format!(
+            "SELECT e.object_id FROM evidence_meta e INDEXED BY idx_evidence_live_retention
+             WHERE e.retention_class=?1 AND e.invalidated_commit_seq IS NULL
+               AND (EXISTS(SELECT 1 FROM decisions n WHERE n.evidence_id=e.evidence_id)
+                    OR EXISTS(SELECT 1 FROM decision_events c WHERE c.evidence_id=e.evidence_id))
+               AND NOT {EVIDENCE_CITED_SQL}
+               AND EXISTS(SELECT 1 FROM object_registry g WHERE g.object_id=e.object_id
+                            AND g.object_kind='evidence' AND g.invalidated_commit_seq IS NULL)
+               AND NOT EXISTS(SELECT 1 FROM capture_pin_refs r JOIN capture_pins p USING(capture_pin_id)
+                              WHERE r.evidence_id=e.evidence_id AND p.pin_kind IN (?2,?3)
+                                AND COALESCE(r.released_at,p.released_at,p.purge_degraded_at) IS NULL
+                                AND (p.expires_at IS NULL OR p.expires_at>?4))
+             ORDER BY e.retain_until,e.evidence_id"
+        );
+        let of = rusqlite::params![
+            crate::HARNESS_CAPTURE_RETENTION_CLASS,
+            crate::MEMORY_REVIEWER_EXECUTION_HOLD_KIND,
+            crate::MEMORY_REVIEWER_REVIEW_HOLD_KIND,
+            now,
+        ];
+        let is_refused = |id: &String| !crate::is_clean_identity(id);
+        self.tx
+            .prepare_cached(&sql)
+            .and_then(|mut statement| {
+                let ids = statement.query_map(of, |row| row.get(0))?;
+                let ids = ids.filter(|id| !id.as_ref().is_ok_and(is_refused));
+                ids.take(max_rows.get()).collect()
+            })
+            .map_err(map_sqlite)
+    }
 }
 
 #[cfg(test)]

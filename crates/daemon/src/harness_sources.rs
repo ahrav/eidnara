@@ -2,7 +2,7 @@
 //!
 //! Identity is native or refused. A message occurrence names the project, harness, durable session, native message, and block position; a raw tool occurrence names the parent message, tool call, result revision, and output block. A payload hash never stands in for a missing identity. An OpenCode record names its session and is refused when it names another; Pi entries carry no session, so the caller's binding of the session file is the session identity. Message parts that are not text (reasoning, steps, files, patches, images) are not text sources and contribute nothing; a tool result whose content is not text is refused, because the tool string is the source and a non-text one has no disposition here. Tool strings are retained exactly as the codec received them and are never joined; a tool result is never part of a message's text, and its class creates no dense work downstream.
 //!
-//! Publication retains each block's exact bytes, then commits its descriptor and admission. Receipt keys make replays idempotent; changed bytes or publishing context conflict. A newer revision invalidates its predecessor atomically. Permanent descriptor refusals attempt to retire retained evidence. Kernel failures, including unmet preconditions such as a missing scope, preserve it; callers decide whether the failure permits retry.
+//! Production publishes in one commit, a batch through [`publish_batch`] or [`publish_screened`] and a claim's unit alone through `SourcePublisher::publish_in_one_commit`: the evidence, its descriptor and its admission stand together or not at all, and behind [`KernelError::Io`] that commit can be durable. [`SourcePublisher::publish`], which production does not call, retains each block's exact bytes in a commit of its own and then commits the descriptor; a kernel failure there preserves the evidence. Receipt keys make replays idempotent; changed bytes or publishing context conflict. A newer revision invalidates its predecessor atomically. Permanent descriptor refusals attempt to retire evidence that was retained alone. Callers decide whether a kernel failure, such as a missing scope, permits retry.
 //!
 //! [`publish_screened`] refuses units larger than [`MAX_SOURCE_UNIT_BYTES`] whole to preserve exact source text. Each batch admits at most [`MAX_SOURCE_BATCH_UNITS`] units, [`MAX_SOURCE_BATCH_BYTES`] of text, and one unit per lineage; excess units wait for a later pass. Publication checks size, identity, revision lead, and scope per unit before the kernel transaction. When the transaction refuses a descriptor, such as a revision that does not advance its lineage, publication removes that unit and retries the remaining units. Each transaction commits its units atomically.
 
@@ -337,6 +337,9 @@ fn part_key(id: &str) -> Cow<'_, str> {
     }
 }
 
+/// How the capture id of what the person typed into OpenCode's `question` tool begins.
+pub(crate) const QUESTION_ANSWER_ID: &str = "opencode-question-answer#";
+
 /// What the user typed in answer to OpenCode's `question` tool, each with its capture id; a chosen option holds the agent's words and is none. `part` has to be the tool's completed call in the session and message named, with one list of answers per question and the output OpenCode writes for exactly those. Any other part, such as one a plugin changed or one whose output the host cut, is `None` and refuses nothing.
 fn question_answers<'v>(
     session_id: &str,
@@ -345,7 +348,7 @@ fn question_answers<'v>(
     state: &'v Value,
 ) -> Option<Vec<(String, &'v str)>> {
     let text = |value: &'v Value, name: &str| value.get(name).and_then(Value::as_str);
-    let proven = text(part, "tool")? == "question"
+    let proven = text(part, "tool")? == crate::tool_vocabulary::QUESTION_TOOL
         && text(state, "status")? == "completed"
         && text(part, "sessionID")? == session_id
         && text(part, "messageID")? == message_id;
@@ -372,7 +375,7 @@ fn question_answers<'v>(
             .collect::<Option<Vec<_>>>()?;
         for (place, answer) in given.iter().enumerate() {
             if !labels.contains(answer) && !is_blank(answer) {
-                let id = format!("opencode-question-answer#{key}#{index}#{place}");
+                let id = format!("{QUESTION_ANSWER_ID}{key}#{index}#{place}");
                 typed.push((id, *answer));
             }
         }
@@ -476,19 +479,20 @@ pub fn opencode_units(
     session: &SessionIdentity,
     message: &Value,
 ) -> Result<Vec<SourceUnit>, AdapterRefusal> {
-    opencode_units_within(session, message, i64::MIN, &mut |_| true)
+    opencode_units_within(session, message, i64::MIN, &mut |_| false, &mut |_| true)
         .map(|units| units.expect("an allowance that admits every unit never stops"))
 }
 
-/// `opencode_units_within` follows [`opencode_units`]'s rules and calls `admit` with each unit's retained byte count as the unit is built. If `admit` returns `false`, the function drops that unit and returns `Ok(None)`. A line comment or a typed answer whose revision lies before `not_before` contributes nothing; every other unit is taken at any age.
+/// `opencode_units_within` follows [`opencode_units`]'s rules and calls `admit` with each unit's retained byte count as the unit is built. If `admit` returns `false`, the function drops that unit and returns `Ok(None)`. A line comment or a typed answer whose revision lies before `not_before` contributes nothing; every other unit is taken at any age. `leaves_out` is asked once for each settled tool part, with its tool's name and ahead of the checks of its output, its call id and its end time, and where it answers `true` the part gives no unit, neither its output nor an answer that the user typed into it; what the record holds beside the part is taken all the same.
 ///
 /// # Errors
 ///
-/// As [`opencode_units`].
+/// As [`opencode_units`], but for the output, the call id and the end time of a part that `leaves_out` takes.
 pub fn opencode_units_within(
     session: &SessionIdentity,
     message: &Value,
     not_before: i64,
+    leaves_out: &mut dyn FnMut(&str) -> bool,
     admit: &mut dyn FnMut(usize) -> bool,
 ) -> Result<Option<Vec<SourceUnit>>, AdapterRefusal> {
     if session.harness != Harness::OpenCode {
@@ -578,6 +582,14 @@ pub fn opencode_units_within(
                 if crate::tool_outcome::opencode_interrupted(state) && completed.is_none() {
                     continue;
                 }
+                // What the user typed into the call stands in its result, so it is left out with that.
+                if part
+                    .get("tool")
+                    .and_then(Value::as_str)
+                    .is_some_and(&mut *leaves_out)
+                {
+                    continue;
+                }
                 let output = state
                     .get(if is_error { "error" } else { "output" })
                     .and_then(Value::as_str)
@@ -594,7 +606,8 @@ pub fn opencode_units_within(
                 let outcome = crate::tool_outcome::opencode(part, info.get("error"), output)
                     .ok_or(AdapterRefusal::UnsupportedShape("tool"))?;
                 // One settled tool part carries one output string: its only output block.
-                if !kept.keep(session.tool_unit(&tool, 0, output, outcome)) {
+                let is_withheld = part.get(crate::transient::IS_WITHHELD).is_some();
+                if !is_withheld && !kept.keep(session.tool_unit(&tool, 0, output, outcome)) {
                     return Ok(None);
                 }
                 if role == "assistant" && is_young(&tool.result_revision) {
@@ -623,11 +636,11 @@ pub fn pi_units(
     session: &SessionIdentity,
     entry: &Value,
 ) -> Result<Vec<SourceUnit>, AdapterRefusal> {
-    pi_units_within(session, entry, &mut |_| true)
+    pi_units_within(session, entry, &mut |_| false, &mut |_| true)
         .map(|units| units.expect("an allowance that admits every unit never stops"))
 }
 
-/// `pi_units_within` follows [`pi_units`]'s rules and calls `admit` with each unit's retained byte count as the unit is built. If `admit` returns `false`, the function drops that unit and returns `Ok(None)`.
+/// `pi_units_within` follows [`pi_units`]'s rules and calls `admit` with each unit's retained byte count as the unit is built. If `admit` returns `false`, the function drops that unit and returns `Ok(None)`. `leaves_out` is asked once for a tool result, with its tool's name, and where it answers `true` the result gives no unit, whatever its content holds.
 ///
 /// # Errors
 ///
@@ -635,6 +648,7 @@ pub fn pi_units(
 pub fn pi_units_within(
     session: &SessionIdentity,
     entry: &Value,
+    leaves_out: &mut dyn FnMut(&str) -> bool,
     admit: &mut dyn FnMut(usize) -> bool,
 ) -> Result<Option<Vec<SourceUnit>>, AdapterRefusal> {
     if session.harness != Harness::Pi {
@@ -671,6 +685,10 @@ pub fn pi_units_within(
     let stamp = typed_revision(revision(message.timestamp, "timestamp")?, typed_at);
     let mut kept = Kept::new(admit);
     if role == "toolResult" {
+        let tool_name = message_value.get("toolName").and_then(Value::as_str);
+        if tool_name.is_some_and(leaves_out) {
+            return Ok(Some(kept.units));
+        }
         let tool = ToolBlock {
             parent_message_id: field(entry, "parentId")?,
             tool_call_id: nonempty(message.tool_call_id, "toolCallId")?,
@@ -821,7 +839,7 @@ pub enum PublishError {
         refusal: SourceDescriptorError,
         evidence: Option<RetainedEvidence>,
     },
-    /// A kernel failure, including an unmet precondition such as a missing scope. When present, `evidence` is preserved without attempting retirement. The failure does not imply retryability.
+    /// A kernel failure, including an unmet precondition such as a missing scope. When present, `evidence` is preserved: [`RetainedEvidence::retired`] is `None` where no retirement was tried, and holds the failure where one was and can still succeed. The failure does not imply retryability.
     #[error("{error}")]
     Kernel {
         error: KernelError,
@@ -919,7 +937,7 @@ impl SourcePublisher<'_> {
         self.publish_within(unit, observed_at, None)
     }
 
-    /// [`Self::publish`] whose receipt preview and descriptor commit wait within `budget`; an exhausted budget refuses with [`KernelError::Deadline`] in [`PublishError::Kernel`]. Artifact retention has no budgeted entry and waits as it does for every caller.
+    /// [`Self::publish`] whose receipt preview and descriptor commit wait within `budget`; an exhausted budget refuses with [`KernelError::Deadline`] in [`PublishError::Kernel`]. Artifact retention has no budgeted entry and waits as it does for every caller. The evidence stands in a commit of its own, ahead of the descriptor's, and until that one no project is read for it; production calls `publish_in_one_commit`.
     ///
     /// # Errors
     ///
@@ -1085,6 +1103,71 @@ impl SourcePublisher<'_> {
         }
     }
 
+    /// [`Self::publish_within`] in one commit, as production publishes a unit alone: the evidence, its descriptor and its admission are those of a batch of one, so that no commit holds the evidence without the scope that names its project. Evidence that an earlier run retained with no descriptor is cited and not ingested again.
+    ///
+    /// # Errors
+    ///
+    /// Returns the refusals of [`Self::publish_within`]. A refused call retains nothing, but behind [`KernelError::Io`], where its commit can be durable; evidence that an earlier run retained alone is named by each error that has a place for it. Behind a permanent descriptor refusal its retirement is tried in a commit of its own, and [`RetainedEvidence::retired`] says how it ended; where a repeat can still find it or retire it, the error is that read's or the retirement's. Where another writer commits the unit behind the preview, the call is a [`KernelError::Conflict`] and a repeat replays.
+    pub(crate) fn publish_in_one_commit(
+        &self,
+        unit: &SourceUnit,
+        observed_at: i64,
+        budget: Option<&kernel::applicability::EvalBudget>,
+    ) -> Result<Published, PublishError> {
+        let prepared = self.prepare(unit, observed_at)?;
+        let (batch, one) = ([(self, unit)], std::slice::from_ref(&prepared));
+        let mut cause = (None, None);
+        let to = &mut cause;
+        let result = publish_prepared(self.kernel, vec![], &batch, one, observed_at, budget, to);
+        let refused = match result {
+            Ok(mut published) => return Ok(published.remove(0)),
+            Err(refused) => refused,
+        };
+        // Behind a refusal that is no durable `Io`, only evidence of an earlier run stands under this unit's own receipt.
+        let standing = self.kernel.preview(preview_deadline(budget), |preview| {
+            stored_receipt(preview, self.evidence_intent(&prepared), &prepared, self)
+        });
+        let mut evidence = matches!(standing, Ok((_, Some(_)))).then(|| RetainedEvidence {
+            object_id: prepared.evidence_object_id(),
+            retired: None,
+        });
+        if let Some(refusal) = refused.refusal {
+            // A read that failed for now does not say that no evidence stands.
+            if let Err(error) = standing
+                && error != KernelError::Conflict
+            {
+                return Err(PublishError::Kernel { error, evidence });
+            }
+            if evidence.is_some() && refusal != SourceDescriptorError::HeadMismatch {
+                let (key, digest) = (&prepared.key, &prepared.request_digest);
+                let retained = self.retire_evidence(key, digest, &prepared.origin);
+                // A retirement that can still succeed is tried again with the unit; a live citation keeps the row.
+                if let Some(Err(error)) = retained.retired
+                    && error != KernelError::Conflict
+                {
+                    let evidence = Some(retained);
+                    return Err(PublishError::Kernel { error, evidence });
+                }
+                evidence = Some(retained);
+            }
+            return Err(PublishError::Descriptor { refusal, evidence });
+        }
+        let (artifact, inner) = cause;
+        if let Some(kind) = artifact {
+            return Err(PublishError::Artifact(kind));
+        }
+        Err(match (inner, refused.error) {
+            (None, KernelError::Conflict) if refused.unit.is_some() => PublishError::IdentityReused,
+            (None, KernelError::NotFound) if prepared.rule.is_inherited() => {
+                PublishError::UnadmittedSource { evidence }
+            }
+            (inner, error) => {
+                let error = inner.unwrap_or(error);
+                PublishError::Kernel { error, evidence }
+            }
+        })
+    }
+
     /// Judges the unit's identity, revision, and scope binding before any byte is retained, so an oversized or malformed identity refuses without partial publication.
     fn prepare<'u>(
         &self,
@@ -1176,18 +1259,21 @@ impl SourcePublisher<'_> {
         unit: &Prepared<'_>,
         envelope: &kernel::Envelope<'_>,
     ) -> Result<(), KernelError> {
-        self.check_scope_once(unit, envelope, &mut Vec::new())
+        if unit.project.is_some() {
+            self.check_scope_once(unit, envelope, &mut Vec::new())?;
+        }
+        Ok(())
     }
 
-    /// [`Self::check_scope`] that reads each scope's terms from `envelope` at most once, keeping them in `read` for later units of the same transaction.
+    /// [`Self::check_scope`] that reads each scope's terms from `envelope` at most once, keeping them in `read` for later units of the same transaction, and answers the project that holds the unit's evidence: the one exact project that the scope names, which is that of the unit's identity where the identity names one, or `None` where the scope names no single one. An absent scope row leaves the identity's.
     fn check_scope_once<'s>(
         &'s self,
         unit: &Prepared<'_>,
         envelope: &kernel::Envelope<'_>,
         read: &mut Vec<(&'s str, Option<Vec<kernel::ScopeTermSpec>>)>,
-    ) -> Result<(), KernelError> {
-        match (&unit.project, self.scope_id) {
-            (Some(_), Some(scope_id)) => {
+    ) -> Result<Option<ProjectScope>, KernelError> {
+        match self.scope_id {
+            Some(scope_id) => {
                 let position = match read.iter().position(|(id, _)| *id == scope_id) {
                     Some(position) => position,
                     None => {
@@ -1195,13 +1281,14 @@ impl SourcePublisher<'_> {
                         read.len() - 1
                     }
                 };
-                if Self::scope_admits(unit, read[position].1.as_deref()) {
-                    Ok(())
+                let terms = read[position].1.as_deref();
+                if Self::scope_admits(unit, terms) {
+                    Ok(terms.map_or_else(|| unit.project.clone(), ProjectScope::named_by))
                 } else {
                     Err(KernelError::NotFound)
                 }
             }
-            _ => Ok(()),
+            None => Ok(None),
         }
     }
 
@@ -1275,6 +1362,7 @@ impl SourcePublisher<'_> {
         Ok((published, (source_class, taint_class)))
     }
 
+    /// The Kernel reads a row under this key's prefix as retained alone, in `evidence_holder.rs`.
     fn evidence_intent(&self, unit: &Prepared<'_>) -> CommitIntent {
         self.intent(
             &format!("source-evidence:{}", unit.key),
@@ -1526,7 +1614,7 @@ pub struct KeyedWrite<'a> {
 ///
 /// # Errors
 ///
-/// Returns the kernel's refusal of the batch, including any unit [`SourcePublisher::publish_within`] would refuse and an exhausted `budget`. The batch is not acknowledged, and nothing commits but behind [`KernelError::Io`], where its commit can be durable: a repeat under the same intents then replays it. The refusal names the unit whose identity, scope, stored receipt, or descriptor refused it. A receipt stored under another request digest for the unit's key, or an earlier unit of the batch under the same key with another request, is [`KernelError::Conflict`] naming that unit.
+/// Returns the kernel's refusal of the batch, including any unit [`SourcePublisher::publish_within`] would refuse and an exhausted `budget`. The batch is not acknowledged, and nothing commits but behind [`KernelError::Io`], where its commit can be durable: a repeat under the same intents then replays it. The refusal names the unit whose identity, scope, stored receipt, or descriptor refused it. A receipt stored under another request digest for the unit's key, or an earlier unit of the batch under the same key with another request, is [`KernelError::Conflict`] naming that unit. New evidence that does not read back as its holder's is a [`KernelError::Conflict`] naming no unit.
 pub fn publish_batch(
     kernel: &KernelStore,
     writes: Vec<KeyedWrite<'_>>,
@@ -1546,10 +1634,11 @@ pub fn publish_batch(
                 })?,
         );
     }
-    publish_prepared(kernel, writes, units, &prepared, observed_at, budget)
+    let cause = &mut (None, None);
+    publish_prepared(kernel, writes, units, &prepared, observed_at, budget, cause)
 }
 
-/// [`publish_batch`] of `units` whose publishers already prepared them, in order, as `prepared`.
+/// [`publish_batch`] of `units` whose publishers already prepared them, in order, as `prepared`. `artifact` names the refusal of the artifact store, and `inner` the kernel's own inside a unit's step, where that refused the batch.
 fn publish_prepared(
     kernel: &KernelStore,
     writes: Vec<KeyedWrite<'_>>,
@@ -1557,6 +1646,7 @@ fn publish_prepared(
     prepared: &[Prepared<'_>],
     observed_at: i64,
     budget: Option<&kernel::applicability::EvalBudget>,
+    (artifact, inner): &mut (Option<ArtifactErrorKind>, Option<KernelError>),
 ) -> Result<Vec<Published>, BatchRefusal> {
     // Two units under one key with different requests would claim one receipt twice in this commit; the later one is the conflict.
     let mut digests = std::collections::HashMap::with_capacity(prepared.len());
@@ -1573,6 +1663,7 @@ fn publish_prepared(
     }
     let preview_deadline = preview_deadline(budget);
     let mut culprit = None;
+    let mut holders = Vec::with_capacity(units.len());
     let (_, (written, previewed)) = kernel
         .preview(preview_deadline, |preview| {
             let written = writes
@@ -1583,7 +1674,7 @@ fn publish_prepared(
             let mut scopes = Vec::new();
             for (index, ((publisher, _), unit)) in units.iter().zip(prepared).enumerate() {
                 let mut step = || {
-                    publisher.check_scope_once(unit, preview, &mut scopes)?;
+                    holders.push(publisher.check_scope_once(unit, preview, &mut scopes)?);
                     Ok((
                         stored_descriptor(
                             preview,
@@ -1593,7 +1684,8 @@ fn publish_prepared(
                         )?,
                         unit.rule.resolve(preview)?,
                         stored_receipt(preview, publisher.evidence_intent(unit), unit, publisher)?
-                            .map(|(receipt, _)| receipt),
+                            .map(|(receipt, _)| receipt)
+                            .filter(|receipt| receipt.result == unit.evidence_id()),
                     ))
                 };
                 previewed.push(step().inspect_err(|_| culprit = Some(index))?);
@@ -1656,9 +1748,13 @@ fn publish_prepared(
     let owners: Vec<usize> = pending
         .iter()
         .map(|&index| {
+            // Evidence that an earlier publication retained is cited by its own unit, and by others ahead of a new row.
+            if retained.contains_key(&index) {
+                return index;
+            }
             *pending
                 .iter()
-                .find(|&&owner| {
+                .filter(|&&owner| {
                     std::ptr::eq(units[owner].0, units[index].0)
                         && units[owner].1.class == units[index].1.class
                         && units[owner].1.text == units[index].1.text
@@ -1666,6 +1762,7 @@ fn publish_prepared(
                         && units[owner].1.role == units[index].1.role
                         && units[owner].1.not_typed == units[index].1.not_typed
                 })
+                .min_by_key(|&owner| !retained.contains_key(owner))
                 .expect("a unit owns its own text")
         })
         .collect();
@@ -1674,18 +1771,19 @@ fn publish_prepared(
     for (&index, &owner) in pending.iter().zip(&owners) {
         if owner == index && !retained.contains_key(&index) {
             request_of.insert(index, requests.len());
-            requests.push(
+            requests.push((
                 units[index]
                     .0
                     .evidence_request(&prepared[index], &prepared[index].request_digest),
-            );
+                holders[index].take(),
+            ));
         }
     }
     let main_is_write = !writes.is_empty();
     let mut published: Vec<Published> = Vec::with_capacity(pending.len());
     let mut culprit = None;
     let receipt = kernel
-        .ingest_exact_artifacts_with(main, requests, budget, |envelope, handles| {
+        .ingest_exact_artifacts_held_with(main, requests, budget, artifact, |envelope, handles| {
             let mut main_result = None;
             for (position, write) in writes.into_iter().enumerate() {
                 let intent = write.intent;
@@ -1735,6 +1833,11 @@ fn publish_prepared(
                 };
                 // A conflict on the unit's own receipt is another writer's commit since the preview, possibly of these very bytes; the next attempt's preview tells a replay from a conflict.
                 let (descriptor, admission) = step().map_err(|(error, receipt)| {
+                    // A conflict inside the commit that is not the receipt's proves no reused identity.
+                    *inner = match refusal {
+                        Some(Err(SourceDescriptorError::Kernel(error))) => Some(error),
+                        _ => (error == KernelError::Conflict && !receipt).then_some(error),
+                    };
                     if !(receipt && error == KernelError::Conflict) {
                         culprit = Some((
                             index,
@@ -1757,6 +1860,14 @@ fn publish_prepared(
                     replayed: false,
                     admission,
                 });
+            }
+            // A document's replaced text ends with the revision that replaces it. Judged behind the batch's last row, for units of one text share their evidence.
+            let documents = (pending.iter().zip(&published)).filter(|(index, _)| {
+                units[**index].1.class == OccurrenceClass::RepositoryDocuments
+            });
+            for replaced in documents.filter_map(|(_, unit)| unit.replaced_object_id.as_deref()) {
+                let cited = envelope.source_descriptor_evidence(replaced)?;
+                retire_uncited_evidence(envelope, cited.iter().map(|(_, evidence)| evidence))?;
             }
             Ok(main_result.expect("the batch commits a write or a unit"))
         })
@@ -1790,7 +1901,7 @@ pub struct BatchRefusal {
     pub error: KernelError,
     /// The index in the caller's units whose identity validation, scope check, receipt lookup, or descriptor commit failed. The cause can be transient, such as [`KernelError::Deadline`] or [`KernelError::Busy`]. `None` identifies a refusal involving the batch, one of its writes, or a receipt another writer committed after this attempt's preview.
     pub unit: Option<usize>,
-    /// The descriptor refusal of `unit` inside the commit, such as [`SourceDescriptorError::RevisionNotAdvanced`]. A kernel failure inside descriptor publication leaves this `None` and is `error`.
+    /// The descriptor refusal of `unit` inside the commit, such as [`SourceDescriptorError::RevisionNotAdvanced`]. A kernel failure inside descriptor publication leaves this `None`, and `error` is then [`KernelError::InvalidInput`].
     pub refusal: Option<SourceDescriptorError>,
 }
 
@@ -2022,6 +2133,7 @@ pub(crate) fn publish_screened_between(
             &admitted_prepared,
             observed_at,
             budget,
+            &mut (None, None),
         ) {
             Ok(published) => {
                 for (index, published) in admitted.drain(..).zip(published) {
@@ -2351,6 +2463,20 @@ pub(crate) fn retire_descriptors(
     Ok(String::new())
 }
 
+/// Retires each evidence object of `ids` that is live and that no live row cites. Evidence that another live row cites stays, and its artifact with it.
+pub(crate) fn retire_uncited_evidence<'i>(
+    envelope: &mut kernel::Envelope<'_>,
+    ids: impl IntoIterator<Item = &'i String>,
+) -> Result<(), KernelError> {
+    for id in ids {
+        let standing = envelope.evidence_standing(id)?;
+        if standing.is_some_and(|standing| standing.retirable) {
+            envelope.retire_evidence(id)?;
+        }
+    }
+    Ok(())
+}
+
 struct Prepared<'u> {
     unit: &'u SourceUnit,
     identity: Vec<(&'u str, &'u str)>,
@@ -2516,6 +2642,8 @@ mod pins {
 
 #[cfg(test)]
 mod rerun_tests {
+    use std::sync::Arc;
+
     use super::*;
 
     fn intent(key: &str) -> CommitIntent {
@@ -2593,6 +2721,110 @@ mod rerun_tests {
         )
         .unwrap()
         .0
+    }
+
+    /// A unit is refused for good while the readers are held past its budget, so the look for the evidence that an earlier
+    /// run retained fails. Rejects a failed look taken for no evidence, behind which a claim is left out for good and its
+    /// evidence stands alone.
+    #[test]
+    fn a_refusal_whose_retained_evidence_cannot_be_looked_for_is_no_permanent_one() {
+        let (_dir, kernel) = seeded_store();
+        let kernel = Arc::new(kernel);
+        let publisher = publisher(&kernel);
+        let unit = generation(100);
+        let newer = SourceUnit {
+            revision: "900".to_owned(),
+            ..unit.clone()
+        };
+        publisher.publish(&newer, 1_000).unwrap();
+        let ends = || panic!("the process ends between the two commits");
+        set_before_descriptor_commit_for_test(&kernel, Some(Arc::new(ends)));
+        let cut = std::panic::AssertUnwindSafe(|| publisher.publish(&unit, 1_000));
+        assert!(std::panic::catch_unwind(cut).is_err());
+        set_before_descriptor_commit_for_test(&kernel, None);
+
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let budget = kernel::applicability::EvalBudget::new(Some(deadline), Arc::default());
+        let (held, holds) = std::sync::mpsc::channel();
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        let refused = std::thread::scope(|scope| {
+            let store = &kernel;
+            scope.spawn(move || {
+                store.commit(intent("holds-the-writer"), |_| {
+                    held.send(()).unwrap();
+                    released.recv().unwrap();
+                    Err::<String, _>(KernelError::Busy)
+                })
+            });
+            holds.recv().unwrap();
+            let polls = kernel.writer_wait_polls_for_test();
+            let call = scope.spawn(|| publisher.publish_in_one_commit(&unit, 1_000, Some(&budget)));
+            while kernel.writer_wait_polls_for_test() == polls && !call.is_finished() {
+                std::thread::yield_now();
+            }
+            kernel.with_readers_held_for_test(|| {
+                release.send(()).unwrap();
+                call.join().unwrap()
+            })
+        });
+        let unread = PublishError::Kernel {
+            error: KernelError::Deadline,
+            evidence: None,
+        };
+        assert_eq!(
+            format!("{refused:?}"),
+            format!("{:?}", Err::<Published, _>(unread))
+        );
+
+        let refused = publisher.publish_in_one_commit(&unit, 1_000, None);
+        let Err(PublishError::Descriptor { evidence, .. }) = refused else {
+            panic!("{refused:?}");
+        };
+        assert_eq!(
+            evidence.unwrap().retired.map(|retired| retired.is_ok()),
+            Some(true)
+        );
+    }
+
+    /// Two calls publish one unit alone, and each looks at the store ahead of the other's commit. Rejects the conflict of
+    /// the call that commits second taken for a reused identity, behind which a claim that stands published would be
+    /// left out for good.
+    #[test]
+    fn a_unit_that_another_call_commits_behind_the_preview_is_a_conflict_and_replays() {
+        let (_dir, kernel) = seeded_store();
+        let publisher = publisher(&kernel);
+        let unit = generation(100);
+        let staged = kernel.staged_artifacts_for_test();
+        let (held, holds) = std::sync::mpsc::channel();
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        let mut ends = std::thread::scope(|scope| {
+            let store = &kernel;
+            scope.spawn(move || {
+                store.commit(intent("holds-the-writer"), |_| {
+                    held.send(()).unwrap();
+                    released.recv().unwrap();
+                    Err::<String, _>(KernelError::Busy)
+                })
+            });
+            holds.recv().unwrap();
+            let alone = || publisher.publish_in_one_commit(&unit, 1_000, None);
+            let calls = [scope.spawn(alone), scope.spawn(alone)];
+            // A call stages its bytes behind its preview, and then waits for the writer.
+            while kernel.staged_artifacts_for_test() < staged + 2
+                && !calls.iter().any(|call| call.is_finished())
+            {
+                std::thread::yield_now();
+            }
+            release.send(()).unwrap();
+            calls.map(|call| call.join().unwrap())
+        });
+        ends.sort_by_key(Result::is_err);
+        let [Ok(first), Err(PublishError::Kernel { error, .. })] = &ends else {
+            panic!("{ends:?}");
+        };
+        assert_eq!((first.replayed, *error), (false, KernelError::Conflict));
+        let again = publisher.publish_in_one_commit(&unit, 1_000, None).unwrap();
+        assert_eq!((again.replayed, &again.object_id), (true, &first.object_id));
     }
 
     #[test]

@@ -1,6 +1,7 @@
 import { describe, expect, it, spyOn } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { parseCacheTtlMs } from "../../hooks/context/event-resolvers";
 import removedKeys from "../__fixtures__/removed-keys.json";
 import {
     assertKnownConfigKeys,
@@ -10,6 +11,8 @@ import {
     type EidnaraConfig,
     EidnaraConfigSchema,
     REMOVED_CONFIG_KEYS,
+    shownFilePath,
+    shownPlainText,
     UnknownConfigKeyError,
 } from "./eidnara";
 
@@ -555,6 +558,12 @@ describe("EidnaraConfigSchema", () => {
             expect(error.message).not.toMatch(RAW_DISPLAY_UNSAFE);
         });
 
+        // The list alone shows a joiner as written: in a path or a notice it can hide a name.
+        it("escapes a joiner between two letters in a file path and in a notice", () => {
+            expect(shownFilePath("/srv/a\u200Db")).toBe("/srv/a\\u200db");
+            expect(shownPlainText("a\u200Db", 90)).toBe("a\\u200db");
+        });
+
         it("names five key paths and counts the rest when thousands of keys are unknown", () => {
             const raw = Object.fromEntries(
                 Array.from({ length: 5000 }, (_, index) => [`k${index}`, 1]),
@@ -851,6 +860,10 @@ describe("EidnaraConfigSchema", () => {
                 { protected_tags: 101 },
                 { clear_reasoning_age: 9 },
                 { history_summarizer_timeout_ms: 59_999 },
+                // Seconds in place of milliseconds.
+                { context_researcher: { timeout_ms: 30 } },
+                { toast_duration_ms: 5 },
+                { toast_duration_ms: 499 },
                 // The daemon takes no fraction for these, and each pass carries them.
                 { terse_text_compression: { min_chars: 750.5 } },
                 { protected_tags: 30.5 },
@@ -863,6 +876,58 @@ describe("EidnaraConfigSchema", () => {
                     false,
                 ]);
             }
+            for (const input of [
+                { context_researcher: { timeout_ms: 0 } },
+                { context_researcher: { timeout_ms: 1_000 } },
+                { toast_duration_ms: 0 },
+                { toast_duration_ms: 500 },
+                { toast_duration_ms: 750.5 },
+                { toast_duration_ms: 60_000 },
+            ])
+                expect([input, EidnaraConfigSchema.safeParse(input).success]).toEqual([
+                    input,
+                    true,
+                ]);
+        });
+
+        it("takes a cache TTL that the daemon reads as it is meant", () => {
+            const takes = (cache_ttl: unknown) =>
+                EidnaraConfigSchema.safeParse({ cache_ttl }).success;
+            for (const ttl of ["5m", "30s", "1h", " 5m ", "never", "NEVER", "300000", "10000"]) {
+                expect([ttl, takes(ttl), takes({ default: "5m", "a/b": ttl })]).toEqual([
+                    ttl,
+                    true,
+                    true,
+                ]);
+                expect([ttl, parseCacheTtlMs(ttl)]).not.toEqual([ttl, undefined]);
+            }
+            // A zero is no slipped unit.
+            for (const ttl of ["0", "0s", " 0 "])
+                expect([
+                    takes(ttl),
+                    takes({ default: ttl }),
+                    takes({ default: "5m", "a/b": ttl }),
+                    parseCacheTtlMs(ttl),
+                ]).toEqual([true, true, true, 0]);
+            // The daemon would read the first three as milliseconds, and take five minutes for each of the others.
+            for (const ttl of [
+                "5",
+                "300",
+                "3600",
+                "10min",
+                "5 m",
+                "1d",
+                "5M",
+                "1.5h",
+                "",
+                "always",
+            ])
+                expect([
+                    takes(ttl),
+                    takes({ default: ttl }),
+                    takes({ default: "5m", "a/b": ttl }),
+                    ttl,
+                ]).toEqual([false, false, false, ttl]);
         });
     });
 });

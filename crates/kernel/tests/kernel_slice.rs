@@ -1,14 +1,15 @@
 #![cfg(feature = "test-support")]
 
+use std::time::{Duration, Instant};
 use std::{cell::Cell, fs};
 
 use kernel::{
     AdmissionEvent, AdmissionRequest, ArtifactDeletionIdentity, ArtifactDeletionKind,
-    ArtifactDeletionRequest, ArtifactIngestRequest, CommitIntent, DecisionAttribution,
-    DecisionEventPayload, DecisionEventSpec, DecisionPayload, DecisionSpec,
+    ArtifactDeletionRequest, ArtifactIngestRequest, CommitIntent, CommitReceipt,
+    DecisionAttribution, DecisionEventPayload, DecisionEventSpec, DecisionPayload, DecisionSpec,
     DependentObservationQuery, DomainSpec, EventKind, KernelError, KernelStore,
     ObservationDependencySpec, ObservationPayload, ObservationSpec, ProviderEgress,
-    RepositoryProvenance, Sensitivity, SourceClass, TaintClass,
+    RemediationTarget, RepositoryProvenance, Sensitivity, SourceClass, TaintClass,
 };
 use rusqlite::{Connection, OpenFlags};
 
@@ -158,16 +159,8 @@ fn a_decisions_text_is_overwritten_once_and_its_row_kept() {
         "SELECT json_array(decision_id,object_id,proposition_id,scope_id,anchor_id,evidence_id,decision_kind,created_commit_seq,
                          invalidated_commit_seq,superseded_by,sensitivity_class) FROM decisions";
     let before = list(others);
-    let erase = |key: &str, object_id: &str| {
-        store.commit(intent(key, 'c'), |envelope| {
-            for object_id in [object_id, "decision-object-2"] {
-                let object_id = object_id.to_string();
-                let target = kernel::RemediationTarget::DecisionPayload { object_id };
-                envelope.remediate_text(target, "operator-1", 42)?;
-            }
-            Ok(String::new())
-        })
-    };
+    let erase =
+        |key: &str, object_id: &str| remediate(&store, key, &[object_id, "decision-object-2"]);
     let refused = erase("no-decision", "domain-object");
     assert_eq!(refused, Err(KernelError::InvalidInput));
     let first = erase("erase", "decision-object-1").unwrap().commit_seq;
@@ -189,6 +182,156 @@ fn a_decisions_text_is_overwritten_once_and_its_row_kept() {
         .unwrap();
     let without_a_row = erase("no-row", "decision-object-1");
     assert_eq!(without_a_row, Err(KernelError::NotFound));
+}
+
+/// Remediates the text of each decision of `object_ids` in one commit under `key`.
+fn remediate(
+    store: &KernelStore,
+    key: &str,
+    object_ids: &[&str],
+) -> Result<CommitReceipt, KernelError> {
+    store.commit(intent(key, 'e'), |envelope| {
+        for object_id in object_ids {
+            let object_id = object_id.to_string();
+            let target = RemediationTarget::DecisionPayload { object_id };
+            envelope.remediate_text(target, "operator-1", 42)?;
+        }
+        Ok(String::new())
+    })
+}
+
+/// A producer of the daemon that sends a commit again gets its receipt, also where the text that the commit wrote was
+/// remediated since: the Kernel's own look-up does not ask.
+#[test]
+fn a_commit_of_a_daemon_producer_replays_behind_a_remediation() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(directory.path()).unwrap();
+    seed_domain(&store);
+    let captured = || CommitIntent {
+        producer: "memory_capture".to_string(),
+        ..intent("capture", 'a')
+    };
+    let first = store.commit(captured(), |envelope| {
+        envelope.insert_decision(decision(1))?;
+        Ok("captured".to_string())
+    });
+    let commit_seq = first.unwrap().commit_seq;
+    remediate(&store, "erase", &["decision-object-1"]).unwrap();
+
+    let replay = CommitReceipt {
+        commit_seq,
+        result: "captured".to_string(),
+        replayed: true,
+    };
+    let again = store.commit(captured(), |_| panic!("the operation ran again"));
+    assert_eq!(again.as_ref(), Ok(&replay));
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let looked_up = store.preview(deadline, |preview| preview.stored_receipt(captured()));
+    assert_eq!(looked_up.unwrap().1, Some(replay));
+}
+
+/// The read answers for a commit that inserted a decision, or corrected another into it, whose text a later commit
+/// overwrote, and for no other commit.
+#[test]
+fn a_commit_wrote_a_remediated_decision_where_a_later_one_overwrote_its_text() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(directory.path()).unwrap();
+    let insert = |key: &str, spec: DecisionSpec| {
+        let inserted = store.commit(intent(key, 'a'), |envelope| {
+            envelope.insert_decision(spec)?;
+            Ok(String::new())
+        });
+        inserted.unwrap()
+    };
+    let with_its_domain = store.commit(intent("domain", 'a'), |envelope| {
+        envelope.insert_domain(domain())?;
+        envelope.insert_decision(decision(1))?;
+        Ok(String::new())
+    });
+    let with_its_domain = with_its_domain.unwrap();
+    let alone = insert("alone", decision(2));
+    let overwritten = insert("overwritten", decision(3));
+    let retired = store.commit(intent("retire", 'a'), |envelope| {
+        envelope.retire_decision("decision-object-3")?;
+        Ok(String::new())
+    });
+    let retired = retired.unwrap();
+    let marker = DecisionPayload {
+        summary: "[redacted:operator]".to_string(),
+        rationale: String::new(),
+    };
+    let of_the_marker = DecisionSpec {
+        payload: marker,
+        ..decision(4)
+    };
+    let held_the_marker = insert("marker", of_the_marker);
+    let folded = insert("folded", decision(5));
+    insert("folded-later", decision(0));
+    let survivor = insert("survivor", decision(6));
+    let fold = |key: &str, object_id: &str| {
+        let receipt = store.commit(intent(key, 'a'), |envelope| {
+            envelope.supersede_decision(object_id, decision(6))?;
+            Ok(String::new())
+        });
+        receipt.unwrap()
+    };
+    let folded_ahead = fold("fold", "decision-object-5");
+    let retired_only = insert("retired-only", decision(7));
+    let retirement = store.commit(intent("retire-only", 'a'), |envelope| {
+        envelope.retire_decision("decision-object-7")?;
+        Ok(String::new())
+    });
+    retirement.unwrap();
+    let erased = [
+        "decision-object-3",
+        "decision-object-4",
+        "decision-object-6",
+    ];
+    let remediation = remediate(&store, "erase", &erased).unwrap();
+    let folded_behind = fold("fold-behind", "decision-object-0");
+    let renamed = store.commit(intent("rename", 'a'), |envelope| {
+        let object_id = "domain-object".to_string();
+        let target = RemediationTarget::CanonicalDomainName { object_id };
+        envelope.remediate_text(target, "operator-1", 42)?;
+        Ok(String::new())
+    });
+    renamed.unwrap();
+
+    // A marked key is refused under the digest of its commit and under another one.
+    let expected = [
+        ("domain", 'a', with_its_domain, false),
+        ("alone", 'a', alone, false),
+        ("overwritten", 'a', overwritten, true),
+        ("retire", 'a', retired, false),
+        ("retired-only", 'a', retired_only, false),
+        ("marker", 'a', held_the_marker, false),
+        ("folded", 'a', folded, false),
+        ("survivor", 'a', survivor, true),
+        ("fold", 'a', folded_ahead, true),
+        ("fold-behind", 'a', folded_behind, false),
+        ("erase", 'e', remediation, false),
+    ];
+    for (key, digest, receipt, marked) in expected {
+        let look_up = |digest: char| {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            let sent = intent(key, digest);
+            let read = store.preview(deadline, |preview| {
+                preview.stored_receipt_unless_remediated(sent)
+            });
+            read.map(|(_, receipt)| receipt)
+        };
+        let replay = CommitReceipt {
+            replayed: true,
+            ..receipt
+        };
+        let answer = if marked {
+            Err(KernelError::Conflict)
+        } else {
+            Ok(Some(replay))
+        };
+        assert_eq!(look_up(digest), answer, "{key}");
+        assert_eq!(look_up('9'), Err(KernelError::Conflict), "{key}");
+    }
 }
 
 /// A store with one decision for each of `domains` under a project's own scope, all of one commit.
@@ -244,27 +387,47 @@ fn batch(
     commit.map(|_| taken.get())
 }
 
-/// A row that one of its two tables holds as retired and the other as live ends the batch with an error, where a batch
-/// that counted it as taken would be followed by another for ever.
-#[test]
-fn a_project_batch_refuses_a_row_whose_tables_disagree() {
-    let directory = tempfile::tempdir().unwrap();
-    let (store, project) = project_store(directory.path(), &["domain".to_string()]);
-    let raw = Connection::open(directory.path().join("kernel.sqlite")).unwrap();
-    raw.execute_batch(
-        "PRAGMA foreign_keys=OFF; UPDATE object_registry SET invalidated_commit_seq=created_commit_seq+1
-         WHERE object_id='decision-object-0'",
-    )
-    .unwrap();
-    let torn = batch(&store, &project, "torn");
-    assert_eq!(torn, Err(KernelError::CorruptCanonicalRow));
+/// The live decisions of the domain `domain` that the project holds, and those of them that one principal keeps.
+fn count_of(
+    store: &KernelStore,
+    project: &kernel::ProjectScope,
+) -> Result<(i64, i64), KernelError> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let read = store.preview(deadline, |preview| {
+        preview.count_project_decisions(project, "domain")
+    });
+    read.map(|(_, count)| (count.live, count.kept_for_one_principal))
 }
 
-/// A scope whose terms name two projects, which no writer stores, makes neither the owner of its rows.
+/// A row that one of its two tables holds as retired and the other as live ends the batch with an error, where a batch
+/// that counted it as taken would be followed by another for ever. The count of the project refuses it too, whichever
+/// table holds it as retired.
+#[test]
+fn a_project_batch_refuses_a_row_whose_tables_disagree() {
+    for table in ["object_registry", "decisions"] {
+        let directory = tempfile::tempdir().unwrap();
+        let (store, project) = project_store(directory.path(), &["domain".to_string()]);
+        assert_eq!(count_of(&store, &project), Ok((1, 0)));
+        let raw = Connection::open(directory.path().join("kernel.sqlite")).unwrap();
+        raw.execute_batch(&format!(
+            "PRAGMA foreign_keys=OFF; UPDATE {table} SET invalidated_commit_seq=created_commit_seq+1
+             WHERE object_id='decision-object-0'"
+        ))
+        .unwrap();
+        let torn = Err(KernelError::CorruptCanonicalRow);
+        assert_eq!(count_of(&store, &project), torn, "{table}");
+        let torn = batch(&store, &project, "torn");
+        assert_eq!(torn, Err(KernelError::CorruptCanonicalRow), "{table}");
+    }
+}
+
+/// A scope whose terms name two projects, which no writer stores, makes neither the owner of its rows: no batch takes
+/// them, and the count of the project, which read them ahead of the damage, answers no number.
 #[test]
 fn a_project_batch_refuses_a_scope_that_names_another_project_too() {
     let directory = tempfile::tempdir().unwrap();
     let (store, project) = project_store(directory.path(), &["domain".to_string()]);
+    assert_eq!(count_of(&store, &project), Ok((1, 0)));
     let raw = Connection::open(directory.path().join("kernel.sqlite")).unwrap();
     raw.execute_batch(
         "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value)
@@ -273,6 +436,8 @@ fn a_project_batch_refuses_a_scope_that_names_another_project_too() {
     .unwrap();
     let damaged = batch(&store, &project, "damaged");
     assert_eq!(damaged, Err(KernelError::CorruptCanonicalRow));
+    let refused = count_of(&store, &project);
+    assert_eq!(refused, Err(KernelError::CorruptCanonicalRow));
     let kept =
         "SELECT COUNT(*) FROM decisions WHERE CAST(decision_payload AS TEXT) LIKE '%because 0%'";
     assert_eq!(inspect_i64(directory.path(), kept), 1);
@@ -1376,8 +1541,7 @@ fn a_secret_bearing_selector_cannot_reach_another_decision() {
 }
 
 /// A decision's attribution is stored as two named members behind its text and read by those names alone. A payload that
-/// stores the two texts as a list, which the decision's reader takes, names nobody; one that the decision's reader
-/// refuses is refused here too. A name that holds a secret is refused, not masked.
+/// stores the two texts as a list names nobody, and one that lacks a text, or lists a third, is refused.
 #[test]
 fn an_attribution_is_stored_and_read_by_its_named_members() {
     let dir = tempfile::tempdir().unwrap();
@@ -1393,14 +1557,6 @@ fn an_attribution_is_stored_and_read_by_its_named_members() {
             Ok(String::new())
         })
     };
-    let secret = DecisionAttribution {
-        author: Some(SECRET.to_string()),
-        applies_to: None,
-    };
-    assert!(matches!(
-        write("secret", secret),
-        Err(KernelError::InvalidInput)
-    ));
     write("named", named.clone()).unwrap();
     let db = Connection::open(dir.path().join("kernel.sqlite")).unwrap();
     let stored: String = db
@@ -1416,18 +1572,11 @@ fn an_attribution_is_stored_and_read_by_its_named_members() {
     let ids = ["decision-object-1".to_string()];
     let tip = store.tip().unwrap();
     let read = || {
-        let attributed = store.decision_attributions_as_of_for_test(&ids, tip);
-        let decided = store.decisions_for_objects_as_of(&ids, tip);
-        (
-            attributed.map(|mut rows| rows.remove(0).1),
-            decided.map(|mut rows| rows.remove(0).payload.summary),
-        )
+        let rows = store.decisions_for_objects_as_of(&ids, tip);
+        rows.map(|mut rows| rows.remove(0))
+            .map(|row| (row.attribution, row.payload.summary))
     };
-    let (attributed, summary) = read();
-    assert_eq!(
-        (attributed.unwrap(), summary.unwrap()),
-        (named, "decision 1".to_string())
-    );
+    assert_eq!(read().unwrap(), (named, "decision 1".to_string()));
     let rewrite = |payload: &str| {
         db.execute(
             "UPDATE decisions SET decision_payload=CAST(?1 AS BLOB)",
@@ -1436,26 +1585,76 @@ fn an_attribution_is_stored_and_read_by_its_named_members() {
         .unwrap();
     };
     rewrite(r#"["decision 1","because 1"]"#);
-    let (attributed, summary) = read();
     assert_eq!(
-        (attributed.unwrap(), summary.unwrap()),
+        read().unwrap(),
         (DecisionAttribution::default(), "decision 1".to_string())
     );
     for refused in [
         r#"["decision 1","because 1","alice"]"#,
         r#"{"author":"alice"}"#,
+        r#"{"summary":"s","rationale":"r","author":7}"#,
+        r#"{"summary":"s","rationale":"r","applies_to":["alice"]}"#,
+        r#"{"summary":"s","rationale":"r","author":"a","author":"a"}"#,
+        // A `null` name is refused: read as absent, `applies_to` would say that the store names no principal the decision applies to.
+        r#"{"summary":"s","rationale":"r","author":null,"applies_to":"bob"}"#,
+        r#"{"summary":"s","rationale":"r","author":"bob","applies_to":null}"#,
     ] {
         rewrite(refused);
-        let (attributed, summary) = read();
+        let row = read();
         assert!(
-            matches!(attributed, Err(KernelError::CorruptCanonicalRow)),
-            "{refused}: {attributed:?}"
-        );
-        assert!(
-            matches!(summary, Err(KernelError::CorruptCanonicalRow)),
-            "{refused}: {summary:?}"
+            matches!(row, Err(KernelError::CorruptCanonicalRow)),
+            "{refused}: {row:?}"
         );
     }
+}
+
+/// A name that holds a secret is refused at each write that takes it, an insert and a correction, and neither is masked
+/// nor stored.
+#[test]
+fn an_attribution_with_a_secret_is_refused_at_an_insert_and_a_correction() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(dir.path()).unwrap();
+    seed_domain(&store);
+    let insert = |key: &str, spec, attribution: DecisionAttribution| {
+        store.commit(intent(key, 'd'), |envelope| {
+            envelope.insert_attributed_decision(spec, attribution)?;
+            Ok(String::new())
+        })
+    };
+    insert("first", decision(1), DecisionAttribution::default()).unwrap();
+    let correct = |key: &str, attribution: DecisionAttribution| {
+        store.commit(intent(key, 'e'), |envelope| {
+            let replaced = "decision-object-1";
+            envelope.supersede_attributed_decision(replaced, decision(2), attribution)?;
+            Ok(String::new())
+        })
+    };
+    let tip = store.tip().unwrap();
+    let secret = || Some(SECRET.to_string());
+    for (name, author, applies_to) in [("author", secret(), None), ("applies_to", None, secret())] {
+        let attribution = DecisionAttribution { author, applies_to };
+        let inserted = insert(name, decision(2), attribution.clone());
+        assert!(
+            matches!(inserted, Err(KernelError::InvalidInput)),
+            "{name}: {inserted:?}"
+        );
+        let corrected = correct(name, attribution);
+        assert!(
+            matches!(corrected, Err(KernelError::InvalidInput)),
+            "{name}: {corrected:?}"
+        );
+        assert_eq!(
+            store.tip().unwrap(),
+            tip,
+            "{name}: a refused write moved the tip"
+        );
+    }
+    // The names alone were at fault.
+    let clean = DecisionAttribution {
+        author: Some("alice".to_string()),
+        applies_to: Some("alice".to_string()),
+    };
+    correct("clean", clean).unwrap();
 }
 
 #[test]

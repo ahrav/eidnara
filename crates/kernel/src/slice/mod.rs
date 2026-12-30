@@ -9,7 +9,7 @@ use super::Sensitivity;
 pub use alignment::{ALIGNMENT_DEPENDENCY_KIND, AlignmentRebuild, AlignmentRow, AlignmentSnapshot};
 pub use read::{
     DecisionPage, DecisionRow, LINKED_EVENT_WINDOW, LinkedEvidence, ObservationRow, PagedDecision,
-    PayloadScan, SliceSnapshot,
+    PayloadScan, SliceSnapshot, StoredDecision,
 };
 pub use write::{
     APPROVAL_REVOKE_KIND, DECISION_CHANGE_KINDS, DECISION_CORRECT_KIND, DECISION_EVENT_APPEND_KIND,
@@ -36,7 +36,7 @@ pub struct DecisionPayload {
 pub struct DecisionAttribution {
     /// The principal in whose name this revision was written.
     pub author: Option<String>,
-    /// The one principal the decision applies to; absent where it applies to its whole project.
+    /// The one principal the decision applies to; absent where the store names none.
     pub applies_to: Option<String>,
 }
 

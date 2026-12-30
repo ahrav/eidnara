@@ -915,31 +915,122 @@ fn a_kept_scope_is_judged_by_its_terms_before_its_decisions_are_tested() {
 fn a_principals_scope_leaves_the_other_readers_walks_to_one_scope() {
     let root = tempfile::tempdir().unwrap();
     let (store, written) = store(root.path(), false);
-    let mut hers = project_scope("scope-hers", ALPHA_DIGEST);
-    let mut entity = hers.terms[0].clone();
-    entity.dimension = "entity".to_string();
-    entity.exact_value = Some("principal:hers".to_string());
-    hers.terms.push(entity);
-    let laid = store.commit(intent("hers"), |envelope| {
-        envelope.insert_scope(hers)?;
-        Ok(String::new())
-    });
-    laid.unwrap();
+    insert_principals(&store, &["hers".to_string()]);
     commit_under(&store, "her-rows", &["scope-hers".to_string()]);
     let tip = store.tip().unwrap();
     let everyone = ProjectScope::new(ALPHA_DIGEST).unwrap();
     let [his, hers] =
         ["his", "hers"].map(|name| everyone.clone().with_entity(&format!("principal:{name}")));
     for (reader, by_scope) in [(everyone, true), (his, true), (hers, false)] {
-        let (lists, budget) = (ScopeListSlot::default(), EvalBudget::unbounded());
-        let keeps = &mut |_: &str, _: &[u8]| true;
-        let found = store
-            .matching_decisions_within_budget(
-                tip, None, ALPHA, &reader, None, &lists, UNBOUNDED, keeps, &budget,
-            )
-            .unwrap();
         let rows = tested_at(&written, tip) + usize::from(!by_scope);
-        assert_eq!((found.by_scope, ids(&found).len()), (by_scope, rows));
+        let (form, candidates) = walk_of(&store, &reader);
+        assert_eq!((form, candidates.len()), (by_scope, rows));
+    }
+}
+
+/// Lays the scope `scope-<name>` of the rows of `alpha` that `principal:<name>` alone reads, for each of `names`, once
+/// for a store.
+fn insert_principals(store: &KernelStore, names: &[String]) {
+    let laid = store.commit(intent("principals"), |envelope| {
+        for name in names {
+            let mut scope = project_scope(&format!("scope-{name}"), ALPHA_DIGEST);
+            let mut entity = scope.terms[0].clone();
+            entity.dimension = "entity".to_string();
+            entity.exact_value = Some(format!("principal:{name}"));
+            scope.terms.push(entity);
+            envelope.insert_scope(scope)?;
+        }
+        Ok(String::new())
+    });
+    assert!(
+        !laid.unwrap().replayed,
+        "the principals of a store are laid once"
+    );
+}
+
+/// A reader with no scope of its own is walked by the commits of the whole store where more than 511 principals of the
+/// project have a scope beside the shared one, or two or more have one and there is no shared one; short of that it is
+/// walked by one scope. Its candidates are the shared row, where there is one, and no principal's. The form is what
+/// `by_scope` tells: that of a walk which found no scope to match, and read no commit, is `false` too.
+#[test]
+fn many_principals_or_two_and_no_shared_scope_turn_the_other_readers_walks_to_the_commits() {
+    for (shared, principals, by_scope) in
+        [(1, 511, true), (1, 512, false), (0, 1, true), (0, 2, false)]
+    {
+        let root = tempfile::tempdir().unwrap();
+        let store = store_of_scopes(root.path(), shared);
+        let names: Vec<String> = (0..principals).map(|index| format!("p-{index}")).collect();
+        insert_principals(&store, &names);
+        let scopes: Vec<String> = names.iter().map(|name| format!("scope-{name}")).collect();
+        commit_under(&store, "own", &scopes);
+        let expected: Vec<String> = (0..shared)
+            .map(|index| format!("object-rows-scope-a-{index}"))
+            .collect();
+        let everyone = ProjectScope::new(ALPHA_DIGEST).unwrap();
+        let nobody = everyone.clone().with_entity("principal:nobody");
+        for reader in [everyone, nobody] {
+            let what = format!("{shared} shared, {principals} principals");
+            assert_eq!(
+                walk_of(&store, &reader),
+                (by_scope, expected.clone()),
+                "{what}"
+            );
+        }
+    }
+}
+
+/// The form of `reader`'s walk of every payload at the tip, and the ids of its candidates.
+fn walk_of(store: &KernelStore, reader: &ProjectScope) -> (bool, Vec<String>) {
+    let (lists, budget) = (ScopeListSlot::default(), EvalBudget::unbounded());
+    let keeps = &mut |_: &str, _: &[u8]| true;
+    let tip = store.tip().unwrap();
+    let found = store
+        .matching_decisions_within_budget(
+            tip, None, ALPHA, reader, None, &lists, UNBOUNDED, keeps, &budget,
+        )
+        .unwrap();
+    let candidates = ids(&found).into_iter().map(|(_, id)| id).collect();
+    (found.by_scope, candidates)
+}
+
+/// A principal's scope counts for the form of a walk also where its only row is retired: that of its own reader beside
+/// a shared scope, and that of another reader where two principals' rows were written and none is shared. Where one of the
+/// two rows stands, a listing that left out the scope of the other would find one scope and walk by it. With no shared
+/// scope the rows hold that the walk is not by one scope, and not that it reads a commit.
+#[test]
+fn a_principals_scope_turns_a_walk_to_the_commits_behind_its_only_rows_retirement() {
+    let everyone = ProjectScope::new(ALPHA_DIGEST).unwrap();
+    let of = |name: &str| everyone.clone().with_entity(&format!("principal:{name}"));
+    for (shared, names, retired, reader, listed) in [
+        (
+            1,
+            &["alice"][..],
+            &["alice"][..],
+            of("alice"),
+            &["object-rows-scope-a-0"][..],
+        ),
+        (0, &["alice", "bob"], &["alice", "bob"], of("carol"), &[]),
+        (0, &["alice", "bob"], &["bob"], of("carol"), &[]),
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        let store = store_of_scopes(root.path(), shared);
+        let names: Vec<String> = names.iter().map(|name| (*name).to_string()).collect();
+        insert_principals(&store, &names);
+        let scopes: Vec<String> = names.iter().map(|name| format!("scope-{name}")).collect();
+        commit_under(&store, "own", &scopes);
+        let retirement = store.commit(intent("retire"), |envelope| {
+            for name in retired {
+                envelope.retire_decision(&format!("object-own-scope-{name}"))?;
+            }
+            Ok(String::new())
+        });
+        retirement.unwrap();
+        let listed = listed.iter().map(|id| (*id).to_string()).collect();
+        assert_eq!(
+            walk_of(&store, &reader),
+            (false, listed),
+            "{names:?} {retired:?}"
+        );
     }
 }
 

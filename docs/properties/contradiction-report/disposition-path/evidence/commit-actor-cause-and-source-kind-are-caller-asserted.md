@@ -38,7 +38,7 @@ which makes the provenance of `source_kind` part of the dispute record.
   (`RedactedIntent`; insert at `crates/kernel/src/envelope.rs:1617-1633`).
 - The commands send, in the current tree, `actor = "user:opencode"`
   (`packages/opencode-plugin/src/hooks/context/command-handler.ts#MEMORY_MARK_ACTOR`) or
-  `"user:pi"` (`packages/pi-plugin/src/commands/eidnara-memory-mark.ts:34`)
+  `"user:pi"` (`packages/pi-plugin/src/commands/eidnara-memory-mark.ts#PI_MEMORY_MARK_ACTOR`)
   and `sourceKind: "user"`
   (`packages/opencode-plugin/src/shared/memory-mark-command.ts:399`).
 
@@ -79,8 +79,8 @@ runs before body parsing for every `kernel.*` route.
 
 - Sources examined: `mod.rs:412-448`, `commit.rs:1097-1241`,
   `project.rs:138-165`.
-- Findings: no. `harness` is bound and unused on `kernel.commit`; `actor`
-  is copied from the body.
+- Findings: no. `kernel.commit` compares the bound `harness` with no member
+  of the body; `actor` is copied from the body.
 - Missing evidence: an owner decision on whether the route should derive
   or check `actor` from the binding.
 - Conclusion: needs human input.

@@ -1,4 +1,4 @@
-//! The capture queue of a daemon whose wall clock is set back while it runs.
+//! The capture queue of a daemon whose wall clock steps while it runs.
 //!
 //! The clock steps through `kernel::test_clock`, which every clock reading of the capture queue adds, while
 //! monotonic time keeps its pace. The step is process-wide, and the summarizer's model is a setting of the user
@@ -10,12 +10,21 @@ mod support;
 
 use std::time::Duration;
 
+use daemon::dispatch::PreparedOutcome;
+use daemon::kernel_route_fixtures::route_identity;
+use daemon::kernel_routes::KernelState;
+use daemon::memory_reviewer::lifecycle::sweep_and_sample;
+use daemon::{Handler, dev_descriptor_at};
+use host_runtime::{BindOutcome, CompositeComponent as _, HostInit, PrimaryComponent, RouteHandle};
+use memory_store::MemoryStore;
 use serde_json::json;
+use storage::StorageBackend;
 use support::kernel_daemon::{KernelDaemon, SESSION, StartOptions};
 use tokio::time::Instant;
 
 const MINUTE_MS: i64 = 60_000;
 const HOUR_MS: i64 = 60 * MINUTE_MS;
+const DAY_MS: i64 = 24 * HOUR_MS;
 /// How long the test waits for the answer that offers the turn again.
 const ASKED_FOR: Duration = Duration::from_secs(8);
 /// Longer than the one second for which the queue holds a turn behind its first failed dispatch: what the test
@@ -179,5 +188,230 @@ async fn an_answer_ends_a_rest_whose_end_a_claim_has_set() {
         "model": work["model"], "output": output.to_string()});
     assert_eq!(daemon.call(answered).await["state"], "processed");
     assert_eq!(asked(&next().await)["text"], RESTS);
+    daemon.shutdown().await;
+}
+
+/// Runs one maintenance pass over `store` by the stepped clock, beside the daemon's own.
+fn pass(store: &MemoryStore) {
+    let wall = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap();
+    let now_ms = i64::try_from(wall.as_millis()).unwrap() + kernel::wall_clock_step_ms();
+    sweep_and_sample(store, None, now_ms, None, &|| false).unwrap();
+}
+
+/// The id of each message, the error it ended with, and whether its text still stands.
+fn rows(store: &MemoryStore) -> Vec<(String, Option<String>, bool)> {
+    store
+        .with_conn_for_test(|conn| {
+            conn.prepare(
+                "SELECT message_id,last_error,text<>'' FROM memory_capture_jobs ORDER BY rowid",
+            )?
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+            .collect()
+        })
+        .unwrap()
+}
+
+fn expired(id: &str) -> (String, Option<String>, bool) {
+    (id.to_owned(), Some("source_expired".to_owned()), false)
+}
+
+/// Hands in one message under `id`, and answers the daemon's word on it.
+async fn capture(daemon: &KernelDaemon, id: &str) -> serde_json::Value {
+    let messages =
+        json!([{"id": id, "role": "user", "text": format!("Run the linter before {id}.")}]);
+    let answer = daemon
+        .call(json!({"method": "memory.capture", "session_id": SESSION, "messages": messages}))
+        .await;
+    answer["state"].clone()
+}
+
+/// The user turns capture off in an open session while one message has waited 31 days and one eight. The pass ends the
+/// first. A harness asks for work each half hour for two hours and is turned away by the file, and such calls hold nothing to
+/// the seven days. The one call behind a yes does so an hour later.
+#[tokio::test]
+async fn while_the_users_file_says_no_a_pass_holds_what_waits_to_its_30_days() {
+    const CHILD: &str = "EIDNARA_TEST_CAPTURE_CLOCK_NO_CHILD";
+    const YES: &str = r#"{"history_summarizer": {"model": "test/model"}}"#;
+    const NO: &str =
+        r#"{"history_summarizer": {"model": "test/model"}, "memory": {"auto_capture": false}}"#;
+    if std::env::var_os(CHILD).is_none() {
+        support::user_tier_child::run_with_user_tier(
+            stringify!(while_the_users_file_says_no_a_pass_holds_what_waits_to_its_30_days),
+            CHILD,
+            YES,
+        );
+        return;
+    }
+    let config_home = std::path::PathBuf::from(std::env::var_os("XDG_CONFIG_HOME").unwrap());
+    let user_file = config_home.join("eidnara/eidnara.jsonc");
+    let daemon = KernelDaemon::start_with(StartOptions {
+        harness: "pi".to_owned(),
+        user_tier: true,
+        ..StartOptions::default()
+    })
+    .await;
+    let store = daemon.memory_store().unwrap();
+    let next = async || {
+        let next = json!({"method": "memory.capture.next", "session_id": SESSION, "model": "fixture/model"});
+        daemon.call(next).await
+    };
+
+    assert_eq!(capture(&daemon, "the 31 days").await, "accepted");
+    kernel::test_clock::step(23 * DAY_MS);
+    assert_eq!(capture(&daemon, "the 8 days").await, "accepted");
+    kernel::test_clock::step(8 * DAY_MS);
+
+    std::fs::write(&user_file, NO).unwrap();
+    assert_eq!(capture(&daemon, "the no").await, "disabled");
+    for half_hours in 0..=4 {
+        if half_hours > 0 {
+            kernel::test_clock::step(HOUR_MS / 2);
+        }
+        assert_eq!(next().await["state"], "disabled");
+        pass(&store);
+    }
+    let waits = ("the 8 days".to_owned(), None, true);
+    assert_eq!(rows(&store), [expired("the 31 days"), waits]);
+
+    std::fs::write(&user_file, YES).unwrap();
+    assert_eq!(next().await["state"], "work");
+    kernel::test_clock::step(HOUR_MS);
+    pass(&store);
+    assert_eq!(rows(&store), ["the 31 days", "the 8 days"].map(expired));
+    daemon.shutdown().await;
+}
+
+/// Under an archive every request for work is turned away ahead of the queue, so none holds what waits to the seven days:
+/// one message that was queued ahead of the archive, and one queued behind the next start, ahead of the Kernel store's
+/// open, wait on at eight days and end at their 30. The clock steps an hour at a time where a pass runs. Rejects an
+/// archive under which a request still counts as an ask of the queue, one that ends what waits, and one that keeps it.
+#[tokio::test]
+async fn under_an_archive_what_waits_expires_at_its_30_days_and_not_ahead() {
+    const CHILD: &str = "EIDNARA_TEST_CAPTURE_CLOCK_ARCHIVE_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        support::user_tier_child::run_with_user_tier(
+            stringify!(under_an_archive_what_waits_expires_at_its_30_days_and_not_ahead),
+            CHILD,
+            r#"{"history_summarizer": {"model": "test/model"}}"#,
+        );
+        return;
+    }
+    let daemon = KernelDaemon::start_with(StartOptions {
+        harness: "pi".to_owned(),
+        user_tier: true,
+        ..StartOptions::default()
+    })
+    .await;
+    assert_eq!(capture(&daemon, "the archive").await, "accepted");
+    let archive = json!({"op": "archive_project", "operator_id": "operator-1", "archived": true});
+    let archived = daemon.commit("archive", vec![archive]).await;
+    assert_eq!(archived["archive"]["state"], "archived", "{archived}");
+    let data = daemon.shutdown_keeping_data().await;
+
+    let descriptor = dev_descriptor_at(data.path().to_str().unwrap());
+    let StorageBackend::Sqlite { path } = &descriptor.backend else {
+        panic!("the test's descriptor is SQLite's");
+    };
+    let kernel_root = std::path::Path::new(path).parent().unwrap().join("kernel");
+    let held = kernel::KernelStore::open(&kernel_root).unwrap();
+    let handler = Handler::new();
+    handler.disable_background_samplers_for_test();
+    let init = HostInit {
+        host_capabilities: Vec::new(),
+        storage: Some(serde_json::to_value(&descriptor).unwrap()),
+    };
+    PrimaryComponent::initialize(&handler, init).await.unwrap();
+    PrimaryComponent::activate(&handler).await.unwrap();
+    let route = RouteHandle {
+        channel: 7,
+        epoch: 1,
+    };
+    let identity = route_identity(&data.path().join("project"), "pi", SESSION);
+    let bound = handler.bind(route, identity).await;
+    assert!(matches!(bound, BindOutcome::Accept));
+    let until = Instant::now() + Duration::from_secs(20);
+    let wait = async |ready: &dyn Fn() -> bool| {
+        while !ready() {
+            assert!(Instant::now() < until, "the stores open");
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    let state = async |request: serde_json::Value| {
+        let outcome = handler.dispatch_value_for_test(route, request).await;
+        let PreparedOutcome::Response(output) = outcome else {
+            panic!("the request is answered");
+        };
+        output.json_for_test().unwrap()["state"].clone()
+    };
+    wait(&|| handler.memory_store_for_test().is_some()).await;
+    assert_eq!(handler.kernel_state(), KernelState::Starting);
+    let messages =
+        json!([{"id": "the start", "role": "user", "text": "Run the linter before the start."}]);
+    let typed = json!({"method": "memory.capture", "session_id": SESSION, "messages": messages});
+    assert_eq!(state(typed).await, "accepted");
+    drop(held);
+    wait(&|| handler.kernel_state() == KernelState::Ready).await;
+
+    let store = handler.memory_store_for_test().unwrap();
+    let next =
+        json!({"method": "memory.capture.next", "session_id": SESSION, "model": "fixture/model"});
+    let waits = |id: &str| (id.to_owned(), None, true);
+    let both = ["the archive", "the start"];
+    for (days, expected) in [
+        (0, both.map(waits)),
+        (8, both.map(waits)),
+        (22, both.map(expired)),
+    ] {
+        kernel::test_clock::step(days * DAY_MS);
+        for _ in 0..3 {
+            kernel::test_clock::step(HOUR_MS);
+            assert_eq!(state(next.clone()).await, "disabled");
+            pass(&store);
+        }
+        assert_eq!(rows(&store), expected, "{days} days on");
+    }
+    handler.shutdown().await.unwrap();
+}
+
+/// One call reads the queue and holds its lease. Another session's call is answered `pending` ahead of the queue 23 hours
+/// later, so it asks for nothing: 25 hours behind the first call a message of eight days waits on, where the same pass ends
+/// one that is past its 30 days.
+#[tokio::test]
+async fn a_call_that_finds_the_lease_taken_is_no_ask_of_the_queue() {
+    const CHILD: &str = "EIDNARA_TEST_CAPTURE_CLOCK_LEASE_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        support::user_tier_child::run_with_user_tier(
+            stringify!(a_call_that_finds_the_lease_taken_is_no_ask_of_the_queue),
+            CHILD,
+            r#"{"history_summarizer": {"model": "test/model"}}"#,
+        );
+        return;
+    }
+    let daemon = KernelDaemon::start_with(StartOptions {
+        harness: "pi".to_owned(),
+        user_tier: true,
+        ..StartOptions::default()
+    })
+    .await;
+    let store = daemon.memory_store().unwrap();
+    let next =
+        json!({"method": "memory.capture.next", "session_id": SESSION, "model": "fixture/model"});
+    assert_eq!(capture(&daemon, "the 32 days").await, "accepted");
+    kernel::test_clock::step(24 * DAY_MS);
+    assert_eq!(capture(&daemon, "the 8 days").await, "accepted");
+    kernel::test_clock::step(7 * DAY_MS - HOUR_MS);
+
+    assert_eq!(daemon.call(next.clone()).await["state"], "work");
+    let second = daemon.bind_another(9, "pi").await;
+    kernel::test_clock::step(23 * HOUR_MS);
+    assert_eq!(daemon.call_on(second, next).await["state"], "pending");
+    for _ in 0..2 {
+        kernel::test_clock::step(HOUR_MS);
+        pass(&store);
+    }
+    let waits = ("the 8 days".to_owned(), None, true);
+    assert_eq!(rows(&store), [expired("the 32 days"), waits]);
     daemon.shutdown().await;
 }

@@ -153,7 +153,7 @@ pub enum ModelFailureCause {
     AwsCredentials,
     /// The daemon makes no calls to this provider.
     ProviderUnsupported,
-    /// The provider was busy, over a limit, or gave no answer in time.
+    /// The provider was not reached, was busy, over a limit, or gave no answer in time.
     Unavailable,
     /// The call was refused for good, as for a model that the provider does not know.
     Refused,
@@ -165,6 +165,30 @@ pub enum ModelFailureCause {
     UnusableAnswer,
     /// The run ended without a reason that names one of the others.
     Unknown,
+}
+
+impl ModelFailureCause {
+    /// Whether the harness tells its user of this ahead of any run, by the answer to the session's route.
+    pub fn is_told_at_the_route(self) -> bool {
+        matches!(self, Self::CredentialMissing | Self::HarnessUnavailable)
+    }
+
+    /// Whether nothing tells why the run ended, so nothing tells either that it cost nothing or that another one ends in a better way. Every cause stands here by its name: one that is added has to be sorted.
+    pub fn is_unexplained(self) -> bool {
+        match self {
+            Self::Unknown => true,
+            Self::CredentialMissing
+            | Self::CredentialRefused
+            | Self::AwsLogin
+            | Self::AwsCredentials
+            | Self::ProviderUnsupported
+            | Self::Unavailable
+            | Self::Refused
+            | Self::HarnessUnavailable
+            | Self::TooLong
+            | Self::UnusableAnswer => false,
+        }
+    }
 }
 
 /// The most models a session's failures name.
@@ -204,6 +228,12 @@ pub struct ModelFailures {
     /// The digest of the whole model chain that the firing ran under, by which a pass knows a chain that the configuration has replaced.
     pub model_chain_digest: String,
     pub models: Vec<ModelFailure>,
+    /// How many firings of that chain in a row left such a record, each once whatever number of its models it asked. A model's summary ends the row. An earlier release wrote no count.
+    #[serde(default)]
+    pub runs: u32,
+    /// An attempt that ends with an unknown cause in the last firing sets `unexplained` to `true`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unexplained: bool,
 }
 
 /// One firing's durable record.

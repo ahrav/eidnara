@@ -202,6 +202,36 @@ describe("repository setup", () => {
         }
     });
 
+    it("commits in its directory where Git's variables name another repository", () => {
+        const root = mkdtempSync(join(tmpdir(), "ab-init-repo-"));
+        try {
+            const [other, repo] = [join(root, "other"), join(root, "repo")];
+            const git = (cwd: string, ...args: string[]) => {
+                const { status, stdout } = spawnSync("git", args, { cwd, env: GIT_FREE });
+                expect(status).toBe(0);
+                return stdout.toString();
+            };
+            for (const dir of [other, repo]) {
+                mkdirSync(dir);
+                writeFileSync(join(dir, "README.md"), `${dir}\n`);
+            }
+            initRepo(other, "2026-01-02T03:04:05Z");
+            writeFileSync(join(other, "staged.md"), "x\n");
+            git(other, "add", "staged.md");
+            const state = () => [git(other, "rev-parse", "HEAD"), git(other, "status", "--short")];
+            const before = state();
+            const probe = `import { initRepo } from ${JSON.stringify(join(import.meta.dir, "world.ts"))}; initRepo(${JSON.stringify(repo)});`;
+            const at = join(other, ".git");
+            const names = { GIT_DIR: at, GIT_WORK_TREE: other, GIT_INDEX_FILE: join(at, "index") };
+            const env = { ...GIT_FREE, ...names };
+            expect(spawnSync(process.execPath, ["-e", probe], { env }).status).toBe(0);
+            expect(state()).toEqual(before);
+            expect(git(repo, "ls-tree", "--name-only", "HEAD")).toBe("README.md\n");
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
     it("dates the commit where a date is given", () => {
         const root = mkdtempSync(join(tmpdir(), "ab-init-repo-"));
         try {
@@ -291,5 +321,14 @@ describe("repository setup", () => {
         });
         rmSync(root, { recursive: true, force: true });
         expect(result.stdout).toMatch(/^Error: git setup of .* failed \([^)]*\bsh\b[^)]*\): \n$/);
+    });
+
+    it("commits a project that holds no file", () => {
+        const root = mkdtempSync(join(tmpdir(), "ab-init-repo-"));
+        initRepo(root, "2026-01-02T03:04:05Z");
+        const log = spawnSync("git", ["log", "--oneline"], { cwd: root, encoding: "utf8" });
+        rmSync(root, { recursive: true, force: true });
+        expect(log.stdout.trim().split("\n")).toHaveLength(1);
+        expect(log.stdout).toContain("init");
     });
 });

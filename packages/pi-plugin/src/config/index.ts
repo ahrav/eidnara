@@ -1,5 +1,6 @@
 import "@eidnara/opencode/config/prune-config-leaf";
 import { realpathSync } from "node:fs";
+import { basename } from "node:path";
 import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
@@ -23,10 +24,10 @@ import {
     constrainProjectTextCompression,
     constrainProjectThresholdOverrides,
     keepMemorySwitchOptOuts,
+    type LoadedOffSources,
     loadBeside,
-    type MemoryOffSource,
+    loadedOffSources,
     type MemoryOptOutTier,
-    memoryOffSources,
     memoryOptOutTier,
     optOutsBeside,
     PROJECT_TIER_IGNORED,
@@ -44,7 +45,7 @@ import {
     type EidnaraConfig,
     EidnaraConfigSchema,
     keepPrincipal,
-    lostPrincipalToken,
+    lostPrincipal,
     parseEidnaraConfig,
     refuseUnusablePrincipal,
     shownFilePath,
@@ -55,6 +56,7 @@ import {
     redactConfigIssuePath,
     redactConfigValue,
 } from "@eidnara/opencode/config/schema/issue-path";
+import { takeUnreadTransientTools } from "@eidnara/opencode/config/transient-tools";
 import {
     type SubstituteFailure,
     substituteConfigVariables,
@@ -62,6 +64,7 @@ import {
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import { isPrototypePollutionKey, parseConfigJsonc } from "@eidnara/opencode/shared/jsonc-parser";
 import { setOutputReserveConfig } from "@eidnara/opencode/shared/models-dev-cache";
+import { type NamedPerson, namedPerson } from "@eidnara/opencode/shared/named-person";
 import type { PromptSurfaceConfig } from "@eidnara/opencode/shared/prompt-surface";
 import { setWindowOverlayPath } from "@eidnara/opencode/shared/window-geometry";
 
@@ -72,12 +75,20 @@ export interface LoadPiConfigOptions {
 }
 
 export interface LoadPiConfigResult {
-    config: EidnaraConfig & { memoryOffSources?: readonly MemoryOffSource[] };
+    config: EidnaraConfig & LoadedOffSources;
     /** registrationPromptSurface contains USER-tier defaults and overrides before project routing merges. */
     registrationPromptSurface: PromptSurfaceConfig;
     /** Whether the user's file itself says no to the home directory as a project; `config` reads the same where the key is absent. */
     isHomeDeclined: boolean;
+    /** The person that the user's file names. */
+    person: NamedPerson | undefined;
     warnings: string[];
+    /**
+     * What says that the user's list of transient tools cannot be read. `shown` is the loader's sentence, which
+     * `warnings` holds first, behind `[user config] `. `stored` is that sentence for the status, whose text Pi's session
+     * keeps: it names the file with no directory.
+     */
+    unreadTransientTools?: { shown: string; stored: string } | undefined;
     loadedFromPaths: string[];
     admission: ConfigAdmission;
 }
@@ -107,6 +118,10 @@ interface LoadedConfigFile extends ConfigKeySource {
     substitutionFailures: SubstituteFailure[];
     loadOutcome: LoadOutcome;
     authorityRejections: string[];
+    /** Whether the file is no JSONC as it is written, where `config` was read behind the replacement of its tokens. */
+    unread?: boolean;
+    /** The warning on the user's file where its list of transient tools cannot be read. */
+    unreadTransientTools?: string;
     /** The file whose read failed, where `path` is that of the `eidnara.json` beside it. */
     unreadPath?: string;
 }
@@ -138,7 +153,8 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
             throw new Error(`config root must be a JSON object, got ${redactConfigValue(parsed)}`);
         }
         const config = parsed;
-        if (scope === "user" && lostPrincipalToken(substituted.failures)) config.principal = null;
+        if (scope === "user" && lostPrincipal(config.principal, substituted.failures, refusals))
+            config.principal = null;
         const unsafeKeyWarnings = rejectedKeyPaths.map(
             (keyPath) =>
                 `Ignored unsafe config key ${describeRejectedKeyPath(keyPath)} (security: prototype-pollution keys are not allowed).`,
@@ -147,6 +163,7 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
             path,
             writtenText: rawText,
             tokensSubstituted: scope === "user",
+            unread: screen.unread,
             scope,
             config,
             warnings: [...substituted.warnings, ...unsafeKeyWarnings, ...screen.warnings].map(
@@ -158,6 +175,12 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
                 ...screen.rejections,
                 ...rejectedAuthorityKeys(rejectedKeyPaths),
             ].map((rejection) => `${path}: ${rejection}`),
+            unreadTransientTools: takeUnreadTransientTools(
+                scope,
+                path,
+                refusals.length === 0 ? rawText : undefined,
+                config,
+            ),
             // A sensitive-path advisory in `substituted.warnings` alone sets `loadOutcome` to `substitution-failure`.
             loadOutcome:
                 rejectedKeyPaths.length > 0
@@ -185,6 +208,12 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
             warnings: [warning],
             substitutionFailures: [],
             authorityRejections: [warning],
+            unreadTransientTools: takeUnreadTransientTools(
+                scope,
+                path,
+                read?.rejections.length === 0 ? read.rawText : undefined,
+                {},
+            ),
             loadOutcome:
                 typeof (error as { code?: unknown }).code === "string"
                     ? "project-file-io-error"
@@ -302,7 +331,7 @@ function parsePiConfig(
 } {
     const preMigrationWarnings: string[] = dropRemovedConfigKeys(rawConfig);
     const parsed = assertKnownConfigKeys(rawConfig, source);
-    if (source) refuseUnusablePrincipal(parsed, source.path);
+    if (source) refuseUnusablePrincipal(parsed, source);
     if (parsed.success) {
         return { config: parsed.data, warnings: preMigrationWarnings };
     }
@@ -328,7 +357,6 @@ function parsePiConfig(
 
     for (const key of errorPaths) {
         recoveredTopLevelKeys.push(key);
-        const isAgentConfig = key === "context_researcher";
         const issuePaths = issuePathsByKey.get(key) ?? [];
         const projectIssue =
             merged !== undefined &&
@@ -349,7 +377,11 @@ function parsePiConfig(
             continue;
         }
 
-        if (isAgentConfig) {
+        // A `disable` of a wrong form may be meant as a no, so the agent goes. Any other wrong field takes its default below.
+        if (
+            key === "context_researcher" &&
+            issuePaths.some((path) => path.length < 2 || path[1] === "disable")
+        ) {
             delete patched[key];
             warnings.push(
                 `"${key}": invalid agent configuration, ignoring. Check your eidnara.jsonc.`,
@@ -443,7 +475,9 @@ export function loadPiConfig(opts: LoadPiConfigOptions = {}): LoadPiConfigResult
         config,
         registrationPromptSurface,
         isHomeDeclined,
+        person,
         warnings,
+        unreadTransientTools,
         loadedFromPaths,
         admission,
     } = loadPiConfigDetailed(opts);
@@ -451,7 +485,9 @@ export function loadPiConfig(opts: LoadPiConfigOptions = {}): LoadPiConfigResult
         config,
         registrationPromptSurface,
         isHomeDeclined,
+        person,
         warnings,
+        unreadTransientTools,
         loadedFromPaths,
         admission,
     };
@@ -492,15 +528,31 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         if (loaded) loadedFiles.push(loaded);
     }
 
-    // Without an absolute home from the environment there is no user tier to read.
+    // Without an absolute home from the environment there is no user tier to read. A link can go away or come while the path
+    // is made, which then names the folded place, so a fault on either side of that counts.
+    const before = homeFault();
     const userBasePath = eidnaraUserConfigBasePath();
-    const userPath = userBasePath === undefined ? undefined : findTierFile(userBasePath);
+    const fault = before ?? homeFault();
+    const userPath = fault || !userBasePath ? undefined : findTierFile(userBasePath);
     if (userPath) {
         const loaded = loadConfigFile(userPath, "user");
         if (loaded) loadedFiles.push(loaded);
     }
-    const fault = userPath === undefined ? homeFault("load") : undefined;
-    if (fault) warnings.push(`[user config] ${fault}; using defaults for this file.`);
+    // As a file that could not be read. The refusal says the fault, and the tier's own warnings hold none, so that one line
+    // says the fault. The line on tool results stands beside it, as for every file of the user that is not read.
+    if (fault)
+        loadedFiles.push({
+            path: fault.file,
+            writtenText: "",
+            tokensSubstituted: true,
+            scope: "user",
+            config: {},
+            warnings: [],
+            substitutionFailures: [],
+            authorityRejections: [fault.sentence],
+            loadOutcome: "project-file-io-error",
+            unreadTransientTools: takeUnreadTransientTools("user", fault.file, undefined, {}),
+        });
 
     let rawConfig: Record<string, unknown> = {};
     const mergeFiles = [...loadedFiles].sort((a, b) => {
@@ -589,6 +641,9 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
             (warning) => `[merged config] ${warning}`,
         ),
     );
+    const unread = userLoaded?.unreadTransientTools;
+    const unreadFile = userLoaded?.unreadPath ?? userLoaded?.path ?? "";
+    if (unread !== undefined) warnings.unshift(`[user config] ${unread}`);
     const substitutionFailures = loadedFiles.flatMap(bindSubstitutionFailures);
     const sources = {
         userConfig: userLoaded?.loadOutcome ?? ("ok" as LoadOutcome),
@@ -598,11 +653,17 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
     };
 
     return {
-        config: { ...parsed.config, memoryOffSources: memoryOffSources(optOutTiers) },
+        config: { ...parsed.config, ...loadedOffSources(optOutTiers) },
         registrationPromptSurface: trustedBaseConfig.prompt_surface,
         isHomeDeclined: userRaw?.allow_home_project === false,
+        person: userLoaded ? namedPerson(parsed.config.principal, userLoaded.path) : undefined,
         warnings,
-        loadedFromPaths: loadedFiles.map((loaded) => loaded.path),
+        unreadTransientTools:
+            unread === undefined
+                ? undefined
+                : { shown: unread, stored: unread.replace(unreadFile, basename(unreadFile)) },
+        // No user's file was looked for under a fault.
+        loadedFromPaths: loadedFiles.map(({ path }) => path).filter((path) => path !== fault?.file),
         loadOutcome: combinedOutcome({
             sources,
             recoveredTopLevelKeys,

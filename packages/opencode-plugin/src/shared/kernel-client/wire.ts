@@ -44,6 +44,9 @@ export interface MutationToken {
 export interface DecisionPayload {
     summary: string;
     rationale: string;
+    /** The stored names of who wrote the decision and of whom it applies to; a row that names neither carries neither. */
+    author?: string;
+    applies_to?: string;
 }
 
 /** The decision row a `decision` object carries; other object kinds carry none. */
@@ -89,6 +92,8 @@ export interface ReadPayload {
     /** Whether the daemon dropped rows to fit its per-read row and byte bounds; dropped rows are the oldest, and objects they name still mutate through commit-side token checks. */
     truncated: boolean;
     rows: ReadRow[];
+    /** The memories that the block of a new session has no room for. Absent where nobody asked, or the daemon could not fit one. */
+    block_left_out?: string[];
 }
 
 /** The event kinds a host command may name; each is a disposition transition the kernel's fixed table resolves, never a maturity promotion. */
@@ -195,6 +200,8 @@ export function parseKernelState(raw: unknown): MemoryState {
                 ? { kind: "conflict", reason: raw.reason as ConflictReason }
                 : UNRECOGNIZED;
         case "invalid":
+            if (raw.reason === "unsupported_retention" && raw.path === "memory_write")
+                return { kind: "invalid", reason: raw.reason, path: raw.path };
             return oneOf(INVALID_REASONS, raw.reason)
                 ? { kind: "invalid", reason: raw.reason as DaemonInvalidReason }
                 : UNRECOGNIZED;
@@ -282,9 +289,18 @@ function parseReadDecision(raw: unknown): ReadDecision | undefined | null {
     const payload = raw.payload;
     if (!isRecord(payload)) return null;
     if (typeof payload.summary !== "string" || typeof payload.rationale !== "string") return null;
+    // A name that is present is a string: read as absent, a broken `applies_to` would say that the store names no principal the record applies to.
+    const { author, applies_to } = payload;
+    if (author !== undefined && typeof author !== "string") return null;
+    if (applies_to !== undefined && typeof applies_to !== "string") return null;
     return {
         decision_kind: raw.decision_kind,
-        payload: { summary: payload.summary, rationale: payload.rationale },
+        payload: {
+            summary: payload.summary,
+            rationale: payload.rationale,
+            ...(author === undefined ? {} : { author }),
+            ...(applies_to === undefined ? {} : { applies_to }),
+        },
     };
 }
 
@@ -337,12 +353,16 @@ export function parseReadResponse(raw: unknown): Parsed<ReadPayload> {
         return failed();
     }
     const truncated = payload.truncated === true;
+    const { block_left_out } = payload;
+    if (block_left_out !== undefined && !isStringArray(block_left_out)) return failed();
     const rows: ReadRow[] = [];
     for (const item of payload.rows) {
         const row = parseReadRow(item);
         if (!row || row.token.known_as_of !== payload.known_as_of) return failed();
         rows.push(row);
     }
+    // The store keys an object by its id, so a page names each once. What is known by id would speak for both rows.
+    if (new Set(rows.map((row) => row.object.object_id)).size < rows.length) return failed();
     return {
         state,
         payload: {
@@ -351,20 +371,49 @@ export function parseReadResponse(raw: unknown): Parsed<ReadPayload> {
             gated: payload.gated,
             truncated,
             rows,
+            ...(block_left_out === undefined ? {} : { block_left_out }),
         },
     };
 }
 
-/** Which of `ids` a `kernel.chain` answer says are marked stale (host wire protocol, section 7.12). An answer that leaves one of them `unresolved` does not say it of all, so it is refused. */
-export function parseStaleMarks(raw: unknown, ids: readonly string[]): Parsed<{ stale: string[] }> {
+const CAUTIONS = ["inferred", "outdated", "disputed"] as const;
+type StaleMarks = { stale: string[]; disputed: string[] };
+
+/** Which of `ids` a `kernel.chain` answer says are marked stale, and which disputed (host wire protocol, section 7.12). An answer that leaves one of them `unresolved`, or gives an entry of no documented form, does not say it of all, so it is refused. */
+export function parseStaleMarks(raw: unknown, ids: readonly string[]): Parsed<StaleMarks> {
     const { state, payload: chains } = parseChainEntries(raw, ids);
     if (chains === null) return { state, payload: null };
-    if (chains.some((chain) => chain.state === "unresolved")) return failed();
+    const isResolved = ({ state, head_id, caution }: Record<string, unknown>) =>
+        state === "resolved" &&
+        typeof head_id === "string" &&
+        (caution === undefined || oneOf(CAUTIONS, caution));
+    if (!chains.every((chain) => chain.state === "absent" || isResolved(chain))) return failed();
     // A caution is the chain head's own, so it speaks only for a named id that is the head.
-    const stale = ids.filter(
-        (id, at) => chains[at]?.head_id === id && chains[at]?.caution === "outdated",
-    );
-    return { state, payload: { stale } };
+    const marked = (caution: string) => (id: string, at: number) => {
+        const chain = chains[at];
+        return chain?.state === "resolved" && chain.head_id === id && chain.caution === caution;
+    };
+    const stale = ids.filter(marked("outdated"));
+    return { state, payload: { stale, disputed: ids.filter(marked("disputed")) } };
+}
+
+/** Own-head marks at the tip, and ids whose same live head could not be checked. */
+export function parseContestMarks(
+    raw: unknown,
+    ids: readonly string[],
+): Parsed<{ marked: string[]; unread: string[] }> {
+    const { state, payload: chains } = parseChainEntries(raw, ids);
+    if (chains === null) return { state, payload: null };
+    const marked: string[] = [];
+    const unread: string[] = [];
+    for (const [at, id] of ids.entries()) {
+        const head = chains[at];
+        if (head?.state !== "resolved" || head.head_id !== id || head.head_live !== true)
+            unread.push(id);
+        else if (head.caution === "outdated" || head.caution === "disputed") marked.push(id);
+        else if (head.caution !== undefined && head.caution !== "inferred") unread.push(id);
+    }
+    return { state, payload: { marked, unread } };
 }
 
 function parseDispositionResult(raw: unknown): DispositionResult | null {

@@ -6,6 +6,7 @@ import { parseConfigJsonc } from "../../shared/jsonc-parser";
 import { PROMPT_SURFACE_MODEL_KEY_PATTERN } from "../../shared/prompt-surface";
 import { isRecord } from "../../shared/record-type-guard";
 import { DISPLAY_UNSAFE } from "../../shared/shell-quote";
+import { modelName } from "../model-name";
 import type { SubstituteFailure } from "../variable";
 import { AgentOverrideConfigSchema } from "./agent-overrides";
 
@@ -15,6 +16,9 @@ export const MIN_EXECUTE_THRESHOLD_PERCENTAGE = 20;
 export const MAX_EXECUTE_THRESHOLD_PERCENTAGE = 90;
 export const MIN_EXECUTE_THRESHOLD_TOKENS = 5_000;
 export const MAX_EXECUTE_THRESHOLD_TOKENS = 2_000_000;
+/** The bounds of `retention.transient_tools`, for the schema and for the loaders' own reading of the list. */
+export const MAX_TRANSIENT_TOOLS = 64;
+export const MAX_TRANSIENT_TOOL_BYTES = 256;
 /** The largest `terse_text_compression.min_chars`, for the schema and for what a project may raise it to. */
 export const MAX_TEXT_COMPRESSION_MIN_CHARS = 10_000;
 // The 95% emergency wall remains above the 90% execute-threshold cap.
@@ -28,6 +32,15 @@ const LANGUAGE_CODE_MESSAGE = 'language must be a 2-letter ISO 639-1 code (e.g. 
 // `minLength: 1`, and a `.refine` on `trim().length` publishes nothing, so both let editors
 // accept whitespace-only values the loader rejects.
 const NON_BLANK_PATTERN = /\S/;
+/**
+ * What the daemon's `parse_cache_ttl` reads, but for a number alone below ten seconds: that is milliseconds there, and
+ * whoever writes 5 or 300 has minutes or seconds in mind. A 0 is the same in each unit.
+ */
+const CACHE_TTL_PATTERN = /^\s*(?:\d+[smh]|0+|\d{5,}|[Nn][Ee][Vv][Ee][Rr])\s*$/;
+/** The schema generator matches it by identity, since a file can hold a reference in the place of the time. */
+export const CacheTtlSchema = z.string().regex(CACHE_TTL_PATTERN);
+/** A toast that stands for less is one that nobody reads, and it counts as shown. */
+const MIN_TOAST_DURATION_MS = 500;
 
 // `model_reference` in `crates/daemon/src/config.rs` reads the same user-tier keys.
 // `__fixtures__/memory-reviewer-model-parity.json` contains the parity cases.
@@ -40,10 +53,10 @@ const MemoryReviewerModelSchema = z.string().regex(MEMORY_REVIEWER_MODEL_PATTERN
 
 /** A reading work item names this model, so it meets the bounds the daemon applies to every
  * model a capture work item names: at most 512 UTF-8 bytes and no control character, read
- * without the whitespace around it. */
+ * without the whitespace around it and around its provider. */
 export const StatementReadingModelSchema = MemoryReviewerModelSchema.refine(
     (value) => {
-        const model = value.trim();
+        const model = modelName(value);
         return Buffer.byteLength(model, "utf8") <= 512 && !/\p{Cc}/u.test(model);
     },
     { message: "Use a provider/model reference of at most 512 bytes without control characters." },
@@ -145,9 +158,11 @@ export type PromptSurfaceConfig = z.infer<typeof PromptSurfaceConfigSchema>;
 
 export const ContextResearcherConfigSchema = AgentOverrideConfigSchema.extend({
     timeout_ms: z
-        .number()
+        .union([z.literal(0), z.number().min(1_000)])
         .default(30000)
-        .describe("Timeout for context_researcher calls in milliseconds"),
+        .describe(
+            "Timeout for context_researcher calls in milliseconds (0 for no limit, or 1000 and more, default: 30000)",
+        ),
     system_prompt: z.string().optional().describe("Custom system prompt for context_researcher"),
     thinking_level: PiThinkingLevelSchema.describe(
         "Pi only: explicit thinking level passed as --thinking <level> to Pi context_researcher subagent invocations. A reasoning model can need one (e.g. github-copilot/gpt-5.4), because Pi's default thinking-level resolution can pick a value the provider rejects. Valid: off | minimal | low | medium | high | xhigh | max",
@@ -349,6 +364,11 @@ export interface EidnaraConfig {
      */
     contradiction_candidates?: { enabled: boolean };
     /**
+     * User-only list of the tools whose results Eidnara does not keep. The daemon reads and validates this key itself;
+     * a project value is ignored.
+     */
+    retention?: { transient_tools?: string[] };
+    /**
      * User-only consent for the daemon to run the attestation verifier's bounded background pass
      * over the project's live memory decisions. The daemon reads this key itself. Defaults to off.
      */
@@ -450,19 +470,19 @@ export const EidnaraConfigSchema = z
             "Your name for the statements captured from your sessions, 1 to 256 bytes. Eidnara keeps them under this " +
                 "name and serves them to sessions of the same project that set the same one. It is no password. " +
                 "USER-LEVEL ONLY: project config is ignored. Unset = captured statements belong to the project. " +
-                "OpenCode reads this key when its server starts: restart the server after you change it.",
+                "OpenCode reads this key each time its server starts Eidnara for a directory: restart the server after you change it.",
         ),
         history_summarizer: HistorySummarizerConfigSchema.describe(
             "The models of the history summarizer, which the Eidnara daemon runs, their context window, and disable, which turns it off. The other settings of this block are accepted without effect.",
         ),
         cache_ttl: z
             .union([
-                z.string(),
-                z.strictObject({ default: z.string().default("5m") }).catchall(z.string()),
+                CacheTtlSchema,
+                z.strictObject({ default: CacheTtlSchema.default("5m") }).catchall(CacheTtlSchema),
             ])
             .default("5m")
             .describe(
-                'Cache TTL: string (e.g. "5m", "1h", "30s") or per-model object ({ default: "5m", "model-id": "10m" }). Only user configuration can set either shape; project values are ignored with a warning. Set to "never" for lanes kept warm by an external keepwarm proxy; this disables the idle-TTL heuristic so the plugin never initiates a rebuild based on elapsed time.',
+                'Cache TTL: string (a whole number with s, m or h, e.g. "5m", "1h", "30s"; a number alone is milliseconds, from 10000 on; with 0 the cache counts as expired as soon as any time has passed) or per-model object ({ default: "5m", "model-id": "10m" }). {env:NAME} or {file:path} can stand for a time, which is checked when Eidnara loads the file. Only user configuration can set either shape; project values are ignored with a warning. Set to "never" for lanes kept warm by an external keepwarm proxy; this disables the idle-TTL heuristic so the plugin never initiates a rebuild based on elapsed time.',
             ),
         prompt_surface: PromptSurfaceConfigSchema.default({ default: "full" }).describe(
             "Prompt-surface presets: default is full; models use bare model IDs, provider/model, or provider/* routing keys. Guidance and tool-description overrides are user-level only. On OpenCode and Pi, per-model routing applies to the guidance block only: tool descriptions are registered once per process, so they follow the default preset (a v1 plugin-surface limitation; per-model tool descriptions are planned for the OpenCode v2 plugin API once the SDK stabilizes).",
@@ -485,12 +505,10 @@ export const EidnaraConfigSchema = z
                 "User-only Fusiform window-overlay settings. The path defaults to <dataDir>/fusiform/window-overlay.json.",
             ),
         toast_duration_ms: z
-            .number()
-            .min(0)
-            .max(60_000)
+            .union([z.literal(0), z.number().min(MIN_TOAST_DURATION_MS).max(60_000)])
             .default(5_000)
             .describe(
-                "TUI toast lifetime in milliseconds for Eidnara notifications. Set to 0 to disable the toasts that use this lifetime; a notification that carries its own duration and the startup configuration diagnostic still appear (min: 0, max: 60000, default: 5000)",
+                "TUI toast lifetime in milliseconds for Eidnara notifications. Set to 0 to disable the toasts that use this lifetime; a notification that carries its own duration and the startup configuration diagnostic still appear (0, or 500 to 60000, default: 5000)",
             ),
         execute_threshold_percentage: z
             .union([
@@ -649,13 +667,25 @@ export const EidnaraConfigSchema = z
                     .boolean()
                     .default(false)
                     .describe(
-                        "User-only: retain the exact bytes of user message text, tool outputs, tool errors, and the configured repository documents a pass reads for its prompt block, as Kernel source descriptors for later authorized reading (default: false). Requires memory.enabled; subagent sessions never capture. With memory.auto_promote and memory.auto_capture it also lets the daemon write failed-command facts from Pi tool results, which later sessions find through eidnara_search; such a fact is a project memory fact, which session deletion leaves in place and which has no retention deadline. Project values are ignored with a warning. A session that names its person is left out.",
+                        "User-only: retain the exact bytes of user message text, tool outputs, tool errors, and the configured repository documents a pass reads for its prompt block, as Kernel source descriptors for later authorized reading (default: false). Requires memory.enabled; subagent sessions never capture. With memory.auto_promote and memory.auto_capture it also lets the daemon write failed-command facts from Pi tool results, which later sessions find through eidnara_search; such a fact is a project memory fact, which session deletion leaves in place and which has no retention deadline. The results of a tool that retention.transient_tools names are left out, and so is the model's answer to them. Project values are ignored with a warning. A session that names its person is left out.",
                     ),
             })
             .default({ enabled: false })
             .describe(
-                "User-only exact source capture of message text and tool results, and the consent for failed-command facts.",
+                "User-only exact source capture of message text and tool results, and the consent for failed-command facts; neither reaches a tool that retention.transient_tools names.",
             ),
+        retention: z
+            .strictObject({
+                transient_tools: z
+                    .array(z.string().min(1).max(MAX_TRANSIENT_TOOL_BYTES))
+                    .max(MAX_TRANSIENT_TOOLS)
+                    .optional()
+                    .describe(
+                        "User-only: tools whose results Eidnara does not keep, each by the name the harness reports or by the beginning of one with a * behind it, at most 64 (default: []). No text and no digest of such a result, or of the model's first answer to a request that carried it, is stored, summarized or captured; the harness's own transcript still holds both. A session takes the list as it stands when it starts. A value that is no such list, or a user file that cannot be read, makes every tool's result transient. Project values are ignored with a warning.",
+                    ),
+            })
+            .optional()
+            .describe("User-only retention of tool results."),
         contradiction_candidates: z
             .strictObject({
                 enabled: z
@@ -843,7 +873,7 @@ export const EidnaraConfigSchema = z
                     .boolean()
                     .default(true)
                     .describe(
-                        "Extract durable project facts from completed turns, compaction checkpoints, and session end using a zero-tool model call (default: true). A project value may only turn it off: a project true over a user false is ignored with a warning. Uses the configured history_summarizer model chain alone: while no chain is configured, captured text waits in the queue and no model reads it, and `eidnara setup` configures a chain. Source text is redacted before durable queueing; a whole-sentence quotation of a user message, and with memory.statement_reading.enabled a statement its reading names in text the user wrote, is admitted as the user's statement and reaches the <project-memory> block while memory.auto_inject.enabled holds; every other captured fact stays labeled model inference for explicit search. In a Pi session, while memory.enabled and memory.auto_promote also hold, the same switch lets the daemon record, with no model call, the paths of project files that a message of the user named and the agent then read or named in a command it ran; a <project-memory> block composed for a later session lists the paths whose files exist at that moment, while memory.auto_inject.enabled holds. With memory.enabled, memory.auto_promote, and source_capture.enabled it also gates the failed-command facts the daemon writes from Pi tool results with no model call; such a fact is a project memory fact, which session deletion leaves in place and which has no retention deadline. When a capture queue is drained, the same switch lets the daemon ask the chain's first model, in a zero-tool background call of up to 40 stored statements, whether a lasting statement among the project's newest is a standing rule or a remark about one piece of work; a <project-memory> block that is over memory.injection_budget_tokens tries the remarks last among the lasting statements, ahead of open work, and every statement stays stored and on eidnara_search. With memory.pasted_text.enabled the same switch gates the pasted blocks of user messages that the daemon stores for eidnara_search with no additional model call. Set false to disable unattended capture: what a session says while your own file has it false is not read later either, once it is true again.",
+                        "Extract durable project facts from completed turns, compaction checkpoints, and session end using a zero-tool model call (default: true). A project value may only turn it off: a project true over a user false is ignored with a warning. Uses the configured history_summarizer model chain alone: while no chain is configured, captured text waits in the queue and no model reads it, and `eidnara setup` configures a chain. Source text is redacted before durable queueing; a whole-sentence quotation of a user message, and with memory.statement_reading.enabled a statement its reading names in text the user wrote, is admitted as the user's statement and reaches the <project-memory> block while memory.auto_inject.enabled holds; every other captured fact stays labeled model inference for explicit search. In a Pi session, while memory.enabled and memory.auto_promote also hold, the same switch lets the daemon record, with no model call, the paths of project files that a message of the user named and the agent then read or named in a command it ran; a <project-memory> block composed for a later session lists the paths whose files exist at that moment, while memory.auto_inject.enabled holds. With memory.enabled, memory.auto_promote, and source_capture.enabled it also gates the failed-command facts the daemon writes from Pi tool results with no model call; such a fact is a project memory fact, which session deletion leaves in place and which has no retention deadline. When a capture queue is drained, the same switch lets the daemon ask the chain's first model, in a zero-tool background call of up to 40 stored statements, whether a lasting statement among the project's newest is a standing rule or a remark about one piece of work; a <project-memory> block that is over memory.injection_budget_tokens tries the remarks last among the lasting statements, ahead of open work, and every statement stays stored and on eidnara_search. With memory.pasted_text.enabled the same switch gates the pasted blocks of user messages that the daemon stores for eidnara_search with no additional model call. Set false to disable unattended capture: what a session says while your own file has it false is not read later either, once it is true again. While retention.transient_tools names a tool, the model's answer to that tool's result is left out, and any other answer is read once a later request of the session follows it.",
                     ),
                 pasted_text: z
                     .strictObject({
@@ -867,7 +897,7 @@ export const EidnaraConfigSchema = z
                                 "User-only: before a user message that reaches capture whole is extracted, send its redacted text to the reading model in a request of its own that asks one question: which words of the message hold beyond the task at hand (default: false). A statement the reading names is stored word for word and delivered in the <project-memory> block as the user's statement when its speaker is the user and its words stand in text the user wrote, outside code fences and tag blocks; that covers a list item, a line of a long structured message, and a clause inside a request, which the sentence rule of memory.auto_capture leaves on explicit search. Adds up to one model request per such message, and none for a message whose reading prompt passes the prompt ceiling or that finds no slot among the held readings; a request that is cancelled, whose provider is unavailable, or whose lease lapses is issued once more, and a message still queued without a frozen plan when the daemon restarts is read again. Needs memory.auto_capture. Project values are ignored with a warning.",
                             ),
                         model: StatementReadingModelSchema.optional().describe(
-                            "User-only: the provider/model a statement reading and a change reading name, as a literal of at most 512 bytes without control characters; {env:} and {file:} references are not supported. Absent, the model that an extraction issued in place of the reading would name.",
+                            "User-only: the provider/model a statement reading and a change reading name, as a literal; {env:} and {file:} references are not supported. White space around it and beside its first slash is no part of the name, which has at most 512 bytes and no control characters. Absent, the model that an extraction issued in place of the reading would name.",
                         ),
                         changes: z
                             .boolean()
@@ -994,6 +1024,8 @@ export interface ConfigKeySource {
     writtenText: string;
     /** `true` when the tier's loader replaces `{env:}` and `{file:}` tokens, keys included, before it parses. */
     tokensSubstituted: boolean;
+    /** The file's tokens that gave no value. */
+    substitutionFailures?: SubstituteFailure[];
 }
 
 /** The message names at most this many unknown key paths and counts the rest. */
@@ -1010,9 +1042,13 @@ export class RefusedConfigError extends Error {}
 
 /** The user file sets a `principal` that no route takes. With the name left out, the statements would be the project's. */
 export class UnusablePrincipalError extends RefusedConfigError {
-    constructor(configPath: string) {
+    constructor({ path, substitutionFailures: failures = [] }: ConfigKeySource) {
+        const isNotUtf8 = failures.some((it) => it.isNotUtf8);
+        const cause = isNotUtf8
+            ? "names a file that is not UTF-8, so its name cannot be read"
+            : "cannot be read as a name of 1 to 256 bytes, or a {env:} or {file:} in it gave no value, or the file does not parse";
         super(
-            `The "principal" in ${shownFilePath(configPath)} cannot be read as a name of 1 to 256 bytes, or a {env:} or {file:} in it gave no value, or the file does not parse. ` +
+            `The "principal" in ${shownFilePath(path)} ${cause}. ` +
                 "Without the name, your statements would be stored as the project's. " +
                 "Correct the file, or take the name out.",
         );
@@ -1029,9 +1065,19 @@ export function writesPrincipal(text: string): boolean {
     return /["']principal["']|\bprincipal\b["'“”‘’]?\s*[:=]/.test(written);
 }
 
-/** Whether the value of a user file's `principal` lost a token that was to be replaced. It is then set to `null` as well. */
-export function lostPrincipalToken(failures: readonly SubstituteFailure[]): boolean {
-    return failures.some(({ path }) => path?.[0] === "principal");
+/**
+ * Whether the `principal` of a user file lost a token that was to be replaced or, in a file that is not UTF-8, holds a U+FFFD:
+ * a lost byte reads so. It is then set to `null` as well. `refusals` are those of `readTierFile`, which refuses a user's file for
+ * its encoding alone.
+ */
+export function lostPrincipal(
+    principal: unknown,
+    failures: readonly SubstituteFailure[],
+    refusals: readonly string[],
+): boolean {
+    const lostByte =
+        refusals.length > 0 && typeof principal === "string" && principal.includes("\uFFFD");
+    return lostByte || failures.some(({ path }) => path?.[0] === "principal");
 }
 
 /** Keeps the name of `raw` in the defaults that stand for it, since without one the statements would be the project's. */
@@ -1039,10 +1085,10 @@ export function keepPrincipal(defaults: EidnaraConfig, raw: Record<string, unkno
     if (typeof raw.principal === "string") defaults.principal = raw.principal;
 }
 
-/** Throws where `parse`, of the user file at `configPath`, holds a `principal` that no route takes. */
-export function refuseUnusablePrincipal(parse: EidnaraConfigParse, configPath: string): void {
+/** Throws where `parse`, of the user file `source`, holds a `principal` that no route takes. */
+export function refuseUnusablePrincipal(parse: EidnaraConfigParse, source: ConfigKeySource): void {
     if (!parse.success && parse.error.issues.some(({ path }) => path[0] === "principal"))
-        throw new UnusablePrincipalError(configPath);
+        throw new UnusablePrincipalError(source);
 }
 
 /**
@@ -1187,6 +1233,55 @@ function shownSegment(segment: string): string {
  */
 export function shownPlainText(text: string, limit: number): string {
     return shownPrefix(text, limit, escapePlainCodePoint);
+}
+
+const VARIATION_SELECTOR = /\p{Variation_Selector}/u;
+const JOINER_AT_END = /[\u200C\u200D]$/;
+
+function isVisible(char = ""): boolean {
+    return /\S/.test(char) && !DISPLAY_UNSAFE.test(char);
+}
+
+/**
+ * The code points of a sentence as it is shown. A variation selector stays literal behind a visible
+ * code point, and a joiner or non-joiner between two of them, selectors passed over; every other one
+ * is shown as `shownPlainText` shows it. This is a loop and no expression with a lookbehind, since
+ * Bun 1.3.14 fails to match a selector above U+FFFF inside one.
+ */
+function sentencePieces(text: string): string[] {
+    const chars = Array.from(text);
+    const isVisibleBeside = (at: number, step: 1 | -1): boolean => {
+        let near = at + step;
+        while (VARIATION_SELECTOR.test(chars[near] ?? "")) near += step;
+        return isVisible(chars[near]);
+    };
+    return chars.map((char, at) => {
+        const isKept = JOINER_AT_END.test(char)
+            ? isVisibleBeside(at, -1) && isVisibleBeside(at, 1)
+            : VARIATION_SELECTOR.test(char) && isVisible(chars[at - 1]);
+        return isKept ? char : escapePlainCodePoint(char);
+    });
+}
+
+/**
+ * The display form of a sentence, in which joiners and variation selectors shape emoji and letters.
+ * On overflow the result is the longest prefix of whole grapheme clusters of `text` that fits within
+ * `limit` UTF-16 units as shown and does not end in a literal joiner, followed by `…`, which stands alone
+ * where the first cluster does not fit. A path takes `shownFilePath`, since a joiner can hide a name.
+ */
+export function shownSentence(text: string, limit: number): string {
+    // No code point is shown shorter than it is, so these units decide the cut. The code point behind `limit` can take both of the two more units and belong to the cluster ahead of it; half of its pair would be a cluster of its own.
+    const near = text.slice(0, limit + 2);
+    const pieces = sentencePieces(near);
+    let at = 0;
+    let shown = "";
+    let head = "";
+    for (const { segment } of new Intl.Segmenter().segment(near)) {
+        for (const _ of segment) shown += pieces[at++];
+        if (shown.length > limit) return `${head}…`;
+        if (!JOINER_AT_END.test(shown)) head = shown;
+    }
+    return shown;
 }
 
 /**

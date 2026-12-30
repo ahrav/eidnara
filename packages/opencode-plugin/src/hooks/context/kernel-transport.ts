@@ -4,6 +4,7 @@
  */
 
 import type { MemoryOffSource } from "../../config/project-security";
+import { realPathOrSelf } from "../../config/variable";
 import { HostCallError, isHostCallError } from "../../shared/host-client";
 import { lstatConnectionPublication } from "../../shared/host-lifecycle/paths";
 import {
@@ -12,13 +13,18 @@ import {
     type KernelClientResolver,
     type KernelTransport,
     type KernelTransportCall,
+    LaneFullError,
     StoreLifecycleError,
     type StoreLifecycleReason,
     TokenCache,
     type TokenStore,
 } from "../../shared/kernel-client";
 import { isRecord } from "../../shared/record-type-guard";
-import { HostModuleTransport, isModuleTransportGenerationChangedResult } from "./module-transport";
+import {
+    HostModuleTransport,
+    isLaneFull,
+    isModuleTransportGenerationChangedResult,
+} from "./module-transport";
 import type { KernelMethod } from "./module-wire";
 
 const KERNEL_METHODS: ReadonlySet<string> = new Set<KernelMethod>([
@@ -61,6 +67,7 @@ export function createKernelTransport(transport: HostModuleTransport): KernelTra
             return file !== null && lstatConnectionPublication(file) !== null;
         },
         connectionIdentity,
+        personOf: (...session) => transport.personOf(...session),
         async call(args: KernelTransportCall): Promise<unknown> {
             if (!isKernelMethod(args.method)) {
                 throw new Error(`kernel transport refuses non-kernel method ${args.method}`);
@@ -92,6 +99,7 @@ export function createKernelTransport(transport: HostModuleTransport): KernelTra
             } catch (error) {
                 const reason = storeLifecycleReason(error);
                 if (reason !== undefined) throw new StoreLifecycleError(reason);
+                if (isLaneFull(error)) throw new LaneFullError();
                 throw error;
             }
             if (isModuleTransportGenerationChangedResult(result)) {
@@ -177,7 +185,7 @@ function connectionFileKey(connectionFile: string | undefined): string {
     return connectionFile === undefined ? "managed-default" : `explicit:${connectionFile}`;
 }
 
-/** The live state for a connection file, created if its previous state was evicted; a hit does not count as a resolution, so recency still tracks `createKernelClient`. */
+/** The live state for a connection file, created if its previous state was evicted, or first asked for by a client that reads memory as off; a hit does not count as a resolution, so recency still tracks `createKernelClient` for a client that reads memory as on, and one that reads it as off moves no place. */
 function liveState(connectionFile: string | undefined): SharedKernelState {
     return (
         sharedByConnectionFile.get(connectionFileKey(connectionFile)) ?? sharedState(connectionFile)
@@ -192,6 +200,7 @@ function liveTransport(connectionFile: string | undefined): KernelTransport {
     return {
         connectionFileExists: () => liveState(connectionFile).adapter.connectionFileExists(),
         connectionIdentity: () => viewIdentity(liveState(connectionFile)),
+        personOf: (...session) => liveState(connectionFile).adapter.personOf?.(...session),
         async call(args) {
             // The view's identity wraps the adapter's; the adapter compares against its own, so the wrapper is checked here and stripped before delegation.
             const state = liveState(connectionFile);
@@ -314,13 +323,6 @@ function sharedState(connectionFile: string | undefined): SharedKernelState {
     return shared;
 }
 
-/** A disabled client's `gate` answers `disabled` before any transport use, so it must not occupy a shared-state slot and evict a live transport. */
-const DISABLED_TRANSPORT: KernelTransport = {
-    connectionFileExists: () => false,
-    call: () => Promise.reject(new Error("kernel transport unavailable: memory is disabled")),
-    ensureRoute: async () => {},
-};
-
 interface KernelClientIdentity {
     sessionId: string;
     projectRoot: string;
@@ -357,7 +359,10 @@ function within(lifetime: AbortSignal, transport: KernelTransport): KernelTransp
     const connectionIdentity = transport.connectionIdentity?.bind(transport);
     return {
         connectionFileExists: () => !lifetime.aborted && transport.connectionFileExists(),
-        ...(connectionIdentity && { connectionIdentity }),
+        ...(connectionIdentity && {
+            connectionIdentity: () => (lifetime.aborted ? "ended" : connectionIdentity()),
+        }),
+        personOf: (...of) => (lifetime.aborted ? undefined : transport.personOf?.(...of)),
         call: (args) => run((bounded) => transport.call(bounded), args),
         ensureRoute: (args) => run((bounded) => transport.ensureRoute(bounded), args),
     };
@@ -369,7 +374,7 @@ export type CreateKernelClientArgs = KernelClientIdentity & {
     tokens?: TokenCache;
 };
 
-/** Applies `memory.enabled` to every client. Enabled clients for the same connection file share a transport (one dial, one route cache) and a token cache (tokens are keyed by project, not session), and take the root the transport canonicalizes, so a symlinked and a resolved spelling of one project derive the same operation keys and token bucket as the route they are bound to. */
+/** Applies `memory.enabled` to every client. Enabled clients for the same connection file share a transport (one dial, one route cache) and a token cache (tokens are keyed by project, not session), and take the root the transport canonicalizes, so a symlinked and a resolved spelling of one project derive the same operation keys and token bucket as the route they are bound to. A client that reads memory as off takes the root in the same form, and keeps no token. */
 export function createKernelClient(args: CreateKernelClientArgs): KernelClient {
     const enabled = args.config.memory?.enabled !== false;
     // The state of an ended instance's client would take the place of one that a live instance has.
@@ -377,7 +382,9 @@ export function createKernelClient(args: CreateKernelClientArgs): KernelClient {
         args.transport || !enabled || args.lifetime?.aborted
             ? null
             : sharedState(args.config.host?.connection_file);
-    const projectRoot = shared ? shared.module.canonicalRoot(args.projectRoot) : args.projectRoot;
+    const projectRoot = args.transport
+        ? args.projectRoot
+        : (shared?.module.canonicalRoot(args.projectRoot) ?? realPathOrSelf(args.projectRoot));
     if (shared) {
         currentTokens(shared);
         touchTokenProject(shared, projectRoot);
@@ -385,8 +392,11 @@ export function createKernelClient(args: CreateKernelClientArgs): KernelClient {
     const tokens: TokenStore =
         shared && args.tokens
             ? fencedTokenStore(args.config.host?.connection_file, args.tokens)
-            : (args.tokens ?? shared?.tokenStore ?? new TokenCache());
-    const transport = args.transport ?? shared?.transport ?? DISABLED_TRANSPORT;
+            : ((enabled ? args.tokens : undefined) ?? shared?.tokenStore ?? new TokenCache());
+    // A client that reads memory as off takes a shared state, and can evict one, once a call of the user's list or a mark
+    // needs it, and not here.
+    const transport =
+        args.transport ?? shared?.transport ?? liveTransport(args.config.host?.connection_file);
     return new KernelClient({
         transport: args.lifetime ? within(args.lifetime, transport) : transport,
         tokens,
@@ -429,7 +439,7 @@ export function sharedConnectionFilesForTest(): string[] {
     return [...sharedByConnectionFile.keys()];
 }
 
-/** Returns live shared state for `config`, or `undefined` when no enabled client has resolved it. */
+/** Returns live shared state for `config`, or `undefined` when no client has taken it. */
 export function sharedStateForTest(
     config: KernelClientConfig,
 ): Pick<SharedKernelState, "module" | "transport"> | undefined {

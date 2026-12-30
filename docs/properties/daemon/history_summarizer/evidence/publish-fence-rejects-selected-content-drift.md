@@ -52,9 +52,8 @@ each carrying that message's `block_identities` from
   using the durable block identities. An empty vector means the firing predates
   selected-range identity persistence, so it cannot establish that the selected
   content is still current." `bdf564e3a` removed this comment; at
-  `0ff62b29a` the predicate comparison is at
-  `crates/memory-store/src/lib.rs:14084-14096`, the empty rejection at
-  `:14098-14103`, and the per-mid comparison at `:14109-14131`.
+  `0ff62b29a` the predicate comparison, the empty rejection, and the per-mid
+  comparison are in `crates/memory-store/src/lib.rs#publish_history_summarizer_chunk`.
 - `:12085-12089` rejects outright when `predicate.selected_range_identities` is
   empty. This is a separate, earlier rejection from the per-mid comparison.
 - `:12090-12113` for each selected entry, reads the session's `block_identities`
@@ -138,7 +137,7 @@ Dependencies:
 
 ### Q: The fence covers only mids inside the pinned chunk range. Is permitting a tail extension safe?
 
-- Sources examined: `crates/memory-store/src/lib.rs:12085-12113`;
+- Sources examined: `crates/memory-store/src/lib.rs#publish_history_summarizer_chunk`;
   `crates/daemon/src/history_summarizer_chunk.rs:698-715`;
   `crates/daemon/src/history_summarizer.rs:2417-2457` (the permitting test) and
   `:2990-3058` (the rejecting test);
@@ -164,7 +163,7 @@ Dependencies:
 
 - Sources examined: `git show bdf564e3a -- crates/daemon/src/history_summarizer.rs
   crates/memory-store/src/lib.rs`; `crates/daemon/src/history_summarizer.rs:155-173`
-  and `crates/memory-store/src/lib.rs:14084-14131` at `0ff62b29a`.
+  and `crates/memory-store/src/lib.rs#publish_history_summarizer_chunk` at `0ff62b29a`.
 - Findings: The fingerprint is now a SHA-256 hex digest of the same
   `id:kind:byte-length` join, compared by equality, so it is no longer a
   readable diagnostic and still cannot see a same-length edit. The
@@ -172,3 +171,32 @@ Dependencies:
 - Missing evidence: None.
 - Conclusion: resolved with answer: the guarantee holds; only the
   "readable diagnostic" evidence is superseded.
+
+### Q: What does the fence see of a transient tool's result (#2054)?
+
+- Sources examined: `crates/daemon/src/wire.rs#kept_digest`,
+  `crates/daemon/src/tool_outcome.rs#shown_outcome`, and
+  `crates/daemon/src/transient_tests.rs#a_listed_tools_result_is_stored_in_no_row`.
+- Findings: The identity entry of a transient result is the fixed word
+  `transient`. The selected range copies the entry, so the comparison is equal
+  whatever the result says by then, also where a completed result has become a
+  failed one: `kind_tag` is `tool_result` for both. The chunk fingerprint counts
+  no byte of such a block. The summary holds none of the result's text: the
+  summarizer is shown the call, the status and the size. Where a pass
+  under a changed list takes the message in between the fire and the commit, the
+  entries differ, a word against a digest, and the commit is rejected. A pass
+  that meets the message with a late blank stores the entries of the new list
+  too, without the blank
+  (`crates/daemon/src/transform.rs#a_strip_of_a_message_stays_beside_a_transient_result`).
+  An earlier build has no rule for the word: over a store of this one it takes
+  each live message with such a result for edited once, lets go of what it froze
+  of that block and of a fold over it that no request has held, and stores the
+  digest from then on.
+- Missing evidence: None.
+- Conclusion: resolved with answer: the fence is silent on such an edit by
+  design, since the daemon keeps nothing to compare it with. The summary can hold
+  a stale status or size, or name the result with the call that it answered
+  before. The call's own block keeps its digest, so an edit of that is seen. Since
+  #2073 the same holds of a transient answer: its text, its reasoning and its calls
+  have the fixed word, and the chunk fingerprint counts no byte of them
+  (`crates/daemon/src/history_summarizer_chunk.rs#the_fingerprint_of_a_chunk_counts_nothing_of_a_transient_result`).

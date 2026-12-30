@@ -138,6 +138,66 @@ async fn settle(handler: &Handler) {
     handler.tasks.reopen();
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_sorting_call_with_zero_combined_input_counts_at_status_without_tokens() {
+    use crate::history_summarizer_producer::host_tests::TestHost;
+
+    let host = TestHost::answering(
+        &json!({"input": 0, "output": 7, "cache_read": 0, "cache_write": 0}),
+        |request| {
+            assert_eq!(request.system.as_deref(), Some(block_order::SYSTEM_PROMPT));
+            assert_eq!(request.prompt, "1. Convention 0 of the project.\n");
+            "1 standing\n".to_owned()
+        },
+    )
+    .await;
+    let (handler, _store, dir, project) = handler_with_factory(
+        host.producer_factory(),
+        capture_config(),
+        Arc::new(MissingSessionResolver),
+        "pi",
+    );
+    handler.kernel.set_expected(true);
+    handler
+        .kernel
+        .open(
+            dir.path().join("kernel"),
+            StoreOpenPolicy::default(),
+            handler.cancel.clone(),
+        )
+        .await;
+    handler.bind_route(
+        test_route(WRITER),
+        SessionBinding {
+            config: capture_config(),
+            credential_fingerprints: BTreeMap::new(),
+            provider_addresses: StatedAddresses::default(),
+            ..binding_with_harness(project.to_str().unwrap(), "pi", "writer")
+        },
+    );
+    seed(&handler, &project, 0..1);
+    drained_next(&handler).await;
+    settle(&handler).await;
+    let marks = stored_marks(&handler, &project);
+    assert_eq!(marks, [(convention_id(0), Mark::Standing)].into());
+    let shown = tool_body(
+        handler
+            .dispatch_value(
+                test_route(WRITER),
+                json!({"method": "session.status", "session_id": "writer"}),
+            )
+            .await,
+    );
+    assert_eq!(
+        shown["model_usage"]["project"],
+        json!([{
+            "kind": "sorting", "calls": 1, "unreported": 1, "refused": 0
+        }])
+    );
+    assert!(shown["model_usage"].get("session").is_none());
+    host.end().await;
+}
+
 fn script(state: &ProducerState, text: &str) {
     state
         .await_results
@@ -196,7 +256,7 @@ fn delivered(handler: &Handler, project: &Path, budget: f64) -> Vec<CanonicalMem
 }
 
 fn contents(rows: &[CanonicalMemory]) -> Vec<String> {
-    let mut contents: Vec<String> = rows.iter().map(|row| row.content.clone()).collect();
+    let mut contents: Vec<String> = rows.iter().map(CanonicalMemory::text_and_mark).collect();
     contents.sort_unstable();
     contents
 }
@@ -223,8 +283,9 @@ fn facts_and_element(rows: &[CanonicalMemory]) -> (Vec<String>, Vec<String>) {
 
 fn id_of(rows: &[CanonicalMemory], quote: &str) -> String {
     let content = stated(quote);
+    let own = format!("(for this user alone) {content}");
     rows.iter()
-        .find(|row| row.content == content)
+        .find(|row| row.content == content || row.content == own)
         .unwrap_or_else(|| panic!("{quote}: {rows:?}"))
         .object_id
         .clone()
@@ -491,11 +552,11 @@ async fn a_run_on_a_persons_route_judges_her_statement_and_marks_it_for_her_alon
     assert_eq!(expected.remove(&her_row), Some(Mark::Episode));
     // The mark of her memory says whom it applies to, and names no author: a model judged it.
     let mark = [block_order::mark_id(&hers, &her_row)];
-    let said = store.decision_attributions_as_of_for_test(&mark, store.tip().unwrap());
+    let said = store.decisions_for_objects_as_of(&mark, store.tip().unwrap());
     let applies_to = Some("alice".to_owned());
     let author = None;
     assert_eq!(
-        said.unwrap()[0].1,
+        said.unwrap()[0].attribution,
         kernel::DecisionAttribution { author, applies_to }
     );
     assert_eq!(expected.len(), 2, "{expected:?}");

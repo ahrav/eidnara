@@ -18,6 +18,8 @@ export async function opencodeTalk(
     opencode: SpawnedOpencode,
 ): Promise<Talk> {
     const { createOpencodeClient } = await import("@opencode-ai/sdk");
+    /** As long as Pi's turn has. */
+    const deadline = () => AbortSignal.timeout(180_000);
     const client = createOpencodeClient({ baseUrl: opencode.url }) as unknown as OpencodeClient;
     let sessionId: string | undefined;
     const diagnostics = (): string =>
@@ -27,7 +29,10 @@ export async function opencodeTalk(
         peer: peers.live,
         diagnostics,
         async open() {
-            const { data } = await client.session.create({ query: { directory: env.workdir } });
+            const { data } = await client.session.create({
+                query: { directory: env.workdir },
+                signal: deadline(),
+            });
             if (!data) throw new Error(`OpenCode began no session\n${diagnostics()}`);
             sessionId = data.id;
             return data.id;
@@ -35,6 +40,7 @@ export async function opencodeTalk(
         async prompt(text) {
             const { error } = await client.session.prompt({
                 path: { id: sessionId },
+                signal: deadline(),
                 body: {
                     model: { providerID: "amazon-bedrock", modelID: MODEL },
                     parts: [{ type: "text", text }],

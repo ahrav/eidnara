@@ -28,14 +28,16 @@ import {
     type KernelClientResolver,
     type KernelMemorySnapshot,
     readSearchMemorySnapshot,
-    type StateKey,
     stateKey,
 } from "@eidnara/opencode/shared/kernel-client";
 import { captureStatusText, memoryStatusText } from "@eidnara/opencode/shared/memory-capture";
 import { blockMemoryCount, countMemories } from "@eidnara/opencode/shared/memory-list";
 import { ownProjectLines, shownRootEnd } from "@eidnara/opencode/shared/memory-project";
+import { modelUsageLines } from "@eidnara/opencode/shared/model-usage";
 import type { UnservedAddresses } from "@eidnara/opencode/shared/moved-address";
+import { type NamedPerson, personLine } from "@eidnara/opencode/shared/named-person";
 import { formatMemoryStatus, type TailHygieneStatus } from "@eidnara/opencode/shared/rpc-types";
+import { DISPLAY_UNSAFE, shellQuote } from "@eidnara/opencode/shared/shell-quote";
 import {
     type AwsCredentialsView,
     awsCredentialsHealth,
@@ -53,12 +55,15 @@ import {
 } from "@eidnara/opencode/shared/tail-hygiene-status";
 import {
     formatWindowDerivationLine,
+    noWindowLine,
     type WindowGeometryResult,
+    windowUnderFloor,
 } from "@eidnara/opencode/shared/window-geometry";
 import packageJson from "../../package.json";
 import { resolveSessionId } from "../commands/pi-command-utils";
 import { resolvePiWindowGeometry } from "../pi-context-limit";
 import { piSystemPromptStateFor } from "../system-prompt";
+import { inactiveTools } from "../tools";
 
 // `COLORS` mirrors `packages/plugin/src/tui/slots/sidebar-content.tsx` so Pi and OpenCode use the same category palette.
 const COLORS = {
@@ -90,12 +95,19 @@ export interface StatusDialogDeps {
     memoryOff?: string;
     /** `memoryOff` for the text answer, which the session's entries and the log keep, so it holds no directory. */
     storedMemoryOff?: string;
+    /** What stands while the daemon says that capture is off, where the project's file alone turned it off. */
+    projectCaptureOff?: string;
+    /** `projectCaptureOff` for the text answer, as `storedMemoryOff`. */
+    storedProjectCaptureOff?: string;
     /** The settings of the project of now, whose root can change under an open dialog. Each refresh asks for them. */
     projectSettings?: () => Partial<StatusDialogDeps>;
     memoryNotice?: string;
     /** Why the session's requests are refused for as long as it stands so. */
     standingNotice?: string | undefined;
-    /** Names a project settings file in the session's directory that Pi does not read. */
+    /**
+     * Names a project settings file in the session's directory that Pi does not read and, on a line of its own behind it,
+     * says that the user's list of transient tools cannot be read; empty where neither stands.
+     */
     unreadFileNotice?: string | undefined;
     /** Whether a new session begins with memories, by the user's settings. */
     beginsWithMemories: boolean;
@@ -104,24 +116,19 @@ export interface StatusDialogDeps {
     /** See `DaemonSessionDeps`. */
     unservedAddresses?: (() => UnservedAddresses | undefined) | undefined;
     isNamedDaemon?: boolean | undefined;
+    /** The person whose name the session's route was opened with. */
+    person?: ((root: string) => NamedPerson | undefined) | undefined;
 }
 
-interface StatusDialogDetail {
+interface StatusDialogDetail extends ReturnType<typeof memoryCounts> {
     sessionId: string;
     usagePercentage: number;
     inputTokens: number;
     systemPromptTokens: number | null;
     history_segmentCount: number;
-    /** Rows the kernel serves this project on the `explicit_search` surface. */
-    memoryCount: number;
-    /** True when the read behind `memoryCount` was truncated by the daemon's per-read bounds, making the count a lower bound. */
-    memoryTruncated?: boolean;
-    /** How many of `memoryCount` cannot enter a block: the agent finds them by a search. The room of a block can leave out more. */
-    memoryBySearchAlone?: number;
-    /** The kernel's state for that read, such as `available` or `unavailable:daemon_absent`. */
-    memoryState: StateKey;
     /** The root that the read behind `memoryCount` goes by, and what is said of it; absent for a session without a project. */
     memoryProject?: { root: string; notes: string[] };
+    personLine: string;
     pendingOpsCount: number;
     /** Absent where the last read failed. The counts are then those of the read before it. */
     history_summarizerRunning?: boolean;
@@ -133,6 +140,8 @@ interface StatusDialogDetail {
     isSubagent: boolean;
     contextLimit: number;
     windowGeometry?: WindowGeometryResult;
+    /** What the model states where Eidnara reads no window for it. */
+    windowUnderFloor?: number;
     executeThreshold: number;
     /** `executeThresholdMode` identifies whether tokens or a percentage produced `executeThreshold`. */
     executeThresholdMode: "percentage" | "tokens";
@@ -155,25 +164,35 @@ interface StatusDialogDetail {
     tailHygiene?: TailHygieneStatus;
     memoryNotice?: string;
     unreadFileNotice?: string | undefined;
+    /** Which of Eidnara's tools are off in the session. */
+    inactiveToolsLine: string | undefined;
     captureStatus?: string;
     memoryOff?: string;
+    /** What the model calls of Eidnara's daemon took, as the text status says it, heading first; empty where the daemon counts none. */
+    modelUsage: string[];
     newWorkTokens: number;
     totalInputTokens: number;
 }
 
+const DIALOG_WIDTH = 78;
+
+/**
+ * Shows the dialog until its user closes it, and answers `true` then. It answers `false` with nothing shown where the
+ * terminal has fewer rows than the dialog: Pi leaves out the lines that find no room, and nothing scrolls to them.
+ */
 export async function showStatusDialog(
     pi: ExtensionAPI,
     ctx: ExtensionCommandContext,
     deps: StatusDialogDeps,
     daemon: DaemonStatusSource | null = null,
-): Promise<void> {
+): Promise<boolean> {
     const sessionId = resolveSessionId(ctx);
     if (!sessionId) throw new Error("No active Pi session is available.");
     const memory = await readStatusMemory(deps, sessionId, ctx.cwd, ctx.signal);
 
-    await ctx.ui.custom<undefined>(
-        (tui, theme, _keybindings, done) =>
-            new StatusDialogComponent({
+    return await ctx.ui.custom<boolean>(
+        (tui, theme, _keybindings, done) => {
+            const dialog = new StatusDialogComponent({
                 pi,
                 ctx,
                 deps,
@@ -183,10 +202,18 @@ export async function showStatusDialog(
                 theme,
                 tui,
                 done,
-            }),
+            });
+            const { columns, rows } = tui.terminal;
+            if (dialog.render(Math.min(DIALOG_WIDTH, columns)).length > rows) {
+                dialog.dispose();
+                // Pi shows no dialog that is done ahead of its return.
+                done(false);
+            }
+            return dialog;
+        },
         {
             overlay: true,
-            overlayOptions: { anchor: "center", width: 78 },
+            overlayOptions: { anchor: "center", width: DIALOG_WIDTH },
         },
     );
 }
@@ -208,7 +235,7 @@ interface StatusDialogProps {
     memory: KernelMemorySnapshot;
     theme: Theme;
     tui: TUI;
-    done: (value: undefined) => void;
+    done: (isShown: boolean) => void;
 }
 
 /**
@@ -235,7 +262,7 @@ function memoryCounts(
     now = Date.now(),
 ) {
     return {
-        ...countMemories(memory.rows, now, beginsWithMemories),
+        ...countMemories(memory, now, beginsWithMemories),
         ...(memory.truncated === true ? { memoryTruncated: true } : {}),
         memoryState: stateKey(memory.state),
     };
@@ -244,6 +271,24 @@ function memoryCounts(
 /** The count of the dialog for an answer in text. */
 export function memoryCountText(...read: Parameters<typeof memoryCounts>): string {
     return formatMemoryStatus(memoryCounts(...read));
+}
+
+/**
+ * What the statuses say of Eidnara's four tools that are off in the session, and how to have one on again in the session
+ * of `file`. A path with other characters than those of a plain word stands in the shell's quotes. No command stands there
+ * without a file, or for a path that cannot be shown as it is.
+ */
+export function inactiveToolsLine(
+    pi: ExtensionAPI,
+    compactionOff: boolean,
+    file?: string,
+): string | undefined {
+    const names = inactiveTools(pi, compactionOff);
+    if (names.length === 0) return undefined;
+    const line = `Tools of Eidnara's that are off in this session: ${names.join(", ")}.`;
+    if (file === undefined || DISPLAY_UNSAFE.test(file)) return line;
+    const word = /^[\w/.-]+$/.test(file) ? file : shellQuote(file);
+    return `${line} To have one on again, open the session once with \`pi --session ${word} --tools +${names[0]}\`.`;
 }
 
 /**
@@ -338,7 +383,7 @@ class StatusDialogComponent implements Component {
             clearInterval(this.refreshTimer);
             this.refreshTimer = null;
         }
-        this.props.done(undefined);
+        this.props.done(true);
     }
 
     invalidate(): void {
@@ -398,6 +443,8 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
             ),
         );
     }
+    if (s.windowUnderFloor !== undefined)
+        lines.push(...wrapTextWithAnsi(noWindowLine(s.windowUnderFloor), innerWidth));
     if (s.tailHygiene !== undefined) {
         lines.push(`Hygiene ${formatTailHygiene(s.tailHygiene)}`);
     }
@@ -414,8 +461,7 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
     if (tokenCountsAvailable) {
         lines.push("* With reasoning and memory, not counted apart; hygiene excludes reasoning");
     }
-    lines.push("");
-
+    lines.push(...wrapTextWithAnsi(s.personLine, innerWidth));
     lines.push(
         ...wrapTextWithAnsi(
             `Counts: ${s.history_segmentCount} history_segments · memories ${formatMemoryStatus(s)}`,
@@ -457,6 +503,7 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
         for (const line of wrapTextWithAnsi(s.memoryNotice, innerWidth))
             lines.push(theme.fg("warning", line));
     }
+    if (s.inactiveToolsLine) lines.push(...wrapTextWithAnsi(s.inactiveToolsLine, innerWidth));
     for (const line of s.unreadFileNotice ? wrapTextWithAnsi(s.unreadFileNotice, innerWidth) : [])
         lines.push(theme.fg("warning", line));
     lines.push("");
@@ -483,6 +530,13 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
     }
 
     if (s.lastTransformError) lines.push(theme.fg("error", `⚠ ${s.lastTransformError}`));
+
+    const [heading, ...usage] = s.modelUsage;
+    if (heading !== undefined) {
+        lines.push("", theme.fg("muted", heading.replace(/^#+ /, "")));
+        for (const line of usage)
+            lines.push(...wrapTextWithAnsi(line.replace(/^( *)- /, "$1"), innerWidth));
+    }
 
     lines.push("");
     lines.push(theme.fg("muted", "Press Escape to close"));
@@ -533,10 +587,15 @@ export function buildPiStatusDetail(
     const daemonInputTokens = positiveNumber(daemonStatus?.usage?.current_total_input_tokens);
     const daemonContextLimit = positiveNumber(daemonStatus?.usage?.context_limit_tokens);
     const inputTokens = daemonInputTokens ?? (typeof usage?.tokens === "number" ? usage.tokens : 0);
-    const windowGeometry = resolvePiWindowGeometry({
-        rawContextWindow: usage?.contextWindow ?? ctx.model?.contextWindow,
-        model: ctx.model,
-    });
+    // A pass goes by what the model states, also where a virtual model's last answer had a larger window.
+    const statedWindow = windowUnderFloor(ctx.model?.contextWindow);
+    const windowGeometry =
+        statedWindow === undefined
+            ? resolvePiWindowGeometry({
+                  rawContextWindow: usage?.contextWindow ?? ctx.model?.contextWindow,
+                  model: ctx.model,
+              })
+            : undefined;
     const contextLimit = daemonContextLimit ?? windowGeometry?.usableSoft ?? 0;
     const usagePercentage =
         contextLimit > 0 && inputTokens > 0 ? (inputTokens / contextLimit) * 100 : 0;
@@ -617,7 +676,10 @@ export function buildPiStatusDetail(
             ? Math.floor(contextLimit * (threshold.percentage / 100) * historyBudgetPercentage)
             : null;
     const memoryText =
-        [deps.standingNotice, memoryStatusText(daemonStatus, deps.memoryNotice)]
+        [
+            deps.standingNotice,
+            memoryStatusText(daemonStatus, deps.memoryNotice, deps.projectCaptureOff),
+        ]
             .filter((text) => text !== undefined)
             .join(" ") || undefined;
     const captureText = captureStatusText(daemonStatus, deps.offersCapture === true);
@@ -635,6 +697,7 @@ export function buildPiStatusDetail(
         ...(deps.projectIdentity
             ? { memoryProject: { root, notes: ownProjectLines(root, blockMemories) } }
             : {}),
+        personLine: personLine(deps.person?.(root)),
         pendingOpsCount,
         history_summarizerRunning,
         ...(notice === undefined ? {} : { summarizerNotice: notice }),
@@ -644,6 +707,7 @@ export function buildPiStatusDetail(
         isSubagent: false,
         contextLimit,
         windowGeometry: displayedWindowGeometry,
+        windowUnderFloor: statedWindow,
         executeThreshold: threshold.percentage,
         executeThresholdMode: threshold.mode,
         executeThresholdClamped: threshold.clamped,
@@ -667,8 +731,11 @@ export function buildPiStatusDetail(
         ...(tailHygiene === undefined ? {} : { tailHygiene }),
         ...(memoryText === undefined ? {} : { memoryNotice: memoryText }),
         unreadFileNotice: deps.unreadFileNotice,
+        // The dialog opens only while compaction is on.
+        inactiveToolsLine: inactiveToolsLine(pi, false, ctx.sessionManager.getSessionFile?.()),
         ...(captureText === undefined ? {} : { captureStatus: captureText }),
         memoryOff: deps.memoryOff,
+        modelUsage: modelUsageLines(daemonStatus, true),
         newWorkTokens: 0,
         totalInputTokens: 0,
     };

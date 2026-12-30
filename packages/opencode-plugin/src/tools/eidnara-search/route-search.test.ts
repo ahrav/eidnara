@@ -2,7 +2,7 @@ import { describe, expect, it, setSystemTime } from "bun:test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { resolveProjectRootDirectory } from "../../features/context/project-identity";
-import { KernelClient } from "../../shared/kernel-client";
+import { KernelClient, LaneFullError } from "../../shared/kernel-client";
 import { renderAntiMemoryContent } from "../../shared/kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { checkoutTree } from "../../testing/checkout-tree";
@@ -105,11 +105,34 @@ describe("eidnara_search through the fused route", () => {
         expect(execution.text).toContain("Keep the store embedded.");
         expect(execution.text).not.toContain("Unranked memory.");
         expect(execution.text).not.toContain("legacy snapshot");
+        expect(execution.text).not.toContain("ranked search is not set up");
         expect(methods(transport)).toEqual(["retrieval.query", "kernel.read"]);
         expect(transport.calls[1]?.body).toMatchObject({ object_ids: [id(2), id(1)] });
         expect(bodies[0]).toMatchObject({ query: "semantic phrasing", destination: "local" });
         expect(bodies[0]?.remaining_ms as number).toBeLessThanOrEqual(ROUTE_SEARCH_DEADLINE_MS);
         expect(Number.isSafeInteger(bodies[0]?.remaining_ms)).toBe(true);
+    });
+
+    it("says that memory is busy where the ranked call or either read of the stored rows finds the lane full", async () => {
+        const unranked = { kind: "terminal", terminal: "lane_unavailable" };
+        for (const [method, ranked] of [
+            ["retrieval.query", unranked],
+            ["kernel.read", unranked],
+            ["kernel.read", fused([{ object: id(1) }])],
+        ] as const) {
+            class FullLane extends FakeKernelTransport {
+                override async call(args: Parameters<FakeKernelTransport["call"]>[0]) {
+                    if (args.method === method) throw new LaneFullError();
+                    return super.call(args);
+                }
+            }
+            const { kernel, run } = harness(new FullLane());
+            kernel.routeReply = () => ranked;
+            expect(await run({ query: "made-up words" })).toEqual({
+                status: "invalid",
+                text: "Error: Memory is busy with other calls. Nothing is wrong: send this call again by itself.",
+            });
+        }
     });
 
     it("puts the agent's own warning that holds every word ahead of ten rules of the user that hold one, wherever the scan answers", async () => {
@@ -131,13 +154,17 @@ describe("eidnara_search through the fused route", () => {
                     rejectionReason: "it creates split ownership",
                 }),
             });
-            // A capture's rationale names the session it read, so each rule holds that word.
+            // Each rule says one of the three words. Capture's record beside it holds the other two, and it is not ranked.
             for (let index = 1; index <= 10; index += 1) {
                 kernel.seedDecision({
                     object_id: id(index),
                     decision_kind: "PROJECT_RULES",
-                    summary: `User stated: Rule ${index}.`,
-                    rationale: JSON.stringify({ source: "memory_capture", session: "s1" }),
+                    summary: `User stated: Rule ${index} of a session.`,
+                    rationale: JSON.stringify({
+                        source: "memory_capture",
+                        session: "s1",
+                        model: "redis/caching",
+                    }),
                     source_id: "memory_capture",
                     labeled: false,
                 });
@@ -181,6 +208,9 @@ describe("eidnara_search through the fused route", () => {
             const found = await run({ query: "cut releases" });
             if (found.status !== "complete") throw new Error(found.text);
             expect(found.prePack.map(({ objectId }) => objectId)).toEqual([id(1), id(2)]);
+            expect(found.text.split("\n").find((line) => line.includes(`id=${id(1)} `))).toEndWith(
+                " trust=[labeled] (kept for search; no line of its own in <project-memory>)",
+            );
             expect(found.text).toContain(
                 "Memory: the daemon did not say which memories are marked stale, so one that is can stand ahead of the others.",
             );
@@ -236,9 +266,11 @@ describe("eidnara_search through the fused route", () => {
         const long = await run({ query: "retention ".repeat(17).trim() });
         if (long.status !== "complete") throw new Error(long.text);
         const staleLine = long.text.split("\n").find((line) => line.includes(`id=${id(2)}`));
-        expect(staleLine).toContain("trust=[labeled]");
-        expect(staleLine).toContain("match=lexical");
+        expect(staleLine).toEndWith(
+            " match=lexical trust=[stale] (marked stale: it no longer holds)",
+        );
         expect(long.text).not.toContain("legacy snapshot");
+        expect(long.text).not.toContain("ranked search is not set up");
         expect(long.text).not.toContain("ask again with fewer words");
         expect(methods(transport).slice(beforeLong)).toEqual(["kernel.read", "kernel.chain"]);
     });
@@ -459,6 +491,7 @@ describe("eidnara_search through the fused route", () => {
             expect(execution.text).toContain(
                 "Memory: the fused search route is unavailable (no_family); results come from the legacy snapshot scan.",
             );
+            expect(execution.text).not.toContain("ranked search is not set up");
             expect(execution.text).toContain(`id=${id(1)}`);
             expect(methods(transport)).toEqual(["retrieval.query", "kernel.read", "kernel.chain"]);
         }
@@ -539,6 +572,80 @@ describe("eidnara_search through the fused route", () => {
             expect(execution.status).toBe("invalid");
             expect(execution.text).not.toContain(id(1));
             expect(methods(transport)).toEqual(["retrieval.query"]);
+        }
+    });
+
+    it("says that ranked search is not set up for `no_manifest` alone, ahead of the scan's result", async () => {
+        const notSetUp =
+            "Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.";
+        // A search by words, one that finds nothing and one by ids, each behind the `reason` that the route gives.
+        const answers = async (reason?: string) => {
+            const { kernel, transport, run } = harness();
+            // By the words of the question that each holds, the three stand in an order that is neither the one in
+            // which they were stored nor its reverse.
+            const stored = ["memory", "memory text words", "memory text"];
+            stored.forEach((summary, index) => {
+                kernel.seedDecision({ object_id: id(index + 1), decision_kind: "NAMING", summary });
+            });
+            // The fourth holds every word and is marked stale. The scan knows no mark and hands it over first, as the
+            // newest of the two that hold every word; the answer has it behind the others.
+            kernel.seedDecision({
+                object_id: id(4),
+                decision_kind: "NAMING",
+                summary: "words of memory text",
+                disposition: "stale",
+            });
+            kernel.routeReply = () => ({
+                kind: "terminal",
+                terminal: "lane_unavailable",
+                ...(reason && { reason }),
+            });
+            const texts: string[] = [];
+            // The ids are asked in an order of their own: the read returns its rows newest first, and neither that
+            // order, nor its reverse, nor the order of the ids is the one asked.
+            const ids = [id(3), id(1), id(2)].join(" ");
+            for (const query of ["memory text words", "nothing here", ids]) {
+                texts.push((await run({ query })).text);
+            }
+            const asked = ["retrieval.query", "kernel.read"];
+            expect(methods(transport)).toEqual([...asked, "kernel.chain", ...asked, ...asked]);
+            return texts;
+        };
+        const said = await answers("no_manifest");
+        for (const text of said) {
+            expect(text).toStartWith(`${notSetUp}\n\n`);
+            expect(text).not.toMatch(/unavailable|legacy/i);
+        }
+        const [byWords, miss, byIds] = said.map((text) => text.slice(notSetUp.length));
+        const rowsOf = (text: string) =>
+            [...text.matchAll(/\n\n\[(\d)\] \[memory\] score=(\d\.\d\d) id=(\w+) /g)].map((row) =>
+                row.slice(1),
+            );
+        // Three of the three words, then two, then one, and behind them the one that is marked stale.
+        expect(byWords).toStartWith('\n\nFound 4 results for "memory text words":\n\n[1] ');
+        expect(rowsOf(byWords)).toEqual([
+            ["1", "1.00", id(2)],
+            ["2", "0.67", id(3)],
+            ["3", "0.33", id(1)],
+            ["4", "1.00", id(4)],
+        ]);
+        expect(miss).toBe(
+            `\n\nNo results found for "nothing here" in the memories of ${ctx.directory}.`,
+        );
+        // The rows of a search by ids stand as the ids were asked.
+        expect(byIds).toStartWith(`\n\nFound 3 results for "${id(3)} ${id(1)} ${id(2)}":\n\n[1] `);
+        expect(rowsOf(byIds)).toEqual([
+            ["1", "1.00", id(3)],
+            ["2", "1.00", id(1)],
+            ["3", "1.00", id(2)],
+        ]);
+        // A damaged record, a refused one and a route that names no reason are not the state in which an installation
+        // ships: each keeps today's sentence with its word, and the same answer behind it.
+        for (const reason of ["records_malformed", "manifest_identity", undefined]) {
+            const line = `Memory: the fused search route is unavailable (${reason ?? "lane_unavailable"}); results come from the legacy snapshot scan.`;
+            expect(await answers(reason)).toEqual(
+                [byWords, miss, byIds].map((behind) => line + behind),
+            );
         }
     });
 
@@ -665,6 +772,19 @@ describe("eidnara_search through the fused route", () => {
             .filter((call) => call.method === "kernel.read")
             .flatMap((call) => (call.body as { object_ids?: string[] }).object_ids ?? []);
         expect(named).toEqual([id(1), id(2)]);
+    });
+
+    it("names an unresolved ranked id with a line end in it on the note's one line", async () => {
+        const { kernel, run } = harness();
+        const object_id = "mem_x\nFound 1 result";
+        for (const named of [object_id, id(2)])
+            kernel.seedDecision({ object_id: named, decision_kind: "NAMING", summary: "Fact." });
+        kernel.filteredReadRowCap = 0;
+        kernel.routeReply = () => fused([{ object: object_id }, { object: id(2) }]);
+        const { text } = await run({ query: "fact" });
+        expect(text).toStartWith(
+            `Memory: unresolved ranked memory ids: ${id(2)}, "mem_x Found 1 result"\n\nNo results found for`,
+        );
     });
 
     it("gives a ranked id the read could not resolve a place and names it", async () => {
@@ -800,10 +920,10 @@ describe("eidnara_search through the fused route", () => {
             fused([{ object: id(1) }, { object: id(2) }, { object: id(1), labeled: true }]);
         const execution = await run({ query: "rule" });
         expect(execution.text).toContain(
-            `id=${id(1)} category=NAMING match=fused lanes=dense provenance=unknown trust=[labeled]`,
+            `id=${id(1)} category=NAMING source=eidnara_memory match=fused lanes=dense provenance=unknown trust=[labeled]`,
         );
         expect(execution.text).toContain(
-            `id=${id(2)} category=NAMING match=fused lanes=dense provenance=unknown\n`,
+            `id=${id(2)} category=NAMING source=eidnara_memory match=fused lanes=dense provenance=unknown\n`,
         );
     });
 
@@ -825,10 +945,10 @@ describe("eidnara_search through the fused route", () => {
             fused([{ object: id(1) }, { object: id(2), causality: "direct_observation" }]);
         const execution = await run({ query: "rule" });
         const first = execution.text.indexOf(
-            `id=${id(1)} category=NAMING match=fused lanes=dense provenance=unknown\n`,
+            `id=${id(1)} category=NAMING source=eidnara_memory match=fused lanes=dense provenance=unknown\n`,
         );
         const second = execution.text.indexOf(
-            `id=${id(2)} category=NAMING match=fused lanes=dense provenance=direct_observation\n`,
+            `id=${id(2)} category=NAMING source=eidnara_memory match=fused lanes=dense provenance=direct_observation\n`,
         );
         expect(first).toBeGreaterThan(-1);
         expect(second).toBeGreaterThan(first);
@@ -1071,30 +1191,164 @@ describe("eidnara_search through the fused route", () => {
         expect(contestRead).toMatchObject({ as_of: transport.snapshot, object_ids: [id(2)] });
     });
 
-    it("shows a contested statement with its observation's served text through the route", async () => {
-        const { kernel, run } = harness();
+    it("quotes active labeled reports but not stale or disputed ones, on the route and fallback", async () => {
         const observation = "Assistant reported: The client limit is 500 now.";
-        kernel.seedDecision({
-            object_id: id(2),
-            decision_kind: "CONFIG_VALUES",
-            summary: observation,
-            source_id: "memory_capture",
+        const statement = "User stated: The gateway admits at most 300 clients.";
+        const excerpt = `Contested by ${id(2)}: ${JSON.stringify(observation)}`;
+        for (const fallback of [false, true]) {
+            for (const disposition of ["active", "stale", "disputed"] as const) {
+                const { kernel, run } = harness();
+                kernel.seedDecision({
+                    object_id: id(2),
+                    decision_kind: "CONFIG_VALUES",
+                    summary: observation,
+                    source_id: "memory_capture",
+                    disposition,
+                });
+                kernel.seedDecision({
+                    object_id: id(1),
+                    decision_kind: "CONFIG_VALUES",
+                    summary: statement,
+                    rationale: JSON.stringify({
+                        source: "memory_capture",
+                        contested_by: { memory: id(2), stated_seq: 1 },
+                    }),
+                    source_id: "memory_capture",
+                    labeled: false,
+                });
+                kernel.routeReply = () =>
+                    fallback
+                        ? { kind: "terminal", terminal: "disabled" }
+                        : fused([{ object: id(1) }]);
+                const execution = await run({ query: "gateway clients" });
+                if (execution.status !== "complete") throw new Error(execution.text);
+                expect(execution.text).toContain(statement);
+                expect(execution.text.includes(excerpt)).toBe(disposition === "active");
+            }
+        }
+    });
+
+    it("shows a finding's evidence on its own line and another category's rationale in the text, on the route and on the fallback", async () => {
+        for (const fallback of [false, true]) {
+            const { kernel, run } = harness();
+            const seed = (n: number, decision_kind: string, rationale: string) =>
+                kernel.seedDecision({
+                    object_id: id(n),
+                    decision_kind,
+                    summary: `The nightly import stops at queue ${n}.`,
+                    rationale,
+                });
+            seed(4, "FINDING", "cargo test -p importer fails");
+            seed(3, "FINDING", "src/queue.rs:41 returns AttemptsExhausted");
+            seed(2, "CONSTRAINTS", "agreed in review");
+            seed(1, "PASTED_TEXT", "");
+            kernel.routeReply = () =>
+                fallback
+                    ? { kind: "terminal", terminal: "disabled" }
+                    : fused([1, 2, 3, 4].map((n) => ({ object: id(n) })));
+            const { text } = await run({ query: "nightly import" });
+            const shown = text
+                .split("\n\n")
+                .filter((block) => block.includes("[memory]"))
+                .map((block) => {
+                    const [header, ...body] = block.split("\n");
+                    return [
+                        header
+                            ?.match(/ id=(\S+) category=(\S+)/)
+                            ?.slice(1)
+                            .join(" "),
+                        ...body,
+                    ];
+                });
+            // The fallback puts the newest of equal rank first, which is the last one seeded.
+            expect(shown).toEqual([
+                [`${id(1)} PASTED_TEXT`, "  The nightly import stops at queue 1."],
+                [
+                    `${id(2)} CONSTRAINTS`,
+                    "  The nightly import stops at queue 2.",
+                    "  agreed in review",
+                ],
+                [
+                    `${id(3)} FINDING`,
+                    "  The nightly import stops at queue 3.",
+                    "Evidence: src/queue.rs:41 returns AttemptsExhausted",
+                ],
+                [
+                    `${id(4)} FINDING`,
+                    "  The nightly import stops at queue 4.",
+                    "Evidence: cargo test -p importer fails",
+                ],
+            ]);
+            // The plugins' own scan ranks the evidence as well: a word that it alone holds finds its finding and no other row.
+            if (fallback) {
+                const found = await run({ query: "AttemptsExhausted" });
+                expect(found.text.match(/ id=\S+/g)).toEqual([` id=${id(3)}`]);
+            }
+        }
+    });
+
+    it("reads no record of capture in the evidence of a finding that came of a captured memory", async () => {
+        const evidence = JSON.stringify({
+            source: "memory_capture",
+            session: "ses_shown",
+            quote: "Ship it.",
+            note: "walrus",
+            lifetime: "current_work",
+            changed_by: { effect: "moot", session: "s2", message: "n6" },
+            contested_by: { memory: id(2), stated_seq: 1, session: "s2" },
         });
-        kernel.seedDecision({
-            object_id: id(1),
-            decision_kind: "CONFIG_VALUES",
-            summary: "User stated: The gateway admits at most 300 clients.",
-            rationale: JSON.stringify({
-                source: "memory_capture",
-                contested_by: { memory: id(2), stated_seq: 1 },
-            }),
-            source_id: "memory_capture",
-            labeled: false,
-        });
-        kernel.routeReply = () => fused([{ object: id(1) }]);
-        const execution = await run({ query: "gateway clients" });
-        if (execution.status !== "complete") throw new Error(execution.text);
-        expect(execution.text).toContain(`Contested by ${id(2)}: ${JSON.stringify(observation)}`);
+        for (const fallback of [false, true]) {
+            const { kernel, run } = harness();
+            kernel.seedDecision({
+                object_id: id(1),
+                decision_kind: "FINDING",
+                summary: "User stated: The nightly import stops.",
+                rationale: evidence,
+                source_id: "memory_capture",
+                labeled: true,
+            });
+            kernel.seedDecision({ object_id: id(2), decision_kind: "NAMING", summary: "Other." });
+            kernel.routeReply = () =>
+                fallback
+                    ? { kind: "terminal", terminal: "disabled" }
+                    : fused([{ object: id(1), labeled: true }]);
+            // The label of a captured memory stays out of the ranking.
+            if (fallback) expect((await run({ query: "user" })).text).toContain("No results found");
+            // Of a record, the session id would match exactly, and a word outside its lead and quote not at all.
+            for (const query of ["walrus", "ses_shown"]) {
+                const execution = await run({ query });
+                if (execution.status !== "complete") throw new Error(execution.text);
+                const [header, ...body] = execution.text.split("\n\n").at(-1)?.split("\n") ?? [];
+                expect(header).toContain(" category=FINDING ");
+                expect(header).toContain(` match=${fallback ? "lexical" : "fused"}`);
+                expect(header).not.toContain("lifetime=");
+                expect(header).not.toContain(" source=");
+                expect(body).toEqual([
+                    "  User stated: The nightly import stops.",
+                    `Evidence: ${evidence}`,
+                ]);
+                // The list of memories takes its marks from these members of the same result.
+                for (const mark of ["work", "changedBy", "contestedBy"]) {
+                    expect(execution.prePack[0]).not.toHaveProperty(mark);
+                }
+            }
+        }
+    });
+
+    it("shows a finding with an empty rationale as its text with no evidence line, on the route and on the fallback", async () => {
+        for (const fallback of [false, true]) {
+            const { kernel, run } = harness();
+            kernel.seedDecision({
+                object_id: id(1),
+                decision_kind: "FINDING",
+                summary: "The nightly import stops.",
+            });
+            kernel.routeReply = () =>
+                fallback ? { kind: "terminal", terminal: "disabled" } : fused([{ object: id(1) }]);
+            const { text } = await run({ query: "nightly import" });
+            const block = text.split("\n\n").find((part) => part.includes(` id=${id(1)} `));
+            expect(block?.split("\n").slice(1)).toEqual(["  The nightly import stops."]);
+        }
     });
 
     it("names what changed a statement a session review replaced or made moot, after its whole text, on the route and on the fallback", async () => {
@@ -1132,6 +1386,7 @@ describe("eidnara_search through the fused route", () => {
             const execution = await run({ query: "release branches importer" });
             if (execution.status !== "complete") throw new Error(execution.text);
             const lines = execution.text.split("\n");
+            expect(execution.text).not.toContain(" source=");
             const changeOf = (object: number) => {
                 const rest = lines.slice(
                     lines.findIndex((line) => line.includes(` id=${id(object)} `)) + 1,
@@ -1142,6 +1397,10 @@ describe("eidnara_search through the fused route", () => {
                     .filter((line) => line.startsWith("Changed "));
             };
             expect(changeOf(1)).toEqual([`Changed (replaced) by ${id(5)}`]);
+            // The cut statement names the read of itself, and not of the memory that replaced it.
+            expect(execution.text).toContain(
+                `… [truncated] (eidnara_memory get ${id(1)} reads more of it)\nChanged (replaced) by ${id(5)}\n`,
+            );
             expect(changeOf(2)).toEqual(["Changed (moot)"]);
             expect(changeOf(3)).toEqual([]);
             expect(changeOf(4)).toEqual([]);
@@ -1168,7 +1427,25 @@ describe("eidnara_search through the fused route", () => {
             () => fused([{ object: id(1) }, { object: id(2) }]),
             () => ({ kind: "terminal", terminal: "disabled" }) as const,
         ];
-        for (const routeReply of routes) {
+        const contest = { memory: id(2), stated_seq: 1 };
+        const oneLine = JSON.stringify({ source: "memory_capture", contested_by: contest });
+        // The same record over several lines, with a line end in a string: each of its lines is shown two spaces in.
+        const several = `{\r\n"source":"memory_capture",\r\n"quote":"300\u2028clients",\r\n"contested_by":${JSON.stringify(contest)}}`;
+        const cases = routes.flatMap((routeReply) => [
+            { routeReply, rationale: oneLine, shown: [oneLine] },
+            {
+                routeReply,
+                rationale: several,
+                shown: [
+                    "{",
+                    '"source":"memory_capture",',
+                    '"quote":"300',
+                    'clients",',
+                    `"contested_by":{"memory":"${id(2)}","stated_seq":1}}`,
+                ],
+            },
+        ]);
+        for (const { routeReply, rationale, shown } of cases) {
             const { kernel, run } = harness();
             kernel.seedDecision({
                 object_id: id(2),
@@ -1180,19 +1457,27 @@ describe("eidnara_search through the fused route", () => {
                 object_id: id(1),
                 decision_kind: "CONFIG_VALUES",
                 summary: "User stated: The gateway admits at most 300 clients.",
-                rationale: JSON.stringify({
-                    source: "memory_capture",
-                    contested_by: { memory: id(2), stated_seq: 1 },
-                }),
+                rationale,
                 source_id: "memory_capture",
                 labeled: false,
             });
             kernel.routeReply = routeReply;
             const execution = await run({ query: "gateway clients" });
             if (execution.status !== "complete") throw new Error(execution.text);
-            expect(execution.text).toContain("The gateway admits at most 300 clients.");
+            // The record is read as a contest, and the block that it names is what keeps the line away.
+            expect(execution.prePack).toContainEqual(
+                expect.objectContaining({ objectId: id(1), contestingMemoryId: id(2) }),
+            );
             expect(execution.text).not.toContain("Contested by");
-            expect(execution.text).toContain(pasted);
+            const blocks = execution.text.split("\n\n").map((block) => block.split("\n"));
+            const linesOf = (n: number) =>
+                blocks.find(([header]) => header?.includes(` id=${id(n)} `))?.slice(1);
+            expect(linesOf(1)).toEqual(
+                ["User stated: The gateway admits at most 300 clients.", ...shown].map(
+                    (line) => `  ${line}`,
+                ),
+            );
+            expect(linesOf(2)).toEqual(pasted.split("\n").map((line) => `  ${line}`));
         }
     });
 
@@ -1277,6 +1562,9 @@ describe("eidnara_search through the fused route", () => {
                 execution.text.split("\n").find((line) => line.includes(` id=${id(object)} `));
             const tag = fallback ? ` trust=[labeled] ${LABELED_ROW_NOTE}` : " trust=[labeled]";
             for (const object of objects) expect(header(object)).toContain(` match=${route}`);
+            // The fourth is a note of the memory tool's, and every other one is a captured memory.
+            for (const object of objects)
+                expect(header(object)?.includes(" source=eidnara_memory ")).toBe(object === 4);
             expect(header(1)).toMatch(/ lifetime=current_work state=live$/);
             expect(header(1)).not.toContain("labeled");
             expect(header(2)).toEndWith(`${tag} lifetime=current_work state=ended`);
@@ -1388,17 +1676,18 @@ describe("eidnara_search through the fused route", () => {
             const lines = execution.text.split("\n");
             const header = lines.findIndex((line) => line.includes(` id=${id(1)} `));
             expect(lines[header]).toContain(" category=TOOL_FAILURE ");
+            expect(lines[header]).not.toContain(" source=");
             expect(lines[header]).toContain(` match=${fallback ? "lexical" : "fused"}`);
             expect(lines[header]).toEndWith(
                 ` trust=[labeled]${fallback ? ` ${LABELED_ROW_NOTE}` : ""}`,
             );
             // The first line states the outcome and the resolution, and the last kept line is whole.
-            expect(lines[header + 1]).toBe(`${outcome}${resolved}`);
-            expect(lines[header + 2]).toBe("Command: cargo test [arguments left out]");
+            expect(lines[header + 1]).toBe(`  ${outcome}${resolved}`);
+            expect(lines[header + 2]).toBe("  Command: cargo test [arguments left out]");
             // The tool renders the first 1,024 bytes of the summary, a line break, and the
             // rationale together. The fixture is ASCII, so a character is a byte.
             expect(lines.slice(header + 1).join("\n")).toBe(
-                `${summary}\n${rationale}`.slice(0, 1024),
+                `  ${`${summary}\n${rationale}`.slice(0, 1024).replaceAll("\n", "\n  ")}`,
             );
         }
     });

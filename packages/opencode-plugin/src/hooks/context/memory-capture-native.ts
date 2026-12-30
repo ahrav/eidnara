@@ -2,6 +2,8 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
     existsSync,
+    lstatSync,
+    mkdirSync,
     mkdtempSync,
     readFileSync,
     realpathSync,
@@ -9,21 +11,33 @@ import {
     writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import type { Hooks } from "@opencode-ai/plugin";
+import type { Session } from "@opencode-ai/sdk";
+import { literalChainModel } from "../../config/fold-authority";
 import { countsTokens, namesWindow } from "../../features/context/overflow-detection";
+import type { AskedModelsConfig } from "../../shared/asked-models";
 import { log } from "../../shared/logger";
 import { NativeCaptureError, type NativeCaptureExecutor } from "../../shared/memory-capture";
 import { resolvedSdkError } from "../../shared/model-suggestion-retry";
 import { normalizeSDKResponse } from "../../shared/normalize-sdk-response";
 import { getOpenCodeConfigPaths } from "../../shared/opencode-config-dir";
+import { isRecord } from "../../shared/record-type-guard";
 import { readRegularFileSync } from "../../shared/regular-file";
+import { CHOOSE_MODEL_ANSWER } from "../../shared/setup-answers";
 import { withTimeout } from "../../shared/with-timeout";
 import { createChildSession, deleteChildSession } from "./child-session-spawn";
 import type { EidnaraDeps } from "./hook";
 
+/** The name of the agent of an extraction, and the title of its session. */
 const AGENT = "eidnara-memory-capture";
+const DIRECTORY_PREFIX = "eidnara-capture-";
 const CLEANUP_MS = 10_000;
+/** An extraction's session lives up to about 112 seconds: 90 for the model's call, then an abort, a question for the
+ * models and the delete. */
+const LEFTOVER_MS = 600_000;
+/** How long a failed reading waits for OpenCode's list of models, which the project has made for the prompt. */
+const LIST_MS = 2_000;
 const MAX_IN_FLIGHT = 16;
 /** `other` and `unknown` indicate an omitted `finish_reason`; the part checks determine
  * whether the response text is usable. */
@@ -50,12 +64,19 @@ interface PrivateProject {
 }
 
 interface CaptureState {
-    /** Private project directories that exist on disk; hooks must not capture from them. */
+    /** The private project directories that this process made and that exist on disk; hooks must not capture from them. */
     projects: Set<string>;
+    /** The directories of an earlier process that the sweep found: hooks must not capture from them either, and
+     * this process never removes one. */
+    found?: Set<string>;
+    /** What the process runs at its end; a state that a copy from an earlier release made has none. */
+    atExit?: () => void;
     /** The output cap of each of `projects`, for the hooks that OpenCode loads there. */
     outputCaps?: Map<string, number>;
     byKey: Map<string, PrivateProject>;
     inFlight: number;
+    /** The one removal of what earlier processes left; there once it has begun. */
+    sweep?: Promise<void>;
 }
 
 const CAPTURE_STATE = Symbol.for("eidnara.opencode.native-capture-state.v2");
@@ -63,7 +84,7 @@ const globals = globalThis as typeof globalThis & { [CAPTURE_STATE]?: CaptureSta
 const state = (globals[CAPTURE_STATE] ??= (() => {
     const created: CaptureState = { projects: new Set(), byKey: new Map(), inFlight: 0 };
     // Private directories outlive individual captures; the process end is their last owner.
-    process.once("exit", () => {
+    created.atExit = () => {
         for (const directory of created.projects) {
             try {
                 rmSync(directory, { recursive: true, force: true });
@@ -71,18 +92,21 @@ const state = (globals[CAPTURE_STATE] ??= (() => {
                 // A directory the process cannot remove at exit is left for the tmpdir owner.
             }
         }
-    });
+    };
+    process.once("exit", created.atExit);
     return created;
 })());
-// A copy of this plugin from an earlier release can have made the state, and it knows no caps.
+// A copy of this plugin from an earlier release can have made the state, and it knows no caps and no found directory.
 state.outputCaps ??= new Map();
 const outputCaps = state.outputCaps;
+const foundDirectories = (state.found ??= new Set());
 
-/** This process alone registers owned private projects; repository configuration
+/** This process alone registers private projects, its own and those it sweeps; repository configuration
  * cannot grant itself this guard or suppress normal capture. */
 export function isNativeCaptureProject(directory: string): boolean {
     try {
-        return state.projects.has(realpathSync(directory));
+        const real = realpathSync(directory);
+        return state.projects.has(real) || foundDirectories.has(real);
     } catch {
         return false;
     }
@@ -216,6 +240,9 @@ const ACCOUNT_FAULTS: ReadonlySet<unknown> = new Set(["insufficient_quota", "usa
  * unless the text or the body names the window. No code of a fault is read there: `rate_limit_exceeded` also stands on
  * one request that is larger than a quota.
  *
+ * An `UnknownError` is the provider's where its text is an error event that the provider sent inside a stream, whatever
+ * that says. A fault of OpenCode's own has the name as well, and a plain sentence for its text.
+ *
  * An error of any other name is the model's.
  */
 function isProviderUnavailable(error: unknown): boolean {
@@ -225,6 +252,7 @@ function isProviderUnavailable(error: unknown): boolean {
     } | null;
     if (!failure || typeof failure !== "object") return false;
     if (failure.name === "ProviderAuthError") return true;
+    if (failure.name === "UnknownError") return isStreamEvent(failure.data?.message);
     const text = String(failure.data?.message);
     const body = String(failure.data?.responseBody);
     const isWindow = namesWindow(text) || namesWindow(body);
@@ -233,6 +261,24 @@ function isProviderUnavailable(error: unknown): boolean {
     const status = failure.data?.statusCode;
     if (isWindow && (status === 400 || status === 413)) return false;
     return failure.data?.isRetryable === true || typeof status === "number" || isAccountFault(body);
+}
+
+/** Whether `text` is the JSON of an error event, as in `{"type":"overloaded_error","message":"Overloaded"}`. */
+function isStreamEvent(text: unknown): boolean {
+    if (typeof text !== "string") return false;
+    try {
+        const event = JSON.parse(text);
+        return typeof event?.type === "string" && typeof event.message === "string";
+    } catch {
+        return false;
+    }
+}
+
+/** Whether an error of the provider's says that it refused the key, or that OpenCode has none to send. */
+function isKeyRefused(error: unknown): boolean {
+    const { name, data } = error as { name?: unknown; data?: { statusCode?: unknown } };
+    const status = data?.statusCode;
+    return name === "ProviderAuthError" || status === 401 || status === 403;
 }
 
 function isAccountFault(responseBody: string): boolean {
@@ -330,18 +376,94 @@ async function prepareProject(
 async function evictProject(client: EidnaraDeps["client"], project: PrivateProject): Promise<void> {
     if (state.byKey.get(project.key) === project) state.byKey.delete(project.key);
     const failures: string[] = [];
-    if (project.started)
-        await withTimeout(
-            // `.then` keeps a synchronous throw from a disposed SDK client inside this catch.
-            Promise.resolve().then(() =>
-                client.instance.dispose({ query: { directory: project.directory } } as never),
-            ),
-            CLEANUP_MS,
-            "capture instance cleanup timed out",
-        ).catch((error) => {
-            failures.push(`dispose: ${describeFailure(error)}`);
-        });
+    if (project.started) await disposeInstance(client, project.directory, failures);
     if (failures.length === 0) removeDirectory(project.directory, failures);
+    if (failures.length > 0)
+        log.warn("[eidnara] native memory capture cleanup incomplete", failures);
+}
+
+/** Whether a step of a cleanup went well; else `failures` has it. The SDK gives an error of OpenCode's server as an
+ * answer and throws nothing. */
+async function cleanUp(step: string, run: () => Promise<unknown>, failures: string[]) {
+    try {
+        if (resolvedSdkError(await run()) !== undefined) throw new Error("OpenCode refused it");
+        return true;
+    } catch (error) {
+        failures.push(`${step}: ${describeFailure(error)}`);
+        return false;
+    }
+}
+
+function disposeInstance(client: EidnaraDeps["client"], directory: string, failures: string[]) {
+    const run = async () => {
+        const disposing = client.instance.dispose({ query: { directory } } as never);
+        return withTimeout(disposing, CLEANUP_MS, "capture instance cleanup timed out");
+    };
+    return cleanUp("dispose", run, failures);
+}
+
+/**
+ * Deletes the sessions that an earlier process left in OpenCode's store when it ended during an extraction. Each holds
+ * the extraction's prompt, and so the user's messages. A list of OpenCode's ends at 100 rows, and the rest waits for the
+ * next process.
+ *
+ * OpenCode deletes a session in an instance of the session's own directory, which it starts. The directory stands under
+ * the guard for that time, so that this plugin stays inert there, and beyond it where its instance does not end. One that
+ * is gone is made again and then removed. One that is there can be another OpenCode's: it stays, also where this process
+ * ends during the sweep.
+ */
+async function sweepLeftovers(
+    client: EidnaraDeps["client"],
+    listedIn: string,
+    work: { system: string },
+    pluginUrl: string,
+): Promise<void> {
+    const failures: string[] = [];
+    let leftovers: Session[] = [];
+    const list = async () => {
+        // OpenCode files every directory without a commit under one project, whose sessions this names.
+        const query = { directory: listedIn, scope: "project", search: AGENT };
+        const listing = client.session.list({ query } as never);
+        const answer = await withTimeout(listing, CLEANUP_MS, "capture session list timed out");
+        leftovers = normalizeSDKResponse(answer, leftovers).filter(
+            ({ title, directory, time }) =>
+                title === AGENT &&
+                (clock?.() ?? Date.now()) - time.created > LEFTOVER_MS &&
+                basename(directory).startsWith(DIRECTORY_PREFIX) &&
+                dirname(directory) === dirname(listedIn) &&
+                // A copy of this plugin from an earlier release can have left one in a project that is still in use.
+                !state.projects.has(directory),
+        );
+        return answer;
+    };
+    await cleanUp("list", list, failures);
+    for (const directory of new Set(leftovers.map((session) => session.directory))) {
+        const deleteAll = async () => {
+            const found = lstatSync(directory, { throwIfNoEntry: false });
+            // Another user can take the name of a directory that is gone, or reach one that is open to them, and OpenCode
+            // would run the plugins named there.
+            const isOwn = found?.isDirectory() && found.uid === process.getuid?.();
+            if (found && (!isOwn || (found.mode & 0o077) !== 0)) return;
+            if (!found) mkdirSync(directory, { mode: 0o700 });
+            (found ? foundDirectories : state.projects).add(directory);
+            let isDisposed = true;
+            try {
+                // A cleaner of old files can have taken a part of a directory that is there.
+                if (found) isolateRoot(directory);
+                else await prepareProject(directory, work, pluginUrl);
+                for (const { id } of leftovers.filter((left) => left.directory === directory)) {
+                    const run = () => deleteChildSession(client, id, undefined, directory);
+                    await cleanUp("delete", run, failures);
+                }
+                isDisposed = await disposeInstance(client, directory, failures);
+            } finally {
+                // An instance that does not end keeps the guard of its directory, as in `evictProject`.
+                if (found && isDisposed) foundDirectories.delete(directory);
+                else if (isDisposed) removeDirectory(directory, failures);
+            }
+        };
+        await cleanUp("delete", deleteAll, failures);
+    }
     if (failures.length > 0)
         log.warn("[eidnara] native memory capture cleanup incomplete", failures);
 }
@@ -365,7 +487,7 @@ function projectFor(
     const key = `${work.model}\0${system}\0${work.maxOutputTokens}`;
     const existing = state.byKey.get(key);
     if (existing) return existing;
-    const directory = realpathSync(mkdtempSync(join(privateRootParent(), "eidnara-capture-")));
+    const directory = realpathSync(mkdtempSync(join(privateRootParent(), DIRECTORY_PREFIX)));
     state.projects.add(directory);
     outputCaps.set(directory, work.maxOutputTokens);
     const project: PrivateProject = {
@@ -416,13 +538,57 @@ async function refuseSharing(
     throw new NativeCaptureError("provider_unavailable");
 }
 
-/** Where private project roots are allocated; tests point it at a directory that cannot hold one. */
+/**
+ * What a user is told where OpenCode's list for the private project lacks `model`, for which OpenCode takes no prompt then.
+ * The project has the user's own settings and none of a repository's, and so does this list. One that is empty, late or not
+ * to be had says nothing.
+ */
+async function unlistedReader(
+    client: EidnaraDeps["client"],
+    directory: string,
+    model: string,
+    config: Pick<AskedModelsConfig, "memory">,
+    signal: AbortSignal,
+): Promise<string | undefined> {
+    const [provider = "", ...id] = model.split("/");
+    let providers: unknown;
+    try {
+        const asked = Promise.resolve(client.config.providers({ query: { directory }, signal }));
+        const answer = await withTimeout(asked, LIST_MS, "private project's models timed out");
+        providers = normalizeSDKResponse(answer, null as { providers?: unknown } | null, {
+            preferResponseOnMissingData: true,
+        })?.providers;
+    } catch {
+        return undefined;
+    }
+    if (!Array.isArray(providers) || providers.length === 0) return undefined;
+    const entry = providers.find((listed) => isRecord(listed) && listed.id === provider);
+    const models = entry === undefined ? {} : entry.models;
+    if (!isRecord(models) || Object.hasOwn(models, id.join("/"))) return undefined;
+    const reading = config.memory?.statement_reading;
+    const isStatementReader = reading?.enabled && literalChainModel(reading.model) === model;
+    return (
+        `A message of yours was to be read for memory by ${model}. OpenCode does not list that model, so no memory came of the ` +
+        "message by it. Look at your sign-in, `disabled_providers` and `enabled_providers` in your own OpenCode settings, not a " +
+        `project's: ${provider} then gets these messages. ` +
+        (isStatementReader
+            ? "Or name another model at `memory.statement_reading.model` in your own eidnara.jsonc."
+            : "Or choose another model: outside of a project with OpenCode settings, run `eidnara setup --harness opencode` and " +
+              `answer \`${CHOOSE_MODEL_ANSWER}\`.`)
+    );
+}
+
+/** Where private project roots are allocated; tests point it elsewhere. */
 let privateRootParent: () => string = tmpdir;
+let clock: (() => number) | undefined;
 
 export const __nativeCaptureTest = {
     isolateRoot,
-    setPrivateRootParent(parent: (() => string) | undefined): void {
+    /** A test that clears `sweep` has the next extraction begin another. */
+    state,
+    setPrivateRootParent(parent: (() => string) | undefined, now?: () => number): void {
         privateRootParent = parent ?? tmpdir;
+        clock = now;
     },
 };
 
@@ -453,6 +619,7 @@ export async function disposeNativeCaptureProjects(client: EidnaraDeps["client"]
 export function openCodeMemoryCaptureExecutor(
     client: EidnaraDeps["client"],
     pluginUrl: string | undefined,
+    config: Pick<AskedModelsConfig, "memory"> = {},
 ): NativeCaptureExecutor {
     return async (work, signal) => {
         const separator = work.model.indexOf("/");
@@ -514,11 +681,13 @@ export function openCodeMemoryCaptureExecutor(
             project.started = true;
             await refuseSharing(client, directory, work.maxDurationMs);
             if (signal.aborted) throw new NativeCaptureError("cancelled");
+            // Behind that answer the instance is up, and its start takes nothing of the time that the sweep's list has.
+            state.sweep ??= sweepLeftovers(client, directory, work, pluginUrl);
             // Session creation precedes any model call; its failure says nothing about the model.
             const created = normalizeSDKResponse(
                 await createChildSession({
                     client,
-                    title: `eidnara-memory-capture`,
+                    title: AGENT,
                     directory,
                     denyTools: true,
                 }).catch((error) => {
@@ -534,7 +703,8 @@ export function openCodeMemoryCaptureExecutor(
             if (typeof created?.id !== "string" || !created.id)
                 throw new NativeCaptureError("provider_unavailable");
             session = created.id;
-            if (signal.aborted) throw new NativeCaptureError("cancelled");
+            // A project that has ended meanwhile goes by a sign-in that its user can have left. The next try takes another.
+            if (signal.aborted || project.retired) throw new NativeCaptureError("cancelled");
             const response = await withTimeout(
                 Promise.resolve(
                     client.session.prompt({
@@ -572,8 +742,13 @@ export function openCodeMemoryCaptureExecutor(
             const isOther =
                 (result?.info?.modelID ?? modelID) !== modelID ||
                 (result?.info?.providerID ?? providerID) !== providerID;
-            if (!isOther && isProviderUnavailable(result?.info?.error))
-                throw new NativeCaptureError("provider_unavailable");
+            const error = result?.info?.error;
+            if (!isOther && isProviderUnavailable(error))
+                throw new NativeCaptureError(
+                    "provider_unavailable",
+                    undefined,
+                    isKeyRefused(error),
+                );
             if (
                 !result ||
                 result.info?.error ||
@@ -604,6 +779,12 @@ export function openCodeMemoryCaptureExecutor(
                 : error instanceof NativeCaptureError
                   ? error
                   : new NativeCaptureError("provider_unavailable");
+            // Without a session no prompt was sent, and the project can be gone: a question would start another instance there.
+            if (session && failure.code === "provider_unavailable") {
+                const { model } = work;
+                const obstacle = await unlistedReader(client, directory, model, config, signal);
+                if (obstacle) failure = new NativeCaptureError("provider_unavailable", obstacle);
+            }
         } finally {
             signal.removeEventListener("abort", abort);
             if (session)
@@ -617,7 +798,8 @@ export function openCodeMemoryCaptureExecutor(
             // Cleanup failures never change the capture outcome; the answer is already final.
             if (cleanupFailures.length > 0)
                 log.warn("[eidnara] native memory capture cleanup incomplete", cleanupFailures);
-            if (project.retired && project.inFlight === 0) await evictProject(client, project);
+            // An answer that is there does not wait for it.
+            if (project.retired && project.inFlight === 0) void evictProject(client, project);
         }
         if (failure) throw failure;
         if (!answer) throw new NativeCaptureError("model_failed");

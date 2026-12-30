@@ -64,6 +64,10 @@ export interface EidnaraMemoryArgs extends ImitatedReducedArgs {
     /** `get` targets; for `merge`, the objects folded into one survivor. */
     objectIds?: string[];
     reason?: string;
+    /** What showed a finding; stored as the rationale, ahead of `reason`. */
+    evidence?: string;
+    /** Whether a `create` on a route that names a person is for the whole project; no other call reads it. */
+    forProject?: boolean;
 }
 
 export type { KernelClientResolver };
@@ -74,4 +78,6 @@ export interface EidnaraMemoryToolDeps {
     /** Pins the same route root used by every daemon call for one session. */
     resolveSessionDirectory?: SessionDirectoryResolver;
     allowedActions?: EidnaraMemoryAction[];
+    /** Whether the user's file names a person, for the description and the schema alone. */
+    namesPerson?: boolean;
 }

@@ -265,6 +265,8 @@ const IDENT: usize = 34;
 const INT: usize = 20;
 const U32: usize = 10;
 const BOOLEAN: usize = 5;
+/// A Boolean field that serde omits when it is `false`.
+const OMITTED_FALSE: usize = 4;
 
 fn ascii(bytes: usize) -> usize {
     bytes + 2
@@ -407,7 +409,7 @@ fn history_summarizer_bound() -> usize {
         output_received_at_ms => INT;
         published_at_ms => INT;
         activated_at_ms => INT;
-        activated_by_first_fold => BOOLEAN;
+        activated_by_first_fold => OMITTED_FALSE;
         outcome => outcome;
         refused_answer => ascii(timeline::REFUSED_ANSWER_MAX_BYTES);
     }));
@@ -461,12 +463,14 @@ fn history_summarizer_bound() -> usize {
     let model_failure = object(&inventory!(timeline::ModelFailure {
         model => ascii(timeline::FAILED_MODEL_MAX_BYTES);
         cause => IDENT;
-        content_filter => BOOLEAN;
-        over_host_bound => BOOLEAN;
+        content_filter => OMITTED_FALSE;
+        over_host_bound => OMITTED_FALSE;
     }));
     let model_failures = object(&inventory!(timeline::ModelFailures {
         model_chain_digest => digest;
         models => timeline::MODEL_FAILURES_CAPACITY * (model_failure + 1) + 2;
+        runs => U32;
+        unexplained => OMITTED_FALSE;
     }));
     let _selected_identity = inventory!(memory_store::HistorySummarizerSelectedMessageIdentity {
         mid => SELECTED_IDENTITY_BUDGET_BYTES;
@@ -636,6 +640,8 @@ fn worst_case_history_summarizer() -> memory_store::HistorySummarizerDurableStat
                 };
                 timeline::MODEL_FAILURES_CAPACITY
             ],
+            runs: u32::MAX,
+            unexplained: true,
         }),
     }
 }
@@ -762,6 +768,7 @@ fn recorded_metadata_bounds() -> Vec<(&'static str, usize)> {
         block_identity_basis => label;
         tail_identity_re_adopt_count => int;
         newest_live_block_id => block_id;
+        transient_behind => ascii(18);
         first_message_digest => ascii(16);
         last_usage => 256;
         last_serializer_profile => label;
@@ -791,7 +798,19 @@ fn recorded_metadata_bounds() -> Vec<(&'static str, usize)> {
         anchor_block_id => block_id;
         anchor_content_hash => hash;
         lineage_descent_materialized => boolean;
-        lineage_descent_counters => 512;
+        lineage_descent_counters => object(&inventory!(memory_store::LineageDescentCounters {
+            compaction_seen => INT;
+            compaction_answered => INT;
+            fork_arm => INT;
+            descended => INT;
+            unknown_ancestor => INT;
+            already_bootstrapped => INT;
+            not_compaction_shape => INT;
+            observed_flag_missing_shape_present => INT;
+            cycle_detected => INT;
+            pending_build_skew => INT;
+            pending_no_responses => INT;
+        }));
         channel2_nudge_state => text(memory_store::MAX_STATE_SYNC_DIRECTIVE_BYTES);
         pending_channel2_directive => 2 * 1024;
         channel2_pressure_latched => boolean;
@@ -1001,6 +1020,7 @@ fn worst_case_module_meta() -> memory_store::ModuleMeta {
         block_identity_basis: memory_store::BlockIdentityBasis::Replay,
         tail_identity_re_adopt_count: u64::MAX,
         newest_live_block_id: Some(escaped(block_id)),
+        transient_behind: Some("01234567@89abcdef+".to_owned()),
         first_message_digest: Some(crate::injection::id_digest("the first message")),
         last_usage: Some(memory_store::ModuleUsage {
             current_total_input_tokens: u64::MAX,

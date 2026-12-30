@@ -1,0 +1,467 @@
+/**
+ * A harness from outside the tree, lived by the comparison's driver from its file alone. The harness is a program that
+ * this test writes into its temporary directory with the file; both, the project and every value are invented. No daemon
+ * runs, no credential is set, and no call leaves the loopback.
+ */
+import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";
+import {
+    chmodSync,
+    mkdtempSync,
+    readdirSync,
+    readFileSync,
+    realpathSync,
+    rmSync,
+    writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { armRoot } from "../src/ab-eval/arms";
+import { CommandArm } from "../src/ab-eval/command-arm";
+import {
+    type ArmReport,
+    armOf,
+    armPlace,
+    type Comparison,
+    compare,
+    type Means,
+    type RecordHead,
+    type RecordRow,
+} from "../src/ab-eval/compare";
+import { parseHarness, readHarness } from "../src/ab-eval/harness-file";
+import {
+    ASKED,
+    HERE,
+    INVENTED_PROGRAM,
+    inventedFile,
+    inventedInputs,
+    LOG_TOOLS,
+    model,
+    PORT,
+    PROJECT,
+    SETTLED,
+    turn,
+    WORKFLOW,
+} from "../src/ab-eval/invented-harness";
+import { TURNS_FILE } from "../src/ab-eval/keyed-log";
+import { descendants, running } from "../src/ab-eval/procs";
+import { readJsonl } from "../src/ab-eval/results";
+import type { Workflow } from "../src/ab-eval/workflow";
+
+/** A task that is stopped, and a turn behind it in the session that the stopped process had named. */
+const STOPPED = [[{ task: "task-1" }, turn(HERE)]];
+const ALONE = [[{ task: "task-1" }]];
+const workflowOf = (sessions: Workflow["projects"]["fresh"]["sessions"]): Workflow => ({
+    ...WORKFLOW,
+    projects: { fresh: { ...PROJECT, sessions }, aged: { ...PROJECT, sessions } },
+});
+const WINDOW_MS = 120_000;
+
+describe("a harness from outside the tree", () => {
+    let root = "";
+    let program = "";
+    let file = "";
+    let second = "";
+
+    const stated = (change: object = {}) => inventedFile(program, change);
+
+    const lived = (name: string, given: Partial<Comparison> = {}, deadlineMs = WINDOW_MS) =>
+        compare({
+            workflow: WORKFLOW,
+            harnesses: [readHarness(file)],
+            means: ["none", "keyed", "eidnara"],
+            inputs: inventedInputs(deadlineMs),
+            upstream: model,
+            // No arm here starts a daemon, so the build that the manifest states is a file of the test.
+            fixtureBin: program,
+            dir: join(root, name),
+            ...given,
+        });
+
+    const record = (run: string, means: Means) => {
+        const [head, ...rows] = readJsonl(join(root, run, `records/outside-fresh-${means}.jsonl`));
+        return { head: head as RecordHead, rows: rows as RecordRow[] };
+    };
+    /** What the work file of the run `main` says of each arm, its directory under `arms/` among it. */
+    const worked = (): ArmReport[] =>
+        JSON.parse(readFileSync(join(root, "main/work.json"), "utf8"));
+    const armDir = (arm: string) => {
+        const named = worked().find((of) => `${of.harness}-${of.age}-${of.means}` === arm);
+        return join(root, "main/arms", named?.place ?? "unnamed");
+    };
+    const inHome = (arm: string, name: string) =>
+        JSON.parse(readFileSync(join(armDir(arm), "home", name), "utf8"));
+
+    beforeAll(async () => {
+        root = realpathSync(mkdtempSync(join(tmpdir(), "outside-")));
+        program = join(root, "invented-harness");
+        writeFileSync(program, INVENTED_PROGRAM);
+        chmodSync(program, 0o755);
+        file = join(root, "outside.json");
+        writeFileSync(file, JSON.stringify(stated()));
+        second = join(root, "second.json");
+        writeFileSync(
+            second,
+            JSON.stringify({
+                ...stated({
+                    versionCheck: { argv: ["version"], stdout: "invented 0.0.2" },
+                    env: { ...stated().command.env, INVENTED_RELEASE: "0.0.2" },
+                }),
+                name: "second",
+                version: "0.0.2",
+                memory: ["none"],
+            }),
+        );
+        await lived("main", { harnesses: [readHarness(file), readHarness(second)] });
+    }, WINDOW_MS);
+
+    afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+    it("lives a task from its file with each means that the file holds, in the session of the turn ahead of it", () => {
+        const names = ["fresh", "aged"].flatMap((age) => [
+            `outside-${age}-none.jsonl`,
+            `outside-${age}-keyed.jsonl`,
+            `second-${age}-none.jsonl`,
+        ]);
+        expect(readdirSync(join(root, "main/records")).sort()).toEqual(
+            [...names, "manifest.json"].sort(),
+        );
+        // The work file names a directory of its own for each arm, and `arms/` holds no other. Each is the place
+        // of its own arm, with its harness's place in the run ahead.
+        const places = worked().map(({ place }) => place);
+        expect(places.sort()).toEqual(readdirSync(join(root, "main/arms")).sort());
+        for (const { harness, age, means, place } of worked()) {
+            const index = ["outside", "second"].indexOf(harness);
+            expect(place).toBe(armPlace(index, `${harness}-${age}-${means}`));
+            expect(place).toMatch(new RegExp(`^${index}-[0-9a-f]{8}$`));
+        }
+        const manifest = JSON.parse(readFileSync(join(root, "main/records/manifest.json"), "utf8"));
+        expect(manifest.harnesses).toEqual([
+            { name: "outside", version: "0.0.1" },
+            { name: "second", version: "0.0.2" },
+        ]);
+        const cell = { harness: "outside", workflow: WORKFLOW.id, means: ["none", "keyed"] };
+        expect(manifest.asked).toEqual([
+            { ...cell, age: "fresh" },
+            { ...cell, age: "aged" },
+            { ...cell, harness: "second", means: ["none"], age: "fresh" },
+            { ...cell, harness: "second", means: ["none"], age: "aged" },
+        ]);
+        // A head states the tools of its own harness.
+        const [head] = readJsonl<RecordHead>(join(root, "main/records/second-aged-none.jsonl"));
+        expect(head?.harness).toBe("second");
+        const toolsOf = (head?: RecordHead) =>
+            (head?.fixed.permissions.value as { tools: unknown }).tools;
+        expect(toolsOf(head)).toEqual({ none: ["bash"] });
+        // Its own program ran, by its own file: the variable stands in that file alone.
+        for (const age of ["fresh", "aged"])
+            expect(inHome(`second-${age}-none`, "env.json").INVENTED_RELEASE).toBe("0.0.2");
+        expect(toolsOf(record("main", "keyed").head)).toEqual({
+            none: ["bash"],
+            keyed: ["bash", ...LOG_TOOLS],
+        });
+        const alone = record("main", "none");
+        const keyed = record("main", "keyed");
+        // The earlier session's value reaches the harness through the log's tools alone.
+        expect(alone.rows).toMatchObject([
+            { answer: "UNKNOWN", tool_calls: [], upkeep: "none", censored: null },
+        ]);
+        expect(keyed.rows).toMatchObject([
+            { answer: PORT, tool_calls: [{ name: "mcp__keyed__search" }], censored: null },
+        ]);
+        for (const { head, rows } of [alone, keyed]) {
+            const input = (rows[0]?.stages.model_input as { text: string }).text;
+            expect(input.split("\n").slice(0, 3)).toEqual([HERE, "Noted.", ASKED]);
+            // One call a turn of history in order, with nothing of Eidnara, which was not there.
+            expect(head.run).toMatchObject({ sandbox: "off", work_turns: { basis: "estimated" } });
+            expect(Object.keys(head.run ?? {})).toEqual(["sandbox", "work_turns"]);
+            expect(
+                head.run?.work_turns.turns.map(({ turn, requests }) => [turn, requests]),
+            ).toEqual([
+                [1, 1],
+                [2, 1],
+            ]);
+        }
+    });
+
+    it("is given the environment of its file with the model's two variables, and its tool server's own line", () => {
+        const { INVENTED_URL, INVENTED_KEY, ...env } = inHome("outside-fresh-none", "env.json");
+        expect(env).toEqual({
+            PATH: process.env.PATH,
+            HOME: join(armDir("outside-fresh-none"), "home"),
+            INVENTED_PROJECT: join(armDir("outside-fresh-none"), "work"),
+        });
+        expect(INVENTED_URL).toStartWith("http://127.0.0.1:");
+        expect(INVENTED_KEY).toMatch(/./);
+        const arm = armDir("outside-fresh-keyed");
+        const { name, data, launch } = inHome("outside-fresh-keyed", "server.json");
+        expect({ name, data }).toEqual({ name: "keyed", data: join(arm, "host-data") });
+        expect(launch.at(-1)).toBe(join(arm, "keyed"));
+        expect(readFileSync(join(arm, "keyed", TURNS_FILE), "utf8")).toContain(SETTLED);
+    });
+
+    /** Hands `use` an arm of the harness with `change` over its command, outside a comparison. */
+    async function withArm(name: string, change: object, use: (arm: CommandArm) => Promise<void>) {
+        const harness = parseHarness(JSON.stringify(stated(change)));
+        const context = {
+            root: armRoot(root, name),
+            resultsDir: root,
+            workdir: root,
+            sandboxDir: "",
+            enforceWindow: false,
+            onCall: () => undefined,
+            fixtureBin: program,
+            upstream: model,
+        };
+        const arm = new CommandArm(armOf(harness, "keyed", name), context, harness);
+        try {
+            await arm.start();
+            await use(arm);
+        } finally {
+            await arm.stop();
+        }
+    }
+    const inMode = (mode: string) => ({ env: { ...stated().command.env, INVENTED_MODE: mode } });
+
+    it(
+        "says which tools it called, and goes on in the session that it named",
+        async () => {
+            await withArm("arm", {}, async (arm) => {
+                const first = await arm.prompt(ASKED, WINDOW_MS);
+                expect(first).toMatchObject({ answer: "UNKNOWN", calls: ["mcp__keyed__search"] });
+                const named = arm.sessionId();
+                expect(named).not.toBeNull();
+                expect(await arm.prompt(HERE, WINDOW_MS)).toMatchObject({ calls: [] });
+                expect(arm.sessionId()).toBe(named);
+                await arm.closeSession();
+                expect(arm.sessionId()).toBeNull();
+                expect(arm.diskBytes().harness).toBeGreaterThan(0);
+            });
+        },
+        WINDOW_MS,
+    );
+
+    it(
+        "gives no answer of a program that failed, and starts no second session in place of an unnamed one",
+        async () => {
+            await withArm("failing", inMode("fail"), async (arm) => {
+                const { answer, error } = await arm.prompt(ASKED, WINDOW_MS);
+                expect({ answer, error }).toEqual({ answer: "", error: "ended with 1: " });
+            });
+            // An earlier text stands in the output of a program that broke off in its last line.
+            await withArm("broken", inMode("broken"), async (arm) => {
+                const { answer, error } = await arm.prompt(ASKED, WINDOW_MS);
+                expect({ answer, error }).toEqual({
+                    answer: "",
+                    error: "a part of the output is no JSON",
+                });
+            });
+            const answer = { lines: true, textAt: "text", sessionAt: "absent" };
+            await withArm("unnamed", { answer }, async (arm) => {
+                expect(await arm.prompt(ASKED, WINDOW_MS)).toMatchObject({ answer: "UNKNOWN" });
+                await expect(arm.prompt(HERE, WINDOW_MS)).rejects.toThrow("named no session");
+            });
+        },
+        WINDOW_MS,
+    );
+
+    it(
+        "ends what a program that has ended leaves behind with its output open",
+        async () => {
+            await withArm("leaving", inMode("leave"), async (arm) => {
+                expect(await arm.prompt(ASKED, WINDOW_MS)).toMatchObject({ answer: "UNKNOWN" });
+                const left = Number(readFileSync(join(root, "leaving/home/left.json"), "utf8"));
+                expect(left).toBeGreaterThan(0);
+                // The kernel may need a moment behind the signal.
+                for (let i = 0; i < 100 && running(left); i++) await Bun.sleep(50);
+                expect(running(left)).toBe(false);
+            });
+        },
+        WINDOW_MS,
+    );
+
+    it(
+        "ends the turn where the rest of the program's group cannot be ended",
+        async () => {
+            await withArm("refused", {}, async (arm) => {
+                const kill = process.kill.bind(process);
+                const spy = spyOn(process, "kill").mockImplementation((pid, signal) => {
+                    if (pid < 0) throw Object.assign(new Error("not permitted"), { code: "EPERM" });
+                    return kill(pid, signal);
+                });
+                try {
+                    await expect(arm.prompt(ASKED, WINDOW_MS)).rejects.toThrow("not permitted");
+                } finally {
+                    spy.mockRestore();
+                }
+            });
+        },
+        WINDOW_MS,
+    );
+
+    it(
+        "counts the start of the program into the turn",
+        async () => {
+            await withArm("clocked", {}, async (arm) => {
+                // The clock of the test moves while the program is started, and at no other time.
+                let now = 1_000;
+                const spawn = Bun.spawn.bind(Bun);
+                const clock = spyOn(performance, "now").mockImplementation(() => now);
+                const start = spyOn(Bun, "spawn").mockImplementation(((...given: [any]) => {
+                    now += 250;
+                    return spawn(...given);
+                }) as typeof Bun.spawn);
+                try {
+                    expect((await arm.prompt(ASKED, WINDOW_MS)).ms).toBe(250);
+                } finally {
+                    clock.mockRestore();
+                    start.mockRestore();
+                }
+            });
+        },
+        WINDOW_MS,
+    );
+
+    it(
+        "ends the process of a turn at its deadline and no other of its name",
+        async () => {
+            const other = Bun.spawn([program, "wait"], { stdout: "pipe" });
+            try {
+                await other.stdout.getReader().read();
+                const seen: number[][] = [];
+                await lived(
+                    "stopped",
+                    {
+                        means: ["keyed"],
+                        workflow: workflowOf(STOPPED),
+                        upstream: (command, sent) => {
+                            if (!JSON.stringify(command.input).includes(ASKED))
+                                return model(command, sent);
+                            seen.push(descendants(process.pid).filter((pid) => pid !== other.pid));
+                            return new Promise((_, reject) => {
+                                sent.abortSignal.addEventListener("abort", () =>
+                                    reject(sent.abortSignal.reason),
+                                );
+                            });
+                        },
+                    },
+                    5_000,
+                );
+                expect(record("stopped", "keyed").rows).toMatchObject([
+                    { answer: null, censored: "hard_deadline_ms", elapsed_ms: 5_000 },
+                ]);
+                // The harness and its tool server ran while the model was asked, and neither does behind the run.
+                expect(seen.map((pids) => pids.length >= 2)).toEqual([true, true]);
+                expect(seen.flat().filter(running)).toEqual([]);
+                expect(running(other.pid)).toBe(true);
+            } finally {
+                other.kill();
+                await other.exited;
+            }
+        },
+        WINDOW_MS,
+    );
+
+    it("is not run where its program is of another release than the file's", async () => {
+        const versionCheck = { argv: ["version"], stdout: "invented 0.0.2" };
+        const other = { ...stated({ versionCheck }), version: "0.0.2" };
+        writeFileSync(join(root, "other.json"), JSON.stringify(other));
+        const harnesses = [readHarness(join(root, "other.json"))];
+        await expect(lived("other", { harnesses })).rejects.toThrow("outside is not 0.0.2");
+    });
+
+    it("is not run on where the gateway does not know its requests as an agent's", async () => {
+        const harnesses = [parseHarness(JSON.stringify(stated(inMode("bare"))))];
+        const refused = lived("bare", { harnesses, means: ["none"] });
+        await expect(refused).rejects.toThrow("history turn 0:0 reached no request of the agent");
+        expect(readdirSync(join(root, "bare/records"))).toEqual(["manifest.json"]);
+        // Nor where a task is all that it is asked.
+        const asked = lived("task", { harnesses, means: ["none"], workflow: workflowOf(ALONE) });
+        await expect(asked).rejects.toThrow("turn 0:0 was answered and reached no request");
+        expect(readdirSync(join(root, "task/records"))).toEqual(["manifest.json"]);
+    });
+
+    it(
+        "gives up the open call of a program that has ended, and records the task as failed",
+        async () => {
+            const heard = join(root, "heard");
+            const env = { ...inMode("quit").env, INVENTED_HEARD: heard };
+            let given = 0;
+            const reports = await lived("quitting", {
+                harnesses: [parseHarness(JSON.stringify(stated({ env })))],
+                means: ["none"],
+                workflow: workflowOf(ALONE),
+                upstream: (command, sent) => {
+                    if (!JSON.stringify(command.input).includes(ASKED)) return model(command, sent);
+                    writeFileSync(heard, "");
+                    return new Promise((_, reject) => {
+                        sent.abortSignal.addEventListener("abort", () => {
+                            given++;
+                            rmSync(heard);
+                            reject(sent.abortSignal.reason);
+                        });
+                    });
+                },
+            });
+            // One in each age, so the run went on behind the first.
+            expect(given).toBe(2);
+            const told = { unanswered: 1, failures: ["task-1: ended with 1: "] };
+            expect(reports).toMatchObject([told, told]);
+            expect(record("quitting", "none").rows).toMatchObject([
+                {
+                    answer: null,
+                    censored: null,
+                    stages: { final_action: { unseen: "ended with 1: " } },
+                },
+            ]);
+        },
+        WINDOW_MS,
+    );
+
+    it(
+        "records each task of a session that its first one ended, and goes on to the other arms",
+        async () => {
+            const two = {
+                ...workflowOf([[{ task: "task-1" }, { task: "task-2" }]]),
+                tasks: [...WORKFLOW.tasks, { id: "task-2", prompt: HERE }],
+            };
+            const reports = await lived("dying", {
+                harnesses: [parseHarness(JSON.stringify(stated(inMode("die"))))],
+                means: ["none"],
+                workflow: two,
+            });
+            const failures = [
+                "task-1: ended with 1: ",
+                "task-2: the session ended at an earlier prompt: ended with 1: ",
+            ];
+            const told = { unanswered: 2, failures };
+            expect(reports).toMatchObject([told, told]);
+            expect(record("dying", "none").rows.map(({ answer }) => answer)).toEqual([null, null]);
+        },
+        WINDOW_MS,
+    );
+
+    it(
+        "keeps the reports of the arms that ended where the next one's cannot be written",
+        async () => {
+            const dir = join(root, "unwritten");
+            let asked = 0;
+            const run = lived("unwritten", {
+                means: ["none"],
+                workflow: workflowOf(ALONE),
+                upstream: (command, sent) => {
+                    // The first call is the driver's own, and each arm's one task is a call.
+                    if (++asked === 3) chmodSync(dir, 0o500);
+                    return model(command, sent);
+                },
+            });
+            try {
+                await expect(run).rejects.toThrow("EACCES");
+            } finally {
+                chmodSync(dir, 0o700);
+            }
+            const reports = JSON.parse(readFileSync(join(dir, "work.json"), "utf8"));
+            expect(reports).toMatchObject([{ harness: "outside", age: "fresh", means: "none" }]);
+        },
+        WINDOW_MS,
+    );
+});

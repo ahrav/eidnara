@@ -20,7 +20,7 @@
 //! seed that fails in memory fails again on the next run, and a rerun of the lane on a real build repeats its
 //! seeds in their order. The generator draws no step that an entry of [`MASK`] names, and the runner fails a
 //! sequence that holds one before either provider sees it; of two Bind answers it compares the capabilities listed for
-//! `memory`, which a sequence asks alone, no other difference between two answers is filtered, and an answer that holds a provider's error fails the lane also where both providers give it. A sequence that names a
+//! `memory` alone, since two may list different sources, no other difference between two answers is filtered, and an answer that holds a provider's error fails the lane also where both providers give it. A sequence that names a
 //! draw ([`Unmasked`]) holds the steps of that draw past the mask, and a call whose drawn deadline cut it may answer
 //! what the deadline rules allow ([`cut`]); the generator's sequences name no draw. Two rules of the runner
 //! stand beside the mask. It fails in the same way a sequence whose Find asks for no more results than its scan
@@ -280,6 +280,7 @@ fn workspace(
         directory: directory.map(str::to_owned),
         existing_project,
         unresolved,
+        without_repository: false,
     })
 }
 
@@ -370,6 +371,8 @@ pub fn generate(seed: u64) -> Sequence {
                     summary,
                     rationale: shared(rationale, scan_bound.is_some()),
                     writer: writer.to_owned(),
+                    author: None,
+                    own: false,
                 })
             }
             _ if !lost && roll < 40 && !live.is_empty() => {
@@ -439,6 +442,7 @@ pub fn generate(seed: u64) -> Sequence {
                     expect: BindExpect::Bound {
                         version: None,
                         retention: BTreeMap::new(),
+                        unsupported: Vec::new(),
                     },
                 })
             }
@@ -696,6 +700,7 @@ impl Side<'_> {
                     directory,
                     existing_project: statement.existing_project,
                     resolves: !statement.unresolved,
+                    has_repository: !statement.without_repository,
                 })
             }
             Step::Put(put) => {
@@ -709,6 +714,8 @@ impl Side<'_> {
                     content,
                     writer: put.writer.clone(),
                     lineage: put.lineage.clone(),
+                    author: put.author.clone(),
+                    own: put.own,
                 };
                 self.stored(&put.memory, &Statement::Put { workspace, memory })
             }
@@ -750,8 +757,9 @@ impl Side<'_> {
                 })
             }
             Step::Hide(_) => unreachable!("the mask holds every hide"),
-            Step::Reach(_) | Step::End(_) => {
-                unreachable!("no sequence draws a `reach` or an `end`")
+            Step::Erase(_) | Step::Delete(_) => unreachable!("no sequence draws an operator's act"),
+            Step::Reach(_) | Step::End(_) | Step::Write(_) | Step::Capture(_) => {
+                unreachable!("no sequence draws a `reach`, an `end`, a `write` or a `capture`")
             }
         }
     }
@@ -783,9 +791,10 @@ impl Side<'_> {
                 version,
                 handle,
                 mut capabilities,
+                unsupported,
                 scope,
             } => {
-                // A sequence asks `memory` alone, so the providers are compared in what they list for it.
+                // Two providers may list different sources, so they are compared in what they list for `memory`.
                 capabilities.retain(|capability| capability.source == "memory");
                 let (fewest, most) = HANDLE_BYTES;
                 if !(fewest..=most).contains(&handle.len()) {
@@ -795,7 +804,8 @@ impl Side<'_> {
                     )));
                 }
                 self.handles.insert(bind.gateway.clone(), handle);
-                json!({"bound": {"version": version, "capabilities": capabilities, "scope": scope}})
+                json!({"bound": {"version": version, "capabilities": capabilities, "unsupported": unsupported,
+                    "scope": scope}})
             }
             BindBody::Refused { refusal, versions } => {
                 json!({"refused": refusal, "versions": versions})
@@ -835,7 +845,8 @@ impl Side<'_> {
                 let results: Vec<Value> = (results.iter())
                     .map(|result| {
                         json!({"source": result.source, "memory": self.memory(&result.key),
-                            "version": self.version(&result.key, result.revision), "label": result.label})
+                            "version": self.version(&result.key, result.revision), "label": result.label,
+                            "provenance": result.provenance})
                     })
                     .collect();
                 json!({"results": results, "sources": sources})

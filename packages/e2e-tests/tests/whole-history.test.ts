@@ -5,7 +5,6 @@ import {
     readdirSync,
     readFileSync,
     realpathSync,
-    rmSync,
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -19,6 +18,7 @@ import {
     buildBinaries,
     COVERED,
     compactAsEarlierBuild,
+    compactionEnd,
     pluginModules,
     segmentRanges,
     startFixture as startSeededFixture,
@@ -26,6 +26,7 @@ import {
     userConfig,
 } from "../src/pi-runner/rust-fixture";
 import { detectPiPrereqs } from "../src/pi-runner/spawn";
+import { noteFixtureRoot, removeFixtureRoot } from "../src/rust-runner/fixture-root";
 import { detectRustModePrereqs, type HermeticHostStack } from "../src/rust-runner/hermetic-host";
 import {
     buried,
@@ -659,6 +660,7 @@ interface PiSession {
         abort(): Promise<void>;
         navigateTree(id: string, options?: { summarize: boolean }): Promise<unknown>;
         setModel(model: unknown): Promise<void>;
+        isCompacting: boolean;
     };
     modelRuntime: { getModel(provider: string, id: string): unknown };
     requests: {
@@ -938,6 +940,7 @@ async function piTalk(
             let before = running.requests.length;
             await send(async () => {
                 if (isStopped) {
+                    await compactionEnd(running.session);
                     const turn = running.session.prompt(text(stopped)).catch(() => undefined);
                     await Bun.sleep(1_000);
                     await running.session.abort();
@@ -949,6 +952,7 @@ async function piTalk(
                     before = running.requests.length;
                 }
                 running.respond(answers.map((n) => message(n, Date.now())));
+                await compactionEnd(running.session);
                 await running.session.prompt(text(first));
             });
             send = sends;
@@ -1008,6 +1012,7 @@ async function piTalk(
             const text = `Up to message ${newest} the user tried another way.`;
             const said = { ...message(2, Date.now()), content: [{ type: "text", text }] };
             if (summarize) respond([{ ...said, stopReason: "stop" }]);
+            await compactionEnd(open);
             await open.navigateTree(id, { summarize });
             const [last] = entries.getBranch().slice(-1);
             if (summarize && !(last?.type === "branch_summary" && last.summary?.includes(text)))
@@ -1105,7 +1110,7 @@ describe.skipIf(!active)("the whole history of a long conversation", () => {
     /** A daemon of its own for each test. `seeded` sessions have their first forty messages folded. */
     const start = async (...seeded: string[]) => {
         const fixture = await startSeededFixture(binaries, seeded);
-        roots.push(fixture.root);
+        roots.push(noteFixtureRoot(fixture.root));
         return fixture;
     };
     /** Each message was told in each request, and each request had Eidnara's history. */
@@ -1133,12 +1138,12 @@ describe.skipIf(!active)("the whole history of a long conversation", () => {
 
     afterAll(() => {
         console.log(`[whole history] pairs of a state and the next move:\n${PAIRS.table()}`);
-        for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+        for (const root of roots.splice(0)) removeFixtureRoot(root);
     });
 
     it("keeps the live revisions and proven folds over seeded session changes", async () => {
         const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-own-summary-walk-")));
-        roots.push(root);
+        roots.push(noteFixtureRoot(root));
         await ownSummaryWalk(binaries, root);
     }, 600_000);
 

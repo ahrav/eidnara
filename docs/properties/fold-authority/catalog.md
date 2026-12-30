@@ -91,7 +91,8 @@ FA-E01, FA-E02, FA-N05, FA-N06, and the KD records cite code and tests at
 `07ea883b5`, the head of #1071, which holds the four stacked code PRs of
 #1060; the records were first read at `a15da13a4` and every `file:line`
 was moved to `07ea883b5` by a line diff and re-read there. KD-E05 cites the
-tree at the head of the change that adds it. Every other
+tree at the head of the change that adds it, and later tests by name.
+Every other
 record keeps the boundary above. The recorded runs are
 the verification blocks of these PR descriptions:
 
@@ -1408,6 +1409,15 @@ derived state promoted (`derived: None`, `transform.rs:3296`), while
 `newest_live_block_id` and `last_usage` follow ingress. `always` because
 every native writer must hold it. Falsifier: identity adoption runs through
 shared ingress; seeding repopulates forbidden state.
+Update, 2026-12-29 (#2073): where the user lists a transient tool, a native
+session has the `block_identities` rows of its transient answers and of the
+results of their to-do and `question` calls, and of no other message (`crates/daemon/src/transform.rs#new_answer_identities`). Each
+has the word `transient` for what is withheld, by which a later pass knows the
+answer once the harness's compaction has taken its result. A reset of the folds
+keeps the rows that hold the word, in a session of either authority, and deletes the others.
+`crates/daemon/src/transient_answer_tests.rs#an_answer_stays_withheld_once_its_result_has_left_the_window`
+reads the rows. Without a listed tool the guarantee stands as written, and so
+what the evidence record, FA-E01 and FA-N12 say of the additive path.
 Fault/timing angle: The authority reset into native, state sync with seeds,
 lineage descent, and the additive passes that follow.
 Required faults and enabling state: A large prior folding state followed by
@@ -2282,7 +2292,8 @@ KD-P01 to KD-P12. Tickets #1061 to #1064 carry the code and the witnesses in
 the stacked PRs #1068, #1069, #1070, and #1071; this part records them. Every
 `file:line` in these records is verified at `07ea883b5`, the head of #1071,
 which holds all four PRs. KD-E05, which succeeds KD-E02 after #1565, is
-verified at the head of the change that adds it, and its record says so. Ticket
+verified at the head of the change that adds it, and its record says so; the
+tests that #2277 adds to it are cited by name. Ticket
 decomposition settled three of the specification's open questions with the
 owner's approval on 2026-10-21:
 
@@ -2607,6 +2618,8 @@ Existing check: `crates/daemon/src/pi_native_serving_tests.rs:868`,
 `:262`, `:301`, `:315`, `:345`, `:374`, `:420`, `:444`, `:468`, `:489`,
 `:506`, `:526`, `:555`, `:569`, `:593`;
 `crates/daemon/src/canonical_memory.rs:2270`, `:3720`, `:3786`, `:3876`;
+`crates/daemon/src/canonical_memory.rs#a_statement_kept_for_one_principal_has_one_digest_dated_and_undated`;
+`crates/daemon/src/transform/memory_epoch.rs#an_m0_from_before_the_principals_mark_rebuilds_once_and_the_marked_one_stands`;
 `packages/e2e-tests/tests/memory-epoch-opencode.test.ts:12` and
 `packages/e2e-tests/tests/memory-epoch-pi.test.ts:20`, OpenCode 1.19.6 and
 Pi 1.10.0 against a mock that rejects signed thinking under a changed
@@ -2624,9 +2637,14 @@ Open questions:
 - A statement's recorded minute is outside the proof. The read dates the
   user's statements only while it lists a file, so in a held m0 the minute
   may be missing, or stand as it did, until the next HARD; its value moves
-  only with a restore. Each trailing minute of a statement is outside the
-  proof, so a restore that changes only a minute that ends the statement's
-  own text keeps m0.
+  only with a restore. Each minute at the very end of the text the digest
+  takes for a statement, its text with its mark behind it, is outside the
+  proof, so a restore that changes only such a minute keeps m0; for a
+  statement with a contest or a replacement mark the statement's own minute
+  stands ahead of the mark there and stays inside, so a restore that changes
+  only that minute changes the line's digest
+  (`crates/daemon/src/canonical_memory.rs#a_digest_takes_a_statement_and_its_mark_as_one_text`)
+  and rebuilds m0.
 - A held `NAMED_FILES` line keeps the session count, last-use day and
   last-change clause m0 was composed with until the next HARD. A file past
   the 32 paths the read checks, or whose records fall outside the read's

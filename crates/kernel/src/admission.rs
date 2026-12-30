@@ -1162,6 +1162,27 @@ impl Envelope<'_> {
             .collect())
     }
 
+    /// The serving row of `object`, a registry's object. For one that a commit invalidated: its admissions as they stood
+    /// ahead of that commit, with the class that its evidence has today. `None` where no admission serves it or `identity`
+    /// rejects its id.
+    pub fn last_served_row(&self, object: &ObjectRow) -> Result<Option<ServedRow>, KernelError> {
+        let Ok(id) = identity(&object.object_id) else {
+            return Ok(None);
+        };
+        let ids = serde_json::to_string(&[id]).map_err(|_| KernelError::InvalidInput)?;
+        let ended = object.invalidated_commit_seq;
+        let requested = ended.map_or(self.commit_seq, |ended| ended - 1);
+        Ok(served_classes(self.tx, requested, &ids, None)?.pop())
+    }
+
+    /// Whether a stale or disputed mark bars `object_id` from a contest in this envelope.
+    pub fn contest_observation_marked(&self, object_id: &str) -> Result<bool, KernelError> {
+        Ok(
+            !KernelStore::contest_marked_at(self.tx, self.commit_seq, &[object_id.to_owned()])?
+                .is_empty(),
+        )
+    }
+
     /// Returns the prior decision and supporting approval id from the same cache
     /// used by admission evaluation, including writes within this envelope.
     pub fn subject_admission(
@@ -1171,6 +1192,19 @@ impl Envelope<'_> {
         let object_id = identity(object_id)?;
         Ok(load_prior_for_key(self, &AdmissionKey::Object(object_id))?
             .map(|stored| (stored.decision, stored.approval_object_id)))
+    }
+
+    /// Whether the commit that created `object_id` rejected it as well, as a writer does that stores a row to be hidden.
+    pub fn is_rejected_at_birth(&self, object_id: &str) -> Result<bool, KernelError> {
+        self.tx
+            .query_row_cached(
+                "SELECT EXISTS(SELECT 1 FROM object_registry o JOIN admission_decisions a
+                   ON a.subject_object_id=o.object_id AND a.commit_seq=o.created_commit_seq
+                 WHERE o.object_id=?1 AND a.disposition=?2)",
+                [object_id, Disposition::Rejected.as_str()],
+                |row| row.get(0),
+            )
+            .map_err(map_sqlite)
     }
 
     /// Reads the seed and ancestors with the policy's own-row and lineage traversal.
@@ -3278,6 +3312,57 @@ impl KernelStore {
     #[cfg(feature = "test-support")]
     pub fn take_domain_reads_by_commits_for_test() -> usize {
         DOMAIN_READS_BY_COMMITS.with(|count| count.replace(0))
+    }
+
+    /// Which named objects have a governing stale or disputed mark at `requested`.
+    /// The caller selects and authorizes the objects separately; this reads only their dispositions. The read ends at the
+    /// deadline or interrupt of `budget` with [`KernelError::Deadline`].
+    pub fn contest_marked_ids_as_of(
+        &self,
+        requested: i64,
+        ids: &[String],
+        budget: Option<&crate::applicability::EvalBudget>,
+    ) -> Result<Vec<String>, KernelError> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let reader = budget.map_or(SnapshotReader::Pooled, SnapshotReader::Limited);
+        self.read_snapshot_with(requested, reader, |tx, _| {
+            Self::contest_marked_at(tx, requested, ids)
+        })
+        .map(|(_, marked)| marked)
+    }
+
+    fn contest_marked_at(
+        tx: &Transaction<'_>,
+        requested: i64,
+        ids: &[String],
+    ) -> Result<Vec<String>, KernelError> {
+        static SQL: LazyLock<String> = LazyLock::new(|| {
+            format!(
+                "SELECT o.object_id FROM json_each(:ids) ids
+                 JOIN object_registry o ON o.object_id=ids.value
+                     AND o.created_commit_seq<=:governing_as_of
+                 LEFT JOIN admission_decisions d ON d.admission_decision_id={own}
+                 LEFT JOIN admission_decisions s ON s.admission_decision_id={lineage}
+                 WHERE d.disposition IN (:stale,:disputed) OR s.disposition IN (:stale,:disputed)",
+                own = served_own_decision_sql("own"),
+                lineage = served_lineage_decision_sql("lineage"),
+            )
+        });
+        let ids = serde_json::to_string(ids).map_err(|_| KernelError::InvalidInput)?;
+        tx.prepare_cached(&SQL)
+            .map_err(map_sqlite)?
+            .query_map(
+                rusqlite::named_params! {
+                    ":ids": ids, ":governing_as_of": requested,
+                    ":stale": Disposition::Stale.as_str(), ":disputed": Disposition::Disputed.as_str(),
+                },
+                |row| row.get(0),
+            )
+            .map_err(map_sqlite)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(map_sqlite)
     }
 
     /// Serving reads must use this filtered view; `known_as_of` remains an audit/replay view.

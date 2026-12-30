@@ -124,13 +124,15 @@ impl ProjectBinding {
         }
     }
 
-    /// Whether what capture writes for this route may change a row under `scope_id` that the route reads. Where the
-    /// route names a principal, a row of the workspace stays as it is: others read it.
+    /// Whether a row under `scope_id` that the route reads is the route's own to change. Where the route names a
+    /// principal, a row of the workspace is not: others read it. Capture keeps to this. `kernel.commit` asks it of a
+    /// replace, a retirement and a mark, with two exceptions, and of no erase.
     pub(crate) fn may_change(&self, scope_id: Option<&str>) -> bool {
         self.principal.is_none() || scope_id == Some(self.reader_id().as_str())
     }
 
-    /// The receipt key the store sees. `(producer, operation_key)` is unique
+    /// The receipt key the store sees. The kernel reads the project that holds an ingested row from the digest it opens
+    /// with ([`KernelStore::evidence_holder`]). `(producer, operation_key)` is unique
     /// kernel-wide: the project digest keeps two projects apart, and `family`
     /// keeps one route family's idempotency receipt from answering another's
     /// request. A route that names a principal keeps its receipts apart by it too, so no answer of a commit tells one
@@ -192,10 +194,14 @@ impl ProjectBinding {
     }
 }
 
+/// What precedes a project's digest in the id of its scope, and of the scope
+/// of a principal in it. A scope's id is also its row's object id.
+pub(crate) const SCOPE_ID_PREFIX: &str = "project:";
+
 /// The id of a scope the daemon writes rows under: the workspace's for a project's digest, and for a
 /// [`ProjectBinding::reader_key`] that names a principal the one of the rows that principal alone reads.
 fn scope_id_of(key: &str) -> String {
-    format!("project:{key}")
+    format!("{SCOPE_ID_PREFIX}{key}")
 }
 
 /// The bytes of the longest [`ProjectBinding::reader_id`], a principal's: two digests and what stands around them.
@@ -206,7 +212,7 @@ const PRINCIPAL_TERM: &str = "principal:";
 
 /// The exact `entity` value of a principal's scope: [`PRINCIPAL_TERM`] and the lower-case SHA-256 of a tag, the name's
 /// length in bytes and the name (`docs/host-wire-protocol.md` Section 7.2). Stores hold it, so it never changes.
-fn principal_term(name: &str) -> String {
+pub(super) fn principal_term(name: &str) -> String {
     let mut digest = Sha256::new();
     digest.update(b"eidnara.principal.v1");
     digest.update((name.len() as u64).to_be_bytes());
@@ -379,17 +385,28 @@ pub(crate) mod tests {
     /// Commits two memories of `text` that every surface serves: `object-shared` under the workspace's scope, and
     /// `object-hers` under that of the principal `alice` alone.
     pub(crate) fn lay_shared_and_hers(kernel: &KernelStore, project: &ProjectBinding, text: &str) {
-        let hers = project.clone().read_by(Some("alice"));
-        let scopes = [
-            ("object-shared", project.scope_spec(MEMORY_DOMAIN)),
-            (
-                "object-hers",
-                hers.principal_scope_spec(MEMORY_DOMAIN).unwrap(),
-            ),
+        let rows = [
+            ("object-shared", None, text),
+            ("object-hers", Some("alice"), text),
         ];
-        let laid = kernel.commit(intent("shared and hers"), |envelope| {
+        lay(kernel, project, &rows);
+    }
+
+    /// Commits a memory for each `(id, principal, text)` that every surface serves, under the scope of that principal
+    /// alone, or under the workspace's without one. No two rows are of one scope.
+    pub(crate) fn lay(
+        kernel: &KernelStore,
+        project: &ProjectBinding,
+        rows: &[(&str, Option<&str>, &str)],
+    ) {
+        let laid = kernel.commit(intent(rows[0].0), |envelope| {
             ensure_domain(envelope, MEMORY_DOMAIN)?;
-            for (id, scope) in scopes {
+            for &(id, principal, text) in rows {
+                let reader = project.clone().read_by(principal);
+                let scope = match principal {
+                    Some(_) => reader.principal_scope_spec(MEMORY_DOMAIN).unwrap(),
+                    None => reader.scope_spec(MEMORY_DOMAIN),
+                };
                 let spec = memory_decision_spec(id, &scope.scope_id, "PROJECT_RULES", text);
                 envelope.insert_scope(scope)?;
                 envelope.insert_decision(spec)?;

@@ -91,12 +91,14 @@
     {"name":"project: memory.Enabled false as one key at the top","memory":"off","auto_promote":"on","auto_search":"on","auto_capture":"on","admission":"admitted","user_keys":false,"project_keys":true},
     {"name":"project: Memory false at the top","memory":"off","auto_promote":"on","auto_search":"on","auto_capture":"on","admission":"admitted","user_keys":false,"project_keys":true},
     {"name":"user: memory.auto_promote the string false","memory":"on","auto_promote":"off","auto_search":"on","auto_capture":"on","admission":"admitted","user_keys":true,"project_keys":false},
+    {"name":"user: memory.auto_capture false","memory":"on","auto_promote":"on","auto_search":"on","auto_capture":"off","admission":"admitted","user_keys":true,"project_keys":false},
     {"name":"user: memory.auto_capture the string false","memory":"on","auto_promote":"on","auto_search":"on","auto_capture":"off","admission":"admitted","user_keys":true,"project_keys":false},
     {"name":"user: memory.auto_search that is no object","memory":"on","auto_promote":"on","auto_search":"off","auto_capture":"on","admission":"admitted","user_keys":true,"project_keys":false},
     {"name":"user: memory.auto_search.enabled the string false","memory":"on","auto_promote":"on","auto_search":"off","auto_capture":"on","admission":"admitted","user_keys":true,"project_keys":false},
     {"name":"user: the JSON crate's marker as the first key at the top","memory":"off","auto_promote":"off","auto_search":"off","auto_capture":"off","admission":"unresolved","user_keys":false,"project_keys":false},
     {"name":"user: the JSON crate's marker as the first key of memory","memory":"off","auto_promote":"off","auto_search":"off","auto_capture":"off","admission":"unresolved","user_keys":false,"project_keys":false},
     {"name":"project: memory.auto_promote the string false","memory":"on","auto_promote":"off","auto_search":"on","auto_capture":"on","admission":"admitted","user_keys":false,"project_keys":true},
+    {"name":"project: memory.auto_capture false","memory":"on","auto_promote":"on","auto_search":"on","auto_capture":"off","admission":"admitted","user_keys":false,"project_keys":true},
     {"name":"project: memory.auto_capture the string false","memory":"on","auto_promote":"on","auto_search":"on","auto_capture":"off","admission":"admitted","user_keys":false,"project_keys":true},
     {"name":"project: memory.auto_search that is no object","memory":"on","auto_promote":"on","auto_search":"off","auto_capture":"on","admission":"admitted","user_keys":false,"project_keys":true},
     {"name":"project: memory.auto_search.enabled the string false","memory":"on","auto_promote":"on","auto_search":"off","auto_capture":"on","admission":"admitted","user_keys":false,"project_keys":true},
@@ -108,5 +110,7 @@
     {"name":"user auto_capture the string false, project auto_capture true","memory":"on","auto_promote":"on","auto_search":"on","auto_capture":"off","admission":"admitted","user_keys":true,"project_keys":true},
     {"name":"user auto_search.enabled false, project auto_search.enabled true beside a wrong form","memory":"on","auto_promote":"off","auto_search":"on","auto_capture":"on","admission":"admitted","user_keys":true,"project_keys":true},
     {"name":"user: an object and a block comment that nothing closes","memory":"off","auto_promote":"off","auto_search":"off","auto_capture":"off","admission":"unresolved","user_keys":false,"project_keys":false},
-    {"name":"project: an object and a block comment that nothing closes","memory":"off","auto_promote":"off","auto_search":"off","auto_capture":"off","admission":"unresolved","user_keys":false,"project_keys":false}
+    {"name":"project: an object and a block comment that nothing closes","memory":"off","auto_promote":"off","auto_search":"off","auto_capture":"off","admission":"unresolved","user_keys":false,"project_keys":false},
+    {"name":"user: a {file:} token in the place of a switch","memory":"off","auto_promote":"off","auto_search":"off","auto_capture":"off","admission":"unresolved","user_keys":false,"project_keys":false},
+    {"name":"user: a {file:} token inside a string","memory":"on","auto_promote":"on","auto_search":"on","auto_capture":"on","admission":"admitted","user_keys":true,"project_keys":false}
 ]

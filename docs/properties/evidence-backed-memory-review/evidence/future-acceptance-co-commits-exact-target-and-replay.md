@@ -40,7 +40,13 @@ the daemon's revalidation in `crates/daemon/src/memory_reviewer/dependencies.rs`
 `retire_decision_with_cascade` returns the cascade counts that
 `demote_dependents_if_authority_lost` now reports.
 
-`crates/kernel/tests/kernel_review_acceptance.rs` - the tests named in the
+`crates/daemon/src/memory_reviewer/settlement.rs#accept_selected_proposal` asks
+`KernelStore::settled_memory_remediated` ahead of the caller's reference, and once
+more behind each acceptance that did not write the settlement itself; behind an erase of
+the memory it answers `not_selected`.
+
+`crates/kernel/tests/kernel_review_acceptance.rs` and
+`crates/daemon/tests/memory_reviewer_wire.rs` - the tests named in the
 catalog record.
 
 ## Failure scenario

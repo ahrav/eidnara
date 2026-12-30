@@ -2,7 +2,7 @@
 //! the document holds the sentences that state version 2's properties, and the crate depends on `serde` and
 //! `serde_json` alone (ID4); dev-dependencies stay outside that rule.
 
-use portable_contract::{Answer, decode_answer};
+use portable_contract::{Answer, CaptureAnswer, WriteAnswer, decode_answer};
 use serde::Serialize;
 use serde_json::json;
 
@@ -28,6 +28,16 @@ fn each_bound_holds_the_documents_value() {
     assert_eq!(c::MAX_CANDIDATE_FIELDS, 16);
     assert_eq!(c::MAX_CANDIDATE_FIELDS_TOTAL_BYTES, 4096);
     assert_eq!(c::MAX_TEXT_FIELD_BYTES, 524_288);
+    assert_eq!(c::WRITE_ID_BYTES, (1, 128));
+    assert_eq!(c::WRITE_CATEGORY_BYTES, (1, 256));
+    assert_eq!(c::MAX_WRITE_CONTENT_BYTES, 131_072);
+    assert_eq!(c::MAX_OFFER_PARTS, 32);
+    assert_eq!(c::PART_ID_BYTES, (1, 128));
+    assert_eq!(c::MAX_OFFER_TEXT_BYTES, 65_536);
+    assert_eq!(c::WORK_ID_BYTES, (1, 128));
+    assert_eq!(c::MAX_WORK_SYSTEM_BYTES, 65_536);
+    assert_eq!(c::MAX_WORK_PROMPT_BYTES, 262_144);
+    assert_eq!(c::MAX_WORK_OUTPUT_BYTES, 131_072);
     assert_eq!(c::MAX_SOURCE_KIND_BYTES, 4096);
     assert_eq!(c::MAX_LINEAGE_BYTES, 4096);
     assert_eq!(c::CLIENT_GRACE_MS, 250);
@@ -88,8 +98,9 @@ fn the_document_states_each_bound_with_the_constants_value() {
     let ceiling = format!("1 to {list} distinct entries, each a positive integer below 2^32");
     // Each row is a field, the words of its bound, and the tables' rows of that field that state the bound.
     let rows = [
-        ("request_id", bytes(id), 5),
-        ("handle", bytes(handle), 5),
+        ("request_id", bytes(id), 7),
+        ("handle", bytes(handle), 7),
+        ("write_id", bytes(c::WRITE_ID_BYTES), 1),
         ("versions", format!("1 to {list}"), 2),
         ("versions", ceiling.clone(), 1),
         ("workspace", bytes(name), 2),
@@ -128,7 +139,7 @@ fn the_document_states_each_bound_with_the_constants_value() {
                 c::DEADLINE_MS.0,
                 grouped(c::DEADLINE_MS.1.into())
             ),
-            2,
+            4,
         ),
         (
             "candidates",
@@ -194,6 +205,20 @@ fn the_document_states_each_bound_with_the_constants_value() {
         ),
         format!("are each {} of", bytes(c::WORD_BYTES)),
         format!("at most {} KiB ({} bytes)", text / 1024, grouped(text)),
+        format!("`category` of {}", bytes(c::WRITE_CATEGORY_BYTES)),
+        format!(
+            "the three together hold {}",
+            most(c::MAX_WRITE_CONTENT_BYTES)
+        ),
+        format!("`parts`, a list of 1 to {} objects", c::MAX_OFFER_PARTS),
+        format!(
+            "`id`, a string of {} that no other",
+            bytes(c::PART_ID_BYTES)
+        ),
+        format!(
+            "the texts of one `offer` hold {} together",
+            most(c::MAX_OFFER_TEXT_BYTES)
+        ),
         format!("at most {} MiB: {} bytes", line >> 20, grouped(line)),
         format!("so at most {} bytes before it", grouped(line - 1)),
         format!("holds at most {} bytes as well", grouped(line - 1)),
@@ -241,6 +266,8 @@ fn each_requests_table_lists_its_own_members() {
         (&["\n### Find's request\n"], all, Some(&names),
             "request_id handle query sources limit deadline_ms candidates"),
         (&["\n### Read's request\n"], required, None, "request_id handle source key revision deadline_ms"),
+        (&["\n### Write's request\n"], all, None, "request_id handle source write_id deadline_ms put correct retire"),
+        (&["\n### Capture's request\n"], all, None, "request_id handle deadline_ms offer work result"),
     ];
     for (ahead, header, sources, members) in tables {
         let behind = |text, mark: &&str| str::split_once(text, *mark).unwrap().1;
@@ -417,7 +444,7 @@ fn the_document_holds_the_sentences_that_state_version_2s_properties() {
 /// `daemon_busy` and in no other row of the table, as `retryable` has it. A word's row there names `reach` exactly where
 /// the crate reads the word on the answer to one, as a refusal or as an outcome. A table that loses a word's row, and a
 /// row that loses or gains the mark or `reach`, fail here; the words, their order, the two marked rows and the rows
-/// that name `reach` or `end` are written out from the document's own rule, not read from the crate.
+/// that name `reach`, `end`, `write` or `capture` are written out from the document's own rule, not read from the crate.
 #[test]
 fn the_documents_refusal_tables_hold_the_crates_words_and_their_retry() {
     use portable_contract::{EndAnswer, ReachAnswer, Refusal};
@@ -475,6 +502,41 @@ fn the_documents_refusal_tables_hold_the_crates_words_and_their_retry() {
     ];
     let ending = rows_naming::<EndAnswer>("`end`", &actions, &words);
     assert_eq!(ending, with_end);
+    // The two words of a `write` alone stand in no table of Bind's.
+    let of_write = ["`write_id_reused`", "`record_protected`"];
+    for word in of_write {
+        let rows: Vec<_> = actions.iter().filter(|row| row[0] == word).collect();
+        assert!(rows.len() == 1 && rows[0][1] == "`write`", "{word}");
+    }
+    let with_write = [
+        "`changed`",
+        "`missing`",
+        "`written`",
+        "`denied`",
+        "`unavailable`",
+        "an unknown outcome",
+        "`malformed_request`",
+        "`write_id_reused`",
+        "`record_protected`",
+        "an unknown refusal",
+    ];
+    let refusals = [&words[..], &of_write].concat();
+    let writing = rows_naming::<WriteAnswer>("`write`", &actions, &refusals);
+    assert_eq!(writing, with_write);
+    let with_capture = [
+        "`denied`",
+        "`unavailable`",
+        "an unknown outcome",
+        "`malformed_request`",
+        "`accepted`",
+        "`idle`",
+        "`work`",
+        "`taken`",
+        "`expired`",
+        "an unknown refusal",
+    ];
+    let capturing = rows_naming::<CaptureAnswer>("`capture`", &actions, &refusals);
+    assert_eq!(capturing, with_capture);
 }
 
 /// The rows of the callers' table that name `operation`, in its order. A row names it exactly where the crate keeps the
@@ -489,7 +551,19 @@ fn rows_naming<'a, A: Answer + Serialize>(
         let word = row[0].trim_matches('`');
         let is_refusal = refusals.contains(&row[0]);
         let member = if is_refusal { "refusal" } else { "outcome" };
-        let line = json!({"request_id": "h-1", member: word});
+        let mut line = json!({"request_id": "h-1", member: word});
+        // The words of a `write` that carry a pair.
+        if operation == "`write`" && ["written", "changed"].contains(&word) {
+            line["key"] = json!("k");
+            line["revision"] = json!(1);
+        }
+        if operation == "`capture`" && word == "work" {
+            for text in ["work_id", "system", "prompt"] {
+                line[text] = json!("t");
+            }
+            line["max_output_tokens"] = json!(1);
+            line["lease_ms"] = json!(1);
+        }
         let answer: A = decode_answer(line.to_string().as_bytes()).unwrap();
         let keeps = serde_json::to_value(&answer).is_ok_and(|kept| kept == line);
         assert_eq!(names(&row), keeps, "{word} on the answer to {operation}");

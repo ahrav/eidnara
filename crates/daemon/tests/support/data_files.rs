@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::io::{ErrorKind, Read as _};
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use aho_corasick::AhoCorasick;
 use rusqlite::{Connection, OpenFlags, types::ValueRef};
@@ -59,9 +59,9 @@ pub fn holding(root: &Path, needles: &[&str]) -> Vec<Vec<String>> {
 }
 
 /// [`holding`], with the files' bytes as `read` reads them. A daemon may exchange or write a file meanwhile, so the files
-/// are read again where one or a directory was gone, or where they are not as listed ahead of the read, and the third
-/// such read fails; any other failure to read fails. A change that leaves a file its length and the time of its last
-/// write is seen in a store alone, whose own file is read twice.
+/// are read again where one or a directory was gone, or where they are not as listed ahead of the read: 250 ms behind the
+/// first such read, a second behind the second, and the third fails. Any other failure to read fails. A change that
+/// leaves a file its length and the time of its last write is seen in a store alone, whose own file is read twice.
 pub fn files_holding(
     root: &Path,
     needles: &[&str],
@@ -150,7 +150,9 @@ fn contents(
         }
     };
     let mut changed = Vec::new();
-    while changed.len() < 3 {
+    for wait_ms in [0, 250, 1_000] {
+        // A daemon that builds a projection writes for longer than a pass takes.
+        std::thread::sleep(Duration::from_millis(wait_ms));
         match pass() {
             Ok(contents) => return contents,
             Err(place) => changed.push(place),
