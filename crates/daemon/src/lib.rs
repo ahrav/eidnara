@@ -8491,12 +8491,13 @@ impl HandlerCore {
         }
     }
 
-    /// Step 1 of `session.delete`, under the capture commit gate the caller holds: retires the bound session's captured sources and the evidence that they alone name, then marks its live use-outcome records deleted. The artifacts of each evidence that a page names join `artifacts`. A deployment without a kernel holds neither. A Kernel that is starting or unavailable, or a transient inventory or commit failure, is the retryable `kernel_unavailable`, counted `delete_kernel_unavailable`; a conflict, a corrupt row, invalid input, or a page that replays is `source_retirement_failed`, which a retry meets again.
+    /// Step 1 of `session.delete`, under the capture commit gate the caller holds: retires the bound session's captured sources and the evidence that they alone name, then marks its live use-outcome records deleted. `ahead` runs ahead of each page and of the mark, and its failure ends the step as a store's, which no count of the Kernel's takes. The artifacts of each evidence that a page names join `artifacts`. A deployment without a kernel holds neither. A Kernel that is starting or unavailable, or a transient inventory or commit failure, is the retryable `kernel_unavailable`, counted `delete_kernel_unavailable`; a conflict, a corrupt row, invalid input, or a page that replays is `source_retirement_failed`, which a retry meets again.
     fn delete_kernel_step(
         &self,
         binding: &SessionBinding,
         session_id: &str,
         artifacts: &mut HashSet<String>,
+        ahead: &mut dyn FnMut() -> Result<(), DeleteStepError>,
     ) -> Result<(), PreparedOutcome> {
         if !self.kernel.expected() {
             return Ok(());
@@ -8506,7 +8507,8 @@ impl HandlerCore {
             .kernel_store()
             .map_err(|state| DeleteStepError::Unavailable(state.state_key()))
             .and_then(|kernel| {
-                Self::retire_captured_sources(&kernel, binding, session_id, artifacts)?;
+                Self::retire_captured_sources(&kernel, binding, session_id, artifacts, ahead)?;
+                ahead()?;
                 self.mark_use_outcomes_deleted(&kernel, binding, session_id)
             });
         outcome.map_err(|error| {
@@ -8553,7 +8555,9 @@ impl HandlerCore {
         binding: &SessionBinding,
         session_id: &str,
         artifacts: &mut HashSet<String>,
+        ahead: &mut dyn FnMut() -> Result<(), DeleteStepError>,
     ) -> Result<(), DeleteStepError> {
+        use source_capture::retire_session_pages;
         let session = source_capture::CapturedSession {
             project_id: binding.kernel_project.digest(),
             harness: &binding.harness,
@@ -8562,8 +8566,7 @@ impl HandlerCore {
         let page_rows = std::num::NonZeroUsize::new(source_capture::SESSION_RETIREMENT_PAGE)
             .expect("a nonzero page");
         let retired =
-            source_capture::retire_session_pages(kernel, session, page_rows, usize::MAX, artifacts)
-                .map_err(|error| delete_step_error("captured sources not retired", error))?;
+            retire_session_pages(kernel, session, page_rows, usize::MAX, artifacts, ahead)?;
         // Every page ran, so the session holds no live captured source; the memory delete may follow.
         if retired {
             Ok(())
@@ -8576,16 +8579,16 @@ impl HandlerCore {
 
     /// `session.delete` removes the bound session in two stores, in order, under the capture commit gate:
     ///
-    /// 1. The Kernel retires every live `messages` and `raw_tool_spans` descriptor the bound project, harness, and session own, in receipt-keyed pages, and with them each capture that a descriptor of the session names, one retired earlier included, and that no live row cites. A read of a retired capture by its evidence id is refused, and its object goes at once where no other live row, pin or reservation holds the same bytes, a consumer is registered, each registered one has passed its descriptors, and its hand-over to the collector succeeds. The hand-overs run behind the release of the gate, ahead of the answer. A hand-over that fails may have removed it all the same. What a hand-over left, and what never had one, the maintenance pass asks for again, from the first pass that holds the Kernel on, and it goes once the collector's checks allow it. An object that no pass gets stays until the collector's own run takes it, behind the latest, over each capture and each pin of the same bytes, of a capture's retention deadline, 30 days after it, of 14 days after its end, as by this delete, and of 14 days after the end of a pin, as a current search projection's hold is; a later delete or erase that hands the same bytes over can take it earlier. Of the text the Kernel keeps the SHA-256 in the retired row. A capture that a live memory cites stays readable. Then it sets `deleted_at` on the session's live use-outcome records; the served set stays readable. For a route bound through a link above the project's directory, behind that directory's removal, it does both again under the directory's own name.
+    /// 1. Ahead of whatever the Kernel commits here, the memory store ends, in one write, each message under the session's id that waits to become a memory, one with a prepared answer too, and clears its text and that answer. Once that write has committed, a delete that ends partway, as where the daemon is killed, leaves none of them to be handed out again, and their rows publish nothing. The Kernel retires every live `messages` and `raw_tool_spans` descriptor the bound project, harness, and session own, in receipt-keyed pages, and with them each capture that a descriptor of the session names, one retired earlier included, and that no live row cites. A read of a retired capture by its evidence id is refused, and its object goes at once where no other live row, pin or reservation holds the same bytes, a consumer is registered, each registered one has passed its descriptors, and its hand-over to the collector succeeds. The hand-overs run behind the release of the gate, ahead of the answer. A hand-over that fails may have removed it all the same. What a hand-over left, and what never had one, the maintenance pass asks for again, from the first pass that holds the Kernel on, and it goes once the collector's checks allow it. An object that no pass gets stays until the collector's own run takes it, behind the latest, over each capture and each pin of the same bytes, of a capture's retention deadline, 30 days after it, of 14 days after its end, as by this delete, and of 14 days after the end of a pin, as a current search projection's hold is; a later delete or erase that hands the same bytes over can take it earlier. Of the text the Kernel keeps the SHA-256 in the retired row. A capture that a live memory cites stays readable. Then it sets `deleted_at` on the session's live use-outcome records; the served set stays readable. For a route bound through a link above the project's directory, behind that directory's removal, it does both again under the directory's own name.
     /// 2. The memory store deletes the session's rows, and the capture memo and generation ticket drop the session's pending work. The gate keeps the session's id, and a `memory.capture` request of it stores nothing until the daemon restarts or 4,096 later deletions have pushed the id out.
     ///
     /// Outcomes, each safe to retry with the same session. A retry passes the lineage check first: behind a committed delete, live transform routes of the session on two roots refuse it on both, and a transform with it, until one closes.
-    /// - `session_unresolved` when the session has transform lineage under another project root and the daemon holds no accepted transform of it on the route's own, before either step. Both stores are untouched. A route of a root with an accepted transform deletes the session's shared rows; session notes go where they are of that route's notes project, and step 1 covers the bound project and harness.
+    /// - `session_unresolved` when the session has transform lineage under another project root and the daemon holds no accepted transform of it on the route's own, before either step. Both stores are untouched. A route of a root with an accepted transform deletes the session's shared rows; session notes go where they are of that route's notes project, and the Kernel's part of step 1 covers the bound project and harness. Its write in the memory store takes each waiting message under the session's id, as step 2 does.
     /// - `{ok: true, deleted_rows}` once both steps and the checkpoint that truncates the memory store's write-ahead log completed. A repeat runs them again. The store's file can still hold a note's text, in the change feed, the command ledger and, for a note that an authority seed carried, the authority's seed rows, and the copies that the memory store's connection profile names.
     /// - `authority_project_resolution_failed` when the memory store's read of the notes authority project fails, before either step. Both stores are untouched, and a retry reads it again.
-    /// - `kernel_unavailable` when the Kernel is starting or unavailable, or its inventory or a page commit fails transiently. The memory store is untouched, and a retry continues from what is still live.
-    /// - `source_retirement_failed` when the inventory reads a corrupt row or a page replays, or the use-outcome step meets a conflict or invalid input. The memory store is untouched, and a retry meets the same fault until the Kernel is repaired.
-    /// - `store_write_failed` when the memory-store delete fails after step 1 committed. The captured sources are already retired, and a retry completes step 2. Also when both steps completed and that checkpoint failed, as behind another connection's open read of the store's file: the log may still hold the session's text. A retry deletes what the session wrote since and runs the checkpoint again, which can be held off again.
+    /// - `kernel_unavailable` when the Kernel is starting or unavailable, or its inventory or a page commit fails transiently. The memory store is untouched where that comes ahead of the write in step 1. Behind that write the session's waiting messages have ended, also where the Kernel then committed nothing. A retry continues from what is still live.
+    /// - `source_retirement_failed` when the inventory reads a corrupt row or a page replays, or the use-outcome step meets a conflict or invalid input. The memory store is untouched where that comes ahead of the write in step 1. Behind that write the session's waiting messages have ended, also where the Kernel then committed nothing, and stay so. A retry meets the same fault until the Kernel is repaired.
+    /// - `store_write_failed` when the write that ends the waiting messages fails, with nothing retired, or when the memory-store delete fails after step 1 committed. Behind the latter the captured sources are already retired, and a retry completes step 2. Also when both steps completed and that checkpoint failed, as behind another connection's open read of the store's file: the log may still hold the session's text. A retry deletes what the session wrote since and runs the checkpoint again, which can be held off again.
     /// - `store_unavailable` when no store is open or the lineage check could not settle, as behind deletes that overtook its questions for as long as it asks or a read that failed, before either step, or when the blocking work did not report back, after which either step may have committed and the checkpoint may not have run. A retry converges, unless the read goes on failing, or an earlier panic poisoned a lock that stands ahead of the checkpoint: each retry then ends at that lock until the daemon restarts.
     ///
     /// A deployment without a kernel skips step 1. Recovery from a failed outcome is the caller's next `session.delete` of the session. A harness session that keeps running after the delete republishes its sources on its next pass: stored receipts answer for its earlier units, and new messages publish fresh descriptors. What it offers through `memory.capture`, and what its passes hold for capture, is not taken while the gate keeps its id.
@@ -8651,12 +8654,22 @@ impl HandlerCore {
                 );
                 // Named-file records check the deletion count under the gate. Advancing it before either store changes fences earlier observations even if deletion fails.
                 core.named_files.delete_session(&session_id);
+                // One write for both runs of the Kernel's step, made at the first call: the session's waiting messages end ahead of whatever that step commits first.
+                let mut is_first = true;
+                let mut ahead = || {
+                    if is_first {
+                        let written = store.abandon_captures_of_session(&session_id, now_ms());
+                        written.map_err(|error| DeleteStepError::Store(error.to_string()))?;
+                        is_first = false;
+                    }
+                    Ok(())
+                };
                 // Captured sources retire and the session's use-outcome records are marked deleted before the memory rows go, so no deleted session keeps a live descriptor or reads as live.
-                core.delete_kernel_step(&binding, &session_id, &mut ended.1)?;
+                core.delete_kernel_step(&binding, &session_id, &mut ended.1, &mut ahead)?;
                 // For a root that was gone at its bind the session's lineage row holds the directory's own name, and what the session captured while the directory stood is under that.
                 if let Some(named) = binding.kernel_project.named.take() {
                     binding.kernel_project = *named;
-                    core.delete_kernel_step(&binding, &session_id, &mut ended.1)?;
+                    core.delete_kernel_step(&binding, &session_id, &mut ended.1, &mut ahead)?;
                 }
                 #[cfg(test)]
                 if core
@@ -18938,10 +18951,18 @@ impl Drop for ArtifactHandOver<'_> {
     }
 }
 
-/// A failure of `session.delete`'s Kernel step: `Unavailable` is the retryable `kernel_unavailable`; `Failed` is `source_retirement_failed`, which a retry meets again for a conflict or a corrupt row in the source retirement, while the use-outcome mark commits under a fresh attempt key and a retry runs it anew.
+/// A failure of `session.delete`'s Kernel step: `Unavailable` is the retryable `kernel_unavailable`; `Failed` is `source_retirement_failed`, which a retry meets again for a conflict or a corrupt row in the source retirement, while the use-outcome mark commits under a fresh attempt key and a retry runs it anew. `Store` is `store_write_failed`, of the write that ends the session's waiting messages ahead of the step's first commit.
 enum DeleteStepError {
     Unavailable(String),
     Failed(String),
+    Store(String),
+}
+
+/// A failure of the retirement of the captured sources.
+impl From<kernel::KernelError> for DeleteStepError {
+    fn from(error: kernel::KernelError) -> Self {
+        delete_step_error("captured sources not retired", error)
+    }
 }
 
 impl DeleteStepError {
@@ -18949,6 +18970,7 @@ impl DeleteStepError {
         let (code, message) = match self {
             Self::Unavailable(message) => ("kernel_unavailable", message),
             Self::Failed(message) => ("source_retirement_failed", message),
+            Self::Store(message) => ("store_write_failed", message),
         };
         PreparedOutcome::Error {
             code: code.to_string(),

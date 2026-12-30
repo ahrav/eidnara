@@ -420,6 +420,24 @@ describe("what an arm reads of its processes and its stores", () => {
             write("kernel/kernel.sqlite-wal", 1_000);
             write("kernel/kernel.sqlite-shm", 10_000);
             expect(arm.storeBytes()).toEqual({ file: 101, wal: 1_010, shm: 10_000 });
+            // The index of the production search route stands beside the stores, with a file that is none of it.
+            const index = join(root, "host-data/search-families/invented/search");
+            mkdirSync(index, { recursive: true });
+            writeFileSync(join(index, "search.sqlite"), "x".repeat(200));
+            writeFileSync(join(index, "search.sqlite-wal"), "x".repeat(2_000));
+            writeFileSync(join(index, "other"), "x".repeat(50_000));
+            expect(arm.storeBytes()).toEqual({ file: 301, wal: 3_010, shm: 10_000 });
+            // The seed of that copy, and one in the making. A generation holds other files too.
+            for (const [place, bytes] of [
+                ["eidnara/lifecycle/generations/invented", 4_000],
+                ["search-lifecycle/replacement/search", 80_000],
+            ] as const) {
+                const dir = join(root, "host-data", place);
+                mkdirSync(dir, { recursive: true });
+                writeFileSync(join(dir, "search.sqlite"), "x".repeat(bytes));
+                writeFileSync(join(dir, "seed-report.json"), "x".repeat(600_000));
+            }
+            expect(arm.storeBytes()).toEqual({ file: 84_301, wal: 3_010, shm: 10_000 });
         } finally {
             rmSync(root, { recursive: true, force: true });
         }

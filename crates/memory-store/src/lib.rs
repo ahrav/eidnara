@@ -8427,8 +8427,8 @@ pub struct MemoryStore {
     /// Whether the store's files can hold a queued message's text that a write cleared: one did since the write-ahead log
     /// was last truncated, or the store was opened over a log that was not empty. A write sets it under the store's
     /// connection and a truncation takes it there, so a truncation that takes it stands behind the write that set it. A
-    /// write that is rolled back leaves it set, which costs one truncation. The delete of a session does not set it: its
-    /// caller hears of a truncation that failed and sends the delete again.
+    /// write that is rolled back leaves it set, which costs one truncation. `MemoryStore::delete_session` does
+    /// not set it: its caller hears of a truncation that failed and sends the delete again.
     pub(crate) memory_capture_text_cleared: std::sync::atomic::AtomicBool,
     transform_root_prune: TransformRootPrune,
     #[cfg(any(test, feature = "test-support"))]

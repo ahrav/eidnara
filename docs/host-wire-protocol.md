@@ -947,7 +947,7 @@ abandonment, or when one is deleted with its session. `stored`, `ended` and
 | `next_pause_end_in_ms` | unsigned integer | milliseconds from `sampled_at_ms` to the earliest pause end among `paused` sources; 0 with none paused |
 | `stored` | unsigned integer | sources marked complete with a kernel receipt since the daemon opened its store |
 | `given_up` | unsigned integer | abandoned sources still held by the store: abandoned by their last recorded model or output failure, by the refused publication of a frozen plan that brings the plan count (Section 7.9) to nine or more, by a conflict of a frozen plan met at a plan count of nine or more, or by expiry without a frozen plan more than seven days after first enqueue |
-| `ended` | unsigned integer | pending sources deleted with their session since the daemon opened its store |
+| `ended` | unsigned integer | pending sources that a deletion of their session abandoned or deleted since the daemon opened its store; each counts once |
 | `refused` | unsigned integer | enqueues that a full queue refused since the daemon opened its store; a `memory.capture` request stops at its first full-queue refusal, so each such request counts once |
 | `sampled_at_ms` | unsigned integer | the daemon's Unix-millisecond clock sampled before the store read, floored at 0 |
 
@@ -1314,7 +1314,7 @@ refused at its submit. The line of a subtask command, above, asks for no name, s
 an agent submits no command; it waits only for what was typed ahead of it.
 
 `accepted` with `jobs` acknowledges source text that is queued, redacted and durable, or was before, not
-a saved memory. Exact replay is idempotent, also for a source that a build of scanner version 11 queued and redacted less of, and for one that a later build queued whose rules redact the same of it as this build's: the answer then names that build's job, whose text stays as it was queued. Any other source of an earlier build, such as one that names a passphrase which that build left in it, can be queued for extraction once more behind the update. `disabled` writes nothing. An `accepted` whose `jobs` is empty answers a request of a deleted session, also when the request reached the daemon before the deletion ended: nothing is stored, and nothing is to be offered again. A fragment held pending classification or skipped as transient adds no entry to `jobs`; `accepted` with no jobs in this case does not mean that the session was deleted. The daemon keeps the ids of the last 4,096 deleted sessions and forgets them when it stops, so a session that comes back under its old id, as by an import, is captured again after the daemon restarts or behind 4,096 later deletions. The id is added once the memory store's delete of the session has committed, and `ok` waits for one step more, the truncation of the memory store's write-ahead log. A deletion that fails ahead of that delete, or in it, adds no id and takes none out, and the session is captured, or is not, as it was before the call; one that fails in that delete has already retired the session's sources in the Kernel. A deletion that fails behind that delete has retired those sources and has added the id: a `memory.capture` request of the session stores nothing, as behind a deletion that answered `ok`. `store_write_failed` answers a delete that failed and also a truncation that failed, as behind another connection's open read of the store's file, and `store_unavailable` answers a store that is not open, a lineage check that could not settle, or a deletion whose work did not report back, so neither answer says whether the id was added; of the handler's errors these two alone can stand behind the delete, and a call that was cancelled or that ends with no answer says nothing of the id either. A caller that holds one of the two takes the session as one that may be captured no longer; a later `session.delete` of the session that passes the delete runs the truncation again, and one that answers `ok` has added the id. `memory.capture` asks for these ids, and so does what a transform stores of a session for capture; what else a transform stores of it does not.
+a saved memory. Exact replay is idempotent, also for a source that a build of scanner version 11 queued and redacted less of, and for one that a later build queued whose rules redact the same of it as this build's: the answer then names that build's job, whose text stays as it was queued. Any other source of an earlier build, such as one that names a passphrase which that build left in it, can be queued for extraction once more behind the update. `disabled` writes nothing. An `accepted` whose `jobs` is empty answers a request of a deleted session, also when the request reached the daemon before the deletion ended: nothing is stored, and nothing is to be offered again. A fragment held pending classification or skipped as transient adds no entry to `jobs`; `accepted` with no jobs in this case does not mean that the session was deleted. The daemon keeps the ids of the last 4,096 deleted sessions and forgets them when it stops, so a session that comes back under its old id, as by an import, is captured again after the daemon restarts or behind 4,096 later deletions. The id is added once the memory store's delete of the session has committed, and `ok` waits for one step more, the truncation of the memory store's write-ahead log. A deletion that fails before or in the memory store's delete of the session neither adds nor removes an id, and the session is captured, or is not, as it was before the call, but for its pending sources. With a Kernel, the daemon abandons the session's pending sources in the memory store, clearing their text and any frozen plan, in one write ahead of its first change in the Kernel. If the deletion stops before that write commits, it has abandoned none of those sources. Once that write commits, those sources are not handed out again and their queue rows cannot publish a memory, even if the Kernel changes nothing or the deletion ends partway. Without a Kernel, the pending sources go in the memory store's delete of the session itself. Where there is a Kernel, a failure in that delete comes after the session's sources there have been retired. A deletion that fails behind that delete has retired those sources and has added the id: a `memory.capture` request of the session stores nothing, as behind a deletion that answered `ok`. `store_write_failed` answers a write that was to abandon the pending sources and failed, a delete that failed and also a truncation that failed, as behind another connection's open read of the store's file, and `store_unavailable` answers a store that is not open, a lineage check that could not settle, or a deletion whose work did not report back, so neither answer says whether the id was added; of the handler's errors these two alone can stand behind the delete, and a call that was cancelled or that ends with no answer says nothing of the id either. A caller that holds one of the two takes the session as one that may be captured no longer; a later `session.delete` of the session that passes the delete runs the truncation again, and one that answers `ok` has added the id. `memory.capture` asks for these ids, and so does what a transform stores of a session for capture; what else a transform stores of it does not.
 `queue_full`, `project_mismatch`, and `store_failed` include `accepted`, the
 identities queued before refusal; on `store_failed` an empty `accepted` does not
 prove that nothing was queued. A conversation previously captured under a
@@ -2257,8 +2257,8 @@ toward the pending quota or the `pending` status count, is never returned as
 work, and is not revived by a new store owner.
 
 The answer to `memory.capture.next` or `memory.capture.submit` can carry `given_up`, a whole number above zero: how many
-sources, of any project, harness and principal, were abandoned or expired, without those that the user dropped or that an
-`erase_project` abandoned (Section 7.17). A part of a split message is one source. `given_up_first_at_ms` and
+sources, of any project, harness and principal, were abandoned or expired, without those that the user dropped, that a
+`session.delete` ended or that an `erase_project` abandoned (Section 7.17). A part of a split message is one source. `given_up_first_at_ms` and
 `given_up_last_at_ms` stand beside it with the Unix milliseconds at which the first and the last of them was given up.
 The host keeps one count. It ends seven days behind its last source, or behind the last answer to a call without
 `unattended` (below) that carried it, whichever is later, and stays while no such answer has carried its last source. The
@@ -2320,8 +2320,9 @@ opened again, or at the first prompt of an `opencode run` that hosts its own
 server, including one that resumes a session. OpenCode skips the opening drain
 if the session's directory or its Git root is the home directory and the user
 has not set `allow_home_project` to true. It does the same while a deletion of
-one of the project's sessions is still noted, neither confirmed nor given up; a
-deletion note the plugin cannot read holds back opening drains for every
+one of the project's sessions is still noted, neither confirmed nor given up, for
+the connection file that the plugin uses, or by an earlier build, whose notes
+name none; a deletion note the plugin cannot read holds back opening drains for every
 project. An opening that a note holds back does not count, so the next time that
 a terminal names the session is its opening. Neither the opening nor a prompt
 waits for that drain, and its calls of `memory.capture.next` name no `model`. A
@@ -2371,7 +2372,8 @@ is `store_failed`. No model tool sends this call; both plugins send it for
 `memory.capture.status` returns `available` with project-level `pending`, `prepared`, `completed`, and `failed` counts
 of the sources from routes that name the same principal, or from routes that name none where the calling route names none, or `store_failed`. On a route whose memory is off (Section 7.12) it reads no store and returns `available` with
 `0` for each count, whatever the project's queue holds. Abandoned sources count as `failed`, not `pending`, but for
-those that the user dropped or that an `erase_project` abandoned (Section 7.17), which count as neither. Completed
+those that the user dropped, that a `session.delete` ended or that an `erase_project` abandoned (Section 7.17), which
+count as neither. Completed
 sources may contain zero facts. `memory.auto_capture`
 defaults to true. `memory.auto_capture`, `memory.enabled`, and `memory.auto_promote` must all permit capture. Each
 process finds the user tier by its own environment: `eidnara/eidnara.jsonc`, or `eidnara/eidnara.json` where no `.jsonc`
@@ -2695,16 +2697,26 @@ record and the admission that rests on it (the refusal rule below covers the oth
 statement up, by its text without its label, edge whitespace, and closing end marks, among the project's statement
 records under the route's principal, or under none where it names none. An approved fact of the same text, lead and delivery class makes it write no fact. A fact of that kind the user
 rejected or quarantined makes it a fact that is stored `rejected` in turn, with no statement record, and that no surface
-serves. Where the lookup does not read these records within one second, finds more than 1,024 of the texts the
+serves. If the lookup finds both an approved match and a rejected or quarantined match, the statement writes no fact.
+Where the lookup does not read these records within one second, finds more than 1,024 of the texts the
 message states, or finds one whose fact later facts replaced more than 16 times over, and has met neither, the statement
 is stored as a labeled memory for explicit search with no statement record, it contests nothing, and
 `decisions_approval_refused` leaves it uncounted; the same words stated again are looked up anew. The bounds of that
 lookup are these. A statement whose stored plan names `replaces` or `also_replaces` is not looked up, so a correction in
 the words of a fact that was rejected or quarantined can be approved; the session review looks up the sentence that it
 would write in every case. A statement without a `lead` matches the words under any `lead`, and one with a `lead`
-matches that one alone. What cannot be approved, such as a `request`, a `status` or an assistant's report, is looked up
-as well and matches both delivery classes, so in the words of such a fact it is stored `rejected` and not for explicit
-search. The mark counts as the store holds it, whoever had the right to set it. A user's statement whose `lifetime` is
+matches that one alone, except that the lookup uses no `lead` for a quotation under `Assistant reported:` or
+`Relayed text:` when it checks a fact that explicit search does not serve as approved. What cannot be approved, such as
+a `request`, a `status` or an assistant's report, is looked up
+as well and matches both delivery classes. A quotation under `Assistant reported:` or `Relayed text:` is looked up among the project's memories too, under
+the route's principal, or under none where it names none, within what the statement records leave of one second and
+1,024 matches on each read, so in the words of a memory that was rejected or quarantined any fact written for the
+quotation is stored `rejected`, also where that memory holds no statement record. A fact rejected in the commit that
+created it is not a rejected match, but a quarantine on it still counts. `rejected_repeats` names no memory for
+a report or a relayed text that is stored so. A quotation stored under
+`User stated:` is looked up among the statement records alone, so the user's own statement in the words of a report
+that was rejected is stored as any other statement of theirs. The lookup reads the memory's own mark as the store
+holds it, whoever had the right to set it. A user's statement whose `lifetime` is
 `request` or `status` is stored as a labeled memory for explicit search under the rules of every labeled memory; it has
 no statement record, and `decisions_approval_refused` leaves it uncounted: the turn a request was made in answers it,
 and the user's next message says so when it did not. An approved statement whose `lifetime` is `current_work` is live
@@ -3374,7 +3386,10 @@ proposal that names `duplicate_of`, keeps a `contests` link under these rules,
 and writes no fact records
 the fact it duplicates as the contesting fact, so an observation the store
 already holds, such as a note the agent wrote in the same turn, contests what
-the message contradicts. A contest recorded through live work in progress
+the message contradicts. A quotation under `Assistant reported:` or `Relayed text:`
+records no contest, even through `duplicate_of`, if the lookup above fails, finds
+a rejected or quarantined match but no approved match, or reaches a bound without
+finding either. A contest recorded through live work in progress
 names that fact's id, so the rule below shows it no longer than until the work in progress is ended,
 contested, or settled, each of which supersedes the fact. The contests of a commit are recorded after its
 other writes, and a target the commit replaced, retired, or settled is passed

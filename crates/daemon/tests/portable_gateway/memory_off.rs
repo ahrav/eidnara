@@ -17,6 +17,9 @@ use crate::support::log_time::text_of;
 /// The id of the memory a plugin wrote while memory was on.
 pub(super) const KEPT: &str = "kept-before-the-switch";
 
+/// The id of the memory a plugin wrote in the workspace that no statement maps.
+pub(super) const UNMAPPED: &str = "kept-in-the-unmapped-workspace";
+
 /// The query of every Find, a word of the kept memories.
 const QUERY: &str = "plugin";
 
@@ -116,9 +119,12 @@ pub(super) fn assert_none([found, content]: &[String; 2]) {
 
 /// A checkout `name` in the daemon's scratch directory.
 pub(super) fn checkout(daemon: &Daemon, name: &str) -> PathBuf {
-    let checkout = std::fs::canonicalize(daemon.scratch.path())
-        .unwrap()
-        .join(name);
+    checkout_in(daemon.scratch.path(), name)
+}
+
+/// A checkout `name` in `directory`.
+pub(super) fn checkout_in(directory: &Path, name: &str) -> PathBuf {
+    let checkout = std::fs::canonicalize(directory).unwrap().join(name);
     std::fs::create_dir_all(checkout.join(".git")).unwrap();
     checkout
 }
@@ -245,7 +251,6 @@ async fn the_daemons_log_names_the_key_that_turned_a_routes_memory_off() {
 /// switch, in the whole file and in the one cut short behind it.
 #[tokio::test]
 async fn with_memory_off_a_project_answers_the_bytes_of_one_that_holds_no_memory() {
-    const UNMAPPED: &str = "kept-in-the-unmapped-workspace";
     let daemon = Daemon::start().await;
     let [holding, empty] = ["holding", "empty"].map(|name| checkout(&daemon, name));
     daemon.plugin_put(&holding, KEPT).await;
