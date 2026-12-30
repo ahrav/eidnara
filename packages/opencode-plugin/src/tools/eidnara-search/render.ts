@@ -40,6 +40,21 @@ function routeFieldsOf(result: KernelMemorySearchResult): string {
     return `${lanes}${provenance}`;
 }
 
+/** The characters at which a reader of lines ends one: a line feed, a carriage return with or without it, U+2028, U+2029, U+0085, a vertical tab and a form feed. */
+const LINE_END = new RegExp(
+    `\\r\\n|[\\n\\r\\u2028\\u2029\\u0085${String.fromCharCode(11)}${String.fromCharCode(12)}]`,
+    "g",
+);
+
+/**
+ * A stored text as it stands in a result: each of its lines behind the first stands behind two spaces, as the daemon
+ * writes a continued line of `<project-memory>`. A result's header and the lines of its record stand at the first
+ * column, and no line of a stored text does.
+ */
+function storedText(text: string): string {
+    return text.replace(LINE_END, "\n  ");
+}
+
 function formatResult(result: KernelMemorySearchResult, index: number): string {
     const note = result.policyLabel === "stale" ? STALE_ROW_NOTE : LABELED_ROW_NOTE;
     // The ranked route's rows have the tag alone.
@@ -50,9 +65,9 @@ function formatResult(result: KernelMemorySearchResult, index: number): string {
             : " status=active";
         // The rationale renders only in this full-result view; the compact auto-search hint keeps the warning-line field set.
         const rationale = result.rationale
-            ? `\nRationale: ${boundDynamicField(result.rationale)}`
+            ? `\nRationale: ${storedText(boundDynamicField(result.rationale))}`
             : "";
-        return `[${index}] [anti-memory warning] score=${result.score.toFixed(2)} id=${result.objectId} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}\n${renderAntiMemoryWarning(result)}${rationale}`;
+        return `[${index}] [anti-memory warning] score=${result.score.toFixed(2)} id=${result.objectId} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}\n${storedText(renderAntiMemoryWarning(result))}${rationale}`;
     }
     const source = result.sourceName ? ` source=${boundDynamicField(result.sourceName)}` : "";
     const policy = result.policyLabel ? ` trust=[${boundDynamicField(result.policyLabel)}]` : "";
@@ -60,7 +75,9 @@ function formatResult(result: KernelMemorySearchResult, index: number): string {
     const contest = result.contestedBy
         ? `\nContested by ${contestMemoryId(result.contestedBy.memory)}${result.contestedBy.excerpt === undefined ? "" : `: ${result.contestedBy.excerpt}`}`
         : "";
-    const evidence = result.evidence ? `\nEvidence: ${boundDynamicField(result.evidence)}` : "";
+    const evidence = result.evidence
+        ? `\nEvidence: ${storedText(boundDynamicField(result.evidence))}`
+        : "";
     const state = result.work?.state ? ` state=${result.work.state}` : "";
     const work = result.work ? ` lifetime=current_work${state}` : "";
     const ended =
@@ -72,7 +89,7 @@ function formatResult(result: KernelMemorySearchResult, index: number): string {
         result.changedBy === undefined
             ? ""
             : `\nChanged (${result.changedBy.effect})${result.changedBy.memory === undefined ? "" : ` by ${contestMemoryId(result.changedBy.memory)}`}`;
-    return `[${index}] [memory] score=${result.score.toFixed(2)} id=${result.objectId} category=${boundDynamicField(result.category)}${source} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}${work}\n${boundDynamicField(result.content)}${evidence}${contest}${ended}${changed}`;
+    return `[${index}] [memory] score=${result.score.toFixed(2)} id=${result.objectId} category=${boundDynamicField(result.category)}${source} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}${work}\n${storedText(boundDynamicField(result.content))}${evidence}${contest}${ended}${changed}`;
 }
 
 const SECTION_SEPARATOR = "\n\n";
