@@ -14173,8 +14173,7 @@ impl HandlerCore {
         // with lineage under another root and no accepted transform on this one, or with another person's here and none of
         // the route's own, is refused by
         // `session_proven_on_root`, the rule that the callers of `Self::ask_lineage` ask as well.
-        // A session without any transform lineage (one
-        // that has sent no accepted transform and whose stored state no route made)
+        // A session without any transform lineage
         // has nothing to contradict the route-bound identity, and the plugins bind their
         // harness's own session id, so the bound session is the conversation. Lineage held only
         // on this root and not proven by it asks the resolver. The same predicate applies to
@@ -42994,6 +42993,27 @@ mod tests {
         }
     }
 
+    /// The row that a pass's commit writes follows the path that the route was opened with, and the daemon's own record of the
+    /// pass the root that the bind resolved: here a link that leads to another project's directory by then. It rejects a
+    /// commit that writes on the bind's root.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_pass_stores_the_root_that_its_opened_path_names_and_holds_the_binds() {
+        let (handler, store, dir, root) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let (link, other) = (dir.path().join("link"), dir.path().join("other-project"));
+        std::fs::create_dir_all(&other).unwrap();
+        std::os::unix::fs::symlink(&root, &link).unwrap();
+        bind_ses(&handler, 7, &link);
+        std::fs::remove_file(&link).unwrap();
+        std::os::unix::fs::symlink(&other, &link).unwrap();
+        let passed = accepted_pass(&handler, 7, stored_window()).await;
+        assert_eq!(passed["committed"], json!(true), "{passed}");
+        assert_eq!(rows_of(&store, "ses").2, root_values(&other, &[]));
+        let held = handler.transform_session_roots.lock().unwrap();
+        assert_eq!(held["ses"], [canonical_root(&root)].into());
+    }
+
     /// A person's mark goes to the root that the route's bind resolved, which is the one the guard asks about, also where
     /// the link that the route was opened through leads elsewhere by the time of the pass.
     #[cfg(unix)]
@@ -43271,13 +43291,13 @@ mod tests {
         }
     }
 
-    /// Behind a call that makes the session's stored row, `eidnara_note` is served on the route of the project that sent it, as
-    /// behind a pass, and refused on another project's. It rejects a row that proves the session on no root, and a proof that
-    /// goes for any root.
+    /// Behind a call that makes the session's stored row, another project's status, pass and `eidnara_note` are each answered
+    /// the one refusal and change nothing, and `eidnara_note` is served on the route of the project that sent the call, as
+    /// behind a pass. It rejects a row that proves the session on no root, and a proof that goes for any root.
     #[tokio::test(flavor = "current_thread")]
-    async fn a_call_ahead_of_any_pass_proves_the_session_to_the_tools_of_its_own_project_alone() {
+    async fn a_call_ahead_of_any_pass_proves_the_session_to_its_own_project_alone() {
         for (method, request) in makers_of_the_row() {
-            let (handler, _store, dir, root) =
+            let (handler, store, dir, root) =
                 handler_with_store(Arc::new(ProducerState::default()), default_test_config());
             let other = dir.path().join("other-project");
             std::fs::create_dir_all(&other).unwrap();
@@ -43285,8 +43305,9 @@ mod tests {
             bind_ses(&handler, 8, &other);
             answer_on(&handler, 7, request).await;
             let note = json!({ "name": "eidnara_note", "arguments": note_write() });
-            let refused = answer_on(&handler, 8, note.clone()).await;
-            assert_eq!(refused, ANOTHER_ROOTS_SESSION, "{method}");
+            for request in [status_with_segments(), stored_window(), note.clone()] {
+                assert_refused_to(&handler, &store, 8, request).await;
+            }
             let served = answer_on(&handler, 7, note).await;
             assert!(served.contains("Saved session note"), "{method}: {served}");
         }

@@ -11874,6 +11874,8 @@ impl MemoryStore {
 
     /// Set the normalized todo snapshot with replay-safe owner/hash semantics. A cache row
     /// CAS makes a retry harmless even when a transform commits between the read and update.
+    /// Where the call makes the session's row, the lineage `made_by` is written with it, and a
+    /// root that the secret scan detects refuses the call.
     pub fn set_todo_state_by_route(
         &self,
         session_id: &str,
@@ -11928,7 +11930,8 @@ impl MemoryStore {
         self.arm_soft_refresh_by_route(session_id, None)
     }
 
-    /// Arm the durable one-shot refresh consumed by the next eligible transform pass.
+    /// Arm the durable one-shot refresh consumed by the next eligible transform pass. `made_by` is as for
+    /// [`Self::set_todo_state_by_route`].
     pub fn arm_soft_refresh_by_route(
         &self,
         session_id: &str,
@@ -12458,10 +12461,7 @@ impl MemoryStore {
                 project_root: None,
                 first_divergence: None,
                 pass: None,
-                overlays: TransformOverlayBatch {
-                    created_at_ms: current_time_ms(),
-                    ..TransformOverlayBatch::default()
-                },
+                overlays: TransformOverlayBatch::default(),
             },
             made_by.filter(|_| expected.is_none()),
         )
@@ -12527,7 +12527,8 @@ impl MemoryStore {
         // Canonicalize before scanning, because the canonical form is what the row stores.
         // A symlink whose own spelling is clean can resolve to a detectable target, and
         // scanning the caller's spelling would clear bytes that are never persisted while
-        // the bytes that are persisted go unscanned.
+        // the bytes that are persisted go unscanned. The root of `made_by` is stored as the
+        // bind resolved it: a link can have taken its place since.
         let canonical_project_root = project_root
             .filter(|root| !root.is_empty())
             .map(|root| canonical_root(root).to_string_lossy().into_owned())
@@ -12892,11 +12893,13 @@ impl MemoryStore {
                 }
                 // Durable root lineage is committed with the cache CAS, so a restart cannot
                 // authenticate a root that produced neither the session's state nor, in
-                // `descend_lineage`, the copy of a descent.
+                // `descend_lineage`, the copy of a descent. A root of no pass has no time of its
+                // own and takes the activity stored above, which keeps the mark beside it.
                 tx.prepare_cached(
                     "INSERT INTO transform_session_roots(
                          session_id, project_root, observed_at
-                     ) VALUES (?1, ?2, ?3)
+                     ) SELECT ?1, ?2, COALESCE(NULLIF(?3, 0), last_activity_at)
+                         FROM cache_state WHERE session_id = ?1
                      ON CONFLICT(session_id, project_root) DO UPDATE SET
                          observed_at = excluded.observed_at",
                 )?
@@ -13041,7 +13044,8 @@ impl MemoryStore {
 
     /// Apply an authority state update atomically after validating its sequence. Authority
     /// rows use the regular memory and profile tables read by real-session transforms, while
-    /// history_segment and cache-state tables are shared by both lanes.
+    /// history_segment and cache-state tables are shared by both lanes. `made_by` is as for
+    /// [`Self::set_todo_state_by_route`].
     pub fn apply_state_sync_by_route(
         &self,
         request: ModuleStateSyncRequest<'_>,
@@ -13414,8 +13418,9 @@ impl MemoryStore {
                 ActiveWriteTransaction { tx, prepared: receipt.into() }.persist_audit()?;
                 tx.execute(
                     "INSERT INTO transform_session_roots(session_id, project_root, observed_at)
-                     VALUES (?1, ?2, ?3) ON CONFLICT(session_id, project_root) DO NOTHING",
-                    params![request.session_id, route.root, current_time_ms()],
+                     SELECT session_id, ?2, last_activity_at FROM cache_state WHERE session_id = ?1
+                     ON CONFLICT(session_id, project_root) DO NOTHING",
+                    params![request.session_id, route.root],
                 )?;
                 if let Some(person) = route.person {
                     mark_session_root(tx, request.session_id, route.root, person)?;
@@ -24553,8 +24558,9 @@ mod tests {
     /// A route's call that makes the session's row writes the route's root and the person's mark in the same transaction,
     /// once, with one receipt of the root that outlives a reset of the session: where one of the three writes fails, or the
     /// call is refused, none is stored. A call on a session that has its row writes no lineage, whether the session has that
-    /// lineage, another root's or none. It rejects a write in a transaction of its own ahead of the row's or behind it, one
-    /// that a refused call leaves, and one that asks the lineage rows whether the session has its row.
+    /// lineage, whether the session has that lineage, another root's, its root's alone or none, and whatever the scanner
+    /// says of the route's root. It rejects a write in a transaction of its own ahead of the row's or behind it, one that a
+    /// refused call leaves, and one that asks the lineage rows whether the session has its row.
     #[test]
     fn a_call_that_makes_the_sessions_row_writes_its_routes_lineage_with_it_or_neither() {
         type Call = fn(&MemoryStore, &str, u64, RouteLineage<'_>) -> Result<(), String>;
@@ -24619,24 +24625,36 @@ mod tests {
             }
 
             let receipts = || field_copy_counts(&store, "ses", &["project_root"])["project_root"];
-            for (nth, root) in [(0, "/root-a"), (1, "/root-a"), (2, "/root-b")] {
+            call(&store, "ses", 0, hers("/root-a")).unwrap();
+            let active = "SELECT last_activity_at FROM cache_state WHERE session_id = 'ses'";
+            let active =
+                store.with_conn_for_test(|conn| conn.query_row(active, [], |row| row.get(0)));
+            let active: i64 = active.unwrap();
+            let made = dated_roots(&store, "ses");
+            let expected = [("/root-a".to_owned(), active), (MARKED.to_owned(), 0)];
+            assert_eq!(made, expected, "{method}");
+            for (nth, root) in [(1, "/root-a"), (2, "/root-b")] {
+                let mut armed = store.load("ses").unwrap();
+                armed.meta.soft_refresh_pending = false;
+                store
+                    .commit("ses", armed.row_version, &armed.core, &armed.meta)
+                    .unwrap();
                 call(&store, "ses", nth, hers(root)).unwrap();
-                assert_eq!(roots(&store, "ses"), ["/root-a", MARKED], "{method}");
+                let version = store.load("ses").unwrap().row_version;
+                assert_eq!(version, Some(2 * nth + 1), "{method}");
+                assert_eq!(dated_roots(&store, "ses"), made, "{method}");
                 assert_eq!(receipts(), 1, "{method}");
             }
-            let [(_, root_at), (_, mark_at)] = dated_roots(&store, "ses")[..] else {
-                panic!("{method}: two rows");
-            };
-            let now = current_time_ms();
-            assert!(
-                now - DAY_MS < root_at && root_at <= now,
-                "{method}: {root_at}"
-            );
-            assert_eq!(mark_at, 0, "{method}");
+
+            pass_at(&store, "nobodys", "/root-a", None, 5).unwrap();
+            call(&store, "nobodys", 0, hers("/root-a")).unwrap();
+            assert_eq!(store.load("nobodys").unwrap().row_version, Some(2));
+            let nobodys = [("/root-a".to_owned(), 5)];
+            assert_eq!(dated_roots(&store, "nobodys"), nobodys, "{method}");
 
             let (core, meta) = (CoreState::empty(), ModuleMeta::default());
             store.commit("unnamed", None, &core, &meta).unwrap();
-            call(&store, "unnamed", 0, hers("/root-a")).unwrap();
+            call(&store, "unnamed", 0, hers("/password=root-secret")).unwrap();
             assert_eq!(store.load("unnamed").unwrap().row_version, Some(2));
             assert_eq!(roots(&store, "unnamed"), [""; 0], "{method}");
             let unnamed = field_copy_counts(&store, "unnamed", &["project_root"]);
