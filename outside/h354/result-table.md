@@ -3,7 +3,7 @@
 What makes two sends of an explicit write one write, road by road, with one thing changed at a time. Host x86_64
 (`uname -m`), default branch at `e5bbd3833`, one release build (`cargo build --release -p daemon --bin eidnara-host
 --locked` and the example `direct_host_fixture` with the feature `direct-host-fixture`), the fixture daemon on a data
-root of the seat's own, Bun 1.3.14, Node 24.24.0, Pi 1.10.0. Run on 30 December 2026 between 17:55 and 18:50 UTC, each
+root of the seat's own, Bun 1.3.14, Node 24.24.0, Pi 1.10.0. Run on 30 December 2026 between 17:55 and 19:20 UTC, each
 cell once unless a count is given. "Count" is `memories` of `eidnara-host workspace show --workspace w --directory
 <project>` behind the cell. The tool rows drive the plugins' own tool body and mark command over the plugins' transport
 (`rig/tool.ts`, after the rigs of seats h249 and h313), one process a call; the rows marked "real Pi" drive Pi itself.
