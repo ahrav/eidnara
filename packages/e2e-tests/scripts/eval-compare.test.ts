@@ -532,6 +532,18 @@ describe("eval:compare", () => {
             },
         ],
         [
+            "a binary",
+            "another build of a plugin",
+            () => {
+                rmSync(join(given.repo, "an edit"));
+                // A process beside the run writes a chunk where it lies, and no entry of a plugin differs.
+                writeFileSync(
+                    join(given.repo, "packages/pi-plugin/dist/chunk.js"),
+                    "Another build.",
+                );
+            },
+        ],
+        [
             "the checkout",
             "a commit",
             () => {
@@ -556,6 +568,19 @@ describe("eval:compare", () => {
             return status;
         };
         const release = ["--release-fixture", given.fixture, "--release-pi-plugin", given.repo];
+        // The checkout ignores what a build leaves, as the real one does: scripts at any depth, and files that no arm runs.
+        const scripts = ["opencode-plugin/dist/deep/entry.js", "pi-plugin/dist/chunk.js"];
+        writeFileSync(join(given.repo, ".gitignore"), "dist/\n");
+        given.git("add", ".");
+        given.git("commit", "--quiet", "-m", "An ignored build");
+        for (const file of [...scripts, "opencode-plugin/dist/index.d.ts", "cli/dist/index.js"]) {
+            mkdirSync(dirname(join(given.repo, "packages", file)), { recursive: true });
+            writeFileSync(join(given.repo, "packages", file), `An invented build of ${file}.`);
+        }
+        const built = scripts.map((file) => ({
+            name: `packages/${file}`,
+            digest: { kind: "present", sha256: digestOf(join(given.repo, "packages", file)) },
+        }));
         await withoutNamespaces(root, async () => {
             expect(await command([...ofRecord(), ...release], { start })).toBe(1);
         });
@@ -563,6 +588,8 @@ describe("eval:compare", () => {
             `${what} changed while the run was made`,
             "the run has no gate object",
         ]);
+        const { binaries } = JSON.parse(readFileSync(join(out, "records/manifest.json"), "utf8"));
+        expect(binaries.filter(({ name }: { name: string }) => name.includes("/"))).toEqual(built);
         expect(readdirSync(join(out, "report"))).toEqual(["report.md"]);
         expect(readdirSync(join(out, "isolation-of-a-changed-checkout")).length).toBe(8);
     });

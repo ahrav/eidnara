@@ -184,6 +184,10 @@ function programsOf({ name, driver, command }: files.HarnessFile): [string, stri
 const REPO_ROOT = resolve(import.meta.dir, "../../..");
 const PAYLOAD_MANIFEST_SCHEMA = "eidnara.payload-manifest/v1";
 
+/** The scripts of both plugins' bundles in the checkout `repo`, at any depth, each by its path there. Git ignores them. */
+const bundlesOf = (repo: string) =>
+    [...new Bun.Glob("packages/{pi,opencode}-plugin/dist/**/*.js").scanSync(repo)].sort();
+
 const started: Starter = ({ argv: [command = "", ...args], env, cwd = REPO_ROOT }) => {
     const { status, error } = spawnSync(command, args, {
         cwd,
@@ -298,9 +302,12 @@ async function run(asked: Asked, given: Given): Promise<number> {
         await (given.runner ?? (() => buildDaemonExample(examples.EVAL_RUNNER)))(),
     );
     binaries.set("eval_runner", runner);
-    // OpenCode's configuration names the bundle with each means, and the older-store test loads the Pi extension.
-    if (releaseFixture || specs.some(({ harness }) => harness !== "command"))
+    // OpenCode's configuration names the bundle with each means, and the older-store test loads the Pi extension. An
+    // arm loads a bundle from where the build left it, so a later build under the run has to show as a changed binary.
+    if (releaseFixture || specs.some(({ harness }) => harness !== "command")) {
         (given.build ?? buildBundles)();
+        for (const file of bundlesOf(repo)) binaries.set(file, join(repo, file));
+    }
     const digests = () =>
         [...binaries].map(([name, path]) => ({ name, digest: driver.binaryDigest(path) }));
     const stated = digests();
