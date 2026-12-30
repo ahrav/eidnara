@@ -253,7 +253,7 @@ function withContest({ listed, result }: Pick<ListedMemory, "listed" | "result">
 function contestLine(result: KernelMemorySearchResult): string | undefined {
     const contest = result.source === "memory" ? result.contestedBy : undefined;
     if (contest?.excerpt === undefined) return undefined;
-    const quote = shownPlainText(contest.excerpt, Number.POSITIVE_INFINITY);
+    const quote = shownSentence(contest.excerpt, Number.POSITIVE_INFINITY);
     return `  contested by ${markableId(contest.memory)}: ${quote}`;
 }
 

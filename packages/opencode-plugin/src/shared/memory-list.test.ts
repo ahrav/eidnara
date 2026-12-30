@@ -1514,6 +1514,18 @@ describe("renderMemoryList", () => {
         }
     });
 
+    // Rejects a line under a row that escapes the joiners which the row prints, and one that lets a bidi control through.
+    test("prints joined emoji as written where one memory of the list quotes another", async () => {
+        const h = harness();
+        h.capture(1, `Assistant reported: Ship ${FAMILY} \u202Eon Friday.`, true);
+        h.capture(2, `User stated: Ship ${FAMILY} on Monday.`, false, {
+            contested_by: { memory: id(1), stated_seq: 1 },
+        });
+        expect(await h.list()).toContain(
+            `  block, contested: User stated: Ship ${FAMILY} on Monday.\n  contested by ${id(1)}: "Assistant reported: Ship ${FAMILY} \\u202eon Friday."\n`,
+        );
+    });
+
     // Rejects a cut between code points, and one inside an escape.
     test("cuts a long text between clusters, and never behind a kept joiner", async () => {
         const letters = (count: number) => "a".repeat(count);
