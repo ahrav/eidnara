@@ -36,6 +36,11 @@ started again; then every byte that any of them wrote is searched.
   day `H322_PSIGNAL` names another signal than SIGKILL for the `P` kills of the server.
 - `H322_ACTS=...,fold,await-fold` (Pi's day) adds one long turn every two seconds behind the fold, until the request
   no longer carries a listed result or `H322_AWAIT` seconds have gone by: the wait for the next fold behind a kill.
+- `H322_REAL=1` (Pi's day) starts the daemon with the repository's `--harness-runtime` file, so the History
+  Summarizer's call runs as a model-execution child of the daemon through the pinned Pi closure, against the loopback
+  Bedrock peer of `packages/e2e-tests/src/bedrock-peer/`; `H322_PI_INSTALL` names the directory (mode 0700) that
+  keeps the closure's install between cells. There `R:<act>` has the peer keep the summarizer's request back and
+  ends the daemon with the child in flight, and `M:<act>` ends the child itself.
 - `table.ts`: the tables over the reports.
 - `run-batch.sh`: runs a list of cells, each under `env -i` with `HOME`, `TMPDIR` and the XDG directories inside the
   cell's own directory, and removes the directory behind the day.

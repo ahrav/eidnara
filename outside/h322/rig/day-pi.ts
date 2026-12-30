@@ -16,6 +16,8 @@ import { awaitStore } from "../../../packages/e2e-tests/src/pi-runner/rust-fixtu
 import { createPiIsolatedEnv, PI_CLI } from "../../../packages/e2e-tests/src/pi-runner/spawn";
 import { HermeticHostStack } from "../../../packages/e2e-tests/src/rust-runner/hermetic-host";
 import { writeUserFile } from "../../../packages/e2e-tests/src/user-file";
+import { detectHarnessRuntimeSources, ensurePiInstall, writeHarnessRuntime } from "../../../packages/e2e-tests/src/bedrock-peer/harness-runtime";
+import { BedrockPeer } from "../../../packages/e2e-tests/src/bedrock-peer/server";
 import { caseOf, formsOf, mark, N, NU, type Scan, Scanner } from "./lib";
 
 const [tag, outDir, armArg, killsArg = "none"] = process.argv.slice(2) as [string, string, string, string?];
@@ -112,7 +114,7 @@ mkdirSync(dataDir);
 const hostLogs = join(base, "host-logs");
 mkdirSync(hostLogs);
 const FULL = process.env.H322_FULL === "1";
-const skip = (path: string) => path.startsWith(caseDir) || path.startsWith(extDir) || path.startsWith(records) || (!FULL && /\/(node_modules|\.rustup|\.bun|\.npm|cache\/bun)\//.test(path));
+const skip = (path: string) => path.startsWith(caseDir) || path.startsWith(extDir) || path.startsWith(records) || (!FULL && /\/(node_modules|\.rustup|\.bun|\.npm|cache\/bun|harness-closures|node-compile-cache)\//.test(path));
 /** The search of every byte below the cell's directory, and beside it what the daemon's summarizer has been shown so far. */
 const scanNow = (at: string) => {
     const scan = scanner.scan(at, root, skip);
@@ -120,7 +122,36 @@ const scanNow = (at: string) => {
     report.summarizerAt.push({ at, shown: formsOf(existsSync(dumpPath) ? readFileSync(dumpPath, "utf8") : "", tag) });
     return scan;
 };
-const stack = await HermeticHostStack.start({ dataDir, fixtureBin: wrapper, daemonConfig, daemonEnv: { EIDNARA_FIXTURE_SUMMARIZER_DUMP: dumpPath } });
+// H322_REAL=1: the daemon's own model calls run as they do in an install with a model, through the pinned harness
+// closures that `--harness-runtime` names (a model-execution child of the daemon), against the repository's loopback
+// Bedrock peer, whose summarizer answer repeats the lines it is shown. The session's own model stays the scripted one.
+const CLOSURES = process.env.H322_REAL === "1";
+const REAL_MODEL = "us.anthropic.claude-haiku-4-5-20251001-v1:0";
+const SUMMARIZER_MODEL = CLOSURES ? `amazon-bedrock/${REAL_MODEL}` : "fixture/deterministic";
+const REAL_CREDENTIALS = { accessKeyId: "AKIDBEDROCKONLYE2E", secretAccessKey: "bedrock/only+e2e/secret", sessionToken: "bedrock-only-e2e-session-token", region: "us-east-1" };
+const REAL_ENV: Record<string, string> = CLOSURES ? { AWS_ACCESS_KEY_ID: REAL_CREDENTIALS.accessKeyId, AWS_SECRET_ACCESS_KEY: REAL_CREDENTIALS.secretAccessKey, AWS_SESSION_TOKEN: REAL_CREDENTIALS.sessionToken, AWS_REGION: REAL_CREDENTIALS.region } : {};
+const closurePeer = CLOSURES ? new BedrockPeer(REAL_CREDENTIALS) : undefined;
+const sentinelPeer = CLOSURES ? new BedrockPeer(REAL_CREDENTIALS) : undefined;
+let harnessRuntime: string | undefined;
+if (closurePeer && sentinelPeer) {
+    await closurePeer.start();
+    await sentinelPeer.start();
+    const detected = detectHarnessRuntimeSources();
+    if (!detected.ok) throw new Error(detected.reason);
+    const runtimeDir = join(base, "h322-runtime");
+    mkdirSync(runtimeDir, { mode: 0o700 });
+    harnessRuntime = writeHarnessRuntime({
+        dir: runtimeDir,
+        sources: detected.sources,
+        piInstall: ensurePiInstall({ cacheRoot: process.env.H322_PI_INSTALL }),
+        opencodeBaseUrl: closurePeer.http1Url,
+        piBaseUrl: closurePeer.h2Url,
+        anthropicSentinelUrl: sentinelPeer.http1Url,
+        credentials: REAL_CREDENTIALS,
+    });
+}
+daemonConfig.history_summarizer = { module_model: SUMMARIZER_MODEL };
+const stack = await HermeticHostStack.start({ dataDir, fixtureBin: wrapper, daemonConfig, daemonEnv: { EIDNARA_FIXTURE_SUMMARIZER_DUMP: dumpPath }, ...(harnessRuntime ? { harnessRuntime, credentialSource: REAL_ENV, startTimeoutMs: 180_000 } : {}) });
 // SAFETY: the rig reads the stack's child and calls its private start, which `restartHost` calls behind a kill of its own.
 const inner = stack as unknown as { child: ChildProcess | null; startHost(): Promise<void>; logPath: string };
 const logPath = inner.logPath;
@@ -191,7 +222,7 @@ let piKilled = false;
 let sessionFile: string | undefined;
 const eidnaraConfig = () => ({
     memory: { enabled: true, auto_capture: true, auto_promote: true, auto_search: { enabled: false }, git_commit_indexing: { enabled: false } },
-    history_summarizer: { model: "fixture/deterministic" },
+    history_summarizer: { model: SUMMARIZER_MODEL },
     execute_threshold_percentage: 25,
     ...(ARM === "H" ? { compaction: { enabled: false } } : {}),
     protected_tags: 1,
@@ -223,6 +254,7 @@ async function startPi(options: { isFork?: boolean } = {}): Promise<void> {
         piSettingsExtra: { packages: [env.pluginDir, extDir], compaction: { enabled: ARM === "H", keepRecentTokens: 300 } },
         modelContextLimit: WINDOW,
         command: PI_CLI ?? undefined,
+        ...(CLOSURES ? { extraEnv: REAL_ENV } : {}),
         ...(sessionFile ? { sessionFile, isFork: options.isFork } : {}),
     });
     await rpc.start();
@@ -423,6 +455,37 @@ function plantFaults(): void {
     }
 }
 
+// With the closures (H322_REAL): R:<act> holds the summarizer's request at the closure's provider, so that the
+// model-execution child is in flight, and ends the daemon with SIGKILL; M:<act> ends the model-execution child itself.
+const mKills = new Map(kills.filter((kill) => /^[RM]:/.test(kill)).map((kill) => [kill.slice(2), kill[0] as string]));
+let armedFor: string | undefined;
+const childrenOf = (pid: number): number[] => {
+    try {
+        return readdirSync(`/proc/${pid}/task`).flatMap((task) => readFileSync(`/proc/${pid}/task/${task}/children`, "utf8").split(" ").filter((item) => item.length > 0).map(Number));
+    } catch { return []; }
+};
+if (closurePeer) {
+    closurePeer.holds = (captured) => {
+        if (armedFor === undefined || captured.caller !== "history_summarizer") return undefined;
+        const act = armedFor;
+        armedFor = undefined;
+        return (async () => {
+            const kind = mKills.get(act) ?? "R";
+            const daemonPid = inner.child?.pid;
+            const children = daemonPid === undefined ? [] : childrenOf(daemonPid);
+            note(`the summarizer's request is held at the closure's provider in act ${currentAct}; the daemon ${daemonPid} has the children ${children.join(",") || "none"}`);
+            try { scanNow(`held:${currentAct}`); } catch (error) { note(`scan at the hold: ${String(error).slice(0, 200)}`); }
+            if (kind === "R") killDaemon(`R:${act}`);
+            else {
+                for (const pid of children) { try { process.kill(pid, "SIGKILL"); } catch { /* it is gone */ } }
+                report.killed.push({ kind: "P", spec: `M:${act}`, act: currentAct, atMs: Date.now() - t0, note: `the model-execution child ${children.join(",")} ended with SIGKILL` });
+                await Bun.sleep(300);
+                try { scanNow(`kill-${report.killed.length}:M:${act}@${currentAct}`); } catch (error) { note(`scan at the kill: ${String(error).slice(0, 200)}`); }
+            }
+            await Bun.sleep(1_500);
+        })();
+    };
+}
 // F:<act> ends the daemon with SIGKILL while the call is held; G:<act> with SIGTERM; C:<act> by the fixture's own orderly shutdown.
 const fKills = new Map(kills.filter((kill) => /^[FGC]:/.test(kill)).map((kill) => [kill.slice(2), kill[0] as string]));
 /** F:<act>: holds the daemon's next model call of its own open (the fixture's control), and ends the daemon while the
@@ -507,6 +570,7 @@ try {
     for (const [name, act] of day) {
         if (only && !only.includes(name)) continue;
         currentAct = name;
+        if (mKills.has(name)) armedFor = name;
         if (fKills.has(name)) await holdAndKill(name).catch((error) => note(`hold in ${name}: ${String(error).slice(0, 200)}`));
         const from = Date.now();
         let ok = true;
@@ -532,6 +596,8 @@ try {
     (report.requests as Record<string, unknown>).history = { requestsWithBlock: histories.filter((text) => text.length > 0).length, longestChars: Math.max(0, ...histories.map((text) => text.length)), all: formsOf(histories.join("\n"), tag), requestsWithListedOnly: histories.filter(listedOnly).length };
     const dump = existsSync(dumpPath) ? readFileSync(dumpPath, "utf8") : "";
     report.summarizer = { requests: dump.split("\n").filter((line) => line.length > 0).length, shown: formsOf(dump, tag) };
+    // The daemon's own model calls as the closure's provider saw them (H322_REAL): which callers, and the words of the cell in their requests.
+    if (closurePeer) (report as Record<string, unknown>).real = { callers: closurePeer.callers().reduce<Record<string, number>>((sum, caller) => { sum[caller] = (sum[caller] ?? 0) + 1; return sum; }, {}), statuses: closurePeer.requests.map((request) => request.status), shown: formsOf(closurePeer.requests.map((request) => `${request.system}\n${request.request?.messages ?? ""}`).join("\n"), tag), sentinel: sentinelPeer?.requests.length ?? 0 };
     if (process.env.H322_DUMP === "1") writeFileSync(join(outDir, `pi-${tag}.requests.jsonl`), bodies.map((body) => JSON.stringify(body)).join("\n"));
     note(`log lines on transient: ${[...new Set(stack.hostLog().split("\n").filter((line) => /transient|left out/i.test(line)).map((line) => line.replace(/^\S+ /, "").slice(0, 200)))].slice(0, 6).join(" | ")}`);
 } catch (error) {
@@ -541,8 +607,9 @@ try {
     dayOver = true;
     mkdirSync(outDir, { recursive: true });
     writeFileSync(join(outDir, `pi-${ARM}-${tag}.json`), JSON.stringify(report, null, 1));
-    await rpc?.shutdown().catch(() => undefined);
     await mock.stop().catch(() => undefined);
+    await closurePeer?.stop().catch(() => undefined);
+    await sentinelPeer?.stop().catch(() => undefined);
     intentional = true;
     if (process.env.H322_KEEP === "1") {
         const { spawnSync } = await import("node:child_process");

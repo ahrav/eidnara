@@ -51,15 +51,15 @@ const isListedOnly = (form: string) => LISTED_ONLY.includes(form.replace("+", ""
 const isEcho = (form: string) => ECHO.includes(form.replace("+", ""));
 const say = (line = "") => console.log(line);
 const cellsOf = (harness: string, arm: string) => reports.filter((report) => report.harness === harness && report.arm === arm);
-const kindOf = (kill: Kill) => (kill.spec.startsWith("B:") ? "B" : kill.spec.startsWith("F:") ? "F" : kill.kind === "P" ? "P" : kill.spec.startsWith("T:") ? "T" : "D");
+const kindOf = (kill: Kill) => (kill.spec.startsWith("B:") ? "B" : /^[FGCR]:/.test(kill.spec) ? "F" : kill.spec.startsWith("M:") ? "M" : kill.kind === "P" ? "P" : kill.spec.startsWith("T:") ? "T" : "D");
 const median = (values: number[]) => { const sorted = values.slice().sort((a, b) => a - b); return sorted.length === 0 ? "n/a" : String(sorted[Math.floor(sorted.length / 2)]); };
 
 say(`# Seat h322: the tables (${reports.length} cells)`);
 say();
 say("## 1. The cells and the kills");
 say();
-say("| harness | arm | cells | days that ran to their end | kill instants with a search behind them | D: the daemon at the n-th write call of one of its threads (strace) | T: the daemon at the rig's instant | P: the harness's process, the plugin in it | B: the daemon and the harness at one instant | F: the daemon while a model call of its own is held open |");
-say("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
+say("| harness | arm | cells | days that ran to their end | kill instants with a search behind them | D: the daemon at the n-th write call of one of its threads (strace) | T: the daemon at the rig's instant | P: the harness's process, the plugin in it | B: the daemon and the harness at one instant | F: the daemon while a model call of its own is held open | M: the model-execution child of that call |");
+say("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
 const total = { cells: 0, kills: 0 };
 for (const harness of ["pi", "oc"]) {
     for (const arm of ARMS) {
@@ -69,12 +69,12 @@ for (const harness of ["pi", "oc"]) {
         total.cells += cells.length;
         const both = new Set(cells.flatMap((cell) => cell.killed.filter((kill) => kindOf(kill) === "B").map((kill) => `${cell.tag} ${kill.spec}`))).size;
         const of = (kind: string) => killed.filter((kill) => kindOf(kill) === kind).length;
-        const instants = of("D") + of("T") + of("P") + of("F") + both;
+        const instants = of("D") + of("T") + of("P") + of("F") + of("M") + both;
         total.kills += instants;
-        say(`| ${harness} | ${arm}: ${ARM_SAYS[arm]} | ${cells.length} | ${cells.filter((cell) => !cell.failed).length} | ${instants} | ${of("D")} | ${of("T")} | ${of("P")} | ${both} | ${of("F")} |`);
+        say(`| ${harness} | ${arm}: ${ARM_SAYS[arm]} | ${cells.length} | ${cells.filter((cell) => !cell.failed).length} | ${instants} | ${of("D")} | ${of("T")} | ${of("P")} | ${both} | ${of("F")} | ${of("M")} |`);
     }
 }
-say(`| all | | ${total.cells} | | ${total.kills} | | | | | |`);
+say(`| all | | ${total.cells} | | ${total.kills} | | | | | | |`);
 say();
 say("The act of the day in which each kill fell (arms L, Lw and H together; `D`, `T`, `P` as above):");
 say();
@@ -219,7 +219,7 @@ say();
 say("The requests are those that the recording provider saw from the session's harness. `lp` is the long word of a listed result; `<session-history>` is Eidnara's block of summaries in a request.");
 say();
 say("| harness | arm | cells | requests a day (median) | first and last request that held `lp` (median) | requests that held `lp` (median) | requests that held an answer's `la` (median) | requests with `<session-history>` (median), its longest (chars, max) | requests whose `<session-history>` held a listed-only form (sum over cells) | the daemon's summarizer: requests (median); cells in which it was shown a listed-only form by the search before the edit, and by the end |");
-say("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
+say("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
 for (const harness of ["pi", "oc"]) {
     for (const arm of ARMS) {
         for (const [label, pick] of [["no kill", (cell: Report) => cell.killed.length === 0], ["with a kill", (cell: Report) => cell.killed.length > 0]] as const) {

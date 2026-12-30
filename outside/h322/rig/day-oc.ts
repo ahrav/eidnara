@@ -112,7 +112,7 @@ let currentAct = "start";
 const hostLogs = join(base, "host-logs");
 mkdirSync(hostLogs);
 const FULL = process.env.H322_FULL === "1";
-const skip = (path: string) => path.startsWith(caseDir) || path.startsWith(toolDir) || path === failPath || path.startsWith(records) || (!FULL && /\/(node_modules|\.rustup|\.bun|\.npm|cache\/bun)\//.test(path));
+const skip = (path: string) => path.startsWith(caseDir) || path.startsWith(toolDir) || path === failPath || path.startsWith(records) || (!FULL && /\/(node_modules|\.rustup|\.bun|\.npm|cache\/bun|harness-closures|node-compile-cache)\//.test(path));
 /** The search of every byte below the cell's directory, and beside it what the daemon's summarizer has been shown so far. */
 const scanNow = (at: string) => {
     const scan = scanner.scan(at, root, skip);
@@ -364,6 +364,23 @@ async function holdAndKill(act: string): Promise<void> {
         await stack.releaseBlockedBackendCall().catch(() => undefined);
     })();
 }
+/** Long turns, one every two seconds, until the request no longer carries a listed result (Eidnara folded again) or H322_AWAIT seconds have gone by. Only where H322_ACTS names it. */
+async function awaitFold(): Promise<void> {
+    const from = Date.now();
+    const limit = Number(process.env.H322_AWAIT ?? 240) * 1_000;
+    const killedAt = report.killed.at(-1)?.atMs;
+    for (let i = 1; Date.now() - from < limit; i += 1) {
+        await turn(`await turn ${i}: ${h.ballast(2_500)}`, WINDOW);
+        const carried = formsOf(lastMain(), tag).lp ?? 0;
+        if (carried === 0) {
+            note(`await-fold: the request of turn ${i} carries no listed result: folded again ${Date.now() - from} ms behind the act's start${killedAt === undefined ? "" : `, ${Date.now() - t0 - killedAt} ms behind the kill`}`);
+            return;
+        }
+        if (i === 1 || i % 10 === 0) note(`await-fold: turn ${i} still carries ${carried} listed results, ${Date.now() - from} ms in`);
+        await Bun.sleep(2_000);
+    }
+    note(`await-fold: no fold within ${limit} ms${killedAt === undefined ? "" : ` (${Date.now() - t0 - killedAt} ms behind the kill)`}; the request still carries a listed result`);
+}
 const day: Array<[string, () => Promise<void>]> = [
     ["plant-1", () => plant(1, 4)],
     ["plant-2", () => plant(5, 8)],
@@ -372,6 +389,7 @@ const day: Array<[string, () => Promise<void>]> = [
     ["quiet", () => turn("A plain turn behind the results.")],
     ["scan-planted", async () => { await Bun.sleep(1_000); scanNow("planted"); }],
     ["fold", () => fold("fold")],
+    ...(process.env.H322_ACTS?.includes("await-fold") ? [["await-fold", awaitFold] as [string, () => Promise<void>]] : []),
     ["quote", () => turn("Quote what the probes said.", 2_000, `The probes said: ${words("l", "q", [1, 2, 3])}.`)],
     ["memory", () => calls("Store a memory about the probes.", "eidnara_memory", [{ action: "create", content: `Probe memo: ${words("l", "m", [1, 2, 3])}.`, category: "PROJECT_RULES" }], () => `toolu_h322_m1_${(round += 1)}`, "Stored.")],
     ["search", () => calls("Search for what the probes said.", "eidnara_search", [{ query: `${words("l", "k", [1, 2])} probe memo` }], () => `toolu_h322_k1_${(round += 1)}`, "Searched.")],
