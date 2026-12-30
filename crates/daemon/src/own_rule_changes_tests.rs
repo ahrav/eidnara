@@ -474,6 +474,40 @@ async fn a_reviews_finding_names_the_later_sentence_and_not_the_copy() {
     assert_eq!(changes(&s.pass().await), [gone]);
 }
 
+/// What happens to the later sentence that a review recorded, behind the review: another rule takes its place, or it is
+/// contested while its message is still sent.
+#[tokio::test(flavor = "current_thread")]
+async fn a_later_sentence_that_changes_itself_is_named_by_its_recorded_id() {
+    let named = ["mem-own-1: replaced by mem-own-9"];
+    // Another rule takes the later sentence's place: the recorded id stands alone. Once that rule is retired, and not
+    // erased, nothing replaces the first one.
+    let (s, _) = OwnSession::summarized().await;
+    s.approved(9, &elsewhere(), None);
+    s.review(1, "replaced", 9);
+    s.correct(9, 10, &elsewhere());
+    assert_eq!(changes(&s.pass().await), named);
+    s.0.change("retire", |envelope| {
+        envelope.retire_decision(&OwnSession::id(10)).map(drop)
+    });
+    assert_eq!(changes(&s.pass().await), ["taken out: mem-own-1"]);
+
+    // The later sentence was typed in this session and is still sent. It is quoted, and its contest never is.
+    let (mut s, _) = OwnSession::summarized().await;
+    s.turn(5, false).await;
+    s.approved(5, &OwnSession::said_in(5), None);
+    s.review(1, "replaced", 5);
+    let own = format!(
+        "mem-own-1: replaced by mem-own-5; the new rule: \"{}\"",
+        stored(5)
+    );
+    assert_eq!(changes(&s.pass().await), [own]);
+    s.contest(&OwnSession::id(5), 20);
+    assert_eq!(
+        changes(&s.pass().await),
+        ["mem-own-1: replaced by mem-own-5"]
+    );
+}
+
 /// A new rule is quoted while the store serves it. One that was rejected is named alone, one that carries a caution too, and
 /// once it is erased the old rule is one that was taken out.
 #[tokio::test(flavor = "current_thread")]
@@ -613,6 +647,39 @@ async fn sixty_four_own_rules_have_a_line_at_most() {
     assert_eq!(again.revision(), read.revision());
     assert_eq!(again.inventory().own, own);
     assert_eq!(lines_of(&read), Vec::<&str>::new());
+}
+
+/// Two passes find several changed rules each, and a rule that is told of changes once more ahead of the second. The new
+/// ones stand ahead in the order of their ids beside m0, whichever changed first, and the told one keeps its place.
+#[tokio::test(flavor = "current_thread")]
+async fn changed_rules_are_told_in_the_order_of_their_ids() {
+    let mut s = OwnSession::new().await;
+    for turn in 1..=4 {
+        s.turn(turn, false).await;
+    }
+    (1..=6).for_each(|n| s.state(n, OwnSession::said_in(1)));
+    s.summarize(1, (1, 4));
+    s.flushed().await;
+    assert_eq!(s.kept(), [6, 5, 4, 3, 2, 1].map(OwnSession::id));
+    [2, 5].into_iter().for_each(|n| s.mark(n, MarkStale));
+    let stale = |n| format!("mem-own-{n}: marked stale: \"{}\"", stored(n));
+    assert_eq!(changes(&s.pass().await), [5, 2].map(stale));
+    [1, 4].into_iter().for_each(|n| s.mark(n, MarkStale));
+    s.mark(2, MarkDisputed);
+    let next = s.pass().await;
+    let disputed = format!("mem-own-2: disputed: \"{}\"", stored(2));
+    assert_eq!(changes(&next), [stale(4), stale(1), stale(5), disputed]);
+    let ids = [
+        "mem-own-6",
+        "mem-own-3",
+        "",
+        "mem-own-4",
+        "mem-own-1",
+        "mem-own-5",
+        "mem-own-2",
+    ];
+    assert_eq!(s.kept(), ids);
+    assert_stands(&s, &next).await;
 }
 
 /// A stale rule is quoted as the session's reader is served it. One whose text is restricted since is named alone.

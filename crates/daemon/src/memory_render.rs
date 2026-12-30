@@ -176,7 +176,7 @@ pub(crate) fn push_category_open(out: &mut String, category: &str) {
 /// The sections that render before the facts, and the ones that render after them. Their rows
 /// render, and enter the block's revision, in the order the caller supplies: the caller ranks
 /// the files by use and the work by recency, and supplies the `ALSO_IN_MEMORY` lines in the
-/// order of [`also_in_memory_rows`] and the changed rules with the newest change first.
+/// order of [`also_in_memory_rows`] and the changed rules in the order of their ids beside m0.
 pub(crate) const SECTIONS_BEFORE_FACTS: &[&str] = &[UNREAD_DOCS_SECTION, NAMED_FILES_SECTION];
 pub(crate) const SECTIONS_AFTER_FACTS: &[&str] = &[
     CURRENT_WORK_SECTION,

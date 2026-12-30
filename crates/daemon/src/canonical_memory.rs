@@ -2085,6 +2085,29 @@ mod tests {
         super::injectable_snapshot(response, Vec::new(), &HashMap::new(), budget)
     }
 
+    /// The lookup leaves two chains unresolved. The line that stood for the one goes on with its quote, no line is made for
+    /// the other, and both ids stay.
+    #[test]
+    fn an_unresolved_chain_keeps_the_line_that_stood_and_makes_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = kernel::KernelStore::open(dir.path()).unwrap();
+        let ids = ["mem_told".to_owned(), "mem_new".to_owned()];
+        let project = project("/projects/one");
+        let budget = EvalBudget::unbounded();
+        let (_, changes) = store
+            .preview_within_budget(&budget, |preview| {
+                let of = |id| Became::of(preview, &project, (id, ChainEntry::Unresolved), &[]);
+                ids.iter().map(|id| of(id)).collect::<Result<Vec<_>, _>>()
+            })
+            .unwrap();
+        let line = "mem_told: marked stale: \"Name it so.\"".to_owned();
+        let found = (changes, HashMap::new());
+        let (told, kept) = told_changes(ids.to_vec(), found, std::slice::from_ref(&line));
+        let told: Vec<_> = told.into_iter().map(|row| row.content).collect();
+        assert_eq!(told, [line]);
+        assert_eq!(kept, ids);
+    }
+
     fn lagging(lag_positions: i64) -> Observed {
         Observed::ServedWhileDerivedLag {
             consumers: 2,
