@@ -138,7 +138,7 @@ export interface RoadHarness {
 const create = (content: string) => ({ action: "create", content, category: "PROJECT_RULES" });
 
 /**
- * The line below the header of each hit for `token`. Below that can stand a record, which quotes the sentence as well.
+ * The line below the header of each hit for `token`, without its indent. Below it can stand a record of the same words.
  * A cut read throws, and so does a result that states neither a hit nor the miss for `token`.
  */
 function hitTexts(result: string, token: string): string[] {
@@ -147,7 +147,7 @@ function hitTexts(result: string, token: string): string[] {
     const isMiss = result.includes(`No results found for "${token}" in the memories of `);
     if (result.includes("read was truncated") || (texts.length === 0 && !isMiss))
         throw new Error(`memory was not searched: ${result}`);
-    return texts;
+    return texts.map((text) => text.trimStart());
 }
 
 /** The first request from `from` on that is the conversation's: the extractor and a title call are offered no tool. */
