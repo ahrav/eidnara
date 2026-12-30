@@ -2300,14 +2300,11 @@ The native drain processes at most 160 work items per
 invocation, readings and extraction batches alike. No reading or extraction runs
 in the daemon after a harness exits; unfinished sources await a later connected
 harness or expire (`memory.capture`, above). Where capture is on and a
-summarizer model is configured, Pi tries the queue a quarter of a second and two
+summarizer model is configured, Pi schedules drains a quarter of a second and two
 and a half seconds after a TUI or RPC session opens, without waiting for the
 reads to finish. Print and JSON runs skip only these opening attempts. The
-normal drains at each prompt and after each run still apply. Behind an extraction
-that ended `provider_unavailable` a plugin claims nothing for the project for a
-pause of 16 seconds, doubled at each further such end up to 128 seconds; what
-would have drained inside it does so once, at its end. Where capture is
-on and a summarizer model is configured, OpenCode tries the queue as well, once
+normal drains at each prompt and after each run still apply. Where capture is
+on and a summarizer model is configured, OpenCode schedules an opening drain once
 while its plugin runs for each session that it does not know as a subagent's:
 as it creates the session, as a terminal of Eidnara's plugin names one that is
 opened again, or at the first prompt of an `opencode run` that hosts its own
@@ -2318,7 +2315,18 @@ one of the project's sessions is still noted, neither confirmed nor given up; a
 deletion note the plugin cannot read holds back opening drains for every
 project. An opening that a note holds back does not count, so the next time that
 a terminal names the session is its opening. Neither the opening nor a prompt
-waits for that drain, and its calls of `memory.capture.next` name no `model`. A
+waits for that drain, and its calls of `memory.capture.next` name no `model`.
+When a reading or an extraction ends with `provider_unavailable`, the plugin
+holds its drains of that project for 16 seconds, doubling each further pause up
+to 128 seconds and starting again at 16 when a model call for the project returns
+output or ends with `model_failed` or `output_limit`; the failed pass counts
+among those held, and a drain still open at the pause's end needs no new trigger
+to take one pass for the latest eligible turn or Pi opening attempt it holds, if
+any, then one for each other eligible OpenCode session whose opening it holds.
+Before each `memory.capture.next`, OpenCode makes a bounded resend of noted
+deletions if one is still open for the project or a note cannot be read; a
+refusal does not by itself stop a turn's claim, but a close during that resend
+does. A
 judging run that a drained `next` started (above) is the daemon's own and can
 outlive the harness that called.
 
