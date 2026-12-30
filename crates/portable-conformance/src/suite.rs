@@ -16,7 +16,7 @@ use portable_contract::{
     MAX_LIST_ENTRIES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES,
     MAX_WORK_OUTPUT_BYTES, Malformed, MemoryContent, NAME_BYTES, Operation, PutForm, ReachBody,
     ReachOutcome, ReachRequest, ReachSource, ReadBody, ReadOutcome, ReadRequest, Refusal,
-    ResultForm, Retention, Scope, WriteBody, WriteForm, WriteOutcome, choose_version,
+    ResultForm, Retention, Scope, WriteBody, WriteForm, WriteOutcome, WriteRequest, choose_version,
     decode_answer, decode_request,
 };
 use serde::Serialize;
@@ -25,7 +25,7 @@ use serde_json::Map;
 use crate::case::{
     BindCall, BindExpect, CaptureCall, CaptureCallForm, CaptureExpect, Case, CaseError, EndCall,
     EndExpect, FindCall, FindExpect, Grant, KeyRef, MEMORY_SOURCE, Needed, ReachCall, ReachExpect,
-    ReadCall, ReadWord, Step, WorkspaceStatement, WriteCall, WriteCallForm, WriteExpect,
+    ReadCall, ReadWord, Step, WorkspaceStatement, WriteCall, WriteCallForm, WriteExpect, WriteStep,
     holds_alike, load_cases, may_name, of_contract, one_report, source_name,
 };
 use crate::provider::{
@@ -241,6 +241,8 @@ struct CaseState {
     versions: BTreeMap<u32, bool>,
     finds: HashMap<String, FindBody>,
     reads: HashMap<String, ReadBody>,
+    /// Each named `write` as it was sent, with its answer.
+    writes: HashMap<String, (WriteRequest, WriteBody)>,
     /// The leased work of each `work` step that named its piece.
     pieces: HashMap<String, LeasedWork>,
     /// The text of each part that an `offer` of the case held, with the names of its gateway's binding, or with three empty
@@ -434,6 +436,7 @@ impl Run<'_> {
             served: None,
             versions: BTreeMap::new(),
             reads: HashMap::new(),
+            writes: HashMap::new(),
             pieces: HashMap::new(),
             offered: Vec::new(),
             quoted: Vec::new(),
@@ -476,6 +479,7 @@ impl Run<'_> {
                         directory: target.directory.clone(),
                         existing_project: statement.existing_project,
                         resolves: !statement.unresolved,
+                        has_repository: !statement.without_repository,
                     })
                     .map_err(failed)?;
                 state.workspaces.insert(statement.name.clone(), target);
@@ -908,17 +912,37 @@ impl Run<'_> {
     }
 
     /// Holds a `write` to its case, and to `denied` exactly where its binding does not allow it, and moves the memory of one
-    /// that is `written`. A build that answers one `denied` serves version 2, which defines it.
-    fn write(&mut self, state: &mut CaseState, write: &WriteCall) -> Result<(), String> {
-        let handle = state.handle(write.handle_of.as_ref().unwrap_or(&write.gateway));
-        let request = write.request(self.request_id(), handle, |key| state.pair(key));
+    /// that is `written`. A build that answers one `denied` serves version 2, which defines it. One that is sent again is held
+    /// to the first answer where it is `written`, and moves nothing.
+    fn write(&mut self, state: &mut CaseState, write: &WriteStep) -> Result<(), String> {
+        let request_id = self.request_id();
+        let (gateway, handle_of, expect, request) = match write {
+            WriteStep::Call(write) => {
+                let handle = state.handle(write.handle_of.as_ref().unwrap_or(&write.gateway));
+                let request = write.request(request_id, handle, |key| state.pair(key));
+                (
+                    &write.gateway,
+                    write.handle_of.as_ref(),
+                    &write.expect,
+                    request,
+                )
+            }
+            WriteStep::Again(again) => {
+                let request = WriteRequest {
+                    request_id,
+                    handle: state.handle(&again.gateway),
+                    ..state.writes[&again.again].0.clone()
+                };
+                (&again.gateway, None, &again.expect, request)
+            }
+        };
         let extra = Map::new();
         let sent = Sent { request, extra };
-        let answer = self.provider.write(&write.gateway, &sent).map_err(failed)?;
+        let answer = self.provider.write(gateway, &sent).map_err(failed)?;
         let (id, malformed) = judged(&sent.line());
         echoed(id.as_deref(), answer.request_id.as_deref())?;
         encodes(&answer.body)?;
-        let is_met = match (&write.expect, &answer.body) {
+        let is_met = match (expect, &answer.body) {
             (WriteExpect::Refused(expected), WriteBody::Refused { refusal }) => expected == refusal,
             (expected, WriteBody::Answered(outcome)) => matches!(
                 (expected, outcome),
@@ -936,8 +960,7 @@ impl Run<'_> {
                 WriteBody::Answered(outcome) => write_word(outcome).to_owned(),
             };
             return Err(format!(
-                "expected the `write` to answer {:?}, it answers {answered}",
-                write.expect
+                "expected the `write` to answer {expect:?}, it answers {answered}"
             ));
         }
         if let WriteBody::Answered(outcome) = &answer.body {
@@ -946,17 +969,32 @@ impl Run<'_> {
         if malformed {
             return Ok(());
         }
-        let (gateway, handle_of) = (&write.gateway, write.handle_of.as_ref());
-        if state.allows(gateway, handle_of, &write.source, Operation::Write)
-            == (write.expect == WriteExpect::Denied)
+        if state.allows(gateway, handle_of, &sent.request.source, Operation::Write)
+            == (*expect == WriteExpect::Denied)
         {
             return Err(
                 "a `write` answers denied exactly where its binding does not allow it".into(),
             );
         }
         state.shows_version(CONTRACT_VERSION_2, true)?;
-        if let WriteBody::Answered(outcome) = &answer.body {
-            state.took_effect(write, outcome)?;
+        match write {
+            WriteStep::Call(write) => {
+                if let WriteBody::Answered(outcome) = &answer.body {
+                    state.took_effect(write, outcome)?;
+                }
+                if let Some(name) = &write.name {
+                    (state.writes).insert(name.clone(), (sent.request, answer.body));
+                }
+            }
+            WriteStep::Again(again) => {
+                let is_written = matches!(expect, WriteExpect::Written { .. });
+                if is_written && answer.body != state.writes[&again.again].1 {
+                    return Err(
+                        "the `write` sent again answers another pair than it did the first time"
+                            .into(),
+                    );
+                }
+            }
         }
         Ok(())
     }

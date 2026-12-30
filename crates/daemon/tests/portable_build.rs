@@ -397,12 +397,7 @@ fn the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon() 
     let mut provider = build.provider();
     provider.open(None).expect("the build starts");
     let workspace = "ws-reference";
-    let statement = Statement::Workspace {
-        workspace: workspace.to_owned(),
-        directory: None,
-        existing_project: false,
-        resolves: true,
-    };
+    let statement = Statement::workspace(workspace);
     provider.seed(&statement).expect("the workspace is stated");
     let content = MemoryContent {
         category: "FACT".to_owned(),
@@ -860,12 +855,7 @@ fn a_query_that_is_a_record_s_key_finds_no_record_whose_text_lacks_it() {
     let build = Build::new();
     let mut provider = build.provider();
     provider.open(None).expect("the build starts");
-    let workspace = Statement::Workspace {
-        workspace: "ws".to_owned(),
-        directory: None,
-        existing_project: false,
-        resolves: true,
-    };
+    let workspace = Statement::workspace("ws");
     provider.seed(&workspace).expect("the workspace is stated");
     let put = |provider: &mut BuildProvider, summary: &str| {
         let put = Statement::Put {
@@ -960,12 +950,7 @@ fn a_gateway_that_ended_for_a_lost_daemon_answers_unavailable_and_binds_anew() {
     let build = Build::new();
     let mut provider = build.provider();
     provider.open(None).expect("the build starts");
-    let workspace = Statement::Workspace {
-        workspace: "ws-lost".to_owned(),
-        directory: None,
-        existing_project: false,
-        resolves: true,
-    };
+    let workspace = Statement::workspace("ws-lost");
     provider.seed(&workspace).expect("the workspace is stated");
     let bind = || {
         sent(BindRequest {
@@ -1909,12 +1894,7 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
         ("x withheld x ok", None, 4),
     ];
     // The workspace and the one memory each provider below seeds.
-    let workspace = Statement::Workspace {
-        workspace: "ws-seed".to_owned(),
-        directory: None,
-        existing_project: false,
-        resolves: true,
-    };
+    let workspace = Statement::workspace("ws-seed");
     let memory = Memory {
         content: MemoryContent {
             category: "FACT".to_owned(),
@@ -2282,12 +2262,7 @@ fn a_close_with_a_crash_status_and_a_second_run_on_one_provider_fail() {
         "a stop whose gateway fails to close still stops the daemon"
     );
     provider.open(None).expect("the launcher starts again");
-    let workspace = Statement::Workspace {
-        workspace: "ws".to_owned(),
-        directory: None,
-        existing_project: false,
-        resolves: true,
-    };
+    let workspace = Statement::workspace("ws");
     provider.seed(&workspace).expect("the first statement");
     provider.open(None).expect("the next case opens");
     let again = provider.seed(&workspace).err();
@@ -2626,12 +2601,7 @@ fn a_restart_of_the_store_closes_the_open_gateway_and_stops_and_starts_the_daemo
         ("SEED_ANSWERS", "ok ok"),
     ]);
     provider.open(None).expect("the launcher starts");
-    let workspace = Statement::Workspace {
-        workspace: "ws".to_owned(),
-        directory: None,
-        existing_project: false,
-        resolves: true,
-    };
+    let workspace = Statement::workspace("ws");
     provider.seed(&workspace).expect("the workspace is stated");
     let memory = Memory {
         content: MemoryContent {
@@ -3269,12 +3239,7 @@ fn a_tool_server_leaves_the_active_selection_and_the_connection_record_as_they_s
     let mut provider = build.provider();
     provider.open(None).expect("the build starts");
     let workspace = "ws-kept".to_owned();
-    let statement = Statement::Workspace {
-        workspace: workspace.clone(),
-        directory: None,
-        existing_project: false,
-        resolves: true,
-    };
+    let statement = Statement::workspace(&workspace);
     provider.seed(&statement).expect("the workspace is stated");
     let memory = Memory {
         content: MemoryContent {
@@ -3415,6 +3380,14 @@ fn every_case_of_version_2_that_a_real_build_serves_passes_on_it() {
         .stop()
         .expect("the last case's gateways close and the daemon stops");
     assert_eq!(build.state(), "stopped", "the run left its daemon running");
+}
+
+#[test]
+fn the_provider_of_a_real_build_makes_a_repository_entry_but_where_none_is_stated() {
+    let build = Build::new();
+    let mut provider = build.provider();
+    version_2::makes_a_repository_entry_but_where_none_is_stated(&mut provider);
+    provider.stop().expect("the daemon stops");
 }
 
 /// One Find answers each of three people what her host granted of the six scopes, on a real build, which leaves no daemon
