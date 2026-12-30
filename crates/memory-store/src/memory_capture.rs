@@ -207,11 +207,12 @@ const WAITS_FOR_SESSION_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_
 const UNPREPARED_OF_HARNESS_SQL: &str = "SELECT project,job_id,rowid FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE harness=?1 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL";
 const HIGHEST_ROWID_SQL: &str = "SELECT COALESCE(MAX(rowid),0) FROM memory_capture_jobs";
 /// The last row behind row `?2` of each message of the project that the JSON array `?3` names, as pairs of a session
-/// and a message id, with the clock of its enqueue: SQLite takes a bare column from the row that holds the `MAX`. The
+/// and a message id, with the clock of its enqueue and whether it waits: SQLite takes a bare column from the row that
+/// holds the `MAX`. The
 /// read runs one search of a session's rows for each named pair, so its cost is the number of
 /// pairs times the messages of each pair's session behind that row, finished ones among them, and its answer grows
 /// with the messages named: neither grows with the rows of any other session.
-const QUEUED_BEHIND_SQL: &str = "SELECT job.session_id,job.message_id,MAX(job.rowid),job.created_at_ms FROM json_each(?3) AS named CROSS JOIN memory_capture_jobs AS job INDEXED BY idx_memory_capture_session_project ON job.session_id=named.value->>0 AND job.project=?1 WHERE job.message_id=named.value->>1 AND job.rowid>?2 GROUP BY job.session_id,job.message_id";
+const QUEUED_BEHIND_SQL: &str = "SELECT job.session_id,job.message_id,MAX(job.rowid),job.created_at_ms,job.commit_seq IS NULL AND job.abandoned_at_ms IS NULL FROM json_each(?3) AS named CROSS JOIN memory_capture_jobs AS job INDEXED BY idx_memory_capture_session_project ON job.session_id=named.value->>0 AND job.project=?1 WHERE job.message_id=named.value->>1 AND job.rowid>?2 GROUP BY job.session_id,job.message_id";
 /// Whether a row of the project ahead of row `?2` has a later clock than `?3`.
 const LATER_CLOCK_AHEAD_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE project=?1 AND rowid<?2 AND created_at_ms>?3)";
 
@@ -530,9 +531,9 @@ pub struct CaptureRow<'a> {
     pub rowid: i64,
 }
 
-/// Messages of the queue, each a session and a message id, with the number of its last row and the clock of that row's
-/// enqueue.
-pub type QueuedMessages = HashMap<(String, String), (i64, i64)>;
+/// Messages of the queue, each a session and a message id, with the number of its last row, the clock of that row's
+/// enqueue, and whether the row waits.
+pub type QueuedMessages = HashMap<(String, String), (i64, i64, bool)>;
 
 /// Only content-free state is exposed by the status surface.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -1462,7 +1463,10 @@ impl MemoryStore {
             .with_conn(|conn| {
                 conn.prepare_cached(QUEUED_BEHIND_SQL)?
                     .query_map(params![project, rowid, named], |row| {
-                        Ok(((row.get(0)?, row.get(1)?), (row.get(2)?, row.get(3)?)))
+                        Ok((
+                            (row.get(0)?, row.get(1)?),
+                            (row.get(2)?, row.get(3)?, row.get(4)?),
+                        ))
                     })?
                     .collect()
             })
@@ -5120,7 +5124,8 @@ mod tests {
                 .unwrap()
         };
         let queued = |session: &str, message: &str, id, now_ms| {
-            (pair(session, message), (row(id).rowid, now_ms))
+            let waits = [&source, &ahead, &pending, &frozen, &edited].contains(&id);
+            (pair(session, message), (row(id).rowid, now_ms, waits))
         };
         assert!(row(&edited).rowid > row(&frozen).rowid);
         let behind_the_source = HashMap::from([

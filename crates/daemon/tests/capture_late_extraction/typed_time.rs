@@ -616,6 +616,36 @@ async fn a_rule_stated_again_is_no_later_than_the_arrival_of_the_repeat() {
     morning.end(-5 * MINUTE_MS).await;
 }
 
+/// A sentence of two past ten waits in the other harness, and the user edits the message of the rule, typed at ten, but
+/// for the rule's own words. The sentence is read ahead of the edit and replaces nothing: the time of the rule's first
+/// words does not decide beside an edit that is yet to be read. The edit is read then, and the rule still stands. It
+/// rejects a daemon that compares the first words' time with the row of the edit.
+#[tokio::test]
+async fn a_rule_outlives_a_sentence_that_is_read_ahead_of_an_edit_of_its_message() {
+    if ran_in_a_child(
+        "typed_time::a_rule_outlives_a_sentence_that_is_read_ahead_of_an_edit_of_its_message",
+    ) {
+        return;
+    }
+    let morning = Morning::start().await;
+    let (daemon, opencode) = (&morning.daemon, morning.opencode);
+    morning.store_the_rule(PI_SESSION, Some(0)).await;
+    let sentence = ("typed-2", FIRST);
+    morning.offer(opencode, sentence, Some(2 * MINUTE_MS)).await;
+    morning
+        .offer(PI_SESSION, ("typed-1", EDITED), Some(0))
+        .await;
+    extract_on(daemon, opencode, replaces_the_rule).await;
+    assert_the_correction_stands(daemon).await;
+    extract_on(daemon, PI_SESSION, repeats_the_rule).await;
+    assert_drained(daemon, 3).await;
+    let (_, record) = record_of(daemon, CORRECTION).await;
+    assert_eq!(record["message"], "typed-1", "{record}");
+    assert_eq!(delivered_of(daemon, CORRECTION).await, 1);
+    assert_eq!(delivered_of(daemon, FIRST).await, 0);
+    morning.end(0).await;
+}
+
 /// A message typed at ten holds other words first. A sentence of five past ten waits in the other harness, and the user
 /// edits the message into the rule, which its harness offers under the same id and with the time of the first words. The
 /// edit is the user's later word: the rule has no typed time, the order of arrival decides, and the rule stands. It
@@ -659,7 +689,6 @@ async fn a_repeat_is_recorded_beside_a_message_typed_between_it_and_its_rule() {
         return;
     }
     const BETWEEN: Option<i64> = Some(1_500);
-    const EDITED: &str = "Use port 5000 for the staging server, not 4321.\n\nTidy the notes.";
     let (repeat, edit) = (("typed-3", CORRECTION), ("typed-1", EDITED));
     // The message that waits ahead, the one that waits behind the repeat, the repeat, and what the record names.
     let cases = [
@@ -694,11 +723,7 @@ async fn a_repeat_is_recorded_beside_a_message_typed_between_it_and_its_rule() {
         if behind.is_some() {
             morning.offer(opencode, ("typed-2", FIRST), behind).await;
         }
-        extract_on(daemon, PI_SESSION, |offered| {
-            json!({"content": CORRECTION, "quote": CORRECTION,
-                "duplicate_of": offered_id(offered, CORRECTION)})
-        })
-        .await;
+        extract_on(daemon, PI_SESSION, repeats_the_rule).await;
         let (_, record) = record_of(daemon, CORRECTION).await;
         let expected = recorded.map(|said| {
             let mut stated_again = json!({"session": SESSION, "message": id});
@@ -752,9 +777,12 @@ async fn the_typed_time_stands_on_a_fact_of_the_users_message_alone() {
     morning.end(0).await;
 }
 
+/// The message of the rule, edited but for the rule's own words.
+const EDITED: &str = "Use port 5000 for the staging server, not 4321.\n\nTidy the notes.";
+
 /// The answer that names the stored rule as the copy of the words.
 fn repeats_the_rule(offered: &Value) -> Value {
-    json!({"duplicate_of": offered_id(offered, CORRECTION)})
+    json!({"content": CORRECTION, "quote": CORRECTION, "duplicate_of": offered_id(offered, CORRECTION)})
 }
 
 /// The answer that names the stored rule as the one replaced.

@@ -721,22 +721,23 @@ struct StatedIn {
 }
 
 impl StatedIn {
-    /// Whether the message is a later one than that of `job`. `row` is the number and the clock of the message's row,
-    /// and `None` where the queue holds none, or none behind the earliest source where no time of a statement is later
-    /// than a source's: this then answers as for a row ahead.
+    /// Whether the message is a later one than that of `job`. `row` is the number and the clock of the message's last
+    /// row and whether it waits, and `None` where the queue holds none, or none behind the earliest source where no time
+    /// of a statement is later than a source's: this then answers as for a row ahead.
     ///
     /// The times that the harnesses gave the two decide where both are held, are of two sessions, and fall in two
-    /// seconds, and no clock was set back between the two rows. In every other case the rows' numbers do. A session
+    /// seconds, and no clock was set back between the two rows. In every other case the rows' numbers do, and also
+    /// where the row waits: it is an edit then, which has yet to be read and has no time. A session
     /// hands its messages in as they were typed, and a harness can stamp a message a moment behind its typing. A message
     /// with no row is the later one where its time is later than that of `job` ([`said_by`]); `was_set_back` then says
     /// whether a clock was set back ahead of the arrival of `job`, which leaves the message the earlier one.
     fn is_later_than(
         &self,
         job: &CaptureJob,
-        row: Option<&(i64, i64)>,
+        row: Option<&(i64, i64, bool)>,
         was_set_back: impl FnOnce() -> Result<bool, &'static str>,
     ) -> Result<bool, &'static str> {
-        let Some(&(rowid, arrived_at_ms)) = row else {
+        let Some(&(rowid, arrived_at_ms, waits)) = row else {
             let is_later = self.said_at_ms.is_some_and(|said| said_by(job) < said);
             return Ok(is_later && !was_set_back()?);
         };
@@ -749,6 +750,7 @@ impl StatedIn {
         Ok(match (job.said_at_ms, self.said_at_ms) {
             (Some(source), Some(stated))
                 if clock_stood
+                    && !waits
                     && job.session_id != self.message.0
                     && second(source) != second(stated) =>
             {
@@ -16385,7 +16387,7 @@ mod tests {
             said_at_ms: Some(40_000),
             ..job("source")
         };
-        let asked = |said_at_ms, row: Option<(i64, i64)>| {
+        let asked = |said_at_ms, row: Option<(i64, i64, bool)>| {
             let stated = StatedIn {
                 message: ("other".to_owned(), "rule".to_owned()),
                 said_at_ms,
@@ -16399,7 +16401,7 @@ mod tests {
             let is_later = stated.is_later_than(&source, row.as_ref(), was_set_back);
             (is_later.unwrap(), reads.get())
         };
-        let (ahead, behind) = (Some((4, 49_000)), Some((6, 90_000)));
+        let (ahead, behind) = (Some((4, 49_000, false)), Some((6, 90_000, false)));
         assert_eq!(asked(Some(45_000), ahead), (true, 0));
         assert_eq!(asked(Some(80_000), behind), (true, 0));
         assert_eq!(asked(None, behind), (true, 0));
