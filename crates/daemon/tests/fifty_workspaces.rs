@@ -597,6 +597,8 @@ struct Look {
     /// The microseconds of each Find and of each Read through a gateway.
     find_us: Vec<u64>,
     read_us: Vec<u64>,
+    /// The microseconds of each Find of the second person, who has no record of his own and so one scope.
+    second_find_us: Vec<u64>,
     /// `host.status`, as any client of the daemon reads it.
     status: Value,
     /// The rows of each table of the two stores, each as one line, by store and table.
@@ -884,7 +886,10 @@ impl World {
         let finds = asked
             .iter()
             .map(|query| (format!("find {query}"), find(query)));
-        for (name, answer, _) in self.through_gateway(w, BOB, finds.collect()).await {
+        for (name, answer, took) in self.through_gateway(w, BOB, finds.collect()).await {
+            if name.starts_with("find") {
+                look.second_find_us.push(took);
+            }
             given.insert(format!("bob/{name}"), answer);
         }
 
@@ -1028,7 +1033,8 @@ impl World {
         self.record(
             &format!("look-{k}.json"),
             &json!({"given": look.given, "find_us": look.find_us,
-            "read_us": look.read_us, "status": look.status, "files": look.files}),
+            "read_us": look.read_us, "second_find_us": look.second_find_us, "status": look.status,
+            "files": look.files}),
         );
         let lines = look
             .rows
@@ -1037,8 +1043,9 @@ impl World {
         self.record_text(&format!("rows-{k}.txt"), &lines.collect::<String>());
         let (finds, reads) = (spread(&look.find_us), spread(&look.read_us));
         self.note(&format!(
-            "look {k}: {} workspaces; Find {finds}; Read {reads}",
-            look.given.len()
+            "look {k}: {} workspaces; Find {finds}; Read {reads}; Find as the second person {}",
+            look.given.len(),
+            spread(&look.second_find_us)
         ));
         look
     }
