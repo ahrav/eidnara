@@ -183,23 +183,31 @@ pub(crate) fn mark_undone_notes(
     Ok(())
 }
 
-/// Appends a stored text of a note with each of its lines behind the first behind four spaces, at every character
-/// that ends a line. A note's header stands at the first column and the lines of its record behind two spaces; no
-/// line of a stored text stands at either, so the text can open no note, no record and no closing tag.
+/// Appends a stored text of a note as the block of project memory holds a stored text: `&`, `<` and `>` as their
+/// entities, and each of its lines behind the first behind four spaces, at every character that ends a line. A
+/// note's header stands at the first column and the lines of its record behind two spaces; no line of a stored text
+/// stands at either and no tag stands in one, so the text can open no note, no record and no other block.
 pub(crate) fn push_note_text(out: &mut String, text: &str) {
-    const LINE_ENDS: [char; 7] = [
-        '\n', '\r', '\u{2028}', '\u{2029}', '\u{85}', '\u{0b}', '\u{0c}',
+    const SIGNS: [char; 10] = [
+        '\n', '\r', '\u{2028}', '\u{2029}', '\u{85}', '\u{0b}', '\u{0c}', '&', '<', '>',
     ];
     let mut rest = text;
-    while let Some(at) = rest.find(LINE_ENDS) {
+    while let Some(at) = rest.find(SIGNS) {
         out.push_str(&rest[..at]);
-        out.push_str("\n    ");
-        // A carriage return and the line feed behind it end one line.
-        let ended = if rest[at..].starts_with("\r\n") {
-            2
-        } else {
-            rest[at..].chars().next().map_or(1, char::len_utf8)
-        };
+        let sign = rest[at..].chars().next().map_or('\n', |sign| sign);
+        let mut ended = sign.len_utf8();
+        match sign {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            _ => {
+                out.push_str("\n    ");
+                // A carriage return and the line feed behind it end one line.
+                if rest[at..].starts_with("\r\n") {
+                    ended = 2;
+                }
+            }
+        }
         rest = &rest[at + ended..];
     }
     out.push_str(rest);
