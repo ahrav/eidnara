@@ -136,9 +136,14 @@ pub fn put_back(kept: rusqlite::Connection) {
 
 /// Erases the record `object_id` and runs the claim consumer past the erase, until the erase answers `done`.
 pub async fn erased_record(daemon: &KernelDaemon, object_id: &str) {
-    write(daemon, "erase", vec![erase(object_id)]).await;
+    erased_under(daemon, "erase", object_id).await;
+}
+
+/// [`erased_record`] under the operation key `key`.
+pub async fn erased_under(daemon: &KernelDaemon, key: &str, object_id: &str) {
+    write(daemon, key, vec![erase(object_id)]).await;
     materialize(&daemon.store());
-    let answer = write(daemon, "erase", vec![erase(object_id)]).await;
+    let answer = write(daemon, key, vec![erase(object_id)]).await;
     assert_eq!(answer["erase"], done());
 }
 
@@ -531,6 +536,31 @@ async fn evidence_that_a_rejected_decision_cites_stays_until_the_decision_is_ret
     assert!(!object(&daemon, &prose("notewhy", 12)).exists());
 }
 
+/// The intent of a retirement that the daemon makes at the tip `tip` for the erase of the commit `erased_at`, under a
+/// digest that is not the daemon's, so that the daemon's own commit is refused.
+pub fn claims_intent(erased_at: i64, tip: i64) -> CommitIntent {
+    CommitIntent {
+        producer: "eidnara-daemon/kernel-erase".to_string(),
+        ..intent(&format!("claims:{erased_at}@{tip}"))
+    }
+}
+
+/// Spends the operation key of the claims' own commit behind the next erase, and has the claim consumer leave, so that no
+/// checkpoint of it holds the erase at `pending`. A published file holds it there still, since the collector removes none
+/// while no consumer is registered.
+/// Answers the commit of that erase.
+pub fn spend_claims_key(daemon: &KernelDaemon) -> i64 {
+    let next = daemon.tip() + 2;
+    let leave = daemon
+        .store()
+        .commit(claims_intent(next, next), |envelope| {
+            envelope.deregister_outbox_consumer(CLAIM_CONSUMER, NOW)?;
+            Ok(String::new())
+        });
+    leave.unwrap();
+    next
+}
+
 /// The claims' own commit is refused, its operation key spent by a direct writer, while the log is clear and no
 /// consumer has yet to pass the erase. The answer names the claims, and a repeat at a later tip clears them.
 #[tokio::test]
@@ -539,14 +569,7 @@ async fn a_claims_commit_that_failed_is_pending() {
     let store = daemon.store();
     write(&daemon, "note", vec![insert("note", "note")]).await;
     materialize(&store);
-    let next = daemon.tip() + 2;
-    let mut spent = intent(&format!("claims:{next}@{next}"));
-    spent.producer = "eidnara-daemon/kernel-erase".to_string();
-    let leave = store.commit(spent, |envelope| {
-        envelope.deregister_outbox_consumer(CLAIM_CONSUMER, NOW)?;
-        Ok(String::new())
-    });
-    leave.unwrap();
+    spend_claims_key(&daemon);
     let published = live(daemon.data_home(), "evidence");
     let refused = write(&daemon, "erase", vec![erase("note")]).await;
     assert_eq!(refused["erase"], pending("claim_artifacts"));

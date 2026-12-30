@@ -6847,6 +6847,57 @@ fn far_deadline() -> std::time::Instant {
     std::time::Instant::now() + std::time::Duration::from_secs(30)
 }
 
+/// A row that its own first commit rejected is told from one that a later commit rejected, whatever came between and
+/// whatever mark governs it now. A row that nothing rejected and an id that no row has are neither.
+#[test]
+fn a_row_rejected_by_the_commit_that_created_it_is_told_from_one_rejected_later() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(directory.path()).unwrap();
+    let create = |id: &str, born: &[EventKind]| {
+        store
+            .commit(intent(&format!("create-{id}")), |envelope| {
+                envelope.insert_domain(DomainSpec {
+                    domain_id: format!("domain-{id}"),
+                    object_id: id.to_string(),
+                    name: format!("name-{id}"),
+                    source_kind: "fixture".into(),
+                    source_id: id.to_string(),
+                    source_revision: 1,
+                    sensitivity: Sensitivity::Normal,
+                })?;
+                for event in born {
+                    envelope.record_admission(subject_request(id, *event))?;
+                }
+                Ok(String::new())
+            })
+            .unwrap();
+    };
+    let event = |id: &str, kind: EventKind| {
+        store
+            .commit(intent(&format!("{kind:?}-{id}")), |envelope| {
+                envelope.record_admission(subject_request(id, kind))?;
+                Ok(String::new())
+            })
+            .unwrap();
+    };
+    create("born", &[EventKind::Other, EventKind::ExplicitReject]);
+    create("later", &[EventKind::Other]);
+    create("standing", &[EventKind::Other]);
+    create("stale", &[EventKind::Other]);
+    event("born", EventKind::Quarantine);
+    event("stale", EventKind::MarkStale);
+    event("later", EventKind::ExplicitReject);
+    let (_, told) = store
+        .preview(far_deadline(), |preview| {
+            ["born", "later", "standing", "stale", "nobody"]
+                .into_iter()
+                .map(|id| preview.is_rejected_at_birth(id))
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .unwrap();
+    assert_eq!(told, [true, false, false, false, false]);
+}
+
 /// A held reader pool returns `Deadline` at the preview deadline.
 #[test]
 fn preview_stops_waiting_for_a_reader_at_its_deadline() {

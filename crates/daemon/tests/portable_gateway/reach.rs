@@ -17,7 +17,10 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
-use super::memory_off::{OFF, ON, checkout, project_tier, switch_memory, user_tier};
+use super::config_faults::{Beside, assert_both_stored};
+use super::memory_off::{
+    KEPT, OFF, ON, UNMAPPED, checkout, end, project_tier, switch_memory, user_tier,
+};
 use super::scripted::{
     Fixture, find_request, json_lines, memory, page, read_request, resolved_entry,
 };
@@ -26,6 +29,7 @@ use super::{
     ALPHA_ROOT, BETA_ROOT, Daemon, ScriptedHost, bind_request, decoded, handle_of, put, scope_of,
     seeded, start,
 };
+use crate::support::gateway_process::private_dir;
 
 /// A route of the double: the root it was opened at, the principal it names, and whether the workspace's memory was off
 /// then.
@@ -1560,6 +1564,58 @@ async fn an_alias_keeps_the_memory_switch_that_its_reach_read() {
     }
 }
 
+/// What a new binding that reaches the project of `beside` as `team` and the unmapped workspace as `other` answers to a
+/// Find over both and to a Read of each one's memory, without their request ids.
+async fn answers_over_aliases(daemon: &Daemon, beside: &Beside) -> Vec<Value> {
+    let mut gateway = daemon.gateway().with_clock(start);
+    let handle = handle_of(&gateway.bind(&bind_of("ws-own", &["team", "other"])).await);
+    let mut reach = reach_of(&handle, &[("team", "ws-team"), ("other", "ws-alpha")]);
+    reach.sources[0].directory = Some(beside.project.to_str().unwrap().to_owned());
+    reach.sources[0].existing_project = true;
+    let answer = serde_json::to_value(gateway.reach(&reach).await).unwrap();
+    assert_eq!(without_id(answer, "h-1"), json!({"outcome": "reached"}));
+    let mut find = find_over(&handle, &["team", "other"], "plugin", 4);
+    find.deadline_ms = 5000;
+    let found = decoded(&super::find(&gateway, &find).await);
+    let mut answers = vec![without_id(found, "f-1")];
+    for (source, key) in [("team", KEPT), ("other", UNMAPPED)] {
+        let mut read = read_request(&handle, key, 1, 5000);
+        (read.source, read.request_id) = (source.to_owned(), format!("r-{source}"));
+        let answer = serde_json::to_value(gateway.read(&read, start()).await).unwrap();
+        answers.push(without_id(answer, &read.request_id));
+    }
+    end(daemon, gateway).await;
+    answers
+}
+
+/// A `reach` succeeds where the path of the user's configuration directory comes to go up from a directory that is not
+/// there, and where it holds U+FFFD from the start of a second daemon on the same store. No file stands under either.
+/// Each alias, mapped to a project or not, answers then as one of a project that holds no memory. The aliases reached
+/// while the first directory resolved are the control that both memories are there to find.
+#[tokio::test]
+async fn an_alias_under_a_users_directory_that_is_not_followed_answers_as_one_with_no_memory() {
+    let reports = || vec![complete("team"), complete("other")];
+    let kept = found(&[("other", UNMAPPED), ("team", KEPT)], reports());
+    let missing = json!({"outcome": "missing"});
+    let none = [found(&[], reports()), missing.clone(), missing];
+    let beside = Beside::new();
+    std::fs::create_dir(beside.at("real")).unwrap();
+    let daemon = Daemon::start_under(private_dir(), &beside.at("real/../cfg")).await;
+    beside.fill(&daemon).await;
+    let served = answers_over_aliases(&daemon, &beside).await;
+    assert_eq!(served[0], kept);
+    for read in &served[1..] {
+        assert_eq!(read["outcome"], "content", "{read}");
+    }
+    std::fs::remove_dir(beside.at("real")).unwrap();
+    assert_eq!(answers_over_aliases(&daemon, &beside).await, none);
+
+    let state = daemon.into_state().await;
+    let daemon = Daemon::start_under(state, &beside.at("up-\u{fffd}/cfg")).await;
+    assert_both_stored(&daemon);
+    assert_eq!(answers_over_aliases(&daemon, &beside).await, none);
+}
+
 /// AU2 on the wire: a `reach` refused behind its last open closes each route it opened on the daemon's side and leaves
 /// Bind's own standing. Each alias's route carries the root of its workspace and the session of
 /// that workspace with Bind's principal and host session.
@@ -1655,7 +1711,7 @@ async fn a_row_under_a_scope_that_no_answer_names_is_no_page() {
 }
 
 /// A row whose payload holds a name as `null` makes the page none: read as absent, a `null` for `applies_to` would say
-/// that the record applies to the whole workspace.
+/// that the store names no principal the record applies to.
 #[tokio::test]
 async fn a_row_with_a_name_that_is_null_is_no_page() {
     let unavailable = json!({"source": "memory", "outcome": "unavailable"});

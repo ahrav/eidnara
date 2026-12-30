@@ -75,6 +75,20 @@
         "source": "cautioned",
         "operation": "find"
       }
+    },
+    {
+      "case": "shared case 2, a delayed search: a source served from derived state that is behind answers the record as it stood ahead of the correction, beside stale, also behind a restart; a Read of the pair held from then answers changed, and the pair it names reads the corrected text",
+      "capability": {
+        "source": "derived",
+        "operation": "find"
+      }
+    },
+    {
+      "case": "shared case 3, a fresh run behind a hide of the record: once the store hides the record, the binding that read it and a fresh run behind a restart find nothing of it, each pair that an earlier run held reads as an unwritten key does, and the memory beside it is found as before",
+      "capability": {
+        "source": "cautioned",
+        "operation": "find"
+      }
     }
   ],
   "build": {

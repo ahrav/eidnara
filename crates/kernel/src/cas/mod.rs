@@ -512,6 +512,7 @@ pub use forget::is_forgotten_address;
 #[cfg(feature = "test-support")]
 pub use gc::ArtifactGcFault;
 pub use gc::ArtifactGcResult;
+pub use gc::ENDED_ARTIFACTS_BYTES_BOUND;
 pub(crate) use gc::ObjectPresence;
 pub use ingest::exact_text_refusal;
 pub(crate) use ingest::{class_given_by, fold_described_evidence, is_exact_retention};
