@@ -46,9 +46,10 @@ what can undo it.
 4. The row is readable afterwards. `eidnara_note read` maps
    `filter: "dismissed"` to `vec!["dismissed"]` (`lib.rs:11721`) and
    `filter: "all"` to a six-status list that includes it (`:11722-11729`). The
-   default filter does not: `None => vec!["active", "ready"]` (`:11717`), narrowed
-   further to `vec!["active"]` for session notes and `vec!["ready"]` for conditional notes
-   (`:11733-11742`). So a dismissed note is retrievable but only on request.
+   default filter does not: it takes `active` and `pending` session notes, the latter
+   left by an earlier build's update, and `ready` conditional notes
+   (`crates/daemon/src/lib.rs#handle_eidnara_note_facade`). So a dismissed note is
+   retrievable but only on request.
 
 5. There is no facade path back. `update` loads the note and filters the status to
    `active | pending | ready | surfacing | surfaced`
