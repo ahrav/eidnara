@@ -256,7 +256,8 @@ async function run(asked: Asked, given: Given): Promise<number> {
     const checkout = checkoutOf(repo);
     if (isUsedRunDir(out))
         fail(`${out} already holds entries from an earlier run; pass a fresh --out`);
-    // The driver makes `--out` behind the builds, in the first directory above it that stands.
+    // The driver makes `--out` behind the builds, in the first directory above it that stands. A link on the way that
+    // leads nowhere stands for no test here, so the driver is the first to stop at it.
     let stands = out;
     while (!existsSync(stands)) stands = dirname(stands);
     accessSync(`${stands}/.`, constants.W_OK | constants.X_OK);
@@ -302,10 +303,14 @@ async function run(asked: Asked, given: Given): Promise<number> {
     if (taken) fail(`two binaries of the run are named ${taken[0]}`);
     // Each is hashed behind the builds. What the build and the install of Pi make is not there yet.
     for (const [, path] of named) if (existsSync(path)) accessSync(path, constants.R_OK);
-    // Every check above runs ahead of the install, which can still refuse its cache, and of each build: what the
-    // arguments, the input files, the checkout and the host's tools decide, with a place for `--out`, a release's built
-    // plugin and a scorer to take that can be read. One thing is told behind the arms, with nothing wrong in a record:
-    // labels or thresholds that the scorer refuses for what they hold, which no step ahead of it opens.
+    // These are asked ahead of the install, which can still refuse its cache, and of each build: the arguments, the
+    // files that they name, the checkout, the tools of each harness that runs, each program of the run for the right to
+    // read, a standing directory above `--out` that takes a directory, an earlier release's `dist/index.js`, and the
+    // labels and the thresholds as files that can be read. These are told later, with nothing wrong in a record: an
+    // `--out` at or below a link that leads nowhere, or in a place that takes no directory after all; a host without
+    // `cargo-nextest`, which the isolation target starts; what the older-store test needs of its own where only a
+    // `command` harness runs; and labels or thresholds that the scorer refuses for what they hold. A trial on the
+    // run's host shows each of them ahead of a run of record.
     if (specs.some(sandbox.launchesNode)) runtime.ensurePiInstall();
     // Its override can be a path of the caller's directory, and each step starts in the checkout.
     const runner = resolve(
