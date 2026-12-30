@@ -19,7 +19,8 @@ use std::time::{Duration, Instant};
 
 use portable_conformance::{
     Case, CaseResult, Opened, Provider, ProviderError, ScriptedProvider, Sent, Statement, Step,
-    StoreState, Stored, ThroughProgram, Variation, comparison, fixtures_dir, load_cases, run,
+    StoreState, Stored, ThroughClient, ThroughProgram, Variation, comparison, fixtures_dir,
+    load_cases, run,
 };
 use portable_contract::{
     BindAnswer, BindRequest, Client, FindAnswer, FindBody, FindRequest, MAX_LINE_BYTES,
@@ -100,11 +101,12 @@ fn entries(dir: &Path) -> Vec<String> {
 }
 
 /// CF1 through a program on the scripted provider: every case of the release set has the result of the run at
-/// the interface, and the filter's log holds the count worked by hand from the case files. Of the 391 Bind, Find
-/// and Read steps, 27 of them in the four files of the host's own records (11, 5, 6 and 5) and 15 in
-/// `retired-behind-a-restart.json`, the 14 with a member the contract does not define and the 6 of `out-of-range.json`
+/// the interface, and the filter's log holds the count worked by hand from the case files. Of the 478 Bind, Find
+/// and Read steps, 27 of them in the four files of the host's own records (11, 5, 6 and 5), 15 in
+/// `retired-behind-a-restart.json` and 63 in the six files of the shared cases, the 14 with a member the contract does
+/// not define and the 6 of `out-of-range.json`
 /// with a limit or a deadline out of its range are lines the contract's decoding refuses, which the program refuses
-/// itself; the other 371 go through its client, and the scripted
+/// itself; the other 458 go through its client, and the scripted
 /// provider answers each of them, so no line is answered by the client's own `unavailable`. The report names the wrapped provider's build. Behind the run and the provider's
 /// drop, the caller's directory holds the log alone: no named pipe stays.
 #[test]
@@ -135,8 +137,8 @@ fn the_release_cases_give_the_same_results_through_a_client_that_is_a_program_on
     assert_eq!(through.build, at_interface.build, "the build named");
     let count = |word: &str| words.lines().filter(|line| *line == word).count();
     let counted = (count("client"), count("itself"), count("unavailable"));
-    assert_eq!(counted, (371, 20, 0), "the filter's lines");
-    assert_eq!(words.lines().count(), 391, "one word for each step");
+    assert_eq!(counted, (458, 20, 0), "the filter's lines");
+    assert_eq!(words.lines().count(), 478, "one word for each step");
     assert_eq!(left, ["filter.log"], "what stays in the caller's directory");
 }
 
@@ -166,7 +168,7 @@ fn the_release_cases_give_the_same_results_through_a_program_behind_far_ends_tha
         let count = |word| words.lines().filter(|line| *line == word).count();
         let counted = [count("client"), count("itself"), count("unavailable")];
         // The filter logs every line it reads, so a missing log fails the run as a wrong count does; `env` logs none.
-        let logged = logs && (counted != [371, 20, 0] || words.lines().count() != 391);
+        let logged = logs && (counted != [458, 20, 0] || words.lines().count() != 478);
         failed.extend(logged.then(|| format!("the filter's lines {counted:?}")));
         failed
     };
@@ -474,7 +476,8 @@ fn a_program_that_never_starts_its_gateway_command_fails_its_first_step_at_the_b
 /// The scripted provider, which fails every Find and Read, a Bind on the gateway [`UNBOUND`] and a close of the gateway
 /// [`UNCLOSED`] with [`FAILED`], waits its second field for a Bind's answer, lists in its third each Bind, each close and
 /// each restart of the store it takes, and holds each Find, each Read and a Bind on the gateway [`HELD`] for its fourth
-/// before it answers. It holds the first Find until its fifth, where one is given, takes a message.
+/// before it answers. It holds the first Find until its fifth, where one is given, takes a message. The list, the
+/// last call first, stands as what it passed over too.
 struct Failing(
     ScriptedProvider,
     Duration,
@@ -502,6 +505,10 @@ const UNCLOSED: &str = "a gateway whose close the provider fails";
 impl Provider for Failing {
     fn build_identity(&self) -> String {
         self.0.build_identity()
+    }
+
+    fn passed_over(&self) -> Vec<String> {
+        self.2.iter().rev().map(|&call| call.to_owned()).collect()
     }
 
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
@@ -832,6 +839,27 @@ fn a_close_reaches_the_wrapped_provider_only_behind_a_line_that_reached_it() {
     assert_eq!(unreached, (vec![CaseResult::Pass], Vec::new()));
     let reached = calls("reached", filter, Vec::new(), &bind_and_close());
     assert_eq!(reached, (vec![CaseResult::Pass], vec!["bind", "close"]));
+}
+
+/// The report of a run that passes lists what its provider passed over, as it stands behind the run and in its order, at
+/// the interface and through each wrapping provider. Rejects a report with no list of the provider's, with the list from
+/// ahead of the cases or with a sorted one, a run that a list fails, and a wrapping provider that keeps the trait's empty
+/// default.
+#[test]
+fn the_report_lists_what_the_provider_passed_over_through_each_wrapping_provider() {
+    let failing = || failing(Duration::from_secs(120));
+    let scratch = scratch("through-program-passed-over");
+    let filter = vec![client_filter().into_os_string()];
+    let mut client = ThroughClient::new(failing(), Client::new);
+    let mut program = ThroughProgram::new(failing(), filter, Vec::new(), scratch.clone());
+    let providers: [&mut dyn Provider; 3] = [&mut failing(), &mut client, &mut program];
+    let reports = providers.map(|it| run(it, &bind_and_close(), HOST_REVISION));
+    drop(program);
+    std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
+    for report in reports {
+        assert!(report.passed, "{report:?}");
+        assert_eq!(json!(report)["passed_over"], json!(["close", "bind"]));
+    }
 }
 
 /// A restart of the store that a case states behind its gateway's close reaches the wrapped provider, behind that close.
@@ -1826,7 +1854,7 @@ fn the_filter_exits_with_0_behind_a_gateway_that_exits_with_0() {
         ["f-1", "h-2", "w-3", "c-4", "f-5"].map(|id| Some(refused_find(id)))
     );
     assert_eq!(code, Some(0));
-    // The filter refuses the `reach`, the `write` and the `capture` itself, since its client sends none of them.
+    // The filter refuses the `reach`, the `write` and the `capture` itself, since it serves version 1 alone.
     assert_eq!(words, ["client", "itself", "itself", "itself", "client"]);
 }
 

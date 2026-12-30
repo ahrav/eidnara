@@ -74,12 +74,14 @@ pub use backup::{
     RestoreFault, RestorePhase, owner_is_current_for_test, restore_marker_is_valid_for_test,
     sensitivity_bearing_tables_for_test, verify_backup_with_deadline_for_test,
 };
+pub use cas::ENDED_ARTIFACTS_BYTES_BOUND;
 pub use cas::{
     ARTIFACT_DELETION_SOURCE_KIND, ArtifactDeletionIdentity, ArtifactDeletionKind,
     ArtifactDeletionRequest, ArtifactDeletionResult, ArtifactDestination, ArtifactEgressFacts,
     ArtifactEligibility, ArtifactError, ArtifactErrorKind, ArtifactGcResult, ArtifactHandle,
     ArtifactIngestRequest, BarrierConsumerStatus, DeletionBarrierStatus, EligibilityDeniedReason,
     MAX_PAYLOAD_BYTES, MAX_TEXT_FIELD_BYTES, ProviderEgress, exact_text_refusal,
+    is_forgotten_address,
 };
 #[cfg(feature = "test-support")]
 pub use cas::{
@@ -117,10 +119,10 @@ pub use eligibility::{
 };
 pub use envelope::{
     AlignmentProjectionSpec, CommitIntent, CommitReceipt, DependentObservationQuery, DomainSpec,
-    Envelope, KnownAsOf, OPERATOR_REDACTION_PLACEHOLDER, ObjectRow, ObjectState, Preview,
-    RemediationTarget, RepositoryProvenance, Sensitivity, StagingCandidateRow,
-    StagingCandidateSpec, SupersessionPredecessor, SupersessionPredecessors, SupersessionRow,
-    TokenCheck, TokenConflict,
+    Envelope, KnownAsOf, LoggedCommit, OPERATOR_REDACTION_PLACEHOLDER, ObjectRow, ObjectState,
+    Preview, ProjectDecisionCount, RemediationTarget, RepositoryProvenance, Sensitivity,
+    StagingCandidateRow, StagingCandidateSpec, SupersessionPredecessor, SupersessionPredecessors,
+    SupersessionRow, TokenCheck, TokenConflict,
 };
 pub use evidence_liveness::{EvidenceLiveness, EvidenceLivenessError, MAX_EVIDENCE_LIVENESS_IDS};
 pub use facts::{ArtifactBudgetFacts, KernelFacts, MAIN_FILE_WARN_BYTES, OutboxLag};

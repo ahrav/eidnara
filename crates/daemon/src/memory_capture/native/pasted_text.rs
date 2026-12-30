@@ -187,6 +187,7 @@ pub(super) fn memories(source: &str) -> Vec<CapturedMemory> {
                             speaker: Some(Speaker::Other),
                             stands_alone: false,
                             lead: None,
+                            typed_before: None,
                         },
                     ));
                 }
@@ -277,6 +278,8 @@ mod tests {
                 assert_eq!(memory.category, "PASTED_TEXT");
                 assert_eq!(memory.speaker, Some(Speaker::Other));
                 assert_eq!(memory.lifetime, Some(Lifetime::Status));
+                assert_eq!((&memory.replaces, &memory.duplicate_of), (&None, &None));
+                assert!(memory.also_replaces.is_empty() && memory.contests.is_empty());
                 let text = memory
                     .content
                     .strip_prefix("From a user message: ")
