@@ -29,7 +29,10 @@ current tree. The line numbers into `crates/kernel/src/open.rs` are those of
 `existing-checks.md` names as added by later changes are outside the #1157
 gate run, and that run held
 `rows_past_the_memory_budget_are_neither_injected_nor_digested` with its
-body of that tip, which predates the `ALSO_IN_MEMORY` element.
+body of that tip, which predates the `ALSO_IN_MEMORY` element. A check that is
+cited by the name of its definition can be later than that run, or have grown
+since, as those of a delete's waiting messages (#2340): that run is no evidence
+for it.
 
 Every existing check is `unaudited` (see `existing-checks.md`). Adequacy
 verdicts belong to `/testing:invariant-test-review`.
@@ -578,17 +581,19 @@ Open questions:
 Type: safety
 Reachability: default-production
 Status: active
-Exercised: partial - seven source-capture tests cover the order, a Kernel that
+Exercised: partial - eight source-capture tests cover the order, a Kernel that
 is starting, a stop between the stores and between two pages, a failed and a
 slow hand-over, a hand-in of another session during a hand-over, the size of a
 page, and the session's waiting messages at a refusal, at a stop between the
-stores, at a refused later page and at a failed first write, three of them with
-the evidence of the session's captures; the use-outcome step runs in the same
-Kernel step. Unexercised: a waiting message where a page's commit or a later
-inventory read fails transiently, and one behind a daemon that was killed inside
-the delete and started again; a stop between a page's commit and the hand-over,
-a hand-over behind a lock of another process, and a panic: under the gate it
-makes no hand-over, and behind the gated block the hand-over is made already
+stores, at a refused later page, at a failed first write and at a failed sweep,
+three of them with the evidence of the session's captures; two delivery tests
+cover an answer that was out and a memory that was committed already; the
+use-outcome step runs in the same Kernel step. Unexercised: a waiting message
+where a page's commit or a later inventory read fails transiently, and one
+behind a daemon that was killed inside the delete and started again; a stop
+between a page's commit and the hand-over, a hand-over behind a lock of another
+process, and a panic: under the gate it makes no hand-over, and behind the gated
+block the hand-over is made already
 Guarantee: `session.delete` holds the capture commit gate, ends the session's
 waiting messages in the Memory Store ahead of whatever the Kernel step commits
 first, retires the session's Kernel sources in pages, each source with its
@@ -608,8 +613,10 @@ names was retired unless, as its page's commit or the last inventory read it, a
 live row outside the session's sources cited it; after `kernel_unavailable` the
 session's memory rows are in place, those of its waiting messages untouched where
 the refusal came ahead of the first page and of the mark, and else ended with no
-text and no prepared answer. After a stop between the stores no other session is
-handed a message that waited when the delete began. Evidence whose descriptor's
+text and no prepared answer. After a stop between the stores no session is handed
+a message of the deleted session that waited when the delete began, no answer
+that was out stores anything of such a message, and another session's own
+messages wait as before. Evidence whose descriptor's
 commit failed has none and stays until its retention ends.
 Fault/timing angle: A stop between the stores or between two pages, then a
 retry; a Kernel that is starting. A stop between a page's commit and the
@@ -619,8 +626,9 @@ waits for the gate while the deletion hands over.
 Required faults and enabling state: A session with captured sources, a tool call
 of it that ran again, and one capture that a live memory cites; the
 `stop_after_retirement` hook. For the waiting messages: a typed one, one with a
-prepared answer, one of another session of the project and harness, and a refused
-update of the queue. For the hand-over: a registered consumer that has
+prepared answer, one behind a failed reading, one that a claim holds, one whose
+memory the Kernel has committed, one of another session of the project and
+harness, and a refused update and a refused sweep of the queue. For the hand-over: a registered consumer that has
 passed the descriptors, an unlink that is refused, slowed or held
 (`ArtifactStorageStep::Unlink`), and a bound route of another session.
 Confidence: high -
@@ -655,7 +663,13 @@ Existing check:
 (`crates/daemon/src/lib.rs#session_delete_waits_for_the_capture_gate_off_the_runtime_worker`);
 `a_delete_step_with_an_unknown_outcome_converges_on_retry`
 (`crates/daemon/src/use_outcome_lifecycle_tests.rs#a_delete_step_with_an_unknown_outcome_converges_on_retry`),
-whose waiting message has ended ahead of the mark;
+whose record is not marked where its waiting message cannot be ended;
+`a_delete_whose_sweep_fails_has_ended_what_waited_and_takes_new_messages`
+(`crates/daemon/src/source_capture_tests.rs#a_delete_whose_sweep_fails_has_ended_what_waited_and_takes_new_messages`);
+`a_memory_committed_ahead_of_a_cut_delete_stays_and_its_source_is_abandoned`
+(`crates/daemon/src/memory_auto_delivery_tests.rs#a_memory_committed_ahead_of_a_cut_delete_stays_and_its_source_is_abandoned`);
+`an_answer_that_comes_behind_a_cut_delete_stores_nothing_of_the_session`
+(`crates/daemon/src/memory_auto_delivery_tests.rs#an_answer_that_comes_behind_a_cut_delete_stores_nothing_of_the_session`);
 `gateways_and_integrations_are_served_behind_a_moment_with_no_new_thread`
 (`crates/daemon/tests/portable_gateway_thread_shortage.rs#gateways_and_integrations_are_served_behind_a_moment_with_no_new_thread`),
 whose waiting messages stand behind a listing that did not start;
@@ -1364,8 +1378,8 @@ the delete keeps its state with `deleted_at` null, and a serve whose job lands
 after the step is live until the next delete (OQ3-10); after teardown it is
 null; after
 `kernel_unavailable` the memory rows are in place, those of the session's waiting
-messages untouched when the Kernel was not Ready and ended when the step had
-begun to commit, and `deleted_at` is null when the Kernel was not Ready and set
+messages untouched when the Kernel was not Ready and ended once the write ahead
+of the step's first commit had committed, and `deleted_at` is null when the Kernel was not Ready and set
 when the step's commit ran and its answer was an error; one repeat with the
 Kernel Ready completes `ok` and keeps the first timestamp (R9).
 Fault/timing angle: A stop between the stores, then a retry.

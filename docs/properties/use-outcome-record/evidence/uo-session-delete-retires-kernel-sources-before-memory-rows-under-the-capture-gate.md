@@ -25,8 +25,9 @@ revision.
   deletes the Memory Store rows. What fails ahead of the first page and of the
   mark returns before the Memory Store is touched; a page commit, a later
   inventory read or a use-outcome mark that fails does so behind the write that
-  ended the waiting messages, with the session's other rows in place. The
-  hand-over
+  ended the waiting messages, with the session's other rows in place. Where that
+  write itself fails, the answer is `store_write_failed`, with nothing retired by
+  this call. The hand-over
   of the artifacts to the collector, behind the release of the gate and ahead
   of the answer, is best effort.
 - Since [#2026](https://github.com/ahrav/eidnara/issues/2026) a page's commit
@@ -63,6 +64,11 @@ revision.
 - Existing check:
   `crates/daemon/src/source_capture_tests.rs#a_delete_that_ends_between_the_stores_hands_out_no_waiting_message_of_its_session`;
   `crates/daemon/src/source_capture_tests.rs#session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores`;
+  `crates/daemon/src/source_capture_tests.rs#a_delete_whose_sweep_fails_has_ended_what_waited_and_takes_new_messages`;
+  `crates/daemon/src/memory_auto_delivery_tests.rs#a_memory_committed_ahead_of_a_cut_delete_stays_and_its_source_is_abandoned`;
+  `crates/daemon/src/memory_auto_delivery_tests.rs#an_answer_that_comes_behind_a_cut_delete_stores_nothing_of_the_session`;
+  `crates/daemon/src/use_outcome_lifecycle_tests.rs#a_delete_step_with_an_unknown_outcome_converges_on_retry`;
+  `crates/daemon/tests/portable_gateway_thread_shortage.rs#gateways_and_integrations_are_served_behind_a_moment_with_no_new_thread`;
   `crates/daemon/src/source_capture_tests.rs#session_delete_with_the_kernel_starting_deletes_nothing`;
   `crates/daemon/src/source_capture_tests.rs#session_delete_retires_only_its_own_captures_and_recovers_a_stop_between_pages`;
   `crates/daemon/src/source_capture_tests.rs#a_failed_or_a_slow_hand_over_fails_nothing_of_a_session_delete`;
@@ -97,8 +103,10 @@ retention deadline.
 The existing stop-between-stores test, whose session holds a tool call that ran
 again and a capture that a live memory cites, and the stop-between-pages test
 beside the same session id under another project and another harness. For the
-waiting messages: a typed one, one with a prepared answer, one of another session
-of the project and harness, and a refused update of the queue.
+waiting messages: a typed one, one with a prepared answer, one behind a failed
+reading, one that a claim holds, one whose memory the Kernel has committed, one of
+another session of the project and harness, and a refused update and a refused
+sweep of the queue.
 
 Required faults and enabling state: A session with captured sources; the
 `stop_after_retirement` hook; a registered consumer that has passed the
@@ -143,7 +151,7 @@ descriptors, without which no artifact leaves.
 ### Q: What becomes of the session's waiting messages where the delete ends partway?
 
 - Sources examined: `crates/daemon/src/lib.rs#delete_bound_session`,
-  `crates/daemon/src/source_capture.rs#retire_session_pages`, and the three tests
+  `crates/daemon/src/source_capture.rs#retire_session_pages`, and the six tests
   named here, at the branch of #2340.
 - Findings:
   `crates/daemon/src/source_capture_tests.rs#a_delete_that_ends_between_the_stores_hands_out_no_waiting_message_of_its_session`
@@ -152,11 +160,22 @@ descriptors, without which no artifact leaves.
   project is handed its own message alone; the repeat answers `ok` and counts
   none twice.
   `crates/daemon/src/source_capture_tests.rs#session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores`
-  finds one ended behind a refused later page, and nothing retired where the
-  write fails; it also finds what runs ahead of a page run ahead of one of
+  finds two ended behind a refused later page, and both whole, none counted and
+  nothing retired where the write reaches one of them alone; it also finds what runs ahead of a page run ahead of one of
   captures alone.
   `crates/daemon/src/use_outcome_lifecycle_tests.rs#a_delete_step_with_an_unknown_outcome_converges_on_retry`
-  finds one ended ahead of the mark, in a session without a captured source.
+  finds the record unmarked where the message cannot be ended, and the message
+  ended where the mark's answer is an error, in a session without a captured
+  source.
+  `crates/daemon/src/source_capture_tests.rs#a_delete_whose_sweep_fails_has_ended_what_waited_and_takes_new_messages`
+  finds one ended and counted once where the sweep fails, and a new message of the
+  session taken.
+  `crates/daemon/src/memory_auto_delivery_tests.rs#a_memory_committed_ahead_of_a_cut_delete_stays_and_its_source_is_abandoned`
+  finds a memory that the Kernel had committed still served, and its source
+  abandoned.
+  `crates/daemon/src/memory_auto_delivery_tests.rs#an_answer_that_comes_behind_a_cut_delete_stores_nothing_of_the_session`
+  finds nothing of the deleted session stored from an answer that was out over the
+  stop, and the claiming session's own memory stored.
 - Missing evidence: a waiting message where a page's commit or a later inventory
   read fails transiently; a daemon killed inside the delete and started again; that
   the restarted daemon reads the rows as the running one does is by reading.
