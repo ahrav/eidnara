@@ -501,8 +501,11 @@ async fn a_binding_made_while_memory_is_off_writes_nothing_until_it_ends() {
         assert!(commits(&daemon) > 0);
         switch_memory(&daemon, &directory, &tier, ON).await;
         if !is_mapped {
+            // Each act has a connection of its own, which a later exact count of the ended ones must not meet.
+            let ended = daemon.ended_connections().await;
             order(&daemon, MemoryAct::Archive).await;
             order(&daemon, MemoryAct::Restore).await;
+            daemon.await_ended_connections(ended + 2).await;
         }
         let tip = commits(&daemon);
         let unwritten = ("unwritten".to_owned(), 1);
