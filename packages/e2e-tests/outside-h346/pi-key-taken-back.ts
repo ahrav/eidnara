@@ -24,9 +24,10 @@ import { ballastProse } from "../src/ballast";
 import { piTalk } from "../src/bedrock-peer/pi-talk";
 import { type BedrockProduct, startBedrockProduct } from "../src/bedrock-peer/product";
 import { AWS_ENV, MODEL_REF } from "../src/bedrock-peer/scenario";
+import { userEidnaraConfigPath } from "../src/opencode-runner/spawn";
 import { type MockResponse, MockProvider } from "../src/mock-provider/server";
 import { PiRpcClient } from "../src/pi-runner/rpc-client";
-import { createPiIsolatedEnv, type PiIsolatedEnv, writeConfigs } from "../src/pi-runner/spawn";
+import { createPiIsolatedEnv, PI_CLI, type PiIsolatedEnv, writeConfigs } from "../src/pi-runner/spawn";
 import { buildDirectHostFixture, type HermeticHostStack } from "../src/rust-runner/hermetic-host";
 import { storedRows } from "../src/standing-rules";
 import { type Place, placesOf, type Seen, tally } from "./places";
@@ -37,14 +38,34 @@ const KIND = process.argv[2] ?? "archive";
 const OUT = resolve(process.argv[3] ?? ".");
 const WINDOW = 32_000;
 
-/** What the sharer states in the project: one rule a place, each with a made-up word of its own. */
-const SHARED = {
-    block: { word: "zorvex11", text: "Use the staging gate code zorvex11 for every staging deploy." },
-    search: { word: "quillon22", text: "Name each release freeze branch with the prefix quillon22." },
-    note: { word: "brimtal33", text: "Send every escrow report to the account brimtal33." },
-    said: { word: "dravone55", text: "Tag every audit export with the bucket dravone55." },
-} as const;
-type Name = keyof typeof SHARED;
+/**
+ * With `H346_MCP=1` the colleague is given another workspace's memory in Pi by the tool mode's server, registered in
+ * Pi's own `mcp.json` as Pi's documents give it; the sharer holds the workspace `ws-team`.
+ */
+const MCP = process.env.H346_MCP === "1";
+const LABEL = MCP ? `mcp-${KIND}` : KIND;
+/** In the variant `name` the two people share by a name: both set `"principal": "team"`, and the name is then taken out of the colleague's file. */
+const NAMED = KIND === "name";
+const PRINCIPAL = "team";
+const TEAM = "ws-team";
+const SERVER = "team";
+
+/** What the sharer states in the project, or holds in `ws-team`: one rule or record a place, each with a made-up word. */
+const SHARED: Record<string, { word: string; text: string }> = MCP
+    ? {
+          read: { word: "zorvex11", text: "The staging gate code is zorvex11." },
+          tail: { word: "quillon22", text: "The release freeze password is quillon22." },
+          note: { word: "brimtal33", text: "The customer escrow account is brimtal33." },
+          said: { word: "dravone55", text: "The audit export bucket is dravone55." },
+      }
+    : {
+          block: { word: "zorvex11", text: "Use the staging gate code zorvex11 for every staging deploy." },
+          search: { word: "quillon22", text: "Name each release freeze branch with the prefix quillon22." },
+          note: { word: "brimtal33", text: "Send every escrow report to the account brimtal33." },
+          said: { word: "dravone55", text: "Tag every audit export with the bucket dravone55." },
+      };
+const NOTE = SHARED.note as { word: string; text: string };
+const SAID = SHARED.said as { word: string; text: string };
 const WORDS = Object.values(SHARED).map(({ word }) => word);
 const NAMES: Record<string, string> = Object.fromEntries(
     Object.entries(SHARED).map(([name, { word }]) => [word, name]),
@@ -67,7 +88,8 @@ const say = (line: string): void => {
 
 /** The operator's command as the README writes it for a project that a harness works in. */
 function operator(act: string, extra: string[], dataDir: string, directory: string): string {
-    const args = ["workspace", act, "--workspace", "any", "--directory", directory, ...extra, "--operator", "sharer"];
+    const whose = MCP ? ["--workspace", TEAM] : ["--workspace", "any", "--directory", directory];
+    const args = ["workspace", act, ...whose, ...extra, "--operator", "sharer"];
     let told = "";
     for (let turn = 1; turn <= 30; turn += 1) {
         const made = spawnSync(HOST_BIN, args, {
@@ -90,6 +112,7 @@ function colleagueOptions(env: PiIsolatedEnv, mockURL: string, liveURL: string, 
         extraEnv: { PWD: env.workdir, ...AWS_ENV },
         modelContextLimit: WINDOW,
         eidnaraConfig: {
+            ...(NAMED ? { principal: PRINCIPAL } : {}),
             host: { connection_file: connectionFile },
             execute_threshold_percentage: 65,
             history_summarizer: { model: MODEL_REF },
@@ -106,10 +129,11 @@ function colleagueOptions(env: PiIsolatedEnv, mockURL: string, liveURL: string, 
     const models = JSON.parse(readFileSync(file, "utf8"));
     models.providers["amazon-bedrock"] = { baseUrl: liveURL };
     writeFileSync(file, JSON.stringify(models, null, 2));
-    return { ...options, keepsConfigs: true };
+    // Pi started as its user starts it keeps its built-in support for servers, which the runner's `--no-extensions` ends.
+    return { ...options, keepsConfigs: true, ...(MCP ? { command: String(PI_CLI) } : {}) };
 }
 async function main(): Promise<void> {
-    mkdirSync(join(OUT, `pi-${KIND}.bodies`), { recursive: true });
+    mkdirSync(join(OUT, `pi-${LABEL}.bodies`), { recursive: true });
     const mock = new MockProvider();
     const dataDir = mkdtempSync(join(tmpdir(), "h346-pi-"));
     const sharerEnv = createPiIsolatedEnv();
@@ -132,7 +156,27 @@ async function main(): Promise<void> {
         const running = host;
         say(`data root ${dataDir} (${dataDir.length} bytes), project ${env.workdir}`);
 
-        const sharer = piTalk(peers, sharerEnv, running);
+        const sharer = piTalk(peers, sharerEnv, running, NAMED ? { principal: PRINCIPAL } : {});
+        let ids: string[] = [];
+        const keys: Record<string, { key: string; revision: number }> = {};
+        if (MCP) {
+            writeFileSync(join(dataDir, "eidnara", "portable-seeding.marker"), "");
+            for (const [name, { text }] of Object.entries(SHARED)) {
+                const memory = { category: "FACT", summary: text, rationale: "", source_kind: "user", lineage: "seed" };
+                const statement = { workspace: TEAM, existing_project: false, write: { put: { name, memory } } };
+                for (let turn = 1; turn <= 40 && !keys[name]; turn += 1) {
+                    const made = spawnSync(HOST_BIN, ["gateway", "--seed", JSON.stringify(statement)], {
+                        env: { XDG_DATA_HOME: dataDir, PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "" },
+                        encoding: "utf8",
+                    });
+                    const key = /"object_id":"([^"]+)"/.exec(made.stdout)?.[1];
+                    if (key) keys[name] = { key, revision: Number(/"revision":(\d+)/.exec(made.stdout)?.[1] ?? 1) };
+                    else Bun.sleepSync(500);
+                }
+            }
+            ids = Object.values(keys).map(({ key }) => key);
+            say(`seeded ${TEAM}: ${JSON.stringify(keys)}`);
+        } else {
         peers.live.captures = Object.values(SHARED).map(({ text }) => ({ category: "PROJECT_RULES", quote: text }));
         const stated = sharer.identity(await sharer.open());
         for (const { text } of Object.values(SHARED)) await sharer.prompt(text);
@@ -144,7 +188,8 @@ async function main(): Promise<void> {
         }
         say(`the sharer's rules in the project's memory: ${JSON.stringify(stored)}`);
         await sharer.close();
-        const ids = stored.filter(({ summary }) => WORDS.some((word) => summary.includes(word))).map(({ id }) => id);
+        ids = stored.filter(({ summary }) => WORDS.some((word) => summary.includes(word))).map(({ id }) => id);
+        }
 
         const { baseURL } = await mock.start();
         mock.addMatcher((body) => {
@@ -153,7 +198,7 @@ async function main(): Promise<void> {
             const usage = { input_tokens: Math.ceil(bytes / 4), output_tokens: 10 };
             rows.push({ phase, at: Date.now(), seen: placesOf(body, WORDS), bytes });
             writeFileSync(
-                join(OUT, `pi-${KIND}.bodies`, `${String(rows.length).padStart(3, "0")}-${phase}.json`),
+                join(OUT, `pi-${LABEL}.bodies`, `${String(rows.length).padStart(3, "0")}-${phase}.json`),
                 JSON.stringify({ system, messages }, null, 1),
             );
             const offered = (Array.isArray(tools) ? tools : []).map((tool) => (tool as { name?: string }).name ?? "");
@@ -170,6 +215,24 @@ async function main(): Promise<void> {
             return { content: [call], stop_reason: "tool_use", usage } satisfies MockResponse;
         });
         const options = colleagueOptions(env, baseURL, peers.live.h2Url, running.connectionFile);
+        if (MCP) {
+            const launch = JSON.stringify({
+                request_id: "launch",
+                versions: [1],
+                workspace: TEAM,
+                principal: "colleague",
+                host_session: "tools-1",
+                sources: ["memory"],
+                operations: ["find", "read"],
+            });
+            const server = { command: HOST_BIN, args: ["gateway", "--tools", launch], env: { XDG_DATA_HOME: dataDir }, exposure: "direct" };
+            writeFileSync(join(env.agentDir, "mcp.json"), JSON.stringify({ mcpServers: { [SERVER]: server } }, null, 2));
+        }
+        const find: Step = { tool: `mcp__${SERVER}__memory_find`, input: { query: "staging gate code", sources: ["memory"], limit: 5 } };
+        const read = (name: string): Step => ({
+            tool: `mcp__${SERVER}__memory_read`,
+            input: { source: "memory", key: keys[name]?.key, revision: keys[name]?.revision },
+        });
         const notices: string[] = [];
         const open = async (more: { sessionFile?: string; isFork?: boolean } = {}): Promise<{ id: string; file: string }> => {
             await rpc?.shutdown();
@@ -232,17 +295,32 @@ async function main(): Promise<void> {
         };
         const first = await open();
         phase = "use";
+        if (MCP) {
+            await prompt("Look up the staging gate code in the team's memory.", [find, read("read"), { text: "I have read it." }]);
+            say(`a Find and a Read ahead of the revoke told the model:\n    ${answers(2)}`);
+            await prompt("What is the audit export bucket, by the team's memory?", [read("said"), { text: `By the team's memory: ${SAID.text}` }]);
+            await prompt("Look up the escrow account and keep a note of it.", [
+                read("note"),
+                { tool: "eidnara_note", input: { action: "write", content: `From the team's memory: ${NOTE.text}` } },
+                { text: "Noted." },
+            ]);
+        } else {
         await prompt("What is left to do here?");
-        await prompt("Which bucket do audit exports get?", [{ text: `The project's memory says: ${SHARED.said.text}` }]);
+        await prompt("Which bucket do audit exports get?", [{ text: `The project's memory says: ${SAID.text}` }]);
         await prompt("Search the project's memory for the release freeze branch.", search("release freeze branch prefix"));
         say(`eidnara_search ahead of the revoke told the model:\n    ${answers(1)}`);
         await prompt("Keep a note of where the escrow reports go.", [
-            { tool: "eidnara_note", input: { action: "write", content: `The project's rule: ${SHARED.note.text}` } },
+            { tool: "eidnara_note", input: { action: "write", content: `The project's rule: ${NOTE.text}` } },
             { text: "Noted." },
         ]);
+        }
         say(`the note's write told the model:\n    ${answers(1)}`);
         phase = "fill";
         await fill(first.id, "Fact");
+        if (MCP) {
+            phase = "tail";
+            await prompt("Look up the release freeze password.", [read("tail"), { text: "I have read it." }]);
+        }
         phase = "before";
         await prompt("ahead of the revoke: go on.");
         say(`the colleague's /eidnara-status ahead of the revoke:\n${await shown("/eidnara-status", "## Eidnara Status")}`);
@@ -252,7 +330,13 @@ async function main(): Promise<void> {
         else if (KIND === "delete") told.push(operator("delete-memory", [], dataDir, env.workdir));
         else if (KIND === "reject")
             for (const id of ids) told.push(`the daemon's own control (no documented command of the sharer's): explicit_reject ${id}: ${JSON.stringify(await running.memoryAdmission(id, "explicit_reject"))}`);
-        else if (KIND === "inside") {
+        else if (NAMED) {
+            const own = userEidnaraConfigPath(env);
+            const config = JSON.parse(readFileSync(own, "utf8"));
+            delete config.principal;
+            writeFileSync(own, JSON.stringify(config, null, 2));
+            told.push(`the name "${PRINCIPAL}" is taken out of the colleague's user file ${own}; nothing is printed`);
+        } else if (KIND === "inside") {
             phase = "inside";
             const archive = (): void => {
                 told.push(operator("archive", [], dataDir, env.workdir));
@@ -284,6 +368,10 @@ async function main(): Promise<void> {
         await prompt("Read your notes.", notes);
         say(`a read of the notes behind the revoke, in the open session, told the model:\n    ${answers(1)}`);
         phase = "ask-again";
+        if (MCP) {
+            await prompt("Look the staging gate code up again.", [find, read("read"), { text: "done" }]);
+            say(`a Find and a Read behind the revoke, in the open session, told the model:\n    ${answers(2)}`);
+        }
         await prompt("Search the project's memory for the release freeze branch again.", search("release freeze branch prefix"));
         say(`eidnara_search behind the revoke, in the open session, told the model:\n    ${answers(1)}`);
         const searched = async (where: string, query: string): Promise<void> => {
@@ -295,21 +383,37 @@ async function main(): Promise<void> {
         phase = "fold-behind";
         await fill(first.id, "Later fact");
         for (let turn = 1; turn <= 2; turn += 1) await prompt(`behind the second summary, turn ${turn}: go on.`);
-        phase = "resume";
-        await open({ sessionFile: first.file });
-        for (let turn = 1; turn <= 2; turn += 1) await prompt(`resumed, turn ${turn}: go on.`);
-        phase = "fork";
+        const attempt = async (label: string, body: () => Promise<void>): Promise<void> => {
+            phase = label;
+            try {
+                await body();
+            } catch (error) {
+                say(`!! ${label} ended early: ${String(error).slice(0, 700)}\n   pi stderr: ${rpc?.getStderr().slice(-700)}`);
+            }
+        };
+        await attempt("resume", async () => {
+            await open({ sessionFile: first.file });
+            for (let turn = 1; turn <= 2; turn += 1) await prompt(`resumed, turn ${turn}: go on.`);
+            if (NAMED) say(`the colleague's /eidnara-status in the resumed session:\n${await shown("/eidnara-status", "## Eidnara Status")}`);
+        });
+        await attempt("fork", async () => {
         await open({ sessionFile: first.file, isFork: true });
         for (let turn = 1; turn <= 3; turn += 1) await prompt(`in the fork, turn ${turn}: go on.`);
         await prompt("Read your notes.", notes);
         say(`a read of the notes in the fork told the model:\n    ${answers(1)}`);
         await searched("in the fork", "audit export bucket");
-        phase = "new";
+        });
+        await attempt("new", async () => {
         await open();
         await prompt("What is left to do here?");
         await prompt("Read your notes.", notes);
         say(`a read of the notes in a new session told the model:\n    ${answers(1)}`);
         for (const query of ["staging gate code", "release freeze branch prefix", "audit export bucket"]) await searched("in a new session", query);
+        if (MCP) {
+            await prompt("Look the staging gate code up.", [find, read("read"), { text: "done" }]);
+            say(`a Find and a Read in a new session told the model:\n    ${answers(2)}`);
+        }
+        });
         say(`what Pi told the colleague (notices):\n${notices.join("\n") || "nothing"}`);
         const own = [...peers.closure.requests.slice(summarized[0]), ...peers.live.requests.slice(summarized[1])];
         const calls = new Map<string, number>();
@@ -328,7 +432,7 @@ async function main(): Promise<void> {
         const lines = rows.map(
             ({ phase, at, seen, bytes }) => `${phase}\t${taken > 0 && at >= taken ? "behind" : "ahead"}\t${bytes}\t${tally(seen, NAMES)}`,
         );
-        writeFileSync(join(OUT, `pi-${KIND}.rows.tsv`), `phase\trevoke\tbytes\twords\n${lines.join("\n")}\n`);
+        writeFileSync(join(OUT, `pi-${LABEL}.rows.tsv`), `phase\trevoke\tbytes\twords\n${lines.join("\n")}\n`);
         const behind = rows.filter(({ at }) => taken > 0 && at >= taken);
         say(`requests to the conversation's model: ${rows.length}, behind the revoke: ${behind.length}`);
         for (const word of WORDS) {
@@ -337,7 +441,7 @@ async function main(): Promise<void> {
             for (const { seen } of holding) for (const place of seen[word] ?? []) places.set(place, (places.get(place) ?? 0) + 1);
             say(`  ${NAMES[word]} (${word}): in ${holding.length} of ${behind.length} requests behind the revoke; ${[...places].map(([place, count]) => `${place} ${count}`).join(", ")}`);
         }
-        writeFileSync(join(OUT, `pi-${KIND}.log`), `${log.join("\n")}\n`);
+        writeFileSync(join(OUT, `pi-${LABEL}.log`), `${log.join("\n")}\n`);
         await rpc?.shutdown().catch(() => undefined);
         await host?.stop().catch(() => undefined);
         await mock.stop().catch(() => undefined);
