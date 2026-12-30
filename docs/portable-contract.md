@@ -1274,6 +1274,10 @@ A client keeps these rules whatever the provider does:
   result that names the same source, key and revision, with that result's own label: it says what the pair names
   and not that the pair is still current, so it is no `content` answer of a Read and no confirmation where the
   caller's action for a word asks for a Read.
+- A host whose task stops and starts again keeps the source, the key and the revision of each record that the task
+  used, with the query that found it, and not the record's text. Started again, the task binds anew and sends a Read
+  of each pair ahead of using the record, and follows `changed` as above. Behind `missing`, or behind `content` with
+  the label `outdated`, it finds again and takes a result that carries no label.
 
 ## Evolution
 
