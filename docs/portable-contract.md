@@ -270,7 +270,9 @@ which the host then runs on a model of its own; `infer` is no request, and no ca
   `enabled` inside `memory` in exactly these letters. The configuration is read when the binding is made and at
   no later time, and holds for the binding's life: a binding made while memory was on reaches the project's memory
   until it ends, also after memory is turned off, and a binding made while memory was off reaches none until it
-  ends, also after memory is turned on. Where the daemon cannot read one of these files whole when the binding
+  ends, also after memory is turned on. On builds that support it, the operator's archive described under Deployment
+  withholds that workspace's memory from an existing binding until restore; it does not change the configuration read
+  for that source. Where the daemon cannot read one of these files whole when the binding
   is made, because the file is empty, cut short or malformed, holds a JSON value that is no object, is no UTF-8
   text, is over 1 MiB or is no regular file, because its reading is refused, or because the project's own file
   is itself a symbolic link to an existing file, which the daemon follows for the user's file and does not
@@ -1472,8 +1474,9 @@ Version 1 keeps workspaces apart, under the condition that Bind's paragraph on a
 gives, and no more. The principal is required at Bind and returned in the binding's
 scope, and the gateway's session with the daemon differs for each principal, but every principal bound to one
 workspace reads that workspace's whole memory, apart from a binding made while memory is turned off, or while the
-daemon cannot read an existing configuration file whole and holds no whole version of it, as the
-section on Bind gives: one principal finds and reads what another's session wrote. Under version 2 one principal also
+daemon cannot read an existing configuration file whole and holds no whole version of it, as the section on Bind gives,
+and apart from an archived workspace, as the section on deployment gives: one principal finds and reads what another's
+session wrote. Under version 2 one principal also
 corrects and retires what another's session wrote, as far as the section on Write allows any `write` of the record. A
 host that must keep two
 principals' memory apart binds them to different workspaces that no statement maps to one project, and sends for
@@ -1910,8 +1913,9 @@ says so.
   does to follow a change of it. A binding made while the daemon cannot read an existing configuration file whole
   and holds no whole version of it reaches none of its memory either, as the section on Bind states. A seeding run
   stands outside that switch: it is no operation of this contract, it writes only under a data root whose managed
-  directory holds the seeding marker, and there it writes also into a project or a workspace whose memory is turned
-  off, where only a binding made while memory is on finds or reads what it wrote. A host that is to have memory
+  directory holds the seeding marker, and there it writes also into a project or a workspace whose memory is turned off,
+  where only a binding made while memory is on finds or reads what it wrote, but not into an archived workspace. A host
+  that is to have memory
   although its user turned the product off by its switch `enabled` starts a daemon of its own, with a data root
   of its own and an `XDG_CONFIG_HOME` of its own, each an absolute path: a daemon reads the user's configuration
   of the environment it was started with, and one daemon serves a data root. That daemon holds none of the
@@ -2002,11 +2006,16 @@ says so.
   principal, but with `--directory` it counts the resolved project and prints its `root`.
 
   The memory of an unmapped workspace is created by the first write under its id, and no request creates it; a
-  workspace mapped to an existing project has that project's memory. An archived workspace is one that no binding
-  reaches: its records stay stored, and a later binding that reaches it is served them under the usual Find and Read
-  rules. A transfer is the host's change of who reaches the id, or a whole data root moved to another place while its
-  daemon is stopped. In both, keys and revisions are unchanged, and a mapped workspace is reached only while its
-  project keeps its path.
+  workspace mapped to an existing project has that project's memory. On builds that support it, `eidnara-host workspace
+  archive` keeps the workspace's records but serves its memory as off to every binding that reaches it, including one
+  made before the archive; nothing sent to that workspace writes a memory there while it is archived. An erase and a
+  delete work on it as on any other, and `eidnara-host workspace show` prints the operator's id and the time of the
+  archive. `eidnara-host workspace restore` ends the archive; each binding is then served the records that remain under
+  its usual Find and Read rules. Neither is an operation of this contract. A transfer is the host's change of who
+  reaches the id, or a whole data root moved to another place while its daemon is stopped. In both, keys and revisions
+  are unchanged, and a mapped workspace is reached only while its project keeps its path. After a transfer, a record of
+  scope `principal` is served only to a version 2 binding of its principal that reaches the workspace's memory through
+  `memory` or a mapped alias.
 - A data root, with the daemon that serves it and that daemon's key, belongs to one organization: within one data root
   the contract keeps workspaces apart and knows no organization, so a host that serves two organizations gives each a
   data root of its own, served by a daemon that runs as a user of that organization alone.

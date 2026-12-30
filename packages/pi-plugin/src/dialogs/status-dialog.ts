@@ -104,7 +104,10 @@ export interface StatusDialogDeps {
     memoryNotice?: string;
     /** Why the session's requests are refused for as long as it stands so. */
     standingNotice?: string | undefined;
-    /** Names a project settings file in the session's directory that Pi does not read. */
+    /**
+     * Names a project settings file in the session's directory that Pi does not read and, on a line of its own behind it,
+     * says that the user's list of transient tools cannot be read; empty where neither stands.
+     */
     unreadFileNotice?: string | undefined;
     /** Whether a new session begins with memories, by the user's settings. */
     beginsWithMemories: boolean;
