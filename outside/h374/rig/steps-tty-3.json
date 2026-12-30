@@ -1,0 +1,9 @@
+[
+  {"after": "", "wait": 2500, "send": "! echo h374bang<ENTER>"},
+  {"after": "", "wait": 2500, "send": "SLOW 6000 The vault of this project is called h374tty8.<ENTER>"},
+  {"after": "", "wait": 2000, "send": "<ESC>"},
+  {"after": "", "wait": 1500, "send": "<CTRL-U>"},
+  {"after": "", "wait": 800, "send": "/clear<ENTER>"},
+  {"after": "", "wait": 2000, "send": "What is the time?<ENTER>"},
+  {"after": "Noted", "wait": 1000, "send": "/exit<ENTER>"}
+]

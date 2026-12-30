@@ -35,8 +35,12 @@ Seat h374; the builds, the rig and the place of the records are as part 1 names 
 | 54 | `tty-1`; `records/broken/driver/` | A | a paste and its Enter in one burst; four runs that typed a line and its Enter in one burst, the control with no work among them; one that typed behind the hook and not during it | the harness did not take the Enter of a burst, with or without any work | nothing: the driver's doing |
 | 55 | `pi-noname` | A | Pi 1.12.0 with `@eidnara/pi` in the project, the user's file with no name | one request of 17,615 bytes: `<session-history></session-history>`, no `<project-memory>` block | what the hook captured does not reach a session with no name |
 | 56 | `pi-named` | A | the same with `"principal": "me"` | one request of 30,072 bytes; a `<project-memory>` block of 74 lines, each `(for this user alone) User stated: …`, line 46 the pasted block's sentence; none `Relayed text` or `Assistant reported` | for: capture by the hook feeds the plugin's selection; against: a paste rides along as the user's rule |
+| 57 | `final-1` | A | the hook's last form, headless: a submit is only noted; at `Stop` a process of the hook's own settles each noted prompt by the session file's word, hands in and asks the work | the typed sentence: `"settled":{"handed_to_the_spool":1,…}`, `"from_spool":{"parts":1,"accepted":true}`, `taken`, `User stated: … h374final1.`; the harness's notice: `"dropped_as_the_harness_own":1`, `{"word":"h374final2","n":0}` | the notice is never handed in |
+| 58 | `final-2` | A | the same with the selection off | the submit takes the hook 1 ms, the `Stop` hook 4 ms; the process of its own hands in and works in 190 ms; `{"h374final5":1}` | nothing of capture stands between a submit and the model's request |
+| 59 | `tty-14-final` | A | the last form in a terminal session: a typed rule; a rule whose turn is interrupted with Esc; the input emptied; `/clear`; a line; `/exit` | at `SessionEnd` with `"reason":"clear"`: `"settled":{"handed_to_the_spool":1,…}`, `taken`; `{"word":"h374final4","n":1}` | the rule that row 51 lost is kept |
 
 The findings behind these rows: `OUTSIDE-explore-hook-select` (36 to 43), `OUTSIDE-explore-hook-select-paraphrase`
 (44), `OUTSIDE-explore-hook-fold` (45 to 48), `OUTSIDE-explore-hook-terminal-session` (49 to 51),
 `OUTSIDE-explore-hook-work-holds-next-turn` (52), `OUTSIDE-explore-hook-origin-in-session-file` (53),
-`OUTSIDE-explore-hook-capture-reaches-pi` (55, 56). Rows 33 to 35 are new in this table.
+`OUTSIDE-explore-hook-capture-reaches-pi` (55, 56), `OUTSIDE-explore-hook-last-form` (57 to 59). Rows 33 to 35 are new
+in this table.

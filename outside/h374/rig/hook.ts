@@ -10,6 +10,8 @@
 //                     H374_WORK=inline runs it inside UserPromptSubmit)
 //   SessionStart      with source `compact` (the harness folded its own history): the records that the session was
 //                     given before are read anew and given again (H374_SELECT=1)
+//   H374_OFFER_AT=stop  the other order: a submit is only noted, and at Stop and SessionEnd each noted prompt is handed
+//                     in or dropped by what the harness's own session file calls it (the function `settle`)
 //   every event       one line in <S>/hooklog/<cell>.jsonl: the bytes the hook was handed, whole
 //
 // The hook's own must-nots (each can be switched off by H374_NO_GUARD=<name>[,<name>] to show what it holds back):
@@ -239,19 +241,46 @@ async function select(text: string): Promise<string> {
 // in the file that the event names as `transcript_path`, its `promptSource` and the kind of its `origin`. `null`
 // where the file holds no such entry yet. Claude Code 2.1.358 writes `typed` and `human` for a prompt of a terminal
 // session, `sdk` for a headless run's, and `system` and `task-notification` for a notice of its own.
-function origin(): { promptSource: string | null; kind: string | null } | null {
+function origin(path: string = String(event.transcript_path), promptId: string = String(event.prompt_id)): { promptSource: string | null; kind: string | null } | null {
     try {
-        const lines = readFileSync(String(event.transcript_path), "utf8").split("\n");
+        const lines = readFileSync(path, "utf8").split("\n");
         for (let i = lines.length - 1; i >= 0; i--) {
-            if (!(lines[i] as string).includes(String(event.prompt_id))) continue;
+            if (!(lines[i] as string).includes(promptId)) continue;
             const entry = JSON.parse(lines[i] as string) as { type?: string; promptId?: string; promptSource?: string | null; origin?: { kind?: string } | null; message?: { content?: unknown } };
-            if (entry.type !== "user" || entry.promptId !== event.prompt_id || typeof entry.message?.content !== "string") continue;
+            if (entry.type !== "user" || entry.promptId !== promptId || typeof entry.message?.content !== "string") continue;
             return { promptSource: entry.promptSource ?? null, kind: entry.origin?.kind ?? null };
         }
     } catch {
         /* no file yet */
     }
     return null;
+}
+
+// The other order (H374_OFFER_AT=stop): a submit is only noted, and at a turn's end each noted prompt of the project
+// is settled by the session file's word. What the file calls `typed` or `sdk` goes to the spool as a part of
+// `by: user` and is handed in with the next Bind; what it calls the harness's own is dropped; a prompt with no entry
+// yet stays noted. So nothing of Eidnara's stands between a submit and the model's request.
+const pendingFile = join(S, "hookstate", `pending-${createHash("sha256").update(cwd).digest("hex").slice(0, 16)}.jsonl`);
+function settle(): void {
+    if (!existsSync(pendingFile)) return;
+    const noted = readFileSync(pendingFile, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) as Array<{ session: string; prompt_id: string; transcript_path: string; text: string }>;
+    const kept: typeof noted = [];
+    const tally = { handed_to_the_spool: 0, dropped_as_the_harness_own: 0, kept_without_an_entry: 0 };
+    const spool = join(S, "hookstate", `spool-${createHash("sha256").update(cwd).digest("hex").slice(0, 16)}.jsonl`);
+    for (const p of noted) {
+        const from = origin(p.transcript_path, p.prompt_id);
+        if (!from) {
+            kept.push(p);
+            tally.kept_without_an_entry++;
+        } else if (from.promptSource === "system" || (from.kind !== null && from.kind !== "human")) tally.dropped_as_the_harness_own++;
+        else {
+            appendFileSync(spool, `${JSON.stringify({ id: `cc:${p.session}:${p.prompt_id}`, by: "user", text: p.text })}\n`, { mode: 0o600 });
+            tally.handed_to_the_spool++;
+        }
+    }
+    if (kept.length > 0) writeFileSync(pendingFile, `${kept.map((p) => JSON.stringify(p)).join("\n")}\n`, { mode: 0o600 });
+    else rmSync(pendingFile);
+    record.settled = tally;
 }
 
 if (name === "Stop") record.transcript_origin = origin() ?? "no entry";
@@ -263,6 +292,14 @@ if (name === "UserPromptSubmit") {
     // The guard `source`: a prompt that the harness's session file calls the harness's own, or that opens as the
     // harness's notice of a background task where the file has no entry yet, is no statement of the user.
     const notice = from ? from.promptSource === "system" || (from.kind !== null && from.kind !== "human") : prompt.startsWith("<task-notification>");
+    if (process.env.H374_OFFER_AT === "stop" && process.env.H374_CAPTURE === "1" && typeof event.prompt_id === "string" && prompt.trim()) {
+        appendFileSync(pendingFile, `${JSON.stringify({ session, prompt_id: event.prompt_id, transcript_path: String(event.transcript_path), text: prompt })}\n`, { mode: 0o600 });
+        record.noted = event.prompt_id;
+        if (process.env.H374_SELECT === "1" && !notice) out = await select(prompt);
+        if (out) process.stdout.write(`${out}\n`);
+        record.stdout_bytes = Buffer.byteLength(out);
+        done();
+    }
     if (notice && !noGuard.has("source")) {
         record.passed_over = "source";
         done();
@@ -297,15 +334,16 @@ if (name === "UserPromptSubmit") {
     const out = await again();
     if (out) process.stdout.write(`${out}\n`);
     record.stdout_bytes = Buffer.byteLength(out);
-} else if (name === "Stop" && process.env.H374_WORK === "detach" && process.env.H374_CAPTURE === "1") {
+} else if (name === "Stop" && process.env.H374_WORK === "detach" && process.env.H374_CAPTURE === "1" && !process.env.H374_DETACHED) {
     // The leased work off the hook's own process: a child of its own takes the event and asks for the work, and the
     // hook ends at once, so the harness's input is not held for the model's time.
     const child = spawn("bun", [import.meta.path], { detached: true, stdio: ["pipe", "ignore", "ignore"], env: { ...process.env, H374_WORK: "stop", H374_DETACHED: "1" }, cwd });
     await new Promise<void>((resolve) => child.stdin?.end(raw, () => resolve()));
     child.unref();
     record.detached = child.pid;
-} else if ((name === "Stop" && process.env.H374_WORK === "stop") || (name === "SessionEnd" && process.env.H374_WORK === "end")) {
+} else if ((name === "Stop" && process.env.H374_WORK === "stop") || (name === "SessionEnd" && (process.env.H374_WORK === "end" || process.env.H374_OFFER_AT === "stop"))) {
     if (process.env.H374_CAPTURE === "1") {
+        if (process.env.H374_OFFER_AT === "stop") settle();
         // H374_ASSISTANT=1: the model's last message of the turn is handed in too, as a part of `by: assistant`.
         const said = name === "Stop" && process.env.H374_ASSISTANT === "1" && typeof event.last_assistant_message === "string" ? event.last_assistant_message : "";
         const promptId = typeof event.prompt_id === "string" ? event.prompt_id : "stop";

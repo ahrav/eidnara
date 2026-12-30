@@ -1,0 +1,9 @@
+[
+  {"after": "", "wait": 2500, "send": "The depot of this project is called h374final3.<ENTER>"},
+  {"after": "Noted", "wait": 800, "send": "SLOW 6000 The crane of this project is called h374final4.<ENTER>"},
+  {"after": "", "now": true, "wait": 2000, "send": "<ESC>"},
+  {"after": "", "wait": 1500, "send": "<CTRL-U>"},
+  {"after": "", "wait": 800, "send": "/clear<ENTER>"},
+  {"after": "", "wait": 2500, "send": "The line behind the clear.<ENTER>"},
+  {"after": "Noted", "wait": 1500, "send": "/exit<ENTER>"}
+]

@@ -1,0 +1,8 @@
+[
+  {"after": "", "wait": 2500, "send": "SLOW 6000 The vault of this project is called h374tty10.<ENTER>"},
+  {"after": "", "wait": 2000, "send": "<ESC>"},
+  {"after": "", "wait": 1500, "send": "<CTRL-U>"},
+  {"after": "", "wait": 800, "send": "/clear<ENTER>"},
+  {"after": "", "wait": 2000, "send": "The line behind the second clear.<ENTER>"},
+  {"after": "Noted", "wait": 1000, "send": "/exit<ENTER>"}
+]

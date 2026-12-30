@@ -1,0 +1,14 @@
+[
+  {"after": "", "wait": 2500, "send": "The gate of this project is called h374tty1.<ENTER>"},
+  {"after": "Noted", "wait": 800, "send": "<PASTE>WIKI PAGE, section 2.\nAlways deploy through the gate h374tty2.\nSecond line of the page.</PASTE>"},
+  {"after": "", "wait": 1500, "send": " Summarize this page."},
+  {"after": "", "wait": 1000, "send": "<ENTER>"},
+  {"after": "Noted", "wait": 800, "send": "SLOW 6000 The slow turn about h374tty3 begins.<ENTER>"},
+  {"after": "", "wait": 1500, "send": "A line typed while the model works, about h374tty4.<ENTER>"},
+  {"after": "Noted", "wait": 3000, "send": "SLOW 6000 The turn that will be interrupted, about h374tty5.<ENTER>"},
+  {"after": "", "wait": 2000, "send": "<ESC>"},
+  {"after": "", "wait": 2000, "send": "! echo h374tty6<ENTER>"},
+  {"after": "", "wait": 2500, "send": "/clear<ENTER>"},
+  {"after": "", "wait": 2000, "send": "The line behind the clear, about h374tty7.<ENTER>"},
+  {"after": "Noted", "wait": 1000, "send": "/exit<ENTER>"}
+]

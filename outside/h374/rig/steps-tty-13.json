@@ -1,0 +1,7 @@
+[
+  {"after": "", "wait": 2500, "send": "The archive of this project is called h374tty25.<ENTER>"},
+  {"after": "Noted", "wait": 800, "send": "<PASTE>RUNBOOK, page 9.\nAlways rotate the archive h374tty26 weekly.\nEnd of the page.</PASTE>"},
+  {"after": "", "wait": 1500, "send": " What does it say?"},
+  {"after": "", "wait": 1000, "send": "<ENTER>"},
+  {"after": "", "wait": 6000, "send": "/exit<ENTER>"}
+]

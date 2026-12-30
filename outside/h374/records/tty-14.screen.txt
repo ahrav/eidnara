@@ -1,0 +1,20 @@
+--- step 1: after "" 
+78 ▐▛███▛█Claude Codev2.1.358▝▜██████▀Opus 5.6 · API Usage Billing ▝▝   ▝▝ /data/tsw/tmp/h374.zWOxLu/proj◐ medium · /effort────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────❯  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────⏵⏵ auto mode onPtmux;\ (shift+tab to cycle) · ← for agents
+--- step 2: after "Noted" 
+❯ The depot of this project is called h374final3.                                                                                                               ✽Thundering… ❯ esc to interrupt · ← for agents(running UserPromptSubmit hook · 0s)en●Noted.Thundering…(running Stop hook · 0s)✻Cogitated for 0s · done 11:12 PM❯ ← for agents
+--- step 3: after "" 
+❯ SLOW 6000 The crane of this project is called h374final4.                                                                                                     ✢Thinking…   ⎿  Tip: shift+tab to cycle between manual mode, auto-accept edit mode, and plan mode❯ esc to interrupt · ← for agents(running UserPromptSubmit hook · 0s)
+--- step 4: after "" 
+❯ SLOW6000Thecraneofthisprojectiscalledh374final4.
+--- step 5: after "" 
+ctrl+y to paste deleted tex  · ← for agents
+--- step 6: after "" 
+❯ /clear                                                                                                                                                        ✢Doodling…   ⎿  Tip: enter to queue messages while Claude works❯ esc to interrupt · ← for agents(running SessionEnd hook · 0s)·o❯ ← for agents
+--- step 7: after "Noted" 
+❯ The line behind the clear.                                                                                                                                    ✽Thinking…   ⎿  Tip: Say "fan out subagents" to run work in parallel❯  · esc to interrupt(running UserPromptSubmit hook · 0s)●Noted.✽ Thinking… (running Stop hook · 0s) · ↓2 tokens)✻Churned for 0s · done 11:12 PM❯           ◐ medium · /effor
+--- the end
+❯ /exit                                                                                                                                                         ✻Embellishing…   ⎿  Tip: /loop runs a prompt on repeat, like checking a deploy or a PR❯  · esc to interrupt78
+Resume this session with:
+claude --resume fc03e36d-4591-4dad-aa68-6671722308ab
+
+--- exit 0
