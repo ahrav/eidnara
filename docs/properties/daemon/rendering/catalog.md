@@ -510,7 +510,7 @@ control flow over the live messages of the request. The carried message made of
 its tag rows (`crates/daemon/src/transform.rs#carried_ahead_of_the_window`) is
 inserted once behind the last render, in `crates/daemon/src/transform.rs#apply_once`.
 Existing check: the five tests named under `Exercised`; all inline, and the
-`test` job runs them.
+first of the two `test-shards` runs them.
 Impact: A duplicated or reordered message is a provider-visible prefix change,
 which busts the prompt cache at best and produces an invalid conversation at
 worst.
@@ -530,8 +530,9 @@ Exercised: partial - the byte-equality replay tests (`transform.rs:27150`,
 `:27216`, `:23307`, `:28622`) all assert determinism across passes within one
 process. Nothing asserts it across processes, which is where a `HashMap` seed
 would differ.
-Guarantee: Identical `(core, meta, projection, req, overlay, tag_numbers)`
-renders byte-identical output, in any process.
+Guarantee: Identical `(core, meta, projection, req, overlay, tag_numbers)` and
+identical tag rows of the carried message, where `meta` names one, render
+byte-identical output, in any process.
 Check: `always` - render the same fixed inputs in two independently seeded
 processes and assert byte equality of the served array and of every
 overlay-bearing block. `always` because a seed-dependent render busts the
