@@ -14,6 +14,7 @@ import type { PromptSurfaceRuntime } from "@eidnara/opencode/shared/prompt-surfa
 import { createPromptSurfaceRuntime } from "@eidnara/opencode/shared/prompt-surface-runtime";
 import type { EidnaraMemoryAction } from "@eidnara/opencode/tools/eidnara-memory/types";
 import type { SummarySearch } from "@eidnara/opencode/tools/eidnara-search/session-summaries";
+import { UNASKED } from "@eidnara/opencode/tools/eidnara-search/session-summaries";
 import type { PiRustToolBackends } from "../rust-tool-backends";
 import { createEidnaraMemoryTool } from "./eidnara-memory";
 import { createEidnaraNoteTool } from "./eidnara-note";
@@ -62,8 +63,7 @@ function whereItFolds(
     search: SummarySearch | undefined,
     foldsIn: (projectRoot: string) => boolean,
 ): SummarySearch | undefined {
-    const none = { content: [{ type: "text", text: "[]" }] };
-    return search && (async (request) => (foldsIn(request.projectRoot) ? search(request) : none));
+    return search && (async (asked) => (foldsIn(asked.projectRoot) ? search(asked) : UNASKED));
 }
 
 export function registerEidnaraTools(pi: ExtensionAPI, opts: RegisterToolsOptions): void {

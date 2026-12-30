@@ -75,6 +75,9 @@ function hitsOf(response: unknown): string[] {
 /** What a search of the summaries gave: its hits, the best first, or that it failed, with what to do where the start check knows it. */
 export type FoundSummaries = readonly string[] | { readonly hasFailed: true; advice?: string };
 
+/** What a {@link SummarySearch} answers, and a search has, where no summary was looked at. It is told by its identity. */
+export const UNASKED: readonly string[] = [];
+
 /**
  * Never rejects: the results of the memory stand without this part. What a failure says can hold a path or a secret, so
  * it goes to the log, which masks it, and never into an answer.
@@ -84,7 +87,8 @@ export async function findSummaries(
     request: SummariesRequest,
 ): Promise<FoundSummaries> {
     try {
-        return hitsOf(await search(request)).slice(0, request.limit);
+        const answer = await search(request);
+        return answer === UNASKED ? UNASKED : hitsOf(answer).slice(0, request.limit);
     } catch (error) {
         sessionLog(request.sessionId, UNSEARCHED, error);
         return { hasFailed: true, advice: unconfirmedDaemonOf(error) };

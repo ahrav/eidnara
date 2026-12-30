@@ -59,7 +59,7 @@ schemas, and the pi `allowedActions` since `3a3b916b7`.
   `EIDNARA_MEMORY_DEFAULT_ACTIONS`; `:176-190` approve/enforce and allowlist
   checks; `:202-206` mutation identity check. No agent check: pi excludes the
   context_researcher by registration.
-- `packages/pi-plugin/src/tools/index.ts:32-33` `memoryToolEnabled` doc: "The
+- `packages/pi-plugin/src/tools/index.ts:33-34` `memoryToolEnabled` doc: "The
   context_researcher needs read-only `eidnara_search`; the main agent keeps
   `eidnara_memory`"; `:94-104` `if (opts.memoryToolEnabled !== false)`
   registers it with `allowedActions: opts.memoryActions`, and the default
@@ -114,7 +114,7 @@ None; synchronous guards before any network call.
 
 - Sources examined:
   `packages/pi-plugin/src/tools/eidnara-memory.ts#createEidnaraMemoryTool`,
-  `packages/pi-plugin/src/tools/index.ts:32-34`, `:98-108`,
+  `packages/pi-plugin/src/tools/index.ts:33-35`, `:98-108`,
   `types.ts:18-20`.
 - Findings: at `3a3b916b7` pi gated by registration only. #1161 added
   `allowedActions` to the pi tool with the opencode default

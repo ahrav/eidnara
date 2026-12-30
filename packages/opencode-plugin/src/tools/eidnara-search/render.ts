@@ -20,6 +20,7 @@ import {
     contestMemoryId,
     type KernelMemorySearchResult,
 } from "./kernel-memory-search";
+import { type FoundSummaries, UNASKED, UNSEARCHED } from "./session-summaries";
 
 export function renderAntiMemoryWarning(result: AntiMemorySearchResult): string {
     return renderAntiMemoryWarningLine({
@@ -214,24 +215,30 @@ export interface PackedSearchResults {
     reason: ExplicitDeliveryReason;
 }
 
-/** The line of an answer with no memory in it. */
-function missLine(query: string, projectRoot: string, isWordless: boolean): string {
+/** The line of an answer with no memory in it. `wordless` is what the summaries gave for a query with no word that the scan looks for: they look for one character too. */
+function missLine(query: string, projectRoot: string, wordless?: FoundSummaries): string {
     if (query === "") {
         return "No query given: no memory of this project was found among the rows read.";
     }
     const bounded = boundDynamicField(query);
-    if (isWordless) {
-        return `No results: ${bounded} holds no word that the search can match. Send a longer word, or no query for the project's newest memories.`;
+    if (wordless === undefined) {
+        return `No results found for "${bounded}" in the memories of ${shownFilePath(projectRoot)}.`;
     }
-    return `No results found for "${bounded}" in the memories of ${shownFilePath(projectRoot)}.`;
+    const advice = "Send a longer word, or no query for the project's newest memories.";
+    if (wordless === UNASKED) {
+        return `No results: ${bounded} holds no word that the search can match. ${advice}`;
+    }
+    const memories = `The memories were not compared: ${bounded} holds no word that their search can match. ${advice}`;
+    if ("hasFailed" in wordless) return `${UNSEARCHED} ${memories}`;
+    if (wordless.length > 0) return memories;
+    return `The summaries of this session do not hold ${bounded}. ${memories}`;
 }
 
 /**
  * The packer appends an omission notice when it excludes result blocks.
  * Empty results and failure to fit any block produce an empty delivery rather than an error.
- * A miss names `projectRoot`, whose memories were searched, unless the query is empty or `isWordless`: it holds no term, and
- * the scan alone looked for it. The empty `query` stands for a call with none, whose results are the
- * newest memories.
+ * A miss names `projectRoot`, whose memories were searched, unless the query is empty or `wordless` is given. The empty
+ * `query` stands for a call with none, whose results are the newest memories.
  *
  * `preamble` renders ahead of the results and counts against `budget`, which is less than
  * `MAX_RENDERED_RESULT_TOKENS` where the caller puts something behind them. `tokenCount` includes
@@ -243,11 +250,11 @@ export function packSearchResults(
     projectRoot: string,
     preamble?: string,
     budget = MAX_RENDERED_RESULT_TOKENS,
-    isWordless = false,
+    wordless?: FoundSummaries,
 ): PackedSearchResults {
     const lead = preamble ? [preamble] : [];
     if (results.length === 0) {
-        const text = assemble([...lead, missLine(query, projectRoot, isWordless)]);
+        const text = assemble([...lead, missLine(query, projectRoot, wordless)]);
         return {
             text,
             delivered: [],

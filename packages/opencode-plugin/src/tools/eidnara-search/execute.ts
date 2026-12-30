@@ -46,6 +46,7 @@ import {
     leastTokens,
     MAX_SUMMARIES,
     renderSummaries,
+    UNASKED,
     UNSEARCHED,
 } from "./session-summaries";
 import type { EidnaraSearchArgs, EidnaraSearchSource, EidnaraSearchToolDeps } from "./types";
@@ -201,10 +202,8 @@ export async function executeEidnaraSearch(
     const places = namesLimit ? limit : MAX_SUMMARIES;
     // The id of a memory is in no summary, and the daemon refuses a search of them with no query. All that an answer can
     // hold are asked for, so that a short one can stand in for a long one that finds no room.
-    const asksSummaries =
-        deps.summaries !== undefined && asks("session") && hasQuery && preflight.ids === null;
     const summaries: Promise<FoundSummaries> =
-        deps.summaries && asksSummaries
+        deps.summaries && asks("session") && hasQuery && preflight.ids === null
             ? findSummaries(deps.summaries, {
                   sessionId: toolContext.sessionID,
                   projectRoot,
@@ -212,8 +211,10 @@ export async function executeEidnaraSearch(
                   limit: MAX_SUMMARIES,
                   ...(toolContext.abort ? { signal: toolContext.abort } : {}),
               })
-            : Promise.resolve([]);
+            : Promise.resolve(UNASKED);
     const words = hasQuery ? prepareSnapshotWords(query) : NEWEST_ROWS;
+    // What the summaries gave, where the scan answered for the memories and the query holds no word that it looks for.
+    let wordless: FoundSummaries | undefined;
     const completeFrom = async (
         results: KernelMemorySearchResult[],
         memoryNote?: string,
@@ -224,9 +225,8 @@ export async function executeEidnaraSearch(
         try {
             const kept = leastTokens(found);
             const budget = MAX_RENDERED_RESULT_TOKENS - (kept === 0 ? 0 : kept + SEPARATOR_TOKENS);
-            // The ranked route and the summaries look for a word of one character too, and the scan does not.
-            const isWordless = isScanned && !asksSummaries && words.terms.length === 0;
-            packed = packSearchResults(query, results, projectRoot, memoryNote, budget, isWordless);
+            wordless = isScanned && words.terms.length === 0 ? found : undefined;
+            packed = packSearchResults(query, results, projectRoot, memoryNote, budget, wordless);
             const text = lead + packed.text;
             if (lead !== "") packed = { ...packed, text, tokenCount: estimateTokens(text) };
         } catch (error) {
@@ -256,6 +256,8 @@ export async function executeEidnaraSearch(
         if ((!hasFailed && found.length === 0) || (isRefused && toolContext.abort?.aborted)) {
             return execution;
         }
+        // The line of the miss says it already.
+        if (hasFailed && wordless) return execution;
         try {
             // Blanks at its end would grow into more tokens with the blank line.
             const ahead = execution.text.trimEnd();

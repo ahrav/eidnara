@@ -139,29 +139,38 @@ describe("the summaries of a session as a source of eidnara_search", () => {
         }
     });
 
-    // Rejects an answer that says that no word can match a query that the summaries were searched for.
-    it("have the standing line of a miss ahead of them for a query of one character, whether they hold it, hold it not or fail", async () => {
+    // Rejects a miss of the memories, which were not compared, and a sentence that hides what the summaries gave.
+    it("and the memories each say what became of a query of one character", async () => {
         const query = "漢";
-        const miss = 'No results found for "漢" in the memories of /tmp/eidnara-search.';
-        const hit = await searched({ query }, () => answer(summary("The sign 漢 stays.")));
-        expect(hit.text).toContain(`${miss}\n\n${HEADING}`);
-        expect(hit.text).toEndWith("The sign 漢 stays.");
-        const none = await searched({ query }, () => answer());
-        expect(none.asked.map((request) => request.query)).toEqual([query]);
-        expect(none.text).toEndWith(`\n\n${miss}`);
-        const failed = await searched({ query }, () => {
+        // The memory holds the sign, and the scan does not look for it.
+        const stored = ["The sign 漢 stays."];
+        const advice = "Send a longer word, or no query for the project's newest memories.";
+        const memories = `The memories were not compared: 漢 holds no word that their search can match. ${advice}`;
+        const end = async (reply: undefined | (() => unknown), sources?: ["memory"]) => {
+            const found = await searched({ query, ...(sources && { sources }) }, reply, stored);
+            expect(found.asked).toHaveLength(reply && !sources ? 1 : 0);
+            expect(found.execution).toMatchObject({
+                status: "complete",
+                delivered: [],
+                tokenCount: estimateTokens(found.text),
+            });
+            // Ahead stands the note that no search is ranked.
+            return found.text.slice(found.text.indexOf("\n\n") + 2);
+        };
+        expect(await end(() => answer())).toBe(
+            `The summaries of this session do not hold 漢. ${memories}`,
+        );
+        const fails = () => {
             throw new Error("no answer");
-        });
-        expect(failed.text).toEndWith(`\n\n${miss}\n\n${UNSEARCHED}`);
-        for (const text of [hit.text, none.text, failed.text])
-            expect(text).not.toContain("holds no word");
-        // Where the scan alone looked, no word of the query could match.
-        const sentence =
-            "No results: 漢 holds no word that the search can match. Send a longer word, or no query for the project's newest memories.";
-        expect((await searched({ query }, undefined)).text).toEndWith(`\n\n${sentence}`);
-        const memoryAlone = await searched({ query, sources: ["memory"] }, () => answer());
-        expect(memoryAlone.asked).toEqual([]);
-        expect(memoryAlone.text).toEndWith(`\n\n${sentence}`);
+        };
+        expect(await end(fails)).toBe(`${UNSEARCHED} ${memories}`);
+        expect(await end(() => answer(summary("The sign 漢 stays.")))).toBe(
+            `${memories}\n\n${HEADING}\n\n[messages 1-12] The export\nThe sign 漢 stays.`,
+        );
+        // Where no summary is searched, the scan alone looked.
+        const alone = `No results: 漢 holds no word that the search can match. ${advice}`;
+        expect(await end(undefined)).toBe(alone);
+        expect(await end(() => answer(), ["memory"])).toBe(alone);
     });
 
     it("are the whole answer where they alone are named", async () => {

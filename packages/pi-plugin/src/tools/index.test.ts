@@ -135,6 +135,48 @@ describe("registerEidnaraTools", () => {
         }
     });
 
+    // Rejects a tool that takes the function that asks for summaries for a search of them.
+    it("says of a query of one character that no word can match where Eidnara folds nothing", async () => {
+        const asked: string[] = [];
+        const summaries = async (request: { projectRoot: string }) => {
+            asked.push(request.projectRoot);
+            return { content: [{ type: "text", text: "[]" }] };
+        };
+        const search: { execute?: (...args: unknown[]) => Promise<unknown> } = {};
+        const pi = {
+            registerTool: (tool: { name: string }) => {
+                if (tool.name === "eidnara_search") Object.assign(search, tool);
+            },
+            registerCommand: () => undefined,
+        } as never;
+        registerEidnaraTools(pi, {
+            ...baseOptions,
+            resolveProjectIdentity: () => "git:project",
+            rustToolBackends: { summaries },
+            foldsIn: (projectRoot) => projectRoot.endsWith("/folds"),
+        });
+        const textIn = async (cwd: string) => {
+            const ctx = { cwd, sessionManager: { getSessionId: () => "ses" } };
+            const reply = await search.execute?.(
+                "call",
+                { query: "漢" },
+                undefined,
+                undefined,
+                ctx,
+            );
+            return (reply as { content: { text: string }[] }).content[0]?.text;
+        };
+        const advice = "Send a longer word, or no query for the project's newest memories.";
+        expect(await textIn("/plain")).toEndWith(
+            `\n\nNo results: 漢 holds no word that the search can match. ${advice}`,
+        );
+        expect(asked).toEqual([]);
+        expect(await textIn("/folds")).toEndWith(
+            `\n\nThe summaries of this session do not hold 漢. The memories were not compared: 漢 holds no word that their search can match. ${advice}`,
+        );
+        expect(asked).toEqual(["/folds"]);
+    });
+
     it("advertises only real ctx_* fields and allows additional properties", () => {
         const registered = new Map<
             string,
