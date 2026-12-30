@@ -944,38 +944,49 @@ async fn a_correction_extracted_in_typed_order_replaces_its_statement() {
 }
 
 /// The correction's session is deleted, and its row leaves the queue. No order is left to compare, so the earlier
-/// statement replaces the correction, as it did ahead of the rule.
+/// statement replaces the correction, as it did ahead of the rule. A newer plan stands so too: the earlier plan
+/// supersedes it, and the newer one is on no surface.
 #[tokio::test]
 async fn a_statement_whose_queue_row_is_gone_stays_replaceable() {
     if ran_in_a_child("a_statement_whose_queue_row_is_gone_stays_replaceable") {
         return;
     }
-    let daemon = start().await;
-    let opencode = (bind_opencode(&daemon).await, SECOND);
-    offer_on(&daemon, PI_SESSION, ("typed-1", "user", FIRST)).await;
-    offer_on(&daemon, opencode, ("typed-2", "user", CORRECTION)).await;
-    extract_on(&daemon, opencode, no_links).await;
-    let deleted = daemon
-        .call_on(
-            opencode.0,
-            json!({"method": "session.delete", "session_id": SECOND}),
-        )
+    for (first, later, class) in [
+        (FIRST, CORRECTION, json!({})),
+        (PLAN, OTHER_PLAN, json!({"lifetime": "current_work"})),
+    ] {
+        let daemon = start().await;
+        let opencode = (bind_opencode(&daemon).await, SECOND);
+        offer_on(&daemon, PI_SESSION, ("typed-1", "user", first)).await;
+        offer_on(&daemon, opencode, ("typed-2", "user", later)).await;
+        extract_on(&daemon, opencode, |_| class.clone()).await;
+        let deleted = daemon
+            .call_on(
+                opencode.0,
+                json!({"method": "session.delete", "session_id": SECOND}),
+            )
+            .await;
+        assert_eq!(deleted["ok"], true, "{deleted}");
+        assert_eq!(stored_of(&daemon, later).await, 1);
+        let prompt = extract_on(&daemon, PI_SESSION, |offered| {
+            let mut links = class.clone();
+            links["replaces"] = offered[0]["id"].clone();
+            links
+        })
         .await;
-    assert_eq!(deleted["ok"], true, "{deleted}");
-    assert_eq!(stored_of(&daemon, CORRECTION).await, 1);
-    let prompt = extract_on(&daemon, PI_SESSION, replaces).await;
-    assert_eq!(
-        prompt["existing_memories"][0]["can_replace"], true,
-        "{prompt}"
-    );
-    assert_eq!(
-        (
-            stored_of(&daemon, FIRST).await,
-            stored_of(&daemon, CORRECTION).await
-        ),
-        (1, 0)
-    );
-    daemon.shutdown().await;
+        assert_eq!(
+            prompt["existing_memories"][0]["can_replace"], true,
+            "{prompt}"
+        );
+        assert_eq!(
+            (
+                delivered_of(&daemon, first).await,
+                stored_of(&daemon, later).await
+            ),
+            (1, 0)
+        );
+        daemon.shutdown().await;
+    }
 }
 
 /// A rule that capture stored before its record named the session. The queue holds a row under the message id that the

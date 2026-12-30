@@ -3951,6 +3951,78 @@ async fn a_pasted_block_is_no_subject_of_a_review() {
     assert_eq!(rig.status.activation_state(), ActivationState::Open);
 }
 
+/// A later statement about the same subject brings a statement to review. The user then states the earlier one again while
+/// a message of the other harness waits, so capture records the repeat on its row. The repeat is the user's latest word,
+/// and the later statement's source was published ahead of it, so the statement comes to no review, a rule and a plan
+/// alike. A statement published behind the repeat brings it to review again. A selection that takes no floor from a
+/// recorded repeat reviews what the user said last against what was said before it, and one that passes over a repeated
+/// statement for good reviews it no more.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_recorded_repeat_sets_the_floor_under_a_statements_evidence() {
+    const OPENCODE: u16 = 34;
+    for (class, repeated) in [
+        ("lasting", false),
+        ("lasting", true),
+        ("current_work", false),
+        ("current_work", true),
+    ] {
+        let rig = Rig::open(ReviewApply::Contest).await;
+        let state = |id: &'static str| {
+            let rig = &rig;
+            async move {
+                memory_auto_delivery_tests::capture(
+                    &rig.handler,
+                    FIRST,
+                    "s1",
+                    &[(id, "user", THURSDAY)],
+                    |text, _| {
+                        let first = memory_auto_delivery_tests::classed(text, class);
+                        Vec::from_iter((id == "m0").then_some(first))
+                    },
+                )
+                .await;
+            }
+        };
+        rig.publish("s1", "m0", "user", STATED_AT_MS, THURSDAY)
+            .await;
+        rig.settle_capture().await;
+        state("m0").await;
+        let first = memory_id(&rig, &stated(THURSDAY)).await;
+        rig.user_states_later("later-1", 1_700_000_000_000, TUESDAY)
+            .await;
+        if repeated {
+            let binding = binding_with_harness(rig.project.to_str().unwrap(), "opencode", "waits");
+            let config = rig.config.clone();
+            rig.handler
+                .bind_route(test_route(OPENCODE), SessionBinding { config, ..binding });
+            let waits = [("w0", "user", "Use pnpm for installs in this repository.")];
+            memory_auto_delivery_tests::enqueue(&rig.handler, OPENCODE, "waits", &waits).await;
+            state("m1").await;
+        }
+        let last = memory_id(&rig, &stated(THURSDAY)).await;
+        assert_eq!(last != first, repeated, "{class}: the repeat is recorded");
+        rig.decides(&[KEEP]);
+        assert_eq!(
+            rig.drain().await,
+            usize::from(!repeated),
+            "{class}, repeated: {repeated}"
+        );
+        if repeated {
+            const WEDNESDAY: &str =
+                "We cut release branches from main every Wednesday now, not Thursday.";
+            rig.user_states_later("later-2", 1_700_000_100_000, WEDNESDAY)
+                .await;
+            rig.decides(&[KEEP]);
+            rig.drain().await;
+            let reviewed = rig.attempts().iter().any(|attempt| {
+                let state: Value = serde_json::from_str(&attempt.prompt).unwrap();
+                state["memory"]["text"] == stated(THURSDAY)
+            });
+            assert!(reviewed, "{class}: a later source reviews the statement");
+        }
+    }
+}
+
 /// The reviewer's write of a contest takes a live memory that is no pasted block. Named as the contesting memory, a live pasted block and a retired one each leave the approved statement's row as it is.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_pasted_block_live_or_retired_is_written_as_no_contest() {

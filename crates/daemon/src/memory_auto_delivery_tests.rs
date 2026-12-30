@@ -111,7 +111,7 @@ fn fact(quote: &str) -> Extracted {
 }
 
 /// Queues `messages` as capture sources and returns their job ids.
-async fn enqueue(
+pub(super) async fn enqueue(
     handler: &Handler,
     channel: u16,
     session: &str,
@@ -8609,35 +8609,39 @@ async fn a_newer_plan_whose_approval_is_refused_still_ends_the_older_plan() {
 /// The Kernel holds a rejection on the source of a newer plan's statement
 /// record, ahead of the plan. It answers the approval with a denial and no
 /// error, and the newer plan would be served labeled. Capture takes the
-/// denial for a refusal: the newer plan ends both live plans it names, and
-/// the refusal is counted.
+/// denial for a refusal: the newer plan ends both live plans it names, the
+/// message's other statement, which names nothing, is stored labeled with no
+/// record, and both refusals are counted.
 #[tokio::test]
 async fn a_newer_plan_whose_approval_is_denied_ends_the_plans_it_names() {
     let newer = "Put the retry budget in the server config instead.";
+    let both = format!("{newer}\n\n{PNPM}");
     let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
     state_two_plans(&handler).await;
-    let messages = [("m3", "user", newer)];
+    let messages = [("m3", "user", both.as_str())];
     let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
     reject_statement_lineage(&handler, &jobs[0]);
     drain(&handler, SECOND, "s2", &messages, |_, existing| {
-        vec![Extracted {
+        let plan = Extracted {
             replaces: ids_of(existing, &[RETRY_PLAN, IMPORTER_PLAN]),
             ..classed(newer, "current_work")
-        }]
+        };
+        vec![plan, fact(PNPM)]
     })
     .await;
     let mut found = explicit_search(&handler, (THIRD, "s3"), &project).await;
     found.sort();
-    assert_eq!(
-        found,
-        [RETRY_PLAN, newer, IMPORTER_PLAN].map(|text| (stated(text), "labeled".to_string()))
-    );
+    let mut expected =
+        [RETRY_PLAN, newer, IMPORTER_PLAN, PNPM].map(|text| (stated(text), "labeled".to_string()));
+    expected.sort();
+    assert_eq!(found, expected);
     let ending = memory_id(&handler, &project, &stated(newer));
     for row in memory_rows(&handler, &project) {
-        let ended_by = (row.1 != stated(newer)).then_some(ending.as_str());
+        let is_older = [RETRY_PLAN, IMPORTER_PLAN].map(stated).contains(&row.1);
+        let ended_by = is_older.then_some(ending.as_str());
         assert_eq!(row.3["ended_by"]["memory"].as_str(), ended_by, "{row:?}");
     }
-    assert_eq!(capture_counter(&handler, "decisions_approval_refused"), 1);
+    assert_eq!(capture_counter(&handler, "decisions_approval_refused"), 2);
     assert!(live_statement_records(&handler, &project).is_empty());
 }
 
