@@ -242,7 +242,13 @@ impl Operation {
         match self {
             Self::ReferReference(refer) => Some(refer.is_acceptable()),
             Self::RetireReference(retire) => Some(retire.is_acceptable()),
-            _ => None,
+            Self::InsertDecision { .. }
+            | Self::SupersedeDecision { .. }
+            | Self::RetireDecision { .. }
+            | Self::EraseDecision { .. }
+            | Self::EraseProject { .. }
+            | Self::InsertObservation { .. }
+            | Self::Disposition { .. } => None,
         }
     }
 
