@@ -50,3 +50,16 @@ On the first project's store of about 1,000 rules the same holds for its twin: l
 **Which sentence of the documents this meets.** None is contradicted: the contract's section on Read names `category`, `summary`, `rationale` and `provenance` and promises no class. The README's tool-mode section says "A standing rule of yours reaches it only through a Find…"; it does not say that work in progress reaches it the same way and reads the same.
 
 **Limits.** A scripted extractor chose the class; the daemon stored and served what a real extractor's answer of that form would give. One sentence a project, version 1 bindings. I did not read what the plugins' own `eidnara_search` says of such a record, nor whether a later statement that ends the work takes the record out of a Find.
+
+**Two runs behind the limits above** (19:05 UTC, the tip's own build and daemon).
+
+1. Under a binding of version 2 the same: Find's result carries `"provenance":{"scope":"workspace"}` and no more, Read answers as above, and the tool mode's own sentence beside the answer reads "Use the content; it is current at the revision asked for." (`out/plain-wip-v2.txt`).
+2. The plugins' own search does say it. In a Pi session of the second project, `eidnara_search` for `h352wip2` answered (`out/pi-14-search-wip.txt`):
+
+   ```
+   [1] [memory] score=1.00 id=mem_fe81865ba179e06668a7fbe7ea1cbffb category=PROJECT_RULES match=lexical lifetime=current_work state=live
+     User stated: I am halfway through h352wip2, the move of the marsh importer to the new queue, and will go on with it tomorrow.
+     {"anchor":"anchored","citation":"source_capture_off","lifetime":"current_work","message":"ca07f8ba",…,"source":"memory_capture","speaker":"user"}
+   ```
+
+So both of the product's own surfaces tell open work from a rule, the block by its section and the search by `lifetime=current_work state=live`, and the contract's Find and Read alone do not. The fact is in the record that Read already opens to make `rationale`.

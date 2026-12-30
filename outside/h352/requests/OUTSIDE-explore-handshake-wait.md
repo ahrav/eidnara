@@ -39,4 +39,4 @@ So a selection that outlasts its time falls back to the guidance, and the server
 
 **What I would change, if the selection lands.** Give the selection a bound of its own, well under the smallest wait of a host (a few hundred milliseconds), apart from the deadline of a call, and answer the guidance alone behind it; and read no more of the store than the text can hold (the third point of `OUTSIDE-explore-opening-selection`: a route of the daemon that answers the block's lines within a bound).
 
-**Limits.** One client release, headless, one run a cell, so the wait is known to lie between 1,900 and 2,100 ms and no closer. No daemon was slowed: the five seconds are read from the code and the default, and shown by no run. OpenCode's and Pi's waits were not measured.
+**Limits.** One client release, headless, one run a cell, so the wait is known to lie between 1,900 and 2,100 ms and no closer. No daemon was slowed in these runs: the five seconds were read from the code and the default (a run has shown them since: `OUTSIDE-explore-handshake-stalled-daemon`). OpenCode's and Pi's waits were not measured.
