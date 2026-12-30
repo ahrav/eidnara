@@ -129,4 +129,5 @@ the neighbour is let in and loses its notes and its typed rule without a word: t
 are kept by the session's id alone, and the delete leaves both. The gate ends with the daemon's process; the ledger does not.
 The same ledger answers once the first session's lineage has run out with no delete at all: the daemon's log says
 `memory-store: pruned 2 idle transform session roots at open`, the note tool lets the neighbour in, and the first
-project's `cache_state` row, its five notes and its five ledger rows still stand under the id.
+project's five notes and five ledger rows still stand under the id, beside one `cache_state` row that a session's id
+alone names. No marker of the first project stood in the neighbour's request.
