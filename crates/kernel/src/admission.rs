@@ -3780,18 +3780,21 @@ impl KernelStore {
                 .into_iter()
                 .flatten()
                 .filter(admitted)
-                .take(2)
+                .take(MOST_MERGED_SCOPES + 1)
                 .collect();
+            let merges = !merge_is_off() && (2..=MOST_MERGED_SCOPES).contains(&read.len());
             let by_scope = match read[..] {
                 [only] => walk_one_scope(tx, new_walk(), only, &mut judge, &mut tests)?,
+                _ if merges => walk_scopes(tx, new_walk(), &read, &mut judge, &mut tests)?,
                 _ => None,
             };
             let (walk, by_scope) = match by_scope {
                 Some(walk) => (walk, true),
                 None => {
                     let mut walk = new_walk();
-                    // With no scope that can match, no decision is tested.
-                    if !matching_scope_ids.as_ref().is_some_and(BTreeSet::is_empty) {
+                    // With no scope that can match and names the project, no decision is tested.
+                    let is_none = listed.is_some() && read.is_empty() && !merge_is_off();
+                    if !is_none && !matching_scope_ids.as_ref().is_some_and(BTreeSet::is_empty) {
                         walk_commits(tx, &mut walk, &mut judge, &mut tests)?;
                     }
                     (walk, false)
@@ -4234,6 +4237,154 @@ fn walk_one_scope<'a>(
         walk.close(tests)?;
         return Ok(Some(walk));
     }
+}
+
+/// The most scopes whose rows one walk merges. Past it the walk reads the commit index, as it does where it knows no
+/// list of the scopes. The daemon's routes read two at most: the workspace's scope and the one of the route's principal.
+const MOST_MERGED_SCOPES: usize = 8;
+
+/// [`walk_one_scope`] for two scopes or more that `judge` admits: walks the decisions of each of `scope_ids` through
+/// the scope index, newest row first, and takes of the scopes' next rows the one that stands last in the table, so the
+/// rows of all of them come in one order, which is the order of their commits on a store the one writer appended to.
+/// Its cost follows the decisions of these scopes, and it reads no row of another scope. Answers `None`, for the walk to
+/// be made by the commit index, where [`walk_one_scope`] does: a row out of the order of the commits, within a scope or
+/// between two of them, or a scope's newest row standing past the last row of the walk's newest commit while created at
+/// or before it.
+///
+/// A scope whose terms did not load, which `judge` holds no verdict for, is read with no payload, and the first of its
+/// decisions that the walk comes to fails the walk, as the walk by the commit index fails there.
+fn walk_scopes<'a>(
+    tx: &Transaction<'_>,
+    mut walk: MatchingWalk<'a>,
+    scope_ids: &[&String],
+    judge: &mut ScopeJudge<'_, '_>,
+    tests: &mut CommitTests<'_, '_>,
+) -> Result<Option<MatchingWalk<'a>>, KernelError> {
+    use rusqlite::fallible_streaming_iterator::FallibleStreamingIterator as _;
+    const NEWEST_COMMIT_SQL: &str = "SELECT created_commit_seq
+         FROM decisions INDEXED BY idx_decisions_known_as_of
+         WHERE created_commit_seq<=:from ORDER BY created_commit_seq DESC LIMIT 1";
+    const LAST_ROW_SQL: &str = "SELECT MAX(rowid)
+         FROM decisions INDEXED BY idx_decisions_known_as_of WHERE created_commit_seq=:commit";
+    const NEWEST_ROW_SQL: &str = "SELECT rowid,created_commit_seq
+         FROM decisions INDEXED BY idx_decisions_scope_fk
+         WHERE scope_id=:scope ORDER BY rowid DESC LIMIT 1";
+    const ROWS_SQL: &str = "SELECT created_commit_seq,object_id,rowid,length(decision_payload),
+                CASE WHEN length(decision_payload)<=:inline THEN decision_payload END
+         FROM decisions INDEXED BY idx_decisions_scope_fk
+         WHERE scope_id=:scope AND rowid<=:last_row
+           AND (invalidated_commit_seq IS NULL OR invalidated_commit_seq>:requested)
+         ORDER BY rowid DESC";
+    let newest: Option<i64> = tx
+        .query_row_cached(
+            NEWEST_COMMIT_SQL,
+            rusqlite::named_params! {":from": walk.from},
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(map_sqlite)?;
+    let Some(newest) = newest else {
+        return Ok(Some(walk));
+    };
+    let last_row: i64 = tx
+        .query_row_cached(
+            LAST_ROW_SQL,
+            rusqlite::named_params! {":commit": newest},
+            |row| row.get(0),
+        )
+        .map_err(map_sqlite)?;
+    for scope_id in scope_ids {
+        let newest_row: Option<(i64, i64)> = tx
+            .query_row_cached(
+                NEWEST_ROW_SQL,
+                rusqlite::named_params! {":scope": scope_id.as_str()},
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()
+            .map_err(map_sqlite)?;
+        if newest_row.is_some_and(|(rowid, created)| rowid > last_row && created <= walk.from) {
+            return Ok(None);
+        }
+    }
+    // A payload past the longest one the walk reads is never read, here as by its row.
+    let inline = walk.bounds.largest_payload.min(WALK_INLINE_PAYLOAD_BYTES) as i64;
+    let mut statements = Vec::with_capacity(scope_ids.len());
+    for _ in scope_ids {
+        statements.push(tx.prepare_cached(ROWS_SQL).map_err(map_sqlite)?);
+    }
+    let mut cursors = Vec::with_capacity(scope_ids.len());
+    for (statement, scope_id) in statements.iter_mut().zip(scope_ids) {
+        // No payload is read of a scope that is not judged.
+        let is_judged = judge.verdicts.get(scope_id.as_str()) == Some(&true);
+        let mut rows = statement
+            .query(rusqlite::named_params! {
+                ":scope": scope_id.as_str(),
+                ":last_row": last_row,
+                ":requested": walk.requested,
+                ":inline": if is_judged { inline } else { -1 },
+            })
+            .map_err(map_sqlite)?;
+        rows.advance().map_err(map_sqlite)?;
+        cursors.push(rows);
+    }
+    loop {
+        // Of the scopes' next rows, the one that stands last in the table.
+        let mut last: Option<(usize, i64)> = None;
+        for (at, rows) in cursors.iter().enumerate() {
+            if let Some(row) = rows.get() {
+                let rowid: i64 = row.get(2).map_err(map_sqlite)?;
+                if last.is_none_or(|(_, standing)| rowid > standing) {
+                    last = Some((at, rowid));
+                }
+            }
+        }
+        let Some((at, _)) = last else {
+            break;
+        };
+        let row = cursors[at].get().expect("the scope's next row chose it");
+        let created: i64 = row.get(0).map_err(map_sqlite)?;
+        if created > walk.from || walk.current.is_some_and(|current| created > current) {
+            // The walk by commits that follows tests no decision again.
+            let judged = walk.listed.iter().map(|row| (row.rowid, row.kept));
+            tests.judged.extend(judged);
+            return Ok(None);
+        }
+        let is_passed = walk.passed(
+            created,
+            row.get_ref(1)
+                .map_err(map_sqlite)?
+                .as_bytes_or_null()
+                .ok()
+                .flatten(),
+        );
+        if !is_passed && judge.admits(scope_ids[at])? {
+            if !walk.enters(created, tests)? {
+                return Ok(Some(walk));
+            }
+            let payload = bytes_column(row, 4).map_err(map_sqlite)?;
+            walk.list(row, payload).map_err(map_sqlite)?;
+        }
+        cursors[at].advance().map_err(map_sqlite)?;
+    }
+    walk.close(tests)?;
+    Ok(Some(walk))
+}
+
+thread_local! {
+    static MERGE_OFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Seat h347's switch for its comparison, no part of the change it prototypes: while it is set on the calling thread, a
+/// matching walk under two scopes or more reads the commit index, as it did before [`walk_scopes`].
+pub fn set_merge_off(off: bool) {
+    MERGE_OFF.with(|cell| cell.set(off));
+}
+
+/// Whether [`set_merge_off`] stands on this thread, or the process began with `EIDNARA_H347_MERGE=off`.
+fn merge_is_off() -> bool {
+    static OFF: LazyLock<bool> =
+        LazyLock::new(|| std::env::var_os("EIDNARA_H347_MERGE").is_some_and(|word| word == "off"));
+    *OFF || MERGE_OFF.with(std::cell::Cell::get)
 }
 
 /// Walks every decision through the commit index, newest commit first, and lists those of a scope `judge` admits.

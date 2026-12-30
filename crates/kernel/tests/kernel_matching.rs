@@ -297,7 +297,10 @@ fn the_candidates_are_the_matching_scopes_decisions_that_hold_the_needle_in_serv
         let middle = written[5 * COMMIT_ROWS].created;
         for as_of in [tip, middle] {
             let (found, handed) = walk(&store, as_of, None, None, usize::MAX).unwrap();
-            assert_eq!(found.by_scope, !second, "one scope is read by its own rows");
+            assert!(
+                found.by_scope,
+                "one scope or two are read by their own rows"
+            );
             assert_eq!(found.cut, None);
             assert_eq!(ids(&found), expected(&written, as_of));
             assert_eq!(handed.len(), tested_at(&written, as_of));
@@ -359,7 +362,7 @@ fn walks_that_go_on_behind_each_cut_list_each_candidate_once() {
                 let (found, handed) =
                     walk(&store, tip, after.map(|cut| (cut, "")), None, most).unwrap();
                 walks += 1;
-                assert_eq!(found.by_scope, !second);
+                assert!(found.by_scope);
                 let newest = after.unwrap_or(tip);
                 let commits: Vec<i64> = written
                     .iter()
@@ -736,7 +739,7 @@ fn a_decision_invalidated_after_the_snapshot_is_a_candidate_at_the_snapshot_alon
         assert!(retired.created < middle);
         at_tip.retain(|listed| listed.0 <= middle);
         let behind = walk(&store, tip, Some((middle, "")), None, usize::MAX).unwrap();
-        assert_eq!(behind.0.by_scope, !second);
+        assert!(behind.0.by_scope);
         assert_eq!(ids(&behind.0), at_tip, "behind a position");
     }
 }
@@ -921,10 +924,10 @@ fn a_principals_scope_leaves_the_other_readers_walks_to_one_scope() {
     let everyone = ProjectScope::new(ALPHA_DIGEST).unwrap();
     let [his, hers] =
         ["his", "hers"].map(|name| everyone.clone().with_entity(&format!("principal:{name}")));
-    for (reader, by_scope) in [(everyone, true), (his, true), (hers, false)] {
-        let rows = tested_at(&written, tip) + usize::from(!by_scope);
+    for (reader, own) in [(everyone, 0), (his, 0), (hers, 1)] {
+        let rows = tested_at(&written, tip) + own;
         let (form, candidates) = walk_of(&store, &reader);
-        assert_eq!((form, candidates.len()), (by_scope, rows));
+        assert_eq!((form, candidates.len()), (true, rows));
     }
 }
 
@@ -1028,7 +1031,7 @@ fn a_principals_scope_turns_a_walk_to_the_commits_behind_its_only_rows_retiremen
         let listed = listed.iter().map(|id| (*id).to_string()).collect();
         assert_eq!(
             walk_of(&store, &reader),
-            (false, listed),
+            (shared == 1, listed),
             "{names:?} {retired:?}"
         );
     }
@@ -1134,7 +1137,7 @@ fn a_walk_reads_nothing_of_the_decisions_it_passes_over() {
         .unwrap();
     assert_eq!(changed, 1);
     let (found, _) = walk(&store, tip, None, None, usize::MAX).unwrap();
-    assert!(!found.by_scope);
+    assert!(found.by_scope);
     assert_eq!(ids(&found), expected(&written, tip));
 }
 
@@ -1166,7 +1169,7 @@ fn a_decision_of_an_admitted_scope_whose_object_id_is_not_utf8_fails_the_walk_th
         ));
         let older = written[COMMIT_ROWS].created;
         let (found, _) = walk(&store, older, None, None, usize::MAX).unwrap();
-        assert_eq!(found.by_scope, !second);
+        assert!(found.by_scope);
         assert_eq!(ids(&found), expected(&written, older));
     }
 }
