@@ -55,7 +55,8 @@ use crate::tail_hygiene::{
     CHANNEL2_SEVERITY_THRESHOLD, HygieneBand, effective_tail_hygiene, hygiene_band,
     measure_tail_hygiene, refresh_tail_hygiene_baseline,
 };
-use crate::transient::{TRANSIENT_DIGEST, TransientTools};
+use crate::tool_vocabulary::{is_injected_todo_tool, repeats_its_call};
+use crate::transient::{TRANSIENT_DIGEST, TransientAnswers, TransientTools};
 use crate::wire;
 use cache_stability::{CoreState, FrozenUnit, PassInput};
 use context_core::redaction::without_redaction_tokens;
@@ -242,6 +243,8 @@ pub struct ServedMessage {
     retained_bytes: usize,
     /// The deepest container nesting in `canonical_bytes`; the root object is depth 1.
     nesting_depth: usize,
+    /// The message holds a transient answer, or the result of a call of one that it repeats.
+    holds_an_answer: bool,
 }
 
 impl ServedMessage {
@@ -322,6 +325,15 @@ impl ServedMessage {
             })
             .collect::<Vec<_>>();
         drop(block_ranges);
+        let holds_an_answer = projected.iter().any(|block| {
+            block.transient
+                && match block.wire.kind() {
+                    wire::BlockKind::ToolResult { tool_name, .. } => {
+                        message.role == "tool" && repeats_its_call(tool_name)
+                    }
+                    _ => true,
+                }
+        });
         let message = Arc::new(message);
         let block_fingerprints: Arc<[(String, usize)]> = Arc::from(block_fingerprints);
         let retained_bytes =
@@ -332,6 +344,7 @@ impl ServedMessage {
             block_fingerprints,
             retained_bytes,
             nesting_depth,
+            holds_an_answer,
         }
     }
 
@@ -986,6 +999,9 @@ pub struct TransformRequest {
     /// The transient tools of the route that the pass came in on.
     #[serde(skip)]
     pub(crate) transient_tools: TransientTools,
+    /// The model's answers to their results in the window that the pass came in with.
+    #[serde(skip)]
+    pub(crate) transient_answers: TransientAnswers,
     /// The v2 wire requires `serializer_profile`; parsing it as a string permits typed errors for missing values.
     /// Unknown `serializer_profile` values return the typed contract error rather than Serde's malformed-request error.
     pub serializer_profile: String,
@@ -1345,6 +1361,7 @@ impl<'de> Deserialize<'de> for TransformRequest {
             boundary: wire.boundary,
             coverage: None,
             transient_tools: TransientTools::default(),
+            transient_answers: TransientAnswers::default(),
             serializer_profile: wire.serializer_profile.unwrap_or_default(),
             session_id: wire.session_id,
             render_config: wire.render_config,
@@ -3400,7 +3417,7 @@ pub(crate) fn run_transform_attempt_hook(session_id: &str) {
     }
 }
 
-/// A transient result has the fixed word and no size here, also where a drop has taken its text: no pass sees a change of it, and the record of a divergence behind it, which is stored and logged, counts nothing of it.
+/// A transient result, and each block of a message that holds a transient answer but the results of its other calls, has the fixed word and no size here, also where a drop has taken its text: no pass sees a change of it, and the record of a divergence behind it, which is stored and logged, counts nothing of it.
 fn served_output_fingerprints(
     messages: &[ServedMessage],
     tools: &TransientTools,
@@ -3438,8 +3455,16 @@ fn served_output_fingerprints(
         for (block_index, (content_hash, serialized_len)) in
             message.block_fingerprints.iter().enumerate()
         {
-            let (content_hash, serialized_len) = match tools.marks(&message.content()[block_index])
-            {
+            let block = &message.content()[block_index];
+            let is_withheld = tools.marks(block)
+                || (message.holds_an_answer
+                    && match block.kind() {
+                        wire::BlockKind::ToolResult { tool_name, .. } => {
+                            repeats_its_call(tool_name)
+                        }
+                        _ => true,
+                    });
+            let (content_hash, serialized_len) = match is_withheld {
                 true => (TRANSIENT_DIGEST, 0),
                 // The stored fingerprint keeps the first 128 bits (32 hex) of the block hash.
                 false => (&content_hash[..32], *serialized_len),
@@ -3457,7 +3482,8 @@ fn served_output_fingerprints(
 /// The projection of a resolved window. An anchored window starts at its anchor's end message,
 /// which the anchor covers, so that message's tool results may answer calls before the window.
 pub(crate) fn window_projection(request: &TransformRequest) -> wire::MessageProjection<'_> {
-    let projection = wire::MessageProjection::new(&request.messages);
+    let projection =
+        wire::MessageProjection::new(&request.messages).with_answers(&request.transient_answers);
     let head_covered = request
         .coverage
         .as_ref()
@@ -3649,7 +3675,7 @@ pub(crate) fn window_shows_session(
 }
 
 /// A message carrying the daemon's synthetic todo arc is synthetic whatever its ingress flag.
-fn carries_synthetic_todo(message: &IngressMessage) -> bool {
+pub(crate) fn carries_synthetic_todo(message: &IngressMessage) -> bool {
     message.ck.content().iter().any(|block| match block.kind() {
         wire::BlockKind::ToolCall { id, .. } | wire::BlockKind::ToolResult { id, .. } => {
             is_synthetic_todo_id(id)
@@ -4408,7 +4434,11 @@ fn apply_additive_only(
     if state_changed {
         meta.last_committed_pass_at_ms = ctx.now_ms;
     }
-    let commit_required = core != loaded.core || meta != loaded.meta;
+    // Native adoption clears the identity rows a legacy compaction-off row
+    // recorded; the clear rides the adopting commit as the adoption does.
+    let clear_identities = authority.adopt == Some(false);
+    let identities = new_answer_identities(store, req, &projection, clear_identities)?;
+    let commit_required = core != loaded.core || meta != loaded.meta || !identities.is_empty();
     let store_commit_started_at = Instant::now();
     let row_version = if commit_required {
         #[cfg(test)]
@@ -4426,9 +4456,8 @@ fn apply_additive_only(
                 first_divergence: None,
                 pass: Some(pass_record(req, ctx, pass_observation.clone())),
                 overlays: TransformOverlayBatch {
-                    // Native adoption clears the identity rows a legacy compaction-off row
-                    // recorded; the clear rides the adopting commit as the adoption does.
-                    clear_identities: authority.adopt == Some(false),
+                    identities: Some(&identities),
+                    clear_identities,
                     ..TransformOverlayBatch::default()
                 },
             },
@@ -4616,6 +4645,8 @@ fn apply_once(
     }
     let rebased_ingress = rebased_req.as_ref().map(normalize_synthetic_todo_ingress);
     let req = rebased_ingress.as_ref().unwrap_or(ingress_req);
+    let served_fingerprints =
+        |messages: &[ServedMessage]| served_output_fingerprints(messages, ctx.transient_tools);
 
     let projection = if rebased_req.is_some() {
         let rebase_projection_started_at = Instant::now();
@@ -4853,8 +4884,7 @@ fn apply_once(
                 passthrough_overlay.as_ref(),
                 mutation_exempt_mid,
             );
-            let served_fingerprints =
-                served_output_fingerprints(&passthrough_messages, ctx.transient_tools);
+            let served_fingerprints = served_fingerprints(&passthrough_messages);
             let first_divergence = prior_served(ctx, &loaded.meta)
                 .and_then(|prior| divergence::first_divergence(prior, &served_fingerprints));
             let pass_observation =
@@ -4933,8 +4963,7 @@ fn apply_once(
             passthrough_overlay.as_ref(),
             mutation_exempt_mid,
         );
-        let served_fingerprints =
-            served_output_fingerprints(&passthrough_messages, ctx.transient_tools);
+        let served_fingerprints = served_fingerprints(&passthrough_messages);
         let first_divergence = prior_served(ctx, &loaded.meta)
             .and_then(|prior| divergence::first_divergence(prior, &served_fingerprints));
         let first_divergence_json = first_divergence
@@ -5402,8 +5431,13 @@ fn apply_once(
     {
         report_unsettled_notes(&req.session_id, &error);
     }
+    // A list that is known to be superseded waits for nothing.
+    let shows_a_list = |coverage| {
+        todo_synthesis_verdict(req) == Some(false) || !newest_todo_call_is_withheld(&live, coverage)
+    };
     let todo_injection_pending = todo_active
         && !req.is_subagent
+        && shows_a_list(loaded.meta.coverage_ordinal)
         && injection_pending_after_capture(
             todo_meta,
             &tail_for_selection,
@@ -5684,6 +5718,12 @@ fn apply_once(
         &identity_enforcement,
         &held_edits,
     );
+    // A fold can take the result ahead of the next pass, which then knows the answer by its row alone.
+    if let Some(mid) = provisional_tail_mid.filter(|mid| req.transient_answers.include(mid))
+        && let Some(vector) = projection.identity_by_mid.get(mid)
+    {
+        window_identities.insert(mid.to_owned(), vector.clone());
+    }
     // A pass that asks nothing of the folds leaves a new message under their numbers unknown, so the next one
     // that asks still sees that no run has read it.
     if authority.eidnara_folds
@@ -5692,7 +5732,9 @@ fn apply_once(
     {
         let newest_end = u64::try_from(newest.end_message).unwrap_or(0);
         for message in req.projection.live_messages() {
-            if message.ordinal <= newest_end && !window_identities.stored.contains_key(&message.mid)
+            if message.ordinal <= newest_end
+                && !req.transient_answers.include(&message.mid)
+                && !window_identities.stored.contains_key(&message.mid)
             {
                 window_identities.remove(&message.mid);
             }
@@ -6628,7 +6670,15 @@ fn apply_once(
             .max(meta.last_execute_ordinal);
     }
 
-    if todo_active {
+    if todo_active && !shows_a_list(meta.coverage_ordinal) {
+        // The pair that stands stays in its place, and with the message of that place behind a fold it stands nowhere.
+        let pair = meta.synthetic_todo.as_ref();
+        let anchor = pair.and_then(|pair| pair.anchor_mid.as_deref());
+        let is_folded = |mid| !tail_contains_mid(req, meta.coverage_ordinal, mid);
+        if is_bust_pass && anchor.is_some_and(is_folded) {
+            meta.synthetic_todo = None;
+        }
+    } else if todo_active {
         let todo_started_at = Instant::now();
         advance_synthetic_todo(
             &mut meta,
@@ -6925,7 +6975,7 @@ fn apply_once(
 
     let finalize_started_at = Instant::now();
     let divergence_started_at = Instant::now();
-    let served_fingerprints = served_output_fingerprints(&wire_messages, ctx.transient_tools);
+    let served_fingerprints = served_fingerprints(&wire_messages);
     let first_divergence = prior_served(ctx, &loaded.meta)
         .and_then(|prior| divergence::first_divergence(prior, &served_fingerprints));
     timings.divergence = elapsed_ms(divergence_started_at);
@@ -7251,15 +7301,14 @@ fn show_no_change<'b>(
     is_same && own.next().is_none()
 }
 
-/// Whether `own`, the identity of a block of this pass by its own digest, shows no change from the `stored` one. The fixed word in the place of a result's digest says nothing of the result, so nothing shows a change from it.
+/// Whether `own`, the identity of a block of this pass by its own digest, shows no change from the `stored` one. The fixed word in the place of a digest says nothing of the block, so nothing shows a change from it.
 fn shows_no_change(stored: &BlockIdentity, own: &BlockIdentity) -> bool {
-    let is_withheld =
-        stored.kind_tag == "tool_result" && stored.byte_fingerprint == TRANSIENT_DIGEST;
+    let is_withheld = stored.byte_fingerprint == TRANSIENT_DIGEST;
     stored.kind_tag == own.kind_tag
         && (is_withheld || stored.byte_fingerprint == own.byte_fingerprint)
 }
 
-/// `stored` with this pass's entry for each result that the user's list took up or let go since, or `None` where there is none.
+/// `stored` with this pass's entry for each block that the user's list took up or let go since, or `None` where there is none.
 fn relisted(stored: &[BlockIdentity], vector: &[BlockIdentity]) -> Option<Vec<BlockIdentity>> {
     let is_withheld = |block: &BlockIdentity| block.byte_fingerprint == TRANSIENT_DIGEST;
     let mut relisted = stored.to_vec();
@@ -7447,7 +7496,7 @@ fn enforce_block_identity(
         if lineage_anchor_mid == Some(mid.as_str()) {
             continue;
         }
-        // No pass keeps the identity of the message that the turn can still be writing. One that is stored is of a pass
+        // No pass keeps the identity of the message that the turn can still be writing, but for a transient answer's. One that is stored is of a pass
         // that took the message as settled, so a fold or a frozen unit can have been made of it. This pass is the last
         // that can compare the two: it takes the identity away.
         let is_provisional = provisional_tail_mid == Some(mid.as_str());
@@ -7457,11 +7506,11 @@ fn enforce_block_identity(
         if stored == vector {
             continue;
         }
-        // The digest of a transient result shows an edit from a stored digest. It is for this comparison alone.
+        // The digest of a transient block shows an edit from a stored digest. It is for this comparison alone.
         let mut own = vector.clone();
         for (index, block) in own.iter_mut().enumerate() {
-            if let Some(result) = withheld.get(&(mid.as_str(), index)) {
-                block.byte_fingerprint = wire::fingerprint_digest(&result.content_hash);
+            if let Some(withheld) = withheld.get(&(mid.as_str(), index)) {
+                block.byte_fingerprint = wire::fingerprint_digest(&withheld.content_hash);
             }
         }
         let own = &own;
@@ -7582,14 +7631,11 @@ fn frozen_key_target(key: &str) -> Option<(&str, Option<usize>)> {
     })
 }
 
-/// Where `vector` or the `other` one that the log names beside it holds a transient result, no result's digest goes into the prefix.
+/// Where `vector` or the `other` one that the log names beside it holds a transient block, no digest goes into the prefix.
 fn block_identity_hash_prefix(vector: &[BlockIdentity], other: &[BlockIdentity]) -> String {
     let mut vector = vector.to_vec();
     if (vector.iter().chain(other)).any(|block| block.byte_fingerprint == TRANSIENT_DIGEST) {
-        for block in vector
-            .iter_mut()
-            .filter(|block| block.kind_tag == "tool_result")
-        {
+        for block in &mut vector {
             TRANSIENT_DIGEST.clone_into(&mut block.byte_fingerprint);
         }
     }
@@ -7604,6 +7650,8 @@ fn apply_ingress_scalars(
     req: &TransformRequest,
     projection: &FlatProjection,
 ) {
+    meta.transient_behind =
+        crate::transient::stored_wait(&req.transient_answers, req.suffix_follows);
     // The newest message stands behind a window that a suffix follows, and has no ordinal yet.
     if !req.suffix_follows {
         let newest_live = projection
@@ -7646,8 +7694,34 @@ fn withdraw_firing_member(meta: &mut ModuleMeta, mid: &str) {
     }
 }
 
-/// Identity adoption belongs to the folding path: only folds read stored identities, so a
-/// native-folds session keeps its identity map empty.
+/// The identity rows by which a later pass knows the transient answers again once the harness's own compaction has taken
+/// their results. A session that the harness folds stores no other.
+fn new_answer_identities(
+    store: &MemoryStore,
+    req: &TransformRequest,
+    projection: &FlatProjection,
+    clears: bool,
+) -> Result<BlockIdentityDelta, MemoryStoreError> {
+    let mut rows = BlockIdentityDelta::default();
+    if req.transient_answers.is_empty() {
+        return Ok(rows);
+    }
+    let mids: Vec<&str> = req.transient_answers.mids().collect();
+    let stored = match clears {
+        true => BTreeMap::new(),
+        false => store.load_block_identities(&req.session_id, &mids)?,
+    };
+    let own = mids
+        .iter()
+        .filter_map(|mid| projection.identity_by_mid.get_key_value(*mid));
+    let new = own.filter(|(mid, vector)| stored.get(*mid) != Some(*vector));
+    rows.upserts
+        .extend(new.map(|(mid, vector)| (mid.clone(), vector.clone())));
+    Ok(rows)
+}
+
+/// Identity adoption belongs to the folding path: only folds, and the walk of the transient answers, read stored identities, so a
+/// native-folds session keeps those of its transient answers alone ([`new_answer_identities`]).
 fn apply_ingress_identities(
     meta: &mut ModuleMeta,
     identities: &mut WindowIdentities,
@@ -7679,7 +7753,7 @@ fn apply_ingress_identities(
     let head = retry.and_then(|retry| ordinals.find(|at| *at >= retry.chunk_start));
     // The chunk's first block counts also where it stands behind the counted range: a host's compaction message has no block and can take the whole range.
     // So does another message in the place of the one that the count began with, also one that the session has held before: a user can go back to another branch.
-    // A re-adopted message inside the counted chunk, or one the session has not held before, changes the bytes a retry would send; its failure count no longer describes those bytes. No pass keeps the identity of the message that the turn can still be writing, so that one says nothing here.
+    // A re-adopted message inside the counted chunk, or one the session has not held before, changes the bytes a retry would send; its failure count no longer describes those bytes. No pass keeps the identity of the message that the turn can still be writing, but for a transient answer's, so that one says nothing here.
     if let Some(retry) = &meta.history_summarizer.chunk_retry
         && projection.blocks.iter().any(|block| {
             ((retry.chunk_start..=retry.chunk_end).contains(&block.ordinal)
@@ -7711,6 +7785,9 @@ fn apply_ingress_identities(
         meta.block_identity_basis = BlockIdentityBasis::Typed;
     }
     for (mid, vector) in &projection.identity_by_mid {
+        if (vector.iter()).any(|block| block.byte_fingerprint == TRANSIENT_DIGEST) {
+            identities.delta.shown.insert(mid.clone());
+        }
         if provisional_tail_mid == Some(mid.as_str()) || lineage_anchor_mid == Some(mid.as_str()) {
             continue;
         }
@@ -8281,6 +8358,7 @@ fn new_terse_text_compression_units(
         .iter()
         .filter_map(|block| {
             if block.synthetic
+                || block.transient
                 || !is_tail(block.ordinal, coverage)
                 || frozen_red.contains(&block.id)
                 || !matches!(block.role.as_str(), "user" | "assistant")
@@ -8971,7 +9049,7 @@ fn sel_item_from_flat<'a>(
     let kind = match block.wire.kind() {
         wire::BlockKind::ToolCall { name, input, .. } => SelKind::ToolCall {
             name: name.clone(),
-            input: Cow::Borrowed(input),
+            input: Cow::Borrowed(block.kept_input(input)),
         },
         wire::BlockKind::ToolResult { tool_name, .. } => SelKind::ToolResult {
             tool_name: tool_name.clone(),
@@ -9264,6 +9342,16 @@ fn anchor_folded_by_coverage(
                 && is_tail(msg.ordinal, old_coverage)
                 && !is_tail(msg.ordinal, new_coverage)
         })
+}
+
+/// Whether the newest to-do call of the tail stands in a transient answer. The daemon does not know its list, only that each
+/// older one is superseded, so no pass shows the model one of those behind it.
+fn newest_todo_call_is_withheld(live: &[&FlatBlock], coverage: Option<u64>) -> bool {
+    let mut tail = (live.iter().rev()).filter(|block| is_tail(block.ordinal, coverage));
+    let newest = tail.find(|block| {
+        matches!(block.wire.kind(), wire::BlockKind::ToolCall { name, .. } if is_injected_todo_tool(name))
+    });
+    newest.is_some_and(|block| block.transient)
 }
 
 fn advance_synthetic_todo(
@@ -12711,8 +12799,10 @@ fn new_frozen_strip_units(
                     let target = format!("{}#{block_index}", message.mid);
                     let key = format!("strip:system_injected_block:{target}");
                     // What an editor attached is the user's own file.
+                    // The cut of a transient answer would store what is left of it.
                     if existing_keys.contains(key.as_str())
                         || crate::chunk_text::is_attached_by_an_editor(block)
+                        || req.transient_answers.hold(&message.mid, block_index)
                     {
                         continue;
                     }
@@ -16342,6 +16432,7 @@ pub(crate) mod tests {
             boundary: Some(None),
             coverage: None,
             transient_tools: TransientTools::default(),
+            transient_answers: TransientAnswers::default(),
             serializer_profile: "owned-llmrunner".to_string(),
             session_id: session.to_string(),
             render_config: cfg.to_string(),
@@ -16474,6 +16565,7 @@ pub(crate) mod tests {
             .map(|(object_id, category, content)| CanonicalMemory {
                 object_id: object_id.to_string(),
                 category: category.to_string(),
+                mark: String::new(),
                 content: content.to_string(),
             })
             .collect();
@@ -25269,10 +25361,30 @@ pub(crate) mod tests {
         }
     }
 
+    /// The result of a listed `question` is transient by the list. What the step says beside it is no answer, so a pass sees
+    /// a change of that.
+    #[test]
+    fn a_durable_step_with_a_listed_question_keeps_its_own_fingerprints() {
+        let content = json!([{ "kind": { "type": "text", "text": "t" } },
+            { "kind": { "type": "tool_call", "id": "c", "name": "question", "input": {} } },
+            { "kind": { "type": "tool_result", "id": "c", "tool_name": "question", "output": { "kind": { "type": "text", "text": "u" } } } }]);
+        let step =
+            json!({ "mid": "a", "ordinal": 1, "ck": { "role": "assistant", "content": content } });
+        let request = req("ses", "cfg", vec![serde_json::from_value(step).unwrap()]);
+        let tools = TransientTools::every();
+        let projection = window_projection(&request).project(&tools).unwrap();
+        let blocks: Vec<&FlatBlock> = projection.blocks.iter().collect();
+        let step = request.messages[0].ck.clone();
+        let served = ServedMessage::from_message_reusing(step, Some(&blocks));
+        let served = served_output_fingerprints(&[served], &tools).into_iter();
+        let withheld = served.map(|block| block.content_hash == TRANSIENT_DIGEST);
+        assert_eq!(withheld.collect::<Vec<_>>(), [false, false, true]);
+    }
+
     /// The fixed word of a transient result says nothing of its content. So a message whose tool was listed, or taken off
     /// the list, shows no edit there, in either direction, wherever the result stands by then. Another text beside it shows
-    /// one, and so does another result where the digest of the old one is stored. A comparison by place, or one that takes
-    /// the word for any block, misses a text or finds an edit where only a reasoning block came or went.
+    /// one, and so does another result where the digest of the old one is stored. A comparison by place misses a text or finds
+    /// an edit where only a reasoning block came or went. The word for a text, as a transient answer has it, says as little.
     #[test]
     fn a_change_of_the_list_is_no_edit() {
         let blocks = |shown: &str| -> Vec<IngressMessage> {
@@ -25361,7 +25473,7 @@ pub(crate) mod tests {
                 .get_mut("a")
                 .unwrap()
                 .iter_mut()
-                .filter(|block| block.kind_tag == "tool_result" && is_kept(block))
+                .filter(|block| is_kept(block))
             {
                 block.byte_fingerprint = wire::fingerprint(&block.byte_fingerprint);
             }
@@ -25370,14 +25482,15 @@ pub(crate) mod tests {
                 (line.old_hash_prefix.clone(), line.new_hash_prefix.clone())
             };
             assert_eq!(logged(&enforce(other)), logged(&found), "{case}");
-            // No pass writes the word for a text, and it says nothing there: the text counts as edited.
-            let mut damaged = stored.clone();
+            let mut withheld = stored.clone();
             for block in
-                (damaged.get_mut("a").unwrap().iter_mut()).filter(|block| block.kind_tag == "text")
+                (withheld.get_mut("a").unwrap().iter_mut()).filter(|block| block.kind_tag == "text")
             {
                 block.byte_fingerprint = TRANSIENT_DIGEST.to_owned();
             }
-            assert!(enforce(damaged).edited().contains("a"), "{case}");
+            let is_of_a_result = comes == other_words || stood == other_tool;
+            let is_edited = enforce(withheld).edited().contains("a");
+            assert_eq!(is_edited, is_of_a_result, "{case}");
         }
     }
 
@@ -26822,6 +26935,7 @@ pub(crate) mod tests {
                 let own = own.map(|id| CanonicalMemory {
                     object_id: (*id).to_owned(),
                     category: "PROJECT_RULES".to_owned(),
+                    mark: String::new(),
                     content: format!("Rule {id}."),
                 });
                 let own = CanonicalMemorySnapshot::new(common.known_as_of(), false, own.collect());
