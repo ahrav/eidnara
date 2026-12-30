@@ -180,6 +180,8 @@ export interface PairSummary {
 
 const CATEGORY = "PROJECT_RULES";
 const CONTEXT_LIMIT = 60_000;
+/** A Unix socket's address takes 107 bytes, and the fixture binds `direct-host-control.sock` in its data root. */
+const ROOT_LIMIT = 107 - "/direct-host-control.sock".length;
 const USAGE: MockUsage = { input_tokens: 1_000, output_tokens: 10, cache_creation_input_tokens: 0 };
 /** Two thirds of the window, past the threshold at which a session's history folds. */
 const FOLD_USAGE: MockUsage = { ...USAGE, input_tokens: 40_000 };
@@ -376,7 +378,19 @@ async function retireRule(run: Run, actor: Session, withdrawn: Word): Promise<vo
     recordChange(run, actor, { withdrawn });
 }
 
+/** Throws where the fixture cannot bind its control socket in `dataDir`: it would end before it is ready. */
+export function requireShortRoot(dataDir: string): void {
+    const bytes = Buffer.byteLength(dataDir);
+    if (bytes > ROOT_LIMIT) {
+        const limit = `over the ${ROOT_LIMIT} at which the fixture's control socket binds`;
+        throw new Error(
+            `the data root ${dataDir} has ${bytes} bytes, ${limit}: name a shorter TMPDIR`,
+        );
+    }
+}
+
 async function startStack(dataDir: string): Promise<HermeticHostStack> {
+    requireShortRoot(dataDir);
     return HermeticHostStack.start({
         dataDir,
         // `resolve`, since the daemon starts in another directory than this script.
@@ -799,18 +813,22 @@ export function removeRun(own: string): void {
     if (existsSync(own)) throw new Error(`a fixture's root is left in ${own}`);
 }
 
-/** Runs the play `taken-back` in a process of its own. Where that fails, its directory stays: a daemon can live on in it. */
+/**
+ * Runs the play `taken-back` in a process of its own. That makes its directory beside the one of its reports and not
+ * in it, since the paths of the daemon's sockets have a limit. Where the run fails, both stay, and it names its own:
+ * a daemon can live on in it.
+ */
 export async function runTakenBack(pair: Pair): Promise<TakenBack | undefined> {
     const dir = noteFixtureRoot(realpathSync(mkdtempSync(join(tmpdir(), "pair-"))));
     const options = ["--pair", pair, "--play", "taken-back", "--out", dir];
     const script = Bun.spawn([process.execPath, import.meta.path, ...options], {
-        env: { ...process.env, TMPDIR: dir },
+        env: { ...process.env, TMPDIR: tmpdir() },
         stdout: "ignore",
         stderr: "pipe",
     });
     const stderr = await new Response(script.stderr).text();
     const exitCode = await script.exited;
-    if (exitCode !== 0) throw new Error(`exit ${exitCode}, its directory is ${dir}: ${stderr}`);
+    if (exitCode !== 0) throw new Error(`exit ${exitCode}, its reports are in ${dir}: ${stderr}`);
     try {
         const summary = readFileSync(join(dir, "summary.json"), "utf8");
         return (JSON.parse(summary) as PairSummary).takenBack;
@@ -856,7 +874,11 @@ async function main(): Promise<void> {
     // with the log of Pi's plugin. Its real path, for a client refuses a connection file below a link.
     const own = noteFixtureRoot(realpathSync(mkdtempSync(join(process.env.TMPDIR, "pm-"))));
     isolate(own);
-    const summary = JSON.stringify(await measure(pair, play, out), null, 2);
+    const measured = await measure(pair, play, out).catch((error) => {
+        console.error(`the run failed, and its directory is left: ${own}`);
+        throw error;
+    });
+    const summary = JSON.stringify(measured, null, 2);
     removeRun(own);
     writeReport(out, "summary.json", `${summary}\n`);
     console.log(summary);

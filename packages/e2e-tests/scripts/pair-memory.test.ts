@@ -20,6 +20,7 @@ import {
     countPasses,
     placesOf,
     removeRun,
+    requireShortRoot,
     scoreKept,
     summarizeTakenBack,
     typeTurn,
@@ -329,6 +330,18 @@ describe("the operator's command", () => {
                 }
             },
         ));
+});
+
+describe("the data root of the fixture daemon", () => {
+    // `/direct-host-control.sock` has 25 bytes, and a Unix socket's address takes 107.
+    it("is taken where its control socket has 107 bytes, and named where it has one more", () => {
+        const root = `/${"é".repeat(40)}a`;
+        expect(Buffer.byteLength(root)).toBe(82);
+        requireShortRoot(root);
+        expect(() => requireShortRoot(`${root}b`)).toThrow(
+            `the data root ${root}b has 83 bytes, over the 82`,
+        );
+    });
 });
 
 describe("a request that the run cannot score", () => {
