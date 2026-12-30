@@ -2,11 +2,12 @@
 //! refusal, sent again, behind an erase, and beside the product's own capture and memory tool.
 
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use portable_contract::{BindRequest, Operation, Request, WriteRequest, decode_request};
 use portable_gateway::{
-    Daemon as Seam, Gateway, RecordErase, SeedMemory, SeedStanding, SeedStatement, Wire, seed_as,
+    CallFailed, Commit, Daemon as Seam, Gateway, RecordErase, Route, Rows, SeedMemory,
+    SeedStanding, SeedStatement, Unreachable, Wire, seed_as,
 };
 use rusqlite::config::DbConfig;
 use rustix::process::Signal;
@@ -38,8 +39,47 @@ pub(super) fn writing(workspace: &str, principal: &str, host_session: &str) -> B
     request
 }
 
+/// The fixture daemon's seam where no deadline is under test: each call has [`WAIT`] and not the time that the operation
+/// has left, so no answer rests on how fast the daemon is.
+pub(super) struct Unhurried(Wire);
+
+impl Unhurried {
+    pub(super) fn on(daemon: &Daemon) -> Self {
+        Self(Wire::at(daemon.fixture.connection_file().as_ref()))
+    }
+
+    fn gateway(daemon: &Daemon) -> Gateway<Self> {
+        Gateway::with_daemon(daemon.config(), Self::on(daemon))
+    }
+}
+
+impl Seam for Unhurried {
+    type Route = Route;
+
+    async fn open(
+        &self,
+        root: &Path,
+        session: &str,
+        principal: Option<&str>,
+    ) -> Result<Route, Unreachable> {
+        self.0.open(root, session, principal).await
+    }
+
+    async fn read(&self, on: &Route, rows: Rows<'_>, _: Duration) -> Result<Vec<u8>, CallFailed> {
+        self.0.read(on, rows, WAIT).await
+    }
+
+    async fn chain(&self, on: &Route, ids: &[&str], _: Duration) -> Result<Vec<u8>, CallFailed> {
+        self.0.chain(on, ids, WAIT).await
+    }
+
+    async fn commit(&self, on: &Route, it: Commit<'_>, _: Duration) -> Result<Vec<u8>, CallFailed> {
+        self.0.commit(on, it, WAIT).await
+    }
+}
+
 /// A gateway bound to write, whose clock stands still, so that no work of the fixture spends a budget.
-pub(super) struct Writer<D: Seam = Wire> {
+pub(super) struct Writer<D: Seam = Unhurried> {
     pub(super) gateway: Gateway<D>,
     pub(super) handle: String,
 }
@@ -47,12 +87,7 @@ pub(super) struct Writer<D: Seam = Wire> {
 impl Writer {
     pub(super) async fn bound(daemon: &Daemon, principal: &str, host_session: &str) -> Self {
         let request = writing(WORKSPACE, principal, host_session);
-        Self::of(daemon.gateway(), &request).await
-    }
-
-    /// The keys that a `complete` Find of `query` answers.
-    pub(super) async fn found(&self, query: &str) -> Vec<String> {
-        found(&self.gateway, &self.handle, query).await
+        Self::of(Unhurried::gateway(daemon), &request).await
     }
 }
 
@@ -61,6 +96,11 @@ impl<D: Seam> Writer<D> {
         let mut gateway = gateway.with_clock(start);
         let handle = handle_of(&gateway.bind(request).await);
         Self { gateway, handle }
+    }
+
+    /// The keys that a `complete` Find of `query` answers.
+    pub(super) async fn found(&self, query: &str) -> Vec<String> {
+        found(&self.gateway, &self.handle, query).await
     }
 
     /// The answer to the write `write_id` of `form`, less its request id.
@@ -255,7 +295,6 @@ async fn a_denied_write_moves_no_commit_whatever_it_names() {
     assert_eq!(daemon.tip().await, tip);
     pair_of(&writer.write("new", put("a third text")).await);
     assert_eq!(daemon.tip().await, tip + 1);
-    writer.gateway.close().await;
 }
 
 /// R5: what the store holds of a record that a `put` started, less its texts, ids and times, equals what it holds of the
@@ -306,7 +345,6 @@ async fn a_put_is_stored_as_the_memory_tools_create_is() {
     let provenance = json!({"source_kind": "assistant", "lineage": "eidnara_memory", "label": "inferred",
         "scope": "workspace", "author": "p-1"});
     assert_eq!(read["provenance"], provenance);
-    writer.gateway.close().await;
 }
 
 /// R4, R7: a write sent again answers as the first did, in each form, with another deadline and from another host session:
@@ -345,9 +383,7 @@ async fn a_write_sent_again_answers_as_the_first_did_whatever_became_of_its_reco
             }
         }
         assert_eq!(daemon.tip().await, tip, "a write sent again wrote");
-        later.gateway.close().await;
     }
-    writer.gateway.close().await;
 
     daemon = restarted(daemon).await;
     let tip = daemon.tip().await;
@@ -363,8 +399,6 @@ async fn a_write_sent_again_answers_as_the_first_did_whatever_became_of_its_reco
     assert_ne!(theirs.0, first.0);
     assert_eq!(writer.found("velvet").await, [&*theirs.0]);
     assert_eq!(daemon.tip().await, tip + 1);
-    writer.gateway.close().await;
-    other.gateway.close().await;
 }
 
 /// Another daemon on the state that a killed one left.
@@ -403,7 +437,6 @@ async fn a_correct_sent_again_is_written_also_once_its_record_is_protected() {
     }
     assert_eq!(daemon.tip().await, tip);
     assert_eq!(writer.read(&second).await["outcome"], "content");
-    writer.gateway.close().await;
 }
 
 /// KTD9: behind an erase of a record's text, the `put` and the `correct` that wrote revisions of it are refused under
@@ -461,8 +494,6 @@ async fn behind_an_erase_a_write_that_wrote_the_text_is_refused_and_a_retire_is_
     assert_eq!(rows(), stored + 1);
     // The erase leaves the principal's name with each commit of a write.
     assert_eq!(actors(&daemon), ["p-1"; 4]);
-    writer.gateway.close().await;
-    again.gateway.close().await;
 }
 
 /// KTD4: a binding made while memory is off writes nothing, by the project's own file and, over a workspace that no
@@ -525,7 +556,7 @@ async fn a_binding_that_lists_no_read_is_told_changed_and_missing() {
     let daemon = Daemon::start().await;
     let mut request = writing(WORKSPACE, "p-1", "s-1");
     request.operations = vec!["write".to_owned()];
-    let writer = Writer::of(daemon.gateway(), &request).await;
+    let writer = Writer::of(Unhurried::gateway(&daemon), &request).await;
     let first = pair_of(&writer.write("put", put("a velvet harbor")).await);
     let second = pair_of(
         &writer
@@ -553,7 +584,6 @@ async fn a_binding_that_lists_no_read_is_told_changed_and_missing() {
         assert_eq!(writer.read(pair).await, said("denied"));
     }
     assert_eq!(daemon.tip().await, tip);
-    writer.gateway.close().await;
 }
 
 /// The first pass of a session of the harness `pi` that starts now at the workspace's root, as its plugin asks for it:
@@ -638,7 +668,6 @@ async fn a_rule_the_person_typed_stands_in_the_next_session_behind_every_write()
             !pass.contains("velvet") && !pass.contains("copper"),
             "{pass}"
         );
-        writer.gateway.close().await;
     }
 }
 
@@ -739,7 +768,6 @@ async fn a_correct_that_could_not_keep_what_its_record_is_is_refused() {
             .await;
         assert_eq!(answer, named("written", &pair));
     }
-    writer.gateway.close().await;
 }
 
 /// A `correct` of a record that a person marked is its next revision with a label of its own, `inferred`: the mark stood on
@@ -760,7 +788,6 @@ async fn a_correct_of_a_marked_record_has_the_label_of_a_new_one() {
             "inferred"
         );
     }
-    writer.gateway.close().await;
 }
 
 /// A principal's name in which the daemon's scan finds a secret writes no revision: the daemon refuses a `put` and a
@@ -789,8 +816,6 @@ async fn a_principal_that_the_scan_flags_puts_and_corrects_nothing() {
         masked.starts_with("alice ") && !masked.contains("lantern"),
         "{masked}"
     );
-    writer.gateway.close().await;
-    flagged.gateway.close().await;
 }
 
 /// One `put` under one `write_id` by one principal is one write for the unmapped workspace and another for the project that
@@ -800,9 +825,9 @@ async fn a_put_with_the_statement_and_one_without_it_are_two_writes() {
     let daemon = Daemon::start().await;
     let mut request = writing(WORKSPACE, "p-1", "s-1");
     request.directory = mapped("b-1", WORKSPACE, &checkout(&daemon, "checkout")).directory;
-    let unmapped = Writer::of(daemon.gateway(), &request).await;
+    let unmapped = Writer::of(Unhurried::gateway(&daemon), &request).await;
     request.existing_project = true;
-    let of_project = Writer::of(daemon.gateway(), &request).await;
+    let of_project = Writer::of(Unhurried::gateway(&daemon), &request).await;
     let mut keys = vec![];
     for writer in [&unmapped, &of_project] {
         let (key, _) = pair_of(&writer.write("put", put("a velvet harbor")).await);
@@ -810,8 +835,6 @@ async fn a_put_with_the_statement_and_one_without_it_are_two_writes() {
         keys.push(key);
     }
     assert_ne!(keys[0], keys[1]);
-    unmapped.gateway.close().await;
-    of_project.gateway.close().await;
 }
 
 /// A summary that opens as capture's readings of a user do is stored as the caller sent it, and labeled as any `put` is. A
@@ -837,7 +860,6 @@ async fn a_put_that_reads_as_captures_own_is_the_callers_text() {
         assert_eq!(read["provenance"], provenance, "{read}");
         assert_eq!(reader.found("brass").await, [&*pair.0]);
         assert_eq!(reader.found("kestrel").await, [""; 0]);
-        reader.gateway.close().await;
     }
 }
 
@@ -865,7 +887,6 @@ async fn a_correct_that_sends_back_what_was_read_stores_no_object() {
         assert_eq!(read["content"]["rationale"], "", "{read}");
         assert_eq!(writer.found("kestrel").await, [""; 0]);
     }
-    writer.gateway.close().await;
 }
 
 /// The daemon keeps a shared record of another lineage than the memory tool's from every route that names a principal, also
@@ -884,7 +905,6 @@ async fn a_shared_record_of_another_lineage_is_protected() {
     }
     assert_eq!(daemon.tip().await, tip);
     assert_eq!(writer.read(&pair).await["outcome"], "content");
-    writer.gateway.close().await;
 }
 
 /// The line of a write under `handle`, with `request_id`.

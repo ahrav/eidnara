@@ -6,7 +6,7 @@
 use std::path::Path;
 
 use daemon::kernel_route_fixtures::read_request as kernel_read;
-use portable_gateway::{Gateway, SeedMemory, SeedStatement};
+use portable_gateway::{Daemon as Seam, Gateway, SeedMemory, SeedStatement};
 use serde_json::{Value, json};
 
 use super::find::find_request;
@@ -16,7 +16,7 @@ use super::write_receipts::named_route;
 use super::{ALPHA_ROOT, Daemon, decoded, find, seeded};
 
 /// The keys of a `complete` Find for `query`, in rank order.
-pub(super) async fn found(gateway: &Gateway, handle: &str, query: &str) -> Vec<String> {
+pub(super) async fn found<D: Seam>(gateway: &Gateway<D>, handle: &str, query: &str) -> Vec<String> {
     let answer = decoded(&find(gateway, &find_request(handle, query, 32)).await);
     let complete = json!([{"source": "memory", "outcome": "complete", "freshness": "current"}]);
     assert_eq!(answer["sources"], complete, "{query:?}");

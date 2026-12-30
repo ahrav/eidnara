@@ -1,6 +1,8 @@
 //! A `write` at each of its calls to the daemon: another write that lands between two of them, a call that fails, and an
-//! answer that the daemon could give in the place of its own. Each test goes through the calls of a whole write, from the
-//! first on, so a call that a later build adds is met too.
+//! answer that the daemon could give in the place of its own.
+//! `a_write_that_another_overtakes_at_any_call_takes_no_second_effect` and
+//! `a_write_whose_call_fails_is_unavailable_and_settled_by_its_resend` go through the calls of a whole write, from the first
+//! on, and the others act at fixed places among them.
 
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -16,10 +18,9 @@ use serde_json::{Value, json};
 use tokio::sync::Notify;
 
 use super::label::disposition;
-use super::support::gateway_process::WAIT;
 use super::write_effects::{
-    Pair, WORKSPACE, Writer, correct, named, next, pair_of, protect, put, refused, retire, said,
-    write_request, writing,
+    Pair, Unhurried, WORKSPACE, Writer, correct, named, next, pair_of, protect, put, refused,
+    retire, said, write_request, writing,
 };
 use super::{
     ALPHA_ROOT, ALPHA_SESSION, Daemon, ScriptedHost, decoded, handle_of, insert_decision,
@@ -41,7 +42,7 @@ enum Act {
 
 /// The fixture daemon's seam with one [`Act`] at the call `at`, counted from 0, of each gateway on it.
 struct Script {
-    wire: Wire,
+    wire: Unhurried,
     at: usize,
     act: Act,
     turns: Arc<Turns>,
@@ -56,8 +57,7 @@ struct Turns {
 }
 
 impl Script {
-    /// Notes the `limit` that the write gives the call. The call itself has [`WAIT`], so no test here rests on how fast the
-    /// daemon answers.
+    /// Notes the `limit` that the write gives the call.
     async fn call(
         &self,
         limit: Duration,
@@ -98,7 +98,7 @@ impl Seam for Script {
         rows: Rows<'_>,
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
-        self.call(limit, self.wire.read(route, rows, WAIT)).await
+        self.call(limit, self.wire.read(route, rows, limit)).await
     }
 
     async fn chain(
@@ -107,7 +107,7 @@ impl Seam for Script {
         ids: &[&str],
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
-        self.call(limit, self.wire.chain(route, ids, WAIT)).await
+        self.call(limit, self.wire.chain(route, ids, limit)).await
     }
 
     async fn commit(
@@ -116,7 +116,7 @@ impl Seam for Script {
         commit: Commit<'_>,
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
-        self.call(limit, self.wire.commit(route, commit, WAIT))
+        self.call(limit, self.wire.commit(route, commit, limit))
             .await
     }
 }
@@ -125,7 +125,7 @@ impl Seam for Script {
 async fn scripted(daemon: &Daemon, at: usize, act: Act) -> (Writer<Script>, Arc<Turns>) {
     let turns = Arc::new(Turns::default());
     let script = Script {
-        wire: Wire::at(daemon.fixture.connection_file().as_ref()),
+        wire: Unhurried::on(daemon),
         at,
         act,
         turns: Arc::clone(&turns),
@@ -230,7 +230,6 @@ async fn a_write_that_another_overtakes_at_any_call_takes_no_second_effect() {
         // The switch and the commit, and between them the look-up of the receipt and a Read's two calls.
         assert_eq!(met, if form == PUT { 2 } else { 5 }, "the calls of {form}");
     }
-    other.gateway.close().await;
 }
 
 /// A mark that hides the record lands between a `correct`'s Read and its commit, which the daemon then refuses as its
@@ -270,7 +269,6 @@ async fn a_record_hidden_ahead_of_the_commit_is_missing_and_not_protected() {
         assert_eq!(head["head_live"], !is_retire, "{event}: {head}");
         assert_eq!(other.read(&first).await, said("missing"), "{event}");
     }
-    other.gateway.close().await;
 }
 
 /// Two gateways send their own correction of one head at one moment, with no order between their calls: one is
@@ -299,8 +297,6 @@ async fn of_two_corrections_at_once_one_is_written() {
         let content = one.read(&pair).await["content"]["summary"].clone();
         assert_eq!(content, texts[won], "{round}");
     }
-    one.gateway.close().await;
-    two.gateway.close().await;
 }
 
 /// What a write of the test below finds under its pair.
@@ -379,7 +375,6 @@ async fn a_write_whose_call_fails_is_unavailable_and_settled_by_its_resend() {
             assert_eq!(daemon.tip().await, tip + commits, "{name}");
         }
     }
-    other.gateway.close().await;
 }
 
 /// What an `available` answer has to say for a `retire`: at its commit it names the head that was read and no fold, by
@@ -404,7 +399,6 @@ async fn an_answer_that_is_not_the_retires_own_is_unavailable() {
         let said = writer.write("retire", retire(&first)).await;
         assert_eq!(said, *expected, "{at} {answer}");
     }
-    other.gateway.close().await;
 }
 
 /// A `correct`'s commit is its fifth call.
@@ -478,7 +472,6 @@ async fn each_answer_of_the_daemon_gives_the_word_of_the_table() {
     // A store that is not open answers so to a route whose memory is on alone.
     let (writer, _) = scripted(&daemon, 0, Act::Answer(closed)).await;
     pair_of(&writer.write("on", put("a kite")).await);
-    other.gateway.close().await;
 }
 
 /// A write whose line waited longer than its deadline and the client's grace is shed: it sends nothing and is
@@ -560,7 +553,6 @@ async fn each_call_of_a_write_is_given_what_is_left_of_its_deadline() {
     let answer = wire.commit(&route.unwrap(), late, Duration::ZERO).await;
     assert_eq!(answer, Err(CallFailed::Answered));
     assert_eq!(daemon.tip().await, tip);
-    other.gateway.close().await;
 }
 
 /// Two corrections go under one `write_id`: one of the revision behind the last lands ahead of the other's Read, which then
@@ -583,7 +575,6 @@ async fn a_write_id_spent_ahead_of_the_read_of_a_protected_pair_is_reused() {
     let answer = other.write("unspent", correct(&last, "a wax kite"));
     assert_eq!(answer.await, refused("record_protected"));
     assert_eq!(daemon.tip().await, tip + 1);
-    other.gateway.close().await;
 }
 
 /// A request built in code that the contract's decoder would refuse is refused as its line would be, ahead of the handle
