@@ -3218,7 +3218,9 @@ The daemon reads `retention.transient_tools` from the user's own configuration w
 project value with a warning, and each plugin strips it from the project tier before merging. The setting takes up to
 64 tool names as the harness reports them or prefixes ending in a single `*`, matched byte for byte; if the key is
 absent the list is empty. A tool that the list names is a transient tool of the route. The daemon matches the name on
-the result itself, not the name on the call it answers. If the value is invalid or the user's file cannot be read
+the result itself, not the name on the call it answers. On a route that lists any tool, a Pi result whose `nestedCalls`
+names such a tool, is not complete or cannot be read is a transient result too.
+If the value is invalid or the user's file cannot be read
 whole, the route treats every tool result as transient, with one warning naming the file and cause, which each
 harness's doctor also reports. The daemon writes neither the content nor a digest of a transient result, does not
 summarize the output, and publishes neither a captured source nor a failed-command fact from it. It stores that the
