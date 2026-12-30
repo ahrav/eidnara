@@ -1767,6 +1767,8 @@ each message, so there a line that is written again keeps what you say next in a
 under it can be read later once the line is out and a session of that time goes on, in Pi once the session is opened
 again, and in OpenCode with a server that is started anew where it had opened the session under the line: the last 48
 hours of it.
+In OpenCode, what you typed behind a command's name is read later only where the instance that reads it has listed or
+run that command; where its list answered and it has done neither, the session says so once.
 A project's file can stop capture for that project and, with `memory.enabled` at `false`, its memory block too. With
 memory off `eidnara_memory` refuses, and `eidnara_search` has the summaries alone; in OpenCode these two go, of a
 project's files, by the one at the checkout's root alone, wherever the session starts. Eidnara's other tools, its
@@ -1831,7 +1833,9 @@ session what you attached so, and what it knows as attached stays out also where
 With `memory.auto_capture` on, whoever posts a message or a command to your OpenCode server speaks as you, since
 OpenCode does not say who posted. A script that uses `opencode run --attach` or the SDK, and another plugin that sends
 a prompt, can state a rule; with `opencode run --attach` give the sentence as separate words behind a bare `--` that follows the options, since OpenCode takes an option's name in it for an option, and an argument that holds a space arrives in quotation marks, so that capture can take it for a quotation and keep it for search alone; `opencode run` on its own cannot state a rule, and neither can `pi -p`, since a script gives its prompt
-as well as a person does. What you type behind the name of a command that runs in a subagent, as in `/review main`, is
+as well as a person does. What you type behind the name of a command, a prompt template or a skill is kept as your
+sentence, without the name, or with it where the scan that masks secrets might need the name to find one. What you type
+behind the name of a command that runs in a subagent, as in `/review main`, is
 offered to memory once, as you submit it. If the daemon refuses it or cannot be reached, or you quit first, it can be
 missing from memory. Eidnara's log says so, unless OpenCode was killed. When you quit Pi, Eidnara waits three seconds at
 most for the daemon. What you typed and the daemon had not taken by then is read for memory only if you open that

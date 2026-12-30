@@ -66,6 +66,7 @@ import {
     rejectedRepeatNotice,
     storedMemoryOffNotice,
     tellingOfTheSwitch,
+    unlistedCommandNotice,
 } from "../../shared/memory-capture";
 import { MEMORY_MARK_COMMAND } from "../../shared/memory-mark-command";
 import { createModelLimits, getSdkWindowUnderFloor } from "../../shared/models-dev-cache";
@@ -341,6 +342,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const standingNotices =
         deps.liveSessionState?.standingNotices ??
         new BoundedSessionMap<string>(MAX_TRACKED_SESSIONS);
+    const unreadCommandLines =
+        deps.liveSessionState?.unreadCommandLines ??
+        new BoundedSessionMap<Map<string, string>>(MAX_TRACKED_SESSIONS);
     // One resolver serves the transform, the commands, the todo snapshots, and the ContextResearcher child, so every daemon call for a session shares one route root.
     const sessionDirectoryDeps = {
         client: deps.client,
@@ -869,12 +873,12 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     /** What each command's line that nothing was sent of yet says at a close. */
     const waitingLines = new Set<() => void>();
     /**
-     * Offers the typed line of a command that runs in a subagent, as the user submits it. OpenCode
+     * Offers the words typed behind the name of a command that runs in a subagent, as the user submits it. OpenCode
      * gives the hook no message id, so the line gets one of its own, new for each submission.
      * It is offered once, with no copy for a second try. The log says when that offer ends without
      * the daemon's yes: as lost where the daemon cannot hold it, as unconfirmed where it may.
      */
-    const offerCommandLine = (sessionId: string, line: string): void => {
+    const offerCommandLine = (sessionId: string, words: string): void => {
         // Nothing else holds the line. So where the session has no name yet this folder stands for it, and the offer asks
         // again behind its one read of the session.
         if (untypedRun || captureDisabled(sessionId, deps.directory)) return;
@@ -908,7 +912,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const onItsWay = { isNamed: false };
         linesOnTheirWay.add(onItsWay);
         const id = `opencode-command-${randomUUID()}`;
-        const said = { id, role: "user", text: line, created_at_ms: Date.now() } as const;
+        const said = { id, role: "user", text: words, created_at_ms: Date.now() } as const;
         void offerUserMessages(sessionId, [said], { offer })
             .then(
                 (outcome) => {
@@ -1123,7 +1127,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             );
             // A deletion observed during the read fences this session; nothing may re-enqueue it.
             if (guard.stop() || isUnsureAtClose(sessionId, projectRoot)) return;
-            let unknownCommand: string | undefined;
+            // The messages whose command no listing has named, in order, each with that name.
+            const unknownCommands = new Map<string, string | undefined>();
             isOffering = true;
             const accepted = await captureCheckpoint({
                 ...scope,
@@ -1134,8 +1139,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                     // the session itself is offered.
                     notBefore: Math.max(Date.now() - CAPTURE_MAX_AGE_MS, createdAt),
                     ...captureSources(),
-                    unknown: (id) => {
-                        unknownCommand ??= id;
+                    unknown: (id, name) => {
+                        unknownCommands.set(id, name);
                     },
                 }),
                 stop: () => guard.stop() || captureDisabled(sessionId),
@@ -1150,7 +1155,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             if (stillInHand.size > 0) return;
             // An empty transcript offered nothing of what the session waits with, and a command that a failed listing left
             // unknown is still to come.
-            const isWhole = stored.length > 0 && (listed || unknownCommand === undefined);
+            const isWhole = stored.length > 0 && (listed || unknownCommands.size === 0);
             if (isWhole && waitingSessions.peek(sessionId) === failureBefore)
                 waitingSessions.delete(sessionId);
             // This one can run during a turn, whose answer it does not offer while a prompt stands behind it already.
@@ -1158,13 +1163,14 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             if (isFurther) return;
             if (stored.length > 0 && readAgainFrom.peek(sessionId) === again)
                 readAgainFrom.delete(sessionId);
-            // An accepted checkpoint read every message, so `unknownCommand` is the first one.
+            // An accepted checkpoint read every message, so the first unknown command is the transcript's.
             // Behind a failed listing the watermark stays at the last final message ahead of it,
             // so the next checkpoint reads that command again.
             const waits = watermark?.waits ?? 0;
+            const [firstUnknown] = unknownCommands.keys();
             const held =
-                !listed && unknownCommand !== undefined && waits < CAPTURE_WAITS
-                    ? sourceMessages.findIndex((message) => storedId(message) === unknownCommand)
+                !listed && firstUnknown !== undefined && waits < CAPTURE_WAITS
+                    ? sourceMessages.findIndex((message) => storedId(message) === firstUnknown)
                     : -1;
             const final = openCodeLastFinalMessageId(
                 held >= 0 ? sourceMessages.slice(0, held) : sourceMessages,
@@ -1174,6 +1180,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                     since: final ?? since,
                     waits: held >= 0 ? waits + 1 : waits,
                 });
+            // A listing that failed tells nothing of a command, so what passes behind one is not counted.
+            if (listed && !guard.stop()) noteUnlistedCommands(sessionId, unknownCommands);
         } catch (error) {
             // A held checkpoint whose read or batch failed is charged a wait as well, so the hold
             // ends behind two checkpoints of either kind. A further one charges none, as it leaves the
@@ -1467,6 +1475,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const overLimitNoticed: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
     const bareNoticed: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
     const refusedNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
+    const unlistedNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
     const stateNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
     const unresolvedNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
     const noWindowNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
@@ -1491,6 +1500,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         isAhead: boolean,
         /** Beside that it is noted, which ends with the session. */
         holds: () => boolean,
+        /** Whether it is of this session alone, so that a terminal that shows another one does not take it. */
+        isOfSession = false,
     ): void => {
         if (subagentSessions.has(sessionId) || noticed.has(sessionId)) return;
         const isNoted = note(noticed, sessionId);
@@ -1502,11 +1513,33 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             duration: 20_000,
         };
         const turn: Turn = { isAhead, holds: () => isNoted() && holds() };
-        const shown = showHostToast(deps.client, toast, turn);
+        const shown = inTurn(deps.client, turn, () => {
+            if (isOfSession && notifySession("toast", { ...toast }, sessionId))
+                return holdScreen(toast.duration);
+            // A terminal without Eidnara's part names no session, and OpenCode's own toast reaches it.
+            return !(isOfSession && isTuiConnected()) && showHostToast(deps.client, toast);
+        });
         // A notice that OpenCode did not take is tried again at the next such request.
         void shown.then((taken) => {
             if (!taken && isNoted()) noticed.delete(sessionId);
         });
+    };
+    /** Counts the messages that a checkpoint passed over since no listing names their command, each once. The session is
+     * told of the first, by its log and by a notice, which a later checkpoint gives where nobody could see it. A bare name
+     * that holds no white space lost no word, so it has none here; one that holds some reads as a name with words. */
+    const noteUnlistedCommands = (
+        sessionId: string,
+        passed: ReadonlyMap<string, string | undefined>,
+    ): void => {
+        const counted = unreadCommandLines.get(sessionId) ?? new Map<string, string>();
+        const isUntold = counted.size === 0;
+        for (const [id, name] of passed) if (name !== undefined) counted.set(id, name);
+        const [first] = counted.values();
+        if (first === undefined) return;
+        unreadCommandLines.set(sessionId, counted);
+        const notice = unlistedCommandNotice(first);
+        if (isUntold) sessionLog(sessionId, notice);
+        noticeOnce(unlistedNoticed, sessionId, notice, false, () => !isUnattended(), true);
     };
     /** Tells the terminals that show the session `here`, once, or all others `elsewhere` where none does. What it says
      * `here` is asked at its turn, and so is whether it `holds`. One that does not stays untold. */
@@ -1813,6 +1846,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             overLimitNoticed.delete(sessionId);
             bareNoticed.delete(sessionId);
             refusedNoticed.delete(sessionId);
+            unlistedNoticed.delete(sessionId);
+            unreadCommandLines.delete(sessionId);
             memoryNoticed.delete(sessionId);
             ended.delete(sessionId);
             stateNoticed.delete(sessionId);
@@ -1872,6 +1907,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             return last?.refusedFor !== undefined && last.servedLastApplied;
         },
         rejectedRepeats: (sessionId) => rejectedRepeats.get(sessionId),
+        unreadCommandLines: (sessionId) => unreadCommandLines.get(sessionId)?.size,
         resolveProjectRoot: projectRootForCommand,
         namedProjectRoot,
         isSessionDeleted: (sessionId) => deletedSessions.has(sessionId),

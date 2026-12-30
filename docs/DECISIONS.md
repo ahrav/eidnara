@@ -633,6 +633,8 @@ repository.
   repeats carries the same id. The plugin keeps no copy for a second try, and OpenCode's message stays as it is. No
   citation waits for a message of that id. Whoever can post to the user's OpenCode server speaks as the user, for a
   command as for a prompt; README says so.
+- Changed by the pull request that adds this line: what is offered is the words typed behind the command's name, with
+  the name only where section 7.9 of the host wire protocol keeps the whole line. The rest of this entry stands.
 - Reason: OpenCode stores the command as one `subtask` part, which takes no metadata, and the subagent's own session is
   not captured, so a rule typed there reached no memory. The hook holds the arguments apart from the command's text
   ahead of the message; OpenCode gives it no message id, also where the caller has named one. OpenCode's
@@ -656,7 +658,7 @@ repository.
   nothing is logged. In every other case the log says that the line is not confirmed, since the daemon may hold all or
   part of it: an answer that did not come, a daemon that could not be reached, a call in the transport that a deletion
   or the time limit ended, sent or not, a store that failed, a refusal that names fragments the daemon had queued, and
-  any ending behind a first request of a line above 64 KiB that the daemon took. A refusal and a missing answer also ask
+  any ending behind a first request of a line above 32 KiB that the daemon took. A refusal and a missing answer also ask
   for the capture warning, which shows once until a drain of the project ends with no work left. The log names an error
   by its kind, code, or class and never by its message, so it holds no word of the line. The id names no stored message,
   so an undo of the message cannot lead to the line, and a session review, which reads stored messages, never reads it.
