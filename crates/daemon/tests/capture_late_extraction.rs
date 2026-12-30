@@ -3006,17 +3006,19 @@ async fn a_plan_stated_again_behind_its_end_is_a_plan_of_its_own() {
 }
 
 /// A message waits, and the answer for the one behind it classes its statement as work in progress and names a stored
-/// statement as its copy. It is no repeat of that statement in two cases, and the row stays as it is: a rule in the same
-/// words, which is no plan, and a plan in other words. A daemon that records each such copy names on the row a message
-/// that did not state it.
+/// statement as its copy. It is no repeat of that statement in three cases, and the row stays as it is: a rule in the
+/// same words, which is no plan; a plan in other words; and the plan's words in an assistant's message, which are not
+/// the user's. A daemon that records each such copy names on the row a message in which the user did not state it.
 #[tokio::test]
 async fn a_plan_is_recorded_on_no_rule_and_on_no_plan_of_other_words() {
     if ran_in_a_child("a_plan_is_recorded_on_no_rule_and_on_no_plan_of_other_words") {
         return;
     }
-    for (stored, class, typed) in [
-        (RULE, json!({}), RULE),
-        (PLAN, json!({"lifetime": "current_work"}), OTHER_PLAN),
+    let work = json!({"lifetime": "current_work"});
+    for (stored, class, (role, typed)) in [
+        (RULE, json!({}), ("user", RULE)),
+        (PLAN, work.clone(), ("user", OTHER_PLAN)),
+        (PLAN, work, ("assistant", PLAN)),
     ] {
         let daemon = start().await;
         let opencode = (bind_opencode(&daemon).await, SECOND);
@@ -3031,14 +3033,14 @@ async fn a_plan_is_recorded_on_no_rule_and_on_no_plan_of_other_words() {
         let before = row().await;
         assert!(before.is_some(), "{stored} is delivered");
         offer_on(&daemon, opencode, ("waits", "user", OTHER)).await;
-        offer_on(&daemon, PI_SESSION, ("typed-2", "user", typed)).await;
+        offer_on(&daemon, PI_SESSION, ("typed-2", role, typed)).await;
         extract_on(
             &daemon,
             PI_SESSION,
             |offered| json!({"lifetime": "current_work", "duplicate_of": offered_id(offered, stored)}),
         )
         .await;
-        assert_eq!(row().await, before, "{typed}");
+        assert_eq!(row().await, before, "{role}: {typed}");
         daemon.shutdown().await;
     }
 }

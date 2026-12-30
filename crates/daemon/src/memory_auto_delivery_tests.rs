@@ -3768,47 +3768,54 @@ fn fill_statement_lineage(handler: &Handler, project: &Path, job: &str) {
 /// A correction whose statement approval the Kernel refuses is stored
 /// labeled. A labeled fact replaces no approved statement that outlives its
 /// task: the statement it named stays live and served, beside the
-/// correction on explicit search.
+/// correction on explicit search. The Kernel refuses with an error where the
+/// statement's lineage is full, and with a denial where it is rejected.
 #[tokio::test]
 async fn a_correction_whose_approval_is_refused_leaves_the_approved_statement_live() {
-    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
-    capture(
-        &handler,
-        FIRST,
-        "s1",
-        &[("m1", "user", THURSDAY)],
-        |_, _| vec![fact(THURSDAY)],
-    )
-    .await;
-    let messages = [("m2", "user", TUESDAY)];
-    let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
-    fill_statement_lineage(&handler, &project, &jobs[0]);
-    drain(&handler, SECOND, "s2", &messages, |_, existing| {
-        vec![Extracted {
-            quote: TUESDAY.to_string(),
-            replaces: ids_containing(existing, "Thursday"),
-            ..Extracted::default()
-        }]
-    })
-    .await;
-    let committed = published(&handler, &project).await;
-    assert_eq!(
-        committed.0,
-        [
-            (stated(THURSDAY), "visible".to_string()),
-            (stated(TUESDAY), "labeled".to_string()),
-        ],
-        "the approved statement stays; the correction is stored for explicit search"
-    );
-    assert_eq!(committed.1, [stated(THURSDAY)]);
-    assert_eq!(committed.2, 1, "the refused approval is counted");
-    // The statement that stays is contested by the correction, so a block
-    // shows the user's newer words on its line.
-    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
-    assert!(
-        block.contains(&format!(": \"{}\")", stated(TUESDAY))),
-        "{block}"
-    );
+    for denied in [false, true] {
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        capture(
+            &handler,
+            FIRST,
+            "s1",
+            &[("m1", "user", THURSDAY)],
+            |_, _| vec![fact(THURSDAY)],
+        )
+        .await;
+        let messages = [("m2", "user", TUESDAY)];
+        let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+        if denied {
+            reject_statement_lineage(&handler, &jobs[0]);
+        } else {
+            fill_statement_lineage(&handler, &project, &jobs[0]);
+        }
+        drain(&handler, SECOND, "s2", &messages, |_, existing| {
+            vec![Extracted {
+                quote: TUESDAY.to_string(),
+                replaces: ids_containing(existing, "Thursday"),
+                ..Extracted::default()
+            }]
+        })
+        .await;
+        let committed = published(&handler, &project).await;
+        assert_eq!(
+            committed.0,
+            [
+                (stated(THURSDAY), "visible".to_string()),
+                (stated(TUESDAY), "labeled".to_string()),
+            ],
+            "the approved statement stays; the correction is stored for explicit search"
+        );
+        assert_eq!(committed.1, [stated(THURSDAY)]);
+        assert_eq!(committed.2, 1, "the refused approval is counted");
+        // The statement that stays is contested by the correction, so a block
+        // shows the user's newer words on its line.
+        let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+        assert!(
+            block.contains(&format!(": \"{}\")", stated(TUESDAY))),
+            "{block}"
+        );
+    }
 }
 
 /// A message whose approval the Kernel refuses repeats an approved statement

@@ -8072,10 +8072,9 @@ fn write_captured_memories(
     // replaces, retires, or settles, and those the route's capture may not change.
     let mut passed_over = fixed.clone();
     // The statements this plan's replacements remove that were recorded
-    // beside a note, and the statements the user states again, each with
-    // whether the repeat outlives its task.
+    // beside a note, and the statements the user states again.
     let mut restated_notes: Vec<(&kernel::DecisionRow, String)> = Vec::new();
-    let mut reaffirmed: Vec<(&String, &str, bool)> = Vec::new();
+    let mut reaffirmed: Vec<(&String, &str)> = Vec::new();
     let user_source = is_user_source(job);
     for row in &output.beside {
         checked_capture_target(envelope, project, output, row, false)?;
@@ -8169,10 +8168,14 @@ fn write_captured_memories(
                     });
                 }
                 // `reaffirmed` queues a standing statement to settle a
-                // contest of the fact it repeats, and a standing statement
-                // or a plan to be recorded as that fact's newest.
-                if standing || states_plan {
-                    reaffirmed.push((target, &memory.content, standing));
+                // contest of the fact it repeats, or to be recorded as its
+                // newest. A plan settles no contest, so its repeat is queued
+                // only for live work in progress that holds none.
+                let repeats_plan = states_plan
+                    && (earlier.get(target))
+                        .is_some_and(|held| states_current_work(held) && !is_contested(held));
+                if standing || repeats_plan {
+                    reaffirmed.push((target, &memory.content));
                 }
                 continue;
             }
@@ -8201,6 +8204,7 @@ fn write_captured_memories(
         // are not approved.
         let cleared = rejected.is_none() && !unread;
         let approves = attributed && cleared;
+        let records_approval = approves && approval == Approval::Record;
         // Each target with the live work in progress it names, which only a
         // whole statement may supersede, retire, or end. Every target is
         // judged before any is written.
@@ -8227,7 +8231,7 @@ fn write_captured_memories(
         // An approved statement classed `current_work` is a newer plan of the
         // work it names and replaces it as a correction replaces a rule, so
         // the earlier plan keeps no row that explicit search serves.
-        let newer_plan = states_plan && approves && approval == Approval::Record;
+        let newer_plan = states_plan && records_approval;
         // The approved targets a labeled correction leaves live. Each is
         // contested by the correction, so its line shows the user's newer
         // words.
@@ -8406,7 +8410,7 @@ fn write_captured_memories(
             approval_refused.set(error == kernel::KernelError::AdmissionPolicy);
             error
         };
-        let statement = if approves && approval == Approval::Record {
+        let statement = if records_approval {
             Some(
                 record_statement(envelope, project, job, memory, id, &mut domains)
                     .map_err(on_approval)?,
@@ -8461,7 +8465,7 @@ fn write_captured_memories(
         }
     }
     let mut renamed = HashMap::new();
-    for (target, text, standing) in reaffirmed {
+    for (target, text) in reaffirmed {
         if passed_over.contains(target) {
             continue;
         }
@@ -8477,11 +8481,9 @@ fn write_captured_memories(
         // contested, its text equals the repeat's under `statement_text`,
         // and the rewrite succeeds, which needs the target live and served
         // as approved at normal sensitivity. The same rewrite records the
-        // statement's newest repeat. A repeated plan settles no contest, so
-        // it is recorded only on live work in progress that holds none.
+        // statement's newest repeat.
         if let Some(statement) = earlier.get(target)
-            && (again.is_some() || is_contested(statement))
-            && (standing || (!is_contested(statement) && states_current_work(statement)))
+            && (again.is_some() || capture_rationale(statement).contested_by.is_some())
             && statement_text(&statement.payload.summary) == statement_text(text)
             && let Some(revision) =
                 checked_capture_target(envelope, project, output, target, false)?
@@ -8602,13 +8604,19 @@ mod tests {
             created_commit_seq: 9,
             sensitivity: kernel::Sensitivity::Normal,
         };
-        let class = |rationale: Value| capture_rationale(&stored(rationale)).lifetime;
         let named = json!({"lifetime": "current_work"});
         assert!(states_current_work(&stored(named)));
         let keyed = json!({"lifetime": {"current_work": null}});
         assert!(!states_current_work(&stored(keyed)));
-        assert_eq!(class(json!({})), None);
-        assert_eq!(class(json!({"lifetime": null})), None);
+        // A record that does not parse has no class either, so each of these
+        // is read for another of its fields too.
+        for record in [
+            json!({"stated_seq": 3}),
+            json!({"stated_seq": 3, "lifetime": null}),
+        ] {
+            let read = capture_rationale(&stored(record));
+            assert_eq!((read.lifetime, read.stated_seq), (None, Some(3)));
+        }
     }
 
     /// A parse in which every user quotation counts as a statement.
