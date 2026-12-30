@@ -2213,7 +2213,11 @@ describe("Rust mode transform transport", () => {
 
         transform.clearSession(sessionId);
         await Bun.sleep(0);
-        expect(deleteSession).toHaveBeenCalledWith(sessionId, "/session/root-b");
+        expect(deleteSession).toHaveBeenCalledWith(
+            sessionId,
+            "/session/root-b",
+            expect.any(Function),
+        );
         expect(closeSession).toHaveBeenCalledWith(sessionId);
         const afterClear = makeMessages(sessionId);
         await transform.run(sessionId, { messages: [...afterClear] });
@@ -2304,13 +2308,17 @@ describe("Rust mode transform transport", () => {
 
         transform.clearSession(sessionId);
         await Bun.sleep(0);
-        expect(deleteSession).toHaveBeenCalledWith(sessionId, "/session/root-c");
+        expect(deleteSession).toHaveBeenCalledWith(
+            sessionId,
+            "/session/root-c",
+            expect.any(Function),
+        );
         expect(closeSession).toHaveBeenCalledWith(sessionId);
 
         const other = `${sessionId}-launch-dir`;
         transform.clearSession(other);
         await Bun.sleep(0);
-        expect(deleteSession).toHaveBeenCalledWith(other, "/tmp/project");
+        expect(deleteSession).toHaveBeenCalledWith(other, "/tmp/project", expect.any(Function));
     });
 
     it("supersedes an older pass that finishes preflight after a newer pass starts", async () => {

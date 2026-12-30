@@ -103,7 +103,8 @@ export interface RustModeModuleClient {
         /** Capture flush waits up to 20 seconds in the daemon; its transport must outlive that wait. */
         timeoutMs?: number;
     }): Promise<unknown>;
-    deleteSession?(sessionId: string, projectRoot: string): Promise<void>;
+    /** Where `mayGo` answers `false` in the moment ahead of the send, the call is rejected with nothing sent. */
+    deleteSession?(sessionId: string, projectRoot: string, mayGo?: () => boolean): Promise<void>;
     closeSession?(sessionId: string): void;
     /**
      * Whether a route of the session stands or is being opened, under any root. Neither answer says that a daemon runs. A
