@@ -6,7 +6,7 @@
 
 export type Place =
     | "block" // inside <project-memory>
-    | "fold" // inside <session-history>
+    | "fold" // inside <session-history> or <session-history-since>
     | "notes" // inside a block of the agent's notes
     | "hint" // inside <eidnara-search-hint>, the pieces of summaries that Eidnara puts beside a message unasked
     | "system" // elsewhere in the system prompt
@@ -20,6 +20,8 @@ export type Seen = Record<string, Place[]>;
 const WRAPPERS: Array<[RegExp, Place]> = [
     [/<project-memory>[\s\S]*?<\/project-memory>/g, "block"],
     [/<session-history>[\s\S]*?<\/session-history>/g, "fold"],
+    // The summaries that were made since the request's history block was built stand in a block of their own.
+    [/<session-history-since>[\s\S]*?<\/session-history-since>/g, "fold"],
     [/<session-notes>[\s\S]*?<\/session-notes>/g, "notes"],
     [/<eidnara-search-hint>[\s\S]*?<\/eidnara-search-hint>/g, "hint"],
     [/<instruction name="session_notes">[\s\S]*?<\/instruction>/g, "notes"],
