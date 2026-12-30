@@ -120,12 +120,12 @@ describe("plugin factory with a config file that holds an unknown key", () => {
         try {
             writeConfig(join(directory, ".eidnara", "eidnara.jsonc"), { principal: "mallory" });
             const server = await freshPluginServer();
-            for (const user of [{ principal: "alice" }, {}]) {
+            for (const user of [{ principal: "Jos\u{e9} Jose\u{301} " }, {}]) {
                 writeConfig(join(configHome, "eidnara", "eidnara.jsonc"), user);
                 const hooks = await server({ directory, client: fakeClient().client });
                 await disposeInstance(hooks, directory);
             }
-            expect(principalSpy.mock.calls).toEqual([["alice"], [undefined]]);
+            expect(principalSpy.mock.calls).toEqual([["Jos\u{e9} Jose\u{301} "], [undefined]]);
 
             // An instance leaves the name of those that run as it is over a user file that is there and cannot be read.
             const userFile = join(configHome, "eidnara", "eidnara.jsonc");

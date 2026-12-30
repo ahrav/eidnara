@@ -8,8 +8,8 @@
 
 import type { BindIdentity } from "@eidnara/opencode/shared/host-client";
 import type { ScriptedCapture } from "./bedrock-peer/answers";
-import { waitFor } from "./bedrock-peer/scenario";
 import type { BedrockPeer, CapturedBedrockRequest } from "./bedrock-peer/server";
+import { waitFor } from "./harness-primitives";
 import type { HermeticHostStack } from "./rust-runner/hermetic-host";
 
 export interface Rule {
@@ -100,6 +100,13 @@ export function requestsFor(peer: BedrockPeer, prompt: string): CapturedBedrockR
     );
 }
 
+/** A read left rows out. `held` counts the texts of memory on the page that came. */
+export class CutPageError extends Error {
+    constructor(readonly held: number) {
+        super("memory was not read whole: the page was cut");
+    }
+}
+
 export interface StoredRow {
     readonly id: unknown;
     readonly summary: string;
@@ -122,18 +129,21 @@ export async function storedRows(
     if (!Array.isArray(read.rows)) {
         throw new Error(`memory was not read: ${JSON.stringify(read.state ?? read)}`);
     }
-    if (read.truncated === true) throw new Error("memory was not read whole: the page was cut");
     const rows = read.rows as {
         object?: { domain_id?: unknown; object_id?: unknown };
         visibility?: unknown;
         decision?: { payload?: { summary?: unknown } } | null;
     }[];
-    return rows.flatMap(({ object, visibility, decision }) => {
+    const stored = rows.flatMap(({ object, visibility, decision }) => {
         const summary = decision?.payload?.summary;
         return object?.domain_id === "memory" && typeof summary === "string"
             ? [{ id: object.object_id, summary, visibility }]
             : [];
     });
+    if (read.truncated === true) {
+        throw new CutPageError(new Set(stored.map(({ summary }) => summary)).size);
+    }
+    return stored;
 }
 
 /** The visibility of what memory holds of the project, by its text. */

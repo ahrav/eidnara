@@ -300,7 +300,7 @@ describe("the README's lines", () => {
 
     it("name the harness in one row, with tool access alone", () => {
         const rows = README.split("\n").filter((line) => line.startsWith("| Claude Code"));
-        expect(rows).toEqual([expect.stringMatching(/ \| tool access alone: Find and Read \|$/)]);
+        expect(rows).toEqual([expect.stringMatching(/ \| yes: [^|]+(?: \| no: [^|]+){3} \|$/)]);
     });
 
     it.each([

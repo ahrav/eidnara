@@ -68,7 +68,7 @@ import {
     unlistedCommandNotice,
 } from "../../shared/memory-capture";
 import { MEMORY_MARK_COMMAND } from "../../shared/memory-mark-command";
-import { createModelLimits } from "../../shared/models-dev-cache";
+import { createModelLimits, getSdkWindowUnderFloor } from "../../shared/models-dev-cache";
 import { normalizeSDKResponse } from "../../shared/normalize-sdk-response";
 import { hasEnded, holdScreen, inTurn, type Turn } from "../../shared/notice-turn";
 import { openCodeCommandWord } from "../../shared/opencode-command-word";
@@ -87,6 +87,7 @@ import {
     KEEPS_FAILING_NOTICE,
     summaryOutage,
 } from "../../shared/summarizer-failure";
+import { noWindowNotice } from "../../shared/window-geometry";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../../shared/with-timeout";
 import { summariesCall } from "../../tools/eidnara-search/session-summaries";
 import { createEidnaraCommandHandler, moduleResponseValue } from "./command-handler";
@@ -135,7 +136,7 @@ import { readOwnDataProperty } from "./transform-capture";
 import {
     BARE_NOTICE,
     NOT_UP_NOTICE,
-    OVER_LIMIT_NOTICE,
+    overLimitNotice,
     type RustModeModuleClient,
     refusedNotice,
     type TransformPassOutcome,
@@ -1452,6 +1453,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const refusedNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
     const unlistedNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
     const stateNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
+    const noWindowNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
     const keepsFailingNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
     const keepsFailingNoticedElsewhere: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
     /** The sessions whose summaries keep failing, by the daemon's latest word on each. */
@@ -1725,6 +1727,15 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         // A pass that was overtaken or not admitted says nothing of the session.
         if (outcome === undefined) return;
         ended.delete(sessionId);
+        // Whatever became of the pass: the model is that of the prompt, and at the notice's turn that of the newest one.
+        const statedWindow = () =>
+            getSdkWindowUnderFloor(modelLimits, liveModelBySession.get(sessionId));
+        const stated = statedWindow();
+        if (stated !== undefined) {
+            const holds = () => statedWindow() === stated;
+            const message = noWindowNotice(stated, "opencode");
+            noticeOnce(noWindowNoticed, sessionId, message, false, holds);
+        }
         // A daemon that refused the pass is no matter of a request that has its last answer once more.
         if (outcome.kind === "applied" || (outcome.servedLastApplied && !outcome.refusedFor)) {
             declined.delete(sessionId);
@@ -1760,7 +1771,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             const holds = () => Boolean(declined.peek(sessionId)?.[reason]);
             noticeOnce(noticed, sessionId, message, false, holds);
         };
-        tell("overLimit", overLimitNoticed, OVER_LIMIT_NOTICE);
+        if (outcome.overLimit)
+            tell("overLimit", overLimitNoticed, overLimitNotice(outcome.overLimit));
         if (refused) tell("refusedFor", refusedNoticed, refused);
         else tell("isBareAgain", bareNoticed, BARE_NOTICE);
         tell("sessionStateUnsupported", stateNoticed, SESSION_STATE_UNSUPPORTED_NOTICE);
@@ -1807,6 +1819,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             memoryNoticed.delete(sessionId);
             ended.delete(sessionId);
             stateNoticed.delete(sessionId);
+            noWindowNoticed.delete(sessionId);
             keepsFailingNoticed.delete(sessionId);
             keepsFailingNoticedElsewhere.delete(sessionId);
             keepsFailing.delete(sessionId);
