@@ -1484,11 +1484,15 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         // An empty `projectIdentity` marks a home-directory session for which Pi skips its turn checkpoint and memory extraction.
         if (!deps.projectIdentity || !memoryAutoCaptureEnabled(deps.config)) return undefined;
         const isUnattended = !ctx.hasUI;
+        const begunAt = switches;
         return {
             sessionId,
             projectRoot: deps.projectDir,
             model: captureModelHint(ctx.model),
             isUnattended: () => isUnattended,
+            // A drain that waited past a switch would open the released session's route again. Where another extension
+            // cancels the switch, the next prompt claims.
+            isOver: () => switches !== begunAt,
         };
     }
     // Session entries are immutable and append-only, so a branch that still ends in the last

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:te
 import {
     chmodSync,
     existsSync,
+    mkdirSync,
     mkdtempSync,
     readdirSync,
     readFileSync,
@@ -266,6 +267,13 @@ describe("deletions the daemon has not confirmed", () => {
             }
         },
     );
+
+    it("is open where the look at a note fails", () => {
+        const directory = join(getEidnaraStorageDir(), "deletions");
+        mkdirSync(directory, { recursive: true });
+        symlinkSync("loop.json", join(directory, "loop.json"));
+        expect(isDeletionOpen(project)).toBe(true);
+    });
 
     it("is open while the round that sends it is still out", async () => {
         await deleteWhileOff("gone");

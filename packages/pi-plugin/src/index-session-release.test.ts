@@ -1181,6 +1181,45 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    // Rejects a pause's end that opens the route of a session that Pi has left.
+    it("drains no more for a session that is left inside a pause, and again behind the prompt where the switch is cancelled", async () => {
+        const { call, drains, handler, shutdown } = await openingRuntime(
+            SUMMARIZER,
+            ({ method }) =>
+                method === "memory.capture.next"
+                    ? { ...leased, prompt: "A fact." }
+                    : { state: method === "memory.capture" ? "accepted" : "pending" },
+        );
+        const ctx = {
+            ...captureContext({ model: { provider: "openai", id: "test" } }),
+            modelRegistry: refusingUntil(() => false),
+        };
+        const endPause = async () => {
+            await pause.move(pause.leftMs());
+            await __test.settleMemoryCapture();
+        };
+        try {
+            await handler("agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            await endPause();
+            expect(drains()).toBe(2);
+            await handler("session_before_switch")({ reason: "resume" }, ctx);
+            await endPause();
+            expect(drains()).toBe(2);
+            await handler("before_agent_start")({ systemPromptOptions: {} }, ctx);
+            await __test.settleMemoryCapture();
+            expect(drains()).toBe(3);
+            await endPause();
+            expect(drains()).toBe(4);
+        } finally {
+            try {
+                await shutdown({ reason: "quit" }, ctx);
+            } finally {
+                call.mockRestore();
+            }
+        }
+    });
+
     // Rejects a closed drain that claims at its pause's end, and a held message that goes with its session.
     it("leaves a message that a pause held as its session closed to the opening of a later one", async () => {
         const queue: { text: string; dueAt: number }[] = [];

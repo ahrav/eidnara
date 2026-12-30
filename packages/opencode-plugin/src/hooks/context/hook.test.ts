@@ -1,7 +1,7 @@
 /// <reference types="bun-types" />
 
 import { afterEach, beforeEach, describe, expect, it, jest, mock, spyOn } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inspectPluginConfig } from "../../config";
@@ -4065,7 +4065,7 @@ describe("eidnara hook", () => {
                 order.push(id);
                 await deletes(id);
             });
-            const { hook, pause } = createCaptureHook(fake, [
+            const { hook, pause, event } = createCaptureHook(fake, [
                 assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
             ]);
             await hook.event({
@@ -4078,7 +4078,7 @@ describe("eidnara hook", () => {
                 await pause.move(pause.leftMs());
                 await hook.memoryCaptureDrain.settle();
             };
-            return { order, endPause };
+            return { order, endPause, event };
         };
         const refused = async () => Promise.reject(new Error("storage_unavailable"));
 
@@ -4111,6 +4111,26 @@ describe("eidnara hook", () => {
                 expect(order).toEqual(["ses-elsewhere", "claim", "ses-elsewhere", "claim"]);
             },
         );
+
+        it("claims at a pause's end though the look at a note fails", async () => {
+            const { order, endPause } = await pausedHook(refused);
+            const directory = join(getEidnaraStorageDir(), "deletions");
+            mkdirSync(directory, { recursive: true });
+            symlinkSync("loop.json", join(directory, "loop.json"));
+            await endPause();
+            expect(order).toEqual(["claim", "claim"]);
+        });
+
+        it("claims nothing at a pause's end where its own session is deleted during the resend", async () => {
+            const properties = { info: hostSession(SESSION, "/project") };
+            const { order, endPause, event } = await pausedHook(async (id) => {
+                if (id === "ses-gone")
+                    await event({ event: { type: "session.deleted", properties } });
+            });
+            await noteDeletion("ses-gone");
+            await endPause();
+            expect(order).toEqual(["ses-gone", SESSION]);
+        });
 
         // Rejects a claim that waits for each answer, a round begun beside the one that waits, and two requests at once. The
         // round's own wait is two seconds, so the test gives it a shorter one.

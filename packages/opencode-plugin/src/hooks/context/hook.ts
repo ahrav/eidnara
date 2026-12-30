@@ -562,11 +562,12 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     let isUnreadLogged = false;
     /** The daemon for the drain, which can have waited since its turn sent the noted deletions, behind another drain or in a
      * pause. They are sent again ahead of its claim, by the rule of a turn's end, since the claim could read a deleted
-     * session's messages. A close during that is followed by no claim. */
+     * session's messages. A close during that is followed by no claim, and neither is the deletion of the claim's session. */
     const call: typeof captureClient.call = async (input) => {
         const waits = input.method === "memory.capture.next" && isDeletionOpen(input.projectRoot);
         if (waits) await resendDeletions(moduleClient);
-        if (waits && isCaptureClosing) return { state: "pending" };
+        if (waits && (isCaptureClosing || excludedFromCapture(input.sessionId)))
+            return { state: "pending" };
         return captureClient.call(input);
     };
     const memoryCaptureDrain = createMemoryCaptureDrain({ call }, executeCapture, {

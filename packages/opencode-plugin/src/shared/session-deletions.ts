@@ -96,8 +96,16 @@ function readNote(file: string): Deletion | undefined {
 }
 
 /** Whether a deletion of a session of the project is noted and not confirmed. A note that cannot be read now can be of
- * any project. */
+ * any project, and one is taken for open where the look at them fails. */
 export function isDeletionOpen(projectRoot: string): boolean {
+    try {
+        return hasOpenNote(projectRoot);
+    } catch {
+        return true;
+    }
+}
+
+function hasOpenNote(projectRoot: string): boolean {
     const physical = (root: string) => physicalIdentityPath(root) ?? root;
     const own = physical(projectRoot);
     return noteFiles().some((file) => {
