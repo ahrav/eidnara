@@ -658,7 +658,12 @@ async function runArm(
             return comparison.upstream(command, sent);
         },
     };
+    // Outside seat h318, for its recorder and its plants alone: no pull request holds these three calls.
+    const seat = (globalThis as { h318?: Record<string, (name: string, of: unknown) => void> })
+        .h318;
+    seat?.before?.(name, context);
     const arm = harness.command ? new CommandArm(spec, context, harness) : makeArm(spec, context);
+    seat?.after?.(name, arm);
     let lived: Awaited<ReturnType<typeof livedSessions>>;
     try {
         await arm.start();
@@ -667,6 +672,7 @@ async function runArm(
             throw new Error("the daemon runs another build than the manifest states");
         }
         lived = await livedSessions({ arm, calls }, comparison, cell);
+        seat?.lived?.(name, arm);
     } catch (error) {
         await arm.stop().catch(() => undefined);
         throw new Error(`the arm ${name}: ${error}`, { cause: error });
