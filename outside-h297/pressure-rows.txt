@@ -1,0 +1,32 @@
+pi-fp-503      refused 120 (10627668 B) answered 0; turns 143, 2.5 s or longer  20; first 23:43:54 last-refused 23:55:39 lift 23:56:04 first-answered ; notices 3; EXIT 0
+pi-fp-ra       refused  84 ( 7030356 B) answered 2; turns 143, 2.5 s or longer  50; first 23:43:54 last-refused 23:56:40 lift 23:57:40 first-answered 23:57:45; notices 2; EXIT 0
+pi-fp-404      refused  40 ( 3462760 B) answered 0; turns 143, 2.5 s or longer  20; first 00:23:54 last-refused 00:35:38 lift 00:36:04 first-answered ; notices 3; EXIT 0
+pi-fp-401      refused  11 (  910862 B) answered 2; turns 143, 2.5 s or longer   0; first 00:23:54 last-refused 00:34:06 lift 00:35:11 first-answered 00:35:11; notices 3; EXIT 0
+pi-fp-stall    refused   0 (  418761 B) answered 0; turns 143, 2.5 s or longer 123; first 00:23:54 last-refused 00:40:57 lift 00:41:05 first-answered 00:23:54; notices 2; EXIT 0
+pi-three       refused 216 (18259056 B) answered 0; turns 126, 2.5 s or longer  18; first 23:58:53 last-refused 00:06:27 lift 00:06:47 first-answered ; notices 6; EXIT 0
+pi-p-fp-503    refused  48 ( 3969972 B) answered 0; turns 143, 2.5 s or longer   8; first 23:43:54 last-refused 23:52:01 lift 23:55:28 first-answered ; notices 2; EXIT 0
+pi-p-fp-ra     refused  48 ( 4223640 B) answered 0; turns 143, 2.5 s or longer  28; first 23:43:54 last-refused 23:54:49 lift 23:56:35 first-answered ; notices 2; EXIT 0
+pi-p-three     refused  48 ( 3930156 B) answered 0; turns 126, 2.5 s or longer   4; first 23:58:53 last-refused 00:01:43 lift 00:06:06 first-answered ; notices 6; EXIT 0
+pi-q-fp-503    refused   4 (  340845 B) answered 0; turns 143, 2.5 s or longer   0; first 23:50:30 last-refused 23:57:36 lift 00:01:43 first-answered ; notices 2; EXIT 0
+pi-q-fp-ra     refused   4 (  351929 B) answered 0; turns 143, 2.5 s or longer   0; first 23:50:30 last-refused 23:57:36 lift 00:01:43 first-answered ; notices 2; EXIT 0
+pi-q-three     refused   3 (  252113 B) answered 3; turns 126, 2.5 s or longer   0; first 23:58:53 last-refused 00:01:56 lift 00:05:55 first-answered 00:06:01; notices 6; EXIT 0
+pi-r-fp-503    refused   4 (  340637 B) answered 0; turns 143, 2.5 s or longer   0; first 00:04:02 last-refused 00:11:08 lift 00:15:15 first-answered ; notices 2; EXIT 0
+pi-r-fp-404    refused  11 (  933918 B) answered 2; turns 143, 2.5 s or longer   0; first 00:23:54 last-refused 00:34:06 lift 00:35:11 first-answered 00:35:11; notices 3; EXIT 0
+pi-r-fp-stall  refused   0 (  246979 B) answered 0; turns 143, 2.5 s or longer 113; first 00:23:54 last-refused 00:35:56 lift 00:40:34 first-answered 00:23:54; notices 2; EXIT 0
+pi-r-three     refused   3 (  256485 B) answered 3; turns 126, 2.5 s or longer   0; first 00:06:40 last-refused 00:09:44 lift 00:13:43 first-answered 00:13:49; notices 6; EXIT 0
+pi-w-fp-503    refused 120 (10128372 B) answered 0; turns 143, 2.5 s or longer  20; first 00:59:41 last-refused 01:11:26 lift 01:11:51 first-answered ; notices 3; EXIT 0
+pi-w-fp-429ra  refused  72 ( 6041100 B) answered 0; turns 143, 2.5 s or longer  12; first 00:59:41 last-refused 01:10:44 lift 01:11:27 first-answered ; notices 2; EXIT 0
+pi-w-fp-stall  refused   0 (  256725 B) answered 0; turns 143, 2.5 s or longer   2; first 00:59:41 last-refused 01:09:47 lift 01:10:57 first-answered 00:59:41; notices 2; EXIT 0
+oc-fp-503      refused  42 ( 3675546 B) answered 0; turns 143, 2.5 s or longer  63; first 23:43:26 last-refused 23:57:52 lift 23:58:21 first-answered ; notices 3; EXIT 0
+oc-fp-ra       refused  10 (  848800 B) answered 1; turns 143, 2.5 s or longer 130; first 23:43:26 last-refused 00:00:33 lift 00:01:32 first-answered 00:02:33; notices 3; EXIT 0
+oc-fp-404      refused  12 ( 1026809 B) answered 0; turns 143, 2.5 s or longer   0; first 00:23:27 last-refused 00:35:02 lift 00:35:38 first-answered ; notices 3; EXIT 0
+oc-fp-401      refused  12 ( 1016813 B) answered 0; turns 143, 2.5 s or longer   0; first 00:23:26 last-refused 00:35:01 lift 00:35:37 first-answered ; notices 3; EXIT 0
+oc-fp-stall    refused   0 (  165591 B) answered 0; turns 143, 2.5 s or longer 130; first 00:23:26 last-refused 00:35:29 lift 00:41:32 first-answered 00:23:26; notices 3; EXIT 0
+oc-three       refused 108 ( 9033690 B) answered 0; turns 126, 2.5 s or longer  61; first 23:55:59 last-refused 00:08:58 lift 00:08:59 first-answered ; notices 6; EXIT 0
+oc-p-fp-503    refused  24 ( 1999854 B) answered 0; turns 143, 2.5 s or longer  36; first 23:43:26 last-refused 23:55:20 lift 23:57:00 first-answered ; notices 3; EXIT 0
+oc-p-fp-ra     refused  10 (  853312 B) answered 1; turns 143, 2.5 s or longer 130; first 23:43:26 last-refused 00:00:33 lift 00:01:32 first-answered 00:02:33; notices 3; EXIT 0
+oc-p-three     refused  36 ( 3055722 B) answered 0; turns 126, 2.5 s or longer  21; first 23:55:59 last-refused 00:03:01 lift 00:06:52 first-answered ; notices 6; EXIT 0
+oc-r-fp-503    refused  24 ( 2065626 B) answered 0; turns 143, 2.5 s or longer  36; first 00:03:35 last-refused 00:15:27 lift 00:17:10 first-answered ; notices 3; EXIT 0
+oc-w-fp-503    refused  35 ( 2990718 B) answered 2; turns 143, 2.5 s or longer  12; first 00:59:14 last-refused 01:11:07 lift 01:11:34 first-answered 01:11:43; notices 3; EXIT 0
+oc-w-fp-429ra  refused   7 (  571343 B) answered 1; turns 143, 2.5 s or longer   4; first 00:59:14 last-refused 01:10:20 lift 01:11:10 first-answered 01:12:20; notices 3; EXIT 0
+oc-w-fp-stall  refused   0 (   81431 B) answered 1; turns 143, 2.5 s or longer   2; first 00:59:14 last-refused 00:59:14 lift 01:11:04 first-answered 00:59:14; notices 3; EXIT 0

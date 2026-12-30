@@ -29,7 +29,10 @@ this directory, with which 14 of the daemon's unit tests of capture's rests fail
   summary is refused, three such sessions, and 560 rules typed while capture's calls are refused.
 - `run-one.sh`, `launch.sh`, `kill-run.sh`, `wave1.sh`, `wave2.sh`, `wave3.sh`: one run with a meter, a temporary
   directory and a data root of its own; its start in the background; its end; the three sets of cells.
-- `table.ts`, `final-table.sh`, `pressure-table.sh`: one row a run from its records. `archive.sh`: the records packed into
+- `table.ts`, `final-table.sh`, `pressure-table.sh`: one row a run from its records. `gen-rows.sh` wrote every
+  finished run's row into `rows.jsonl` (the day, the short day and the hour, each group against its own clean runs)
+  and `pressure-rows.txt` (the full-window runs). `wait-for-a-run-once.patch` is the second patch that is no commit;
+  its runs are named `*-w-*` and used `fixture-proto5`, the default branch with that patch alone. `archive.sh`: the records packed into
   `~/research/outside/runs/`.
 
 The paths in these files are the seat's scratch paths and have to be changed to run them.
