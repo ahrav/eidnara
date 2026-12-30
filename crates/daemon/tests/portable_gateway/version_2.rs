@@ -83,6 +83,7 @@ pub fn passes_but_for_the_operations_it_does_not_list(
     assert_eq!(report.cases, expected);
     assert_eq!(report.not_served, unserved);
     assert!(report.passed);
+    assert_eq!(Vec::from_iter(report.bound_versions), [1, 2]);
 }
 
 /// A provider makes each stated directory that resolves, mapped or not, with a `.git` entry but where the statement says it
