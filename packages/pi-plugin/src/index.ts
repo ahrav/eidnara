@@ -913,8 +913,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                       PI_MEMORY_TOOL_BACK_NOTICE_SHOWN,
                   ]
                 : [
-                      "removed at an opening without Eidnara",
-                      `This session was opened once without Eidnara and lost Eidnara's tools. They are on again: ${names}.`,
+                      "they were off in this session",
+                      `Eidnara's tools were off in this session and are on again: ${names}. To keep one off, open the session with \`--tools -<name>\` each time.`,
                       PI_TOOLS_BACK_NOTICE_SHOWN,
                   ];
             info(`gave back tools: ${names} (${cause})`);

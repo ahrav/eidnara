@@ -267,8 +267,12 @@ export function memoryCountText(...read: Parameters<typeof memoryCounts>): strin
  * of `file`. A path with other characters than those of a plain word stands in the shell's quotes. No command stands there
  * without a file, or for a path that cannot be shown as it is.
  */
-export function inactiveToolsLine(pi: ExtensionAPI, file?: string): string | undefined {
-    const names = inactiveTools(pi);
+export function inactiveToolsLine(
+    pi: ExtensionAPI,
+    compactionOff: boolean,
+    file?: string,
+): string | undefined {
+    const names = inactiveTools(pi, compactionOff);
     if (names.length === 0) return undefined;
     const line = `Tools of Eidnara's that are off in this session: ${names.join(", ")}.`;
     if (file === undefined || DISPLAY_UNSAFE.test(file)) return line;
@@ -708,7 +712,8 @@ export function buildPiStatusDetail(
         ...(tailHygiene === undefined ? {} : { tailHygiene }),
         ...(memoryText === undefined ? {} : { memoryNotice: memoryText }),
         unreadFileNotice: deps.unreadFileNotice,
-        inactiveToolsLine: inactiveToolsLine(pi, ctx.sessionManager.getSessionFile?.()),
+        // The dialog opens only while compaction is on.
+        inactiveToolsLine: inactiveToolsLine(pi, false, ctx.sessionManager.getSessionFile?.()),
         ...(captureText === undefined ? {} : { captureStatus: captureText }),
         memoryOff: deps.memoryOff,
         modelUsage: modelUsageLines(daemonStatus, true),

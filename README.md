@@ -1282,7 +1282,9 @@ In Pi, a session that you opened while Eidnara was off gets `eidnara_search`, `e
 `eidnara_reduce` back at its next opening with Eidnara on, `eidnara_memory` once memory is on as well, unless a tool of
 Pi's own went off at the opening without Eidnara; the first one in a Pi names them in a notice. One of these four that
 you switched off by itself in a session under way stays off, unless it was the last of Eidnara's tools that was on;
-`todowrite` comes back at each start, as before.
+`todowrite` comes back at each start, as before. The session's file does not say whether Eidnara was on at an opening:
+where you switched off every tool of Eidnara's that was on in one step, and none of Pi's own with them, they come back at
+the next opening as well.
 
 Disabling or removing Eidnara restores no native setting it changed, so the host's own compaction can stay off until
 you set the value you want in the file that supplied it. Eidnara's setup, `eidnara doctor --force`, or the OpenCode
