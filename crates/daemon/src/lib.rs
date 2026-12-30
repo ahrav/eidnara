@@ -38578,6 +38578,45 @@ mod tests {
         }
     }
 
+    /// Which copies are no edit where a text holds an empty line, each on a fresh note, for a content and for a condition. No
+    /// evaluator lives, so an edited condition is refused. The first line holds a secret that only this build knows, so an
+    /// edited content always changes the row. Rejects a comparison that trims each line.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_note_copy_may_leave_out_four_spaces_that_stand_alone_on_a_line_of_the_read() {
+        let (secret, masked) = served_text::tests::older("Do");
+        let in_block = masked.replace('<', "&lt;").replace('>', "&gt;");
+        let two = "\n\ncall Ada\n\nand Bo";
+        let crlf = "\r\n\r\ncall Ada";
+        let entity = "\n\nask R&D";
+        for (stored, first, sent, is_edit) in [
+            (
+                two,
+                &masked,
+                "\n    \n    call Ada\n    \n    and Bo",
+                false,
+            ),
+            (two, &masked, "\n    \n    call Ada\n\n    and Bo", false),
+            (two, &masked, "\n\n    call Ada\n    \n    and Bo", false),
+            (two, &masked, "\n  \n    call Ada\n    \n    and Bo", true),
+            (crlf, &masked, "\r\n    \r\n    call Ada", false),
+            (crlf, &masked, "\r\n\r\n    call Ada", true),
+            (entity, &in_block, "\n    \n    ask R&amp;D", false),
+            (entity, &in_block, "\n\n    ask R&amp;D", true),
+        ] {
+            let stored = format!("{secret}{stored}");
+            for member in ["content", "surface_condition"] {
+                let note = ReadyNote::holding(&stored, &stored, "It is so.");
+                let row = note.stored();
+                let text = format!("{first}{sent}");
+                let answer = note.update(json!({ member: text })).await;
+                let is_refused = is_edit && member == "surface_condition";
+                assert_eq!(answer["isError"], json!(is_refused), "{text:?}: {answer}");
+                let is_changed = is_edit && member == "content";
+                assert_eq!(note.stored() != row, is_changed, "{member} {text:?}");
+            }
+        }
+    }
+
     /// An edit that is made in the shown text leaves the starts of the other lines as they were stored, however often. A text
     /// with a further line that stands less than four in was not made so, and is stored as it is.
     #[tokio::test(flavor = "current_thread")]
