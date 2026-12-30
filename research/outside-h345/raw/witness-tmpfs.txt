@@ -1,0 +1,86 @@
+== A | a plain folder deleted and made again
+   before: realpath=$W/A/proj dev=33 mount=753 ino=8584 born=2026-12-30T15:17:42.115523859 gen=none git_ino=none git_born=none root_commit=none
+   after:  realpath=$W/A/proj dev=33 mount=753 ino=8586 born=2026-12-30T15:17:42.145523919 gen=none git_ino=none git_born=none root_commit=none
+   changed: ino born
+== B | a checkout deleted and another repository made at its path
+   before: realpath=$W/B/proj dev=33 mount=753 ino=8589 born=2026-12-30T15:17:42.205524036 gen=none git_ino=8591 git_born=2026-12-30T15:17:42.205524036 root_commit=6f4e20286441
+   after:  realpath=$W/B/proj dev=33 mount=753 ino=8642 born=2026-12-30T15:17:42.245524113 gen=none git_ino=8644 git_born=2026-12-30T15:17:42.245524113 root_commit=4683a56dbde6
+   changed: ino born git_ino git_born root_commit
+== C | a checkout moved away and another checkout moved to its path
+   before: realpath=$W/C/proj dev=33 mount=753 ino=8696 born=2026-12-30T15:17:42.325524271 gen=none git_ino=8698 git_born=2026-12-30T15:17:42.325524271 root_commit=6f4e20286441
+   after:  realpath=$W/C/proj dev=33 mount=753 ino=8749 born=2026-12-30T15:17:42.335524291 gen=none git_ino=8751 git_born=2026-12-30T15:17:42.335524291 root_commit=4683a56dbde6
+   changed: ino born git_ino git_born root_commit
+== D | a plain folder moved away and another folder moved to its path
+   before: realpath=$W/D/proj dev=33 mount=753 ino=8803 born=2026-12-30T15:17:42.445524507 gen=none git_ino=none git_born=none root_commit=none
+   after:  realpath=$W/D/proj dev=33 mount=753 ino=8805 born=2026-12-30T15:17:42.445524507 gen=none git_ino=none git_born=none root_commit=none
+   changed: ino
+== E | the directory above the project replaced as a whole
+   before: realpath=$W/E/vol/proj dev=33 mount=753 ino=8809 born=2026-12-30T15:17:42.525524663 gen=none git_ino=8811 git_born=2026-12-30T15:17:42.525524663 root_commit=6f4e20286441
+   after:  realpath=$W/E/vol/proj dev=33 mount=753 ino=8863 born=2026-12-30T15:17:42.535524683 gen=none git_ino=8865 git_born=2026-12-30T15:17:42.545524703 root_commit=4683a56dbde6
+   changed: ino born git_ino git_born root_commit
+== F | a linked worktree removed and another added at its path
+   before: realpath=$W/F/wt dev=33 mount=753 ino=8975 born=2026-12-30T15:17:42.655524921 gen=none git_ino=8977 git_born=2026-12-30T15:17:42.655524921 root_commit=6f4e20286441
+   after:  realpath=$W/F/wt dev=33 mount=753 ino=8998 born=2026-12-30T15:17:42.705525020 gen=none git_ino=9000 git_born=2026-12-30T15:17:42.705525020 root_commit=6f4e20286441
+   changed: ino born git_ino git_born
+== G | a link at the project's path turned to another directory
+   before: realpath=$W/G/t1 dev=33 mount=753 ino=9016 born=2026-12-30T15:17:42.775525155 gen=none git_ino=none git_born=none root_commit=none
+   after:  realpath=$W/G/t2 dev=33 mount=753 ino=9018 born=2026-12-30T15:17:42.775525155 gen=none git_ino=none git_born=none root_commit=none
+   changed: realpath ino
+== H | a link above the project turned
+   before: realpath=$W/H/v1/proj dev=33 mount=753 ino=9024 born=2026-12-30T15:17:42.865525331 gen=none git_ino=none git_born=none root_commit=none
+   after:  realpath=$W/H/v2/proj dev=33 mount=753 ino=9027 born=2026-12-30T15:17:42.865525331 gen=none git_ino=none git_born=none root_commit=none
+   changed: realpath ino
+== I | a link's target deleted and made again
+   before: realpath=$W/I/rel dev=33 mount=753 ino=9032 born=2026-12-30T15:17:42.945525489 gen=none git_ino=none git_born=none root_commit=none
+   after:  realpath=$W/I/rel dev=33 mount=753 ino=9035 born=2026-12-30T15:17:42.975525548 gen=none git_ino=none git_born=none root_commit=none
+   changed: ino born
+== J | a directory moved away and a link to another directory left at its path
+   before: realpath=$W/J/proj dev=33 mount=753 ino=9038 born=2026-12-30T15:17:43.035525666 gen=none git_ino=none git_born=none root_commit=none
+   after:  realpath=$W/J/elsewhere dev=33 mount=753 ino=9040 born=2026-12-30T15:17:43.035525666 gen=none git_ino=none git_born=none root_commit=none
+   changed: realpath ino
+== B2 | a clone deleted and the same repository cloned again at its path
+   before: realpath=$W/B2/proj dev=33 mount=753 ino=9097 born=2026-12-30T15:17:43.135525864 gen=none git_ino=9098 git_born=2026-12-30T15:17:43.135525864 root_commit=b072ee47585f
+   after:  realpath=$W/B2/proj dev=33 mount=753 ino=9162 born=2026-12-30T15:17:43.175525941 gen=none git_ino=9163 git_born=2026-12-30T15:17:43.175525941 root_commit=b072ee47585f
+   changed: ino born git_ino git_born
+-- controls: the same place, where no check should speak
+== K1 | control: nothing done
+   before: realpath=$W/K1/proj dev=33 mount=753 ino=9228 born=2026-12-30T15:17:43.245526078 gen=none git_ino=9230 git_born=2026-12-30T15:17:43.255526098 root_commit=b072ee47585f
+   after:  realpath=$W/K1/proj dev=33 mount=753 ino=9228 born=2026-12-30T15:17:43.245526078 gen=none git_ino=9230 git_born=2026-12-30T15:17:43.255526098 root_commit=b072ee47585f
+   changed: (nothing)
+== K2 | control: a commit made in the checkout
+   before: realpath=$W/K1/proj dev=33 mount=753 ino=9228 born=2026-12-30T15:17:43.245526078 gen=none git_ino=9230 git_born=2026-12-30T15:17:43.255526098 root_commit=b072ee47585f
+   after:  realpath=$W/K1/proj dev=33 mount=753 ino=9228 born=2026-12-30T15:17:43.245526078 gen=none git_ino=9230 git_born=2026-12-30T15:17:43.255526098 root_commit=b072ee47585f
+   changed: (nothing)
+== K3 | control: git gc --aggressive --prune=now
+   before: realpath=$W/K1/proj dev=33 mount=753 ino=9228 born=2026-12-30T15:17:43.245526078 gen=none git_ino=9230 git_born=2026-12-30T15:17:43.255526098 root_commit=b072ee47585f
+   after:  realpath=$W/K1/proj dev=33 mount=753 ino=9228 born=2026-12-30T15:17:43.245526078 gen=none git_ino=9230 git_born=2026-12-30T15:17:43.255526098 root_commit=b072ee47585f
+   changed: (nothing)
+== K4 | control: files and folders added and removed inside
+   before: realpath=$W/K1/proj dev=33 mount=753 ino=9228 born=2026-12-30T15:17:43.245526078 gen=none git_ino=9230 git_born=2026-12-30T15:17:43.255526098 root_commit=b072ee47585f
+   after:  realpath=$W/K1/proj dev=33 mount=753 ino=9228 born=2026-12-30T15:17:43.245526078 gen=none git_ino=9230 git_born=2026-12-30T15:17:43.255526098 root_commit=b072ee47585f
+   changed: (nothing)
+== K5 | control: chmod, touch and a rename of a file at the root
+   before: realpath=$W/K1/proj dev=33 mount=753 ino=9228 born=2026-12-30T15:17:43.245526078 gen=none git_ino=9230 git_born=2026-12-30T15:17:43.255526098 root_commit=b072ee47585f
+   after:  realpath=$W/K1/proj dev=33 mount=753 ino=9228 born=2026-12-30T15:17:43.245526078 gen=none git_ino=9230 git_born=2026-12-30T15:17:43.255526098 root_commit=b072ee47585f
+   changed: (nothing)
+== K6 | control: moved away and moved back
+   before: realpath=$W/K1/proj dev=33 mount=753 ino=9228 born=2026-12-30T15:17:43.245526078 gen=none git_ino=9230 git_born=2026-12-30T15:17:43.255526098 root_commit=b072ee47585f
+   after:  realpath=$W/K1/proj dev=33 mount=753 ino=9228 born=2026-12-30T15:17:43.245526078 gen=none git_ino=9230 git_born=2026-12-30T15:17:43.255526098 root_commit=b072ee47585f
+   changed: (nothing)
+== K7 | control: a branch switched and a stash made
+   before: realpath=$W/K1/proj dev=33 mount=753 ino=9228 born=2026-12-30T15:17:43.245526078 gen=none git_ino=9230 git_born=2026-12-30T15:17:43.255526098 root_commit=b072ee47585f
+   after:  realpath=$W/K1/proj dev=33 mount=753 ino=9228 born=2026-12-30T15:17:43.245526078 gen=none git_ino=9230 git_born=2026-12-30T15:17:43.255526098 root_commit=b072ee47585f
+   changed: (nothing)
+-- restores: the same project in the person's eyes, on new inodes
+== R1 | restore: a plain folder put back with cp -a from a copy
+   before: realpath=$W/R1/proj dev=33 mount=753 ino=9354 born=2026-12-30T15:17:43.985527531 gen=none git_ino=none git_born=none root_commit=none
+   after:  realpath=$W/R1/proj dev=33 mount=753 ino=9358 born=2026-12-30T15:17:44.005527571 gen=none git_ino=none git_born=none root_commit=none
+   changed: ino born
+== R2 | restore: a checkout put back with cp -a from a copy
+   before: realpath=$W/R2/proj dev=33 mount=753 ino=9361 born=2026-12-30T15:17:44.065527688 gen=none git_ino=9363 git_born=2026-12-30T15:17:44.075527708 root_commit=2173ca0db497
+   after:  realpath=$W/R2/proj dev=33 mount=753 ino=9457 born=2026-12-30T15:17:44.115527787 gen=none git_ino=9459 git_born=2026-12-30T15:17:44.115527787 root_commit=2173ca0db497
+   changed: ino born git_ino git_born
+== R3 | restore: a checkout put back from a tar archive
+   before: realpath=$W/R3/proj dev=33 mount=753 ino=9501 born=2026-12-30T15:17:44.185527926 gen=none git_ino=9503 git_born=2026-12-30T15:17:44.185527926 root_commit=2173ca0db497
+   after:  realpath=$W/R3/proj dev=33 mount=753 ino=9555 born=2026-12-30T15:17:44.225528003 gen=none git_ino=9556 git_born=2026-12-30T15:17:44.225528003 root_commit=2173ca0db497
+   changed: ino born git_ino git_born

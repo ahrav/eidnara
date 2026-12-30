@@ -1,0 +1,113 @@
+[
+ {
+  "id": "A",
+  "title": "a plain folder deleted and made again",
+  "path": "$S/wo/A/proj",
+  "first_place": "dev=66305 ino=184584817 born=2026-12-30 15:05:43.194117830 | no .git",
+  "first_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 2,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   }
+  },
+  "first_before": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEA with the prefix first."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every release branch of ONEA with the prefix first."
+   ]
+  },
+  "second_place": "dev=66305 ino=251793327 born=2026-12-30 15:05:55.514140813 | no .git",
+  "second_asked": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEA with the prefix first."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every release branch of ONEA with the prefix first."
+   ]
+  },
+  "second_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 6,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   }
+  }
+ },
+ {
+  "id": "C",
+  "title": "a checkout moved away and another checkout moved to its path",
+  "path": "$S/wo/C/proj",
+  "first_place": "dev=66305 ino=503739672 born=2026-12-30 15:06:04.734158693 | .git ino=511977239 born=2026-12-30 15:06:04.734158693 root=471d87f04e8b",
+  "first_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 2,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   }
+  },
+  "first_before": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEC with the prefix first."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every release branch of ONEC with the prefix first."
+   ]
+  },
+  "second_place": "dev=66305 ino=3587632 born=2026-12-30 15:06:04.744158713 | .git ino=11121189 born=2026-12-30 15:06:04.744158713 root=843bb900c568",
+  "second_asked": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEC with the prefix first."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every release branch of ONEC with the prefix first."
+   ]
+  },
+  "second_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 5,
+    "failed": 0,
+    "pending": 1,
+    "prepared": 0,
+    "state": "available"
+   }
+  },
+  "first_at_its_new_path": {
+   "rules_in_first_request": [],
+   "block_bytes": 0,
+   "stored": []
+  },
+  "first_again": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEC with the prefix first.",
+    "User stated: Name every hotfix branch of TWOC with the prefix second."
+   ],
+   "block_bytes": 585,
+   "stored": [
+    "visible: User stated: Name every hotfix branch of TWOC with the prefix second.",
+    "visible: User stated: Name every release branch of ONEC with the prefix first."
+   ]
+  },
+  "second_at_its_new_path": {
+   "rules_in_first_request": [],
+   "block_bytes": 0,
+   "stored": []
+  }
+ }
+]

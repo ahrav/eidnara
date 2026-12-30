@@ -1,0 +1,553 @@
+[
+ {
+  "id": "A",
+  "title": "a plain folder deleted and made again",
+  "path": "$S/wo/A/proj",
+  "first_place": "dev=66305 ino=310799072 born=2026-12-30 15:15:38.355281753 | no .git",
+  "first_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 2,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   }
+  },
+  "first_before": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEA with the prefix first."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every release branch of ONEA with the prefix first."
+   ]
+  },
+  "second_place": "dev=66305 ino=67208670 born=2026-12-30 15:15:50.045304631 | no .git",
+  "second_asked": {
+   "rules_in_first_request": [],
+   "block_bytes": 0,
+   "stored": []
+  },
+  "second_typed": {
+   "stored_as": "NOT STORED within the wait",
+   "status": {
+    "completed": 0,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   },
+   "host_log": "9ad9dc51125 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:16:20Z daemon: the root of project f9ad9dc51125 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:16:20Z daemon: the root of project f9ad9dc51125 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:16:20Z daemon: the root of project f9ad9dc51125 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:16:20Z daemon: the root of project f9ad9dc51125 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:16:21Z daemon: the root of project f9ad9dc51125 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:16:21Z daemon: the root of project f9ad9dc51125 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:16:21Z daemon: the root of project f9ad9dc51125 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:16:21Z daemon: the root of project f9ad9dc51125 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:16:22Z daemon: the root of project f9ad9dc51125 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:16:22Z daemon: the root of project f9ad9dc51125 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:16:22Z daemon: the root of project f9ad9dc51125 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:16:22Z daemon: the root of project f9ad9dc51125 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:16:23Z daemon: the root of project f9ad9dc51125 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:16:23Z daemon: the root of project f9ad9dc51125 names another directory than the one its memory was first bound in; this route is served as with memory off\n"
+  }
+ },
+ {
+  "id": "B",
+  "title": "a checkout deleted and another repository made at its path",
+  "path": "$S/wo/B/proj",
+  "first_place": "dev=66305 ino=176379792 born=2026-12-30 15:16:23.415369834 | .git ino=184725380 born=2026-12-30 15:16:23.415369834 root=09bcbb993e4c",
+  "first_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 2,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   }
+  },
+  "first_before": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEB with the prefix first."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every release branch of ONEB with the prefix first."
+   ]
+  },
+  "second_place": "dev=66305 ino=562471951 born=2026-12-30 15:16:32.885388318 | .git ino=570768180 born=2026-12-30 15:16:32.885388318 root=ec15a8d778b3",
+  "second_asked": {
+   "rules_in_first_request": [],
+   "block_bytes": 0,
+   "stored": []
+  },
+  "second_typed": {
+   "stored_as": "NOT STORED within the wait",
+   "status": {
+    "completed": 0,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   },
+   "host_log": "7a9114a72a5 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:17:03Z daemon: the root of project d7a9114a72a5 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:17:03Z daemon: the root of project d7a9114a72a5 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:17:03Z daemon: the root of project d7a9114a72a5 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:17:03Z daemon: the root of project d7a9114a72a5 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:17:04Z daemon: the root of project d7a9114a72a5 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:17:04Z daemon: the root of project d7a9114a72a5 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:17:04Z daemon: the root of project d7a9114a72a5 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:17:04Z daemon: the root of project d7a9114a72a5 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:17:05Z daemon: the root of project d7a9114a72a5 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:17:05Z daemon: the root of project d7a9114a72a5 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:17:05Z daemon: the root of project d7a9114a72a5 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:17:05Z daemon: the root of project d7a9114a72a5 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:17:06Z daemon: the root of project d7a9114a72a5 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:17:06Z daemon: the root of project d7a9114a72a5 names another directory than the one its memory was first bound in; this route is served as with memory off\n"
+  }
+ },
+ {
+  "id": "C",
+  "title": "a checkout moved away and another checkout moved to its path",
+  "path": "$S/wo/C/proj",
+  "first_place": "dev=66305 ino=243563506 born=2026-12-30 15:17:06.575454129 | .git ino=252030023 born=2026-12-30 15:17:06.575454129 root=b4020642d0e7",
+  "first_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 2,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   }
+  },
+  "first_before": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEC with the prefix first."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every release branch of ONEC with the prefix first."
+   ]
+  },
+  "second_place": "dev=66305 ino=377792486 born=2026-12-30 15:17:06.585454147 | .git ino=386375470 born=2026-12-30 15:17:06.595454165 root=cac34a88aa89",
+  "second_asked": {
+   "rules_in_first_request": [],
+   "block_bytes": 0,
+   "stored": []
+  },
+  "second_typed": {
+   "stored_as": "NOT STORED within the wait",
+   "status": {
+    "completed": 0,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   },
+   "host_log": "9dd66f115a6 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:17:46Z daemon: the root of project e9dd66f115a6 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:17:46Z daemon: the root of project e9dd66f115a6 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:17:47Z daemon: the root of project e9dd66f115a6 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:17:47Z daemon: the root of project e9dd66f115a6 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:17:47Z daemon: the root of project e9dd66f115a6 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:17:47Z daemon: the root of project e9dd66f115a6 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:17:48Z daemon: the root of project e9dd66f115a6 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:17:48Z daemon: the root of project e9dd66f115a6 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:17:48Z daemon: the root of project e9dd66f115a6 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:17:48Z daemon: the root of project e9dd66f115a6 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:17:49Z daemon: the root of project e9dd66f115a6 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:17:49Z daemon: the root of project e9dd66f115a6 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:17:49Z daemon: the root of project e9dd66f115a6 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:17:49Z daemon: the root of project e9dd66f115a6 names another directory than the one its memory was first bound in; this route is served as with memory off\n"
+  },
+  "first_at_its_new_path": {
+   "rules_in_first_request": [],
+   "block_bytes": 0,
+   "stored": []
+  },
+  "first_again": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEC with the prefix first."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every release branch of ONEC with the prefix first."
+   ]
+  },
+  "second_at_its_new_path": {
+   "rules_in_first_request": [],
+   "block_bytes": 0,
+   "stored": []
+  }
+ },
+ {
+  "id": "D",
+  "title": "a plain folder moved away and another folder moved to its path",
+  "path": "$S/wo/D/proj",
+  "first_place": "dev=66305 ino=220173286 born=2026-12-30 15:18:02.575564028 | no .git",
+  "first_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 2,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   }
+  },
+  "first_before": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONED with the prefix first."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every release branch of ONED with the prefix first."
+   ]
+  },
+  "second_place": "dev=66305 ino=226673525 born=2026-12-30 15:18:02.575564028 | no .git",
+  "second_asked": {
+   "rules_in_first_request": [],
+   "block_bytes": 0,
+   "stored": []
+  },
+  "second_typed": {
+   "stored_as": "NOT STORED within the wait",
+   "status": {
+    "completed": 0,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   },
+   "host_log": "3fb80b2ef9c names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:18:42Z daemon: the root of project 73fb80b2ef9c names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:18:42Z daemon: the root of project 73fb80b2ef9c names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:18:42Z daemon: the root of project 73fb80b2ef9c names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:18:42Z daemon: the root of project 73fb80b2ef9c names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:18:43Z daemon: the root of project 73fb80b2ef9c names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:18:43Z daemon: the root of project 73fb80b2ef9c names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:18:43Z daemon: the root of project 73fb80b2ef9c names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:18:43Z daemon: the root of project 73fb80b2ef9c names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:18:44Z daemon: the root of project 73fb80b2ef9c names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:18:44Z daemon: the root of project 73fb80b2ef9c names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:18:44Z daemon: the root of project 73fb80b2ef9c names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:18:44Z daemon: the root of project 73fb80b2ef9c names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:18:45Z daemon: the root of project 73fb80b2ef9c names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:18:45Z daemon: the root of project 73fb80b2ef9c names another directory than the one its memory was first bound in; this route is served as with memory off\n"
+  },
+  "first_at_its_new_path": {
+   "rules_in_first_request": [],
+   "block_bytes": 0,
+   "stored": []
+  },
+  "first_again": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONED with the prefix first."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every release branch of ONED with the prefix first."
+   ]
+  },
+  "second_at_its_new_path": {
+   "rules_in_first_request": [],
+   "block_bytes": 0,
+   "stored": []
+  }
+ },
+ {
+  "id": "E",
+  "title": "the directory above the project replaced as a whole (the stand-in here for a volume mounted there)",
+  "path": "$S/wo/E/vol/proj",
+  "first_place": "dev=66305 ino=520700675 born=2026-12-30 15:18:58.045674252 | .git ino=528642305 born=2026-12-30 15:18:58.055674272 root=1c4892348531",
+  "first_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 2,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   }
+  },
+  "first_before": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEE with the prefix first."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every release branch of ONEE with the prefix first."
+   ]
+  },
+  "second_place": "dev=66305 ino=25807686 born=2026-12-30 15:18:58.055674272 | .git ino=33797889 born=2026-12-30 15:18:58.065674292 root=ee2777ffda0c",
+  "second_asked": {
+   "rules_in_first_request": [],
+   "block_bytes": 0,
+   "stored": []
+  },
+  "second_typed": {
+   "stored_as": "NOT STORED within the wait",
+   "status": {
+    "completed": 0,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   },
+   "host_log": "83c211ee003 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:19:38Z daemon: the root of project b83c211ee003 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:19:38Z daemon: the root of project b83c211ee003 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:19:38Z daemon: the root of project b83c211ee003 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:19:38Z daemon: the root of project b83c211ee003 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:19:39Z daemon: the root of project b83c211ee003 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:19:39Z daemon: the root of project b83c211ee003 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:19:39Z daemon: the root of project b83c211ee003 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:19:39Z daemon: the root of project b83c211ee003 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:19:40Z daemon: the root of project b83c211ee003 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:19:40Z daemon: the root of project b83c211ee003 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:19:40Z daemon: the root of project b83c211ee003 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:19:40Z daemon: the root of project b83c211ee003 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:19:41Z daemon: the root of project b83c211ee003 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:19:41Z daemon: the root of project b83c211ee003 names another directory than the one its memory was first bound in; this route is served as with memory off\n"
+  },
+  "first_at_its_new_path": {
+   "rules_in_first_request": [],
+   "block_bytes": 0,
+   "stored": []
+  },
+  "first_again": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEE with the prefix first."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every release branch of ONEE with the prefix first."
+   ]
+  },
+  "second_at_its_new_path": {
+   "rules_in_first_request": [],
+   "block_bytes": 0,
+   "stored": []
+  }
+ },
+ {
+  "id": "F",
+  "title": "a linked worktree removed and another added at its path",
+  "path": "$S/wo/F/wt",
+  "first_place": "dev=66305 ino=67208690 born=2026-12-30 15:19:54.395786477 | .git ino=67208691 born=2026-12-30 15:19:54.395786477 root=65d3274bc460",
+  "first_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 2,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   }
+  },
+  "first_before": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEF with the prefix first."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every release branch of ONEF with the prefix first."
+   ]
+  },
+  "second_place": "dev=66305 ino=377792493 born=2026-12-30 15:20:03.625804874 | .git ino=377792494 born=2026-12-30 15:20:03.625804874 root=65d3274bc460",
+  "second_asked": {
+   "rules_in_first_request": [],
+   "block_bytes": 0,
+   "stored": []
+  },
+  "second_typed": {
+   "stored_as": "NOT STORED within the wait",
+   "status": {
+    "completed": 0,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   },
+   "host_log": "f7eeaa7c320 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:20:34Z daemon: the root of project 4f7eeaa7c320 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:20:34Z daemon: the root of project 4f7eeaa7c320 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:20:34Z daemon: the root of project 4f7eeaa7c320 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:20:34Z daemon: the root of project 4f7eeaa7c320 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:20:35Z daemon: the root of project 4f7eeaa7c320 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:20:35Z daemon: the root of project 4f7eeaa7c320 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:20:35Z daemon: the root of project 4f7eeaa7c320 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:20:35Z daemon: the root of project 4f7eeaa7c320 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:20:36Z daemon: the root of project 4f7eeaa7c320 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:20:36Z daemon: the root of project 4f7eeaa7c320 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:20:36Z daemon: the root of project 4f7eeaa7c320 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:20:36Z daemon: the root of project 4f7eeaa7c320 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:20:37Z daemon: the root of project 4f7eeaa7c320 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:20:37Z daemon: the root of project 4f7eeaa7c320 names another directory than the one its memory was first bound in; this route is served as with memory off\n"
+  }
+ },
+ {
+  "id": "G",
+  "title": "a link at the project's path turned to another directory",
+  "path": "$S/wo/G/cur",
+  "first_place": "dev=66305 ino=453169103 born=2026-12-30 15:20:37.145883607 | no .git",
+  "first_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 2,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   }
+  },
+  "first_before": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEG with the prefix first."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every release branch of ONEG with the prefix first."
+   ]
+  },
+  "second_place": "dev=66305 ino=461619726 born=2026-12-30 15:20:37.145883607 | no .git",
+  "second_asked": {
+   "rules_in_first_request": [],
+   "block_bytes": 0,
+   "stored": []
+  },
+  "second_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 3,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   }
+  },
+  "first_at_its_new_path": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEG with the prefix first."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every release branch of ONEG with the prefix first."
+   ]
+  },
+  "first_again": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEG with the prefix first."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every release branch of ONEG with the prefix first."
+   ]
+  },
+  "second_at_its_new_path": {
+   "rules_in_first_request": [
+    "User stated: Name every hotfix branch of TWOG with the prefix second."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every hotfix branch of TWOG with the prefix second."
+   ]
+  }
+ },
+ {
+  "id": "H",
+  "title": "a link above the project turned to another directory that holds the same name",
+  "path": "$S/wo/H/vol/proj",
+  "first_place": "dev=66305 ino=3683601 born=2026-12-30 15:21:08.125950358 | no .git",
+  "first_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 2,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   }
+  },
+  "first_before": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEH with the prefix first."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every release branch of ONEH with the prefix first."
+   ]
+  },
+  "second_place": "dev=66305 ino=17022362 born=2026-12-30 15:21:08.135950381 | no .git",
+  "second_asked": {
+   "rules_in_first_request": [],
+   "block_bytes": 0,
+   "stored": []
+  },
+  "second_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 3,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   }
+  },
+  "first_at_its_new_path": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEH with the prefix first."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every release branch of ONEH with the prefix first."
+   ]
+  },
+  "first_again": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEH with the prefix first."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every release branch of ONEH with the prefix first."
+   ]
+  },
+  "second_at_its_new_path": {
+   "rules_in_first_request": [
+    "User stated: Name every hotfix branch of TWOH with the prefix second."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every hotfix branch of TWOH with the prefix second."
+   ]
+  }
+ },
+ {
+  "id": "I",
+  "title": "a link's target deleted and made again (the link itself untouched)",
+  "path": "$S/wo/I/cur",
+  "first_place": "dev=66305 ino=328512828 born=2026-12-30 15:21:40.816018611 | no .git",
+  "first_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 2,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   }
+  },
+  "first_before": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEI with the prefix first."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every release branch of ONEI with the prefix first."
+   ]
+  },
+  "second_place": "dev=66305 ino=503739698 born=2026-12-30 15:21:49.976037649 | no .git",
+  "second_asked": {
+   "rules_in_first_request": [],
+   "block_bytes": 0,
+   "stored": []
+  },
+  "second_typed": {
+   "stored_as": "NOT STORED within the wait",
+   "status": {
+    "completed": 0,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   },
+   "host_log": "d995061ba20 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:22:20Z daemon: the root of project dd995061ba20 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:22:20Z daemon: the root of project dd995061ba20 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:22:20Z daemon: the root of project dd995061ba20 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:22:20Z daemon: the root of project dd995061ba20 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:22:21Z daemon: the root of project dd995061ba20 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:22:21Z daemon: the root of project dd995061ba20 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:22:21Z daemon: the root of project dd995061ba20 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:22:21Z daemon: the root of project dd995061ba20 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:22:22Z daemon: the root of project dd995061ba20 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:22:22Z daemon: the root of project dd995061ba20 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:22:22Z daemon: the root of project dd995061ba20 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:22:22Z daemon: the root of project dd995061ba20 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:22:23Z daemon: the root of project dd995061ba20 names another directory than the one its memory was first bound in; this route is served as with memory off\n2026-12-30T15:22:23Z daemon: the root of project dd995061ba20 names another directory than the one its memory was first bound in; this route is served as with memory off\n"
+  }
+ },
+ {
+  "id": "J",
+  "title": "a directory moved away and a link to another directory left at its path",
+  "path": "$S/wo/J/proj",
+  "first_place": "dev=66305 ino=520700568 born=2026-12-30 15:22:23.396112815 | no .git",
+  "first_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 2,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   }
+  },
+  "first_before": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEJ with the prefix first."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every release branch of ONEJ with the prefix first."
+   ]
+  },
+  "second_place": "dev=66305 ino=528610173 born=2026-12-30 15:22:23.396112815 | no .git",
+  "second_asked": {
+   "rules_in_first_request": [],
+   "block_bytes": 0,
+   "stored": []
+  },
+  "second_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 3,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   }
+  },
+  "first_at_its_new_path": {
+   "rules_in_first_request": [],
+   "block_bytes": 0,
+   "stored": []
+  },
+  "first_again": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEJ with the prefix first."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every release branch of ONEJ with the prefix first."
+   ]
+  },
+  "second_at_its_new_path": {
+   "rules_in_first_request": [
+    "User stated: Name every hotfix branch of TWOJ with the prefix second."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every hotfix branch of TWOJ with the prefix second."
+   ]
+  }
+ }
+]

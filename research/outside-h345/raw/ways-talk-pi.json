@@ -1,0 +1,696 @@
+[
+ {
+  "id": "A",
+  "title": "a plain folder deleted and made again",
+  "path": "$S/wt/A/proj",
+  "first_place": "dev=66305 ino=110391090 born=2026-12-30 14:59:41.503400945 | no .git",
+  "first_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 2,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   },
+   "notices": []
+  },
+  "first_before": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEA with the prefix first."
+   ],
+   "block_bytes": 477,
+   "notices": [],
+   "stored": [
+    "visible: User stated: Name every release branch of ONEA with the prefix first."
+   ],
+   "loaded": "harness=pi | project=dir:ab71d70eb7a1 | dir=$S/wt/A/proj"
+  },
+  "second_place": "dev=66305 ino=310774316 born=2026-12-30 14:59:44.053405925 | no .git",
+  "second_asked": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEA with the prefix first."
+   ],
+   "block_bytes": 477,
+   "notices": [],
+   "stored": [
+    "visible: User stated: Name every release branch of ONEA with the prefix first."
+   ],
+   "loaded": "harness=pi | project=dir:ab71d70eb7a1 | dir=$S/wt/A/proj"
+  },
+  "second_list": "Warning: No models match pattern \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n## Eidnara Memory\n\n1 memory of $S/wt/A/proj, page 1 of 1.\n\n- mem_36cfd527e95fa36c9641ea72aa0e47f4\n  block: User stated: Name every release branch of ONEA with the prefix first.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n",
+  "second_status": "Warning: No models match pattern \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n",
+  "second_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 8,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   },
+   "notices": []
+  }
+ },
+ {
+  "id": "B",
+  "title": "a checkout deleted and another repository made at its path",
+  "path": "$S/wt/B/proj",
+  "first_place": "dev=66305 ino=613153772 born=2026-12-30 14:59:48.163413949 | .git ino=621064319 born=2026-12-30 14:59:48.173413969 root=82ca4d626096",
+  "first_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 2,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   },
+   "notices": []
+  },
+  "first_before": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEB with the prefix first."
+   ],
+   "block_bytes": 477,
+   "notices": [],
+   "stored": [
+    "visible: User stated: Name every release branch of ONEB with the prefix first."
+   ],
+   "loaded": "harness=pi | project=git:82ca4d6260968b878947ed7a3ec4c8cb739d6b32 | dir=$S/wt/B/proj"
+  },
+  "second_place": "dev=66305 ino=260225065 born=2026-12-30 14:59:50.663418829 | .git ino=268782482 born=2026-12-30 14:59:50.673418849 root=dce9de276022",
+  "second_asked": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEB with the prefix first."
+   ],
+   "block_bytes": 715,
+   "notices": [],
+   "stored": [
+    "visible: User stated: Name every release branch of ONEB with the prefix first."
+   ],
+   "loaded": "harness=pi | project=git:82ca4d6260968b878947ed7a3ec4c8cb739d6b32 | dir=$S/wt/B/proj"
+  },
+  "second_list": "Warning: No models match pattern \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n## Eidnara Memory\n\n1 memory of $S/wt/B/proj, page 1 of 1.\n\n- mem_456a6168142fd80826d6605731b2ac26\n  block: User stated: Name every release branch of ONEB with the prefix first.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n",
+  "second_status": "Warning: No models match pattern \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n",
+  "second_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 8,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   },
+   "notices": []
+  }
+ },
+ {
+  "id": "C",
+  "title": "a checkout moved away and another checkout moved to its path",
+  "path": "$S/wt/C/proj",
+  "first_place": "dev=66305 ino=50703033 born=2026-12-30 14:59:54.853427010 | .git ino=59897540 born=2026-12-30 14:59:54.853427010 root=853e4a968181",
+  "first_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 2,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   },
+   "notices": []
+  },
+  "first_before": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEC with the prefix first."
+   ],
+   "block_bytes": 477,
+   "notices": [],
+   "stored": [
+    "visible: User stated: Name every release branch of ONEC with the prefix first."
+   ],
+   "loaded": "harness=pi | project=git:853e4a9681817c27a8a63aafefa4031dd9c789ec | dir=$S/wt/C/proj"
+  },
+  "second_place": "dev=66305 ino=184584810 born=2026-12-30 14:59:54.863427030 | .git ino=193202073 born=2026-12-30 14:59:54.863427030 root=715cb0f4d255",
+  "second_asked": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEC with the prefix first."
+   ],
+   "block_bytes": 477,
+   "notices": [],
+   "stored": [
+    "visible: User stated: Name every release branch of ONEC with the prefix first."
+   ],
+   "loaded": "harness=pi | project=git:853e4a9681817c27a8a63aafefa4031dd9c789ec | dir=$S/wt/C/proj"
+  },
+  "second_list": "Warning: No models match pattern \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n## Eidnara Memory\n\n1 memory of $S/wt/C/proj, page 1 of 1.\n\n- mem_acf3b7cfe13447dd89f5d48f9692e41b\n  block: User stated: Name every release branch of ONEC with the prefix first.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n",
+  "second_status": "Warning: No models match pattern \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n",
+  "second_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 8,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   },
+   "notices": []
+  },
+  "first_at_its_new_path": {
+   "rules_in_first_request": [],
+   "block_bytes": 0,
+   "notices": [],
+   "stored": [],
+   "loaded": "harness=pi | project=git:715cb0f4d255835585046be1ad58c0c69a8f9793 | dir=$S/wt/C/proj"
+  },
+  "first_again": {
+   "rules_in_first_request": [
+    "User stated: Name every hotfix branch of TWOC with the prefix second.",
+    "User stated: Name every release branch of ONEC with the prefix first."
+   ],
+   "block_bytes": 585,
+   "notices": [],
+   "stored": [
+    "visible: User stated: Name every hotfix branch of TWOC with the prefix second.",
+    "visible: User stated: Name every release branch of ONEC with the prefix first."
+   ],
+   "loaded": "harness=pi | project=git:853e4a9681817c27a8a63aafefa4031dd9c789ec | dir=$S/wt/C/first-moved"
+  },
+  "second_at_its_new_path": {
+   "rules_in_first_request": [],
+   "block_bytes": 0,
+   "notices": [],
+   "stored": [],
+   "loaded": "harness=pi | project=git:853e4a9681817c27a8a63aafefa4031dd9c789ec | dir=$S/wt/C/proj"
+  }
+ },
+ {
+  "id": "D",
+  "title": "a plain folder moved away and another folder moved to its path",
+  "path": "$S/wt/D/proj",
+  "first_place": "dev=66305 ino=293683942 born=2026-12-30 15:00:04.463445783 | no .git",
+  "first_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 2,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   },
+   "notices": []
+  },
+  "first_before": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONED with the prefix first."
+   ],
+   "block_bytes": 477,
+   "notices": [],
+   "stored": [
+    "visible: User stated: Name every release branch of ONED with the prefix first."
+   ],
+   "loaded": "harness=pi | project=dir:d7e073637452 | dir=$S/wt/D/proj"
+  },
+  "second_place": "dev=66305 ino=302171037 born=2026-12-30 15:00:04.463445783 | no .git",
+  "second_asked": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONED with the prefix first."
+   ],
+   "block_bytes": 477,
+   "notices": [],
+   "stored": [
+    "visible: User stated: Name every release branch of ONED with the prefix first."
+   ],
+   "loaded": "harness=pi | project=dir:d7e073637452 | dir=$S/wt/D/proj"
+  },
+  "second_list": "Warning: No models match pattern \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n## Eidnara Memory\n\n1 memory of $S/wt/D/proj, page 1 of 1.\n\n- mem_93367188565426802bda0a1ce178e0fb\n  block: User stated: Name every release branch of ONED with the prefix first.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n",
+  "second_status": "Warning: No models match pattern \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n",
+  "second_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 8,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   },
+   "notices": []
+  },
+  "first_at_its_new_path": {
+   "rules_in_first_request": [],
+   "block_bytes": 0,
+   "notices": [],
+   "stored": [],
+   "loaded": "harness=pi | project=dir:d7e073637452 | dir=$S/wt/D/proj"
+  },
+  "first_again": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONED with the prefix first.",
+    "User stated: Name every hotfix branch of TWOD with the prefix second."
+   ],
+   "block_bytes": 585,
+   "notices": [],
+   "stored": [
+    "visible: User stated: Name every hotfix branch of TWOD with the prefix second.",
+    "visible: User stated: Name every release branch of ONED with the prefix first."
+   ],
+   "loaded": "harness=pi | project=dir:6639c9ee8183 | dir=$S/wt/D/first-moved"
+  },
+  "second_at_its_new_path": {
+   "rules_in_first_request": [],
+   "block_bytes": 0,
+   "notices": [],
+   "stored": [],
+   "loaded": "harness=pi | project=dir:d7e073637452 | dir=$S/wt/D/proj"
+  }
+ },
+ {
+  "id": "E",
+  "title": "the directory above the project replaced as a whole (the stand-in here for a volume mounted there)",
+  "path": "$S/wt/E/vol/proj",
+  "first_place": "dev=66305 ino=328400826 born=2026-12-30 15:00:13.973464347 | .git ino=335735750 born=2026-12-30 15:00:13.973464347 root=2855a5904855",
+  "first_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 2,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   },
+   "notices": []
+  },
+  "first_before": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEE with the prefix first."
+   ],
+   "block_bytes": 477,
+   "notices": [],
+   "stored": [
+    "visible: User stated: Name every release branch of ONEE with the prefix first."
+   ],
+   "loaded": "harness=pi | project=git:2855a590485589c96c3287e742877f2636d53cc5 | dir=$S/wt/E/vol/proj"
+  },
+  "second_place": "dev=66305 ino=471398969 born=2026-12-30 15:00:13.983464367 | .git ino=478514555 born=2026-12-30 15:00:13.983464367 root=753ea6935357",
+  "second_asked": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEE with the prefix first."
+   ],
+   "block_bytes": 477,
+   "notices": [],
+   "stored": [
+    "visible: User stated: Name every release branch of ONEE with the prefix first."
+   ],
+   "loaded": "harness=pi | project=git:2855a590485589c96c3287e742877f2636d53cc5 | dir=$S/wt/E/vol/proj"
+  },
+  "second_list": "Warning: No models match pattern \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n## Eidnara Memory\n\n1 memory of $S/wt/E/vol/proj, page 1 of 1.\n\n- mem_296636e24dc114b3837c9a0f54e940b4\n  block: User stated: Name every release branch of ONEE with the prefix first.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n",
+  "second_status": "Warning: No models match pattern \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n",
+  "second_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 8,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   },
+   "notices": []
+  },
+  "first_at_its_new_path": {
+   "rules_in_first_request": [],
+   "block_bytes": 0,
+   "notices": [],
+   "stored": [],
+   "loaded": "harness=pi | project=git:753ea6935357db613937e014d615395eddd90f19 | dir=$S/wt/E/vol/proj"
+  },
+  "first_again": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEE with the prefix first.",
+    "User stated: Name every hotfix branch of TWOE with the prefix second."
+   ],
+   "block_bytes": 585,
+   "notices": [],
+   "stored": [
+    "visible: User stated: Name every hotfix branch of TWOE with the prefix second.",
+    "visible: User stated: Name every release branch of ONEE with the prefix first."
+   ],
+   "loaded": "harness=pi | project=git:2855a590485589c96c3287e742877f2636d53cc5 | dir=$S/wt/E/vol1/proj"
+  },
+  "second_at_its_new_path": {
+   "rules_in_first_request": [],
+   "block_bytes": 0,
+   "notices": [],
+   "stored": [],
+   "loaded": "harness=pi | project=git:2855a590485589c96c3287e742877f2636d53cc5 | dir=$S/wt/E/vol/proj"
+  }
+ },
+ {
+  "id": "F",
+  "title": "a linked worktree removed and another added at its path",
+  "path": "$S/wt/F/wt",
+  "first_place": "dev=66305 ino=260225068 born=2026-12-30 15:00:23.583483096 | .git ino=260225069 born=2026-12-30 15:00:23.583483096 root=73b26c687680",
+  "first_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 2,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   },
+   "notices": []
+  },
+  "first_before": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEF with the prefix first."
+   ],
+   "block_bytes": 477,
+   "notices": [],
+   "stored": [
+    "visible: User stated: Name every release branch of ONEF with the prefix first."
+   ],
+   "loaded": "harness=pi | project=git:73b26c6876801481d92a3a23f5ed596f350d7919 | dir=$S/wt/F/wt"
+  },
+  "second_place": "dev=66305 ino=235740132 born=2026-12-30 15:00:26.063487936 | .git ino=235740133 born=2026-12-30 15:00:26.063487936 root=73b26c687680",
+  "second_asked": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEF with the prefix first."
+   ],
+   "block_bytes": 477,
+   "notices": [],
+   "stored": [
+    "visible: User stated: Name every release branch of ONEF with the prefix first."
+   ],
+   "loaded": "harness=pi | project=git:73b26c6876801481d92a3a23f5ed596f350d7919 | dir=$S/wt/F/wt"
+  },
+  "second_list": "Warning: No models match pattern \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n## Eidnara Memory\n\n1 memory of $S/wt/F/wt, page 1 of 1.\n\n- mem_2024fb4be92d805e3f9f19e56150f87a\n  block: User stated: Name every release branch of ONEF with the prefix first.\n\nThis is a linked worktree or a submodule of another checkout. To Eidnara it is a project of its own: nothing stated in that checkout is given or listed here.\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n",
+  "second_status": "Warning: No models match pattern \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n",
+  "second_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 8,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   },
+   "notices": []
+  }
+ },
+ {
+  "id": "G",
+  "title": "a link at the project's path turned to another directory",
+  "path": "$S/wt/G/cur",
+  "first_place": "dev=66305 ino=2477853 born=2026-12-30 15:00:30.183495979 | no .git",
+  "first_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 2,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   },
+   "notices": []
+  },
+  "first_before": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEG with the prefix first."
+   ],
+   "block_bytes": 477,
+   "notices": [],
+   "stored": [
+    "visible: User stated: Name every release branch of ONEG with the prefix first."
+   ],
+   "loaded": "harness=pi | project=dir:b6717d545e7a | dir=$S/wt/G/t1"
+  },
+  "second_place": "dev=66305 ino=9713361 born=2026-12-30 15:00:30.183495979 | no .git",
+  "second_asked": {
+   "rules_in_first_request": [],
+   "block_bytes": 0,
+   "notices": [],
+   "stored": [],
+   "loaded": "harness=pi | project=dir:b6717d545e7a | dir=$S/wt/G/t1"
+  },
+  "second_list": "Warning: No models match pattern \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n## Eidnara Memory\n\n$S/wt/G/t2 has no memory to list yet: 2 messages wait to be read for memory, the oldest since Dec 30, 2026, 3:00 PM. /eidnara-status says why. A rejected memory is not listed, and files that a session named are no part of this list. Rules in your harness's rule file, such as AGENTS.md, are not memories and are not listed here.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.\n",
+  "second_status": "Warning: No models match pattern \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n",
+  "second_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 4,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   },
+   "notices": []
+  },
+  "first_at_its_new_path": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEG with the prefix first."
+   ],
+   "block_bytes": 477,
+   "notices": [],
+   "stored": [
+    "visible: User stated: Name every release branch of ONEG with the prefix first."
+   ],
+   "loaded": "harness=pi | project=dir:c64280b8b449 | dir=$S/wt/G/t2"
+  },
+  "first_again": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEG with the prefix first."
+   ],
+   "block_bytes": 477,
+   "notices": [],
+   "stored": [
+    "visible: User stated: Name every release branch of ONEG with the prefix first."
+   ],
+   "loaded": "harness=pi | project=dir:b6717d545e7a | dir=$S/wt/G/t1"
+  },
+  "second_at_its_new_path": {
+   "rules_in_first_request": [
+    "User stated: Name every hotfix branch of TWOG with the prefix second."
+   ],
+   "block_bytes": 477,
+   "notices": [],
+   "stored": [
+    "visible: User stated: Name every hotfix branch of TWOG with the prefix second."
+   ],
+   "loaded": "harness=pi | project=dir:b6717d545e7a | dir=$S/wt/G/t1"
+  }
+ },
+ {
+  "id": "H",
+  "title": "a link above the project turned to another directory that holds the same name",
+  "path": "$S/wt/H/vol/proj",
+  "first_place": "dev=66305 ino=67458929 born=2026-12-30 15:00:39.593514343 | no .git",
+  "first_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 2,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   },
+   "notices": []
+  },
+  "first_before": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEH with the prefix first."
+   ],
+   "block_bytes": 477,
+   "notices": [],
+   "stored": [
+    "visible: User stated: Name every release branch of ONEH with the prefix first."
+   ],
+   "loaded": "harness=pi | project=dir:310990f071f0 | dir=$S/wt/H/v1/proj"
+  },
+  "second_place": "dev=66305 ino=84501862 born=2026-12-30 15:00:39.593514343 | no .git",
+  "second_asked": {
+   "rules_in_first_request": [],
+   "block_bytes": 0,
+   "notices": [],
+   "stored": [],
+   "loaded": "harness=pi | project=dir:310990f071f0 | dir=$S/wt/H/v1/proj"
+  },
+  "second_list": "Warning: No models match pattern \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n## Eidnara Memory\n\n$S/wt/H/v2/proj has no memory to list yet: 2 messages wait to be read for memory, the oldest since Dec 30, 2026, 3:00 PM. /eidnara-status says why. A rejected memory is not listed, and files that a session named are no part of this list. Rules in your harness's rule file, such as AGENTS.md, are not memories and are not listed here.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.\n",
+  "second_status": "Warning: No models match pattern \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n",
+  "second_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 4,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   },
+   "notices": []
+  },
+  "first_at_its_new_path": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEH with the prefix first."
+   ],
+   "block_bytes": 477,
+   "notices": [],
+   "stored": [
+    "visible: User stated: Name every release branch of ONEH with the prefix first."
+   ],
+   "loaded": "harness=pi | project=dir:f650f34b3fb0 | dir=$S/wt/H/v2/proj"
+  },
+  "first_again": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEH with the prefix first."
+   ],
+   "block_bytes": 477,
+   "notices": [],
+   "stored": [
+    "visible: User stated: Name every release branch of ONEH with the prefix first."
+   ],
+   "loaded": "harness=pi | project=dir:310990f071f0 | dir=$S/wt/H/v1/proj"
+  },
+  "second_at_its_new_path": {
+   "rules_in_first_request": [
+    "User stated: Name every hotfix branch of TWOH with the prefix second."
+   ],
+   "block_bytes": 477,
+   "notices": [],
+   "stored": [
+    "visible: User stated: Name every hotfix branch of TWOH with the prefix second."
+   ],
+   "loaded": "harness=pi | project=dir:310990f071f0 | dir=$S/wt/H/v1/proj"
+  }
+ },
+ {
+  "id": "I",
+  "title": "a link's target deleted and made again (the link itself untouched)",
+  "path": "$S/wt/I/cur",
+  "first_place": "dev=66305 ino=377573373 born=2026-12-30 15:00:48.973533653 | no .git",
+  "first_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 2,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   },
+   "notices": []
+  },
+  "first_before": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEI with the prefix first."
+   ],
+   "block_bytes": 477,
+   "notices": [],
+   "stored": [
+    "visible: User stated: Name every release branch of ONEI with the prefix first."
+   ],
+   "loaded": "harness=pi | project=dir:106cbbbe2f55 | dir=$S/wt/I/rel"
+  },
+  "second_place": "dev=66305 ino=538247907 born=2026-12-30 15:00:51.403538791 | no .git",
+  "second_asked": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEI with the prefix first."
+   ],
+   "block_bytes": 477,
+   "notices": [],
+   "stored": [
+    "visible: User stated: Name every release branch of ONEI with the prefix first."
+   ],
+   "loaded": "harness=pi | project=dir:106cbbbe2f55 | dir=$S/wt/I/rel"
+  },
+  "second_list": "Warning: No models match pattern \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n## Eidnara Memory\n\n1 memory of $S/wt/I/rel, page 1 of 1.\n\n- mem_3a75bd032bb006990d7c5a7f2f6f193c\n  block: User stated: Name every release branch of ONEI with the prefix first.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n",
+  "second_status": "Warning: No models match pattern \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n",
+  "second_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 8,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   },
+   "notices": []
+  }
+ },
+ {
+  "id": "J",
+  "title": "a directory moved away and a link to another directory left at its path",
+  "path": "$S/wt/J/proj",
+  "first_place": "dev=66305 ino=201599684 born=2026-12-30 15:00:55.473547400 | no .git",
+  "first_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 2,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   },
+   "notices": []
+  },
+  "first_before": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEJ with the prefix first."
+   ],
+   "block_bytes": 477,
+   "notices": [],
+   "stored": [
+    "visible: User stated: Name every release branch of ONEJ with the prefix first."
+   ],
+   "loaded": "harness=pi | project=dir:37a733a19111 | dir=$S/wt/J/proj"
+  },
+  "second_place": "dev=66305 ino=209945491 born=2026-12-30 15:00:55.473547400 | no .git",
+  "second_asked": {
+   "rules_in_first_request": [],
+   "block_bytes": 0,
+   "notices": [],
+   "stored": [],
+   "loaded": "harness=pi | project=dir:37a733a19111 | dir=$S/wt/J/proj"
+  },
+  "second_list": "Warning: No models match pattern \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n## Eidnara Memory\n\n$S/wt/J/elsewhere has no memory to list yet: 2 messages wait to be read for memory, the oldest since Dec 30, 2026, 3:00 PM. /eidnara-status says why. A rejected memory is not listed, and files that a session named are no part of this list. Rules in your harness's rule file, such as AGENTS.md, are not memories and are not listed here.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.\n",
+  "second_status": "Warning: No models match pattern \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n",
+  "second_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 4,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   },
+   "notices": []
+  },
+  "first_at_its_new_path": {
+   "rules_in_first_request": [],
+   "block_bytes": 0,
+   "notices": [],
+   "stored": [],
+   "loaded": "harness=pi | project=dir:988fa50a2ce6 | dir=$S/wt/J/elsewhere"
+  },
+  "first_again": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEJ with the prefix first."
+   ],
+   "block_bytes": 477,
+   "notices": [],
+   "stored": [
+    "visible: User stated: Name every release branch of ONEJ with the prefix first."
+   ],
+   "loaded": "harness=pi | project=dir:bba1567fcc1b | dir=$S/wt/J/first-moved"
+  },
+  "second_at_its_new_path": {
+   "rules_in_first_request": [
+    "User stated: Name every hotfix branch of TWOJ with the prefix second."
+   ],
+   "block_bytes": 477,
+   "notices": [],
+   "stored": [
+    "visible: User stated: Name every hotfix branch of TWOJ with the prefix second."
+   ],
+   "loaded": "harness=pi | project=dir:37a733a19111 | dir=$S/wt/J/proj"
+  }
+ }
+]

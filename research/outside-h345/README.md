@@ -1,0 +1,29 @@
+# Outside seat h345 (explore, system): one path, two places
+
+Research files of an outside seat of the campaign eid-1. They stand on this branch alone, which opens no pull request,
+and enter no tree that a ticket lands. The prototype is the commit before this one and touches `crates/daemon/src`
+alone.
+
+Read at the default branch `f5f554ed339c40f1d3f6aff67c70c740f82c22ec` on 30 December 2026, host x86_64, Linux 6.12, xfs,
+debug builds, Bun 1.3.14, Node 24.24.0. The findings are the requests `OUTSIDE-explore-*` that the seat filed.
+
+The scripts name the seat's scratch directory (`/data/tsw/tmp/h345.euOxyj`) and the checkout (`/data/tsw/checkout`) by
+their whole paths; a second run sets its own. They are run from `packages/e2e-tests`, whose sources they import, with
+`/opt/node/line-24/bin` first on the path, after `cargo build --locked -p daemon --bin eidnara-host --example
+direct_host_fixture --features direct-host-fixture`, the addon of `packages/shm-native` and both plugins' `build`.
+
+| file | what it does |
+| --- | --- |
+| `waydefs.ts` | the ten ways (A to J) in which one path comes to name a second place, as file-system acts |
+| `lib.ts` | a fixture daemon on a data root of its own, the gateway's lines, the seeding mode |
+| `ways.ts` | each way on the gateway's road: seed, mapped Bind, Find, Read (`raw/ways-gateway-{tip,proto}.json`) |
+| `talk-ways.ts` | each way in Pi: a rule typed, read for memory by the scripted peer, a new session's first request (`raw/ways-talk-pi*.json`) |
+| `talk-ways-oc.ts` | the same in OpenCode (`raw/ways-talk-opencode-*.json`) |
+| `witness.sh`, `reuse.sh` | what the file system says in each way, on 7 controls and 3 restores; reuse of inode numbers (`raw/witness-*.txt`) |
+| `young.ts` | the young-checkout notice as a function of age and of the block's count |
+| `controls.ts` | controls and restores on the product, tip against prototype (`raw/controls-*.json`) |
+| `bindtime.ts` | the time of a Bind, tip against prototype, side by side (`raw/bindtime.txt`) |
+| `adopt.ts` | under the prototype: a restored folder is held, and served once its pin is removed by hand |
+
+`H345_BIN_DIR` names a directory with `eidnara-host` and `direct_host_fixture` of one build; `H345_OUT` the file a run
+writes; `H345_WAIT_MS` how long a typed rule is waited for.

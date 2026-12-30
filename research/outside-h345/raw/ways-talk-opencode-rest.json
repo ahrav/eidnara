@@ -1,0 +1,469 @@
+[
+ {
+  "id": "B",
+  "title": "a checkout deleted and another repository made at its path",
+  "path": "$S/wo/B/proj",
+  "first_place": "dev=66305 ino=134456901 born=2026-12-30 15:07:05.114276619 | .git ino=184584815 born=2026-12-30 15:07:05.134276659 root=d3f24e4b9535",
+  "first_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 2,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   }
+  },
+  "first_before": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEB with the prefix first."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every release branch of ONEB with the prefix first."
+   ]
+  },
+  "second_place": "dev=66305 ino=151198703 born=2026-12-30 15:07:16.704299302 | .git ino=160578848 born=2026-12-30 15:07:16.704299302 root=691e9c2f59b9",
+  "second_asked": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEB with the prefix first."
+   ],
+   "block_bytes": 715,
+   "stored": [
+    "visible: User stated: Name every release branch of ONEB with the prefix first."
+   ]
+  },
+  "second_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 6,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   }
+  }
+ },
+ {
+  "id": "D",
+  "title": "a plain folder moved away and another folder moved to its path",
+  "path": "$S/wo/D/proj",
+  "first_place": "dev=66305 ino=59897552 born=2026-12-30 15:07:26.864319199 | no .git",
+  "first_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 2,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   }
+  },
+  "first_before": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONED with the prefix first."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every release branch of ONED with the prefix first."
+   ]
+  },
+  "second_place": "dev=66305 ino=67501718 born=2026-12-30 15:07:26.864319199 | no .git",
+  "second_asked": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONED with the prefix first."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every release branch of ONED with the prefix first."
+   ]
+  },
+  "second_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 6,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   }
+  },
+  "first_at_its_new_path": {
+   "rules_in_first_request": [],
+   "block_bytes": 0,
+   "stored": []
+  },
+  "first_again": {
+   "rules_in_first_request": [
+    "User stated: Name every hotfix branch of TWOD with the prefix second.",
+    "User stated: Name every release branch of ONED with the prefix first."
+   ],
+   "block_bytes": 585,
+   "stored": [
+    "visible: User stated: Name every hotfix branch of TWOD with the prefix second.",
+    "visible: User stated: Name every release branch of ONED with the prefix first."
+   ]
+  },
+  "second_at_its_new_path": {
+   "rules_in_first_request": [],
+   "block_bytes": 0,
+   "stored": []
+  }
+ },
+ {
+  "id": "E",
+  "title": "the directory above the project replaced as a whole (the stand-in here for a volume mounted there)",
+  "path": "$S/wo/E/vol/proj",
+  "first_place": "dev=66305 ino=520625765 born=2026-12-30 15:07:57.694379579 | .git ino=528610169 born=2026-12-30 15:07:57.694379579 root=c6195c65e089",
+  "first_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 2,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   }
+  },
+  "first_before": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEE with the prefix first."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every release branch of ONEE with the prefix first."
+   ]
+  },
+  "second_place": "dev=66305 ino=25807686 born=2026-12-30 15:07:57.704379599 | .git ino=33663929 born=2026-12-30 15:07:57.714379619 root=d5cacd4a20b0",
+  "second_asked": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEE with the prefix first."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every release branch of ONEE with the prefix first."
+   ]
+  },
+  "second_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 6,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   }
+  },
+  "first_at_its_new_path": {
+   "rules_in_first_request": [],
+   "block_bytes": 0,
+   "stored": []
+  },
+  "first_again": {
+   "rules_in_first_request": [
+    "User stated: Name every hotfix branch of TWOE with the prefix second.",
+    "User stated: Name every release branch of ONEE with the prefix first."
+   ],
+   "block_bytes": 585,
+   "stored": [
+    "visible: User stated: Name every hotfix branch of TWOE with the prefix second.",
+    "visible: User stated: Name every release branch of ONEE with the prefix first."
+   ]
+  },
+  "second_at_its_new_path": {
+   "rules_in_first_request": [],
+   "block_bytes": 0,
+   "stored": []
+  }
+ },
+ {
+  "id": "F",
+  "title": "a linked worktree removed and another added at its path",
+  "path": "$S/wo/F/wt",
+  "first_place": "dev=66305 ino=503783492 born=2026-12-30 15:08:30.034442999 | .git ino=503783493 born=2026-12-30 15:08:30.034442999 root=fe6241c539f6",
+  "first_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 2,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   }
+  },
+  "first_before": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEF with the prefix first."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every release branch of ONEF with the prefix first."
+   ]
+  },
+  "second_place": "dev=66305 ino=176653177 born=2026-12-30 15:08:39.504461573 | .git ino=176653178 born=2026-12-30 15:08:39.504461573 root=fe6241c539f6",
+  "second_asked": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEF with the prefix first."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every release branch of ONEF with the prefix first."
+   ]
+  },
+  "second_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 6,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   }
+  }
+ },
+ {
+  "id": "G",
+  "title": "a link at the project's path turned to another directory",
+  "path": "$S/wo/G/cur",
+  "first_place": "dev=66305 ino=528642306 born=2026-12-30 15:08:49.624481397 | no .git",
+  "first_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 2,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   }
+  },
+  "first_before": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEG with the prefix first."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every release branch of ONEG with the prefix first."
+   ]
+  },
+  "second_place": "dev=66305 ino=538247923 born=2026-12-30 15:08:49.624481397 | no .git",
+  "second_asked": {
+   "rules_in_first_request": [],
+   "block_bytes": 0,
+   "stored": []
+  },
+  "second_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 3,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   }
+  },
+  "first_at_its_new_path": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEG with the prefix first."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every release branch of ONEG with the prefix first."
+   ]
+  },
+  "first_again": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEG with the prefix first."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every release branch of ONEG with the prefix first."
+   ]
+  },
+  "second_at_its_new_path": {
+   "rules_in_first_request": [
+    "User stated: Name every hotfix branch of TWOG with the prefix second."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every hotfix branch of TWOG with the prefix second."
+   ]
+  }
+ },
+ {
+  "id": "H",
+  "title": "a link above the project turned to another directory that holds the same name",
+  "path": "$S/wo/H/vol/proj",
+  "first_place": "dev=66305 ino=511855485 born=2026-12-30 15:09:20.334541334 | no .git",
+  "first_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 2,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   }
+  },
+  "first_before": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEH with the prefix first."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every release branch of ONEH with the prefix first."
+   ]
+  },
+  "second_place": "dev=66305 ino=528642310 born=2026-12-30 15:09:20.334541334 | no .git",
+  "second_asked": {
+   "rules_in_first_request": [],
+   "block_bytes": 0,
+   "stored": []
+  },
+  "second_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 3,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   }
+  },
+  "first_at_its_new_path": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEH with the prefix first."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every release branch of ONEH with the prefix first."
+   ]
+  },
+  "first_again": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEH with the prefix first."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every release branch of ONEH with the prefix first."
+   ]
+  },
+  "second_at_its_new_path": {
+   "rules_in_first_request": [
+    "User stated: Name every hotfix branch of TWOH with the prefix second."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every hotfix branch of TWOH with the prefix second."
+   ]
+  }
+ },
+ {
+  "id": "I",
+  "title": "a link's target deleted and made again (the link itself untouched)",
+  "path": "$S/wo/I/cur",
+  "first_place": "dev=66305 ino=461590388 born=2026-12-30 15:09:51.494602233 | no .git",
+  "first_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 2,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   }
+  },
+  "first_before": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEI with the prefix first."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every release branch of ONEI with the prefix first."
+   ]
+  },
+  "second_place": "dev=66305 ino=3683588 born=2026-12-30 15:10:00.624619983 | no .git",
+  "second_asked": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEI with the prefix first."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every release branch of ONEI with the prefix first."
+   ]
+  },
+  "second_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 6,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   }
+  }
+ },
+ {
+  "id": "J",
+  "title": "a directory moved away and a link to another directory left at its path",
+  "path": "$S/wo/J/proj",
+  "first_place": "dev=66305 ino=243433436 born=2026-12-30 15:10:10.524639225 | no .git",
+  "first_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 2,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   }
+  },
+  "first_before": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEJ with the prefix first."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every release branch of ONEJ with the prefix first."
+   ]
+  },
+  "second_place": "dev=66305 ino=252030192 born=2026-12-30 15:10:10.524639225 | no .git",
+  "second_asked": {
+   "rules_in_first_request": [],
+   "block_bytes": 0,
+   "stored": []
+  },
+  "second_typed": {
+   "stored_as": "visible",
+   "status": {
+    "completed": 3,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   }
+  },
+  "first_at_its_new_path": {
+   "rules_in_first_request": [],
+   "block_bytes": 0,
+   "stored": []
+  },
+  "first_again": {
+   "rules_in_first_request": [
+    "User stated: Name every release branch of ONEJ with the prefix first."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every release branch of ONEJ with the prefix first."
+   ]
+  },
+  "second_at_its_new_path": {
+   "rules_in_first_request": [
+    "User stated: Name every hotfix branch of TWOJ with the prefix second."
+   ],
+   "block_bytes": 477,
+   "stored": [
+    "visible: User stated: Name every hotfix branch of TWOJ with the prefix second."
+   ]
+  }
+ }
+]

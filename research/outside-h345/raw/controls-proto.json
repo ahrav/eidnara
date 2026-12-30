@@ -1,0 +1,94 @@
+[
+ {
+  "id": "K1",
+  "title": "control: nothing done",
+  "seeded": true,
+  "given_before": 1,
+  "given_after": 1,
+  "write_after": "written"
+ },
+ {
+  "id": "K2",
+  "title": "control: a commit made in the checkout",
+  "seeded": true,
+  "given_before": 1,
+  "given_after": 1,
+  "write_after": "written"
+ },
+ {
+  "id": "K3",
+  "title": "control: git gc --aggressive --prune=now",
+  "seeded": true,
+  "given_before": 1,
+  "given_after": 1,
+  "write_after": "written"
+ },
+ {
+  "id": "K4",
+  "title": "control: files and folders added and removed inside",
+  "seeded": true,
+  "given_before": 1,
+  "given_after": 1,
+  "write_after": "written"
+ },
+ {
+  "id": "K5",
+  "title": "control: chmod, touch and a rename of a file at the root",
+  "seeded": true,
+  "given_before": 1,
+  "given_after": 1,
+  "write_after": "written"
+ },
+ {
+  "id": "K6",
+  "title": "control: moved away and moved back",
+  "seeded": true,
+  "given_before": 1,
+  "given_after": 1,
+  "write_after": "written"
+ },
+ {
+  "id": "K7",
+  "title": "control: a branch switched and a stash made",
+  "seeded": true,
+  "given_before": 1,
+  "given_after": 1,
+  "write_after": "written"
+ },
+ {
+  "id": "K8",
+  "title": "control: the daemon killed and started again on the same data root",
+  "seeded": true,
+  "given_before": 1,
+  "given_after": 1,
+  "write_after": "written"
+ },
+ {
+  "id": "R1",
+  "title": "restore: a plain folder put back with cp -a from a copy",
+  "seeded": true,
+  "given_before": 1,
+  "given_after": 0,
+  "write_after": "eidnara-host gateway: seeding rejected (invalid: admission_policy); nothing was written"
+ },
+ {
+  "id": "R2",
+  "title": "restore: a checkout put back with cp -a from a copy",
+  "seeded": true,
+  "given_before": 1,
+  "given_after": 0,
+  "write_after": "eidnara-host gateway: seeding rejected (invalid: admission_policy); nothing was written"
+ },
+ {
+  "id": "R3",
+  "title": "restore: a checkout put back from a tar archive",
+  "seeded": true,
+  "given_before": 1,
+  "given_after": 0,
+  "write_after": "eidnara-host gateway: seeding rejected (invalid: admission_policy); nothing was written"
+ },
+ {
+  "log_lines_naming_another_directory": 10,
+  "first": "2026-12-30T15:27:49Z daemon: the root of project bc3a2fd969f1 names another directory than the one its memory was first bound in; this route is served as with memory off"
+ }
+]
