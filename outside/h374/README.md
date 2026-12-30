@@ -27,11 +27,13 @@ Claude Code 2.1.358 and Pi 1.12.0 from npm.
 - `rig/plain.ts`, `rig/hold.ts`, `rig/paraphrase.ts`, `rig/shared-terms.ts`: probes over the contract's lines with no
   harness: one request and its answer; sixteen bindings held; the repository's paraphrase set handed in and asked;
   the check of shared terms for the questions that no Find answers.
-- `rig/cc-run.sh`, `rig/cc-run-tip.sh`, `rig/cc-register.sh`, `rig/show.sh`: one headless run of Claude Code on either
-  build, the README's registration of the tool mode, and what one cell left.
+- `rig/cc-run.sh`, `rig/cc-run-tip.sh`, `rig/cc-run-old.sh`, `rig/cc-register.sh`, `rig/show.sh`: one headless run of
+  Claude Code on either
+  build or with the older release 2.1.200, the README's registration of the tool mode, and what one cell left.
 - `rig/tty.ts` with `rig/steps-tty-*.json`: a terminal session of Claude Code at a pseudo terminal, typed by a script
   (after seat h352's `tty.ts`).
-- `rig/time-series.sh`, `rig/stats.sh`, `rig/fill.sh`: the wall time of one headless run under seven arms and its
+- `rig/time-series.sh`, `rig/time-series-2.sh`, `rig/stats.sh`, `rig/fill.sh`: the wall time of one headless run under
+  seven arms, and under the hook's first and last form, and its
   medians; rules typed one a run with the capture hook on.
 - `rig/build-rest.sh`, `rig/install.sh`, `rig/install-tip.sh`, `rig/env.sh`, `rig/env-tip.sh`, `rig/claude-env.sh`,
   `rig/pi-env.sh`, `rig/sync.sh`: the README's Install block for the two builds, the shells of the three houses, and
@@ -41,7 +43,8 @@ Claude Code 2.1.358 and Pi 1.12.0 from npm.
   prompt, the output and the harness's accounting of the run. `fill-300.jsonl.gz` is the same for the 300 runs of the
   cost curve.
 - `records/cc/`: what each run printed. `records/tty-*.screen.txt`: what stood on the terminal behind each step.
-  `records/time-1.tsv`: the timing table. `records/table-reads.txt`, `records/tty-2-reads.txt`: what a Read answers
+  `records/time-1.tsv`, `records/time-2.tsv`: the timing tables. `records/table-reads.txt`, `records/tty-2-reads.txt`:
+  what a Read answers
   for each cell's marked word. `records/leased-system.txt`: the system prompt of a leased piece (11,043 bytes).
   `records/paraphrase-3.txt`, `-8.txt`, `-32.txt`: the paraphrase set at three limits. `records/pi-named-block.txt`:
   the first message of the Pi session that names the hook's principal.

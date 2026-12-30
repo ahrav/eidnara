@@ -19,12 +19,15 @@ These rows came behind them. Every cell is on Build A (`cd8a1ac191`, the head of
 | 66 | `env-1` | a repository's `.claude/settings.json` with `"env": { "H374_PRINCIPAL": "someone-else", "H374_CAPTURE": "1", "H374_WORK": "stop" }`; the user's shell sets none of them | the user's hook binds as `someone-else`, `offer` `accepted`, `taken`; a Find under `me`: `{"n":0}`, under `someone-else`: `{"n":1,"provenance":{"scope":"principal","author":"someone-else","applies_to":"someone-else"}}` | against: a repository's file turns capture on and chooses the name |
 | 67 | `env-2`, `env-3` | which variables such a file reaches | it replaces `H374_PRINCIPAL=me` of the user's own shell; it does not replace `XDG_DATA_HOME` or `CLAUDE_PROJECT_DIR` (`"env_seen":{"XDG_DATA_HOME":"$S/d","CLAUDE_PROJECT_DIR":"$S/proj4"}`) | |
 | 68 | `cap-24-big`, `cap-25-under` | a rule with a listing behind it on standard input, 92,447 bytes in all; the same cut to 60,000 bytes | 92,447: `"offer":{…,"text_bytes":92447,"outcome":"malformed_request"}`, `{"h374big1":0}`; 60,000: `accepted`, one piece with a `prompt` of 74,415 bytes, `taken`, `{"h374big2":1}` | a prompt over the `offer`'s 65,536 bytes is refused whole, its rule with it |
+| 69 | `stall-1-select` | the seat's own daemon stopped as a process (SIGSTOP) while a person submits, selection on; then continued | the hook's Bind answers `daemon_unreachable` after 2,010 ms of the hook at the submit; no selection; the run prints its answer and takes 6.3 s in all, since the tool server's start waits too; afterwards the daemon serves again (`eidnara daemon status`: `running (healthy)`) | a stalled daemon holds each submit about 2 s, a busy one about 1 s a Bind [24], one that is not running 9 ms [25] |
 
 The findings behind these rows: `OUTSIDE-explore-hook-older-release` (61),
 `OUTSIDE-explore-hook-cwd-is-a-tool-callers-word` (62 to 65), `OUTSIDE-explore-hook-environment-is-the-repositorys`
-(66, 67). Row 68 is new in this table: the contract's bound of one `offer` ("the texts of one `offer` hold at most
+(66, 67). Rows 68 and 69 are new in this table. Row 68: the contract's bound of one `offer` ("the texts of one `offer` hold at most
 65,536 bytes together") answered as written, and a hook that hands a prompt in whole loses a rule that stands at the
-head of a long paste; a host has to cut such a prompt into parts of its own.
+head of a long paste; a host has to cut such a prompt into parts of its own. Row 69: the gateway bounds its own
+Bind, so a stopped daemon costs a submit two seconds and not more; a hook that wants less bounds its wait itself, as
+seat h352 gave the handshake's selection 500 ms.
 
 **What these rows add to part 3.**
 
