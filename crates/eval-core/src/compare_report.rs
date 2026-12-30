@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::censoring::{LatencySummary, PercentileBound};
 use crate::compare::{
     AskedCell, COMPARISON_SCORES_SCHEMA, CallOwner, CellDisagreement, ComparisonFault,
     ComparisonKind, ComparisonManifest, ComparisonRecord, ComparisonRefused, ComparisonScores,
@@ -452,13 +453,40 @@ fn what_ran(cells: &[Cell], records: &[&ComparisonRecord]) -> String {
     let mut text = String::from("\n## What ran\n\n");
     for cell in cells {
         let asked = cell.asked;
-        let (said, means) = match cell.ran() {
-            true => ("run", &asked.means),
-            false => ("not run, a means with no record", &cell.lacking),
-        };
+        // Two entries of the manifest can ask for the means of one cell.
+        let of_cell = cells.iter().map(|at| at.asked);
+        let of_cell = of_cell.filter(|at| (&at.harness, at.age) == (&asked.harness, asked.age));
+        let named: Vec<MemoryMeans> = of_cell.flat_map(|at| at.means.clone()).collect();
+        let others = MemoryMeans::ALL
+            .into_iter()
+            .filter(|at| !named.contains(at));
+        let kinds = [
+            (
+                "ran",
+                cell.arms.iter().map(|arm| arm.0.head.means).collect(),
+            ),
+            ("asked for and left no record", cell.lacking.clone()),
+            ("not asked for", others.collect::<Vec<_>>()),
+        ];
+        let kinds = kinds.into_iter().filter(|(_, means)| !means.is_empty());
+        let kinds = kinds.map(|(kind, means)| {
+            let means = means.into_iter().map(means_text);
+            format!("{kind}: {}", list(means))
+        });
         let (harness, workflow) = (plain(&asked.harness), plain(&asked.workflow));
-        let (age, means) = (flat(asked.age), list(means.iter().map(flat)));
-        text += &format!("- {harness}, {workflow}, {age}: {said} ({means})\n");
+        let (age, kinds) = (flat(asked.age), Vec::from_iter(kinds).join("; "));
+        text += &format!("- {harness}, {workflow}, {age}: {kinds}\n");
+    }
+    let asked: usize = cells.iter().map(|cell| cell.asked.means.len()).sum();
+    let left = records.len();
+    text += &format!(
+        "\n{left} of {asked} arms that this run was asked for left a record. The manifest does not \
+         say why a means was not asked for.\n"
+    );
+    if let [first, others @ ..] = records
+        && others.iter().all(|at| at.head.means == first.head.means)
+    {
+        text += "\nOne means ran: this page compares no means with another.\n";
     }
     text += &format!("\n{EQUAL_INPUTS}\n");
     let harnesses: BTreeSet<&str> = records.iter().map(|at| &*at.head.harness).collect();
@@ -474,6 +502,15 @@ fn what_ran(cells: &[Cell], records: &[&ComparisonRecord]) -> String {
         text
     } else {
         text + "\n" + &ages
+    }
+}
+
+/// A means by its word in the run's files.
+fn means_text(means: MemoryMeans) -> String {
+    let word = flat(means);
+    match means {
+        MemoryMeans::None => format!("the harness alone (`{word}`)"),
+        _ => format!("`{word}`"),
     }
 }
 
@@ -541,6 +578,14 @@ fn what_an_arm_lived(record: &ComparisonRecord, records: &[&ComparisonRecord]) -
              below.\n"
         );
     }
+    let mut stopped = BTreeMap::new();
+    for limit in record.rows.iter().filter_map(|row| row.censored) {
+        *stopped.entry(limit).or_insert(0) += 1;
+    }
+    for (limit, count) in stopped {
+        let (were, limit) = (if count == 1 { "was" } else { "were" }, flat(limit));
+        text += &format!("- {count} of {tasks} tasks {were} stopped at `{limit}`\n");
+    }
     let work = stated(run.work_turns.as_ref().map(work_text));
     text + &format!("- scripted work turns: {work}\n")
 }
@@ -591,10 +636,14 @@ fn search_line(run: &LivedRun) -> String {
 fn the_scores(run: &ReportedRun, cells: &[Cell]) -> String {
     let mut text = format!("\n## The scores\n\n{WHAT_THE_SCORES_LEAVE_OUT}\n{HOW_TO_READ}");
     let mut arms = cells.iter().flat_map(|cell| &cell.arms);
-    if arms.any(|(_, scores)| scores.scored.means == MemoryMeans::EidnaraOff) {
+    let off = |(_, scores): &Arm| scores.scored.means == MemoryMeans::EidnaraOff;
+    if arms.clone().any(off) {
         text += HOW_TO_READ_OFF;
     }
-    text += "\n";
+    text += &format!("\n\n{WHAT_THE_SCORES_COUNT}\n\n{WHAT_NO_SCORE_COUNTS}\n");
+    if arms.any(|(_, scores)| scores.latency.censored > 0) {
+        text += &format!("\n{A_STOPPED_TASK}\n");
+    }
     for Cell { asked, arms, .. } in cells.iter().filter(|cell| !cell.arms.is_empty()) {
         text += &format!("\n### {}, {}\n\n", plain(&asked.harness), flat(asked.age));
         let arms: Vec<Value> = arms.iter().map(scores_of).collect();
@@ -642,8 +691,22 @@ fn scores_of((record, scores): &Arm) -> Value {
     written["missed_evidence"] =
         json!(format!("{missed}, unseen_inputs {}", quality.unseen_inputs));
     written["stale_answers"] = json!(share(quality.stale_answers));
+    written["latency"] = json!(latency_text(&scores.latency));
     written["calls_missing_a_figure"] = json!({ "harness": harness, "product": product });
     written
+}
+
+fn latency_text(latency: &LatencySummary) -> String {
+    let percentiles = latency.percentiles.iter().map(|at| {
+        let least = match at.bound {
+            PercentileBound::Point => "",
+            PercentileBound::Lower => "at least ",
+        };
+        format!("p{} {least}{} ms", at.p, at.value)
+    });
+    let (percentiles, n, stopped) = (list(percentiles), latency.n, latency.censored);
+    let tasks = if n == 1 { "task" } else { "tasks" };
+    format!("{percentiles} ({n} {tasks}, {stopped} stopped)")
 }
 
 fn the_isolation_cases(cases: &[Case], counts: &[(&str, usize)]) -> String {
@@ -696,6 +759,26 @@ the model.";
 /// Behind [`HOW_TO_READ`] where an arm with its memory off was scored.
 const HOW_TO_READ_OFF: &str = " `eidnara_off` is Eidnara installed with its memory turned off: `eidnara_off` less `none` is what \
 the installation adds, and `eidnara` less `eidnara_off` is what memory adds.";
+
+const WHAT_THE_SCORES_COUNT: &str = "`correctness`: the tasks whose answer holds the current value, or the abstain \
+word where nothing was settled, over all tasks; a task that was stopped is not correct, whatever its row holds. \
+`missed_evidence`: the tasks whose model input did not hold the needed value, over the tasks that need one, whatever \
+the answer was; `unseen_inputs` counts those whose input was not seen. `stale_answers`: the tasks whose answer names \
+a replaced value and not the current one, over the tasks with a replaced value in that project. `duplicate_actions`: \
+the tool calls made again within one task, past the first of each key, summed over the tasks. `lost`: each task that \
+needed a value and was not correct, at the first stage that lacks the value; `indeterminate` where no seen stage \
+settles it. `calls_missing_a_figure`: the model calls of which a token figure never arrived. `docs/evaluator.md` \
+defines each under 'The scoring of a run'.";
+
+const WHAT_NO_SCORE_COUNTS: &str = "An answer that names both a replaced value and the current one counts as \
+correct, and no figure says how often a request held both. A call made again in a later task is in no figure of the \
+scores. `duplicate_effects` is another count: it comes from the isolation cases. Under `index_upkeep`, `wal` is the \
+size of the write-ahead logs at the last task. It follows the moment of the last checkpoint, so a difference in \
+`wal` between two arms is no measure of work done.";
+
+/// Behind [`WHAT_NO_SCORE_COUNTS`] where a limit stopped a task of the page.
+const A_STOPPED_TASK: &str = "A task with no answer is not correct and is not stale. The stale answers, duplicate \
+actions, calls and tokens of its arm are of what it did until then.";
 
 const LIMITS: &str = "\n## Limits\n
 - A capture read sees the asking project alone, so a missed value whose rule is stored under another root counts as lost \

@@ -165,6 +165,10 @@ pub enum MemoryMeans {
     EidnaraOff,
 }
 
+impl MemoryMeans {
+    pub(crate) const ALL: [Self; 4] = [Self::None, Self::Keyed, Self::Eidnara, Self::EidnaraOff];
+}
+
 /// A cell the run was asked for, with the means to compare in it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

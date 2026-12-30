@@ -4905,6 +4905,9 @@ rows and the labels:
 
 A share is written as it was counted (`numerator` and `denominator`), not reduced.
 
+The report's row `calls_missing_a_figure` counts, for each owner, the model calls of
+which one of the four token figures never arrived.
+
 A miss is a task that has a required value and is not correct. Each is folded twice
 through the [stage ledger](#stage-ledger), from the label's `entry` on:
 
@@ -4987,19 +4990,23 @@ prints "not stated" for one that the manifest lacks. A manifest that states a ho
 revision and no contract version is refused by that member's name. A cell of the
 scores' workflow that is asked for with no means is refused by `means`. It reports
 the one workflow of the scores, so a run of several workflows takes one call for
-each. It lists each cell asked for as run, or as not run with the reason. It says
-that the means of a cell were given equal inputs and the same tasks, since it
-refuses two records of a cell that `cell_agreement` refuses: the heads state those
-inputs, and the step neither measures what an arm did with them nor holds a head
-against the manifest. For each harness with a record at both ages it names the
-inputs in which the two ages are equal and those in which they are not. It says of
-each arm what its head's `run` holds; prints each share (`correctness`,
-`missed_evidence`, `stale_answers`) as numerator over denominator and each other
-score as the count, the sum or the reading that the scores hold; and prints the
-misses by stage as the scores count them, the fault registry's rows, the verdicts
-and the three counts. It takes no answer, no stage text, no label and no value of a
-bound from its inputs; the names, keys, reasons and open values that it prints are
-unscreened.
+each. For each cell asked for it names three kinds of means: those that ran, those
+asked for that left no record, and those that the cell was not asked for, for which
+the manifest gives no reason. Behind the list it counts the arms that left a record
+out of those asked for, and says so where all of them are of one means. It says that
+the means of a cell were given equal inputs and the same tasks, since the step
+refuses a run in which two records of a cell disagree (`cell_agreement`). It
+neither measures what an arm did with those inputs nor holds a head against the
+manifest. For each harness with a record at both ages it names the inputs in which
+the two are equal and those in which they are not. It says of each arm what its
+head's `run` holds and which limit (`censored`) stopped how many of its tasks; says
+what each score counts; prints each share (`correctness`, `missed_evidence`,
+`stale_answers`) as numerator over denominator, a latency whose `bound` is `lower`
+as "at least", and each other score as the count, the sum or the reading that the
+scores hold; and prints the misses by stage as the scores count them, the fault
+registry's rows, the verdicts and the three counts. It takes no answer, no stage
+text, no label and no value of a bound from its inputs; the names, keys, reasons
+and open values that it prints are unscreened.
 
 The isolation target writes one record a case where `PORTABLE_ISOLATION_RECORD`
 names a directory: the case, the daemon (`build` or `fixture`), and each probe with
