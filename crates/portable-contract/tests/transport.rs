@@ -7,9 +7,11 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use portable_contract::{
-    BindAnswer, BindBody, BindReply, BindRequest, Canceller, Candidate, Client, Coverage,
-    FindAnswer, FindBody, FindRequest, Freshness, Gap, MAX_LINE_BYTES, ReadAnswer, ReadBody,
-    ReadOutcome, ReadRequest, Refusal, Reply, Request, Scope, decode_answer, decode_request,
+    BindAnswer, BindBody, BindReply, BindRequest, Canceller, Candidate, Client, CorrectForm,
+    Coverage, FindAnswer, FindBody, FindRequest, Freshness, Gap, MAX_LINE_BYTES, MemoryContent,
+    PutForm, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Reply, Request, RetireForm,
+    Scope, WriteAnswer, WriteBody, WriteForm, WriteOutcome, WriteRequest, decode_answer,
+    decode_request,
 };
 use serde_json::Value;
 
@@ -94,6 +96,32 @@ fn find_request(deadline_ms: u32) -> FindRequest {
         limit: 3,
         deadline_ms,
         candidates: None,
+    }
+}
+
+/// A `write` that puts a record, or corrects or retires the one at `k-1` and revision 4.
+fn write_request(form: Form, deadline_ms: u32) -> WriteRequest {
+    let content = MemoryContent {
+        category: "FACT".to_owned(),
+        summary: "a velvet harbor".to_owned(),
+        rationale: String::new(),
+    };
+    let (key, revision) = ("k-1".to_owned(), 4);
+    WriteRequest {
+        request_id: String::new(),
+        handle: "h-1".to_owned(),
+        source: "memory".to_owned(),
+        write_id: "a-lamp".to_owned(),
+        deadline_ms,
+        form: match form {
+            Form::Put => WriteForm::Put(PutForm { content }),
+            Form::Correct => WriteForm::Correct(CorrectForm {
+                key,
+                revision,
+                content,
+            }),
+            Form::Retire => WriteForm::Retire(RetireForm { key, revision }),
+        },
     }
 }
 
@@ -233,6 +261,218 @@ fn stray_lines_do_not_stretch_the_wait() {
     });
     assert_eq!(client.read(read_request(50)), Reply::Unavailable);
     drop(peer.join().unwrap());
+}
+
+fn written_line(key: &str, revision: u64) -> String {
+    format!(r#""outcome":"written","key":"{key}","revision":{revision}"#)
+}
+
+const PROTECTED: &str = r#""refusal":"record_protected""#;
+
+/// Each line breaks one part of the client rule for a `write` of its form, as the bullet of "Client rules" in
+/// `docs/portable-contract.md` has it: the client delivers the fitting line behind it, and with none it answers its own
+/// `unavailable` at the deadline plus the grace. The last two lines hold a `written` short of its pair, which no answer
+/// decodes from. Rejects a client that takes any answer that decodes, one that weighs the key or the revision of
+/// `written` alone, one that has one rule for a `correct` and a `retire`, and one that lets a `put` have a pair.
+#[test]
+fn an_answer_that_no_write_of_its_form_can_have_is_discarded_and_the_write_runs_on() {
+    let unfit = [
+        (Form::Correct, written_line("k-2", 5)),
+        (Form::Correct, written_line("k-1", 4)),
+        (Form::Retire, written_line("k-1", 5)),
+        (Form::Retire, written_line("k-2", 4)),
+        (Form::Correct, changed_line("k-1", 4)),
+        (Form::Retire, changed_line("k-1", 4)),
+        (Form::Put, changed_line("k-2", 5)),
+        (Form::Put, r#""outcome":"missing""#.to_owned()),
+        (Form::Put, PROTECTED.to_owned()),
+    ];
+    let undecodable = [
+        (Form::Put, r#""outcome":"written","revision":1"#.to_owned()),
+        (Form::Put, r#""outcome":"written","key":"k-9""#.to_owned()),
+    ];
+    let decodes = |line: &str| {
+        let line = format!(r#"{{"request_id":"r-1",{line}}}"#);
+        decode_answer::<WriteAnswer>(line.as_bytes()).is_some()
+    };
+    assert!(!undecodable.iter().any(|(_, line)| decodes(line)));
+    for (_, line) in &unfit {
+        assert!(decodes(line), "{line} is refused for its fit alone");
+    }
+    thread::scope(|scope| {
+        for (form, line) in unfit.iter().chain(&undecodable) {
+            let fitting = match form {
+                Form::Put => written_line("k-9", 1),
+                Form::Correct => written_line("k-1", 5),
+                Form::Retire => written_line("k-1", 4),
+            };
+            scope.spawn(move || {
+                let (delivered, _) = exchanged(Asked::Write(*form), &[line, &fitting], 5000);
+                let delivered = delivered.map(|body| body.json());
+                assert_eq!(delivered, Some(object(&fitting)), "{form:?} behind {line}");
+                let (delivered, waited) = exchanged(Asked::Write(*form), &[line], 1);
+                assert_eq!(delivered, None, "{form:?}: {line} alone");
+                assert!(waited >= Duration::from_millis(251), "{line}: {waited:?}");
+            });
+        }
+    });
+}
+
+/// Every other answer of a `write` that decodes fits: what each form can have of the pair's state, and to each form
+/// `denied`, `write_id_reused`, the client's fallbacks for an unknown outcome and an unknown refusal, and a refusal that a
+/// `write` never has, which reads as an unknown one. Rejects a client that drops a refusal of a form that it does not
+/// expect, and one that holds another revision to a higher one or a `correct`'s to the next.
+#[test]
+fn every_other_answer_of_a_write_fits_its_request() {
+    for (form, line) in [
+        (Form::Put, written_line("k-1", 4)),
+        (Form::Correct, written_line("k-1", 9)),
+        (Form::Correct, written_line("k-1", 3)),
+        (Form::Correct, changed_line("k-1", 3)),
+        (Form::Retire, changed_line("k-1", 3)),
+        (Form::Correct, changed_line("k-1", 5)),
+        (Form::Correct, changed_line("k-2", 4)),
+        (Form::Correct, r#""outcome":"missing""#.to_owned()),
+        (Form::Correct, PROTECTED.to_owned()),
+        (Form::Retire, changed_line("k-1", 5)),
+        (Form::Retire, changed_line("k-2", 4)),
+        (Form::Retire, r#""outcome":"missing""#.to_owned()),
+        (Form::Retire, PROTECTED.to_owned()),
+    ] {
+        let (delivered, _) = exchanged(Asked::Write(form), &[&line], 5000);
+        let delivered = delivered.map(|body| body.json());
+        assert_eq!(delivered, Some(object(&line)), "{form:?}");
+    }
+    let answered = |outcome| Some(Body::Write(WriteBody::Answered(outcome)));
+    let refused = |refusal| Some(Body::Write(WriteBody::Refused { refusal }));
+    for form in FORMS {
+        for (line, body) in [
+            (r#""outcome":"denied""#, answered(WriteOutcome::Denied)),
+            (
+                r#""outcome":"unavailable""#,
+                answered(WriteOutcome::Unavailable),
+            ),
+            (
+                r#""outcome":"a_later_word""#,
+                answered(WriteOutcome::Unavailable),
+            ),
+            (
+                r#""refusal":"write_id_reused""#,
+                refused(Refusal::WriteIdReused),
+            ),
+            (
+                r#""refusal":"malformed_request""#,
+                refused(Refusal::MalformedRequest),
+            ),
+            (
+                r#""refusal":"a_later_word""#,
+                refused(Refusal::Unrecognized),
+            ),
+            (
+                r#""refusal":"already_bound""#,
+                refused(Refusal::Unrecognized),
+            ),
+        ] {
+            let (delivered, _) = exchanged(Asked::Write(form), &[line], 5000);
+            assert_eq!(delivered, body, "{form:?}: {line}");
+        }
+    }
+}
+
+/// A `write` that no fitting line answers is answered `unavailable` by the client itself: at its deadline plus the grace,
+/// behind which the gateway serves on and the late answer reaches no later `write`, and when the output ends, behind which
+/// every later `write` is answered so and none is written. Rejects a client that waits longer than the `write`'s own
+/// deadline, which takes the late answer, and
+/// one that takes a line which does not fit for the answer where the output ends behind it.
+#[test]
+fn a_pending_write_answers_unavailable_at_its_deadline_and_when_the_output_ends() {
+    let (mut client, peer) = connect(|mut peer, _| {
+        let late = peer.request_id();
+        let answer = |id: &str, revision| {
+            let line = written_line("k-1", revision);
+            format!(r#"{{"request_id":"{id}",{line}}}"#)
+        };
+        // The late answer stands in the pipe before the next `write` is read, a second behind the first.
+        thread::sleep(Duration::from_secs(1));
+        peer.send(&answer(&late, 5));
+        let next = peer.request_id();
+        peer.send(&answer(&next, 6));
+        let last = peer.request_id();
+        let unfit = changed_line("k-1", 4);
+        peer.send(&format!(r#"{{"request_id":"{last}",{unfit}}}"#));
+        peer.remaining()
+    });
+    let correct = |deadline_ms| write_request(Form::Correct, deadline_ms);
+    let started = Instant::now();
+    assert_eq!(client.write(correct(50)), Reply::Unavailable);
+    let waited = started.elapsed();
+    assert!(waited >= Duration::from_millis(300), "{waited:?}");
+    assert!(!client.take_end(), "the gateway serves on");
+    let Reply::Answer(answer) = client.write(correct(5000)) else {
+        panic!("the next `write` is answered");
+    };
+    let (key, revision) = ("k-1".to_owned(), 6);
+    let written = WriteOutcome::Written { key, revision };
+    assert_eq!(answer.body, WriteBody::Answered(written));
+    assert_eq!(client.write(correct(5000)), Reply::Unavailable);
+    assert!(client.take_end());
+    for form in FORMS {
+        assert_eq!(client.write(write_request(form, 5000)), Reply::Unavailable);
+    }
+    assert_eq!(peer.join().unwrap(), 0, "nothing is written behind the end");
+}
+
+/// The client sends each `write` once, as the caller gave it but for the request id, which is the client's own whatever
+/// the caller names its request or its `write_id`, so the same `write_id` sent again goes under another request id. A
+/// `write` that the contract refuses it refuses itself and never writes. Rejects a client that sends a `write` again by
+/// itself, one that makes a part of the request id of the `write_id`, and one that makes a `write_id` of its own.
+#[test]
+fn a_write_goes_out_once_as_given_under_a_request_id_of_the_clients_own() {
+    let (mut client, peer) = connect(|mut peer, _| {
+        let mut sent = Vec::new();
+        while let Some(request) = peer.next() {
+            peer.send(&read_answer(request.request_id(), "unavailable"));
+            sent.push(request);
+        }
+        sent
+    });
+    let given = |form| WriteRequest {
+        request_id: "fixed".to_owned(),
+        ..write_request(form, 5000)
+    };
+    let answer = |reply: Reply<WriteAnswer>| match reply {
+        Reply::Answer(answer) => (answer.request_id.expect("an id"), answer.body),
+        Reply::Unavailable => panic!("the gateway answers each"),
+    };
+    let twice = [FORMS, FORMS].concat();
+    let mut ids = Vec::new();
+    for &form in &twice {
+        let (id, body) = answer(client.write(given(form)));
+        assert_eq!(body, WriteBody::Answered(WriteOutcome::Unavailable));
+        ids.push(id);
+    }
+    let unnamed = WriteRequest {
+        write_id: String::new(),
+        ..given(Form::Put)
+    };
+    let (_, body) = answer(client.write(unnamed));
+    let refusal = Refusal::MalformedRequest;
+    assert_eq!(body, WriteBody::Refused { refusal });
+    drop(client);
+    let expected: Vec<Request> = (ids.iter().zip(&twice))
+        .map(|(id, &form)| {
+            Request::Write(WriteRequest {
+                request_id: id.clone(),
+                ..given(form)
+            })
+        })
+        .collect();
+    assert_eq!(peer.join().unwrap(), expected);
+    let distinct: HashSet<&str> = ids.iter().map(String::as_str).collect();
+    assert_eq!(distinct.len(), 6, "{ids:?}");
+    for own in ["fixed", "a-lamp", "h-1", "k-1", "velvet"] {
+        assert!(ids.iter().all(|id| !id.contains(own)), "{own}: {ids:?}");
+    }
 }
 
 #[test]
@@ -1102,11 +1342,12 @@ fn changed_line(key: &str, revision: u64) -> String {
     format!(r#""outcome":"changed","key":"{key}","revision":{revision}"#)
 }
 
-/// What a client delivers for a Find or a Read, without its request id.
+/// What a client delivers for a Find, a Read or a `write`, without its request id.
 #[derive(Debug, PartialEq)]
 enum Body {
     Find(FindBody),
     Read(ReadBody),
+    Write(WriteBody),
 }
 
 impl Body {
@@ -1115,16 +1356,28 @@ impl Body {
         match self {
             Self::Find(body) => serde_json::to_value(body),
             Self::Read(body) => serde_json::to_value(body),
+            Self::Write(body) => serde_json::to_value(body),
         }
         .unwrap()
     }
 }
 
-/// A Find of the named sources at a limit of 3, or a Read of `k-1` at revision 4.
+/// The three forms of a `write`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Form {
+    Put,
+    Correct,
+    Retire,
+}
+
+const FORMS: [Form; 3] = [Form::Put, Form::Correct, Form::Retire];
+
+/// A Find of the named sources at a limit of 3, a Read of `k-1` at revision 4, or a `write` as [`write_request`] has it.
 #[derive(Clone, Copy)]
 enum Asked<'a> {
     Find(&'a [&'a str]),
     Read,
+    Write(Form),
 }
 
 const BOTH: Asked = Asked::Find(&["memory", "notes"]);
@@ -1154,6 +1407,10 @@ fn exchanged(asked: Asked, lines: &[&str], deadline_ms: u32) -> (Option<Body>, D
         }
         Asked::Read => match client.read(read_request(deadline_ms)) {
             Reply::Answer(answer) => Some(Body::Read(answer.body)),
+            Reply::Unavailable => None,
+        },
+        Asked::Write(form) => match client.write(write_request(form, deadline_ms)) {
+            Reply::Answer(answer) => Some(Body::Write(answer.body)),
             Reply::Unavailable => None,
         },
     };

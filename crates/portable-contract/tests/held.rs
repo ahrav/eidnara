@@ -11,7 +11,8 @@ use portable_contract::{
     Attribution, BindReply, BindRequest, Candidate, Client, EndAnswer, EndBody, EndOutcome,
     EndRequest, FindAnswer, FindBody, FindRequest, FindResult, HeldContent, Label, MemoryContent,
     ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome,
-    ReadRequest, Refusal, Reply, Request, Scope, decode_request,
+    ReadRequest, Refusal, Reply, Request, RetireForm, Scope, WriteForm, WriteRequest,
+    decode_request,
 };
 use serde_json::{Value, json};
 
@@ -314,6 +315,38 @@ fn every_read_of_a_held_pair_is_sent_and_a_changed_withdraws_nothing_where_a_mis
         ),
         "{sent:?}"
     );
+}
+
+/// Fails a client that takes the answer of a `write` for one of a Read and withdraws what it holds: the `written` of a
+/// `retire` of the very pair, a `missing` and a `denied`.
+#[test]
+fn no_answer_of_a_write_withdraws_held_content() {
+    let answers = [
+        json!({"outcome": "written", "key": "k-1", "revision": 4}),
+        json!({"outcome": "missing"}),
+        json!({"outcome": "denied"}),
+    ];
+    let ahead = vec![content(4, "port 4321"), found(&[first()])];
+    let (mut client, peer) = connect([ahead, answers.to_vec()].concat());
+    let _ = read(&mut client, "k-1", 4);
+    find(&mut client);
+    for answer in answers {
+        let reply = client.write(WriteRequest {
+            request_id: String::new(),
+            handle: "h-1".to_owned(),
+            source: "memory".to_owned(),
+            write_id: "a-lamp".to_owned(),
+            deadline_ms: 5000,
+            form: WriteForm::Retire(RetireForm {
+                key: "k-1".to_owned(),
+                revision: 4,
+            }),
+        });
+        assert!(matches!(reply, Reply::Answer(_)), "{answer}");
+        assert_eq!(client.held(&first()), held("port 4321", None), "{answer}");
+    }
+    drop(client);
+    peer.join().unwrap();
 }
 
 /// Fails a client that fills in a Read of a held pair that brought no record from what it holds: one the gateway
