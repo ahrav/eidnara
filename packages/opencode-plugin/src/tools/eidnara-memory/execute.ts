@@ -701,6 +701,38 @@ async function readNewestVersions(
     return read.ok ? { ...read, heads } : { heads, rows: [], truncated: false };
 }
 
+/**
+ * A write names its target by id, and a person or an agent can hold the id of an earlier version: the one a `create`
+ * answered before a `revise`, or one copied from a list before a correction. Where no read serves a target and the
+ * newest version of it is served, the refusal names that version, as `get` and the marks do, and nothing is written.
+ * `undefined` leaves the refusal to the visibility check: for an id that was never written, for one whose newest
+ * version this project does not read, and where this call's own `writtenId` is served, which that check answers.
+ */
+async function earlierVersionRefusal(
+    client: KernelClient,
+    read: { rows: readonly ReadRow[]; knownAsOf: number },
+    targets: readonly string[],
+    signal?: AbortSignal,
+    writtenId?: string,
+): Promise<string | undefined> {
+    const returned = new Set(read.rows.map((row) => row.object.object_id));
+    const unread = targets.filter((id) => !returned.has(id));
+    if (unread.length === 0 || (writtenId !== undefined && returned.has(writtenId))) {
+        return undefined;
+    }
+    const newest = await readNewestVersions(client, unread, returned, read.knownAsOf, signal);
+    const nowMs = Date.now();
+    const served = new Set(
+        [...read.rows, ...newest.rows]
+            .filter((row) => isServedMemoryDecisionRow(row, nowMs))
+            .map((row) => row.object.object_id),
+    );
+    const named = newest.heads.filter(([, head]) => served.has(head));
+    if (named.length === 0) return undefined;
+    const versions = named.map(([id, head]) => `${id} is an earlier version of ${head}`);
+    return `Error: ${versions.join("; ")}; nothing was written. Send the call again with the newest version if that is the memory you mean.`;
+}
+
 export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Promise<string> {
     const { client, action, actor, sourceKind, signal } = input;
     const { sessionId, toolCallId } = input.identity;
@@ -887,6 +919,8 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
                 // A route whose memory is off reads no row and refuses the probe ahead of the receipt ledger, and a probe that found no place to wait was never sent, so none of these answers tells of the target or of an earlier delivery.
                 return `Error: The daemon did not answer whether ${target} is there or was archived by an earlier delivery of this call (${refusal}).`;
             }
+            const earlier = await earlierVersionRefusal(client, read, [target], signal);
+            if (earlier) return earlier;
             throw new MemoryInputError(
                 `memory not found or not visible from this project: ${target}`,
             );
@@ -925,7 +959,10 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
                 return renderCommit(action, probe, [], replayed.object.object_id);
             }
         }
-        const predecessors = requireVisible(read.rows, [target], derivedId("mem", identity, 0));
+        const written = derivedId("mem", identity, 0);
+        const earlier = await earlierVersionRefusal(client, read, [target], signal, written);
+        if (earlier) return earlier;
+        const predecessors = requireVisible(read.rows, [target], written);
         const merged = revisionArgs(args, predecessors);
         assertEidnaraMemoryWriteShape({ ...merged, action: "revise" });
         const category = merged.category?.trim();
@@ -1011,7 +1048,10 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             return renderCommit(action, probe, [], replayed.object.object_id);
         }
     }
-    const predecessors = requireVisible(read.rows, targets, derivedId("mem", identity, 0));
+    const written = derivedId("mem", identity, 0);
+    const earlier = await earlierVersionRefusal(client, read, targets, signal, written);
+    if (earlier) return earlier;
+    const predecessors = requireVisible(read.rows, targets, written);
     const predecessorCategory = requireMergeableCategory(predecessors);
     // A survivor keeps at most its first target's evidence, so the others' would leave without a word of the caller's.
     const withEvidence = predecessors.filter((row) => row.decision?.payload.rationale).length;

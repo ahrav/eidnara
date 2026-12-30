@@ -1352,17 +1352,51 @@ describe("executeEidnaraMemory get of an earlier version", () => {
     ];
     test.each(
         writes,
-    )("%s under an earlier id is refused as before: it changes no memory and looks for no newest version", async (action, args) => {
-        const { kernel, transport, client } = harness();
+    )("%s under an earlier id changes no memory and names the newest version", async (action, args) => {
+        const { kernel, client } = harness();
         kernel.seedDecision(seed("1"));
         kernel.seedCorrection(id("1"), seed("2"));
         kernel.seedDecision(seed("4"));
         const stored = () => JSON.stringify([...kernel.objects]);
         const before = stored();
-        await expect(run(client, action, args, `call-${action}-earlier`)).rejects.toThrow(
-            `memory not found or not visible from this project: ${id("1")}`,
+        expect(await run(client, action, args, `call-${action}-earlier`)).toBe(
+            `Error: ${id("1")} is an earlier version of ${id("2")}; nothing was written. Send the call again with the newest version if that is the memory you mean.`,
         );
-        expect(transport.methods()).not.toContain("kernel.chain");
+        expect(stored()).toBe(before);
+    });
+
+    test.each(
+        writes,
+    )("%s under an id that was never written is refused as not found, with no word of another memory", async (action, args) => {
+        const { kernel, client } = harness();
+        kernel.seedDecision(seed("2"));
+        kernel.seedDecision(seed("4"));
+        const stored = () => JSON.stringify([...kernel.objects]);
+        const before = stored();
+        const refused = await run(client, action, args, `call-${action}-never`).catch(
+            (error: Error) => error.message,
+        );
+        expect(refused).toBe(`memory not found or not visible from this project: ${id("1")}`);
+        expect(stored()).toBe(before);
+    });
+
+    test.each(
+        writes,
+    )("%s under an earlier id whose newest version has expired names no version", async (action, args) => {
+        const { kernel, client } = harness();
+        kernel.seedDecision(seed("1"));
+        kernel.seedCorrection(id("1"), {
+            object_id: id("2"),
+            decision_kind: "REJECTED_APPROACH",
+            summary: renderAntiMemoryContent({ ...ANTI_MEMORY, expiresAt: 1_000 }),
+        });
+        kernel.seedDecision(seed("4"));
+        const stored = () => JSON.stringify([...kernel.objects]);
+        const before = stored();
+        const refused = await run(client, action, args, `call-${action}-expired`).catch(
+            (error: Error) => error.message,
+        );
+        expect(refused).toBe(`memory not found or not visible from this project: ${id("1")}`);
         expect(stored()).toBe(before);
     });
 });
