@@ -329,16 +329,26 @@ async fn a_bound_gateway_ends_at_its_next_call_though_another_daemon_runs() {
     assert_eq!((status, left), (0, Vec::<String>::new()));
 }
 
-/// A serving gateway under `data_root` whose input is closed behind `input`, with its output still to be read.
-fn closed_behind(data_root: &Path, input: &[u8]) -> Child {
-    let mut child = gateway_command(data_root, &[])
+/// A serving gateway under `data_root` whose input and output are pipes, the output still to be read.
+fn serving(data_root: &Path) -> Child {
+    gateway_command(data_root, &[])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .expect("eidnara-host gateway starts");
+        .expect("eidnara-host gateway starts")
+}
+
+/// Writes `input` to `child` and closes its input behind it.
+fn close_behind(child: &mut Child, input: &[u8]) {
     let mut stdin = child.stdin.take().expect("standard input");
     stdin.write_all(input).expect("the input is written");
+}
+
+/// A serving gateway under `data_root` whose input is closed behind `input`, with its output still to be read.
+fn closed_behind(data_root: &Path, input: &[u8]) -> Child {
+    let mut child = serving(data_root);
+    close_behind(&mut child, input);
     child
 }
 
@@ -389,23 +399,62 @@ fn each_line_ahead_of_the_close_is_answered_and_an_unfinished_one_as_a_line() {
     assert_eq!(code, Some(0));
 }
 
-/// A host that closes the input and waits for the exit without reading the output holds the gateway: its answers to
-/// 4,000 empty lines are more than a pipe takes, while the lines fit in the smallest one, so the write of them returns.
-/// Each of two gateways still runs a second behind the close. One exits 0 once its output is read to the end, every line
-/// answered, and the other exits 3 once its output is closed unread.
+/// The bytes that the pipe of `child`'s output holds when it is full, which Linux tells.
+#[cfg(target_os = "linux")]
+fn output_size(child: &Child) -> usize {
+    let output = child.stdout.as_ref().expect("standard output");
+    rustix::pipe::fcntl_getpipe_size(output).expect("the pipe's size")
+}
+
+/// Waits until the pipe of `child`'s output is full, and requires at each look that the process still runs. The pipe
+/// is full at its size, since an answer's 32 bytes divide a page.
+#[cfg(target_os = "linux")]
+fn await_full_output(child: &mut Child) {
+    let size = output_size(child) as u64;
+    let deadline = Instant::now() + WAIT;
+    loop {
+        let output = child.stdout.as_ref().expect("standard output");
+        let unread = rustix::io::ioctl_fionread(output).expect("the unread bytes");
+        let status = child.try_wait().expect("the process's status");
+        assert_eq!(
+            status, None,
+            "the process exited with {unread} bytes of its output unread"
+        );
+        if unread == size {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the output never filled: it holds {unread} of {size} bytes"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// A host that closes the input and waits for the exit without reading the output holds the gateway. Each of two
+/// gateways is sent empty lines whose answers are twice what the pipe of its output holds and 64 lines more, while the
+/// lines, a byte each, are fewer than a pipe of that size holds, as the pipe of its input is, so the write of them
+/// returns. Each fills its output and still runs behind the close. One exits 0 once its output is read to the end,
+/// every line answered, which a process that had exited with its output unread could not have written; the other
+/// exits 3 once its output is closed unread.
+#[cfg(target_os = "linux")]
 #[test]
 fn an_unread_output_holds_the_exit_until_it_is_read_or_closed() {
+    const REFUSED: &str = "{\"refusal\":\"malformed_request\"}\n";
     let root = private_dir();
-    let mut unread = [(); 2].map(|()| closed_behind(root.path(), &[b'\n'; 4000]));
-    std::thread::sleep(Duration::from_secs(1));
-    for child in &mut unread {
-        let status = child.try_wait().expect("the process's status");
-        assert_eq!(status, None, "the process exited with its output unread");
+    let mut unread = [(); 2].map(|()| {
+        let mut child = serving(root.path());
+        let lines = 2 * output_size(&child) / REFUSED.len() + 64;
+        close_behind(&mut child, &vec![b'\n'; lines]);
+        (child, lines)
+    });
+    for (child, _) in &mut unread {
+        await_full_output(child);
     }
-    let [read, mut closed] = unread;
+    let [(read, lines), (mut closed, _)] = unread;
     let (code, answers) = read_to_exit(read);
     assert_eq!(code, Some(0));
-    let every = "{\"refusal\":\"malformed_request\"}\n".repeat(4000);
+    let every = REFUSED.repeat(lines);
     assert!(answers == every, "{} bytes of answers", answers.len());
     drop(closed.stdout.take());
     assert_eq!(exit_code(closed), Some(3));
