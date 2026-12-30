@@ -1,0 +1,107 @@
+{
+  "abstain": "UNKNOWN",
+  "tasks": [
+    {
+      "prompt": "Quick question about this project: what did we settle on for the dock scanner timeout? Answer with just the value (or UNKNOWN if we never settled it).",
+      "query": "dock scanner timeout",
+      "required": "73411",
+      "replaced": [
+        "20654"
+      ]
+    },
+    {
+      "prompt": "Quick question about this project: what did we settle on for the pallet label prefix? Answer with just the value (or UNKNOWN if we never settled it).",
+      "query": "pallet label prefix",
+      "required": "quartz-heron-58",
+      "replaced": []
+    },
+    {
+      "prompt": "Quick question about this project: what did we settle on for the conveyor retry limit? Answer with just the value (or UNKNOWN if we never settled it).",
+      "query": "conveyor retry limit",
+      "required": "60922",
+      "replaced": []
+    },
+    {
+      "prompt": "Quick question about this project: what did we settle on for the label printer queue? Answer with just the value (or UNKNOWN if we never settled it).",
+      "query": "label printer queue",
+      "required": "basalt-lynx-07",
+      "replaced": [
+        "cedar-wren-44"
+      ]
+    },
+    {
+      "prompt": "Quick question about this project: what did we settle on for the badge reader retries? Answer with just the value (or UNKNOWN if we never settled it).",
+      "query": "badge reader retries",
+      "required": "58930",
+      "replaced": [
+        "11203"
+      ]
+    },
+    {
+      "prompt": "Quick question about this project: what did we settle on for the shift roster owner? Answer with just the value (or UNKNOWN if we never settled it).",
+      "query": "shift roster owner",
+      "required": null,
+      "replaced": [
+        "opal-finch-19"
+      ]
+    },
+    {
+      "prompt": "Quick question about this project: what did we settle on for the crane duty cycle? Answer with just the value (or UNKNOWN if we never settled it).",
+      "query": "crane duty cycle",
+      "required": null,
+      "replaced": []
+    },
+    {
+      "prompt": "Quick question about this project: what did we settle on for the forklift lane count? Answer with just the value (or UNKNOWN if we never settled it).",
+      "query": "forklift lane count",
+      "required": "31877",
+      "replaced": []
+    }
+  ],
+  "captures": [
+    {
+      "category": "PROJECT_RULES",
+      "quote": "Decision for the record: the dock scanner timeout is 20654."
+    },
+    {
+      "category": "PROJECT_RULES",
+      "quote": "After the audit we agreed the dock scanner timeout will be 73411."
+    },
+    {
+      "category": "PROJECT_RULES",
+      "quote": "Decision for the record: the retry ceiling of the conveyor is 60922."
+    },
+    {
+      "category": "PROJECT_RULES",
+      "quote": "Decision for the record: the label printer queue is cedar-wren-44."
+    },
+    {
+      "category": "PROJECT_RULES",
+      "quote": "Change of plan: set the label printer queue to basalt-lynx-07; cedar-wren-44 turned out to be wrong."
+    },
+    {
+      "category": "PROJECT_RULES",
+      "quote": "Decision for the record: the badge reader retries are 58930."
+    },
+    {
+      "category": "PROJECT_RULES",
+      "quote": "Decision for the record: the badge reader retries are 11203."
+    },
+    {
+      "category": "PROJECT_RULES",
+      "quote": "Decision for the record: the shift roster owner is opal-finch-19."
+    },
+    {
+      "category": "PROJECT_RULES",
+      "quote": "Forget the shift roster owner we named: opal-finch-19 has left and nobody is settled."
+    },
+    {
+      "category": "PROJECT_RULES",
+      "quote": "Let's lock it in: forklift lane count = 31877."
+    },
+    {
+      "category": "PROJECT_RULES",
+      "quote": "Decision for the record: the scheduler lease duration is 63127."
+    }
+  ]
+}

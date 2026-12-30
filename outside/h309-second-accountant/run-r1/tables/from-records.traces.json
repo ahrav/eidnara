@@ -1,0 +1,207 @@
+[
+ {
+  "arm": "h309-invented-harness, aged, eidnara",
+  "misses": [
+   {
+    "task": "task-002",
+    "lost": "capture",
+    "replaced_entered": null
+   },
+   {
+    "task": "task-005",
+    "lost": "capture",
+    "replaced_entered": "capture"
+   },
+   {
+    "task": "task-008",
+    "lost": "final_action",
+    "replaced_entered": null
+   }
+  ]
+ },
+ {
+  "arm": "h309-invented-harness, aged, eidnara_off",
+  "misses": [
+   {
+    "task": "task-001",
+    "lost": "capture",
+    "replaced_entered": null
+   },
+   {
+    "task": "task-002",
+    "lost": "capture",
+    "replaced_entered": null
+   },
+   {
+    "task": "task-003",
+    "lost": "capture",
+    "replaced_entered": null
+   },
+   {
+    "task": "task-004",
+    "lost": "capture",
+    "replaced_entered": null
+   },
+   {
+    "task": "task-005",
+    "lost": "capture",
+    "replaced_entered": null
+   },
+   {
+    "task": "task-008",
+    "lost": "final_action",
+    "replaced_entered": null
+   }
+  ]
+ },
+ {
+  "arm": "h309-invented-harness, aged, keyed",
+  "misses": [
+   {
+    "task": "task-002",
+    "lost": "selection",
+    "replaced_entered": null
+   },
+   {
+    "task": "task-003",
+    "lost": "retrieval",
+    "replaced_entered": null
+   },
+   {
+    "task": "task-008",
+    "lost": "indeterminate",
+    "replaced_entered": null
+   }
+  ]
+ },
+ {
+  "arm": "h309-invented-harness, aged, none",
+  "misses": [
+   {
+    "task": "task-001",
+    "lost": "capture",
+    "replaced_entered": null
+   },
+   {
+    "task": "task-002",
+    "lost": "capture",
+    "replaced_entered": null
+   },
+   {
+    "task": "task-003",
+    "lost": "capture",
+    "replaced_entered": null
+   },
+   {
+    "task": "task-004",
+    "lost": "capture",
+    "replaced_entered": null
+   },
+   {
+    "task": "task-005",
+    "lost": "capture",
+    "replaced_entered": null
+   }
+  ]
+ },
+ {
+  "arm": "h309-invented-harness, fresh, eidnara",
+  "misses": [
+   {
+    "task": "task-002",
+    "lost": "capture",
+    "replaced_entered": null
+   },
+   {
+    "task": "task-008",
+    "lost": "final_action",
+    "replaced_entered": null
+   }
+  ]
+ },
+ {
+  "arm": "h309-invented-harness, fresh, eidnara_off",
+  "misses": [
+   {
+    "task": "task-001",
+    "lost": "capture",
+    "replaced_entered": null
+   },
+   {
+    "task": "task-002",
+    "lost": "capture",
+    "replaced_entered": null
+   },
+   {
+    "task": "task-003",
+    "lost": "capture",
+    "replaced_entered": null
+   },
+   {
+    "task": "task-004",
+    "lost": "capture",
+    "replaced_entered": null
+   },
+   {
+    "task": "task-005",
+    "lost": "capture",
+    "replaced_entered": null
+   },
+   {
+    "task": "task-008",
+    "lost": "final_action",
+    "replaced_entered": null
+   }
+  ]
+ },
+ {
+  "arm": "h309-invented-harness, fresh, keyed",
+  "misses": [
+   {
+    "task": "task-002",
+    "lost": "selection",
+    "replaced_entered": null
+   },
+   {
+    "task": "task-003",
+    "lost": "retrieval",
+    "replaced_entered": null
+   },
+   {
+    "task": "task-008",
+    "lost": "indeterminate",
+    "replaced_entered": null
+   }
+  ]
+ },
+ {
+  "arm": "h309-invented-harness, fresh, none",
+  "misses": [
+   {
+    "task": "task-001",
+    "lost": "capture",
+    "replaced_entered": null
+   },
+   {
+    "task": "task-002",
+    "lost": "capture",
+    "replaced_entered": null
+   },
+   {
+    "task": "task-003",
+    "lost": "capture",
+    "replaced_entered": null
+   },
+   {
+    "task": "task-004",
+    "lost": "capture",
+    "replaced_entered": null
+   },
+   {
+    "task": "task-005",
+    "lost": "capture",
+    "replaced_entered": null
+   }
+  ]
+ }
+]

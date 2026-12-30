@@ -1,0 +1,79 @@
+timestamp=2026-12-30T03:00:03.035Z level=INFO run=165d6f62 message=loading path=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/home/config/opencode/config.json
+timestamp=2026-12-30T03:00:03.036Z level=INFO run=165d6f62 message=loading path=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/home/config/opencode/opencode.json
+timestamp=2026-12-30T03:00:03.036Z level=INFO run=165d6f62 message=loading path=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/home/config/opencode/opencode.jsonc
+timestamp=2026-12-30T03:00:05.266Z level=INFO run=165d6f62 message="creating instance" directory=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/work
+timestamp=2026-12-30T03:00:05.267Z level=INFO run=165d6f62 message=fromDirectory directory=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/work
+timestamp=2026-12-30T03:00:05.294Z level=INFO run=165d6f62 message=bootstrapping directory=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/work
+timestamp=2026-12-30T03:00:05.298Z level=INFO run=165d6f62 message=loading path=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/home/config/opencode/config.json
+timestamp=2026-12-30T03:00:05.298Z level=INFO run=165d6f62 message=loading path=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/home/config/opencode/opencode.json
+timestamp=2026-12-30T03:00:05.298Z level=INFO run=165d6f62 message=loading path=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/home/config/opencode/opencode.jsonc
+timestamp=2026-12-30T03:00:05.310Z level=INFO run=165d6f62 message=loading path=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/home/config/opencode.json
+timestamp=2026-12-30T03:00:05.314Z level=INFO run=165d6f62 message=loading path=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/home/config/opencode.jsonc
+timestamp=2026-12-30T03:00:05.432Z level=INFO run=165d6f62 message="all LSPs are disabled"
+timestamp=2026-12-30T03:00:05.432Z level=INFO run=165d6f62 message="all formatters are disabled"
+timestamp=2026-12-30T03:00:05.433Z level=INFO run=165d6f62 message=init
+timestamp=2026-12-30T03:00:05.435Z level=INFO run=165d6f62 message=created id=ses_d3b1c0344ffe24iTzY5xPDsHD5 slug=swift-otter version=1.19.6 projectID=094029913bc96dbc8eb1bf972714a8cd48aca8bf directory=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/work path="" workspaceID=undefined parentID=undefined title="New session - 2026-12-30T03:00:05.435Z" agent=undefined model=undefined metadata=undefined permission=undefined cost=0 tokens.input=0 tokens.output=0 tokens.reasoning=0 tokens.cache.read=0 tokens.cache.write=0 time.created=1798599605435 time.updated=1798599605435
+timestamp=2026-12-30T03:00:05.471Z level=INFO run=165d6f62 message=loop session.id=ses_d3b1c0344ffe24iTzY5xPDsHD5 step=0
+timestamp=2026-12-30T03:00:07.644Z level=INFO run=2dce3312 message=loading path=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/home/config/opencode/config.json
+timestamp=2026-12-30T03:00:07.645Z level=INFO run=2dce3312 message=loading path=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/home/config/opencode/opencode.json
+timestamp=2026-12-30T03:00:07.645Z level=INFO run=2dce3312 message=loading path=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/home/config/opencode/opencode.jsonc
+timestamp=2026-12-30T03:00:09.882Z level=INFO run=2dce3312 message="creating instance" directory=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/work
+timestamp=2026-12-30T03:00:09.883Z level=INFO run=2dce3312 message=fromDirectory directory=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/work
+timestamp=2026-12-30T03:00:09.908Z level=INFO run=2dce3312 message=bootstrapping directory=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/work
+timestamp=2026-12-30T03:00:09.912Z level=INFO run=2dce3312 message=loading path=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/home/config/opencode/config.json
+timestamp=2026-12-30T03:00:09.912Z level=INFO run=2dce3312 message=loading path=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/home/config/opencode/opencode.json
+timestamp=2026-12-30T03:00:09.912Z level=INFO run=2dce3312 message=loading path=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/home/config/opencode/opencode.jsonc
+timestamp=2026-12-30T03:00:09.923Z level=INFO run=2dce3312 message=loading path=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/home/config/opencode.json
+timestamp=2026-12-30T03:00:09.927Z level=INFO run=2dce3312 message=loading path=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/home/config/opencode.jsonc
+timestamp=2026-12-30T03:00:09.934Z level=INFO run=2dce3312 message="all LSPs are disabled"
+timestamp=2026-12-30T03:00:09.935Z level=INFO run=2dce3312 message="all formatters are disabled"
+timestamp=2026-12-30T03:00:09.935Z level=INFO run=2dce3312 message=init
+timestamp=2026-12-30T03:00:09.937Z level=INFO run=2dce3312 message=created id=ses_d3b1bf1aeffeRrb43nOLVKjcVZ slug=tidy-canyon version=1.19.6 projectID=094029913bc96dbc8eb1bf972714a8cd48aca8bf directory=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/work path="" workspaceID=undefined parentID=undefined title="New session - 2026-12-30T03:00:09.937Z" agent=undefined model=undefined metadata=undefined permission=undefined cost=0 tokens.input=0 tokens.output=0 tokens.reasoning=0 tokens.cache.read=0 tokens.cache.write=0 time.created=1798599609937 time.updated=1798599609937
+timestamp=2026-12-30T03:00:09.968Z level=INFO run=2dce3312 message=loop session.id=ses_d3b1bf1aeffeRrb43nOLVKjcVZ step=0
+timestamp=2026-12-30T03:00:10.599Z level=INFO run=2dce3312 message=stream providerID=amazon-bedrock modelID=invented.scripted-model-v1 session.id=ses_d3b1bf1aeffeRrb43nOLVKjcVZ small=true agent=title mode=primary
+timestamp=2026-12-30T03:00:10.609Z level=INFO run=2dce3312 message="llm runtime selected" llm.runtime=ai-sdk llm.provider=amazon-bedrock llm.model=invented.scripted-model-v1
+timestamp=2026-12-30T03:00:10.635Z level=INFO run=2dce3312 message=tracking hash=4277faecad21481071d8c4e3f6ada6575dc5bd78 cwd=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/work git=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/home/data/opencode/snapshot/094029913bc96dbc8eb1bf972714a8cd48aca8bf/3471e59ca33771b39134a6d3102a313b6f8baa05
+timestamp=2026-12-30T03:00:10.641Z level=INFO run=2dce3312 message="shell tool using shell" shell=/bin/bash
+timestamp=2026-12-30T03:00:10.647Z level=INFO run=2dce3312 message=init count=1
+timestamp=2026-12-30T03:00:12.368Z level=INFO run=1dc52b6b message=loading path=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/home/config/opencode/config.json
+timestamp=2026-12-30T03:00:12.369Z level=INFO run=1dc52b6b message=loading path=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/home/config/opencode/opencode.json
+timestamp=2026-12-30T03:00:12.369Z level=INFO run=1dc52b6b message=loading path=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/home/config/opencode/opencode.jsonc
+timestamp=2026-12-30T03:00:14.615Z level=INFO run=1dc52b6b message="creating instance" directory=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/work
+timestamp=2026-12-30T03:00:14.616Z level=INFO run=1dc52b6b message=fromDirectory directory=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/work
+timestamp=2026-12-30T03:00:14.642Z level=INFO run=1dc52b6b message=bootstrapping directory=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/work
+timestamp=2026-12-30T03:00:14.645Z level=INFO run=1dc52b6b message=loading path=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/home/config/opencode/config.json
+timestamp=2026-12-30T03:00:14.646Z level=INFO run=1dc52b6b message=loading path=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/home/config/opencode/opencode.json
+timestamp=2026-12-30T03:00:14.646Z level=INFO run=1dc52b6b message=loading path=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/home/config/opencode/opencode.jsonc
+timestamp=2026-12-30T03:00:14.656Z level=INFO run=1dc52b6b message=loading path=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/home/config/opencode.json
+timestamp=2026-12-30T03:00:14.660Z level=INFO run=1dc52b6b message=loading path=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/home/config/opencode.jsonc
+timestamp=2026-12-30T03:00:14.668Z level=INFO run=1dc52b6b message="all LSPs are disabled"
+timestamp=2026-12-30T03:00:14.668Z level=INFO run=1dc52b6b message="all formatters are disabled"
+timestamp=2026-12-30T03:00:14.668Z level=INFO run=1dc52b6b message=init
+timestamp=2026-12-30T03:00:14.671Z level=INFO run=1dc52b6b message=created id=ses_d3b1bdf31ffedNLKk2oasdOrxF slug=brave-engine version=1.19.6 projectID=094029913bc96dbc8eb1bf972714a8cd48aca8bf directory=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/work path="" workspaceID=undefined parentID=undefined title="New session - 2026-12-30T03:00:14.671Z" agent=undefined model=undefined metadata=undefined permission=undefined cost=0 tokens.input=0 tokens.output=0 tokens.reasoning=0 tokens.cache.read=0 tokens.cache.write=0 time.created=1798599614671 time.updated=1798599614671
+timestamp=2026-12-30T03:00:14.701Z level=INFO run=1dc52b6b message=loop session.id=ses_d3b1bdf31ffedNLKk2oasdOrxF step=0
+timestamp=2026-12-30T03:00:15.318Z level=INFO run=1dc52b6b message=stream providerID=amazon-bedrock modelID=invented.scripted-model-v1 session.id=ses_d3b1bdf31ffedNLKk2oasdOrxF small=true agent=title mode=primary
+timestamp=2026-12-30T03:00:15.328Z level=INFO run=1dc52b6b message="llm runtime selected" llm.runtime=ai-sdk llm.provider=amazon-bedrock llm.model=invented.scripted-model-v1
+timestamp=2026-12-30T03:00:15.354Z level=INFO run=1dc52b6b message=tracking hash=4277faecad21481071d8c4e3f6ada6575dc5bd78 cwd=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/work git=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/home/data/opencode/snapshot/094029913bc96dbc8eb1bf972714a8cd48aca8bf/3471e59ca33771b39134a6d3102a313b6f8baa05
+timestamp=2026-12-30T03:00:15.359Z level=INFO run=1dc52b6b message="shell tool using shell" shell=/bin/bash
+timestamp=2026-12-30T03:00:15.365Z level=INFO run=1dc52b6b message=init count=1
+timestamp=2026-12-30T03:00:16.717Z level=INFO run=fc62cedd message=loading path=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/home/config/opencode/config.json
+timestamp=2026-12-30T03:00:16.718Z level=INFO run=fc62cedd message=loading path=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/home/config/opencode/opencode.json
+timestamp=2026-12-30T03:00:16.719Z level=INFO run=fc62cedd message=loading path=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/home/config/opencode/opencode.jsonc
+timestamp=2026-12-30T03:00:18.955Z level=INFO run=fc62cedd message="creating instance" directory=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/work
+timestamp=2026-12-30T03:00:18.956Z level=INFO run=fc62cedd message=fromDirectory directory=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/work
+timestamp=2026-12-30T03:00:18.981Z level=INFO run=fc62cedd message=bootstrapping directory=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/work
+timestamp=2026-12-30T03:00:18.985Z level=INFO run=fc62cedd message=loading path=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/home/config/opencode/config.json
+timestamp=2026-12-30T03:00:18.985Z level=INFO run=fc62cedd message=loading path=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/home/config/opencode/opencode.json
+timestamp=2026-12-30T03:00:18.985Z level=INFO run=fc62cedd message=loading path=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/home/config/opencode/opencode.jsonc
+timestamp=2026-12-30T03:00:18.996Z level=INFO run=fc62cedd message=loading path=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/home/config/opencode.json
+timestamp=2026-12-30T03:00:19.000Z level=INFO run=fc62cedd message=loading path=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/home/config/opencode.jsonc
+timestamp=2026-12-30T03:00:19.007Z level=INFO run=fc62cedd message="all LSPs are disabled"
+timestamp=2026-12-30T03:00:19.008Z level=INFO run=fc62cedd message="all formatters are disabled"
+timestamp=2026-12-30T03:00:19.008Z level=INFO run=fc62cedd message=init
+timestamp=2026-12-30T03:00:19.010Z level=INFO run=fc62cedd message=created id=ses_d3b1bce3dffeZftU16lsDC6z9I slug=shiny-star version=1.19.6 projectID=094029913bc96dbc8eb1bf972714a8cd48aca8bf directory=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/work path="" workspaceID=undefined parentID=undefined title="New session - 2026-12-30T03:00:19.010Z" agent=undefined model=undefined metadata=undefined permission=undefined cost=0 tokens.input=0 tokens.output=0 tokens.reasoning=0 tokens.cache.read=0 tokens.cache.write=0 time.created=1798599619010 time.updated=1798599619010
+timestamp=2026-12-30T03:00:19.043Z level=INFO run=fc62cedd message=loop session.id=ses_d3b1bce3dffeZftU16lsDC6z9I step=0
+timestamp=2026-12-30T03:00:19.669Z level=INFO run=fc62cedd message=stream providerID=amazon-bedrock modelID=invented.scripted-model-v1 session.id=ses_d3b1bce3dffeZftU16lsDC6z9I small=true agent=title mode=primary
+timestamp=2026-12-30T03:00:19.679Z level=INFO run=fc62cedd message="llm runtime selected" llm.runtime=ai-sdk llm.provider=amazon-bedrock llm.model=invented.scripted-model-v1
+timestamp=2026-12-30T03:00:19.706Z level=INFO run=fc62cedd message=tracking hash=4277faecad21481071d8c4e3f6ada6575dc5bd78 cwd=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/work git=/data/tsw/tmp/h309.IfQJ0l/r1/arms/0-aged-none/home/data/opencode/snapshot/094029913bc96dbc8eb1bf972714a8cd48aca8bf/3471e59ca33771b39134a6d3102a313b6f8baa05
+timestamp=2026-12-30T03:00:19.711Z level=INFO run=fc62cedd message="shell tool using shell" shell=/bin/bash
+timestamp=2026-12-30T03:00:19.717Z level=INFO run=fc62cedd message=init count=1
