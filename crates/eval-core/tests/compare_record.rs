@@ -166,18 +166,20 @@ fn cached_tokens_are_tokens_in() {
             ..row()
         }])
     };
-    let cost = |tokens_in, tokens_out, lower_bound| TokensCost {
+    let cost = |tokens_in, cache_read, cache_write, tokens_out, lower_bound| TokensCost {
         tokens_in,
+        cache_read,
+        cache_write,
         tokens_out,
         lower_bound,
     };
     let (harness, product) = (CallOwner::Harness, CallOwner::Product);
-    // 1,000 + 9,000 + 500 = 10,500.
+    // 1,000 + 9,000 + 500 = 10,500, of which 9,000 were read from a cache and 500 written to one.
     assert_eq!(
         used(vec![model_call(harness), model_call(product)]),
-        cost(10_500, 200, false)
+        cost(10_500, 9_000, 500, 200, false)
     );
-    assert_eq!(used(Vec::new()), cost(0, 0, false));
+    assert_eq!(used(Vec::new()), cost(0, 0, 0, 0, false));
     // A call that was measured at zero is no call that never reported: it counts as a call, and
     // its zeros are exact.
     let mut idle = model_call(harness);
@@ -194,23 +196,24 @@ fn cached_tokens_are_tokens_in() {
         ..row()
     };
     assert_eq!(calls_cost(std::slice::from_ref(&idle_row)).model_calls, 1);
-    assert_eq!(tokens_cost(&[idle_row]), cost(0, 0, false));
+    assert_eq!(tokens_cost(&[idle_row]), cost(0, 0, 0, 0, false));
     // In: (400 + 600) + (100 + 1,000 + 50) + (80 + 1,150 + 40) + (90 + 1,270) + (95 + 1,270 + 30)
     // = 1,000 + 1,150 + 1,270 + 1,360 + 1,395 = 6,175. Out: 20 + 15 + 25 + 5 = 65, and the third
-    // row's call was cut off ahead of its output figure.
+    // row's call was cut off ahead of its output figure. Read from a cache: 1,000 + 1,150 + 1,270 +
+    // 1,270 = 4,690. Written to one: 600 + 50 + 40 + 30 = 720.
     let mut rows = fixture_rows();
-    assert_eq!(tokens_cost(&rows), cost(6_175, 65, true));
+    assert_eq!(tokens_cost(&rows), cost(6_175, 4_690, 720, 65, true));
     rows[2].model_calls[0].tokens_out = Some(0);
-    assert_eq!(tokens_cost(&rows), cost(6_175, 65, false));
+    assert_eq!(tokens_cost(&rows), cost(6_175, 4_690, 720, 65, false));
     // Each of the four figures can be the one that never arrived; the product's are not counted.
     type Figure = fn(&mut ComparedModelCall) -> &mut Option<u64>;
-    let figures: [(Figure, u64, u64); 4] = [
-        (|call| &mut call.tokens_in, 9_500, 200),
-        (|call| &mut call.cache_read, 1_500, 200),
-        (|call| &mut call.cache_write, 10_000, 200),
-        (|call| &mut call.tokens_out, 10_500, 0),
+    let figures: [(Figure, [u64; 4]); 4] = [
+        (|call| &mut call.tokens_in, [9_500, 9_000, 500, 200]),
+        (|call| &mut call.cache_read, [1_500, 0, 500, 200]),
+        (|call| &mut call.cache_write, [10_000, 9_000, 0, 200]),
+        (|call| &mut call.tokens_out, [10_500, 9_000, 500, 0]),
     ];
-    for (figure, tokens_in, tokens_out) in figures {
+    for (figure, [tokens_in, cache_read, cache_write, tokens_out]) in figures {
         let cut_off = |owner| {
             let mut call = model_call(owner);
             *figure(&mut call) = None;
@@ -218,15 +221,15 @@ fn cached_tokens_are_tokens_in() {
         };
         assert_eq!(
             used(vec![cut_off(harness)]),
-            cost(tokens_in, tokens_out, true)
+            cost(tokens_in, cache_read, cache_write, tokens_out, true)
         );
-        assert_eq!(used(vec![cut_off(product)]), cost(0, 0, false));
+        assert_eq!(used(vec![cut_off(product)]), cost(0, 0, 0, 0, false));
     }
     let mut unbounded = model_call(harness);
     unbounded.tokens_in = Some(u64::MAX);
     assert_eq!(
         used(vec![unbounded, model_call(harness)]),
-        cost(u64::MAX, 400, true)
+        cost(u64::MAX, 18_000, 1_000, 400, true)
     );
 }
 
@@ -236,19 +239,27 @@ fn cached_tokens_are_tokens_in() {
 /// that leaves out a row that was cut off.
 #[test]
 fn the_products_calls_have_tokens_of_their_own() {
-    let cost = |tokens_in, tokens_out, lower_bound| TokensCost {
+    let cost = |tokens_in, cache_read, cache_write, tokens_out, lower_bound| TokensCost {
         tokens_in,
+        cache_read,
+        cache_write,
         tokens_out,
         lower_bound,
     };
     // The fixture's product calls stand in its first and its last row: 150 + 160 = 310 in, with no
     // cached token, and 10 + 12 = 22 out. The harness's call that was cut off is none of them.
-    assert_eq!(upkeep_tokens_cost(&fixture_rows()), cost(310, 22, false));
-    assert_eq!(tokens_cost(&fixture_rows()), cost(6_175, 65, true));
+    assert_eq!(
+        upkeep_tokens_cost(&fixture_rows()),
+        cost(310, 0, 0, 22, false)
+    );
+    assert_eq!(
+        tokens_cost(&fixture_rows()),
+        cost(6_175, 4_690, 720, 65, true)
+    );
     // The same calls beside a log.
     let keyed = record_of("keyed", [r#"{"log":{"bytes":900}}"#; 4]);
     let keyed = parse_comparison_record(&keyed).unwrap().rows;
-    assert_eq!(upkeep_tokens_cost(&keyed), cost(310, 22, false));
+    assert_eq!(upkeep_tokens_cost(&keyed), cost(310, 0, 0, 22, false));
     let (harness, product) = (CallOwner::Harness, CallOwner::Product);
     let used = |model_calls| {
         upkeep_tokens_cost(&[ComparisonRow {
@@ -263,38 +274,45 @@ fn the_products_calls_have_tokens_of_their_own() {
             model_call(harness),
             model_call(product)
         ]),
-        cost(21_000, 400, false)
+        cost(21_000, 18_000, 1_000, 400, false)
     );
-    assert_eq!(used(vec![model_call(harness)]), cost(0, 0, false));
+    assert_eq!(used(vec![model_call(harness)]), cost(0, 0, 0, 0, false));
     // A sum that is `u64::MAX` is exact, and one past it is a lower bound.
     let mut unbounded = model_call(product);
     unbounded.tokens_in = Some(u64::MAX);
     (unbounded.cache_read, unbounded.cache_write) = (Some(0), Some(0));
-    assert_eq!(used(vec![unbounded.clone()]), cost(u64::MAX, 200, false));
+    assert_eq!(
+        used(vec![unbounded.clone()]),
+        cost(u64::MAX, 0, 0, 200, false)
+    );
     assert_eq!(
         used(vec![unbounded, model_call(product)]),
-        cost(u64::MAX, 400, true)
+        cost(u64::MAX, 9_000, 500, 400, true)
     );
     // What the calls wrote can pass `u64` as well.
     let mut wrote = model_call(product);
     wrote.tokens_out = Some(u64::MAX);
     assert_eq!(
         used(vec![wrote, model_call(product)]),
-        cost(21_000, u64::MAX, true)
+        cost(21_000, 18_000, 1_000, u64::MAX, true)
     );
     let mut cut_off = model_call(product);
     cut_off.tokens_out = None;
-    assert_eq!(used(vec![cut_off.clone()]), cost(10_500, 0, true));
+    assert_eq!(
+        used(vec![cut_off.clone()]),
+        cost(10_500, 9_000, 500, 0, true)
+    );
     assert_eq!(
         tokens_cost(&[ComparisonRow {
             model_calls: vec![cut_off],
             ..row()
         }]),
-        cost(0, 0, false)
+        cost(0, 0, 0, 0, false)
     );
     // Each figure of what a call read can be the one that never arrived: 10,500 less the 1,000,
-    // the 9,000 or the 500.
-    for (unread, tokens_in) in [9_500, 1_500, 10_000].into_iter().enumerate() {
+    // the 9,000 or the 500, and of the cached figures the one that arrived.
+    let sums = [[9_500, 9_000, 500], [1_500, 0, 500], [10_000, 9_000, 0]];
+    for (unread, [tokens_in, cache_read, cache_write]) in sums.into_iter().enumerate() {
         let mut call = model_call(product);
         let read = [
             &mut call.tokens_in,
@@ -302,7 +320,10 @@ fn the_products_calls_have_tokens_of_their_own() {
             &mut call.cache_write,
         ];
         *read[unread] = None;
-        assert_eq!(used(vec![call]), cost(tokens_in, 200, true));
+        assert_eq!(
+            used(vec![call]),
+            cost(tokens_in, cache_read, cache_write, 200, true)
+        );
     }
     // A row that its deadline cut off adds its product calls as any other row does.
     let stopped = ComparisonRow {
@@ -310,7 +331,10 @@ fn the_products_calls_have_tokens_of_their_own() {
         model_calls: vec![model_call(product)],
         ..row()
     };
-    assert_eq!(upkeep_tokens_cost(&[stopped]), cost(10_500, 200, false));
+    assert_eq!(
+        upkeep_tokens_cost(&[stopped]),
+        cost(10_500, 9_000, 500, 200, false)
+    );
 }
 
 /// Rejects a sum of the cumulative readings, 13,312 bytes and 320 ms, a count of the last row's

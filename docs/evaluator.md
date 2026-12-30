@@ -4847,7 +4847,9 @@ at `u64::MAX`, which is then a lower bound:
   cache read plus cache write, and `tokens_out` is output. A null figure adds
   nothing, and `lower_bound` is then true, for the two sums together: the calls
   used at least these, so a sum under an upper bound does not show that the bound
-  was held. A sum past `u64` makes it true as well.
+  was held. A sum past `u64` makes it true as well. `cache_read` and
+  `cache_write` are the parts of `tokens_in` that the calls read from a cache
+  and wrote to one, under the same `lower_bound`; each is left out at zero.
 - **Index upkeep** (`upkeep_cost`): the last row's store bytes and processor
   time, or the last row's log bytes, because the sizes are of that moment and the
   time is a running total; and the sum of the rows' `product_calls`. The tokens of
@@ -4906,6 +4908,7 @@ reader checks:
 | `score` | `correctness`, `missed_evidence`, `stale_answers`, `duplicate_actions`, `latency`, `calls`, `tokens`, `index_upkeep`, or `upkeep_tokens`. |
 | `means`, `age` | The means and the project age that the bound is on. |
 | `against` | Optional: another means. The bound is then on the difference, the figure of `means` less that of `against` in the same cell. |
+| `weights` | Optional, under `tokens` and `upkeep_tokens` alone: `input`, `cache_read`, `cache_write` and `output`, each a whole number below 2^32. The bound is then on the tokens of each kind times its weight: those read anew, which are `tokens_in` less the two cached parts, those read from a cache, those written to one, and `tokens_out`. A price list in whole numbers is such a set. |
 | `direction` | `at_least` or `at_most`. |
 | `value` | A `Ratio` in lowest terms: `numerator` and `denominator`. |
 
@@ -4962,7 +4965,8 @@ doubles rounds it.
 
 A bound is on one figure of its score, compared exactly: a share; the count of
 duplicate actions; the median of `latency` in milliseconds; the model calls and tool
-calls of `calls` together; the tokens in and out together; for `index_upkeep` the
+calls of `calls` together; the tokens in and out together, or with `weights` each
+kind of them times its weight; for `index_upkeep` the
 bytes of the store's three files or of the log. A count is the record's total and
 not a figure a task. The store's bytes are those on disk at the last row's reading,
 the write-ahead log with them, so a checkpoint ahead of that reading can move the

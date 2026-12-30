@@ -643,9 +643,19 @@ pub struct CallsCost {
 pub struct TokensCost {
     /// Input, cache read and cache write together: what the model read, at whatever price.
     pub tokens_in: u64,
+    /// Of `tokens_in`, what was read from a cache. Left out at zero.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub cache_read: u64,
+    /// Of `tokens_in`, what was written to a cache. Left out at zero.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub cache_write: u64,
     pub tokens_out: u64,
     /// A figure never arrived or a sum passed `u64`: the calls used at least these sums.
     pub lower_bound: bool,
+}
+
+fn is_zero(figure: &u64) -> bool {
+    *figure == 0
 }
 
 pub fn latency_cost(rows: &[ComparisonRow]) -> LatencySummary {
@@ -689,6 +699,7 @@ pub fn upkeep_tokens_cost(rows: &[ComparisonRow]) -> TokensCost {
 
 fn tokens_of(rows: &[ComparisonRow], owner: CallOwner) -> TokensCost {
     let (mut tokens_in, mut tokens_out, mut lower_bound) = (0_u64, 0, false);
+    let (mut cache_read, mut cache_write) = (0_u64, 0);
     let mut add = |sum: &mut u64, figure: Option<u64>| {
         let total = figure.and_then(|figure| sum.checked_add(figure));
         lower_bound |= total.is_none();
@@ -698,10 +709,14 @@ fn tokens_of(rows: &[ComparisonRow], owner: CallOwner) -> TokensCost {
         for figure in [call.tokens_in, call.cache_read, call.cache_write] {
             add(&mut tokens_in, figure);
         }
+        add(&mut cache_read, call.cache_read);
+        add(&mut cache_write, call.cache_write);
         add(&mut tokens_out, call.tokens_out);
     }
     TokensCost {
         tokens_in,
+        cache_read,
+        cache_write,
         tokens_out,
         lower_bound,
     }
@@ -785,8 +800,23 @@ pub struct ThresholdBound {
     /// The bound is on the difference to this means in the same cell.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub against: Option<MemoryMeans>,
+    /// For `tokens` and `upkeep_tokens` alone: the bound is on the tokens of each kind times its
+    /// weight, in the place of the tokens in and out together.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weights: Option<TokenWeights>,
     pub direction: BoundDirection,
     pub value: Ratio,
+}
+
+/// What a token of each kind weighs in a bound: one read anew, one read from a cache, one written
+/// to a cache, and one of output. A price list in whole numbers is such a set of weights.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TokenWeights {
+    pub input: u32,
+    pub cache_read: u32,
+    pub cache_write: u32,
+    pub output: u32,
 }
 
 /// Each is a member of a means' scores in the output.
@@ -865,6 +895,12 @@ pub fn parse_comparison_thresholds(text: &str) -> Result<ComparisonThresholds, C
     let mut bounds = thresholds.quality.values().chain(thresholds.cost.values());
     let beside_itself = bounds.any(|bound| bound.against == Some(bound.means));
     refuse_if("against", beside_itself)?;
+    let weighs_tokens = |bound: &ThresholdBound| {
+        let of_tokens = [ComparisonScore::Tokens, ComparisonScore::UpkeepTokens];
+        bound.weights.is_none() || of_tokens.contains(&bound.score)
+    };
+    let mut bounds = thresholds.quality.values().chain(thresholds.cost.values());
+    refuse_if("weights", !bounds.all(weighs_tokens))?;
     Ok(thresholds)
 }
 
@@ -1121,7 +1157,11 @@ impl MeansScores {
     /// Returns the lower and upper endpoints of `score`. They are equal for a known figure; a
     /// lower-bound figure supplies only the lower endpoint. A tally over no task and an upkeep of
     /// `none` have no figure.
-    fn figure(&self, score: ComparisonScore) -> Option<(Option<Exact>, Option<Exact>)> {
+    fn figure(
+        &self,
+        score: ComparisonScore,
+        weights: Option<&TokenWeights>,
+    ) -> Option<(Option<Exact>, Option<Exact>)> {
         let (quality, calls) = (&self.quality, &self.calls);
         let (mut unseen, mut lower) = (0, false);
         let share = |tally: Tally| (tally.numerator as i128, tally.denominator as i128);
@@ -1145,7 +1185,21 @@ impl MeansScores {
                     _ => self.upkeep_tokens.as_ref()?,
                 };
                 lower = tokens.lower_bound;
-                (tokens.tokens_in as i128 + tokens.tokens_out as i128, 1)
+                let [all, read, written, out] = [
+                    tokens.tokens_in,
+                    tokens.cache_read,
+                    tokens.cache_write,
+                    tokens.tokens_out,
+                ]
+                .map(i128::from);
+                let weighed = |at: &TokenWeights| {
+                    let [input, cache_read, cache_write, output] =
+                        [at.input, at.cache_read, at.cache_write, at.output].map(i128::from);
+                    // Sums that stayed at `u64::MAX` can leave less than nothing read anew.
+                    let anew = (all - read - written).max(0);
+                    anew * input + read * cache_read + written * cache_write + out * output
+                };
+                (weights.map_or(all + out, weighed), 1)
             }
             ComparisonScore::IndexUpkeep => match &self.index_upkeep {
                 Upkeep::None => return None,
@@ -1255,7 +1309,7 @@ fn threshold_verdict(
             let scores = scores.iter().find(|MeansScores { scored: at, .. }| {
                 (&at.harness, at.age, at.means) == (&cell.harness, cell.age, means)
             });
-            scores?.figure(bound.score)
+            scores?.figure(bound.score, bound.weights.as_ref())
         };
         let (mut least, mut most) = figure(bound.means)?;
         if let Some(against) = bound.against {

@@ -10,7 +10,7 @@ use eval_core::{
     ComparisonRecord, ComparisonRefused, ComparisonRow, ComparisonScore, ComparisonScores,
     ComparisonStage, ComparisonThresholds, LivedRun, MemoryMeans, ProjectAge, QualityScores, Ratio,
     ReplacedValues, ScoreRefused, ScoredMeans, StageCounts, StageText, Tally, TaskLabel,
-    ThresholdBound, ThresholdVerdict, Upkeep, WorkTurn, WorkTurns, WorkTurnsBasis,
+    ThresholdBound, ThresholdVerdict, TokenWeights, Upkeep, WorkTurn, WorkTurns, WorkTurnsBasis,
     parse_comparison_labels, parse_comparison_manifest, parse_comparison_record,
     parse_comparison_thresholds, quality_scores, score_comparison,
 };
@@ -527,6 +527,12 @@ fn a_refused_label_or_bound_is_named_by_its_member() {
             r#""score": "tokens", "against": "eidnara","#,
             "against",
         ),
+        // Weights stand under a bound on tokens alone: this one is on the stale answers.
+        (
+            r#""age": "aged","#,
+            r#""age": "aged", "weights": {"input": 1, "cache_read": 1, "cache_write": 1, "output": 1},"#,
+            "weights",
+        ),
     ] {
         assert_eq!(refused(THRESHOLDS, from, to), value(member));
     }
@@ -656,7 +662,11 @@ fn the_output_holds_every_score_and_no_value_of_a_label_or_a_threshold() {
                 {"p": 95, "value": 300, "n": 4, "censored": 1, "bound": "lower"},
             ]},
             "calls": {"model_calls": 5, "tool_calls": 1},
-            "tokens": {"tokens_in": 6175, "tokens_out": 65, "lower_bound": true},
+            // Of the 6,175, 4,690 were read from a cache and 720 written to one; the product's calls cached none.
+            "tokens": {
+                "tokens_in": 6175, "cache_read": 4690, "cache_write": 720,
+                "tokens_out": 65, "lower_bound": true,
+            },
             "upkeep_tokens": {"tokens_in": 310, "tokens_out": 22, "lower_bound": false},
             "index_upkeep": {"index": {
                 "store": {"file": 8192, "wal": 0, "shm": 0},
@@ -740,17 +750,81 @@ impl Run {
         direction: BoundDirection,
         value: Ratio,
     ) -> ThresholdVerdict {
+        self.judged(score, against, None, direction, value)
+    }
+
+    /// The verdict on a bound on Eidnara's tokens of `score` on the fresh project, each kind
+    /// times its weight.
+    fn weighed(
+        &self,
+        score: ComparisonScore,
+        weights: TokenWeights,
+        direction: BoundDirection,
+        value: Ratio,
+    ) -> ThresholdVerdict {
+        self.judged(score, None, Some(weights), direction, value)
+    }
+
+    fn judged(
+        &self,
+        score: ComparisonScore,
+        against: Option<MemoryMeans>,
+        weights: Option<TokenWeights>,
+        direction: BoundDirection,
+        value: Ratio,
+    ) -> ThresholdVerdict {
         let bound = ThresholdBound {
             score,
             means: MemoryMeans::Eidnara,
             age: ProjectAge::Fresh,
             against,
+            weights,
             direction,
             value,
         };
         let verdicts = self.score(Some(bound)).unwrap().verdicts.unwrap();
         assert_eq!(verdicts.quality, verdicts.cost);
         verdicts.quality["bound"]
+    }
+}
+
+/// Rejects a weighted bound judged on the plain sum (6,240, which keeps a bound of 44,489), one that
+/// weighs a token read from a cache or written to one as a token read anew (130,000), and one that
+/// weighs the harness's tokens under a bound on the product's.
+#[test]
+fn a_bound_with_weights_is_on_the_tokens_of_each_kind_times_its_weight() {
+    use BoundDirection::{AtLeast, AtMost};
+    use ComparisonScore::{Tokens, UpkeepTokens};
+    use ThresholdVerdict::{Met, NotMet};
+    let mut run = Run::of(&[MemoryMeans::Eidnara]);
+    // The one call that was cut off is whole here.
+    run.records[0].rows[2].model_calls[0].tokens_out = Some(0);
+    // A price list in fifths of a dollar a million tokens: 4, 0.2, 5 and 20.
+    let weights = TokenWeights {
+        input: 20,
+        cache_read: 1,
+        cache_write: 25,
+        output: 100,
+    };
+    // Of the harness's 6,175 tokens in, 4,690 were read from a cache and 720 written to one, which
+    // leaves 765 read anew, and 65 went out: 765 x 20 + 4,690 + 720 x 25 + 65 x 100 = 44,490.
+    // The product's calls read 310 anew and wrote 22: 310 x 20 + 22 x 100 = 8,400.
+    for (score, figure) in [(Tokens, 44_490), (UpkeepTokens, 8_400)] {
+        let judged = |direction, value| run.weighed(score, weights, direction, ratio(value, 1));
+        assert_eq!(judged(AtMost, figure), Met, "{score:?}");
+        assert_eq!(judged(AtLeast, figure), Met, "{score:?}");
+        assert_eq!(judged(AtMost, figure - 1), NotMet, "{score:?}");
+        assert_eq!(judged(AtLeast, figure + 1), NotMet, "{score:?}");
+    }
+    // Weights of one each give the tokens in and out together.
+    let even = TokenWeights {
+        input: 1,
+        cache_read: 1,
+        cache_write: 1,
+        output: 1,
+    };
+    for direction in [AtMost, AtLeast] {
+        assert_eq!(run.weighed(Tokens, even, direction, ratio(6_240, 1)), Met);
     }
 }
 
@@ -954,6 +1028,7 @@ fn a_bound_on_upkeep_tokens_is_on_the_products_own_calls() {
             means: MemoryMeans::None,
             age: ProjectAge::Fresh,
             against: None,
+            weights: None,
             direction,
             value: ratio(value, 1),
         };
@@ -1391,6 +1466,7 @@ fn a_fresh_and_an_aged_record_are_each_scored_at_their_age() {
             means: MemoryMeans::Eidnara,
             age,
             against: None,
+            weights: None,
             direction: BoundDirection::AtLeast,
             value: ratio(1, 2),
         };
