@@ -2283,6 +2283,17 @@ mod tests {
         }
     }
 
+    /// A withheld line is counted as the summarizer is shown it, with what the command holds. What a host puts into the
+    /// user's own words is counted for neither.
+    #[test]
+    fn a_withheld_line_is_counted_with_its_whole_command() {
+        let line = "Ran `echo '<system-reminder>count</system-reminder>'`";
+        let mut message = text_msg(1, Role::User, line);
+        assert_eq!(text_parts(&message), ["Ran `echo ''`"]);
+        message.blocks[0].withheld = true;
+        assert_eq!(text_parts(&message), [line]);
+    }
+
     fn tool_call_msg(ord: u64, arc_id: &str) -> BoundaryMsg<'static> {
         BoundaryMsg {
             message_ordinal: ord,

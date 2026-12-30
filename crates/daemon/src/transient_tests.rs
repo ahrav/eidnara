@@ -2131,6 +2131,41 @@ fn a_shell_line_goes_by_the_list_and_not_by_its_stored_word() {
     );
 }
 
+/// The answer behind the line, in each form that Pi can give it, is withheld whole and ends the wait, and it is known again
+/// by the row that a pass has stored of it once the line has left the window.
+#[test]
+fn each_form_of_an_answer_behind_a_transient_shell_line_is_withheld() {
+    let text = json!({ "type": "text", "text": "I go on." });
+    let marked = json!([text, { "type": "step-start" }, text]);
+    for (content, blocks) in [
+        (json!("I go on."), 0),
+        (json!([]), 0),
+        (json!([text]), 1),
+        (marked, 3),
+    ] {
+        let mut turn = pi_shell_turn("ls", "seven amber maps", "");
+        turn.rows[4]["message"]["content"] = content.clone();
+        let mut known = BTreeMap::new();
+        // With the line, and without it.
+        for from in [2, 3] {
+            let rows: Vec<_> = turn.rows[from..].iter().cloned().map(Arc::new).collect();
+            let messages = codec::pi::derive_pi_window(&rows).unwrap();
+            let messages: Vec<_> = messages.into_iter().map(Arc::new).collect();
+            let bash = listed(&["bash"]);
+            let last = crate::transient::LastWindow::default();
+            let answers = TransientAnswers::of(&messages, &rows, &bash, &known, last);
+            assert!(answers.include("a2"), "{content}");
+            assert!(
+                (0..blocks).all(|index| answers.hold("a2", index)),
+                "{content}"
+            );
+            assert_eq!(answers.waits_behind, None, "{content}");
+            let projection = wire::MessageProjection::new(&messages).with_answers(&answers);
+            known = projection.project(&bash).unwrap().identity_by_mid;
+        }
+    }
+}
+
 /// While the newest committed window ends on such a line, or on what the person said behind it, a note and a memory are
 /// refused, as behind a result. The model's answer lets them through. A mark that the list knows and the walk does not
 /// refuses none.
@@ -2141,8 +2176,22 @@ async fn a_note_and_a_memory_are_refused_behind_a_transient_shell_line() {
     let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
     bound.config = keeping(listed(&["bash"]));
     handler.bind_route(test_route(7), bound);
-    let turn = pi_shell_turn("make coins", "nine", "I go on.");
-    for (shown, is_refused) in [(2, false), (3, true), (4, true), (5, false)] {
+    let mut turn = pi_shell_turn("make coins", "nine", "I go on.");
+    let mut silent = turn.rows[4].clone();
+    silent["message"]["content"] = json!([]);
+    for (shown, is_refused) in [
+        (2, false),
+        (3, true),
+        (4, true),
+        (5, false),
+        (6, true),
+        (7, false),
+    ] {
+        // Another line, and an answer that says nothing.
+        if shown == 6 {
+            (turn.rows).extend([turn.rows[2].clone(), silent.clone()]);
+            (turn.rows[5]["id"], turn.rows[6]["id"]) = (json!("b2"), json!("a3"));
+        }
         let mut request = turn.request(0, 1_000);
         request["native_messages"] = json!(turn.rows[..shown]);
         source_capture_tests::pass(&handler, request).await;
