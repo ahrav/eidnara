@@ -7895,8 +7895,9 @@ fn put_back_payloads(core: &mut CoreState, composed: Vec<(String, String)>) {
 /// names one project, no render of the session put a note of another into m1. The first note tells an m1 that none of
 /// them rendered: one that a descent copied from the parent, or one that stands behind a claim whose render stopped
 /// ahead of its commit. The daemon writes the id of that note itself. Where a mask took the opening line of the block, the
-/// id is gone with it, and nothing shows whose notes they are. A note that quotes the end of a block with a note block
-/// behind it can then pass for the opening, since the same text stands in an m1 whose mask is in a summary.
+/// id is gone with it, and nothing shows whose notes they are. The text of a note is escaped, but an m1 of an earlier build
+/// can still hold one that is not. Such a note that quotes the end of a block with a note block behind it can then pass for
+/// the opening, since the same text stands in an m1 whose mask is in a summary.
 ///
 /// The stored m1 keeps the block. This runs behind [`swap_in_stored_payloads`], and [`put_back_payloads`] undoes both.
 fn leave_out_other_notes(

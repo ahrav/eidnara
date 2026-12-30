@@ -555,8 +555,9 @@ In Pi and in OpenCode the to-do list and the agent's notes belong to one session
 list of that branch. A new session that is no fork starts without them; to go on with them, go on in the same session
 (`pi -c`, `/resume`, `opencode -c`). A note is the agent's own, written with `eidnara_note`: to see, correct or retire
 one, ask the agent, which reads, updates or dismisses it; no command of yours shows, corrects or retires one. No memory
-key stops a note. Once the turn that wrote it is summarized, the agent gets the note back by reading its notes, as it was
-written, with each secret that Eidnara's scan knows masked, also where a rule that it quotes has changed since.
+key stops a note. Once the turn that wrote it is summarized, the agent gets the note back by reading its notes, in the
+words and lines in which it was written, each further line of a note four spaces in, with each secret that Eidnara's
+scan knows masked, also where a rule that it quotes has changed since.
 
 The daemon makes its own Pi model calls with a verified copy of Pi 1.10.0, 1.11.0 or 1.12.0 and of Node.js 24.24.0, and
 not with the Pi that you type into. A session on a Pi of one of these releases, under that Node.js, brings the daemon

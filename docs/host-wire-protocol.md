@@ -2827,8 +2827,10 @@ line and never drops it. Where every stored summary is shown there is no such li
 a pass serves behind the ones in m0 stand in the next message, m1, and the response's `boundary` covers them too. That
 text begins with `<session-history-since>` on a line of its own. Then come `<memory-updates>`, where the new summaries
 correct a value in m0, and `<new-history_segments>`, each closed on a line of its own; the user's changed profile and
-notes follow them. The daemon escapes what stands in these two blocks, and not the text of a note, which can hold the
-same tags. So the plugins read the two at their places alone, and take a closing tag for theirs only where what m1 has
+notes follow them. The daemon escapes the corrections in `<memory-updates>`, the titles and bodies of the summaries in
+`<new-history_segments>`, and the content, condition and ready reason it writes into `<new-notes>`. An m1 that an earlier
+build rendered can hold a note whose text is not escaped, with the same tags in it. So the plugins read the two at
+their places alone, and take a closing tag for theirs only where what m1 has
 there follows it: the opening of `<new-history_segments>` behind `<memory-updates>`, and behind that block the changed
 profile, the notes or the end of m1. The Pi plugin writes m1 up to the closing tag of `<new-history_segments>` behind m0
 into Pi's session file, and nothing of an m1 without that block. Where one of the two does not end, or m1 is one
@@ -4563,9 +4565,14 @@ of the note that `note.evaluation.next` hands out, and the notes that
 agrees with the texts beside it. The
 `check_hash` in a claim of `note.evaluation.next` is that of the condition as it
 is handed out, and `note.evaluation.complete` judges the hash of a new check by
-the same text. An `update` of `eidnara_note` compares a content or
-a condition with the one that a read shows: an equal one changes nothing, and any
-other is an edit. A ready reason (Section 7.14) is neither. The term
+the same text. For each nonblank content or condition in an `update` of
+`eidnara_note`, the daemon compares the supplied text with these forms of the
+current field, ignoring white space at both ends of each text: the form for a
+read, from which the sender may omit any four spaces that stand alone between two
+line feeds, the masked text itself and, for a note created with a condition, the
+form the daemon would write into `<new-notes>` before scanning m1 as a whole; a
+match is no edit to that field, and any other nonblank text is treated as an edit. A
+ready reason (Section 7.14) is neither a content nor a condition. The term
 test reads the texts as the page serves them, so a term that stands inside such a
 secret alone is no match, and a word that a placeholder alone brings is one. The rows are the same JSON values in the
 same order where no erase and no batch of an `erase_project` lands between the reads (Sections 7.16 and 7.17), with
@@ -4720,7 +4727,10 @@ the members that a body holds and that is not `null`.
 
 The daemon's note read and `<new-notes>` delivery show `surface_condition`
 after `Condition:` when it is present. A ready note shows why it is ready
-after `Ready reason:`; that text is not its condition. Sending the unchanged
+after `Ready reason:`; that text is not its condition. In a read and in a newly
+rendered `<new-notes>` block, each further line of a content, a condition or a
+ready reason stands four spaces in, and a line that the daemon adds to a note when
+it shows the note stands two in. Sending the unchanged
 condition alone to the daemon's `eidnara_note` facade with `action: "update"`
 needs no evaluator and leaves the ready status, versions, and compiled check
 unchanged. Setting or changing the condition still requires a live evaluator.
