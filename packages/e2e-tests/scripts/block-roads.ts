@@ -34,6 +34,7 @@ import {
 } from "../src/harness-primitives";
 import { createdId } from "../src/memory-tool-results";
 import { MockProvider, type MockResponse, type MockUsage } from "../src/mock-provider/server";
+import { MOCK_MODEL_ID } from "../src/opencode-runner/spawn";
 import { PiTestHarness } from "../src/pi-harness";
 import { PiRpcClient } from "../src/pi-runner/rpc-client";
 import { awaitStore, memoryId, textOf } from "../src/pi-runner/rust-fixture";
@@ -76,6 +77,8 @@ const ROADS = [
     "childaway",
     "childreopen",
     "childrestart",
+    "summarize",
+    "awaysummarize",
     "forkfirst",
     "awaylong",
     "revert",
@@ -518,6 +521,34 @@ async function drive(road: Road, world: World, run: Run, note: (what: string) =>
             `OpenCode reverted the session to ahead of typed message ${depth + 1} of ${users.length}`,
         );
         return typeTurns(run, a, "revert", 3);
+    }
+    if (oc && (road === "summarize" || road === "awaysummarize")) {
+        // OpenCode's own summary of the session, which it keeps as a message of its own.
+        if (road === "awaysummarize") {
+            await stack.terminateHost();
+            note("daemon ended (SIGTERM)");
+        }
+        const sent = oc.mock.requests().length;
+        const summarized = await fetch(`${oc.opencode.url}/session/${a.id}/summarize`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ providerID: "mock-anthropic", modelID: MOCK_MODEL_ID }),
+        });
+        const asked = oc.mock.requests().slice(sent);
+        const held = asked.map((request) => {
+            const text = JSON.stringify(request.body);
+            const tools = Array.isArray(request.body.tools) ? request.body.tools.length : 0;
+            return {
+                bytes: text.length,
+                tools,
+                oldRule: text.includes(TARGET),
+                block: text.includes("<project-memory>"),
+            };
+        });
+        note(
+            `OpenCode's summary call: status ${summarized.status}, requests ${JSON.stringify(held)}`,
+        );
+        return typeTurns(run, a, road, 1);
     }
     throw new Error(`the road ${road} is not one of ${world.harness}`);
 }
