@@ -2498,6 +2498,18 @@ fn lexical_objects(reader: &SearchReader, term: &str, bounds: RetrievalBounds) -
         .unwrap()
 }
 
+/// The bounds of a lexical probe over a few rows.
+fn probe_bounds() -> RetrievalBounds {
+    RetrievalBounds {
+        max_probes: NonZeroUsize::new(4).unwrap(),
+        scan_rows: NonZeroUsize::new(8).unwrap(),
+        max_accepted: NonZeroUsize::new(8).unwrap(),
+        batch_rows: NonZeroUsize::new(8).unwrap(),
+        qualifying_matches: NonZeroUsize::new(8).unwrap(),
+        rank_budget: NonZeroUsize::new(16).unwrap(),
+    }
+}
+
 /// AC8: once a recorded rebuild reaches Current, a direct FTS5 probe through the real engine over the selected family returns exactly the authored rows whose text holds the term, within the declared bound. The family certifies its inventory at the tip under its epoch; a restart moves that epoch, and a later commit withholds the certificate until the family covers the new tip.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_current_family_answers_direct_fts_probes_with_the_authored_rows() {
@@ -2516,14 +2528,7 @@ async fn a_current_family_answers_direct_fts_probes_with_the_authored_rows() {
     let slices = drive(&owner, 20, || current_attempt(home).is_some()).await;
     assert!(slices < 20, "the rebuild reached Current");
     let reader = owner.pin(&slice_budget()).unwrap();
-    let bounds = RetrievalBounds {
-        max_probes: NonZeroUsize::new(4).unwrap(),
-        scan_rows: NonZeroUsize::new(8).unwrap(),
-        max_accepted: NonZeroUsize::new(8).unwrap(),
-        batch_rows: NonZeroUsize::new(8).unwrap(),
-        qualifying_matches: NonZeroUsize::new(8).unwrap(),
-        rank_budget: NonZeroUsize::new(16).unwrap(),
-    };
+    let bounds = probe_bounds();
     assert_eq!(
         lexical_objects(&reader, "alpha", bounds),
         vec![alpha.clone()]
@@ -8271,7 +8276,8 @@ async fn a_rebuild_cut_at_the_removal_of_the_replaced_seed_goes_on_at_the_next_s
         corpus.seed();
         let owner = Arc::new(current_owner(home, &corpus));
         let mut published = indexed_objects(&owner);
-        published.push(corpus.publish("later", "later text"));
+        let later = corpus.publish("later", "later text");
+        published.push(later.clone());
         published.sort();
         let replaced = selected_seed(home);
         let temp = home.join(SEEDS).join(TEMP);
@@ -8296,6 +8302,9 @@ async fn a_rebuild_cut_at_the_removal_of_the_replaced_seed_goes_on_at_the_next_s
         advance(&owner, RecoveryProgress::Selected).await;
         assert!(!temp.exists(), "recovered: {recovered}");
         owner.shutdown().await.unwrap();
+        // The slice that was cut charged its episode ahead of the removal, and the next start renews none.
+        let cut = rewrite_record(home, |intent| intent.episodes.consumed += 1);
+        assert_eq!(cut.episodes.consumed, 2);
         drop((owner, corpus));
         std::fs::rename(home.join(SEEDS).join(&replaced), &temp).unwrap();
         std::fs::remove_file(temp.join("seed-report.json")).unwrap();
@@ -8309,17 +8318,30 @@ async fn a_rebuild_cut_at_the_removal_of_the_replaced_seed_goes_on_at_the_next_s
         assert_ne!(selected, replaced);
         assert_eq!(seeds(home), [selected], "recovered: {recovered}");
         assert_eq!(indexed_objects(&restarted), published);
+        let reader = restarted.pin(&slice_budget()).unwrap();
+        assert_eq!(lexical_objects(&reader, "later", probe_bounds()), [later]);
+        drop(reader);
         restarted.shutdown().await.unwrap();
     }
 }
 
 /// The last line of the child's standard error.
 const REBUILT: &str = "the child's rebuild is current";
+/// Names the child role in the environment of the process that its parent starts.
+const STUCK_TEMP_CHILD: &str = "EIDNARA_STUCK_TEMP_TEST_CHILD";
 
 /// Rebuilds a Current family beside a staging temp that cannot be removed, and reports the end.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 #[ignore = "a role of a_rebuild_beside_a_temp_that_cannot_be_removed_reaches_current_and_names_it"]
 async fn child_rebuilds_beside_a_temp_that_cannot_be_removed() {
+    if std::env::var_os(STUCK_TEMP_CHILD).is_none() {
+        return;
+    }
+    // A rebuild that stalls, or a last line that is lost, ends the child and so its parent's read.
+    std::thread::spawn(|| {
+        std::thread::sleep(Duration::from_secs(90));
+        std::process::exit(1);
+    });
     assert!(
         !rustix::process::geteuid().is_root(),
         "the mode below stops no removal of root's"
@@ -8364,6 +8386,7 @@ fn a_rebuild_beside_a_temp_that_cannot_be_removed_reaches_current_and_names_it()
             "child_rebuilds_beside_a_temp_that_cannot_be_removed",
         ])
         .args(["--ignored", "--nocapture"])
+        .env(STUCK_TEMP_CHILD, "1")
         .stdin(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .spawn()
@@ -8377,11 +8400,14 @@ fn a_rebuild_beside_a_temp_that_cannot_be_removed_reaches_current_and_names_it()
     drop(input);
     let rest: Vec<String> = lines.collect();
     assert!(child.wait().unwrap().success(), "{reports:#?} {rest:#?}");
-    let leftover = |line: &&String| line.contains("leftover staging directory");
-    let named: Vec<&String> = reports.iter().filter(leftover).collect();
-    assert_eq!(named.len(), 2, "{reports:#?}");
-    let names_the_temp = |line: &&String| line.contains(TEMP) && !line.contains('/');
-    assert!(named.iter().all(names_the_temp), "{named:#?}");
+    let line = format!(
+        " search rebuild: a leftover staging directory could not be removed and is left; an erase can answer pending \
+         until it is gone ({TEMP})"
+    );
+    let named = reports.iter().filter(|report| report.ends_with(&line));
+    assert_eq!(named.count(), 2, "{reports:#?}");
+    let leftover = |report: &&String| report.contains("leftover");
+    assert_eq!(reports.iter().filter(leftover).count(), 2, "{reports:#?}");
 }
 
 /// A disable beside a temp that cannot be removed: the replaced seed, whose removal met such a file, or a stager's, with
