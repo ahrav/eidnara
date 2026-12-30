@@ -3984,6 +3984,7 @@ describe("eidnara hook", () => {
             ["sends another session's deletion again ahead of its claim", "ses-gone", "taken", 3],
             ["claims where that deletion is refused again", "ses-gone", "refused", 3],
             ["claims nothing where a close comes during that", "ses-gone", "closed", 2],
+            ["claims beside a deletion whose first request is still out", "ses-gone", "out", 3],
         ])("at the pause's end %s", async (_, id, again, claimed) => {
             useTempDataHome("capture-paused-deleted-");
             const fake = createFakeModuleClient(({ method }) => {
@@ -4002,8 +4003,10 @@ describe("eidnara hook", () => {
             await hook.memoryCaptureDrain.settle();
             expect(claims()).toHaveLength(2);
             const sent: string[] = [];
+            const answer = Promise.withResolvers<void>();
             fake.deleteSession.mockImplementation(async () => {
                 sent.push(`asked behind ${claims().length} claims`);
+                if (sent.length === 1 && again === "out") return answer.promise;
                 if (sent.length === 1) throw new Error("storage_unavailable");
                 if (again === "closed") void hook.closeMemoryCapture();
                 await Bun.sleep(0);
@@ -4016,8 +4019,10 @@ describe("eidnara hook", () => {
             await hook.event({ event: { type, properties: { info } } });
             await hook.memoryCaptureDrain.settle();
             expect(claims()).toHaveLength(claimed);
+            answer.resolve();
             if (id === SESSION) return;
-            expect(sent.slice(1)).toEqual(["asked behind 2 claims", "answered behind 2 claims"]);
+            const resent = ["asked behind 2 claims", "answered behind 2 claims"];
+            expect(sent.slice(1)).toEqual(again === "out" ? [] : resent);
         });
 
         // Rejects a resend for the drain as a whole, and one that holds the claims back while the deletion stands.
