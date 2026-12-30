@@ -878,6 +878,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         todowriteEnabled,
         todowriteCommandEnabled: true,
         compactionOff: reduceOff,
+        editsAlone: daemonSessionDeps.foldAuthority?.editsAlone,
         foldsIn: (projectRoot) =>
             PI_TRANSFORM_AVAILABLE &&
             isCompactionEnabled(resolveProjectDepsForDir(projectRoot).config),

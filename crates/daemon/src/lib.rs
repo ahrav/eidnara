@@ -11868,6 +11868,14 @@ impl HandlerCore {
         // Ahead of the archive too, which takes messages out of a full window.
         let config = &env.binding.config;
         if config.edits_alone() {
+            // A run of an earlier configuration is ended here too: while it stands, each ordinary pass waits for it.
+            self.maybe_spawn_reattach(
+                Arc::clone(&env.store),
+                summarizer.served,
+                &env.binding,
+                summarizer.projection,
+                env.pass_now,
+            );
             let no_fire = if config.model_chain.is_empty() {
                 "no_models"
             } else {

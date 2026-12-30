@@ -1079,6 +1079,67 @@ async fn a_session_with_the_agents_drops_alone_asks_no_summarizer_and_says_no_st
     }
 }
 
+/// A pause under a lifetime of 0 is any time at all, and two readings of the clock can be one.
+fn another_millisecond() {
+    let (last, until) = (now_ms(), Instant::now() + Duration::from_secs(5));
+    while now_ms() <= last {
+        assert!(Instant::now() < until, "the clock stands");
+        std::thread::yield_now();
+    }
+}
+
+/// A daemon ended in the middle of a run, and the user then turned Eidnara's summaries off: the run is given up, and a
+/// session that it folded earlier carries a drop out in an ordinary pass again.
+#[tokio::test(flavor = "current_thread")]
+async fn a_run_that_an_ended_daemon_left_holds_back_no_drop_with_edits_alone() {
+    let producer = Arc::new(ProducerState::default());
+    let (handler, store, _dir, project) =
+        handler_with_store(Arc::clone(&producer), default_test_config());
+    store
+        .replace_history_segments("ses", &[stored_comp(1, 1, 2, "m2", "Hung the door.")])
+        .unwrap();
+    let served = async |tokens: u64| {
+        let window = (1..=6)
+            .map(|n| {
+                let role = if n % 2 == 1 { "user" } else { "assistant" };
+                wire_with_role(&format!("m{n}"), n, role, &format!("said {n}."))
+            })
+            .collect();
+        let mut request = request_with_usage(window, tokens, 50_000);
+        request["protected_tags"] = json!(0);
+        request["cache_ttl"] = json!("1h");
+        let response = call_transform_request(&handler, request).await;
+        assert_eq!(response["status"], "ok", "{response}");
+        response["messages"].to_string()
+    };
+    assert!(served(1_000).await.contains("Hung the door."));
+    let loaded = store.load("ses").unwrap();
+    let mut left = loaded.meta;
+    left.history_summarizer.state = HistorySummarizerPhase::Firing;
+    store
+        .commit("ses", loaded.row_version, &loaded.core, &left)
+        .unwrap();
+    store
+        .append_pending_agent_drops("ses", &["m4#0".to_string()], 1)
+        .unwrap();
+    let config = DaemonConfig {
+        compaction_enabled: false,
+        ..with_edits(default_test_config())
+    };
+    bind_with(&handler, &project, 7, config);
+
+    assert!(served(36_000).await.contains("said 4."), "the run stands");
+    let until = Instant::now() + Duration::from_secs(30);
+    while store.load_history_summarizer_phase("ses").unwrap() != HistorySummarizerPhase::Idle {
+        assert!(Instant::now() < until, "nobody ended the run");
+        tokio::task::yield_now().await;
+    }
+    let behind = served(36_000).await;
+    assert!(!behind.contains("said 4."), "{behind}");
+    assert!(behind.contains("said 3."), "{behind}");
+    assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn a_drop_is_carried_out_once_across_a_restart_a_later_summarizer_and_the_key_taken_out() {
     const MESSAGES: u64 = 9;
@@ -1104,6 +1165,7 @@ async fn a_drop_is_carried_out_once_across_a_restart_a_later_summarizer_and_the_
         request["serializer_profile"] = json!("opencode-aisdk");
         request["provider_id"] = json!("anthropic");
         request["cache_ttl"] = json!(if is_behind_a_pause { "0" } else { "1h" });
+        another_millisecond();
         let response = call_transform_request(handler, request).await;
         assert_eq!(response["status"], "ok", "{response}");
         let served = response["native_messages"].to_string();
@@ -1240,7 +1302,7 @@ async fn a_session_with_the_agents_drops_alone_stores_the_text_of_no_block() {
 
 /// Nothing promises the model a summary where none is made, and what a user wrote as guidance stays as written.
 #[tokio::test(flavor = "current_thread")]
-async fn the_guidance_promises_no_summary_where_the_agent_has_its_drops_alone() {
+async fn the_guidance_promises_no_summary_and_no_release_by_pressure_with_edits_alone() {
     let (handler, _store, _dir, project) =
         handler_with_store(Arc::new(ProducerState::default()), default_test_config());
     let own = DaemonConfig {
@@ -1274,9 +1336,12 @@ async fn the_guidance_promises_no_summary_where_the_agent_has_its_drops_alone() 
             assert!(folding.contains(promise), "{preset}: {promise}");
             assert!(!alone.contains(promise), "{preset}: {promise}");
         }
-        // Sentences are gone, and none is added.
-        let mut rest = folding.chars();
-        assert!(alone.chars().all(|sign| rest.any(|said| said == sign)));
+        // A full window alone releases nothing there, and the text says what does.
+        assert!(!alone.contains("under pressure"), "{preset}");
+        assert_eq!(folding.contains("under pressure"), preset == "full");
+        for (text, is_said) in [(&alone, true), (&folding, false)] {
+            assert_eq!(text.contains("behind such a pause"), is_said, "{preset}");
+        }
         for kept in [
             "The last 20 tags",
             "\"1-5,8,12-15\"",
@@ -1320,6 +1385,7 @@ async fn a_session_with_the_agents_drops_alone_gets_no_list_of_tasks_that_nobody
             let mut request = request_with_usage(window.clone(), 1_000, 50_000);
             request["todo_tool_present"] = json!(true);
             request["cache_ttl"] = json!("0");
+            another_millisecond();
             let response = call_transform_request(&handler, request).await;
             assert_eq!(response["status"], "ok", "{response}");
         }

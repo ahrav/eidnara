@@ -1,6 +1,6 @@
 import type { ToolDefinition } from "@opencode-ai/plugin";
 import type { EidnaraPluginConfig } from "../config";
-import { isCompactionEnabled, isReduceOffered } from "../config/agent-disable";
+import { isCompactionEnabled, isEditsAlone, isReduceOffered } from "../config/agent-disable";
 import { resolveProjectIdentityForSession } from "../features/context/project-identity";
 import { kernelClientResolver } from "../hooks/context/kernel-transport";
 import type { SessionDirectoryResolver } from "../hooks/context/session-directory";
@@ -11,6 +11,7 @@ import { createEidnaraMemoryTools, eidnaraMemoryActions } from "../tools/eidnara
 import { createEidnaraNoteTools } from "../tools/eidnara-note";
 import { createEidnaraReduceTools } from "../tools/eidnara-reduce";
 import { createEidnaraSearchTools } from "../tools/eidnara-search";
+import { untilAPause } from "../tools/light-descriptions";
 import { normalizeToolArgSchemas } from "./normalize-tool-arg-schemas";
 import type { RustToolBackends } from "./rust-tool-backends";
 
@@ -68,12 +69,15 @@ export function createToolRegistry(args: {
     const registration = promptSurfaceRuntime.resolveRegistration(
         args.registrationPromptSurface ?? pluginConfig.prompt_surface,
     );
+    const told = isEditsAlone(pluginConfig) ? untilAPause : (text: string) => text;
     const surfacedTools = Object.fromEntries(
         Object.entries(allTools).map(([toolId, definition]) => [
             toolId,
             {
                 ...definition,
-                description: registration.descriptionFor(toolId, definition.description ?? ""),
+                description: told(
+                    registration.descriptionFor(toolId, definition.description ?? ""),
+                ),
             },
         ]),
     ) as Record<string, ToolDefinition>;

@@ -871,6 +871,9 @@ describe("a session that was opened without Eidnara", () => {
         await open([]);
         const behindFirst = async (pi: Pi, session: Session) => {
             expect(session.getActiveToolNames()).toContain("eidnara_reduce");
+            const reduce = pi.getAllTools().find(({ name }) => name === "eidnara_reduce");
+            expect(reduce?.description).toContain("behind such a pause");
+            expect(reduce?.description).not.toContain("under pressure");
             drop("eidnara_reduce")(pi);
             await session.prompt("/eidnara-status");
         };

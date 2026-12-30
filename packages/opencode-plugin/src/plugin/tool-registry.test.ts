@@ -250,6 +250,28 @@ describe("createToolRegistry — compaction-off mode (#266 S4)", () => {
         }
     });
 
+    it("says of eidnara_reduce that a pause releases, and nothing of pressure, with compaction.edits alone", () => {
+        const described = (config: Partial<EidnaraPluginConfig>, preset: "full" | "light") =>
+            buildRegistry({ ...config, prompt_surface: { default: preset } }).eidnara_reduce
+                ?.description ?? "";
+        for (const [preset, promise] of [
+            ["full", "already under pressure"],
+            ["light", "until space is needed"],
+        ] as const) {
+            const folding = described({}, preset);
+            const alone = described({ compaction: { enabled: false, edits: true } }, preset);
+            expect(folding).toContain(promise);
+            expect(folding).not.toContain("behind such a pause");
+            expect(alone).not.toContain(promise);
+            const [before = "", behind = ""] = alone.split(
+                /A marked output stays .*? leaves it out\./,
+            );
+            expect(folding.startsWith(before.replace(/\. $/, ""))).toBe(true);
+            expect(behind.length).toBeGreaterThan(100);
+            expect(folding.endsWith(behind)).toBe(true);
+        }
+    });
+
     it("compaction { enabled: true } is identical to default (back-compat)", () => {
         const implicit = buildRegistry({});
         const explicit = buildRegistry({ compaction: { enabled: true } as never });
