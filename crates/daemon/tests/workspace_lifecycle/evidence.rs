@@ -1407,7 +1407,8 @@ fn correction(of: &str) -> Value {
 
 /// How many passes a file has to go, behind the one that ended its message. A pass asks for no further file behind one that
 /// took two seconds, and gives a file up where the store's writer is not free for as long, as beside the daemon's own
-/// loop. So only a file that no pass ever asks for outlasts them all.
+/// loop. A file that no pass asks for, or that the collector keeps under a pin, a hold or a consumer that has yet to
+/// pass, outlasts them all.
 const FILE_PASSES: usize = 8;
 
 /// Makes `pass` until each file of `texts` is gone, [`FILE_PASSES`] times at most.
@@ -2124,7 +2125,7 @@ async fn a_pass_ends_one_page_and_with_nothing_owed_commits_nothing() {
     assert_eq!(is_newest_live(), Ok(true));
     assert_eq!(pass(), (1, 1, true));
     // The files that a slow disk left are progress of later passes, which commit nothing all the same.
-    let idle = (0..FILE_PASSES)
+    let idle = (0..=PAGE)
         .map(|_| pass())
         .inspect(|did| assert_eq!((did.0, did.1), (0, 0)))
         .find(|did| !did.2);
