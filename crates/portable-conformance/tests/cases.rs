@@ -172,7 +172,8 @@ fn metered<T>(work: impl FnOnce() -> T) -> (T, u64, u64) {
 
 /// Rejects a loader that reads a file whole and then refuses it for its length, and a loader that writes. The file
 /// past the bound is sixteen times the bound, as a hole. The test's own write shows that a write is counted, and
-/// the load of the file at the bound that a read is.
+/// the load of the file at the bound that a read is. A run of the directory reads that file once too, so the digest
+/// of its report is taken of the bytes that were loaded.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_load_reads_one_byte_past_the_bound_of_a_file_at_most_and_writes_nothing() {
@@ -190,6 +191,14 @@ fn a_load_reads_one_byte_past_the_bound_of_a_file_at_most_and_writes_nothing() {
         "{read} bytes read of a file at the bound"
     );
     assert_eq!(written, 0, "bytes written by a load");
+    let mut provider = portable_conformance::ScriptedProvider::new();
+    let (report, read, _) =
+        metered(|| portable_conformance::run_dir(&mut provider, &dir, "metered"));
+    assert_eq!(report.unwrap().case_set.map(|set| set.files), Some(1));
+    assert!(
+        (BOUND..BOUND + 1024).contains(&read),
+        "{read} bytes read by a run of a file at the bound"
+    );
     let longer = std::fs::OpenOptions::new().write(true).open(&file).unwrap();
     longer.set_len(16 * BOUND).unwrap();
     let (loaded, read, written) = metered(|| count(&dir));

@@ -7,6 +7,7 @@
 
 #[path = "../../daemon/tests/support/cargo_build.rs"]
 mod cargo_build;
+mod scratch;
 
 use std::collections::HashSet;
 use std::ffi::OsString;
@@ -27,6 +28,7 @@ use portable_contract::{
     ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Reply,
     Request, decode_answer,
 };
+use scratch::scratch;
 use serde_json::json;
 
 const HOST_REVISION: &str = "through-program";
@@ -53,22 +55,6 @@ fn client_filter() -> PathBuf {
             .expect("cargo names the filter's executable")
     };
     BUILT.get_or_init(built).clone()
-}
-
-/// A scratch directory of the test's own, which the test removes. A name that is taken is passed over, and what stands
-/// there is left alone: another run on a shared temporary directory can have this process's id.
-fn scratch(name: &str) -> PathBuf {
-    let mut private = std::fs::DirBuilder::new();
-    std::os::unix::fs::DirBuilderExt::mode(&mut private, 0o700);
-    let free = |place: u32| {
-        let path = std::env::temp_dir().join(format!("{name}-{}-{place}", std::process::id()));
-        match private.create(&path) {
-            Ok(()) => Some(path),
-            Err(taken) if taken.kind() == std::io::ErrorKind::AlreadyExists => None,
-            Err(error) => panic!("a scratch directory: {error}"),
-        }
-    };
-    (0..).find_map(free).expect("a free name")
 }
 
 /// A helper that cleared the name it is given would delete the first directory with what it holds.
@@ -477,7 +463,7 @@ fn a_program_that_never_starts_its_gateway_command_fails_its_first_step_at_the_b
 /// [`UNCLOSED`] with [`FAILED`], waits its second field for a Bind's answer, lists in its third each Bind, each close and
 /// each restart of the store it takes, and holds each Find, each Read and a Bind on the gateway [`HELD`] for its fourth
 /// before it answers. It holds the first Find until its fifth, where one is given, takes a message. The list, the
-/// last call first, stands as what it passed over too.
+/// last call first, stands as what it passed over too, and its length beside seven as the calls that it answered itself.
 struct Failing(
     ScriptedProvider,
     Duration,
@@ -512,7 +498,7 @@ impl Provider for Failing {
     }
 
     fn answered_in_place(&self) -> u64 {
-        7
+        7 + self.2.len() as u64
     }
 
     fn passed_over(&self) -> Vec<String> {
@@ -852,7 +838,8 @@ fn a_close_reaches_the_wrapped_provider_only_behind_a_line_that_reached_it() {
 /// The report of a run that passes lists what its provider passed over, as it stands behind the run and in its order, at
 /// the interface and through each wrapping provider. Rejects a report with no list of the provider's, with the list from
 /// ahead of the cases or with a sorted one, a run that a list fails, and a wrapping provider that keeps the trait's empty
-/// default.
+/// default. The count of the calls that the provider answered itself rises by two in each run, and each report holds that
+/// two: rejects a report of none, and a wrapping provider that keeps the count of its start.
 #[test]
 fn the_report_lists_what_the_provider_passed_over_through_each_wrapping_provider() {
     let failing = || failing(Duration::from_secs(120));
@@ -867,6 +854,7 @@ fn the_report_lists_what_the_provider_passed_over_through_each_wrapping_provider
     for report in reports {
         assert!(report.passed, "{report:?}");
         assert_eq!(json!(report)["passed_over"], json!(["close", "bind"]));
+        assert_eq!(report.answered_in_place, 2);
     }
 }
 

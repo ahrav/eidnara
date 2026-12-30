@@ -834,8 +834,9 @@ pub struct CaseSet {
     /// The count of the case files.
     pub files: usize,
     /// The first word that `(export LC_ALL=C; sha256sum *.json) | sha256sum` prints in the directory, taken of the bytes
-    /// that were loaded. Where a file's name begins with a dot or a hyphen, or holds a backslash or a line break, that line
-    /// prints another digest: the shell leaves the file out, or `sha256sum` reads an option or escapes the name.
+    /// that were loaded. Where a file's name begins with a dot or a hyphen, or holds a backslash or a line feed, that line
+    /// prints another digest: the shell leaves the file out, or `sha256sum` reads an option or escapes the name. Some
+    /// versions of `sha256sum` escape a carriage return too.
     pub sha256: String,
 }
 

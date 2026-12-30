@@ -1,6 +1,8 @@
 //! The suite against a stub provider: the three results of a case, the run that fails when a listed
 //! capability's case goes unserved, the files refused before any call, and the report's names.
 
+#[cfg(target_os = "linux")]
+mod scratch;
 mod stub;
 
 use std::collections::BTreeSet;
@@ -1261,23 +1263,21 @@ fn the_report_names_the_contract_version_the_build_and_the_host_revision() {
 
 /// The report's `case_set` is the count of the case files and the first word that the README's line of shell prints in
 /// their directory: for the release's files, with one byte changed that leaves the decoded case as it was, with one file
-/// renamed to a name that begins with a capital, which a locale's order puts elsewhere than the order of bytes does, and
-/// with one file more. Each is another digest. A `run` has no directory and leaves the member empty. The scripted provider
-/// names no program and answers no call in a gateway's place. Rejects a digest over the names alone, one over the decoded
-/// cases, one in a locale's order, and one of an earlier set.
-#[cfg(unix)]
+/// renamed to a name that begins with a capital, which an order that takes no account of case puts elsewhere than the order
+/// of bytes does, and with one file more. Each is another digest. A `run` has no directory and leaves the member empty. The
+/// scripted provider names no program and answers no call in a gateway's place. Rejects a digest over the names alone, one
+/// over the decoded cases, one in an order without case, as many a locale's is, and one of an earlier set.
+#[cfg(target_os = "linux")]
 #[test]
 fn the_case_set_is_the_count_and_the_digest_that_the_line_of_shell_prints() {
     const LINE: &str = "(export LC_ALL=C; sha256sum *.json) | sha256sum";
-    let dir = std::env::temp_dir().join(format!("conformance-case-set-{}", std::process::id()));
-    // A killed run of the same process id leaves its directory.
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir(&dir).unwrap();
+    let dir = scratch::scratch("conformance-case-set");
+    let mut files = 0;
     for entry in std::fs::read_dir(fixtures_dir()).unwrap() {
         let entry = entry.unwrap();
         std::fs::copy(entry.path(), dir.join(entry.file_name())).unwrap();
+        files += 1;
     }
-    let files = load_cases(&dir).unwrap().len();
     let text = std::fs::read_to_string(dir.join("round-trip.json")).unwrap();
     let another = text.replacen(r#""name": ""#, r#""name": "another: "#, 1);
     let changed = format!("{} ", text.strip_suffix('\n').expect("a last line"));
@@ -1294,6 +1294,7 @@ fn the_case_set_is_the_count_and_the_digest_that_the_line_of_shell_prints() {
             .current_dir(&dir)
             .output()
             .expect("sh runs");
+        assert!(printed.status.success(), "{printed:?}");
         let printed = String::from_utf8(printed.stdout).unwrap();
         let digest = printed.split_whitespace().next().expect("a first word");
         assert_eq!(
