@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
 import {
+    cpSync,
     existsSync,
     mkdirSync,
     mkdtempSync,
@@ -405,6 +406,25 @@ describe("/eidnara-forget", () => {
             expect(named((await run({ typed: "no" })).asked)).toBe(sessionFile);
         }
         expect(readdirSync(getEidnaraStorageDir())).toEqual(["opened-pi"]);
+    });
+
+    // Rejects a record of the deletion kept outside the directory that a person copies: the rows would be back, and no list would show the session.
+    it("shows a deleted session again once an older copy of the store is put back", async () => {
+        const { sessionFile } = opened("one");
+        const [store, copy] = [join(root, "data", "eidnara"), join(root, "copy")];
+        cpSync(store, copy, { recursive: true });
+        rmSync(sessionFile);
+        const { run, sent } = forgetting();
+        expect((await run()).told).toContain("Deleted: ");
+        expect((await run()).asked).toBeUndefined();
+
+        rmSync(store, { recursive: true });
+        cpSync(copy, store, { recursive: true });
+        expect(named((await run()).asked)).toBe(sessionFile);
+        expect(sent).toEqual([
+            ["one", project],
+            ["one", project],
+        ]);
     });
 
     it("sends nothing once the session that asked is over, and answers it nothing", async () => {
