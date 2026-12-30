@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { memoryResultFromRow } from "@eidnara/opencode/tools/eidnara-search/kernel-memory-search";
 import { packSearchResults } from "@eidnara/opencode/tools/eidnara-search/render";
 import { renderSummaries } from "@eidnara/opencode/tools/eidnara-search/session-summaries";
 import type { Arm } from "./ab-eval/arms";
@@ -409,6 +410,130 @@ describe("storedAndLeftOut", () => {
                 "Why.",
             ].join("\n"),
         });
+    });
+
+    it("takes of capture's own record behind a memory the lead and the quotation, of a record that was cut what the cut left whole of the two, and a memory's own JSON whole", async () => {
+        // The product's own function renders a captured row: its text, a line break and the record that capture keeps.
+        const captured = (summary: string, rationale: string) =>
+            memoryResultFromRow(
+                {
+                    object: {
+                        object_id: "mem_a",
+                        object_kind: "decision",
+                        domain_id: "memory",
+                        source_kind: "assistant",
+                        source_id: "memory_capture",
+                        source_revision: 1,
+                        created_commit_seq: 1,
+                        invalidated_commit_seq: null,
+                        superseded_by: null,
+                        sensitivity: "normal",
+                    },
+                    visibility: "labeled",
+                    labeled: true,
+                    scope_id: null,
+                    token: { object_id: "mem_a", known_as_of: 1 },
+                    decision: { decision_kind: "PROJECT_RULES", payload: { summary, rationale } },
+                },
+                0.9,
+                "exact",
+            );
+        const record = {
+            lead: "For the style guide:",
+            message: "msg_invented",
+            model: "a-model",
+            quote: "Indent with tabs, always.",
+            session: "ses_invented",
+            source: "memory_capture",
+            speaker: "user",
+            stands_alone: true,
+        };
+        const { lead: _, ...plain } = record;
+        const long = (word: string, times = 190) => `User stated: ${`${word} `.repeat(times)}end.`;
+        // The product cuts a text at 1024 bytes: here behind a line that is no record's, and here in a text with none.
+        const parts = `User stated: Its parts are\n{"retries":\n30111} ${"part ".repeat(200)}`;
+        const own = `User stated: Send ${"w".repeat(965)}\n{"retries":30111} to the ledger.`;
+        const escaped = JSON.stringify({ ...record, lead: 'For "tabs":' });
+        // Each result of the search, and what the stages hold of it.
+        const cases: [ReturnType<typeof captured>, string][] = [
+            [
+                captured("User stated: Indent with tabs.", JSON.stringify(record)),
+                "User stated: Indent with tabs.\nFor the style guide:\nIndent with tabs, always.",
+            ],
+            [
+                captured("User stated: Indent.", JSON.stringify({ ...plain, lead: 7 })),
+                "User stated: Indent.\nIndent with tabs, always.",
+            ],
+            [
+                captured(
+                    "User stated: Split.",
+                    JSON.stringify({ ...plain, quote: "Indent\u2028with tabs." }),
+                ),
+                "User stated: Split.\nIndent with tabs.",
+            ],
+            [
+                captured('User stated: Keep\n{"retries":30111}', JSON.stringify(record)),
+                'User stated: Keep\n{"retries":30111}\nFor the style guide:\nIndent with tabs, always.',
+            ],
+            [captured(long("word"), escaped), `${long("word")}\nFor "tabs":`],
+            [captured(long("term"), JSON.stringify(plain)), long("term")],
+            // The bound counts bytes: this text has fewer characters than the bound, and its record is cut.
+            [
+                captured(long("wörd", 145), JSON.stringify(record)),
+                `${long("wörd", 145)}\nFor the style guide:\nIndent with tabs, always.`,
+            ],
+            [
+                captured("User stated: Revised.", "An agent's reason for the revision."),
+                "User stated: Revised.\nAn agent's reason for the revision.",
+            ],
+            [
+                captured('User stated: The payload is\n{"retries":30111,"source":"ledger"}', ""),
+                'User stated: The payload is\n{"retries":30111,"source":"ledger"}',
+            ],
+            // This text is whole, and the answer shows it with one byte fewer than the bound.
+            [captured(own, ""), own],
+            [captured(parts, ""), parts.slice(0, 1024).trim()],
+            [captured(long("plain"), ""), long("plain").slice(0, 1024).trim()],
+            // A line's own spaces stay behind the two that the product puts ahead of it.
+            [captured("User stated: Run\n    make  test", ""), "User stated: Run\n    make  test"],
+            // The cut falls ahead of a character of four bytes, so this text has three bytes fewer than the bound.
+            [
+                captured(
+                    `User stated: ${"w".repeat(950)}`,
+                    JSON.stringify({ ...plain, quote: "😀".repeat(40) }),
+                ),
+                `User stated: ${"w".repeat(950)}`,
+            ],
+        ];
+        const results = cases.map(([result]) => result);
+        const { text } = packSearchResults("a query", results, "/invented");
+        // The product stands each line two spaces in, and writes a line end inside a text as a line break.
+        expect(text).toContain('"quote":"Indent\n  with tabs.",');
+        expect(text).toContain(`\n  ${own.replace("\n", "\n  ")}\n\n[`);
+        // Three answers hold the record cut: behind its lead, inside its quotation and behind its quotation.
+        expect(text).toContain(
+            'end.\n  {"lead":"For \\"tabs\\":","message":"msg_invented","model"\n',
+        );
+        expect(text).toContain('"quote":"Ind\n');
+        expect(text).toMatch(
+            /wörd end\.\n {2}\{.*"quote":"Indent with tabs, always\.","ses.*[^}]\n/,
+        );
+        expect(text.match(/"stands_alone":true/g)).toHaveLength(4);
+        expect(text.endsWith('w\n  {"message":"msg_invented","model":"a-model","quote":"😀')).toBe(
+            true,
+        );
+        const messages = [
+            { role: "user", content: [{ text: "An invented prompt." }] },
+            {
+                role: "assistant",
+                content: [{ toolUse: { toolUseId: "t", name: "eidnara_search", input: {} } }],
+            },
+            { role: "user", content: [{ toolResult: { toolUseId: "t", content: [{ text }] } }] },
+        ];
+        const arm = armOf({ ...PAGE, block_left_out: [] }, { messages });
+        const { retrieval, selection } = await memoryStages(arm, "0:0", 0, "An invented prompt.");
+        expect(retrieval).toEqual({ text: ["", ...cases.map(([, held]) => held)].join("\n") });
+        expect(selection).toEqual(retrieval);
     });
 
     it("states no stage where the task's request was not seen, whatever the daemon answered", async () => {

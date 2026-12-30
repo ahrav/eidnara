@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ConverseStreamCommand } from "@aws-sdk/client-bedrock-runtime";
+import { MAX_RENDER_FIELD_BYTES } from "@eidnara/opencode/tools/eidnara-search/bounds";
 import { canonicalJson } from "../canonical-json";
 import { waitFor } from "../harness-primitives";
 import { type AskedMemory, memoryBlock, storedAndLeftOut } from "../standing-rules";
@@ -383,6 +384,38 @@ function textsOf(answer: string): string[] {
     }
 }
 
+/** The value of a text of JSON, or `undefined` where it is none. */
+function parsed(json: string): unknown {
+    try {
+        return JSON.parse(json);
+    } catch {
+        return undefined;
+    }
+}
+
+/**
+ * A text of a search's answer as the memory or the summary has it. The product stands each of its lines two spaces in,
+ * under its head or its first line, and writes capture's own record as JSON behind a captured memory's text: from the
+ * last line that begins as an object to the text's end, which is one line unless the record holds a line end that JSON
+ * leaves as it is. Of the record this keeps the words that a person wrote, its `lead` and its `quote`, and none of its
+ * names or fixed values. The product cuts a text at its bound, and a record that it cut is no whole JSON: of one such
+ * line that does not parse, in a text of the bound's length as it is shown, the `lead` and the `quote` are kept where
+ * the cut left them whole. Every other text stands, a memory's own JSON with it.
+ */
+function ownWords(shown: string): string {
+    const text = shown.replace(/^ {2}/gm, "");
+    const lines = text.trimEnd().split("\n");
+    const at = lines.map((line) => line.startsWith('{"')).lastIndexOf(true);
+    const last = lines.slice(at);
+    const record = parsed(last.join(" ")) as Record<string, unknown> | undefined;
+    // A cut can leave three bytes fewer than the bound, and the line break and the two spaces ahead make them up.
+    const isCut = last.length === 1 && Buffer.byteLength(shown) >= MAX_RENDER_FIELD_BYTES;
+    if (at < 0 || (record ? record.source !== "memory_capture" : !isCut)) return text;
+    const whole = (last[0] ?? "").matchAll(/"(?:lead|quote)":("(?:[^"\\]|\\.)*")/g);
+    const said = record ? [record.lead, record.quote] : [...whole].map(([, json]) => parsed(json));
+    return [...lines.slice(0, at), ...said].filter((line) => typeof line === "string").join("\n");
+}
+
 /**
  * What the product's reads of memory gave the model behind `prompt`, or in all of `messages` where none is given: the
  * texts that its search and its read by id answered, and then those of the search hints. What an answer says beside
@@ -393,9 +426,7 @@ function memoryReads(messages: NonNullable<ConverseBody["messages"]>, prompt = "
     const calls = turnExchanges(messages, promptAt(messages, prompt));
     const read = calls.flatMap(({ name, input, output }) => {
         const answer = unwrapped(output);
-        // The product stands each line of a stored text two spaces in, under its head or its first line.
-        const texts = answer.split(FRAME).slice(1);
-        if (name === "eidnara_search") return texts.map((text) => text.replace(/^ {2}/gm, ""));
+        if (name === "eidnara_search") return answer.split(FRAME).slice(1).map(ownWords);
         const isGet = (input as { action?: unknown } | null)?.action === "get";
         return name === "eidnara_memory" && isGet ? textsOf(answer) : [];
     });
