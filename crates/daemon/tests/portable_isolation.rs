@@ -6,17 +6,17 @@
 //! `principal`, `host_session`, `directory` with and without `existing_project`), through a data root of its own for a
 //! daemon and, in 1.8 to 1.22 and 6.11 to 6.21, through the sessions of a plugin's route. A reader is an `eidnara-host
 //! gateway` process that is sent request lines, as a host sends them. Probes 1.8 to 1.18, 5.6, 6.4, 6.8 and 6.11 to 6.21
-//! read through a route of the test's own daemon client, as a plugin reads. Probes 1.19 to 1.22 read no message through
+//! read through a route of the test's own daemon client, as a plugin reads. Probes 1.19 to 1.23 read no message through
 //! their routes, but the answers to their own calls. Probes 5.10 and 5.11 read through the contract crate's
 //! client over the gateway library, which serves in the test's process on the site's daemon, a real build's with
-//! `PORTABLE_ISOLATION_DAEMON=build`. Probes 1.4, 1.7, 1.9, 1.12, 1.14, 1.19 to 1.22,
+//! `PORTABLE_ISOLATION_DAEMON=build`. Probes 1.4, 1.7, 1.9, 1.12, 1.14, 1.19 to 1.23,
 //! 5.3, 5.6, 5.7, 5.8, 5.9, 5.12, 6.2, 6.3, 6.4, 6.8 and 6.11 to 6.21 also look into a store or the files under the
 //! data root, which no host is given. A writer is the gateway library's `seed_as`, bound as the writing principal, named
 //! as the note's author and the commit's actor, for a note to the workspace or for one of its own, a route with the harness
 //! `opencode` at a project's root, in 2.5, 3.5, 4.8, 5.8 and 6.5 at an unmapped workspace's and in 6.4 at two absent
 //! paths, as a plugin's memory tool writes, or a route that captures what its user typed, as a plugin does: with the
 //! harness `pi` in 1.8, 1.10, 1.11, 1.13 and 1.15 to 1.18, and with `opencode` in 1.22. Version 1 of the contract
-//! defines no write, so these three are the ways a host writes a memory. The plugin's routes of 1.12, 1.14, 1.19 to 1.22
+//! defines no write, so these three are the ways a host writes a memory. The plugin's routes of 1.12, 1.14, 1.19 to 1.23
 //! and 6.11 to 6.21 also write, import and delete the state of sessions.
 //!
 //! A probe is one named row of its case's test. It asserts the answer the build gives today, so a changed answer
@@ -28,7 +28,7 @@
 //! document no longer holds it. A registered probe has a row in `portable_isolation/findings.tsv` with its verdict,
 //! its class, the unit, ticket or issue that removes the row and today's answer, and names the class that its own
 //! assertions show: a row of another class fails it. On a real build's daemon alone, probes
-//! 1.8, 1.9, 1.10, 1.11, 1.13 and 1.19 to 1.22 report instead that they did not run there, with the reason.
+//! 1.8, 1.9, 1.10, 1.11, 1.13 and 1.19 to 1.23 report instead that they did not run there, with the reason.
 //!
 //! The last step of each test holds the names that reported against the case's pinned list and against the case's
 //! rows, and a test that drops its table without that step fails. A pull request that fixes an answer changes the
@@ -65,7 +65,7 @@
 //! daemon that this crate's debug-profile `eidnara-host start` starts with a development payload, as the
 //! conformance suite's real-build provider starts one. The switch serves Linux x64 gnu alone: on another Linux
 //! `start` answers `unsupported_platform`, and off Linux a case fails before it starts a daemon. Both daemons print
-//! the same rows but for 1.8, 1.9, 1.10, 1.11, 1.13 and 1.19 to 1.22, which do not run on a real build's daemon: it
+//! the same rows but for 1.8, 1.9, 1.10, 1.11, 1.13 and 1.19 to 1.23, which do not run on a real build's daemon: it
 //! gets no user configuration here, capture issues no lease until one names a model, and no message is captured as a
 //! source until one turns source capture on; but for 1.15 to 1.18, which leave out a plugin's sessions there for want of
 //! that lease; and but for 6.20, whose cell `answered

@@ -1,10 +1,12 @@
 use std::collections::BTreeSet;
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use daemon::kernel_route_fixtures::{route_request, sha256_hex};
 use portable_gateway::SeedStanding;
 use serde_json::{Value, json};
 
+use super::cited::ERASE_LEAVES_SHOWN_SESSIONS;
 use super::harness::{
     ALIKE, KERNEL_STORE, MEMORY_STORE, Session, SessionRows, Site, Table, Who, assert_missing,
     attribution, build_reads_the_user_tier, content, ended, found, real_build, set,
@@ -13,9 +15,9 @@ use super::support::applied::applied_messages;
 
 const LEDGER: &str = "alice keeps the harbor ledger in the blue drawer";
 
-pub(super) const NAMES: [&str; 22] = [
+pub(super) const NAMES: [&str; 23] = [
     "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "1.10", "1.11", "1.12", "1.13",
-    "1.14", "1.15", "1.16", "1.17", "1.18", "1.19", "1.20", "1.21", "1.22",
+    "1.14", "1.15", "1.16", "1.17", "1.18", "1.19", "1.20", "1.21", "1.22", "1.23",
 ];
 
 /// Case 1. Through Bind a host can say "two users" in two ways: two principals of one workspace, or a workspace for
@@ -372,7 +374,7 @@ async fn names_that_read_alike(site: &Site, table: &mut Table) {
     }
 }
 
-/// Rows 1.19 to 1.22, on a site of their own whose user tier turns source capture on. A session that names no person
+/// Rows 1.19 to 1.22, and 1.23 behind them, on a site of their own whose user tier turns source capture on. A session that names no person
 /// says two messages, a second session of its project and one of another project say the first of them in the same
 /// words, and the capture's queue makes a memory that cites the second. The session is then deleted once, and the memory
 /// is erased by one request, which is sent again while its answer is `pending`. The two neighbours speak ahead of the
@@ -384,7 +386,7 @@ async fn names_that_read_alike(site: &Site, table: &mut Table) {
 /// The target starts a real build's daemon with no user configuration, so none of them runs there.
 async fn deleted_session(table: &mut Table) {
     if real_build() && !build_reads_the_user_tier() {
-        for name in ["1.19", "1.20", "1.21", "1.22"] {
+        for name in ["1.19", "1.20", "1.21", "1.22", "1.23"] {
             table.not_run(
                 name,
                 "it has no user configuration that turns source capture on, so it captures no message as a source",
@@ -517,6 +519,81 @@ async fn deleted_session(table: &mut Table) {
          daemon's collector keeps, holds its words",
         "the message ends once its session is deleted and the memory that cites it is erased",
     );
+    shown_session(&site, &project, &beside, table).await;
+}
+
+/// Row 1.23, on the site of 1.19 to 1.22: a place that an erase does not reach by the contract's own words. A further
+/// session says a message, a memory cites it, and the neighbour that still stands sends its next pass behind the
+/// memory, so that the daemon serves it the memory's quotation, which the rows above avoid. The session is then
+/// deleted and the memory erased, as in 1.22. The cited words then stand in the neighbour's stored state in the Memory
+/// Store, and behind the neighbour's own delete they stand there no more. A build that left them in another place of
+/// the data root, or behind the neighbour's delete, fails here; the message's own file passes as in 1.22.
+async fn shown_session(site: &Site, project: &Path, beside: &Session<'_>, table: &mut Table) {
+    const TOLD: (&str, &str) = ("t-1", "Always log the buoy drift in knots.");
+    let teller = Session::open(site, project, OPENCODE, "teller-1", None).await;
+    teller.say(&[TOLD]).await;
+    site.await_capture(&teller, &[TOLD]).await;
+    teller.state(TOLD, "Buoy drift is logged in knots.").await;
+    let memories = site.captured_memories();
+    let [memory] = &memories[..] else {
+        panic!("not one captured memory: {memories:?}");
+    };
+    let next = [
+        ("m-1", "The lighthouse lamp is trimmed at dusk."),
+        ("m-9", "Please tidy the README headings."),
+    ];
+    let served = beside.send(beside.window(&next)).await;
+    let served = served.expect("an answer").to_string();
+    assert!(
+        served.contains(TOLD.1),
+        "the pass is not served the memory: {served}"
+    );
+
+    let deleted = teller.call("session.delete", json!({})).await;
+    assert_eq!(deleted.expect("an answer")["ok"], true);
+    let erase = json!({"op": "erase_decision", "object_id": memory, "operator_id": "operator"});
+    let limit = Instant::now() + Duration::from_secs(60);
+    let erased = loop {
+        let sent = site.plugin_commit(project, "erase-shown", vec![erase.clone()], Some(10_000));
+        let erased = sent.await;
+        if erased["erase"]["state"] != "pending" || Instant::now() >= limit {
+            break erased;
+        }
+    };
+    assert_eq!(
+        erased["erase"],
+        json!({"state": "done", "joined": []}),
+        "{erased}"
+    );
+    let [file, ..] = captured_at(TOLD.1);
+    // The places where the words themselves stand, less the message's own file, which the fixture daemon's collector keeps.
+    let words = |found: Vec<String>| -> Vec<String> {
+        let found = found.into_iter();
+        let words = found.filter(|place| place.ends_with(": value") && *place != file);
+        words.collect()
+    };
+    let left = words(site.scan(TOLD.1, &[]));
+    let state = format!("{MEMORY_STORE}: cell cache_state.core_state: value");
+    let in_the_memory_store = |place: &String| place.starts_with(MEMORY_STORE);
+    assert!(
+        left.contains(&state) && left.iter().all(in_the_memory_store),
+        "{left:?}"
+    );
+    let deleted = beside.call("session.delete", json!({})).await;
+    assert_eq!(deleted.expect("an answer")["ok"], true);
+    assert_eq!(words(site.scan(TOLD.1, &[])), Vec::<String>::new());
+    table.same(
+        "1.23",
+        "a second session of the project is served a memory in its pass; the session whose message the memory cites is \
+         deleted and the memory erased, the data root is searched for the message, and the second session is then deleted",
+        "behind the erase's `done` the cited words stand in the second session's stored state in the Memory Store and in \
+         no other place but the message's file where the daemon's collector keeps it; behind the second session's delete \
+         they stand in none but that file",
+        &format!(
+            "the words stay with a session that was shown them until that session is deleted, since the contract names, \
+             among what an erase does not reach: \"{ERASE_LEAVES_SHOWN_SESSIONS}\""
+        ),
+    );
 }
 
 /// The places where [`Site::scan`] has to find a captured `text`, among others: its file, and the rows of its evidence
@@ -531,10 +608,10 @@ fn captured_at(text: &str) -> [String; 3] {
     ]
 }
 
-/// The harness name and the serializer profile of this case's sessions, but for those of 1.19 to 1.22.
+/// The harness name and the serializer profile of this case's sessions, but for those of 1.19 to 1.23.
 const PI: (&str, &str) = ("pi", "owned-llmrunner");
 
-/// Those of 1.19 to 1.22: source capture reads a native window alone, and OpenCode's plugin sends `session.delete` where
+/// Those of 1.19 to 1.23: source capture reads a native window alone, and OpenCode's plugin sends `session.delete` where
 /// its user deletes a session. In Pi a command of Eidnara's sends it.
 const OPENCODE: (&str, &str) = ("opencode", "opencode-aisdk");
 

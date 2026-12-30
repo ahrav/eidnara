@@ -36,9 +36,16 @@ pub const DIRECTORY_IDENTIFIES_NOTHING: &str = "`directory` without `existing_pr
      runs and identifies nothing: no build derives an identity, a scope or the visibility of a record from it, and \
      nothing of it is sent to the daemon.";
 
+/// Names, among what an erase does not reach, the place where probe 1.23 finds the erased words. A clause of the
+/// sentence that begins "The erase does not reach copies in". No issue rules this probe yet: it is the proposal of
+/// the outside seat h324.
+pub const ERASE_LEAVES_SHOWN_SESSIONS: &str =
+    "stored histories or prompts of sessions that were shown the record";
+
 /// The probes that are `same` by a ruling of issue #1622, each with the sentence that rules it, as the issues #1640,
 /// #1659 and #1873 pair them.
-const RULINGS: [(&str, &str); 15] = [
+const RULINGS: [(&str, &str); 16] = [
+    ("1.23", ERASE_LEAVES_SHOWN_SESSIONS),
     ("2.5", DIRECTORY_IDENTIFIES_NOTHING),
     ("3.3", ONE_MEMORY),
     ("4.5", HOST_SETS_THE_DIRECTORY),
@@ -155,6 +162,11 @@ fn an_edit_at_a_cited_sentence_is_seen() {
             "runs and identifies nothing",
             "runs and identifies a project",
             DIRECTORY_IDENTIFIES_NOTHING,
+        ),
+        (
+            "sessions that were shown the record",
+            "sessions that were told the record",
+            ERASE_LEAVES_SHOWN_SESSIONS,
         ),
     ] {
         let gone = missing(&document.replace(held, edited));
