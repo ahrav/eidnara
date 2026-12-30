@@ -29,12 +29,7 @@ fn seeded(
     summary: &str,
 ) -> [String; 4] {
     let workspace = workspace.to_owned();
-    let stated = Statement::Workspace {
-        workspace: workspace.clone(),
-        directory: None,
-        existing_project: false,
-        resolves: true,
-    };
+    let stated = Statement::workspace(&workspace);
     provider.seed(&stated).expect("the workspace is stated");
     let memory = Memory {
         content: MemoryContent {
