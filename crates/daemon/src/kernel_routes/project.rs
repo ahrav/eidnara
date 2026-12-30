@@ -124,8 +124,9 @@ impl ProjectBinding {
         }
     }
 
-    /// Whether what capture writes for this route may change a row under `scope_id` that the route reads. Where the
-    /// route names a principal, a row of the workspace stays as it is: others read it.
+    /// Whether a row under `scope_id` that the route reads is the route's own to change. Where the route names a
+    /// principal, a row of the workspace is not: others read it. Capture keeps to this. `kernel.commit` asks it of a
+    /// replace, a retirement and a mark, with two exceptions, and of no erase.
     pub(crate) fn may_change(&self, scope_id: Option<&str>) -> bool {
         self.principal.is_none() || scope_id == Some(self.reader_id().as_str())
     }

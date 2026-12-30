@@ -357,6 +357,106 @@ async fn aborted_page_waiter_keeps_applying_and_staged_bytes_until_worker_finish
     assert_pool_released(&pool);
 }
 
+/// A series of a second root whose request goes while the lineage rule's job for the window is queued keeps its resident bytes and its staged page counted until that job is over. The job is the last of those that the same series runs up to its refusal.
+#[test]
+fn a_series_dropped_while_the_lineage_rule_reads_its_window_keeps_its_bytes_counted() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .max_blocking_threads(1)
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let (_, store, _dir, roots) = session_routed_at_a_second_root().await;
+        let handler = restarted(&store, &roots);
+        bind_ses(&handler, 7, &roots[1]);
+        let runner = JoinedUnitRunner::default();
+        let mut page = request(vec![ck("x1", 1, "another conversation")]);
+        page["transform_page_id"] = json!("theirs");
+        page["transform_generation"] = json!(0);
+        page["transform_page_index"] = json!(0);
+        page["transform_page_total"] = json!(1);
+        page["transform_page_complete"] = json!(true);
+        page["transform_page_digest"] = json!(transform_page_content_digest(&page));
+        let body = serde_json::to_vec(&page).unwrap();
+        let pool = TestPool::with_capacity(footprint_of(&body));
+        let staged = || handler.transform_pages.lock().unwrap().total_staged_bytes;
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+
+        let mut whole = Box::pin(metered_transform(&handler, page.clone(), &runner, &pool));
+        let (mut gate, mut jobs) = (None, 0);
+        let refused = loop {
+            gate = run_queued_job(gate).await;
+            match whole.as_mut().poll(&mut cx) {
+                Poll::Ready(outcome) => break outcome,
+                Poll::Pending => jobs += 1,
+            }
+        };
+        assert_eq!(error_code(refused), "session_unresolved");
+        drop(whole);
+        assert_eq!(staged(), 0);
+        assert_pool_released(&pool);
+
+        let mut dropped = Box::pin(metered_transform(&handler, page, &runner, &pool));
+        for _ in 0..jobs {
+            gate = run_queued_job(gate).await;
+            assert!(dropped.as_mut().poll(&mut cx).is_pending());
+        }
+        drop(dropped);
+        assert_eq!(staged(), body.len());
+        assert!(pool.try_reserve(1).is_none());
+        drop(gate);
+        watchdog(async {
+            while staged() > 0 {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        })
+        .await;
+        assert_pool_released(&pool);
+    });
+}
+
+/// A pass that the lineage rule refuses frees its window ahead of what counts the window's bytes. The page guard is the last of that, and its drop waits here for the lock of the pages.
+#[test]
+fn a_refused_pass_frees_its_window_ahead_of_its_hold() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let (handler, _store, _dir, _roots) = runtime.block_on(session_routed_at_a_second_root());
+    let shown = request(vec![ck("x1", 1, "another conversation")]);
+    let parsed: TransformRequest = serde_json::from_value(shown).unwrap();
+    let window = Arc::downgrade(&parsed.messages[0]);
+    let core = Arc::clone(&handler.core);
+    let guard = PageApplyGuard::new(core, "ses".to_string(), "theirs".to_string());
+    let guard = Arc::new(guard);
+    let pages = handler.transform_pages.lock().unwrap();
+    std::thread::scope(|scope| {
+        let refused = scope.spawn(|| {
+            let pool = TestPool::unbounded();
+            let entry = PassEntry {
+                core: &handler.core,
+                route: test_route(8),
+                probe: None,
+                meter: &ResidentMeter::new(&pool),
+                runner: &DetachedRunner::default(),
+                clock: crate::transform_unit::PassClock::now(),
+            };
+            let ticket = TransformDispatchTicket::new(&DISPATCH_HEALTH);
+            let now = std::time::Instant::now();
+            let pass = handler.handle_transform_typed(&entry, parsed, Some(guard), now, &ticket);
+            error_code(runtime.block_on(pass))
+        });
+        let waits = std::time::Instant::now();
+        while window.strong_count() > 0 && waits.elapsed() < Duration::from_secs(10) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let freed = window.strong_count() == 0 && !refused.is_finished();
+        drop(pages);
+        assert_eq!(refused.join().unwrap(), "session_unresolved");
+        assert!(freed, "the hold was given back ahead of the window");
+    });
+}
+
 #[test]
 fn stale_apply_release_preserves_newer_attempt_and_matching_release_runs_once() {
     // Two live attempts retain 37 and 11 bytes. The second exposes an extra decrement
@@ -556,12 +656,8 @@ async fn four_parked_units_keep_fifth_waiter_off_the_blocking_pool() {
     let input = request(vec![ck("m1", 1, "fifth unit")]);
     let pool = TestPool::with_capacity(footprint_of(&serde_json::to_vec(&input).unwrap()));
     let mut fifth = Box::pin(metered_transform(&handler, input.clone(), &*runner, &pool));
-    // One explicit poll reaches the exhausted permit acquisition without a scheduling race.
-    poll_fn(|cx| {
-        assert!(fifth.as_mut().poll(cx).is_pending());
-        Poll::Ready(())
-    })
-    .await;
+    // It parks on the exhausted permit acquisition, without a scheduling race.
+    park(&mut fifth).await;
     assert_eq!(runner.submitted.load(Ordering::SeqCst), 4);
     assert!(
         pool.try_reserve(1).is_none(),
@@ -578,11 +674,7 @@ async fn four_parked_units_keep_fifth_waiter_off_the_blocking_pool() {
     assert_eq!(handler.transform_units.available_permits(), 0);
 
     let mut replacement = Box::pin(metered_transform(&handler, input, &*runner, &pool));
-    poll_fn(|cx| {
-        assert!(replacement.as_mut().poll(cx).is_pending());
-        Poll::Ready(())
-    })
-    .await;
+    park(&mut replacement).await;
     assert!(pool.try_reserve(1).is_none());
     assert_eq!(runner.submitted.load(Ordering::SeqCst), 4);
     assert_eq!(handler.transform_units.available_permits(), 0);
@@ -665,11 +757,7 @@ async fn admission_refuses_the_request_past_the_waiter_bound_and_declares_it() {
     for index in TRANSFORM_UNITS_AT_ONCE..TRANSFORM_ADMISSION_PERMITS {
         let (route, queued) = queued_on(index);
         let mut queued = Box::pin(handler.handle_transform_with_runner(route, queued, &*runner));
-        poll_fn(|cx| {
-            assert!(queued.as_mut().poll(cx).is_pending());
-            Poll::Ready(())
-        })
-        .await;
+        park(&mut queued).await;
         waiting.push(queued);
     }
     assert_eq!(
@@ -723,11 +811,7 @@ async fn admission_refuses_the_request_past_the_waiter_bound_and_declares_it() {
     let (route, readmitted) = queued_on(TRANSFORM_ADMISSION_PERMITS - 1);
     let mut readmitted =
         Box::pin(handler.handle_transform_with_runner(route, readmitted, &*runner));
-    poll_fn(|cx| {
-        assert!(readmitted.as_mut().poll(cx).is_pending());
-        Poll::Ready(())
-    })
-    .await;
+    park(&mut readmitted).await;
     waiting.push(readmitted);
 
     drop(waiting);
@@ -997,11 +1081,16 @@ fn same_session_pass(handler: &Handler, project: &Path, route: u16, text: &str) 
     request(vec![ck("m1", 1, text)])
 }
 
-/// Polls `future` once, where it must park.
+/// Polls `future` until it parks on something else than a job of the store: a pass that no live route proves asks one for
+/// the session's lineage, ahead of its admission and in its lane.
 pub(super) async fn park<F: Future + Unpin>(future: &mut F) {
     poll_fn(|cx| {
         assert!(Pin::new(&mut *future).poll(cx).is_pending());
-        Poll::Ready(())
+        if crate::kernel_routes::STORE_JOBS.is_empty() {
+            return Poll::Ready(());
+        }
+        cx.waker().wake_by_ref();
+        Poll::Pending
     })
     .await;
 }
@@ -1118,12 +1207,10 @@ async fn cancelled_pass_keeps_its_lane_place_until_its_blocked_unit_finishes() {
     let runner = JoinedUnitRunner::default();
     // A waiter that gives up (its request deadline) leaves the lane as it found it.
     let abandoned_input = same_session_pass(&handler, &project, 32, "abandoned wait");
-    let abandoned = tokio::time::timeout(
-        Duration::from_millis(20),
-        handler.handle_transform_with_runner(test_route(32), abandoned_input, &runner),
-    )
-    .await;
-    assert!(abandoned.is_err());
+    let mut abandoned =
+        Box::pin(handler.handle_transform_with_runner(test_route(32), abandoned_input, &runner));
+    park(&mut abandoned).await;
+    drop(abandoned);
 
     let next_input = same_session_pass(&handler, &project, 33, "next pass");
     let mut next =
@@ -1536,5 +1623,127 @@ async fn a_retained_answer_replays_to_no_route_of_another_root() {
         );
     }
     assert_eq!(tool_body(call(31, last).await), applied);
+    runner.join_all().await;
+}
+
+/// A pass that is refused at a root without the session's lineage takes no capture checkpoint, whole or as a series: the answer that its window holds stands in no queue. The control: the same window at the session's own root is queued.
+#[tokio::test(flavor = "current_thread")]
+async fn a_refused_pass_queues_none_of_its_answers() {
+    let (handler, store, _dir, roots) = session_routed_at_a_second_root().await;
+    for (route, root) in [(7, &roots[0]), (8, &roots[1])] {
+        handler.bind_route(test_route(route), capture_binding(root, "pi"));
+    }
+    let runner = JoinedUnitRunner::default();
+    let call = |route: u16, input: Value| {
+        watchdog(handler.handle_transform_with_runner(test_route(route), input, &runner))
+    };
+    let answer = json!({
+        "role": "assistant",
+        "content": [{ "type": "text", "text": "The port is 4321." }],
+        "timestamp": 1_001,
+    });
+    let rows = [json!({ "type": "message", "id": "x1", "parentId": null, "message": answer })];
+    let window = || {
+        let mut window = source_capture_tests::pi_request(&rows, "base-1");
+        window.as_object_mut().unwrap().remove("messages");
+        window
+    };
+    let mut pages = [0, 1].map(|index| page_of_two(&window(), "theirs", index));
+    for (page, shown) in pages.iter_mut().zip([&rows[..], &[]]) {
+        page.as_object_mut().unwrap().remove("messages");
+        page["native_messages"] = json!(shown);
+        page["transform_page_digest"] = json!(transform_page_content_digest(page));
+    }
+    let queued = || {
+        let jobs = "SELECT count(*) FROM memory_capture_jobs";
+        let count =
+            store.with_conn_for_test(|conn| conn.query_row(jobs, [], |row| row.get::<_, i64>(0)));
+        count.unwrap()
+    };
+    let settled = async || {
+        passes_settled(&handler).await;
+        queued()
+    };
+    assert_eq!(error_code(call(8, window()).await), "session_unresolved");
+    let [first, last] = pages;
+    assert_eq!(tool_body(call(8, first).await)["staged"], true);
+    assert_eq!(error_code(call(8, last).await), "session_unresolved");
+    assert_eq!(settled().await, 0);
+    assert_eq!(tool_body(call(7, window()).await)["status"], "ok");
+    assert_eq!(settled().await, 1);
+    runner.join_all().await;
+}
+
+/// The rule stands ahead of the admission: with no permit left a pass of another conversation at the second root is refused as with one, and the own root's pass, which the rule lets by, finds the queue full.
+#[tokio::test(flavor = "current_thread")]
+async fn a_pass_at_a_second_root_is_refused_while_the_admission_is_full() {
+    let (handler, _store, _dir, _roots) = session_routed_at_a_second_root().await;
+    let runner = JoinedUnitRunner::default();
+    let permits = u32::try_from(TRANSFORM_ADMISSION_PERMITS).unwrap();
+    let admission = Arc::clone(&handler.transform_admission);
+    let _all = admission.try_acquire_many_owned(permits).unwrap();
+    for (route, code) in [(8, "session_unresolved"), (7, "queue_full")] {
+        let pass = request(vec![ck("x1", 1, "another conversation")]);
+        let pass = handler.handle_transform_with_runner(test_route(route), pass, &runner);
+        assert_eq!(error_code(watchdog(pass).await), code, "route {route}");
+    }
+}
+
+/// On a root without the session's lineage, what a request or its route lacks is answered ahead of the refusal, and the refusal ahead of a series that the session's own root collects. A series is decided on its assembled request: refused, it leaves no staged page and changes nothing that `held` reads, and one whose first page alone shows a stored message is let in.
+#[tokio::test(flavor = "current_thread")]
+async fn a_pass_at_a_second_root_is_refused_in_its_place_and_as_a_whole_series() {
+    let (handler, store, _dir, roots) = session_routed_at_a_second_root().await;
+    let runner = JoinedUnitRunner::default();
+    let call = |route: u16, input: Value| {
+        watchdog(handler.handle_transform_with_runner(test_route(route), input, &runner))
+    };
+    let staged = || {
+        let pages = handler.transform_pages.lock().unwrap();
+        (pages.total_staged_bytes, pages.pending_transform_count)
+    };
+    let refusal = |outcome| {
+        let (code, message) = error_frame(outcome);
+        assert_eq!(format!("{code}: {message}"), ANOTHER_ROOTS_SESSION);
+    };
+    let theirs = request(vec![ck("x1", 1, "another conversation")]);
+    let mut mismatched = theirs.clone();
+    mismatched["session_id"] = json!("other-ses");
+    let mut broken = theirs.clone();
+    broken["messages"] = json!("no list");
+    for (route, input, code) in [
+        (10, theirs.clone(), "route_unbound"),
+        (8, mismatched, "session_mismatch"),
+        (8, broken, "bad_request"),
+    ] {
+        assert_eq!(error_code(call(route, input).await), code);
+    }
+
+    passes_settled(&handler).await;
+    let before = held(&handler, &store);
+    let last = page_of_two(&request(vec![ck("x2", 2, "its answer")]), "theirs", 1);
+    let first = call(8, page_of_two(&theirs, "theirs", 0)).await;
+    assert_eq!(tool_body(first)["staged"], true);
+    assert_ne!(staged(), (0, 0));
+    refusal(call(8, last).await);
+    assert_eq!(staged(), (0, 0));
+
+    let own = request(vec![ck("m1", 1, "a")]);
+    let first = call(7, page_of_two(&own, "own", 0)).await;
+    assert_eq!(tool_body(first)["staged"], true);
+    let collected = staged();
+    refusal(call(8, theirs.clone()).await);
+    bind_ses(&handler, 9, &roots[0]);
+    let sibling = error_code(call(9, theirs).await);
+    assert_eq!(sibling, "authority_transform_page_in_progress");
+    assert_eq!(staged(), collected);
+    passes_settled(&handler).await;
+    assert_eq!(held(&handler, &store), before);
+    assert_eq!(tool_body(call(7, own.clone()).await)["status"], "ok");
+    assert_eq!(staged(), (0, 0));
+
+    let first = call(8, page_of_two(&own, "joins", 0)).await;
+    assert_eq!(tool_body(first)["staged"], true);
+    let last = page_of_two(&request(vec![ck("x2", 2, "its answer")]), "joins", 1);
+    assert_eq!(tool_body(call(8, last).await)["committed"], true);
     runner.join_all().await;
 }

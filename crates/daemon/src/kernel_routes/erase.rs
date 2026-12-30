@@ -5,14 +5,15 @@
 
 use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
-use std::sync::{Arc, TryLockError};
+use std::sync::{Arc, Mutex, PoisonError, TryLockError};
 use std::time::{Duration, Instant};
 
 use kernel::applicability::EvalBudget;
 use kernel::source_identity::identity_digest;
 use kernel::{
-    CommitIntent, Envelope, KernelError, KernelStore, ObjectRow, ObjectState, RemediationTarget,
-    SupersessionPredecessor, SupersessionPredecessors,
+    CommitIntent, CommitReadIncarnation, Envelope, KernelError, KernelStore, ObjectRow,
+    ObjectState, RemediationTarget, SupersessionPredecessor, SupersessionPredecessors,
+    is_forgotten_address,
 };
 use memory_store::MemoryStore;
 use serde_json::{Value, json};
@@ -27,29 +28,36 @@ use crate::memory_capture::{CommitGate, STATEMENT_DOMAIN_ID, approving_statement
 use crate::request_budget::SharedBudget;
 use crate::search_replacement::selection::residue::built_from;
 
-const PRODUCER: &str = "eidnara-daemon/kernel-erase";
+pub(crate) const PRODUCER: &str = "eidnara-daemon/kernel-erase";
+/// The kind of the step that retires a record's claims ([`retire_claims`]), which leads its operation key.
+pub(crate) const CLAIMS: &str = "claims";
 /// How long each read behind the commit waits for a reader, also where the request's deadline has passed: the commit
 /// stands, and its answer needs them.
 const READ_WAIT: Duration = Duration::from_secs(5);
 /// How long the store's writer is free behind a batch: another commit that waits asks for it once a millisecond.
 const WRITER_TURN: Duration = Duration::from_millis(3);
-/// The decisions of a project whose claims one commit retires, so that it retires at most 256 objects.
-const CLAIMED_DECISIONS: usize = 256 / PUBLISHED_OBJECTS;
+/// The objects that one commit of a project's retirement retires at most, since a consumer takes a commit whole, and
+/// about as many as one of the overwrite writes. The commit of one record holds everything published from it, and no
+/// capture past this number.
+const COMMIT_OBJECTS: usize = 256;
+/// The decisions of a project whose claims one commit retires.
+const CLAIMED_DECISIONS: usize = COMMIT_OBJECTS / PUBLISHED_OBJECTS;
 
 /// The decisions whose chain starts at one first id, as `kernel.chain` walks it.
 #[derive(Default)]
 struct Record {
     /// Oldest first; each passed the bound project's scope test.
     revisions: Vec<ObjectRow>,
-    /// The other decisions that hold a revision's text: the statement records on whose approval one was admitted, and
-    /// the verifier's attestations of one.
+    /// The other decisions under the record's own scope that hold a revision's text: the statement records on whose
+    /// approval one was admitted, and the verifier's attestations of one. A statement record under another scope that the
+    /// route reads, as the workspace's behind a principal's memory, is none: another record may rest on it.
     copies: Vec<ObjectRow>,
     /// The first ids of the records merged or folded into this one, and of the one it was merged or folded into.
     joined: BTreeSet<String>,
 }
 
 /// The decision a caller may name in an erase. A statement record is refused as a row of the daemon's own domains is:
-/// it goes with the memory it approves.
+/// it goes with the memory of its own scope that it approves.
 fn target(
     envelope: &Envelope<'_>,
     filter: &mut ScopeFilter,
@@ -130,7 +138,8 @@ impl Record {
         }
         let mut record = Self::default();
         while let Some(id) = next.take() {
-            let revision = target(envelope, filter, &id)?.object;
+            let state = target(envelope, filter, &id)?;
+            let revision = state.object;
             // Every decision linked with this one but the revision before it.
             let mut linked = superseded_into(envelope, &id, None)?;
             let before = record.revisions.last().map(|row| &row.object_id);
@@ -165,8 +174,12 @@ impl Record {
                 copies.extend(attestation.map(|state| state.object));
             }
             for copy in copies {
-                if !record.copies.contains(&copy) {
-                    scoped_object_state(envelope, filter, &copy.object_id)?;
+                if record.copies.contains(&copy) {
+                    continue;
+                }
+                // A copy that the route does not read ends the erase; one that stands under another scope stays.
+                let held = scoped_object_state(envelope, filter, &copy.object_id)?;
+                if held.scope_id == state.scope_id {
                     record.copies.push(copy);
                 }
             }
@@ -212,17 +225,23 @@ pub(super) fn settle(
     store: &KernelStore,
     project: &ProjectBinding,
     (object_id, commit_seq): (&str, i64),
+    waiting: &WaitingMessages,
     data_home: Option<&Path>,
     deadline: Instant,
 ) -> Result<Value, KernelError> {
-    let (_, record) = store.preview(Instant::now() + READ_WAIT, |preview| {
+    let read = store.preview(Instant::now() + READ_WAIT, |preview| {
         Record::read(preview, &mut ScopeFilter::new(project), object_id)
-    })?;
+    });
+    // The erase stands. Where its rows cannot be read, each start of the project goes, and the ids are told alone.
+    let (_, record) = read.inspect_err(|_| waiting.drop_starts(project, |_| true))?;
     let decisions: Vec<_> = (record.revisions.into_iter())
         .chain(record.copies)
         .collect();
+    waiting.drop_starts(project, |id| {
+        decisions.iter().any(|row| row.object_id == id)
+    });
     let until: Until = (deadline, &|| false);
-    let cause = left_outside(store, &decisions, false, commit_seq, data_home, until);
+    let cause = left_outside(store, &decisions, false, commit_seq, data_home, true, until);
     Ok(erase_member(cause, &record.joined))
 }
 
@@ -237,15 +256,18 @@ fn erase_member(cause: Option<&str>, joined: &BTreeSet<String>) -> Value {
 type Until<'a> = (Instant, &'a dyn Fn() -> bool);
 
 /// Clears what the overwritten `decisions` left outside their rows, those of one record or of a whole `project`, and names
-/// the first cause for which a file may still hold a text of theirs. `commit_seq` is the commit
+/// the first cause for which a file may still hold a text of theirs, or a row its address. `commit_seq` is the commit
 /// that the claim consumer must have passed and a projection's snapshot must hold. Where `stopped` says so, the claims'
-/// step ends early and no checkpoint runs.
+/// step ends early and no checkpoint runs. Only where no cause is left are the addresses overwritten: until then a repeat
+/// finds a late publication, an ingest in flight and an unreadable object file by them. `memory_log_is_empty` says of a
+/// project's delete whether the log of the store that held its waiting messages was truncated; a cause like the Kernel's.
 fn left_outside(
     store: &KernelStore,
     decisions: &[ObjectRow],
     project: bool,
     commit_seq: i64,
     data_home: Option<&Path>,
+    memory_log_is_empty: bool,
     (deadline, stopped): Until,
 ) -> Option<&'static str> {
     // The claim consumer's checkpoint is read ahead of the artifacts: behind it the consumer publishes nothing more of
@@ -260,10 +282,15 @@ fn left_outside(
     });
     // The artifacts are asked ahead of the projection's files: a build whose snapshot holds one of them pins it until
     // its own files stand. The checkpoint comes behind the commits of this step.
-    let (artifacts_gone, clean_from) =
-        clear_claims(store, decisions, project, commit_seq, (deadline, stopped))
-            .unwrap_or((false, commit_seq));
-    let log_is_empty = !stopped() && store.checkpoint_truncate(deadline) == Ok(true);
+    let (artifacts_gone, clean_from, addressed) =
+        clear_claims(store, decisions, project, commit_seq, (deadline, stopped)).unwrap_or((
+            false,
+            commit_seq,
+            Vec::new(),
+        ));
+    let truncated = || !stopped() && store.checkpoint_truncate(deadline) == Ok(true);
+    let log_is_empty = truncated() && memory_log_is_empty;
+    let history = consumer.as_ref().map(|read| read.target.incarnation);
     let projection_is_clean = data_home
         .zip(consumer)
         .is_some_and(|(home, read)| built_from(home, &read, clean_from).unwrap_or(false));
@@ -273,18 +300,32 @@ fn left_outside(
         Some("claim_artifacts")
     } else if !log_is_empty {
         Some("write_ahead_log")
-    } else {
+    } else if addressed.is_empty() {
         None
+    } else if forget_addresses(store, &addressed, history, commit_seq, (deadline, stopped)).is_err()
+    {
+        Some("claim_artifacts")
+    } else {
+        // The store's file holds the rows as they were until the log is moved into it.
+        (!truncated()).then_some("write_ahead_log")
     }
 }
 
-/// The queue of captured messages that wait to become records, and the gate that its publications take.
+/// The queue of captured messages that wait to become records, the gate that its publications take, and what is held of
+/// the messages for the sessions they came from.
 pub(super) struct WaitingMessages {
     pub(super) store: Option<Arc<MemoryStore>>,
     pub(super) gate: Arc<CommitGate>,
+    pub(super) held: Arc<Mutex<crate::memory_capture::NativeCaptureState>>,
 }
 
 impl WaitingMessages {
+    /// Drops the starts of kept-out sentences that wait to be told, where `is_erased` names their memory or their row.
+    fn drop_starts(&self, project: &ProjectBinding, is_erased: impl Fn(&str) -> bool) {
+        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        held.drop_starts(project.digest(), is_erased);
+    }
+
     /// Abandons each message of `project` that waits and truncates the log that still holds its text. Answers whether it
     /// found one and whether the log was truncated; `None` where the budget ended ahead of either step, the write failed
     /// or no store is open.
@@ -365,7 +406,13 @@ pub(super) fn erase_project(
     let abandoned = waiting.abandon(project.digest(), budget);
     loop {
         // Each batch refuses a spent budget ahead of its commit, which is the check between two of them.
-        match take_batch(store, project, by, budget) {
+        #[cfg(test)]
+        crate::memory_capture::step_for_test(&waiting.held, "batch");
+        let taken = take_batch(store, project, by, budget);
+        // Behind each batch and ahead of each way out, since a sentence that was kept out during the batches is erased by
+        // one of them too. The starts of rows that no batch took yet go along, and their ids are told alone.
+        waiting.drop_starts(project, |_| true);
+        match taken {
             Ok(true) => std::thread::sleep(WRITER_TURN),
             Ok(false) => break,
             Err(KernelError::Deadline) => return answer(Some("records")),
@@ -393,22 +440,31 @@ pub(super) fn erase_project(
         retired.chain(newest).fold(commit_seq, i64::max)
     };
     let until: Until = (budget.deadline(), &|| budget.is_exhausted());
-    let outside = left_outside(store, &decisions, true, ended, data_home, until);
-    answer(outside.or((!log_is_truncated).then_some("write_ahead_log")))
+    answer(left_outside(
+        store,
+        &decisions,
+        true,
+        ended,
+        data_home,
+        log_is_truncated,
+        until,
+    ))
 }
 
 /// Retires the source descriptors and the evidence that the claim materializer published from the decisions, those of a
-/// record in one commit and of a project in one for each [`CLAIMED_DECISIONS`], and has the collector reclaim each
-/// artifact that evidence names. The flag it returns is set where each artifact that is left is named by other live
+/// record in one commit and of a project in one for each [`CLAIMED_DECISIONS`], and each harness capture that they cited
+/// and no live row cites, and has the collector reclaim each artifact that this evidence names. The flag it returns
+/// speaks of the published evidence alone: it is set where each artifact of it that is left is named by other live
 /// evidence and no live row cites the evidence of a project. The number is the first commit that a clean projection can
-/// be built from: the later of `commit_seq` and the last commit that ended a descriptor of theirs.
+/// be built from: the later of `commit_seq` and the last commit that ended a descriptor of theirs. The ids are those of
+/// the retired published evidence that still holds its artifact's address.
 fn clear_claims(
     store: &KernelStore,
     decisions: &[ObjectRow],
     project: bool,
     commit_seq: i64,
     (deadline, stopped): Until,
-) -> Result<(bool, i64), KernelError> {
+) -> Result<(bool, i64, Vec<String>), KernelError> {
     let width = if project {
         CLAIMED_DECISIONS
     } else {
@@ -437,7 +493,7 @@ fn clear_claims(
     }
     let (_, evidence) = published_ids(decisions.iter())?;
     let own: HashSet<&String> = evidence.iter().collect();
-    let (mut stands, mut end) = (false, commit_seq);
+    let (mut stands, mut end, mut addressed) = (false, commit_seq, Vec::new());
     // A reader and a look at a stop for each part, since a project's ids are many.
     for decisions in decisions.chunks(width) {
         if stopped() {
@@ -445,15 +501,17 @@ fn clear_claims(
         }
         let (descriptors, evidence) = published_ids(decisions.iter())?;
         store.preview(Instant::now() + READ_WAIT, |preview| {
-            for id in &evidence {
-                let Some(standing) = preview.evidence_standing(id)? else {
+            for id in evidence {
+                let Some(standing) = preview.evidence_standing(&id)? else {
                     continue;
                 };
                 let is_held = held.contains(&standing.artifact_digest);
-                if project || is_held {
-                    let live = preview.live_evidence_of(&standing.artifact_digest)?;
-                    stands |= project && live.contains(id)
-                        || is_held && live.iter().all(|id| own.contains(id));
+                stands |= project && standing.live
+                    || is_held
+                        && (preview.live_evidence_of(&standing.artifact_digest)?.iter())
+                            .all(|id| own.contains(id));
+                if !standing.live && !is_forgotten_address(&standing.artifact_digest) {
+                    addressed.push(id);
                 }
             }
             for id in &descriptors {
@@ -464,19 +522,55 @@ fn clear_claims(
             Ok(())
         })?;
     }
-    Ok((!stands, end))
+    Ok((!stands, end, addressed))
 }
 
-/// The retirement of [`clear_claims`], in one commit where any is owed. Returns the digests of the artifacts that the
-/// evidence names.
+/// Overwrites the address and the length in the rows of the retired `evidence`, each with the descriptors that
+/// cite it, in the `history` of the store that they were read in. A commit whose rows another call has overwritten
+/// meanwhile is rolled back.
+fn forget_addresses(
+    store: &KernelStore,
+    evidence: &[String],
+    history: Option<CommitReadIncarnation>,
+    commit_seq: i64,
+    until: Until,
+) -> Result<(), KernelError> {
+    let history = history.ok_or(KernelError::NotFound)?;
+    for (index, evidence) in evidence.chunks(COMMIT_OBJECTS / 2).enumerate() {
+        if index > 0 {
+            std::thread::sleep(WRITER_TURN);
+        }
+        let (tip, ()) = store.preview(until.0, |_| Ok(()))?;
+        let mut none_owed = false;
+        let step = ("addresses", evidence);
+        let forgot = commit_owed(store, step, (commit_seq, tip), until, |envelope| {
+            store.require_incarnation(history)?;
+            let mut changed = false;
+            for id in evidence {
+                changed |= store.forget_artifact_address(envelope, id)?;
+            }
+            none_owed = !changed;
+            changed.then(String::new).ok_or(KernelError::NotFound)
+        });
+        if !none_owed {
+            forgot?;
+        }
+    }
+    Ok(())
+}
+
+/// The retirement of [`clear_claims`], in one commit where any is owed, and in further ones for the captures past
+/// [`COMMIT_OBJECTS`], each under a key of the tip ahead of it. Returns the digests of the artifacts that the evidence
+/// names: of the captures those that this call ends or that ended before, so that a repeat asks again for a file that a
+/// hold kept, and none that a live row cited at the read. The collector asks again.
 fn retire_claims(
     store: &KernelStore,
     decisions: &[ObjectRow],
     commit_seq: i64,
-    (deadline, stopped): Until,
+    until: Until,
 ) -> Result<BTreeSet<String>, KernelError> {
-    let (descriptors, evidence) = published_ids(decisions.iter())?;
-    let (tip, (owed, digests)) = store.preview(Instant::now() + READ_WAIT, |preview| {
+    let (descriptors, mut evidence) = published_ids(decisions.iter())?;
+    let (mut tip, read) = store.preview(Instant::now() + READ_WAIT, |preview| {
         let mut owed = false;
         for id in &descriptors {
             let state = preview.object_state(id)?;
@@ -486,36 +580,344 @@ fn retire_claims(
         for id in &evidence {
             if let Some(standing) = preview.evidence_standing(id)? {
                 owed |= standing.retirable;
-                digests.insert(standing.artifact_digest);
+                if !is_forgotten_address(&standing.artifact_digest) {
+                    digests.insert(standing.artifact_digest);
+                }
             }
         }
-        Ok((owed, digests))
+        let mut captures = BTreeSet::new();
+        for row in decisions {
+            for (id, standing) in preview.uncited_captures_of_decision(&row.object_id)? {
+                digests.insert(standing.artifact_digest);
+                if standing.retirable {
+                    captures.insert(id);
+                }
+            }
+        }
+        Ok((owed, digests, Vec::from_iter(captures)))
     })?;
-    if owed {
-        let intent = CommitIntent {
-            producer: PRODUCER.to_owned(),
-            operation_key: format!("claims:{commit_seq}@{tip}"),
-            request_digest: identity_digest(evidence.join("\u{1f}").as_bytes()),
-            actor: "daemon".to_owned(),
-            cause: "erased record retirement".to_owned(),
-        };
-        let budget = EvalBudget::new(Some(deadline), Arc::default());
-        store.commit_with_cancellable_wait(&budget, stopped, intent, false, |envelope| {
-            retire_descriptors(envelope, &descriptors)?;
-            retire_uncited_evidence(envelope, &evidence)?;
+    let (owed, digests, captures) = read;
+    let room = COMMIT_OBJECTS.saturating_sub(descriptors.len() + evidence.len());
+    let (within, over) = captures.split_at(room.min(captures.len()));
+    evidence.extend_from_slice(within);
+    let first = (owed || !within.is_empty()).then_some((&descriptors[..], &evidence[..]));
+    let further = over.chunks(COMMIT_OBJECTS).map(|ids| (&[][..], ids));
+    for (descriptors, evidence) in first.into_iter().chain(further) {
+        let step = (CLAIMS, evidence);
+        tip = commit_owed(store, step, (commit_seq, tip), until, |envelope| {
+            retire_descriptors(envelope, descriptors)?;
+            retire_uncited_evidence(envelope, evidence)?;
             Ok(String::new())
         })?;
     }
     Ok(digests)
 }
 
+/// Commits a step that the erase behind `commit_seq` owes for `evidence`, under a key of its `kind`, which a later tip
+/// makes anew, and returns its sequence. A receipt that stood at that tip already is none of this step's, and `Conflict`.
+fn commit_owed(
+    store: &KernelStore,
+    (kind, evidence): (&str, &[String]),
+    (commit_seq, tip): (i64, i64),
+    (deadline, stopped): Until,
+    operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
+) -> Result<i64, KernelError> {
+    let intent = CommitIntent {
+        producer: PRODUCER.to_owned(),
+        operation_key: format!("{kind}:{commit_seq}@{tip}"),
+        request_digest: identity_digest(evidence.join("\u{1f}").as_bytes()),
+        actor: "daemon".to_owned(),
+        cause: "erased record retirement".to_owned(),
+    };
+    let budget = EvalBudget::new(Some(deadline), Arc::default());
+    let receipt = store.commit_with_cancellable_wait(&budget, stopped, intent, false, operation)?;
+    if receipt.commit_seq <= tip {
+        return Err(KernelError::Conflict);
+    }
+    Ok(receipt.commit_seq)
+}
+
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+
     use host_runtime::CancelSignal;
+    use kernel::{ArtifactStorageStep, Sensitivity};
+    use rusqlite::Connection;
     use tokio_util::sync::CancellationToken;
 
     use super::*;
+    use crate::kernel_route_fixtures::{
+        DOMAIN, ensure_domain, ensure_route_scope, ingest_request, intent, memory_decision_spec,
+        seed_domain,
+    };
     use crate::request_budget::RequestBudget;
+
+    /// A receipt of the retirement's own key and digest stands at the tip already, of a commit that retired nothing. It is
+    /// no proof that the cited capture ended: the step fails, and at a later tip it retires the capture. It rejects a loop
+    /// that takes any receipt for a retirement.
+    #[test]
+    fn a_stored_receipt_that_retired_nothing_is_no_retirement() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(dir.path().join("kernel")).unwrap();
+        let project = dir.path().to_owned();
+        let mut scope = String::new();
+        let seeded = store.commit(intent("seed"), |envelope| {
+            ensure_domain(envelope, "memory")?;
+            scope = ensure_route_scope(envelope, &project)?.1;
+            Ok(String::new())
+        });
+        seeded.unwrap();
+        let request = kernel::ArtifactIngestRequest {
+            domain_id: "memory".to_owned(),
+            retention_class: kernel::HARNESS_CAPTURE_RETENTION_CLASS.to_owned(),
+            retain_until: Some(crate::now_ms() + 60_000),
+            ..ingest_request("said", b"made-up words", kernel::Sensitivity::Normal)
+        };
+        let capture = request.object_id.clone();
+        let cited = store.ingest_artifact(request).unwrap();
+        let noted = store.commit(intent("note"), |envelope| {
+            envelope.insert_decision(kernel::DecisionSpec {
+                evidence_id: Some(cited.evidence_id.clone()),
+                ..memory_decision_spec("note", &scope, "DECISION", "noted")
+            })?;
+            Ok(String::new())
+        });
+        noted.unwrap();
+        let retired = store.commit(intent("retire"), |envelope| {
+            envelope.retire_decision("note")?;
+            Ok(String::new())
+        });
+        let erased_at = retired.unwrap().commit_seq;
+        let (_, note) = store.object_states(&["note".to_owned()]).unwrap();
+        let note = [note[0].clone().unwrap().object];
+        let mut evidence = published_ids(note.iter()).unwrap().1;
+        evidence.push(capture.clone());
+        let spent = |tip: i64| CommitIntent {
+            producer: PRODUCER.to_owned(),
+            request_digest: identity_digest(evidence.join("\u{1f}").as_bytes()),
+            ..intent(&format!("claims:{erased_at}@{tip}"))
+        };
+        store
+            .commit(spent(erased_at + 1), |_| Ok(String::new()))
+            .unwrap();
+
+        let until: Until = (Instant::now() + READ_WAIT, &|| false);
+        let is_owed = || {
+            let read = store.preview(until.0, |preview| preview.evidence_standing(&capture));
+            read.unwrap().1.unwrap().retirable
+        };
+        let refused = retire_claims(&store, &note, erased_at, until);
+        assert_eq!((refused, is_owed()), (Err(KernelError::Conflict), true));
+        store
+            .commit(intent("later"), |_| Ok(String::new()))
+            .unwrap();
+        assert!(retire_claims(&store, &note, erased_at, until).is_ok());
+        assert!(!is_owed());
+        // The retirement's own receipt answers the intent built here, so the refusal above was of a receipt with its digest.
+        let replay = store.commit(spent(erased_at + 2), |_| Ok(String::new()));
+        assert!(replay.unwrap().replayed);
+    }
+
+    /// Another writer that asks for the store once a millisecond, as each commit does, gets it between every two commits of
+    /// the overwrite. The store has no writer beside the two, so a turn passes that one by only where the machine kept it
+    /// from asking for as long as the turn lasts: a loaded machine excuses a turn and fails nothing within the two minutes
+    /// of the test. It rejects an overwrite that takes the writer again at once, and one that a commit of another writer
+    /// behind its look at the tip fails.
+    #[test]
+    fn the_overwrite_gives_another_writer_a_turn_between_its_commits() {
+        const TURN: Duration = Duration::from_millis(3);
+        let dir = tempfile::tempdir().unwrap();
+        let store = &KernelStore::open(dir.path()).unwrap();
+        seed_domain(store);
+        let until = Instant::now() + Duration::from_secs(120);
+        let retired = |key: &str| {
+            let text = format!("The text of {key}.");
+            let request = ingest_request(key, text.as_bytes(), kernel::Sensitivity::Normal);
+            let id = request.object_id.clone();
+            let digest = store.ingest_artifact(request).unwrap().digest;
+            let retired = store.commit(intent(&format!("retire-{key}")), |envelope| {
+                envelope.retire_evidence(&id)?;
+                Ok(String::new())
+            });
+            retired.unwrap();
+            let gone = store.reclaim_artifact(&digest, crate::now_ms(), until);
+            assert_eq!(gone, Ok(true));
+            id
+        };
+        let read = store.capture_commit_read_target().unwrap();
+        let forget = |evidence: &[String], stopped: &dyn Fn() -> bool| {
+            forget_addresses(store, evidence, Some(read.incarnation), 1, (until, stopped))
+        };
+        let is_beside = std::cell::Cell::new(false);
+        // The first look at a stop stands behind the look at the tip and ahead of the writer.
+        let overtaken = forget(&[retired("overtaken")], &|| {
+            if !is_beside.replace(true) {
+                store
+                    .commit(intent("beside"), |_| Ok(String::new()))
+                    .unwrap();
+            }
+            false
+        });
+        assert_eq!((overtaken, is_beside.get()), (Ok(()), true));
+        // The overwrite's own commit stands behind that one, under the key of the tip ahead of both.
+        let writer = rusqlite::Connection::open(dir.path().join("kernel.sqlite")).unwrap();
+        let newest = "SELECT operation_key FROM commit_log ORDER BY commit_seq DESC LIMIT 1";
+        let newest: String = writer.query_row(newest, [], |row| row.get(0)).unwrap();
+        let looked_at = store.tip().unwrap() - 2;
+        assert_eq!(newest, format!("addresses:1@{looked_at}"));
+
+        // Each part is one row, named over and over.
+        let part = |part: u32| vec![retired(&format!("part-{part}")); COMMIT_OBJECTS / 2];
+        let evidence: Vec<String> = (0..12).flat_map(part).collect();
+        let ahead = store.tip().unwrap();
+        writer.busy_timeout(Duration::ZERO).unwrap();
+        let mut asked = Instant::now();
+        std::thread::scope(|scope| {
+            scope.spawn(move || {
+                let (mut stood, mut away) = (0, Duration::ZERO);
+                while stood < 12 {
+                    assert!(asked < until, "{stood} commits");
+                    std::thread::sleep(Duration::from_millis(1));
+                    let before = std::mem::replace(&mut asked, Instant::now());
+                    let is_ours = store.writer_is_free_for_test()
+                        && writer.execute_batch("BEGIN IMMEDIATE").is_ok();
+                    // From the start of the last try to the end of this one: only such a span can hold a whole turn that
+                    // no try took, and one that holds several is as long as all of them.
+                    let span = before.elapsed();
+                    if span >= TURN {
+                        away += span;
+                    }
+                    if is_ours {
+                        let tip = "SELECT MAX(commit_seq) FROM commit_log";
+                        let tip: i64 = writer.query_row(tip, [], |row| row.get(0)).unwrap();
+                        writer.execute_batch("ROLLBACK").unwrap();
+                        let stand = u32::try_from(tip - ahead).unwrap();
+                        let missed = stand.saturating_sub(stood + 1);
+                        assert!(away >= TURN * missed, "{missed} turns in {away:?}");
+                        (stood, away) = (stand, Duration::ZERO);
+                    }
+                }
+            });
+            // A machine that stops the other writer inside its turn for five seconds makes the store busy.
+            while let Err(error) = forget(&evidence, &|| false) {
+                assert_eq!(error, KernelError::Busy);
+            }
+        });
+        assert_eq!(store.tip().unwrap(), ahead + 12);
+    }
+
+    /// A store with every evidence object that the claim materializer can have published of `records` decisions, three of
+    /// each and all of one text, and the rows of those decisions.
+    fn published(dir: &Path, records: usize) -> (KernelStore, Vec<ObjectRow>) {
+        let store = KernelStore::open(dir).unwrap();
+        seed_domain(&store);
+        let decision = |record| ObjectRow {
+            object_id: format!("row-{record}"),
+            object_kind: "decision".to_owned(),
+            domain_id: DOMAIN.to_owned(),
+            source_kind: "fixture".to_owned(),
+            source_id: "fixture".to_owned(),
+            source_revision: 1,
+            created_commit_seq: 1,
+            invalidated_commit_seq: Some(1),
+            superseded_by: None,
+            sensitivity: Sensitivity::Normal,
+        };
+        let decisions: Vec<_> = (0..records).map(decision).collect();
+        for id in published_ids(decisions.iter()).unwrap().1 {
+            let mut request = ingest_request(&id, b"The erased text.", Sensitivity::Normal);
+            request.object_id = id;
+            store.ingest_artifact(request).unwrap();
+        }
+        (store, decisions)
+    }
+
+    /// How many rows of evidence are overwritten, and how many hold a length.
+    fn overwritten(store: &Connection) -> (i64, i64) {
+        let sql = "SELECT SUM(byte_length=0),SUM(byte_length>0) FROM evidence_meta";
+        let counts = store.query_row(sql, [], |row| Ok((row.get(0)?, row.get(1)?)));
+        counts.unwrap()
+    }
+
+    fn log_len(store: &Path) -> u64 {
+        let log = std::fs::metadata(store.join("kernel.sqlite-wal"));
+        log.unwrap().len()
+    }
+
+    /// A cancel that arrives while the overwrite waits for the writer between two of its commits ends the call there, though
+    /// the writer is free right behind it: the rows of the commit ahead of it are overwritten, the last one holds the
+    /// address, and the repeat takes it. The step's own looks at the stop are the signal: the first one behind the first
+    /// commit takes the writer, and the one behind the step's first vain try at it gives the cancel. It rejects an overwrite
+    /// that asks for no stop, one that tries again behind the cancel, and a checkpoint behind it.
+    #[test]
+    fn a_cancel_ends_the_overwrite_between_two_of_its_commits() {
+        let dir = tempfile::tempdir().unwrap();
+        // One row more than a commit takes.
+        let (store, decisions) = published(dir.path(), 43);
+        let writer = Connection::open(store.db_path_for_test()).unwrap();
+        let left = |stopped: &dyn Fn() -> bool| {
+            let until = (Instant::now() + Duration::from_secs(120), stopped);
+            left_outside(&store, &decisions, true, 1, Some(dir.path()), true, until)
+        };
+        // The tries that the store had made in vain when the writer was taken, and the looks that were told of the cancel.
+        let (taken, told) = (Cell::new(None), Cell::new(0));
+        let cancelled = || {
+            let tries = store.writer_wait_polls_for_test();
+            if taken.get().is_none() && overwritten(&writer).0 > 0 {
+                writer.execute_batch("BEGIN IMMEDIATE").unwrap();
+                taken.set(Some(tries));
+            }
+            if told.get() == 0 {
+                if taken.get().is_none_or(|taken| tries == taken) {
+                    return false;
+                }
+                writer.execute_batch("ROLLBACK").unwrap();
+            }
+            told.set(told.get() + 1);
+            assert!(told.get() < 10, "it asks on and on behind the cancel");
+            true
+        };
+        assert_eq!(left(&cancelled), Some("claim_artifacts"));
+        assert_eq!((told.get() > 0, overwritten(&writer)), (true, (128, 1)));
+        assert!(log_len(dir.path()) > 0, "no checkpoint runs behind it");
+        assert_eq!((left(&|| false), overwritten(&writer)), (None, (129, 0)));
+    }
+
+    /// The deadline passes between the overwrite's last commit and the second checkpoint: the rows are overwritten, the
+    /// checkpoint does not run, and the cause is the log. The repeat writes nothing and finds no cause. The test waits the
+    /// deadline out at that very point, which is the checkpoint that finds the rows overwritten. Where a loaded machine
+    /// spends the deadline ahead of the overwrite's commit, no row is overwritten and the next try has twice the time. It
+    /// rejects a `done` by the commit alone where the checkpoint could not run.
+    #[test]
+    fn a_deadline_between_the_overwrite_and_its_checkpoint_is_pending() {
+        let dir = tempfile::tempdir().unwrap();
+        let (store, decisions) = published(dir.path(), 1);
+        let reader = || Connection::open(store.db_path_for_test()).unwrap();
+        let left = |deadline: Instant| {
+            let until: Until = (deadline, &|| false);
+            left_outside(&store, &decisions, false, 1, Some(dir.path()), true, until)
+        };
+        let late = (0..10).find_map(|doubled| {
+            let deadline = Instant::now() + Duration::from_millis(250 << doubled);
+            let rows = reader();
+            store.on_storage_step_for_test(ArtifactStorageStep::LogTruncate, move || {
+                if overwritten(&rows).0 > 0 {
+                    std::thread::sleep(deadline.saturating_duration_since(Instant::now()));
+                }
+                None
+            });
+            let cause = left(deadline);
+            (overwritten(&reader()).0 > 0).then_some(cause)
+        });
+        assert_eq!(late, Some(Some("write_ahead_log")));
+        assert_eq!(overwritten(&reader()), (3, 0));
+        assert!(log_len(dir.path()) > 0, "the checkpoint did not run");
+        let tip = store.tip().unwrap();
+        let again = left(Instant::now() + Duration::from_secs(120));
+        assert_eq!((again, store.tip().unwrap()), (None, tip));
+        assert_eq!(log_len(dir.path()), 0);
+    }
 
     /// No route reaches a Kernel store without an open Memory Store; the arm answers that messages can be left. With
     /// one, a call that waits for the gate ends with its deadline or its cancel, and leaves the message and the gate.
@@ -549,6 +951,7 @@ mod tests {
             let waiting = WaitingMessages {
                 store: store.cloned(),
                 gate: Arc::clone(&gate),
+                held: Arc::default(),
             };
             let by = ("operator", 2);
             let home = Some(dir.path());
@@ -585,5 +988,41 @@ mod tests {
         assert_eq!(found["cause"], "claim_artifacts");
         assert_eq!(asked(Some(&queue), 30_000, false)["state"], "done");
         assert_eq!(pending(), 0);
+    }
+
+    /// Where the record behind a commit cannot be read, no start of the project says whether it was erased, so each goes.
+    /// Those of another project stay. The lock of the held repeats is poisoned here, as a holder that panicked leaves it:
+    /// the erase stands, so its clear goes past that.
+    #[test]
+    fn an_erased_record_that_cannot_be_read_takes_each_start_of_its_project() {
+        let dir = tempfile::tempdir().unwrap();
+        let kernel = KernelStore::open(dir.path().join("kernel")).unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let waiting = WaitingMessages {
+            store: None,
+            gate: Arc::default(),
+            held: Arc::default(),
+        };
+        let other = ProjectBinding::new(&dir.path().join("kernel"));
+        std::thread::scope(|scope| {
+            let holder = scope.spawn(|| {
+                let mut held = waiting.held.lock().unwrap();
+                held.hold_start_for_test(project.digest(), "own");
+                held.hold_start_for_test(&format!("{}:principal:a", project.digest()), "person's");
+                held.hold_start_for_test(other.digest(), "elsewhere");
+                panic!("a holder of the lock panics in this test");
+            });
+            assert!(holder.join().is_err());
+        });
+        assert!(waiting.held.is_poisoned());
+        let deadline = Instant::now() + READ_WAIT;
+        let settled = settle(&kernel, &project, ("absent", 1), &waiting, None, deadline);
+        assert_eq!(settled, Err(KernelError::NotFound));
+        let held = waiting.held.lock().unwrap_or_else(PoisonError::into_inner);
+        assert_eq!(held.held_starts_for_test(), ["elsewhere"]);
+        assert_eq!(
+            held.held_repeats_for_test(),
+            ["own", "person's", "elsewhere"]
+        );
     }
 }

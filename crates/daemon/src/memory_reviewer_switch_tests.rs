@@ -4615,7 +4615,6 @@ async fn contest_moves_a_contradicted_statement_from_the_block_to_labeled_search
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_automatic_dispute_keeps_a_restrictive_mark_written_after_its_read() {
     use crate::memory_reviewer::review_cycle::{Applied, ApplyScope, apply_proposal};
-    use crate::memory_reviewer::settlement::read_selected_proposal;
     use std::sync::atomic::{AtomicI64, Ordering};
 
     for (mark, kept, restated) in [
@@ -4629,21 +4628,9 @@ async fn an_automatic_dispute_keeps_a_restrictive_mark_written_after_its_read() 
         let summary = stated(THURSDAY);
         let id = memory_id(&rig, &summary).await;
         let root = rig.project.to_string_lossy();
-        let outcomes = list_review_outcomes(&rig.store, &root, None, 16).unwrap();
-        assert_eq!(outcomes.outcomes.len(), 1);
-        let job = &outcomes.outcomes[0].causal_identity;
+        let (selected, job, [kernel_incarnation, memstore_incarnation]) = selected_proposal(&rig);
         let kernel = rig.handler.kernel.kernel_store().unwrap();
         let project = kernel_routes::ProjectBinding::new(&rig.project);
-        let budget = kernel::applicability::EvalBudget::new(
-            Some(std::time::Instant::now() + Duration::from_secs(5)),
-            Arc::default(),
-        );
-        let kernel_incarnation = kernel
-            .database_incarnation_id_within_budget(&budget)
-            .unwrap();
-        let memstore_incarnation = rig.store.memory_reviewer_store_incarnation().unwrap();
-        let selected = read_selected_proposal(&kernel, &rig.store, &root, job, crate::now_ms())
-            .expect("a validated, still actionable retirement");
         assert_eq!(selected.proposal.action, kernel::ProposalAction::Retire);
         assert!(
             matches!(&selected.proposal.target, kernel::ProposalTarget::Memory(target) if target.object_id == id)
@@ -4690,7 +4677,7 @@ async fn an_automatic_dispute_keeps_a_restrictive_mark_written_after_its_read() 
                 &kernel,
                 &rig.store,
                 scope,
-                job,
+                &job,
                 ReviewApply::Contest,
                 Some(&later),
                 crate::now_ms(),
@@ -4758,13 +4745,18 @@ async fn an_automatic_dispute_keeps_a_restrictive_mark_written_after_its_read() 
     }
 }
 
-/// A proposal whose target `contest` disputed stays acceptable: the dispute is recorded as an admission of its own, the statement's last change is the one the proposal names, and the Kernel acceptance `review.accept` runs retires the statement.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_proposal_whose_target_contest_disputed_is_still_accepted() {
-    let rig = reviewed(ReviewApply::Contest).await;
-    assert_eq!(rig.active_review_holds(), 1);
+/// The proposal that the one review of `rig` selected, with the causal identity of its job and the incarnations of the
+/// Kernel and of the Memory Store that an acceptance of it runs under.
+fn selected_proposal(
+    rig: &Rig,
+) -> (
+    crate::memory_reviewer::settlement::SelectedProposal,
+    String,
+    [String; 2],
+) {
     let root = rig.project.to_string_lossy().to_string();
     let outcomes = list_review_outcomes(&rig.store, &root, None, 16).unwrap();
+    assert_eq!(outcomes.outcomes.len(), 1);
     let identity = outcomes.outcomes[0].causal_identity.clone();
     let kernel = rig.handler.kernel.kernel_store().unwrap();
     let budget = kernel::applicability::EvalBudget::new(
@@ -4782,7 +4774,75 @@ async fn a_proposal_whose_target_contest_disputed_is_still_accepted() {
         &identity,
         crate::now_ms(),
     )
-    .expect("the disputed proposal reads under its hold");
+    .expect("the proposal reads under its hold");
+    (
+        selected,
+        identity,
+        [kernel_incarnation, memstore_incarnation],
+    )
+}
+
+/// `review.accept` from a route that names a person applies a proposal to a statement of the project. Its gate is the
+/// owner's acceptance record, and it is not held to the rule that `kernel.commit` keeps on such a route. The statement
+/// leaves what a session that names nobody finds.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_acceptance_from_a_named_route_retires_a_statement_of_the_project() {
+    use crate::memory_reviewer::activation::{ACCEPTANCE_RECORD, ACTIVATION_DIR};
+    use std::os::unix::fs::PermissionsExt;
+    let rig = reviewed(ReviewApply::Contest).await;
+    let (selected, identity, [kernel_incarnation, memstore_incarnation]) = selected_proposal(&rig);
+    let kernel::ProposalTarget::Memory(target) = &selected.proposal.target else {
+        panic!("{:?}", selected.proposal.target)
+    };
+    let kernel = rig.handler.kernel.kernel_store().unwrap();
+    let ids = [target.object_id.clone()];
+    let rows = kernel.decisions_for_objects_as_of(&ids, kernel.tip().unwrap());
+    let project = kernel_routes::ProjectBinding::new(&rig.project).scope_id();
+    assert_eq!(rows.unwrap()[0].scope_id, Some(project));
+
+    // The owner's record opens acceptance for the two live stores.
+    let home = tempfile::tempdir().unwrap();
+    let dir = home.path().join(ACTIVATION_DIR);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let record = json!({"schema": 1, "kernel_incarnation": kernel_incarnation,
+        "memstore_incarnation": memstore_incarnation, "evidence": "the owner's review"});
+    let path = dir.join(ACCEPTANCE_RECORD);
+    std::fs::write(&path, record.to_string()).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+    let set = rig.handler.memory_reviewer_home.set(home.path().to_owned());
+    set.expect("the rig names no home");
+
+    let route = test_route(91);
+    let binding = SessionBinding {
+        config: rig.config.clone(),
+        principal: Some("alice".to_owned()),
+        ..binding_with_harness(rig.project.to_str().unwrap(), "pi", "alice-1")
+    };
+    rig.handler.bind_route(route, binding);
+    let request = json!({"method": "review.accept", "session_id": "alice-1",
+        "project_root": rig.project, "causal_identity": identity, "operation_key": "hers",
+        "reference": selected.reference, "target": selected.proposal.target});
+    let answer = rig.handler.dispatch_value_for_test(route, request).await;
+    let answer = memory_auto_delivery_tests::body(answer);
+    assert_eq!(answer["kind"], "settled", "{answer}");
+    let effect = &answer["settlement"]["effect"];
+    assert_eq!(effect["kind"], "retired", "{answer}");
+    assert_eq!(effect["object_id"], ids[0], "{answer}");
+    assert_eq!(
+        rig.search().await,
+        [(stated(LINTER), "visible".to_string())]
+    );
+}
+
+/// A proposal whose target `contest` disputed stays acceptable: the dispute is recorded as an admission of its own, the statement's last change is the one the proposal names, and the Kernel acceptance `review.accept` runs retires the statement.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_proposal_whose_target_contest_disputed_is_still_accepted() {
+    let rig = reviewed(ReviewApply::Contest).await;
+    assert_eq!(rig.active_review_holds(), 1);
+    let root = rig.project.to_string_lossy().to_string();
+    let kernel = rig.handler.kernel.kernel_store().unwrap();
+    let (selected, identity, [kernel_incarnation, memstore_incarnation]) = selected_proposal(&rig);
     let accepted = crate::memory_reviewer::settlement::accept_selected_proposal(
         &kernel,
         rig.store
@@ -6166,6 +6226,109 @@ async fn a_session_review_brings_no_rejected_rule_back() {
         );
         let served = searched(&rig, rule).await;
         assert_eq!(served.is_empty(), rejects, "{case}: {served:?}");
+    }
+}
+
+/// A labeled row that a person rejected, here one of work in progress, stays out on the road of the session review too. A later message passes its words on, and the review reads them as a change of the rule that stands: no row of them is served, and no line of the block shows them. The user's own sentence of those words replaces the rule, as it does with no such row there. Without the rejection the words passed on are recorded and contest the rule.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_session_review_brings_no_rejected_report_back() {
+    let sentence = "Branches are cut on Tuesdays from now on.";
+    let reported = format!("Assistant reported: {sentence}");
+    for (rejects, speaker) in [
+        (false, "other"),
+        (false, "absent"),
+        (true, "other"),
+        (true, "absent"),
+        (true, "user"),
+    ] {
+        let case = format!("rejects {rejects}, {speaker}");
+        let rig = thursday_stated().await;
+        let note = [("note", "assistant", sentence)];
+        memory_auto_delivery_tests::capture(&rig.handler, FIRST, "s1", &note, |text, _| {
+            vec![memory_auto_delivery_tests::classed(text, "current_work")]
+        })
+        .await;
+        let id = memory_id(&rig, &reported).await;
+        if rejects {
+            dispose(&rig, &id, "explicit_reject").await;
+        }
+        rig.publish_later("later-1", 1_700_000_000_000, sentence)
+            .await;
+        rig.settle_capture().await;
+        let kernel = rig.handler.kernel.kernel_store().unwrap();
+        // Each memory and each statement record, hidden and retired ones too.
+        let held = || {
+            let history = kernel.object_history_as_of(kernel.tip().unwrap()).unwrap();
+            let mut held = history.objects;
+            held.retain(|object| {
+                object.object_kind == "decision"
+                    && ["memory", "user-statements"].contains(&object.domain_id.as_str())
+            });
+            held
+        };
+        let before = held();
+        let answer = change("s1", "replaced", "m1", sentence, speaker, "high");
+        // A speaker that the closed form does not know drops the change; one that the answer leaves out is unsettled.
+        rig.answers(&[&answer.replace(r#""speaker":"absent","#, "")]);
+        rig.drain().await;
+        assert_eq!(detection_attempts(&rig).len(), 2, "{case}");
+
+        assert_eq!(held() == before, rejects && speaker != "user", "{case}");
+        let mut served: Vec<(String, String)> = (searched(&rig, sentence).await.into_iter())
+            .map(|(summary, visibility, _)| (summary, visibility))
+            .collect();
+        served.sort();
+        let row = |text: &str, visibility: &str| (text.to_owned(), visibility.to_owned());
+        let expected = match (rejects, speaker) {
+            (false, _) => vec![
+                row(&reported, "labeled"),
+                row(&format!("Relayed text: {sentence}"), "labeled"),
+            ],
+            (true, "user") => vec![row(&stated(sentence), "visible")],
+            (true, _) => vec![],
+        };
+        assert_eq!(served, expected, "{case}");
+        let block = rig.block().await;
+        assert_eq!(
+            (block.contains(THURSDAY), block.contains(sentence)),
+            (speaker != "user", !rejects || speaker == "user"),
+            "{case}: {block}"
+        );
+    }
+}
+
+/// A stored memory that does not decode can hold the words of any report. Beside one a session review writes no row and no contest of words passed on, which it writes while that memory decodes. The damaged one is a rejected report of other words, so no page reads it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_session_review_leaves_words_passed_on_beside_a_damaged_memory() {
+    let sentence = "Branches are cut on Tuesdays from now on.";
+    for is_damaged in [false, true] {
+        let rig = thursday_stated().await;
+        let note = [("note", "assistant", "The archive is checked by hand.")];
+        memory_auto_delivery_tests::capture(&rig.handler, FIRST, "s1", &note, |text, _| {
+            vec![memory_auto_delivery_tests::classed(text, "lasting")]
+        })
+        .await;
+        let id = memory_id(&rig, "Assistant reported: The archive is checked by hand.").await;
+        dispose(&rig, &id, "explicit_reject").await;
+        if is_damaged {
+            let store = rig._dir.path().join("kernel").join("kernel.sqlite");
+            let store = rusqlite::Connection::open_with_flags(
+                store,
+                rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE,
+            );
+            let change = "UPDATE decisions SET decision_payload=x'5b' WHERE object_id=?1";
+            assert_eq!(store.unwrap().execute(change, [&id]), Ok(1));
+        }
+        rig.publish_later("later-1", 1_700_000_000_000, sentence)
+            .await;
+        rig.settle_capture().await;
+        rig.answers(&[&change("s1", "replaced", "m1", sentence, "other", "high")]);
+        rig.drain().await;
+        assert_eq!(detection_attempts(&rig).len(), 2, "{is_damaged}");
+        assert_eq!(searched(&rig, sentence).await.is_empty(), is_damaged);
+        let block = rig.block().await;
+        assert!(block.contains(THURSDAY), "{is_damaged}: {block}");
+        assert_eq!(block.contains(sentence), !is_damaged, "{block}");
     }
 }
 

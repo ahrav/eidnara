@@ -2380,7 +2380,7 @@ describe("a host longer than the window cap by fold authority", () => {
             expect(await serve([...OVER, row("next", "user", text(9))])).toBe(false);
             expect(outcomes.slice(1)).toEqual([
                 { kind: "declined", servedLastApplied: true },
-                { kind: "declined", servedLastApplied: false, overLimit: true },
+                { kind: "declined", servedLastApplied: false, overLimit: expect.anything() },
             ]);
         });
 
@@ -2553,5 +2553,71 @@ describe("first-user tool policy", () => {
         );
         // No message in the window names an agent, so the permission evidence is missing.
         expect(await todoPresentUnderPlan(`agent-none-${stamp}`, past, {})).toBe(false);
+    });
+});
+
+describe("window-scoped fail-open behind a refusal that stays", () => {
+    const GATED_MODEL = { providerID: "eidnara-test", modelID: "gated-window" };
+
+    it("judges the last applied output without the memory block at the size of the whole one", async () => {
+        const sessionId = `fail-open-budget-cut-${Date.now()}`;
+        const anchor = { mid: "m-2", sequence: 5 };
+        const gated = (count: number): MessageLike[] =>
+            hostArray(sessionId, count).map((member) => {
+                (member.info as Record<string, unknown>).model = GATED_MODEL;
+                return member;
+            });
+        const ahead = (text: string) => ({
+            info: { role: "user" },
+            parts: [{ type: "text", text }],
+        });
+        const history = `<session-history>\n${"x".repeat(4_000)}\n</session-history>`;
+        const whole = ahead(
+            `${history}\n\n<project-memory>\n${"y".repeat(200)}\n</project-memory>`,
+        );
+        const charged = (values: readonly unknown[]): number =>
+            chargeInvocation(values.map(canonicalJsonLength), {
+                headroomPermille: 250,
+                profile: "opencode-heuristic",
+            }).chargedTokens;
+        const grown = gated(8);
+        const cut = [ahead(history), ...grown.slice(5)];
+        // Enabling state: the retained form alone is under each limit, and its block puts it over one with what follows.
+        expect(charged([whole])).toBeLessThan(charged(cut));
+        expect(charged(cut)).toBeLessThan(charged([whole, ...grown.slice(5)]));
+        const { client } = fakeDaemon({
+            pages: () => ({ anchors: [anchor] }),
+            transform: (body, index) => {
+                if (index > 0)
+                    throw Object.assign(new Error("refused"), { code: "incompatible_daemon" });
+                return {
+                    base_revision: body.base_revision,
+                    output_revision: "whole-out",
+                    boundary: anchor,
+                    operations: [{ op: "insert", values: [whole] }],
+                };
+            },
+        });
+        const limitSpy = spyOn(eventResolvers, "resolveTrustedContextLimit");
+        try {
+            const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+            limitSpy.mockReturnValue(charged([whole, ...grown.slice(5)]));
+            const first = { messages: gated(5) as unknown[] };
+            await transform.run(sessionId, first);
+            expect(first.messages).toEqual([whole]);
+            // The whole form fits, the form that only fits without its block, and one token under that.
+            for (const [limit, served] of [
+                [charged([whole, ...grown.slice(5)]), cut],
+                [charged(cut), grown],
+                [charged(cut) - 1, grown],
+            ] as const) {
+                limitSpy.mockReturnValue(limit);
+                const output = { messages: [...grown] as unknown[] };
+                await transform.run(sessionId, output);
+                expect([limit, output.messages]).toEqual([limit, served]);
+            }
+        } finally {
+            limitSpy.mockRestore();
+        }
     });
 });

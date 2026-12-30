@@ -316,7 +316,7 @@ describe("daemon command contract", () => {
                     .filter((line) => line.startsWith("Capture")),
             ).toEqual([
                 "Capture queue: waiting 3, leased 1, retrying 2, paused 1 (next pause ends 29 min after the sample), prepared 0; oldest 26 h; sampled 3 h ago",
-                "Capture outcomes: given up 1 that the store still holds; since the daemon started, stored 12, ended with their session 0, offers refused by a full queue 16",
+                "Capture outcomes: given up 1 that the store still holds; since the daemon started, stored 12, ended by a delete of their session 0, offers refused by a full queue 16",
             ]);
             told.stdout.length = 0;
             await runDaemonCommand([command, "--json"], told.dependencies);
@@ -368,6 +368,31 @@ describe("daemon command contract", () => {
 
         // No readiness block at all (start/stop results) renders no readiness lines.
         expect(renderDaemonHuman(result("stop"))).not.toContain("Readiness");
+    });
+
+    test("status tells a kernel with no required consumer as a warning and exits 0", async () => {
+        const told = harness((command) =>
+            result(command, {
+                readiness: {
+                    transport: { state: "ready", reason: "healthy" },
+                    kernel: { state: "ready", reason: "no_required_consumer" },
+                },
+                checks: [
+                    {
+                        id: "readiness.kernel",
+                        status: "warn",
+                        reason: "no_required_consumer",
+                        remediation: null,
+                    },
+                ],
+            }),
+        );
+
+        expect(await runDaemonCommand(["status"], told.dependencies)).toBe(0);
+        const lines = told.stdout.join("\n").split("\n");
+        expect(lines).toContain("Daemon status: running (healthy)");
+        expect(lines).toContain("Check readiness.kernel: warn (no_required_consumer)");
+        expect(told.stderr).toEqual([]);
     });
 
     test("a daemon doctor that throws adds no harness storage line", async () => {

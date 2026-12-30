@@ -27,7 +27,7 @@ import {
     parseAntiMemoryContent,
 } from "../../shared/kernel-client/anti-memory";
 import { isRecord } from "../../shared/record-type-guard";
-import { FINDING_CATEGORY } from "../eidnara-memory/constants";
+import { EIDNARA_MEMORY_SOURCE_ID, FINDING_CATEGORY } from "../eidnara-memory/constants";
 import {
     MAX_QUERY_ATOMS,
     MAX_RENDER_FIELD_BYTES,
@@ -51,8 +51,9 @@ export interface MemorySearchResult {
     matchType: KernelMemoryMatchType;
     /** The route lanes that ranked a `fused` result. */
     lanes?: readonly string[];
-    sourceName?: string;
-    policyLabel?: string;
+    /** Present where the row is recorded under the memory tool's lineage. Its absence says nothing of the writer: the row can be capture's, another writer's, or a captured memory that the tool revised. */
+    sourceName?: typeof EIDNARA_MEMORY_SOURCE_ID;
+    policyLabel?: "labeled" | "stale";
     /** The causal class the daemon's route validated a `fused` result's claim under: `direct_observation`, `derived_reinjection`, or `unknown`. */
     provenance?: RouteCausality;
     /** Exact SHA-256 digest of the served revision's content bytes. */
@@ -97,7 +98,7 @@ export interface AntiMemorySearchResult {
     matchType: KernelMemoryMatchType | "semantic";
     /** The route lanes that ranked a `fused` result. */
     lanes?: readonly string[];
-    policyLabel?: string;
+    policyLabel?: "labeled" | "stale";
     /** The causal class the daemon's route validated a `fused` result's claim under. */
     provenance?: RouteCausality;
 }
@@ -201,10 +202,13 @@ export function prepareSnapshotWords(query: string): SnapshotWords {
 }
 
 /** The attribution that capture puts ahead of a quotation in a summary (host wire protocol, section 7.9): `USER_STATED`, `RELAYED_TEXT` or `ASSISTANT_REPORTED` of the daemon's `memory_capture.rs`. The list is a copy and changes with those. */
-const CAPTURE_LABEL = /^(?:User stated|Relayed text|Assistant reported): /;
+export const CAPTURE_LABEL = /^(?:User stated|Relayed text|Assistant reported): /;
+
+/** What capture puts ahead of a pasted block of a user message (host wire protocol, section 7.9): a copy of `LABEL` of the daemon's `pasted_text.rs`, which changes with it. It names a message and no writer, so it is no attribution, and the words that terms are looked for in keep it. */
+export const PASTED_LABEL = /^From a user message: /;
 
 /**
- * The text that terms are looked for in: the summary and the rationale. A capture row gives the summary without its label
+ * The text that terms are looked for in: the summary and the rationale. A capture row gives the summary without its attribution label
  * and, of its `record`, the `lead` and `quote` alone; a rationale that is no record stays whole. The label and the record's
  * keys and fixed values repeat from rule to rule, so a term that matched them would find rules that do not say it.
  *
@@ -263,12 +267,12 @@ export const CONTEST_ID_CHARS = 128;
 
 const PLAIN_CONTEST_ID = new RegExp(`^[A-Za-z0-9_.:-]{1,${CONTEST_ID_CHARS}}$`);
 
-/** Whether the id of a memory that a row's record names, as what contests, ends or changes it, is shown as written. It judges the characters and the length alone. The search quotes any other id, and the memory list leaves it out. */
+/** Whether the id of a memory that a row's record names, as what contests, ends or changes it, is shown as written. It judges the characters and the length alone. The search quotes any other id. The memory list leaves it out of a change, and prints that of a contesting memory as `markableId` writes it. */
 export function isPlainContestId(id: string): boolean {
     return PLAIN_CONTEST_ID.test(id);
 }
 
-/** IDs outside `PLAIN_CONTEST_ID` use `contestExcerpt`'s bounded quoting to contain writer-controlled text (host wire protocol, section 7.9). */
+/** IDs outside `PLAIN_CONTEST_ID` use `contestExcerpt`'s bounded quoting to contain writer-controlled text (host wire protocol, section 7.9). The header of a search result shows its own id by the same rule, and that of a memory its category as well. */
 export function contestMemoryId(id: string): string {
     return isPlainContestId(id) ? id : contestExcerpt(id);
 }
@@ -467,12 +471,13 @@ export async function resolveContests(args: {
         : undefined;
 }
 
-/** A rejected-approach row emits `anti_memory`. An unparseable stored summary becomes a warning carrying the raw summary as the rejected strategy. Callers pass a previously parsed `antiMemory` value to reuse the parse result. */
+/** A rejected-approach row emits `anti_memory`. An unparseable stored summary becomes a warning carrying the raw summary as the rejected strategy. Callers pass a previously parsed `antiMemory` value to reuse the parse result, and `stale` as the `policyLabel` of a row marked so. */
 export function memoryResultFromRow(
     row: ReadRow,
     score: number,
     matchType: KernelMemoryMatchType,
     antiMemory = antiMemoryPayloadOfRow(row),
+    policyLabel: KernelMemorySearchResult["policyLabel"] = row.labeled ? "labeled" : undefined,
 ): KernelMemorySearchResult {
     const decision = row.decision;
     if (decision?.decision_kind === ANTI_MEMORY_CATEGORY) {
@@ -489,12 +494,12 @@ export function memoryResultFromRow(
             rejectedStrategy: payload?.rejectedStrategy ?? decision.payload.summary,
             rejectionReason:
                 payload?.rejectionReason ??
-                "stored anti-memory payload is unparseable; the approach stays rejected",
+                `stored anti-memory payload is unparseable${policyLabel === "stale" ? "" : "; the approach stays rejected"}`,
             saferAlternative: payload?.saferAlternative ?? null,
             // `rowText` ranks the rationale, so the warning carries it too; a hit matched only in the rationale would otherwise display none of the matched terms and read as unrelated.
             ...(decision.payload.rationale ? { rationale: decision.payload.rationale } : {}),
             matchType,
-            ...(row.labeled ? { policyLabel: "labeled" } : {}),
+            ...(policyLabel ? { policyLabel } : {}),
         };
     }
     const contestingMemoryId = decision ? contestingMemoryOf(row, decision) : undefined;
@@ -513,7 +518,11 @@ export function memoryResultFromRow(
         objectId: row.object.object_id,
         category: decision?.decision_kind ?? row.object.object_kind,
         matchType,
-        ...(row.labeled ? { policyLabel: "labeled" } : {}),
+        // By the row's lineage and not by its text, which can open with the words of a quotation.
+        ...(row.object.source_id === EIDNARA_MEMORY_SOURCE_ID
+            ? { sourceName: EIDNARA_MEMORY_SOURCE_ID }
+            : {}),
+        ...(policyLabel ? { policyLabel } : {}),
         ...(contestingMemoryId === undefined ? {} : { contestingMemoryId }),
         ...(work === undefined ? {} : { work }),
         ...(changedBy === undefined ? {} : { changedBy }),
@@ -529,7 +538,7 @@ export interface KernelMemorySearchArgs {
     ids?: readonly string[] | null;
     /** Objects already rendered in the injected baseline; a hit on one spends budget on visible text. */
     excludeObjectIds?: ReadonlySet<string> | null;
-    /** The rows that a person marked stale. A row says that it is labeled and not why, so the caller asks the daemon. */
+    /** The rows marked stale, which a text query puts last and labels `stale`. A row says that it is labeled and not why, so the caller asks the daemon. */
     stale?: ReadonlySet<string>;
     /** Expiry filtering compares timestamps against `nowMs`; defaults to the wall clock. */
     nowMs?: number;
@@ -541,7 +550,7 @@ function isExpiredAntiMemoryRow(row: ReadRow, nowMs: number): boolean {
     return payload != null && antiMemoryExpired(payload, nowMs);
 }
 
-/** An object-id query resolves exactly (in id order); text ranks rows by the share of query terms that `rowText` holds, and a captured memory whose record names the whole query as its session or message as an exact match of score 1, ties broken by newest first, with the rows in `stale` behind all others. A text query with no term of two characters matches nothing, also where it is such an id. `excludeObjectIds` applies to every text query; object-id queries ignore `excludeObjectIds` because an explicit id names one object and resolves even when the injected baseline already renders it. Either path returns `null` when nothing matches so the caller can fall through to the other sources. */
+/** An object-id query resolves exactly (in id order); text ranks rows by the share of query terms that `rowText` holds, and a captured memory whose record names the whole query as its session or message as an exact match of score 1, ties broken by newest first, with the rows in `stale` behind all others and labeled `stale`. A text query with no term of two characters matches nothing, also where it is such an id. `excludeObjectIds` applies to every text query; object-id queries ignore `excludeObjectIds` because an explicit id names one object and resolves even when the injected baseline already renders it. Either path returns `null` when nothing matches so the caller can fall through to the other sources. */
 export function searchKernelMemoryRows(
     args: KernelMemorySearchArgs,
 ): KernelMemorySearchResult[] | null {
@@ -563,7 +572,13 @@ export function searchKernelMemoryRows(
     );
     const words = typeof args.query === "string" ? prepareSnapshotWords(args.query) : args.query;
     const scored = rankLexicalRows(candidates, words, args.limit, args.stale).map((entry) =>
-        memoryResultFromRow(entry.row, entry.score, entry.matchType),
+        memoryResultFromRow(
+            entry.row,
+            entry.score,
+            entry.matchType,
+            undefined,
+            args.stale?.has(entry.row.object.object_id) ? "stale" : undefined,
+        ),
     );
     return scored.length > 0 ? scored : null;
 }

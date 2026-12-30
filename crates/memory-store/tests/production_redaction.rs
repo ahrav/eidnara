@@ -636,6 +636,7 @@ fn lineage_copy_links_source_scans_without_rescanning_and_survives_source_deleti
     };
     let outcome = store
         .descend_lineage(LineageDescentRequest {
+            project_root: None,
             target_key: "target",
             expected_target_row_version: None,
             edge_id: 1,

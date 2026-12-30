@@ -195,6 +195,12 @@ async fn a_kernel_store_whose_file_cannot_be_read_is_unavailable_and_not_unsuppo
     let request = read_with(&daemon.project, &json!({}));
     let answer = daemon.call(daemon.route, request).await;
     assert_state(&answer, "unavailable", Some("store_unavailable"));
+    // The state is answered ahead of the body, whose further member no answer names, and with no number beside it.
+    let mut show = route_request("kernel.project.show", "session-a", &daemon.project);
+    show["ids"] = json!([]);
+    let shown = daemon.call(daemon.route, show).await;
+    let unready = json!({"kind": "unavailable", "reason": "store_unavailable"});
+    assert_eq!(shown, json!({"state": unready}));
     daemon.handler.shutdown().await.unwrap();
 
     mode(0o600);
@@ -5636,6 +5642,84 @@ async fn a_disposition_preview_judges_later_operations_after_earlier_ones() {
         stored_disposition(&daemon, "decision-object-1"),
         "quarantined"
     );
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// Behind a rejection the way back is `mark_stale`, which rests on the approval
+/// that the decision's own admission names. A client previews the two in one
+/// request to learn whether that way stands: with a valid approval the second
+/// is not denied, and the store is as it was.
+#[tokio::test]
+async fn a_disposition_preview_grants_the_way_back_from_a_rejection_under_a_valid_approval() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    assert_state(
+        &daemon
+            .commit("create", vec![insert_decision(1)], vec![])
+            .await,
+        "available",
+        None,
+    );
+    let scope_id = daemon.project_scope_id().await;
+    seed_approval(&daemon, "approval-1", Some(&scope_id));
+    daemon
+        .store()
+        .commit(intent("verify"), |envelope| {
+            let mut verified = admission(
+                "decision-object-1",
+                EventKind::Verify,
+                None,
+                (SourceClass::ModelInference, TaintClass::AssistantInference),
+            );
+            verified.event.approval_object_id = Some("approval-1".to_string());
+            envelope.record_admission(verified)?;
+            Ok(String::new())
+        })
+        .unwrap();
+    let before = write_counts(&daemon);
+
+    let operations = ["explicit_reject", "mark_stale"]
+        .map(|event| disposition("decision-object-1", event))
+        .to_vec();
+    let previewed = daemon.commit_by_user("way-back", operations, true).await;
+    assert_state(&previewed, "available", None);
+    let judged: Vec<_> = previewed["previews"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|preview| {
+            [
+                "object_id",
+                "event",
+                "previous_disposition",
+                "disposition",
+                "denied",
+            ]
+            .map(|member| preview[member].clone())
+        })
+        .collect();
+    assert_eq!(
+        json!(judged),
+        json!([
+            [
+                "decision-object-1",
+                "explicit_reject",
+                "active",
+                "rejected",
+                false
+            ],
+            [
+                "decision-object-1",
+                "mark_stale",
+                "rejected",
+                "stale",
+                false
+            ],
+        ]),
+        "{previewed}"
+    );
+    assert_eq!(write_counts(&daemon), before);
+    assert_eq!(stored_disposition(&daemon, "decision-object-1"), "active");
     daemon.handler.shutdown().await.unwrap();
 }
 

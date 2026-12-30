@@ -120,12 +120,20 @@ describe("plugin factory with a config file that holds an unknown key", () => {
         try {
             writeConfig(join(directory, ".eidnara", "eidnara.jsonc"), { principal: "mallory" });
             const server = await freshPluginServer();
-            for (const user of [{ principal: "alice" }, {}]) {
-                writeConfig(join(configHome, "eidnara", "eidnara.jsonc"), user);
+            const file = join(configHome, "eidnara", "eidnara.jsonc");
+            const from = Date.now();
+            for (const user of [{ principal: "Jos\u{e9} Jose\u{301} " }, {}]) {
+                writeConfig(file, user);
                 const hooks = await server({ directory, client: fakeClient().client });
                 await disposeInstance(hooks, directory);
             }
-            expect(principalSpy.mock.calls).toEqual([["alice"], [undefined]]);
+            const readAtMs = principalSpy.mock.calls[0]?.[0]?.readAtMs;
+            expect(principalSpy.mock.calls).toEqual([
+                [{ name: "Jos\u{e9} Jose\u{301} ", file, readAtMs: expect.any(Number) }],
+                [undefined],
+            ]);
+            expect(readAtMs).toBeGreaterThanOrEqual(from);
+            expect(readAtMs).toBeLessThanOrEqual(Date.now());
 
             // An instance leaves the name of those that run as it is over a user file that is there and cannot be read.
             const userFile = join(configHome, "eidnara", "eidnara.jsonc");
@@ -154,6 +162,36 @@ describe("plugin factory with a config file that holds an unknown key", () => {
             principalSpy.mockRestore();
             moduleTransport.configurePrincipal(undefined);
         }
+    });
+
+    // Rejects a notice that names this cause for any lost token of the name, for the file of another member or for any read
+    // that failed, and a refusal that starts the client or a daemon all the same.
+    test("a name file that is not UTF-8 is named as the cause of the refusal, and no other cause is", async () => {
+        const server = await freshPluginServer();
+        const file = join(configHome, "eidnara", "eidnara.jsonc");
+        const today =
+            "cannot be read as a name of 1 to 256 bytes, or a {env:} or {file:} in it gave no value, or the file does not parse.";
+        for (const [user, cause] of [
+            [
+                { principal: "{file:./name}" },
+                "names a file that is not UTF-8, so its name cannot be read.",
+            ],
+            // A directory, which is no file to read either, beside another member whose file is not UTF-8.
+            [{ principal: "{file:.}", language: "{file:./name}" }, today],
+        ] as const) {
+            logErrorSpy.mockClear();
+            const configPath = writeConfig(file, user);
+            const name = Buffer.from("Jos\u{e9}", "latin1");
+            writeFileSync(join(configHome, "eidnara", "name"), name);
+            expect(await server({ directory, client: fakeClient().client })).toEqual({});
+            expect(refusalLogLines()).toEqual([
+                `[eidnara] Eidnara is off: The "principal" in ${configPath} ${cause} ` +
+                    "Without the name, your statements would be stored as the project's. " +
+                    "Correct the file, or take the name out. Restart OpenCode after fixing the file.",
+            ]);
+        }
+        expect(rpcStartSpy).not.toHaveBeenCalled();
+        expect(demandStartSpy).not.toHaveBeenCalled();
     });
 
     test("a user config key gives empty hooks and an error log line, and the same server activates after repair", async () => {
@@ -258,6 +296,55 @@ describe("plugin factory with a config file that holds an unknown key", () => {
             warned.mockRestore();
             authority.mockRestore();
             await disposeInstance(started, sub);
+        }
+    });
+
+    test.each([
+        ["stops an open session where the line stood as the server opened the project", true],
+        ["stops none where it was out by then, though it stood as the server started", false],
+    ])("a capture line that is written again %s", async (_, atOpening) => {
+        const line = join(directory, ".eidnara", "eidnara.jsonc");
+        writeConfig(line, { memory: { auto_capture: false } });
+        const other = join(directory, "other");
+        mkdirSync(join(other, ".git"), { recursive: true });
+        const offered: string[] = [];
+        const callSpy = spyOn(
+            moduleTransport.HostModuleTransport.prototype,
+            "call",
+        ).mockImplementation(async ({ method, body }) => {
+            if (method !== "memory.capture") return { state: "ready" };
+            for (const { id } of (body as { messages: { id: string }[] }).messages)
+                offered.push(id);
+            return { state: "accepted" };
+        });
+        const sessionID = "ses_switch";
+        const time = { created: 1, updated: 1 };
+        const info = { id: sessionID, projectID: "project", directory, title: "A session", time };
+        // The server runs, and has opened another project, while the line stands.
+        const server = await freshPluginServer();
+        const elsewhere = await server({ directory: other, client: fakeClient().client });
+        if (!atOpening) rmSync(line);
+        const hooks = await server({ directory, client: fakeClient().client });
+        const say = async (id: string) => {
+            const parts = [{ type: "text", text: "Always indent with tabs." }];
+            await (hooks["chat.message"] as (input: unknown, output: unknown) => Promise<void>)(
+                { sessionID },
+                { message: { id, role: "user", sessionID }, parts },
+            );
+            for (let turn = 0; turn < 20; turn++) await Bun.sleep(0);
+        };
+        try {
+            rmSync(line, { force: true });
+            const event = { type: "session.created", properties: { sessionID, info } };
+            await (hooks.event as (input: unknown) => Promise<void>)({ event });
+            await say("msg_one");
+            writeConfig(line, { memory: { auto_capture: false } });
+            await say("msg_two");
+            expect(offered).toEqual(atOpening ? ["msg_one"] : ["msg_one", "msg_two"]);
+        } finally {
+            await disposeInstance(hooks, directory);
+            await disposeInstance(elsewhere, other);
+            callSpy.mockRestore();
         }
     });
 

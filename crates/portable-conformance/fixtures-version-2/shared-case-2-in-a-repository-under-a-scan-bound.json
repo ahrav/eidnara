@@ -1,0 +1,38 @@
+{
+  "name": "shared case 2, in a repository under a scan bound: another user who maps the repository is answered complete for the one record it may see, ahead of and behind the correction of a newer note of the first user's own that holds the same term, and the first user's own Find stops at the bound",
+  "scan_bound": 1,
+  "steps": [
+    {"workspace": {"name": "authorized", "directory": "repository", "existing_project": true}},
+    {"workspace": {"name": "different", "directory": "repository", "existing_project": true}},
+    {"put": {"memory": "filter", "workspace": "authorized", "category": "DECISION", "summary": "The orchard pump has a spare filter", "rationale": "it hangs behind the shed door", "writer": "assistant", "lineage": "eidnara_memory", "author": "alice"}},
+    {"put": {"memory": "pump", "workspace": "authorized", "category": "DECISION", "summary": "The orchard pump runs at noon", "rationale": "the well refills by morning", "writer": "user", "lineage": "pump", "author": "alice", "own": true}},
+    {"bind": {"gateway": "host", "workspace": "authorized", "principal": "alice", "host_session": "session", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"bind": {"gateway": "other", "workspace": "different", "principal": "bob", "host_session": "session", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "other", "name": "shared-alone", "query": "pump", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "includes": ["filter"],
+      "excludes": ["pump"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"find": {"gateway": "host", "query": "pump", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "includes": ["pump"],
+      "sources": [{"source": "memory", "outcome": "partial", "gap": "scan_bound", "freshness": "current"}]
+    }}},
+    {"correct": {"memory": "pump", "summary": "The orchard pump runs at dusk", "rationale": "less water dries off the soil in the evening"}},
+    {"find": {"gateway": "other", "query": "pump", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "equal_to": "shared-alone",
+      "count": 1,
+      "includes": ["filter"],
+      "excludes": ["pump"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"correct": {"memory": "filter", "summary": "The orchard pump has two spare filters", "rationale": "both hang behind the shed door"}},
+    {"find": {"gateway": "other", "query": "pump", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "includes": ["filter"],
+      "excludes": ["pump"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}}
+  ]
+}
