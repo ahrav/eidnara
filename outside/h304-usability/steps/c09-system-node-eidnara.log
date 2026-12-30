@@ -1,0 +1,9 @@
+# step: c09-system-node-eidnara
+# cwd: /data/tsw/tmp/h304.Ley7/eidnara/packages/e2e-tests
+# start: 2026-12-30T00:59:16Z
+# command: bun /data/tsw/tmp/h304.Ley7/mine/compare-with-scripted-model.ts --harnesses harnesses/opencode.json --workflow /data/tsw/tmp/h304.Ley7/h/mine/workflow.json --inputs /data/tsw/tmp/h304.Ley7/mine/inputs.json --labels /data/tsw/tmp/h304.Ley7/h/mine/labels.json --thresholds /data/tsw/tmp/h304.Ley7/h/mine/thresholds.json --kind development --payload-manifest /data/tsw/tmp/h304.Ley7/eidnara/packages/host-linux-x64-gnu/payload-manifest.json --means eidnara --out /data/tsw/tmp/h304.Ley7/h/runs/c09 
+# ---- output ----
+eval:compare: Eidnara arms need both toolchains: node on PATH is not the Node runtime the Pi closure pins
+# ---- end ----
+# status: 1
+# seconds: 1

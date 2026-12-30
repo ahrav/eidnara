@@ -1,0 +1,39 @@
+# step: c16-no-node-none
+# cwd: /data/tsw/tmp/h304.Ley7/eidnara/packages/e2e-tests
+# start: 2026-12-30T01:22:24Z
+# command: bun /data/tsw/tmp/h304.Ley7/mine/compare-with-scripted-model.ts --harnesses harnesses/opencode.json --workflow /data/tsw/tmp/h304.Ley7/h/mine/workflow.json --inputs /data/tsw/tmp/h304.Ley7/mine/inputs.json --labels /data/tsw/tmp/h304.Ley7/h/mine/labels.json --thresholds /data/tsw/tmp/h304.Ley7/h/mine/thresholds.json --kind development --payload-manifest /data/tsw/tmp/h304.Ley7/eidnara/packages/host-linux-x64-gnu/payload-manifest.json --means none --out /data/tsw/tmp/h304.Ley7/h/runs/c16 
+# ---- output ----
+$ bun run --cwd ../opencode-plugin build && bun run ensure:pi-dist
+$ bun run clean && bun run build:tui && bun build src/index.ts --outdir dist --target node --format esm --splitting --external @eidnara/shm-native --external @opencode-ai/plugin --external bun:sqlite --external node:sqlite --external jsonc-parser && tsc -p tsconfig.declarations.json --emitDeclarationOnly
+$ rm -rf dist
+$ bun scripts/build-tui.ts
+build-tui: wrote 9 file(s) to src/tui-compiled
+Bundled 320 modules in 45ms
+
+  index.js                              2.73 MB  (entry point)
+  index-644n1d3v.js                     1.1 KB   (chunk)
+  safe-notification-target-sy3stdmv.js  1.63 KB  (chunk)
+  prompt-context-cnrxc43s.js            2.71 KB  (chunk)
+
+$ (test -f ../shm-native/index.js || bun run --cwd ../shm-native build:js) && bun run --cwd ../pi-plugin build
+$ bun run clean && tsc -p ../fs-observer/tsconfig.build.json && bun build src/index.ts src/subagent-entry.ts --outdir dist --target node --format esm --splitting --external @eidnara/shm-native --external @earendil-works/pi-coding-agent --external @earendil-works/pi-ai --external @earendil-works/pi-tui --external node:sqlite --external jsonc-parser
+$ rm -rf dist
+Bundled 687 modules in 57ms
+
+  index.js                              0.50 MB  (entry point)
+  index-kse3228b.js                     2.30 MB  (chunk)
+  index-3qw3p46r.js                     0.99 KB  (chunk)
+  subagent-entry.js                     2.18 KB  (entry point)
+  safe-notification-target-18czba43.js  1.65 KB  (chunk)
+  prompt-context-6kagc2j6.js            2.73 KB  (chunk)
+
+error: no such command: `+1.98`
+
+help: invoke `cargo` through `rustup` to handle `+toolchain` directives
+{"scores":"/data/tsw/tmp/h304.Ley7/h/runs/c16/scores.json","sha256":"3f0e4c452b2535c18848ff1b42e3d60bbeb12e3f115e23f37b9add7fde33b404"}
+{"no_gate":[{"case_short":{"case":"two-users","not_run":[],"records":[]}},{"case_short":{"case":"two-overlapping-teams","not_run":[],"records":[]}},{"case_short":{"case":"two-organizations","not_run":[],"records":[]}},{"case_short":{"case":"shared-project","not_run":[],"records":[]}},{"case_short":{"case":"revoked-membership","not_run":[],"records":[]}},{"case_short":{"case":"identical-names-across-organizations","not_run":[],"records":[]}}],"report":{"path":"/data/tsw/tmp/h304.Ley7/h/runs/c16/report/report.md","sha256":"793ebd104492a1e45234ffe33bbf25bcc504199d5eb0bb62403d66b173b52a1d"}}
+the isolation target ended with 101 on build
+the run has no gate object
+# ---- end ----
+# status: 1
+# seconds: 171

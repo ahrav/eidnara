@@ -1,0 +1,9 @@
+# step: d06-report-out-stands
+# cwd: /data/tsw/tmp/h304.Ley7/eidnara
+# start: 2026-12-30T01:03:58Z
+# command: /data/tsw/tmp/h304.Ley7/eidnara/target/debug/examples/eval_runner compare-report --run /data/tsw/tmp/h304.Ley7/h/runs/record-7 --scores /data/tsw/tmp/h304.Ley7/h/hand/scores-b.json --out /data/tsw/tmp/h304.Ley7/h/hand/report-b
+# ---- output ----
+eval_runner: "/data/tsw/tmp/h304.Ley7/h/hand/report-b/report.md": entity already exists
+# ---- end ----
+# status: 2
+# seconds: 0

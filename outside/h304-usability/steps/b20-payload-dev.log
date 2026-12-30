@@ -1,0 +1,10 @@
+# step: b20-payload-dev
+# cwd: /data/tsw/tmp/h304.Ley7/eidnara
+# start: 2026-12-30T00:47:29Z
+# command: bun run payload:dev
+# ---- output ----
+$ bun scripts/build-host-payload.ts --dev
+built development payload at /data/tsw/tmp/h304.Ley7/eidnara/packages/host-linux-x64-gnu (payload-manifest digest ab2e931b611b588a51da49405e82734094b3ed46b5612f8e2b1572295305ef2c, launcher sha256 2202765a189e9d5e41f6c6e4b054cf5ff55479e5be415ad35dbeb6400ccf7c34)
+# ---- end ----
+# status: 0
+# seconds: 8

@@ -1,0 +1,13 @@
+# step: b01-help
+# cwd: /data/tsw/tmp/h304.Ley7/eidnara
+# start: 2026-12-30T00:29:10Z
+# command: bun run --cwd packages/e2e-tests eval:compare --help
+# ---- output ----
+$ bun scripts/eval-compare.ts --help
+error: Cannot find module '@eidnara/shm-native' from '/data/tsw/tmp/h304.Ley7/eidnara/packages/opencode-plugin/src/shared/host-client/shm-frame-channel.ts'
+
+Bun v1.3.14 (Linux x64)
+error: script "eval:compare" exited with code 1
+# ---- end ----
+# status: 1
+# seconds: 1

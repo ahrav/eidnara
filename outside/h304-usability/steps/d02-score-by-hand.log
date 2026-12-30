@@ -1,0 +1,9 @@
+# step: d02-score-by-hand
+# cwd: /data/tsw/tmp/h304.Ley7/eidnara
+# start: 2026-12-30T01:03:58Z
+# command: /data/tsw/tmp/h304.Ley7/eidnara/target/debug/examples/eval_runner compare-score --run /data/tsw/tmp/h304.Ley7/h/runs/record-7/records --labels /data/tsw/tmp/h304.Ley7/h/mine/labels.json --thresholds /data/tsw/tmp/h304.Ley7/h/mine/thresholds.json --out /data/tsw/tmp/h304.Ley7/h/hand/scores-b.json
+# ---- output ----
+{"scores":"/data/tsw/tmp/h304.Ley7/h/hand/scores-b.json","sha256":"8427f7022675cd09531f191f4fc20c54b784460d005139cc61a111511320569b"}
+# ---- end ----
+# status: 0
+# seconds: 0

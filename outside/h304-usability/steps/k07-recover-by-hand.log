@@ -1,0 +1,10 @@
+# step: k07-recover-by-hand
+# cwd: /data/tsw/checkout
+# start: 2026-12-30T01:39:37Z
+# command: /data/tsw/tmp/h304.Ley7/eidnara/target/debug/examples/eval_runner compare-score --run /data/tsw/tmp/h304.Ley7/runs/k03/records --labels /data/tsw/tmp/h304.Ley7/mine/labels.json --thresholds /data/tsw/tmp/h304.Ley7/mine/thresholds.json --out /data/tsw/tmp/h304.Ley7/runs/k03/scores.json && /data/tsw/tmp/h304.Ley7/eidnara/target/debug/examples/eval_runner compare-report --run /data/tsw/tmp/h304.Ley7/runs/k03 --scores /data/tsw/tmp/h304.Ley7/runs/k03/scores.json --out /data/tsw/tmp/h304.Ley7/runs/k03/report
+# ---- output ----
+{"scores":"/data/tsw/tmp/h304.Ley7/runs/k03/scores.json","sha256":"f8f0c60251018dddbbe187a81f0b907211bfc4c8097ee9ec716e1b996a294aa2"}
+{"no_gate":["kind_not_stated"],"report":{"path":"/data/tsw/tmp/h304.Ley7/runs/k03/report/report.md","sha256":"925aafd0a65362acb42f4b3034509e5ea011dff79447e96d4f0ef8e2c328c080"}}
+# ---- end ----
+# status: 0
+# seconds: 0

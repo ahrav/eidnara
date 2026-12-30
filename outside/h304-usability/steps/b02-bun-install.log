@@ -1,0 +1,18 @@
+# step: b02-bun-install
+# cwd: /data/tsw/tmp/h304.Ley7/eidnara
+# start: 2026-12-30T00:29:30Z
+# command: bun install --frozen-lockfile
+# ---- output ----
+bun install v1.3.14 (0d9b296a)
+
+$ git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true
+
++ @biomejs/biome@2.5.1
++ @types/bun@1.3.14
++ ai-tokenizer@1.0.6
++ typescript@5.9.3
+
+544 packages installed [317.00ms]
+# ---- end ----
+# status: 0
+# seconds: 1

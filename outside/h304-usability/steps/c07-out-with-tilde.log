@@ -1,0 +1,9 @@
+# step: c07-out-with-tilde
+# cwd: /data/tsw/tmp/h304.Ley7/eidnara/packages/e2e-tests
+# start: 2026-12-30T00:58:52Z
+# command: bun /data/tsw/tmp/h304.Ley7/mine/compare-with-scripted-model.ts --harnesses harnesses/opencode.json --workflow /data/tsw/tmp/h304.Ley7/h/mine/workflow.json --inputs /data/tsw/tmp/h304.Ley7/mine/inputs.json --labels /data/tsw/tmp/h304.Ley7/h/mine/labels.json --thresholds /data/tsw/tmp/h304.Ley7/h/mine/thresholds.json --kind development --payload-manifest /data/tsw/tmp/h304.Ley7/eidnara/packages/host-linux-x64-gnu/payload-manifest.json --means none --out /data/tsw/tmp/h304.Ley7/h/runs/first~run 
+# ---- output ----
+eval:compare: sandbox path "/data/tsw/tmp/h304.Ley7/h/runs/first~run" must match /^\/[A-Za-z0-9._@+/-]*$/
+# ---- end ----
+# status: 1
+# seconds: 1

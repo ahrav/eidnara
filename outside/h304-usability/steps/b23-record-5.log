@@ -1,0 +1,9 @@
+# step: b23-record-5
+# cwd: /data/tsw/tmp/h304.Ley7/eidnara/packages/e2e-tests
+# start: 2026-12-30T00:48:23Z
+# command: bun /data/tsw/tmp/h304.Ley7/mine/compare-with-scripted-model.ts --harnesses harnesses/opencode.json --workflow /data/tsw/tmp/h304.Ley7/h/mine/workflow.json --inputs /data/tsw/tmp/h304.Ley7/mine/inputs.json --labels /data/tsw/tmp/h304.Ley7/mine/labels.json --thresholds /data/tsw/tmp/h304.Ley7/mine/thresholds.json --kind development --payload-manifest /data/tsw/tmp/h304.Ley7/eidnara/packages/host-linux-x64-gnu/payload-manifest.json --out /data/tsw/tmp/h304.Ley7/h/runs/record-5
+# ---- output ----
+eval:compare: a run of record needs /data/tsw/tmp/h304.Ley7/mine/labels.json in a place that the sandbox hides (`/tmp` or the home directory, and outside the checkout). Nothing was started.
+# ---- end ----
+# status: 1
+# seconds: 1

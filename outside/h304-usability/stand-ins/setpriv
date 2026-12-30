@@ -1,0 +1,5 @@
+#!/bin/sh
+# A stand-in of the seat h304: it changes no right and starts the command.
+while [ "$1" != "--" ]; do shift; done
+shift
+exec "$@"

@@ -1,0 +1,10 @@
+# step: b18-inputs-fetch
+# cwd: /data/tsw/tmp/h304.Ley7/eidnara
+# start: 2026-12-30T00:46:15Z
+# command: bun run inputs:fetch
+# ---- output ----
+$ bun scripts/host-inputs.ts
+verified every locked host input in /data/tsw/tmp/h304.Ley7/eidnara/target/host-inputs
+# ---- end ----
+# status: 0
+# seconds: 2

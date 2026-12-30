@@ -1,0 +1,40 @@
+# step: b09-trial-no-provider
+# cwd: /data/tsw/tmp/h304.Ley7/eidnara
+# start: 2026-12-30T00:34:14Z
+# command: bun run --cwd packages/e2e-tests eval:compare --harnesses harnesses/opencode.json --workflow /data/tsw/tmp/h304.Ley7/mine/workflow.json --inputs /data/tsw/tmp/h304.Ley7/mine/inputs-guess.json --labels /data/tsw/tmp/h304.Ley7/mine/labels.json --out /data/tsw/tmp/h304.Ley7/runs/trial-1
+# ---- output ----
+$ bun scripts/eval-compare.ts --harnesses harnesses/opencode.json --workflow "/data/tsw/tmp/h304.Ley7/mine/workflow.json" --inputs "/data/tsw/tmp/h304.Ley7/mine/inputs-guess.json" --labels "/data/tsw/tmp/h304.Ley7/mine/labels.json" --out "/data/tsw/tmp/h304.Ley7/runs/trial-1"
+$ bun run --cwd ../opencode-plugin build && bun run ensure:pi-dist
+$ bun run clean && bun run build:tui && bun build src/index.ts --outdir dist --target node --format esm --splitting --external @eidnara/shm-native --external @opencode-ai/plugin --external bun:sqlite --external node:sqlite --external jsonc-parser && tsc -p tsconfig.declarations.json --emitDeclarationOnly
+$ rm -rf dist
+$ bun scripts/build-tui.ts
+build-tui: wrote 9 file(s) to src/tui-compiled
+Bundled 320 modules in 44ms
+
+  index.js                              2.73 MB  (entry point)
+  index-644n1d3v.js                     1.1 KB   (chunk)
+  safe-notification-target-sy3stdmv.js  1.63 KB  (chunk)
+  prompt-context-cnrxc43s.js            2.71 KB  (chunk)
+
+$ (test -f ../shm-native/index.js || bun run --cwd ../shm-native build:js) && bun run --cwd ../pi-plugin build
+$ bun build index.ts --outfile index.js --target node --format esm
+Bundled 1 module in 4ms
+
+  index.js  21.30 KB  (entry point)
+
+$ bun run clean && tsc -p ../fs-observer/tsconfig.build.json && bun build src/index.ts src/subagent-entry.ts --outdir dist --target node --format esm --splitting --external @eidnara/shm-native --external @earendil-works/pi-coding-agent --external @earendil-works/pi-ai --external @earendil-works/pi-tui --external node:sqlite --external jsonc-parser
+$ rm -rf dist
+Bundled 687 modules in 157ms
+
+  index.js                              0.50 MB  (entry point)
+  index-kse3228b.js                     2.30 MB  (chunk)
+  index-3qw3p46r.js                     0.99 KB  (chunk)
+  subagent-entry.js                     2.18 KB  (entry point)
+  safe-notification-target-18czba43.js  1.65 KB  (chunk)
+  prompt-context-6kagc2j6.js            2.73 KB  (chunk)
+
+eval:compare: Could not load credentials from any providers
+error: script "eval:compare" exited with code 1
+# ---- end ----
+# status: 1
+# seconds: 113

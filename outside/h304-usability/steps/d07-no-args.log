@@ -1,0 +1,9 @@
+# step: d07-no-args
+# cwd: /data/tsw/tmp/h304.Ley7/eidnara
+# start: 2026-12-30T01:03:58Z
+# command: /data/tsw/tmp/h304.Ley7/eidnara/target/debug/examples/eval_runner compare-score
+# ---- output ----
+eval_runner: --run is required; compare-score --run <dir> --labels <file> [--thresholds <file>] --out <file>
+# ---- end ----
+# status: 2
+# seconds: 0

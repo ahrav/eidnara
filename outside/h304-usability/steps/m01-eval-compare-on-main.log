@@ -1,0 +1,9 @@
+# step: m01-eval-compare-on-main
+# cwd: /data/tsw/tmp/h304.Ley7/eidnara
+# start: 2026-12-30T00:29:01Z
+# command: bun run --cwd packages/e2e-tests eval:compare --help
+# ---- output ----
+error: Script not found "eval:compare"
+# ---- end ----
+# status: 1
+# seconds: 0

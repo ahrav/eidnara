@@ -1,0 +1,11 @@
+# step: b07-plan
+# cwd: /data/tsw/tmp/h304.Ley7/eidnara
+# start: 2026-12-30T00:33:52Z
+# command: bun run --cwd packages/e2e-tests eval:compare --harnesses packages/e2e-tests/harnesses/opencode.json --workflow /data/tsw/tmp/h304.Ley7/mine/workflow.json --inputs /data/tsw/tmp/h304.Ley7/mine/inputs-guess.json --labels /data/tsw/tmp/h304.Ley7/mine/labels.json --out /data/tsw/tmp/h304.Ley7/runs/trial-1 --plan
+# ---- output ----
+$ bun scripts/eval-compare.ts --harnesses "packages/e2e-tests/harnesses/opencode.json" --workflow "/data/tsw/tmp/h304.Ley7/mine/workflow.json" --inputs "/data/tsw/tmp/h304.Ley7/mine/inputs-guess.json" --labels "/data/tsw/tmp/h304.Ley7/mine/labels.json" --out "/data/tsw/tmp/h304.Ley7/runs/trial-1" --plan
+eval:compare: /data/tsw/tmp/h304.Ley7/eidnara/packages/e2e-tests/packages/e2e-tests/harnesses/opencode.json: ENOENT: no such file or directory, open '/data/tsw/tmp/h304.Ley7/eidnara/packages/e2e-tests/packages/e2e-tests/harnesses/opencode.json'
+error: script "eval:compare" exited with code 1
+# ---- end ----
+# status: 1
+# seconds: 0

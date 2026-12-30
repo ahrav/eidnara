@@ -1,0 +1,9 @@
+# step: b06-root-run
+# cwd: /data/tsw/tmp/h304.Ley7/eidnara
+# start: 2026-12-30T00:34:02Z
+# command: bun run eval:compare --plan
+# ---- output ----
+error: Script not found "eval:compare"
+# ---- end ----
+# status: 1
+# seconds: 0

@@ -1,0 +1,9 @@
+# step: k06-claude-code
+# cwd: /data/tsw/tmp/h304.Ley7/eidnara/packages/e2e-tests
+# start: 2026-12-30T01:39:06Z
+# command: bun /data/tsw/tmp/h304.Ley7/mine/compare-with-scripted-model.ts --harnesses harnesses/claude-code.json --workflow /data/tsw/tmp/h304.Ley7/mine/workflow.json --inputs /data/tsw/tmp/h304.Ley7/mine/inputs.json --labels /data/tsw/tmp/h304.Ley7/mine/labels.json --means none --out /data/tsw/tmp/h304.Ley7/runs/k06
+# ---- output ----
+eval:compare: claude is not on the PATH of its harness
+# ---- end ----
+# status: 1
+# seconds: 1

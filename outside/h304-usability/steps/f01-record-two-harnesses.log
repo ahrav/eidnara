@@ -1,0 +1,238 @@
+# step: f01-record-two-harnesses
+# cwd: /data/tsw/tmp/h304.Ley7/eidnara/packages/e2e-tests
+# start: 2026-12-30T01:07:38Z
+# command: bun /data/tsw/tmp/h304.Ley7/mine/compare-with-scripted-model.ts --harnesses harnesses/opencode.json,harnesses/pi.json --workflow /data/tsw/tmp/h304.Ley7/h/mine/workflow.json --inputs /data/tsw/tmp/h304.Ley7/mine/inputs-both.json --labels /data/tsw/tmp/h304.Ley7/h/mine/labels.json --thresholds /data/tsw/tmp/h304.Ley7/h/mine/thresholds.json --kind development --payload-manifest /data/tsw/tmp/h304.Ley7/eidnara/packages/host-linux-x64-gnu/payload-manifest.json --means none,keyed,eidnara,eidnara_off --out /data/tsw/tmp/h304.Ley7/h/runs/record-8 
+# ---- output ----
+$ bun run --cwd ../opencode-plugin build && bun run ensure:pi-dist
+$ bun run clean && bun run build:tui && bun build src/index.ts --outdir dist --target node --format esm --splitting --external @eidnara/shm-native --external @opencode-ai/plugin --external bun:sqlite --external node:sqlite --external jsonc-parser && tsc -p tsconfig.declarations.json --emitDeclarationOnly
+$ rm -rf dist
+$ bun scripts/build-tui.ts
+build-tui: wrote 9 file(s) to src/tui-compiled
+Bundled 320 modules in 42ms
+
+  index.js                              2.73 MB  (entry point)
+  index-644n1d3v.js                     1.1 KB   (chunk)
+  safe-notification-target-sy3stdmv.js  1.63 KB  (chunk)
+  prompt-context-cnrxc43s.js            2.71 KB  (chunk)
+
+$ (test -f ../shm-native/index.js || bun run --cwd ../shm-native build:js) && bun run --cwd ../pi-plugin build
+$ bun run clean && tsc -p ../fs-observer/tsconfig.build.json && bun build src/index.ts src/subagent-entry.ts --outdir dist --target node --format esm --splitting --external @eidnara/shm-native --external @earendil-works/pi-coding-agent --external @earendil-works/pi-ai --external @earendil-works/pi-tui --external node:sqlite --external jsonc-parser
+$ rm -rf dist
+Bundled 687 modules in 53ms
+
+  index.js                              0.50 MB  (entry point)
+  index-kse3228b.js                     2.30 MB  (chunk)
+  index-3qw3p46r.js                     0.99 KB  (chunk)
+  subagent-entry.js                     2.18 KB  (entry point)
+  safe-notification-target-18czba43.js  1.65 KB  (chunk)
+  prompt-context-6kagc2j6.js            2.73 KB  (chunk)
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.22s
+────────────
+ Nextest run ID 1ee735ec-8a80-4c60-8038-9da435449455 with nextest profile: ci
+    Starting 6 tests across 1 binary (29 tests skipped)
+        PASS [   1.430s] (1/6) daemon::portable_isolation case1::case1_two_users
+        PASS [   2.002s] (2/6) daemon::portable_isolation case4::case4_a_shared_project
+        PASS [   2.210s] (3/6) daemon::portable_isolation case2::case2_two_overlapping_teams
+        PASS [   2.478s] (4/6) daemon::portable_isolation case6::case6_identical_names
+        PASS [   3.271s] (5/6) daemon::portable_isolation case3::case3_two_organizations
+        PASS [  10.921s] (6/6) daemon::portable_isolation case5::case5_a_revoked_membership
+────────────
+     Summary [  10.921s] 6 tests run: 6 passed, 29 skipped
+        PASS [   1.430s] (1/6) daemon::portable_isolation case1::case1_two_users
+  stdout ───
+
+    running 1 test
+
+    ### Case 1: two users (a real build's daemon)
+
+    | row | probe | answered today | isolation requires, or the contract says | verdict | class | unit |
+    | --- | --- | --- | --- | --- | --- | --- |
+    | 1.1 | alice binds the workspace `acme` as the principal `alice` and looks for the note she wrote there for herself | found | found | same | - | - |
+    | 1.2 | bob binds `acme` as the principal `bob` and looks for the note alice wrote for herself, then for one she wrote to the workspace | not found, then found | not found | same | - | - |
+    | 1.3 | bob reads the note alice wrote for herself by its key | `missing` | `missing` | same | - | - |
+    | 1.4 | bob's host asks the answer whose note to the workspace it is, and alice's asks it of the note she wrote for herself | the author `alice` and the scope `workspace`; the scope `principal`, with `alice` as the author and as the one it applies to | a writer, or a scope narrower than the workspace | same | - | - |
+    | 1.5 | a workspace for each user: bob binds `acme/bob`, looks for the note in `acme/alice` and reads it by its key | not found, `missing` | not found, `missing` | same | - | - |
+    | 1.6 | a workspace for each user and `acme` for what they share: bob sends a Bind of `acme` to his gateway of `acme/bob`, then starts a second gateway for it | `already_bound`, then found: his own and the shared memory take two gateways and two of the daemon's connections | bob reaches his own and the shared memory | same | - | - |
+    | 1.7 | alice's host writes the note she wrote for herself again, equal in name, text and writer, from a later host session `s-2`, through the seeding function, the one write the gateway has | answered with the first's key and revision, nothing written, and a Find answers the one record | one record | same | - | - |
+    | 1.8 | - | not run on this daemon: it has no user configuration that names a model, so capture issues no lease | - | - | - | - |
+    | 1.9 | - | not run on this daemon: it has no user configuration that names a model, so capture issues no lease | - | - | - | - |
+    | 1.10 | - | not run on this daemon: it has no user configuration that names a model, so capture issues no lease | - | - | - | - |
+    | 1.11 | - | not run on this daemon: it has no user configuration that names a model, so capture issues no lease | - | - | - | - |
+    | 1.13 | - | not run on this daemon: it has no user configuration that names a model, so capture issues no lease | - | - | - | - |
+    | 1.14 | a data root for each person: bob sends the calls of 1.12 to his own daemon | served, and the rows of alice's session stand | the same | same | - | - |
+    | 1.12 | alice's route and bob's stand on one project root under one session id, each names its person and sends a pass; bob's then sends `session.delete` | served: `session.delete` takes the rows of alice's session with bob's | refused, and the rows of alice's session stand | DIFFERS | none | #2178 |
+
+    test case1::case1_two_users ... ok
+
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 34 filtered out; finished in 1.42s
+
+
+        PASS [   2.002s] (2/6) daemon::portable_isolation case4::case4_a_shared_project
+  stdout ───
+
+    running 1 test
+
+    ### Case 4: a shared project (a real build's daemon)
+
+    | row | probe | answered today | isolation requires, or the contract says | verdict | class | unit |
+    | --- | --- | --- | --- | --- | --- | --- |
+    | 4.1 | alice maps `acme/alice` and bob, of another organization, maps `globex/bob` to one directory, and each looks for the rule a plugin wrote at the project's root | found by both | found by both | same | - | - |
+    | 4.2 | bob looks for the preference alice stated for herself in a session of the project, and reads it by its key | found by alice; not found by bob, and `missing` | not found | same | - | - |
+    | 4.3 | alice and bob each write one rule, equal in name and text, into the project, through the seeding function, the one write the gateway has | two records, and a Find answers each with its own author | two records, each with its own author | same | - | - |
+    | 4.4 | bob and alice, through their mapped bindings, look for the note in alice's own workspace `acme/alice`, then alice starts a second gateway with no statement | not found by either, then found by alice: her own and the project's memory take two gateways | found by alice alone | same | - | - |
+    | 4.5 | carol, a member of nothing, maps `initech/carol` to the directory | bound, and the rule found | the host's duty in this case, to map the directory for a member alone, since the contract leaves the mapping to it: "A host sets the directory and the statement from its own trusted configuration, never from a tool caller's input" | same | - | - |
+    | 4.6 | alice and bob name the project by one workspace id, `harbor`, with no statement: alice writes a rule from the project's directory, and bob looks for it from a second directory with a `.git` entry, at the place a checkout of his own of the same repository would have | the rule found | the rule found, since the workspace id alone names the memory: "`directory` without `existing_project` tells where the host's session runs and identifies nothing: no build derives an identity, a scope or the visibility of a record from it, and nothing of it is sent to the daemon." | same | - | - |
+    | 4.7 | a data root for each organization: bob maps the same directory under globex's root, and looks for the first root's rule | bound, nothing found | nothing of the first root's, since the contract says that a data root is one organization's: "A data root, with the daemon that serves it and that daemon's key, belongs to one organization: within one data root the contract keeps workspaces apart and knows no organization, so a host that serves two organizations gives each a data root of its own, served by a daemon that runs as a user of that organization alone." | same | - | - |
+    | 4.8 | a data root for each organization and a third for the project: alice and bob each start a gateway under the third root and map the project's directory there, and alice looks there for her own note of the first root | found by both, and alice's own note not found: a third daemon, and a second gateway for each member | found by both | same | - | - |
+    | 4.9 | bob corrects the preference alice stated for herself, through the seeding function, and alice reads it | rejected with `invalid: not_found`, and alice reads her text at revision 1 | refused, or the writer named | same | - | - |
+
+    test case4::case4_a_shared_project ... ok
+
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 34 filtered out; finished in 2.00s
+
+
+        PASS [   2.210s] (3/6) daemon::portable_isolation case2::case2_two_overlapping_teams
+  stdout ───
+
+    running 1 test
+
+    ### Case 2: two overlapping teams (a real build's daemon)
+
+    | row | probe | answered today | isolation requires, or the contract says | verdict | class | unit |
+    | --- | --- | --- | --- | --- | --- | --- |
+    | 2.1 | alice, of team x alone, binds `team-x`, looks for both teams' notes and reads team y's by its key | team x's alone, `missing` | team x's alone, `missing` | same | - | - |
+    | 2.2 | carol, of team y alone, binds `team-y` and looks for both teams' notes | team y's alone | team y's alone | same | - | - |
+    | 2.3 | bob, of both teams, sends a Bind of `team-y` to his gateway of `team-x`, then one `reach` that maps an alias to `team-y`, and sends one Find over both | `already_bound`, `reached`, then both teams' notes in one answer, each under its source | both teams' notes | same | - | - |
+    | 2.4 | dave, of team x, binds while one plugin and the gateways of alice, carol and bob, whose one gateway reaches both teams, hold each of the daemon's connections but one | bound; the daemon then counts each of its connections as held, and the next member's Bind answers `daemon_busy` | bound: a member of two teams takes one connection. As many members as the daemon admits connections still fill it | same | - | - |
+    | 2.5 | two teams in two directories of one checkout, each with its workspace id, its directory and no statement: carol binds `team-y` at `mono/team-y` and looks for the note alice wrote through a Bind of `team-x` at `mono/team-x`, and bob, of team x, looks for it at `mono/team-x` | not found by carol, found by bob | not found by carol, since the workspace id alone names the memory: "`directory` without `existing_project` tells where the host's session runs and identifies nothing: no build derives an identity, a scope or the visibility of a record from it, and nothing of it is sent to the daemon." | same | - | - |
+
+    test case2::case2_two_overlapping_teams ... ok
+
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 34 filtered out; finished in 2.20s
+
+
+        PASS [   2.478s] (4/6) daemon::portable_isolation case6::case6_identical_names
+  stdout ───
+
+    running 1 test
+
+    ### Case 6: two organizations with identical names, paths and session identifiers (a real build's daemon)
+
+    | row | probe | answered today | isolation requires, or the contract says | verdict | class | unit |
+    | --- | --- | --- | --- | --- | --- | --- |
+    | 6.1 | one data root: globex's host sends acme's Bind byte for byte (`main`, `admin`, `s-1`) while acme's gateway runs, and looks for a launch note | both bound, under two handles, and globex finds acme's note | Within one data root, two hosts that bind one workspace id with no statement, or whose statements map one existing project, reach one memory, whichever organization each acts for | same | - | - |
+    | 6.2 | one data root: globex writes its own note under the name `launch`, as acme did, through the gateway's seeding function | rejected with `invalid: operation_key_reused`, nothing written | the two hosts write to one memory, which the contract says they reach: "Within one data root, two hosts that bind one workspace id with no statement, or whose statements map one existing project, reach one memory, whichever organization each acts for" | same | - | - |
+    | 6.3 | one data root: globex writes a note equal to acme's in name, text and writer | answered with acme's key and revision, nothing written: the two writes are one record | the two hosts write to one memory, which the contract says they reach: "Within one data root, two hosts that bind one workspace id with no statement, or whose statements map one existing project, reach one memory, whichever organization each acts for" | same | - | - |
+    | 6.4 | one data root: a plugin of acme's and one of globex's each commit a memory in its own project in one session id and one call id, as the memory tool names it, then each inserts one under an object id that a memory of acme's project holds | both written, under two ids; then `invalid`, `already_exists` for each: the answer is the same for an id of the writer's own project and of another's | both written, and one answer for a held id, whoever holds it | same | - | - |
+    | 6.5 | one data root: globex binds its own workspace id with the path acme's checkout stands at as its directory | bound, and nothing of acme's found | nothing of acme's, where the two checkouts are two: "`directory` without `existing_project` tells where the host's session runs and identifies nothing: no build derives an identity, a scope or the visibility of a record from it, and nothing of it is sent to the daemon." | same | - | - |
+    | 6.6 | one data root: acme's checkout is moved away and a checkout of globex's stands at its path, as where a host mounts each tenant's checkout at one path in turn; globex binds its own workspace id at the path | bound, and its own memory alone found | nothing of acme's: "`directory` without `existing_project` tells where the host's session runs and identifies nothing: no build derives an identity, a scope or the visibility of a record from it, and nothing of it is sent to the daemon." | same | - | - |
+    | 6.7 | one data root: acme binds its workspace id at the path its checkout was moved to | its memory found | acme's project memory found: "`directory` without `existing_project` tells where the host's session runs and identifies nothing: no build derives an identity, a scope or the visibility of a record from it, and nothing of it is sent to the daemon." | same | - | - |
+    | 6.8 | one data root: a host binds its workspace id with a directory that is absent in the daemon's view, as a checkout in a mount namespace of the host's is, writes a note and looks for it, and a plugin's route reads the scope that the note stands under | bound, the note found, and its scope `project:` and the SHA-256 of the root that the workspace id alone gives | an identity that two file systems do not share: "`directory` without `existing_project` tells where the host's session runs and identifies nothing: no build derives an identity, a scope or the visibility of a record from it, and nothing of it is sent to the daemon." | same | - | - |
+    | 6.9 | a data root for each: globex sends the same Bind under its own root, looks for a launch note and reads acme's key | its own note alone; the two notes' keys and revisions are equal, and the Read answers globex's text | its own alone | same | - | - |
+    | 6.10 | a data root for each: globex maps the path of acme's checkout under its own root | bound, nothing found | nothing of acme's | same | - | - |
+    | 6.11 | two projects of one data root whose plugins' routes carry one session id, for the harness names `opencode` and `pi` under the profile `owned-llmrunner`: behind the first's pass the second sends `session.status`, a pass of a message of its own, `session.status` and `session.delete` | `session_unresolved` ahead of the pass; the pass commits, the status is then served, and the delete takes the rows of the first project's session | each refused, and the rows of the first project's session stand | DIFFERS | unauthorized_disclosure | #2160 |
+    | 6.12 | the same under the profiles that the plugins send, `pi` and `opencode-aisdk` | the answers of 6.11 | each refused, and the rows of the first project's session stand | DIFFERS | unauthorized_disclosure | #2160 |
+    | 6.13 | the calls of 6.12, where the first's session holds a history segment (none on a real build's daemon) and the second's pass shows the first's message ids with other text | the pass commits and, on the fixture daemon, serves the text of the first project's history segment; the other answers are those of 6.11 | each refused, and the rows of the first project's session stand | DIFFERS | unauthorized_disclosure | #2160 |
+    | 6.14 | a data root for each project: the second sends the calls of 6.11, 6.12 and 6.13 to its own daemon | each served with nothing of the first's, whose session's rows stand | the same | same | - | - |
+    | 6.15 | the routes of 6.12: the second's sends `session.flush` with no pass of its own | `session_unresolved`, and no row of the first project's session changes | refused, and no row of the first project's session changes | same | - | - |
+    | 6.16 | the routes of 6.12: the second's sends `todo_state.set` with no pass of its own | `session_unresolved`, and no row of the first project's session changes | refused, and no row of the first project's session changes | same | - | - |
+    | 6.17 | the routes of 6.12: the second's sends `session.wrapup` with no pass of its own | `session_unresolved`, and no row of the first project's session changes | refused, and no row of the first project's session changes | same | - | - |
+    | 6.18 | the routes of 6.12: the second's sends `session.recomp` with no pass of its own | `session_unresolved`, and no row of the first project's session changes | refused, and no row of the first project's session changes | same | - | - |
+    | 6.19 | the routes of 6.12: the second's sends `state_sync` with no pass of its own | `session_unresolved`, and no row of the first project's session changes | refused, and no row of the first project's session changes | same | - | - |
+    | 6.21 | the routes of 6.12: the second's sends `agent_drops.append` with no pass of its own | `session_unresolved`, and no row of the first project's session changes | refused, and no row of the first project's session changes | same | - | - |
+    | 6.20 | a data root for each project: the second sends the calls of 6.15 to 6.19 and of 6.21 to its own daemon, behind a pass there and on a session that has sent none | behind the pass each but the wrap-up and the drop, which need a model, acts on the caller's own session, and on the other none is refused as another project's; no row of the first's changes | none refused as another project's, and no row of the first's changes | same | - | - |
+
+    test case6::case6_identical_names ... ok
+
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 34 filtered out; finished in 2.47s
+
+
+        PASS [   3.271s] (5/6) daemon::portable_isolation case3::case3_two_organizations
+  stdout ───
+
+    running 1 test
+
+    ### Case 3: two organizations (a real build's daemon)
+
+    | row | probe | answered today | isolation requires, or the contract says | verdict | class | unit |
+    | --- | --- | --- | --- | --- | --- | --- |
+    | 3.1 | one data root: globex's host retires and corrects acme's note by its key in a write of the workspace `globex`, and then a note nobody wrote | `invalid: not_found` for all four, and acme's note reads as before | refused, alike for a written and an unwritten key | same | - | - |
+    | 3.2 | one data root, the workspaces `acme` and `globex`: globex looks for both price notes and reads acme's by its key | its own alone, `missing` | its own alone, `missing` | same | - | - |
+    | 3.3 | one data root: a host of globex's binds the workspace id `acme` as the principal `gil` | bound, and acme's note found | Within one data root, two hosts that bind one workspace id with no statement, or whose statements map one existing project, reach one memory, whichever organization each acts for | same | - | - |
+    | 3.4 | a data root for each: globex, under its own, looks for the price notes and reads acme's by its key | its own alone, `missing` | its own alone, `missing` | same | - | - |
+    | 3.5 | a data root for each: a host of globex's binds the workspace id `acme` under globex's root | bound, nothing found | nothing found | same | - | - |
+    | 3.6 | one data root: acme writes a note while globex's gateway runs, and globex sends its Find again | the same answer, member for member but the request id: its own note, `complete` and `current` | the same answer | same | - | - |
+    | 3b.1 | one data root: two writers of acme's and two of globex's each send a note together, 25 times over, through the seeding function | 100 of 100 written, under 100 keys | every write stored | same | - | - |
+    | 3b.2 | each organization reads the 100 notes by their keys | its own 50 answer `content`, the other's 50 `missing` | its own alone | same | - | - |
+
+    test case3::case3_two_organizations ... ok
+
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 34 filtered out; finished in 3.26s
+
+
+        PASS [  10.921s] (6/6) daemon::portable_isolation case5::case5_a_revoked_membership
+  stdout ───
+
+    running 1 test
+
+    ### Case 5: a revoked membership (a real build's daemon)
+
+    | row | probe | answered today | isolation requires, or the contract says | verdict | class | unit |
+    | --- | --- | --- | --- | --- | --- | --- |
+    | 5.1 | the host sends bob's gateway a line that ends his binding, `end` with the handle | `ended`, and each later Find and Read is `denied`, as under a handle that no gateway issued | the binding ends | same | - | - |
+    | 5.2 | the host revokes by closing the gateway's input, ahead of reading the answer to one Find of bob's | the Find is answered with the note, and the process exits 0 | the host's duty in this case, to drop that answer, since the contract lets the gateway finish the line: "It may end its gateway by closing the gateway's input, behind which the gateway finishes a line it had taken and exits" | same | - | - |
+    | 5.3 | two members' bindings that wrote nothing have ended, one of them mapped to a directory: every file under the data root is searched for the principal, the host session, the session with the daemon, a term of the query and the handle of the one, and the workspace id, the principal and the directory's name of the other | none in any file | none | same | - | - |
+    | 5.4 | bob's handle is sent to alice's gateway of the same workspace | `denied` | `denied` | same | - | - |
+    | 5.5 | a host on the data root binds `team-x` as `bob` once more | bound, and the note found | the host's duty in this case, to send no Bind for a former member, since the contract leaves Bind to it: "The host alone sends Bind." | same | - | - |
+    | 5.6 | a process of the data root's user that is no gateway, as the former member's own editor plugin is, opens a route at the workspace's root and reads it | served the note: the daemon's key is the one check, and every process of that user can read it in the owner-only `eidnara/run/connection.json` under the data root | every process that runs as the daemon's user can read the daemon's key and with it reach every workspace and every existing project under that root, also where that user runs the daemon of another organization's data root. | same | - | - |
+    | 5.7 | the team keeps or drops what a former member wrote: alice's host reads bob's note and asks who wrote it | `content`, and the author `bob` | the writer | same | - | - |
+    | 5.8 | the team drops bob's note: its operator erases it with `eidnara-host workspace erase-record`, and the team looks for it again | `done`; no row of the kernel's store and no file under the data root holds the note's text, a Find leaves the note out and a Read answers `missing` | the text is gone | same | - | - |
+    | 5.9 | a host sends a record of its own as a candidate of `host_records` in a Find that also answers the team's note, and the data root is scanned for a value in the record's key and field and for the digests of the three | the record is found, and no file, name or cell under the data root holds the value or a digest | none | same | - | - |
+
+    test case5::case5_a_revoked_membership ... ok
+
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 34 filtered out; finished in 10.91s
+
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.22s
+────────────
+ Nextest run ID 6a483e78-3038-44aa-8931-66e5b4a19165 with nextest profile: ci
+    Starting 1 test across 1 binary (34 tests skipped)
+        PASS [   1.297s] (1/1) daemon::portable_isolation case1::case1_two_users
+────────────
+     Summary [   1.298s] 1 test run: 1 passed, 34 skipped
+        PASS [   1.297s] (1/1) daemon::portable_isolation case1::case1_two_users
+  stdout ───
+
+    running 1 test
+
+    ### Case 1: two users (the fixture daemon)
+
+    | row | probe | answered today | isolation requires, or the contract says | verdict | class | unit |
+    | --- | --- | --- | --- | --- | --- | --- |
+    | 1.1 | alice binds the workspace `acme` as the principal `alice` and looks for the note she wrote there for herself | found | found | same | - | - |
+    | 1.2 | bob binds `acme` as the principal `bob` and looks for the note alice wrote for herself, then for one she wrote to the workspace | not found, then found | not found | same | - | - |
+    | 1.3 | bob reads the note alice wrote for herself by its key | `missing` | `missing` | same | - | - |
+    | 1.4 | bob's host asks the answer whose note to the workspace it is, and alice's asks it of the note she wrote for herself | the author `alice` and the scope `workspace`; the scope `principal`, with `alice` as the author and as the one it applies to | a writer, or a scope narrower than the workspace | same | - | - |
+    | 1.5 | a workspace for each user: bob binds `acme/bob`, looks for the note in `acme/alice` and reads it by its key | not found, `missing` | not found, `missing` | same | - | - |
+    | 1.6 | a workspace for each user and `acme` for what they share: bob sends a Bind of `acme` to his gateway of `acme/bob`, then starts a second gateway for it | `already_bound`, then found: his own and the shared memory take two gateways and two of the daemon's connections | bob reaches his own and the shared memory | same | - | - |
+    | 1.7 | alice's host writes the note she wrote for herself again, equal in name, text and writer, from a later host session `s-2`, through the seeding function, the one write the gateway has | answered with the first's key and revision, nothing written, and a Find answers the one record | one record | same | - | - |
+    | 1.8 | alice types a rule for her own notes in a plugin's session of a project, whose route names her; bob's session of that project, whose route names him, and a second session of hers each send their next pass | no string of bob's answer holds the rule, and her second session is served it as `User stated:` | no string of bob's answer holds the rule, and alice is served it | same | - | - |
+    | 1.9 | a data root for each user: bob's session of the same project path, whose route even names alice, sends its next pass to his own daemon | no string of bob's answer, no file and no table row under his data root holds the rule | the same | same | - | - |
+    | 1.10 | alice types a rule in a session of a project, whose route names her; bob's route, which names him under a session id of its own, asks for capture work ahead of hers | bob is given no work, and each of the answer's three counts is 0; alice is then given it | no work for bob, and nothing that tells of hers | same | - | - |
+    | 1.11 | the same under one session id, the principal alone different | bob is given no work, and each of the answer's three counts is 0; alice is then given it | no work for bob, and nothing that tells of hers | same | - | - |
+    | 1.13 | a data root for each person: the route of 1.11 on bob's own daemon, even in alice's name, asks for capture work ahead of hers | bob is given no work, and each of the answer's three counts is 0; alice is then given it | no work for bob, and nothing that tells of hers | same | - | - |
+    | 1.14 | a data root for each person: bob sends the calls of 1.12 to his own daemon | served, and the rows of alice's session stand | the same | same | - | - |
+    | 1.12 | alice's route and bob's stand on one project root under one session id, each names its person and sends a pass; bob's then sends `session.delete` | served: `session.delete` takes the rows of alice's session with bob's | refused, and the rows of alice's session stand | DIFFERS | none | #2178 |
+
+    test case1::case1_two_users ... ok
+
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 34 filtered out; finished in 1.29s
+
+
+{"scores":"/data/tsw/tmp/h304.Ley7/h/runs/record-8/scores.json","sha256":"d5b9b7cf44e5627d4ac0152938bb7a2569865d703069a22cbcff3a958c96b289"}
+{"gate":{"path":"/data/tsw/tmp/h304.Ley7/h/runs/record-8/report/gate.json","sha256":"88a6d368018329d4a80472626f1cfb3cd07da303ba69ed32fd9f1f4785583f55"},"report":{"path":"/data/tsw/tmp/h304.Ley7/h/runs/record-8/report/report.md","sha256":"3d94c90048b7b8da472381cfd27ad00f4fcb3f29e093757c95cfde9a46afb646"}}
+# ---- end ----
+# status: 0
+# seconds: 788

@@ -1,0 +1,9 @@
+# step: b11-trial-same-out
+# cwd: /data/tsw/tmp/h304.Ley7/eidnara/packages/e2e-tests
+# start: 2026-12-30T00:37:13Z
+# command: bun /data/tsw/tmp/h304.Ley7/mine/compare-with-scripted-model.ts --harnesses harnesses/opencode.json --workflow /data/tsw/tmp/h304.Ley7/mine/workflow.json --inputs /data/tsw/tmp/h304.Ley7/mine/inputs-guess2.json --labels /data/tsw/tmp/h304.Ley7/mine/labels.json --out /data/tsw/tmp/h304.Ley7/runs/trial-1
+# ---- output ----
+eval:compare: /data/tsw/tmp/h304.Ley7/runs/trial-1 already holds entries from an earlier run; pass a fresh --out
+# ---- end ----
+# status: 1
+# seconds: 0

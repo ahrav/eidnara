@@ -1,0 +1,12 @@
+# step: c13-plan-with-kind
+# cwd: /data/tsw/tmp/h304.Ley7/eidnara/packages/e2e-tests
+# start: 2026-12-30T01:08:59Z
+# command: bun scripts/eval-compare.ts --harnesses harnesses/opencode.json --workflow /data/tsw/tmp/h304.Ley7/mine/workflow.json --inputs /data/tsw/tmp/h304.Ley7/mine/inputs.json --labels /data/tsw/tmp/h304.Ley7/mine/labels.json --kind development --out /data/tsw/tmp/h304.Ley7/runs/plan-x --plan
+# ---- output ----
+cell opencode, fresh: none, keyed, eidnara, eidnara_off
+cell opencode, aged: none, keyed, eidnara, eidnara_off
+fresh: 2 sessions, 9 turns an arm, 4 of them probes
+aged: 4 sessions, 13 turns an arm, 4 of them probes
+# ---- end ----
+# status: 0
+# seconds: 0

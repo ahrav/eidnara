@@ -1,0 +1,9 @@
+# step: d05-report-by-hand
+# cwd: /data/tsw/tmp/h304.Ley7/eidnara
+# start: 2026-12-30T01:03:58Z
+# command: /data/tsw/tmp/h304.Ley7/eidnara/target/debug/examples/eval_runner compare-report --run /data/tsw/tmp/h304.Ley7/h/runs/record-7 --scores /data/tsw/tmp/h304.Ley7/h/hand/scores-b.json --out /data/tsw/tmp/h304.Ley7/h/hand/report-b
+# ---- output ----
+{"gate":{"path":"/data/tsw/tmp/h304.Ley7/h/hand/report-b/gate.json","sha256":"4904933d4c3b4cce6dd6327975d213e167db9042f680dd88084e517d81008876"},"report":{"path":"/data/tsw/tmp/h304.Ley7/h/hand/report-b/report.md","sha256":"4b9bd3c5eed56db0832e781a1ee43c20bde000ef053c7365eba79f8af95094d8"}}
+# ---- end ----
+# status: 0
+# seconds: 0
