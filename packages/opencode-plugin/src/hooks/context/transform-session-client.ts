@@ -3278,8 +3278,9 @@ export function createTransformSessionClient(
             const isOver = source.turn?.aborted || lease.signal.aborted;
             const isUnreadable = reason === "history_unreadable";
             const later = error instanceof PassDeclined ? error.later : answersLater(error);
-            // Until somebody acts no pass can say which memories still hold.
-            const isWithoutMemory = later === "failed";
+            // No pass that the daemon did not answer can say which memories still hold, so what goes out again of
+            // the last answer is its history, and none of the project's memory of that time.
+            const isWithoutMemory = true;
             if (hasBegun && hasTold !== "without" && !isOver) tellWait("without");
             if (error instanceof PassDeclined || signal.aborted) {
                 decision = error instanceof PassDeclined ? `declined:${error.reason}` : "cancelled";
