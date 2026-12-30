@@ -231,11 +231,14 @@ async fn case5_a_revoked_membership() {
         };
         assert!(files.iter().all(copied), "{files:?}");
     }
+    site.hook("5-before-erase");
     site.erase("team-x", &rota.object_id).await;
+    site.hook("5-erased");
     for text in texts {
         assert_eq!(site.rows_holding(KERNEL_STORE, text), []);
     }
     assert_eq!(site.holding(&texts), [Vec::<String>::new(), Vec::new()]);
+    site.hook("5-after-erase");
     let (mut hers, handle) = site.bound(1, &alice).await;
     (site.finds_nothing("5.8", &mut hers, &handle, "rotation", TEAM_X_ROOT.as_ref())).await;
     assert_missing(&mut hers, &handle, &rota);
@@ -366,6 +369,7 @@ async fn case5_a_revoked_membership() {
     );
     assert_missing(&mut hers, &handle, &note);
     ended(hers);
+    site.hook("5-end");
     table.same(
         "5.12",
         "team y corrects a note once, and its operator then erases it by the key of its first revision",

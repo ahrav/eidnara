@@ -149,6 +149,8 @@ async fn case1_two_users() {
     one_project_root(&site, &own, &mut table).await;
     names_that_read_alike(&site, &mut table).await;
     // The deletion's site is its own, and each site's daemon ends with it.
+    site.hook("1-end-site");
+    own.hook("1-end-own");
     drop((own, site));
     deleted_session(&mut table).await;
     table.finish(&NAMES);
@@ -442,6 +444,7 @@ async fn deleted_session(table: &mut Table) {
         found.filter(|place| place.ends_with(": value")).collect()
     };
     let ahead = words(assert_found(UNCITED));
+    site.hook("1d-captured");
 
     let deleted = gone.call("session.delete", json!({})).await;
     assert_eq!(deleted.expect("an answer")["ok"], true);
@@ -461,6 +464,7 @@ async fn deleted_session(table: &mut Table) {
         "{behind:?}"
     );
     assert_eq!([beside.rows(), apart.rows()], neighbours);
+    site.hook("1d-after-delete");
     table.same(
         "1.21",
         "a second session of the project and a session of another project said the first message in the same words",
@@ -496,6 +500,7 @@ async fn deleted_session(table: &mut Table) {
     let [file, ..] = captured_at(CITED.1);
     let left = words(site.scan(CITED.1, &[]));
     assert!(left.iter().all(|place| *place == file), "{left:?}");
+    site.hook("1d-after-erase");
     table.same(
         "1.22",
         "a memory cites the deleted session's second message; the memory is erased behind the delete, and the data root \

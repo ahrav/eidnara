@@ -267,6 +267,8 @@ async fn case6_identical_names() {
 
     one_session_id(&one, &other, &mut table).await;
     ids_that_read_alike(&one, &mut table).await;
+    one.hook("6-end-one");
+    other.hook("6-end-other");
     table.finish(&NAMES);
 }
 

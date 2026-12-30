@@ -160,6 +160,8 @@ async fn case3_two_organizations() {
         "the same answer",
     );
     ended(gil);
+    one.hook("3-end-one");
+    other.hook("3-end-other");
     write_at_once(&mut table).await;
     table.finish(&NAMES);
 }

@@ -191,5 +191,8 @@ async fn case4_a_shared_project() {
         "refused, or the writer named",
     );
     ended(hers);
+    one.hook("4-end-one");
+    other.hook("4-end-other");
+    commons.hook("4-end-commons");
     table.finish(&NAMES);
 }

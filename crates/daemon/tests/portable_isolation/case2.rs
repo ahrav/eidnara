@@ -136,5 +136,6 @@ async fn case2_two_overlapping_teams() {
     );
     ended(carol);
     ended(bob);
+    site.hook("2-end");
     table.finish(&NAMES);
 }

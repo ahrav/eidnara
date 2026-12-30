@@ -607,6 +607,18 @@ impl Site {
         }
     }
 
+    /// Seat h324: where `H324_HOOK` names a program, runs it with `label`, the data root and the site's scratch
+    /// directory, and waits for it. The program looks at each place where a case's content could stand at this moment.
+    pub fn hook(&self, label: &str) {
+        let Some(program) = std::env::var_os("H324_HOOK") else {
+            return;
+        };
+        let mut hook = std::process::Command::new(program);
+        hook.arg(label).arg(&self.root).arg(self.scratch.path());
+        let status = hook.status().expect("the hook runs");
+        assert!(status.success(), "the hook of {label} failed: {status}");
+    }
+
     /// [`data_files::holding`] of the data root.
     pub fn holding(&self, needles: &[&str]) -> Vec<Vec<String>> {
         data_files::holding(&self.root, needles)
