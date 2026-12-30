@@ -1,0 +1,313 @@
+//! Outside seat h343 (explore, fields), not for landing: twins in the artifact store.
+//!
+//! Two evidence rows of two holders name one digest, as two names of a file system name one inode. Each test lets one
+//! holder act and reads the other, then opens the store again. The reference is the link count: an unlink by one name
+//! takes nothing from the other name, and the bytes go with the last link. The acts that the daemon's erase, its
+//! delete of a session and the capture expiry use are scoped to one evidence row and keep that law. The store's own
+//! `delete_artifact` is scoped to the digest also where the request names one evidence row, and its purge leaves a
+//! tombstone that refuses the same bytes to every later holder.
+
+#![cfg(feature = "test-support")]
+
+mod source_fixture;
+
+use std::time::{Duration, Instant};
+
+use kernel::{
+    ArtifactDeletionIdentity, ArtifactDeletionKind, ArtifactDeletionRequest, ArtifactErrorKind,
+    ArtifactHandle, ArtifactIngestRequest, KernelError, ProviderEgress, RepositoryProvenance,
+    Sensitivity, is_forgotten_address,
+};
+use source_fixture::*;
+
+const WORDS: &str = "quorblax twin the harbor opens at six";
+
+struct Twins {
+    fixture: Fixture,
+    a: LedgerEntry,
+    b: LedgerEntry,
+}
+
+/// Two holders publish the same words: two descriptors, two evidence rows, one digest, one object.
+fn twins() -> Twins {
+    let mut fixture = Fixture::open();
+    fixture.publish("promoted_memory", "holder-a", 1, WORDS);
+    fixture.publish("promoted_memory", "holder-b", 1, WORDS);
+    let a = fixture.live_entry("promoted_memory", "holder-a").clone();
+    let b = fixture.live_entry("promoted_memory", "holder-b").clone();
+    assert_eq!(a.digest, b.digest, "two holders, one digest");
+    assert_ne!(a.evidence_id, b.evidence_id, "two evidence rows");
+    assert_eq!(
+        fixture.count("SELECT COUNT(*) FROM evidence_meta WHERE invalidated_commit_seq IS NULL"),
+        2
+    );
+    pass_consumer(&fixture);
+    Twins { fixture, a, b }
+}
+
+/// The registered consumer passes every commit so far, as the daemon's claim publisher does in its next slice.
+fn pass_consumer(fixture: &Fixture) {
+    let tip = fixture.count("SELECT MAX(commit_seq) FROM commit_log");
+    fixture.store.acknowledge_outbox(CONSUMER, tip, 1).unwrap();
+}
+
+fn read(fixture: &Fixture, entry: &LedgerEntry) -> Result<String, ArtifactErrorKind> {
+    let handle = ArtifactHandle {
+        digest: entry.digest.clone(),
+        evidence_id: entry.evidence_id.clone(),
+    };
+    fixture
+        .store
+        .read_artifact(&handle)
+        .map(|bytes| String::from_utf8(bytes).unwrap())
+        .map_err(|error| error.kind())
+}
+
+fn evidence_object(entry: &LedgerEntry) -> String {
+    entry
+        .evidence_id
+        .replacen("evidence-", "evidence-object-", 1)
+}
+
+/// The end of one holder as the daemon's erase makes it: its descriptor retired, then its evidence.
+fn end_holder(fixture: &mut Fixture, entry: &LedgerEntry) {
+    fixture.retire(&entry.object_id);
+    let object = evidence_object(entry);
+    fixture
+        .store
+        .commit(intent(&format!("retire-evidence-{object}")), |envelope| {
+            envelope.retire_evidence(&object)?;
+            Ok(String::new())
+        })
+        .unwrap();
+    pass_consumer(fixture);
+}
+
+/// Asks the collector for the digest, as an erase does behind its commit. `true` says that no object stands.
+fn ask_collector(fixture: &Fixture, digest: &str) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    fixture
+        .store
+        .reclaim_artifact(digest, wall_ms(), deadline)
+        .unwrap()
+}
+
+fn forget(fixture: &Fixture, entry: &LedgerEntry) -> Result<bool, KernelError> {
+    let object = evidence_object(entry);
+    let mut changed = false;
+    let committed = fixture
+        .store
+        .commit(intent(&format!("forget-{object}")), |envelope| {
+            changed = fixture.store.forget_artifact_address(envelope, &object)?;
+            Ok(String::new())
+        });
+    committed.map(|_| changed)
+}
+
+fn stored_digest(fixture: &Fixture, entry: &LedgerEntry) -> String {
+    fixture
+        .inspect()
+        .query_row(
+            "SELECT artifact_digest FROM evidence_meta WHERE evidence_id=?1",
+            [&entry.evidence_id],
+            |row| row.get(0),
+        )
+        .unwrap()
+}
+
+fn deletion(kind: ArtifactDeletionKind, key: &str, evidence_id: &str) -> ArtifactDeletionRequest {
+    ArtifactDeletionRequest {
+        intent: intent(key),
+        identity: ArtifactDeletionIdentity::EvidenceId(evidence_id.to_string()),
+        kind,
+        operator_id: audit(kind, "operator-1"),
+        target_locator: audit(kind, "incident://1"),
+        reason: audit(kind, "ordered by holder a"),
+        deleted_at: wall_ms(),
+    }
+}
+
+fn third_holder(fixture: &Fixture, key: &str) -> Result<ArtifactHandle, ArtifactErrorKind> {
+    fixture
+        .store
+        .ingest_exact_artifact(ArtifactIngestRequest {
+            intent: intent(&format!("artifact-{key}")),
+            payload: WORDS.as_bytes().to_vec(),
+            evidence_id: format!("evidence-{key}"),
+            object_id: format!("evidence-object-{key}"),
+            object_kind: "evidence".to_string(),
+            domain_id: DOMAIN.to_string(),
+            source_kind: "tool_output".to_string(),
+            source_id: format!("native/{key}"),
+            source_revision: 1,
+            media_type: "text/plain".to_string(),
+            retention_class: "canonical".to_string(),
+            retain_until: None,
+            asserted_sensitivity: Sensitivity::Normal,
+            provider_egress: ProviderEgress::RemoteAllowed,
+            provenance: Some(RepositoryProvenance {
+                repository_id: "repo".to_string(),
+                revision: "abc123".to_string(),
+            }),
+        })
+        .map_err(|error| error.kind())
+}
+
+/// The link count holds on the road that the daemon's erase takes: the end of one holder's rows, the collector asked
+/// for the digest, the ended row's address overwritten. The twin reads its words through all of it and behind a
+/// reopen, and the object goes with the last holder.
+#[test]
+fn the_end_of_one_holder_takes_nothing_from_its_twin_and_the_bytes_go_with_the_last() {
+    let Twins { mut fixture, a, b } = twins();
+    end_holder(&mut fixture, &a);
+    assert!(
+        !ask_collector(&fixture, &a.digest),
+        "the object stands under the live twin"
+    );
+    assert_eq!(read(&fixture, &b).as_deref(), Ok(WORDS));
+    assert_eq!(
+        read(&fixture, &a),
+        Err(ArtifactErrorKind::ReferenceUnavailable)
+    );
+    assert_eq!(
+        forget(&fixture, &a),
+        Ok(true),
+        "the ended row's address is overwritten beside a live twin"
+    );
+    assert!(is_forgotten_address(&stored_digest(&fixture, &a)));
+    assert_eq!(stored_digest(&fixture, &b), b.digest);
+    let mut fixture = fixture.reopen();
+    assert_eq!(read(&fixture, &b).as_deref(), Ok(WORDS), "behind a reopen");
+    assert!(fixture.object_present(&b.digest));
+    end_holder(&mut fixture, &b);
+    assert!(
+        ask_collector(&fixture, &b.digest),
+        "the end of the last holder takes the bytes"
+    );
+    assert!(!fixture.object_present(&b.digest));
+    let fixture = fixture.reopen();
+    assert!(
+        !fixture.object_present(&b.digest),
+        "nothing comes back behind a reopen"
+    );
+}
+
+/// The store's logical delete, named by holder A's evidence id alone, ends holder B's evidence row in the same commit:
+/// the request's identity is resolved to the digest, and every live row of the digest is invalidated. B's descriptor
+/// stays live over evidence that reads nothing. The bytes stand, and a third holder may bring the same words again.
+#[test]
+fn a_delete_named_by_one_holders_evidence_ends_the_twins_row_too() {
+    let Twins { fixture, a, b } = twins();
+    let request = deletion(ArtifactDeletionKind::Delete, "delete-a", &a.evidence_id);
+    let result = fixture.store.delete_artifact(request).unwrap();
+    assert_eq!(
+        result.affected_object_ids,
+        [evidence_object(&a), evidence_object(&b)],
+        "the request named a's row, and b's row is ended with it"
+    );
+    let unavailable = Err(ArtifactErrorKind::ReferenceUnavailable);
+    assert_eq!(read(&fixture, &a), unavailable);
+    assert_eq!(
+        read(&fixture, &b),
+        unavailable,
+        "the twin lost its evidence by an act it did not make"
+    );
+    assert!(
+        fixture.object_present(&b.digest),
+        "a delete is logical: the bytes stand"
+    );
+    let live = |table: &str| {
+        fixture.count(&format!(
+            "SELECT COUNT(*) FROM {table} WHERE invalidated_commit_seq IS NULL"
+        ))
+    };
+    assert_eq!((live("evidence_meta"), live("observations")), (0, 2));
+    let fixture = fixture.reopen();
+    assert_eq!(read(&fixture, &b), unavailable, "behind a reopen");
+    assert!(third_holder(&fixture, "holder-c").is_ok());
+}
+
+/// The store's purge, named by holder A's evidence id alone, unlinks the object that holder B's live row names and
+/// leaves a tombstone of the digest: a holder that brings the same words later is refused, also behind a reopen.
+#[test]
+fn a_purge_named_by_one_holders_evidence_takes_the_twins_bytes_and_refuses_them_to_a_third() {
+    let Twins { fixture, a, b } = twins();
+    let request = deletion(ArtifactDeletionKind::Purge, "purge-a", &a.evidence_id);
+    let result = fixture.store.delete_artifact(request).unwrap();
+    assert_eq!(
+        result.affected_object_ids,
+        [evidence_object(&a), evidence_object(&b)]
+    );
+    let unavailable = Err(ArtifactErrorKind::ReferenceUnavailable);
+    assert_eq!(read(&fixture, &b), unavailable);
+    assert!(
+        !fixture.object_present(&b.digest),
+        "the twin's bytes are unlinked"
+    );
+    let blocked = Err(ArtifactErrorKind::ReAdmissionBlocked);
+    assert_eq!(third_holder(&fixture, "holder-c").map(drop), blocked);
+    let fixture = fixture.reopen();
+    assert_eq!(read(&fixture, &b), unavailable, "behind a reopen");
+    assert!(!fixture.object_present(&b.digest));
+    assert_eq!(
+        third_holder(&fixture, "holder-d").map(drop),
+        blocked,
+        "the tombstone outlives a reopen"
+    );
+}
+
+/// Holder A's capture of the words runs out, as a session's message does at its 30 days, beside holder B's canonical
+/// row of the same words. The sweep retires A's row alone, B reads its words, and the collector, asked for the digest
+/// with every clock waived, leaves the object under B's live row.
+#[test]
+fn an_expiry_of_one_holders_capture_takes_nothing_from_its_twin() {
+    let mut fixture = Fixture::open();
+    let deadline = wall_ms() + 60_000;
+    let capture = fixture
+        .store
+        .ingest_exact_artifact(ArtifactIngestRequest {
+            intent: intent("artifact-messages-holder-a-1"),
+            payload: WORDS.as_bytes().to_vec(),
+            evidence_id: "evidence-messages-holder-a-1".to_string(),
+            object_id: "evidence-object-messages-holder-a-1".to_string(),
+            object_kind: "evidence".to_string(),
+            domain_id: DOMAIN.to_string(),
+            source_kind: "tool_output".to_string(),
+            source_id: "native/messages-holder-a-1".to_string(),
+            source_revision: 1,
+            media_type: "text/plain".to_string(),
+            retention_class: kernel::HARNESS_CAPTURE_RETENTION_CLASS.to_string(),
+            retain_until: Some(deadline),
+            asserted_sensitivity: Sensitivity::Normal,
+            provider_egress: ProviderEgress::RemoteAllowed,
+            provenance: None,
+        })
+        .unwrap();
+    fixture.publish_over(
+        "messages",
+        "holder-a",
+        1,
+        WORDS,
+        (capture.evidence_id, capture.digest),
+    );
+    fixture.publish("promoted_memory", "holder-b", 1, WORDS);
+    let a = fixture.live_entry("messages", "holder-a").clone();
+    let b = fixture.live_entry("promoted_memory", "holder-b").clone();
+    assert_eq!(a.digest, b.digest, "two holders, one digest");
+    pass_consumer(&fixture);
+    let swept = fixture.store.expire_harness_captures(deadline + 1).unwrap();
+    assert_eq!((swept.retired, swept.retained), (1, 0));
+    pass_consumer(&fixture);
+    assert_eq!(
+        read(&fixture, &a),
+        Err(ArtifactErrorKind::ReferenceUnavailable)
+    );
+    assert_eq!(read(&fixture, &b).as_deref(), Ok(WORDS));
+    assert!(
+        !ask_collector(&fixture, &b.digest),
+        "the object stands under the live twin"
+    );
+    let fixture = fixture.reopen();
+    assert_eq!(read(&fixture, &b).as_deref(), Ok(WORDS), "behind a reopen");
+    assert!(fixture.object_present(&b.digest));
+}
