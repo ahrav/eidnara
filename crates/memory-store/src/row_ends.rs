@@ -860,8 +860,9 @@ mod tests {
                 offer("at the hour", expired_at);
             } else if end == of_project {
                 let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+                let act = crate::memory_capture::OperatorAct::Delete;
                 store
-                    .abandon_captures_of_project("/project", 2, deadline, &|| false)
+                    .abandon_captures_of_project("/project", act, 2, deadline, &|| false)
                     .unwrap();
             } else if end == of_session {
                 store.abandon_captures_of_session("session", 2).unwrap();

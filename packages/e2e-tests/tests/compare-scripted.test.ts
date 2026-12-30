@@ -284,9 +284,10 @@ const INPUTS: GivenInputs = {
 /**
  * A cell of its own, in which the model answers the first of two tasks long behind the deadline, so that a turn which is
  * stopped too late gets its answer. A turn of history stands behind them. The captures quote nothing, so the product
- * stores nothing. The deadline is an input of the test and says nothing of how long a turn should take.
+ * stores nothing. The deadline is an input of the test and says nothing of how long a turn should take: the second task has
+ * to end inside it on a runner that runs two other test files beside this one.
  */
-const DEADLINE_MS = 2_000;
+const DEADLINE_MS = 5_000;
 const STATED = WORKFLOW.projects.fresh.sessions[1]?.slice(0, 1) ?? [];
 const BEHIND = { user: "Thanks, go on.", steps: [{ text: "Going on." }] };
 const SHORT_SESSIONS = [[...STATED, { task: ASKS_PORT.id }, { task: ASKS_TOPIC.id }, BEHIND]];
