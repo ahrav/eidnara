@@ -5179,8 +5179,8 @@ fn is_terminator(ch: char) -> bool {
     closes_sentence(ch) || OTHER_TERMINATORS.contains(&ch)
 }
 
-/// A character that breaks a line: the line feed and carriage return a
-/// paragraph's lines are joined by, and the other vertical separators.
+/// A character that breaks a line, in a paragraph and for the history's guard on
+/// headings (`decay_render`). `as_served` of `eval-core` holds a copy of the set.
 pub(crate) fn is_line_break(ch: char) -> bool {
     matches!(
         ch,

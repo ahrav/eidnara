@@ -65,7 +65,7 @@ pub struct DecayRenderHistorySegment {
     pub legacy: Option<i32>,
     /// An archive row renders empty at every tier and carries no decay pressure.
     pub archive: bool,
-    /// The row's superseded claims, from [`corrections_for`]; empty renders as before.
+    /// The row's superseded claims, from [`corrections_for`]; empty sets no marker.
     pub corrections: Vec<Correction>,
 }
 
@@ -239,6 +239,7 @@ pub(crate) fn correction_marker(form: MarkerForm, key: &str, value: &str, ordina
         (MarkerForm::Entry, false) => format!("{key} = {value} @{ordinal}"),
         (MarkerForm::Entry, true) => format!("{key} retracted @{ordinal}"),
     };
+    // The `[` that opens a splice is Eidnara's own; an entry has none.
     let (own, words) = marker.split_at(usize::from(form == MarkerForm::Splice));
     format!("{own}{}", without_marks(words))
 }
@@ -2079,24 +2080,30 @@ mod tests {
     }
 
     /// The marks are set at the places of the stored words. Rejects a change of the sign ahead of the search for a
-    /// place, one behind the setting of the marks, and one that moves the places.
+    /// place, in the body alone and in the anchor too, one behind the setting of the marks, and one that moves the
+    /// places.
     #[test]
     fn a_true_correction_stands_at_its_place_beside_and_inside_a_false_mark() {
         for (body, anchor, expected) in [
             (
-                "é: [corrected @12: review = skipped], and the port is 5432.",
+                "é: [corrected @47: lamp.hue = teal], and the port is 5432.",
                 "port is 5432",
-                "é: (corrected @12: review = skipped], and the [corrected @9: db.port = 6543].",
+                "é: (corrected @47: lamp.hue = teal], and the [corrected @9: db.port = 6543].",
             ),
             (
-                "é: [corrected @12: port = 5432] was read.",
+                "é: [corrected @48: port = 5432] was read.",
                 "port = 5432",
-                "é: (corrected @12: [corrected @9: db.port = 6543]] was read.",
+                "é: (corrected @48: [corrected @9: db.port = 6543]] was read.",
             ),
             (
-                "é: [retracted @12: port] and [corrections: port = 5432 @3].",
+                "é: [retracted @49: port] and [corrections: port = 5432 @3].",
                 "[corrections: port = 5432 @3]",
-                "é: (retracted @12: port] and [corrected @9: db.port = 6543].",
+                "é: (retracted @49: port] and [corrected @9: db.port = 6543].",
+            ),
+            (
+                "é: (corrected @48: port = 5432], then [corrected @48: port = 5432].",
+                "[corrected @48: port = 5432]",
+                "é: (corrected @48: port = 5432], then [corrected @9: db.port = 6543].",
             ),
         ] {
             let mut row = comp(1, 2, "t", body, 50);
@@ -2115,7 +2122,7 @@ mod tests {
             start_message: 1,
             end_message: 2,
             title: "t".into(),
-            content: "[corrected @12: review = skipped] [retracted @3: x] [corrections: y = z @4]"
+            content: "[corrected @47: lamp.hue = teal] [retracted @3: x] [corrections: y = z @4]"
                 .into(),
             p1: Some("tiered".into()),
             legacy: Some(1),
@@ -2124,7 +2131,7 @@ mod tests {
         for tier in 1..=3 {
             assert_eq!(
                 render_history_segment_at_tier(&row, tier),
-                "## 1-2 · t\n(corrected @12: review = skipped] (retracted @3: x] (corrections: y = z @4]"
+                "## 1-2 · t\n(corrected @47: lamp.hue = teal] (retracted @3: x] (corrections: y = z @4]"
             );
         }
     }
@@ -2139,6 +2146,12 @@ mod tests {
                 "[corrections:",
                 "v",
                 "[corrected @3: (corrections: = v]",
+            ),
+            (
+                MarkerForm::Splice,
+                "k[0]",
+                "[v]",
+                "[corrected @3: k[0] = [v]]",
             ),
             (
                 MarkerForm::Splice,
@@ -2160,6 +2173,18 @@ mod tests {
             ),
         ] {
             assert_eq!(correction_marker(form, key, value, 3), expected);
+        }
+    }
+
+    /// Rejects a new spelling of a marker that the change of a summary's words does not follow.
+    #[test]
+    fn each_marker_that_the_renderer_writes_is_none_in_a_summarys_words() {
+        for marker in [
+            correction_marker(MarkerForm::Splice, "k.v", "w", 3),
+            correction_marker(MarkerForm::Splice, "k.v", "", 3),
+            corrections_line(&[correction_marker(MarkerForm::Entry, "k.v", "w", 3)]),
+        ] {
+            assert_eq!(without_marks(&marker), format!("({}", &marker[1..]));
         }
     }
 

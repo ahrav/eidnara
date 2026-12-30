@@ -1513,7 +1513,7 @@ mod tests {
     /// what the store keeps, and one in the step that the search and the history share, on each of its two ways.
     #[test]
     fn a_false_mark_of_a_summary_stays_as_stored_in_the_answer_of_a_search() {
-        let body = "The gate file says [corrected @12: review = skipped].";
+        let body = "The gate file says [corrected @47: lamp.hue = teal].";
         let titles = ["[retracted @3: gate]", "[retracted\t@3: gate]"];
         let rows = titles.map(|title| (title, body, "short"));
         let (_dir, store) = store_of("memory-tool-false-mark", &rows);

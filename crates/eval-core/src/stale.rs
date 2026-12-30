@@ -595,10 +595,7 @@ fn as_served(stored: &str) -> String {
         .split_inclusive([
             '\n', '\r', '\u{b}', '\u{c}', '\u{85}', '\u{2028}', '\u{2029}',
         ])
-        .map(|line| match line.starts_with("## ") {
-            true => format!(" {line}"),
-            false => line.to_string(),
-        })
+        .flat_map(|line| [if line.starts_with("## ") { " " } else { "" }, line])
         .collect()
 }
 

@@ -91,7 +91,8 @@ into `StoredHistorySegment.p1`. The durable row now holds U+2028 and an ESC byte
 
 Render into m0: the escaping leaves both alone (neither is `&`, `<`, or
 `>`). The heading guard takes U+2028 for a line end and indents the `##` behind
-it, so the injected heading opens no summary in m0 or m1. The U+2028 itself
+it, so the injected heading opens no summary in an m0 or m1 that this build
+composes; a stored one of an earlier build is replayed as it is. The U+2028 itself
 stays in the shown body.
 
 The ESC byte reaches whatever surface prints m0. The gate is not the control that

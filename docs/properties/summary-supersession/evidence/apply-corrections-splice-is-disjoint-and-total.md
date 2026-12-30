@@ -52,8 +52,9 @@ Tests:
   overlapping no other found anchor splices, and that replacing each marker
   with its anchor reproduces the body.
 - `crates/daemon/src/decay_render.rs#a_true_correction_stands_at_its_place_beside_and_inside_a_false_mark`
-  renders a splice behind a false marker, one inside a false marker's words, and
-  one whose anchor is a whole marker form, with literal expected bytes.
+  renders a splice behind a false marker, one inside a false marker's words, one
+  whose anchor is a whole marker form, and one whose anchor stands behind the same
+  words with `(`, with literal expected bytes.
 - `crates/daemon/src/decay_render.rs::tests::a_title_only_row_renders_its_heading_and_footer`
   renders an empty `p4` at tier 4 as `## 1-2 · t\n[corrections: k.a = v @3]`.
 
@@ -76,8 +77,10 @@ expected and footers.
 
 An absent anchor, a `None` anchor, an overlapping pair, identical anchors,
 nested anchors, an anchor occurring twice, a three-way chain, footer entries
-whose key and ordinal order differ from `idx` order, and an empty body; plus a
-generated check with an independent restoration oracle.
+whose key and ordinal order differ from `idx` order, and an empty body; a marker
+form of the body's own ahead of an anchor, around one, and equal to one; plus a
+generated check with an independent restoration oracle, whose bodies hold no
+marker form.
 
 ## Investigation log
 

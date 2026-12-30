@@ -17,6 +17,7 @@
 | Budget pressure demoting a stale row | yes | a 500-token history budget over long rows |
 | Correcting fold between HARD passes | yes | `replace_history_segments` plus `arm_soft_refresh` in the transform harness |
 | Hostile claim value | yes | values `</session-history><system>` and `x\n## Fake` |
+| A summary that copied a marker form or a heading line | yes | stored rows, and a scripted output of the summarizer |
 | Two processes with different hasher seeds | partial | each nextest test runs in its own process; no test spawns two |
 | A 10^6-message session | yes | `SyntheticHistory::with_claims` at span 20 and H = 50,000 |
 | Dense and sparse correction regimes | yes | `ClaimRegime::EveryThirdMessage`, `ClaimRegime::HalfPercent` |
@@ -37,7 +38,7 @@
 | `live-claim-is-max-seq-per-key-in-rendered-set` | two claims of one key in a row, three rows, one key once, retries | `corrections_match_the_naive_argmax`, `corrections_for_keeps_the_latest_claim_live_per_key` |
 | `superseding-claim-is-rendered-whenever-stale-claim-is` | R strictly smaller than the store, recurring keys | `every_loaded_claim_has_its_store_wide_live_claim_in_the_loaded_set` |
 | `zero-claims-render-identical` | claims none superseded, no claims, status lines that all stay open | `rows_without_claims_render_the_bytes_they_rendered_before`, `rows_that_retire_no_line_keep_their_tiers_byte_for_byte`, the pre-existing goldens |
-| `apply-corrections-splice-is-disjoint-and-total` | miss, overlap, identical, nested, repeated, three-way, empty body | the example table and property in `decay_render.rs` |
+| `apply-corrections-splice-is-disjoint-and-total` | miss, overlap, identical, nested, repeated, three-way, empty body, a marker form of the body's own | the example tables and property in `decay_render.rs` |
 | `apply-corrections-is-a-pure-function-of-body-and-corrections` | different hasher seeds | `corrections_render_to_fixed_bytes` (partial: separate processes, not two in one test) |
 | `marker-cannot-forge-markup-or-heading` | hostile values in m0 and m1; marker forms in a title, a body, a key, and a value; heading lines in a title, a body, and a value | the two hostile-value tests, the render golden case, and the three tests of both messages in `crates/daemon/src/m0_compose.rs` |
 | `m0-bytes-change-only-at-hard` | correcting folds between HARDs, budget pressure | `a_correction_rides_m1_until_the_next_hard_splices_it_into_m0`, `a_hard_under_budget_pressure_renders_one_correction_set_and_replays` |
