@@ -85,7 +85,7 @@ impl Stating {
             let route = client.open_route(target, identity).await;
             let route = route.map_err(|error| failed("a plugin's route", error))?;
             let mut operation = json!({"op": "disposition", "object_id": head, "event": event});
-            if event != "mark_stale" {
+            if matches!(event, "mark_disputed" | "contradict") {
                 operation["evidence_ref"] =
                     json!({"path": "src/lib.rs", "git_object_id": EVIDENCE_OID});
             }
@@ -136,7 +136,15 @@ impl Provider for Stating {
                 self.dispose(key, event, word).map(|()| None)
             }
             Statement::Hide { key, .. } => {
-                (self.dispose(key, "contradict", "contradicted")).map(|()| None)
+                // The event that hides: `contradict`, or the one of the product's other two that
+                // `SHARED_CASE_MATRIX_HIDE` names.
+                let named = std::env::var("SHARED_CASE_MATRIX_HIDE");
+                let (event, word) = match named.as_deref() {
+                    Ok("explicit_reject") => ("explicit_reject", "rejected"),
+                    Ok("quarantine") => ("quarantine", "quarantined"),
+                    _ => ("contradict", "contradicted"),
+                };
+                self.dispose(key, event, word).map(|()| None)
             }
             _ => {
                 let stored = self.inner.seed(statement)?;
