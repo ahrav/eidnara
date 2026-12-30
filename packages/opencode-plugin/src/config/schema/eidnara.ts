@@ -1235,6 +1235,55 @@ export function shownPlainText(text: string, limit: number): string {
     return shownPrefix(text, limit, escapePlainCodePoint);
 }
 
+const VARIATION_SELECTOR = /\p{Variation_Selector}/u;
+const JOINER_AT_END = /[\u200C\u200D]$/;
+
+function isVisible(char = ""): boolean {
+    return /\S/.test(char) && !DISPLAY_UNSAFE.test(char);
+}
+
+/**
+ * The code points of a sentence as it is shown. A variation selector stays literal behind a visible
+ * code point, and a joiner or non-joiner between two of them, selectors passed over; every other one
+ * is shown as `shownPlainText` shows it. This is a loop and no expression with a lookbehind, since
+ * Bun 1.3.14 fails to match a selector above U+FFFF inside one.
+ */
+function sentencePieces(text: string): string[] {
+    const chars = Array.from(text);
+    const isVisibleBeside = (at: number, step: 1 | -1): boolean => {
+        let near = at + step;
+        while (VARIATION_SELECTOR.test(chars[near] ?? "")) near += step;
+        return isVisible(chars[near]);
+    };
+    return chars.map((char, at) => {
+        const isKept = JOINER_AT_END.test(char)
+            ? isVisibleBeside(at, -1) && isVisibleBeside(at, 1)
+            : VARIATION_SELECTOR.test(char) && isVisible(chars[at - 1]);
+        return isKept ? char : escapePlainCodePoint(char);
+    });
+}
+
+/**
+ * The display form of a sentence, in which joiners and variation selectors shape emoji and letters.
+ * On overflow the result is the longest prefix of whole grapheme clusters of `text` that fits within
+ * `limit` UTF-16 units as shown and does not end in a literal joiner, followed by `…`, which stands alone
+ * where the first cluster does not fit. A path takes `shownFilePath`, since a joiner can hide a name.
+ */
+export function shownSentence(text: string, limit: number): string {
+    // No code point is shown shorter than it is, so these units decide the cut. The code point behind `limit` can take both of the two more units and belong to the cluster ahead of it; half of its pair would be a cluster of its own.
+    const near = text.slice(0, limit + 2);
+    const pieces = sentencePieces(near);
+    let at = 0;
+    let shown = "";
+    let head = "";
+    for (const { segment } of new Intl.Segmenter().segment(near)) {
+        for (const _ of segment) shown += pieces[at++];
+        if (shown.length > limit) return `${head}…`;
+        if (!JOINER_AT_END.test(shown)) head = shown;
+    }
+    return shown;
+}
+
 /**
  * The display form of a config file path: display-escaped, and a long path keeps its tail, which
  * holds the file name, in `limit` UTF-16 units behind a `…`. Escaping covers the last `limit + 1` units only.

@@ -22,7 +22,7 @@ use super::scene::{OPERATOR, done};
 use super::support::direct_host::FixtureProcess;
 use super::support::gateway_process::{
     GatewayProcess, bind, delete_command, ended, find, gateway_command, handle_of, private_dir,
-    read, show_command, text,
+    read, show_command, text, workspace_command,
 };
 use super::workspaces::{answers, missing, parsed, rows};
 
@@ -191,6 +191,24 @@ fn delete(root: &Path, named: &[&str]) {
         (0, done()),
         "{named:?}: {stderr}"
     );
+}
+
+/// Archives the subject, writes its memory to a file and ends the archive. The scene corrected two of its records once each.
+fn export_subject(scene: &Scene) -> Option<Reader> {
+    let root = scene.daemons[OURS.root].root();
+    archive(root, SUBJECT);
+    let to = scene.project.join("memories");
+    let args = ["--workspace", SUBJECT, "--operator", OPERATOR, "--to"];
+    let args = [&args[..], &[to.to_str().unwrap()]].concat();
+    let (status, stdout, stderr) = ended(workspace_command(root, "export", &args));
+    let told = (
+        status,
+        &printed(&stdout)["records"],
+        &printed(&stdout)["revisions"],
+    );
+    assert_eq!(told, (0, &json!(15), &json!(17)), "{stderr}");
+    restore(root, SUBJECT);
+    None
 }
 
 impl Scene {
@@ -516,7 +534,7 @@ const RESTORE: Act = Act {
 
 /// A further act is one more entry. They run in this order on one scene, so one that takes the subject's records for
 /// good stands last.
-const ACTS: [Act; 7] = [
+const ACTS: [Act; 8] = [
     Act {
         name: "a first write to a workspace that held nothing",
         run: |scene| {
@@ -548,6 +566,11 @@ const ACTS: [Act; 7] = [
     SHOW,
     ARCHIVE,
     RESTORE,
+    Act {
+        name: "an archive, an export and a restore of the subject",
+        run: export_subject,
+        subject: Behind::TheFirstLook,
+    },
     Act {
         name: "a delete of the subject's memory",
         run: |scene| {

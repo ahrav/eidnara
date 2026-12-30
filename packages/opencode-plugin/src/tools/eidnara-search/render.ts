@@ -8,11 +8,14 @@
 
 import { shownFilePath } from "../../config/schema/eidnara";
 import { estimateTokens } from "../../shared/token-estimator";
+import { FINDING_CATEGORY } from "../eidnara-memory/constants";
 import {
     binarySearchLargestFit,
     boundDynamicField,
+    boundStoredText,
     continueLines,
     isWellFormed,
+    MAX_RENDER_FIELD_BYTES,
     MAX_RENDERED_RESULT_TOKENS,
     renderAntiMemoryWarningLine,
 } from "./bounds";
@@ -42,7 +45,15 @@ function routeFieldsOf(result: KernelMemorySearchResult): string {
     return `${lanes}${provenance}`;
 }
 
-function formatResult(result: KernelMemorySearchResult, index: number): string {
+/** The id as the result's header shows it, where that names the memory to `get`: the header folds white space in an id that is not plain and cuts it, and `get` trims one, so either can name another memory. */
+function readIdOf(objectId: string): string | undefined {
+    const shown = contestMemoryId(objectId);
+    const isWhole = shown === objectId || JSON.parse(shown) === objectId;
+    return isWhole && objectId.trim() === objectId ? shown : undefined;
+}
+
+function formatResult(result: KernelMemorySearchResult, index: number, hasGet: boolean): string {
+    const readId = hasGet ? readIdOf(result.objectId) : undefined;
     const note = result.policyLabel === "stale" ? STALE_ROW_NOTE : LABELED_ROW_NOTE;
     // The ranked route's rows have the tag alone.
     const labeled = result.policyLabel && result.matchType !== "fused" ? ` ${note}` : "";
@@ -52,19 +63,27 @@ function formatResult(result: KernelMemorySearchResult, index: number): string {
             : " status=active";
         // The rationale renders only in this full-result view; the compact auto-search hint keeps the warning-line field set.
         const rationale = result.rationale
-            ? `\nRationale: ${continueLines(boundDynamicField(result.rationale))}`
+            ? `\nRationale: ${continueLines(boundStoredText(result.rationale, readId))}`
             : "";
         return `[${index}] [anti-memory warning] score=${result.score.toFixed(2)} id=${contestMemoryId(result.objectId)} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}\n${renderAntiMemoryWarning(result)}${rationale}`;
     }
+    // A cut of the rationale behind a stored text that fits stays unmarked, so a pasted block that fills the field keeps its closing fence.
+    const isFinding = result.category === FINDING_CATEGORY;
+    const stored = boundStoredText(result.content, readId);
+    const content =
+        stored === result.content && result.rationale && !isFinding
+            ? boundDynamicField(`${stored}\n${result.rationale.slice(0, MAX_RENDER_FIELD_BYTES)}`)
+            : stored;
     const source = result.sourceName ? ` source=${boundDynamicField(result.sourceName)}` : "";
     const policy = result.policyLabel ? ` trust=[${boundDynamicField(result.policyLabel)}]` : "";
     // The contest renders on its own line, so a long statement keeps the contesting memory's id and excerpt. The excerpt is bounded and quoted where it is made, so it renders whole with its closing quotation mark.
     const contest = result.contestedBy
         ? `\nContested by ${contestMemoryId(result.contestedBy.memory)}${result.contestedBy.excerpt === undefined ? "" : `: ${result.contestedBy.excerpt}`}`
         : "";
-    const evidence = result.evidence
-        ? `\nEvidence: ${continueLines(boundDynamicField(result.evidence))}`
-        : "";
+    const evidence =
+        isFinding && result.rationale
+            ? `\nEvidence: ${continueLines(boundStoredText(result.rationale, readId))}`
+            : "";
     const state = result.work?.state ? ` state=${result.work.state}` : "";
     const work = result.work ? ` lifetime=current_work${state}` : "";
     const ended =
@@ -76,7 +95,7 @@ function formatResult(result: KernelMemorySearchResult, index: number): string {
         result.changedBy === undefined
             ? ""
             : `\nChanged (${result.changedBy.effect})${result.changedBy.memory === undefined ? "" : ` by ${contestMemoryId(result.changedBy.memory)}`}`;
-    return `[${index}] [memory] score=${result.score.toFixed(2)} id=${contestMemoryId(result.objectId)} category=${contestMemoryId(result.category)}${source} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}${work}\n  ${continueLines(boundDynamicField(result.content))}${evidence}${contest}${ended}${changed}`;
+    return `[${index}] [memory] score=${result.score.toFixed(2)} id=${contestMemoryId(result.objectId)} category=${contestMemoryId(result.category)}${source} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}${work}\n  ${continueLines(content)}${evidence}${contest}${ended}${changed}`;
 }
 
 const SECTION_SEPARATOR = "\n\n";
@@ -225,7 +244,8 @@ export interface PackedSearchResults {
  *
  * `preamble` renders ahead of the results and counts against `budget`, which is less than
  * `MAX_RENDERED_RESULT_TOKENS` where the caller puts something behind them. `tokenCount` includes
- * `preamble` and all rendered result content.
+ * `preamble` and all rendered result content. A caller without `eidnara_memory` passes `hasGet` as
+ * false, and a cut text then names no read.
  */
 export function packSearchResults(
     query: string,
@@ -233,6 +253,7 @@ export function packSearchResults(
     projectRoot: string,
     preamble?: string,
     budget = MAX_RENDERED_RESULT_TOKENS,
+    hasGet = true,
 ): PackedSearchResults {
     const boundedQuery = continueLines(boundDynamicField(query), " ");
     const lead = preamble ? [preamble] : [];
@@ -255,7 +276,8 @@ export function packSearchResults(
         `(${omitted} result${omitted === 1 ? "" : "s"} omitted to fit the output budget — refine the query or lower the limit)`;
     const blocks: string[] = [];
     const blockAt = (index: number): string => {
-        blocks[index] ??= formatResult(results[index] as KernelMemorySearchResult, index + 1);
+        const result = results[index] as KernelMemorySearchResult;
+        blocks[index] ??= formatResult(result, index + 1, hasGet);
         return blocks[index];
     };
     const sectionsFor = (kept: number): string[] => {
