@@ -1093,8 +1093,13 @@ impl HostHandler for Direct {
         self.inner.route_gone(route).await;
     }
 
-    async fn projects(&self, _deadline: std::time::Instant) -> Option<ProjectList> {
-        self.answer.answer().await
+    fn projects(
+        &self,
+        _deadline: std::time::Instant,
+    ) -> impl Future<Output = Option<ProjectList>> + Send {
+        let is_early = matches!(self.answer, StubProjects::PanicAtOnce);
+        assert!(!is_early, "the handler panics ahead of its future");
+        self.answer.answer()
     }
 
     async fn health(&self) -> HealthReport {
@@ -1106,20 +1111,25 @@ impl HostHandler for Direct {
     }
 }
 
-/// V57: the host itself takes the panic of a handler. Rejects one that leaves it to a composite, whose request then ends
-/// with no answer.
+/// V57: the host itself takes the panic of a handler, in its future and ahead of it, and the connection serves on. Rejects
+/// a host that leaves it to a composite, whose request then ends with no answer.
 #[tokio::test]
 async fn v57_projects_are_unavailable_where_a_handler_that_is_no_composite_panics() {
-    let answer = StubProjects::Panic;
-    let inner = TestHandler::new();
-    let host = CompositeTestHost::start(Direct { inner, answer }, |_config| {}).await;
-    let mut client = host.client().await;
-    for _ in 0..2 {
-        let body = projects_answer(&mut client).await;
-        let answer: serde_json::Value = serde_json::from_slice(&body).expect("JSON");
-        assert_eq!(answer["state"], "unavailable");
+    for answer in [StubProjects::Panic, StubProjects::PanicAtOnce] {
+        let inner = TestHandler::new();
+        let host = CompositeTestHost::start(Direct { inner, answer }, |_config| {}).await;
+        let mut client = host.client().await;
+        for _ in 0..2 {
+            let body = projects_answer(&mut client).await;
+            let answer: serde_json::Value = serde_json::from_slice(&body).expect("JSON");
+            assert_eq!(answer["state"], "unavailable");
+        }
+        let status = serde_json::json!({"op": "host.status"});
+        let corr = client.control(&status).await.expect("send");
+        let status = client.frame_within(BUDGET).await.expect("the status");
+        assert_eq!((status.ty, status.corr), (TY_RESPONSE, corr));
+        host.shutdown().await.expect("graceful shutdown");
     }
-    host.shutdown().await.expect("graceful shutdown");
 }
 
 /// V57: the one second bounds the read and not the way of its answer. A list that was given ahead of the bound waits for

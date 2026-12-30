@@ -842,9 +842,10 @@ describe("HostClient", () => {
         };
         const { path: _path, directory: _directory, ...unplaced } = project;
         const list = { state: "available" as const, projects: [project, unplaced], more: 3 };
-        expect(await answered(list)).toEqual(list as never);
+        // Strict, so that a project without a path owns no member of that name either.
+        expect(await answered(list)).toStrictEqual(list as never);
         const further = [{ ...project, principal: "made up" }, unplaced];
-        expect(await answered({ ...list, projects: further })).toEqual(list as never);
+        expect(await answered({ ...list, projects: further })).toStrictEqual(list as never);
         expect(await answered({ state: "unavailable" })).toEqual({ state: "unavailable" });
 
         const broken: unknown[] = [

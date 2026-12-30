@@ -1878,7 +1878,8 @@ function isStoredProject(value: unknown): value is StoredProject {
 /** The declared members alone: a further one is not for this client's callers to show. */
 function declaredMembers(project: StoredProject): StoredProject {
     const { digest, path, directory, memories, waiting } = project;
-    return { digest, path, directory, memories, waiting };
+    const placed = path === undefined ? {} : { path, directory };
+    return { digest, ...placed, memories, waiting };
 }
 
 function parseHostProjectsResponse(parsed: Record<string, unknown>): HostProjectsSnapshot {

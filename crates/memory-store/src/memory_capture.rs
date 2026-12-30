@@ -2307,17 +2307,27 @@ mod tests {
             store.begin_memory_capture_attempt(*row, 0).unwrap();
             store.prepare_memory_capture(*row, "[]").unwrap();
         }
+        // Another project's only source, which is finished behind the index.
+        let finished = CaptureSource {
+            project: "/finished",
+            session_id: "another-session",
+            message_id: "native-finished",
+            ..source("Keep this project fact.")
+        };
+        accepted(store.enqueue_memory_capture(finished, 1).unwrap());
         change_behind_the_pending_index(
             dir.path(),
             &format!(
-                "UPDATE memory_capture_jobs SET project='/other' WHERE job_id IN ('{}','{}');
+                "UPDATE memory_capture_jobs SET commit_seq=7,text='' WHERE project='/finished';
+                 UPDATE memory_capture_jobs SET project='/other' WHERE job_id IN ('{}','{}');
                  UPDATE memory_capture_jobs SET harness='opencode' WHERE job_id='{}';
                  UPDATE memory_capture_jobs SET commit_seq=7,text='' WHERE job_id='{}';
                  UPDATE memory_capture_jobs SET abandoned_at_ms=7,text='',last_error='source_expired' WHERE job_id='{}';",
                 ids[0], ids[2], ids[3], ids[4], ids[6]
             ),
         );
-        // The counts by project are of the rows as well, and go by whose they are now.
+        // The counts by project are of the rows as well, and go by whose they are now. A project of which the index
+        // alone still lists something has none.
         let traces = store.project_traces(Instant::now() + Duration::from_secs(30));
         let waiting = traces.unwrap().waiting;
         let count = |project: &str, harness: &str, count| (project.into(), harness.into(), count);

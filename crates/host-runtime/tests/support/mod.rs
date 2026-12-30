@@ -1018,6 +1018,8 @@ pub enum StubProjects {
     List(host_runtime::ProjectList),
     Hang,
     Panic,
+    /// Panics ahead of the future, where the handler makes it itself.
+    PanicAtOnce,
 }
 
 impl StubProjects {
@@ -1026,7 +1028,7 @@ impl StubProjects {
             Self::Unavailable => None,
             Self::List(list) => Some(list.clone()),
             Self::Hang => std::future::pending().await,
-            Self::Panic => panic!("the stub's list panics"),
+            Self::Panic | Self::PanicAtOnce => panic!("the stub's list panics"),
         }
     }
 }
