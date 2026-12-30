@@ -1,0 +1,5 @@
+proto: first place typed: stored as visible
+proto: second place typed: not stored within the wait
+proto: rows of the capture queue: 2; with text: 0; that hold TWOQ: 0; that hold ONEQ: 0
+proto: files under the data root that hold the bytes TWOQ: 1
+  <data root>/eidnara/context/store.db-wal

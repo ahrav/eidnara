@@ -179,6 +179,9 @@ try {
             row.back_witness = `${witness(real(P))} | ${gitFacts(real(P))}`;
             row.first_again = await ask(P, way.id);
             if (way.secondElsewhere) row.second_at_its_new_path = await ask(way.secondElsewhere(base), way.id);
+            // The second place once more at the path.
+            way.second(base);
+            row.second_again = await ask(P, way.id);
         }
         rows.push(row);
         console.log(JSON.stringify(row));

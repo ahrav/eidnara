@@ -139,11 +139,15 @@ try {
         row.second_list = (await printed(env, "/eidnara-memory-mark list")).replaceAll(S, "$S");
         row.second_status = (await printed(env, "/eidnara-status")).replaceAll(S, "$S");
         row.second_typed = await say(P, TWO(way.id));
+        row.second_after = await visit(P);
         if (way.firstElsewhere) row.first_at_its_new_path = await visit(way.firstElsewhere(base));
         if (way.back) {
             way.back(base);
             row.first_again = await visit(P);
             if (way.secondElsewhere) row.second_at_its_new_path = await visit(way.secondElsewhere(base));
+            // The second place once more at the path.
+            way.second(base);
+            row.second_again = await visit(P);
         }
         rows.push(row);
         console.log(JSON.stringify(row));

@@ -1,0 +1,442 @@
+[
+ {
+  "id": "A",
+  "title": "a plain folder deleted and made again",
+  "path": "$S/w/A/proj",
+  "first_real": "$S/w/A/proj",
+  "first_witness": "dev=66305 ino=92501664 btime=1798645035 | no .git",
+  "r1": "mem_89b277be8defac9083e39f1bad11a8d6",
+  "first_before": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [
+    "Rule ONEA: the first place deploys on Tuesdays only."
+   ],
+   "two": []
+  },
+  "second_real": "$S/w/A/proj",
+  "second_witness": "dev=66305 ino=152536816 btime=1798645035 | no .git",
+  "second_asked": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  },
+  "r2": "mem_30977c9b3a7e43e2fa5faf932e2946fb",
+  "second_after_write": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  }
+ },
+ {
+  "id": "B",
+  "title": "a checkout deleted and another repository made at its path",
+  "path": "$S/w/B/proj",
+  "first_real": "$S/w/B/proj",
+  "first_witness": "dev=66305 ino=167786352 btime=1798645035 | .git ino=176758180 btime=1798645035 root=8f45525b99dd",
+  "r1": "mem_7d4cea654d973a50b8f8ffe3def79540",
+  "first_before": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [
+    "Rule ONEB: the first place deploys on Tuesdays only."
+   ],
+   "two": []
+  },
+  "second_real": "$S/w/B/proj",
+  "second_witness": "dev=66305 ino=302369651 btime=1798645036 | .git ino=310800474 btime=1798645036 root=a7d1c239e346",
+  "second_asked": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  },
+  "r2": "mem_41c8adbcbb28924ca478a6f08feaebd6",
+  "second_after_write": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  }
+ },
+ {
+  "id": "C",
+  "title": "a checkout moved away and another checkout moved to its path",
+  "path": "$S/w/C/proj",
+  "first_real": "$S/w/C/proj",
+  "first_witness": "dev=66305 ino=444882383 btime=1798645036 | .git ino=453073778 btime=1798645036 root=02dc39ad9982",
+  "r1": "mem_e61d392be53515e18472d5d1b2f20ee5",
+  "first_before": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [
+    "Rule ONEC: the first place deploys on Tuesdays only."
+   ],
+   "two": []
+  },
+  "second_real": "$S/w/C/proj",
+  "second_witness": "dev=66305 ino=579405667 btime=1798645036 | .git ino=587465529 btime=1798645036 root=a7d1c239e346",
+  "second_asked": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  },
+  "r2": "mem_19456a830d952642e79d0d677435f3c1",
+  "second_after_write": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  },
+  "first_at_its_new_path": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  },
+  "back_witness": "dev=66305 ino=444882383 btime=1798645036 | .git ino=453073778 btime=1798645036 root=02dc39ad9982",
+  "first_again": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [
+    "Rule ONEC: the first place deploys on Tuesdays only."
+   ],
+   "two": []
+  },
+  "second_at_its_new_path": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  },
+  "second_again": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  }
+ },
+ {
+  "id": "D",
+  "title": "a plain folder moved away and another folder moved to its path",
+  "path": "$S/w/D/proj",
+  "first_real": "$S/w/D/proj",
+  "first_witness": "dev=66305 ino=84566913 btime=1798645036 | no .git",
+  "r1": "mem_487ce78d9f89e85eb722612d575f4ad1",
+  "first_before": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [
+    "Rule ONED: the first place deploys on Tuesdays only."
+   ],
+   "two": []
+  },
+  "second_real": "$S/w/D/proj",
+  "second_witness": "dev=66305 ino=92501632 btime=1798645036 | no .git",
+  "second_asked": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  },
+  "r2": "mem_d27f007ffef28f53ffc77296993c9034",
+  "second_after_write": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  },
+  "first_at_its_new_path": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  },
+  "back_witness": "dev=66305 ino=84566913 btime=1798645036 | no .git",
+  "first_again": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [
+    "Rule ONED: the first place deploys on Tuesdays only."
+   ],
+   "two": []
+  },
+  "second_at_its_new_path": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  },
+  "second_again": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  }
+ },
+ {
+  "id": "E",
+  "title": "the directory above the project replaced as a whole (the stand-in here for a volume mounted there)",
+  "path": "$S/w/E/vol/proj",
+  "first_real": "$S/w/E/vol/proj",
+  "first_witness": "dev=66305 ino=117953984 btime=1798645036 | .git ino=125864286 btime=1798645036 root=02dc39ad9982",
+  "r1": "mem_5ef03d4dd4e5a15e4fef65eb0e43e726",
+  "first_before": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [
+    "Rule ONEE: the first place deploys on Tuesdays only."
+   ],
+   "two": []
+  },
+  "second_real": "$S/w/E/vol/proj",
+  "second_witness": "dev=66305 ino=260270720 btime=1798645036 | .git ino=268798848 btime=1798645036 root=a7d1c239e346",
+  "second_asked": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  },
+  "r2": "mem_79f67464501c4898b46c27572d068b91",
+  "second_after_write": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  },
+  "first_at_its_new_path": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  },
+  "back_witness": "dev=66305 ino=117953984 btime=1798645036 | .git ino=125864286 btime=1798645036 root=02dc39ad9982",
+  "first_again": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [
+    "Rule ONEE: the first place deploys on Tuesdays only."
+   ],
+   "two": []
+  },
+  "second_at_its_new_path": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  },
+  "second_again": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  }
+ },
+ {
+  "id": "F",
+  "title": "a linked worktree removed and another added at its path",
+  "path": "$S/w/F/wt",
+  "first_real": "$S/w/F/wt",
+  "first_witness": "dev=66305 ino=554097652 btime=1798645037 | .git ino=554097655 btime=1798645037 root=d52b8f98c007",
+  "r1": "mem_a4782cc5b702ac9464f07b7696992635",
+  "first_before": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [
+    "Rule ONEF: the first place deploys on Tuesdays only."
+   ],
+   "two": []
+  },
+  "second_real": "$S/w/F/wt",
+  "second_witness": "dev=66305 ino=602361002 btime=1798645037 | .git ino=602756353 btime=1798645037 root=d52b8f98c007",
+  "second_asked": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  },
+  "r2": "mem_197c306c352e47fa5b3ca1283fa60988",
+  "second_after_write": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  }
+ },
+ {
+  "id": "G",
+  "title": "a link at the project's path turned to another directory",
+  "path": "$S/w/G/cur",
+  "first_real": "$S/w/G/t1",
+  "first_witness": "dev=66305 ino=629416940 btime=1798645037 | no .git",
+  "r1": "mem_5b1648d3f380d377e9291a8d06f42e05",
+  "first_before": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [
+    "Rule ONEG: the first place deploys on Tuesdays only."
+   ],
+   "two": []
+  },
+  "second_real": "$S/w/G/t2",
+  "second_witness": "dev=66305 ino=3683585 btime=1798645037 | no .git",
+  "second_asked": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  },
+  "r2": "mem_dd0d345244b177a8e4939912a6169536",
+  "second_after_write": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": [
+    "Rule TWOG: the second place never deploys on Tuesdays."
+   ]
+  },
+  "first_at_its_new_path": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [
+    "Rule ONEG: the first place deploys on Tuesdays only."
+   ],
+   "two": []
+  },
+  "back_witness": "dev=66305 ino=629416940 btime=1798645037 | no .git",
+  "first_again": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [
+    "Rule ONEG: the first place deploys on Tuesdays only."
+   ],
+   "two": []
+  },
+  "second_at_its_new_path": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": [
+    "Rule TWOG: the second place never deploys on Tuesdays."
+   ]
+  },
+  "second_again": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": [
+    "Rule TWOG: the second place never deploys on Tuesdays."
+   ]
+  }
+ },
+ {
+  "id": "H",
+  "title": "a link above the project turned to another directory that holds the same name",
+  "path": "$S/w/H/vol/proj",
+  "first_real": "$S/w/H/v1/proj",
+  "first_witness": "dev=66305 ino=25515966 btime=1798645037 | no .git",
+  "r1": "mem_c999e0dcdd9116fa2fc399b64c0d3e9e",
+  "first_before": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [
+    "Rule ONEH: the first place deploys on Tuesdays only."
+   ],
+   "two": []
+  },
+  "second_real": "$S/w/H/v2/proj",
+  "second_witness": "dev=66305 ino=41955697 btime=1798645037 | no .git",
+  "second_asked": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  },
+  "r2": "mem_a91dcb73580af685f247e69b9fb468e5",
+  "second_after_write": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": [
+    "Rule TWOH: the second place never deploys on Tuesdays."
+   ]
+  },
+  "first_at_its_new_path": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [
+    "Rule ONEH: the first place deploys on Tuesdays only."
+   ],
+   "two": []
+  },
+  "back_witness": "dev=66305 ino=25515966 btime=1798645037 | no .git",
+  "first_again": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [
+    "Rule ONEH: the first place deploys on Tuesdays only."
+   ],
+   "two": []
+  },
+  "second_at_its_new_path": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": [
+    "Rule TWOH: the second place never deploys on Tuesdays."
+   ]
+  },
+  "second_again": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": [
+    "Rule TWOH: the second place never deploys on Tuesdays."
+   ]
+  }
+ },
+ {
+  "id": "I",
+  "title": "a link's target deleted and made again (the link itself untouched)",
+  "path": "$S/w/I/cur",
+  "first_real": "$S/w/I/rel",
+  "first_witness": "dev=66305 ino=59897545 btime=1798645037 | no .git",
+  "r1": "mem_2ef74c61db477383cdd53a7576cda0e1",
+  "first_before": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [
+    "Rule ONEI: the first place deploys on Tuesdays only."
+   ],
+   "two": []
+  },
+  "second_real": "$S/w/I/rel",
+  "second_witness": "dev=66305 ino=67208665 btime=1798645037 | no .git",
+  "second_asked": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  },
+  "r2": "mem_46370f99edf01a753f1e861b9640e316",
+  "second_after_write": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  }
+ },
+ {
+  "id": "J",
+  "title": "a directory moved away and a link to another directory left at its path",
+  "path": "$S/w/J/proj",
+  "first_real": "$S/w/J/proj",
+  "first_witness": "dev=66305 ino=84566915 btime=1798645037 | no .git",
+  "r1": "mem_456bb2aeaa1a5ea52fd07bf02bec07d8",
+  "first_before": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [
+    "Rule ONEJ: the first place deploys on Tuesdays only."
+   ],
+   "two": []
+  },
+  "second_real": "$S/w/J/elsewhere",
+  "second_witness": "dev=66305 ino=92501665 btime=1798645037 | no .git",
+  "second_asked": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  },
+  "r2": "mem_79a59dbb7fbfb2aaa942b78181250378",
+  "second_after_write": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": [
+    "Rule TWOJ: the second place never deploys on Tuesdays."
+   ]
+  },
+  "first_at_its_new_path": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  },
+  "back_witness": "dev=66305 ino=84566915 btime=1798645037 | no .git",
+  "first_again": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [
+    "Rule ONEJ: the first place deploys on Tuesdays only."
+   ],
+   "two": []
+  },
+  "second_at_its_new_path": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": [
+    "Rule TWOJ: the second place never deploys on Tuesdays."
+   ]
+  },
+  "second_again": {
+   "bound": "{\"version\":2,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": [
+    "Rule TWOJ: the second place never deploys on Tuesdays."
+   ]
+  }
+ }
+]

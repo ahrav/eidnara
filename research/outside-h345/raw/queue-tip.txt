@@ -1,0 +1,6 @@
+tip: first place typed: stored as visible
+tip: second place typed: stored as visible
+tip: rows of the capture queue: 4; with text: 0; that hold TWOQ: 0; that hold ONEQ: 0
+tip: files under the data root that hold the bytes TWOQ: 2
+  <data root>/eidnara/context/store.db-wal
+  <data root>/eidnara/context/kernel/kernel.sqlite-wal

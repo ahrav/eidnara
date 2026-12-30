@@ -23,7 +23,12 @@ direct_host_fixture --features direct-host-fixture`, the addon of `packages/shm-
 | `young.ts` | the young-checkout notice as a function of age and of the block's count |
 | `controls.ts` | controls and restores on the product, tip against prototype (`raw/controls-*.json`) |
 | `bindtime.ts` | the time of a Bind, tip against prototype, side by side (`raw/bindtime.txt`) |
-| `adopt.ts` | under the prototype: a restored folder is held, and served once its pin is removed by hand |
+| `adopt.ts` | under the first form of the prototype: a restored folder is held, and served once its pin is removed by hand |
+| `queue-check.ts` | where a sentence typed in the second place stands under the data root (`raw/queue-*.txt`) |
+| `v2-check.ts` | the second form on a version 2 binding: the gateway answers `unavailable` for the second place's own record (`raw/sep-gateway-v2.txt`) |
+
+In `raw/`, `tip` is the default branch, `proto` the first form of the prototype (`be9383d8b`, a hold) and `sep` the second
+(`50673cdbd`, a project of its own). `H345_VERSIONS` lists the contract versions a Bind offers.
 
 `H345_BIN_DIR` names a directory with `eidnara-host` and `direct_host_fixture` of one build; `H345_OUT` the file a run
 writes; `H345_WAIT_MS` how long a typed rule is waited for.

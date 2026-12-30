@@ -80,7 +80,7 @@ export class Gateway {
 
     bindMapped(directory: string, workspace = "ws", principal = "p-1", host_session = "s-1"): Promise<Json> {
         return this.bind({
-            versions: [1, 2],
+            versions: (process.env.H345_VERSIONS ?? "1,2").split(",").map(Number),
             workspace,
             principal,
             host_session,

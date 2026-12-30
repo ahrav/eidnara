@@ -1,0 +1,12 @@
+seed1: {"ok":true,"receipt":{"object_id":"mem_e9293a2611aceece93c3be3920129172","revision":1},"stderr":""}
+seed2: {"ok":true,"receipt":{"object_id":"mem_5c26f1d57d4b15bb2e7f3232b6191dc5","revision":1},"stderr":""}
+bind: {"request_id":"bind-1","version":2,"handle":"6a701d597a019517d46b18c3ef8422cb54519f5632f8fc8e0cd4fbfeb9991c7e","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws","principal":"p-1"}}
+find TWO: {"request_id":"find-2","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}
+find ONE: {"request_id":"find-3","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+read r2: {"request_id":"read-4","outcome":"unavailable"}
+gateway stderr: {"event":"answered","request_id":"bind-1","outcome":"bound","duration_us":8589,"wait_us":715}
+{"event":"answered","request_id":"find-2","outcome":"unavailable","duration_us":3316,"wait_us":23}
+{"event":"answered","request_id":"find-3","outcome":"complete","duration_us":1395,"wait_us":22}
+{"event":"answered","request_id":"read-4","outcome":"unavailable","duration_us":3562,"wait_us":19}
+{"event":"input_ended"}
+
