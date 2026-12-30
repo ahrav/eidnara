@@ -43,7 +43,7 @@ function createEidnaraSearchTool(deps: EidnaraSearchToolDeps): ToolDefinition {
         async execute(rawArgs: EidnaraSearchArgs, toolContext) {
             const parsedArgs = eidnaraSearchArgsSchema.safeParse(rawArgs);
             const args = (parsedArgs.success ? parsedArgs.data : rawArgs) as EidnaraSearchArgs;
-            const hasGet = toolContext.agent !== CONTEXT_RESEARCHER_AGENT;
+            const hasGet = () => toolContext.agent !== CONTEXT_RESEARCHER_AGENT;
             const execution = await executeEidnaraSearch({ ...deps, hasGet }, args, toolContext);
             return execution.text;
         },

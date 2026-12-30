@@ -214,7 +214,7 @@ export async function executeEidnaraSearch(
         memoryNote?: string,
     ): Promise<EidnaraSearchExecution> => {
         const found = await summaries;
-        const { hasGet } = deps;
+        const hasGet = deps.hasGet?.();
         let packed: PackedSearchResults;
         try {
             const kept = leastTokens(found);
