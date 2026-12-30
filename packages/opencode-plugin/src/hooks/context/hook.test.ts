@@ -275,7 +275,7 @@ function createFakeModuleClient(
         /** What the close of a folder's route waits for. */
         closed: Promise.resolve() as Promise<void>,
         limits: [] as unknown[],
-        holds: (_method: string): Record<string, unknown> => ({}),
+        holds: (_method: string, _root?: string): Record<string, unknown> => ({}),
     };
     const client: RustModeModuleClient = {
         call: async ({ sessionId, projectRoot, method, body, signal, timeoutMs }) => {
@@ -290,7 +290,7 @@ function createFakeModuleClient(
             if (asksOfFolder(method, body)) {
                 if (method === "kernel.project.show") folders.asked.push(projectRoot);
                 folders.limits.push(timeoutMs);
-                return folderCounts(method, folders.holds(method));
+                return folderCounts(method, folders.holds(method, projectRoot));
             }
             const call = { sessionId, projectRoot, method, body, signal };
             calls.push(call);
@@ -11453,10 +11453,23 @@ describe("eidnara hook", () => {
                 expect([held, await rootOf(`ses-${id}`)]).toEqual([held, root]);
                 expect([held, await rootOf(`ses-unread-${id}`, false)]).toEqual([held, root]);
             }
-            // A session that keeps its history under the checkout's root has no note here.
-            fake.folders.holds = (method) =>
-                method === "eidnara_note" ? refusal("session_unresolved") : {};
-            expect(await rootOf("ses-of-the-root")).toBe(tree.first);
+            // A session that keeps its history under the checkout's root has no note here. One that the root refuses too in
+            // the daemon's words for that, as under another name, stays with its folder, and the root's route is closed. One
+            // that the root refuses in other words, as no resolver finds it, goes by the root.
+            const elsewhere = "this session is not open on this route; start a new session.";
+            for (const [root, other, words] of [
+                [tree.first, tree.below, elsewhere],
+                [tree.below, tree.first, elsewhere],
+                [tree.first, tree.first, "session unresolved"],
+            ]) {
+                fake.folders.holds = (method, at) => {
+                    if (method !== "eidnara_note" || (at !== tree.below && at !== other)) return {};
+                    throw new HostCallError("terminal", words, "session_unresolved");
+                };
+                const goesBy = await rootOf(`ses-refused-${other}-${words}`);
+                const closed = root === tree.first ? tree.below : tree.first;
+                expect([goesBy, fake.folders.left.at(-1)]).toEqual([root, closed]);
+            }
             // A daemon that starts, or whose store opens, is asked until it answers.
             const coded = (code: string) => Object.assign(new Error(code), { code });
             const starting = () => {
