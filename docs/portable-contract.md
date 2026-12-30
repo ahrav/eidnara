@@ -170,7 +170,7 @@ no client can pair it:
 A request id is 1 to 128 bytes and is never reused by a client within one gateway process; a client that reuses
 one is at fault, and the provider answers that request as any other. The answer carries the decoded id byte for
 byte, though its escaping on the line may differ. It pairs answers and nothing else: it is no idempotency key. Version 1
-defines no write for one to guard, and a `write` of version 2 carries an identity of its own, `write_id`.
+defines no write for one to guard, and in version 2 a `write` of `memory` carries an identity of its own, `write_id`.
 
 A deadline is a budget of work in milliseconds. The provider's budget starts when it takes the request's line up,
 read to its end, the line feed or the end of input, and decoding and the checks spend it; the client's clock starts
