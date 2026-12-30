@@ -4089,8 +4089,11 @@ mod tests {
         let before = [&asked, &common].map(CanonicalMemorySnapshot::left_for_room);
         assert!(before.iter().all(|left_out| left_out.len() > 1));
         assert_eq!([&before[0][0], &before[1][0]], ["own-008", "other-040"]);
-        let last_kept = common.served_ids().last().unwrap().to_string();
-        assert!(last_kept.as_str() > "other-040");
+        // Behind `other-066` the room is 17 tokens. Each line from there to `other-099` costs 18 and each one from
+        // `other-100` costs 17, so the trim kept that one alone behind it.
+        let kept = common.served_ids();
+        assert_eq!(kept[kept.len() - 2..], ["other-066", "other-100"]);
+        let last_kept = kept[kept.len() - 1].to_string();
         let work = open_work("work", 1, "User stated: Port the importer.");
         assert_eq!(snapshot_of(&[work], 1.0).left_for_room(), ["work"]);
 
