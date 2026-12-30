@@ -86,6 +86,13 @@ import { logTransformTiming } from "./transform-stage-logger";
 import { isAtCap, type TransformWindowSize } from "./window-cap";
 
 export interface RustModeModuleClient {
+    /**
+     * Names the store behind the client by the path of the connection file that it reads now, the same at each start of
+     * the daemon. The data home's own file is `managed-default`, also for a setting that spells it by the home's path or
+     * by where its links lead, so that the name moves with the home and stands while its root is refused. A client that
+     * leaves the name out notes its deletions for no store, and sends only the notes that name none.
+     */
+    readonly store?: string;
     call(args: {
         sessionId: string;
         projectRoot: string;
@@ -1281,6 +1288,8 @@ export type TransformPassOutcome =
           readonly overLimit?: OverLimit;
           /** The daemon's build does not know the session's stored state, and refused the pass for it. */
           readonly sessionStateUnsupported?: true;
+          /** The daemon refused the pass with `session_unresolved`, and this is its message. */
+          readonly sessionUnresolved?: string;
           /**
            * The harness's own messages were left as they are a second time in a row in a session that is
            * known to have a summary, and nothing was said of it but `isNotUp`.
@@ -3324,6 +3333,9 @@ export function createTransformSessionClient(
                 ...(isHostCallError(error) && error.code === "session_state_unsupported"
                     ? { sessionStateUnsupported: true as const }
                     : {}),
+                ...(isHostCallError(error) && error.code === "session_unresolved"
+                    ? { sessionUnresolved: error.message }
+                    : {}),
             };
             // What goes out now is the harness's own array. Where the model may not take that, the request waits for a
             // daemon that can still answer, in a session that Eidnara folds. A request that waited for a summary goes out,
@@ -3390,6 +3402,7 @@ export function createTransformSessionClient(
                     !isTooLong &&
                     !deliveries.outcome.overLimit &&
                     !deliveries.outcome.sessionStateUnsupported &&
+                    !deliveries.outcome.sessionUnresolved &&
                     !hasBegun &&
                     !state.hasWaitedInVain;
                 const isMissing = lacksSummary(Boolean(state.boundary) || isUnreadable);

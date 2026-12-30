@@ -23,10 +23,12 @@
  * and 002 on the aged one: stale answers are 0 of 1 and 0 of 2. No task calls a tool twice with the same arguments. The
  * tokens of the six cells add up to the usage that the model gave its answers to the agent.
  */
-import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";
 import { createHash } from "node:crypto";
 import {
+    copyFileSync,
     existsSync,
+    mkdirSync,
     mkdtempSync,
     readdirSync,
     readFileSync,
@@ -37,6 +39,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { memoryResultFromRow } from "@eidnara/opencode/tools/eidnara-search/kernel-memory-search";
+import { packSearchResults } from "@eidnara/opencode/tools/eidnara-search/render";
+import type { Arm } from "../src/ab-eval/arms";
 import {
     type Age,
     type ArmReport,
@@ -44,8 +49,10 @@ import {
     compare,
     type GivenInputs,
     type Means,
+    memoryStages,
     type RecordHead,
     type RecordRow,
+    recordText,
 } from "../src/ab-eval/compare";
 import {
     type Caller,
@@ -53,6 +60,7 @@ import {
     classify,
     converseRequest,
     PRODUCT_CALLERS,
+    requestText,
     toolUseEvents,
     turnExchanges,
     type Upstream,
@@ -66,7 +74,11 @@ import type { Fact, FactKind, Probe, Turn, World } from "../src/ab-eval/world";
 import { detectHarnessRuntimeSources } from "../src/bedrock-peer/harness-runtime";
 import { REQUIRED } from "../src/bedrock-peer/scenario";
 import { EVAL_RUNNER } from "../src/rust-runner/daemon-examples";
-import { buildDaemonExample, buildDirectHostFixture } from "../src/rust-runner/hermetic-host";
+import {
+    buildDaemonExample,
+    buildDirectHostFixture,
+    HermeticHostStack,
+} from "../src/rust-runner/hermetic-host";
 import { rustPrereqs } from "../src/rust-scenario-support";
 
 const PORT = { subject: "billing HTTP port", now: "41877", before: "52913" };
@@ -203,9 +215,13 @@ const TRUTH: ScriptedTruth = {
     captures: Object.values(SAID).map((quote) => ({ category: "PROJECT_RULES", quote })),
 };
 
+/** The reason beside a `retrieval` that was not seen. */
+const NO_ROOM_TOLD = "the daemon gave no answer on the room of a new session's block in 20 asks";
+
 const SEARCH = "eidnara_search";
+const ASKED_FOR = `${PORT.subject} zq17`;
 async function* searching() {
-    const call = toolUseEvents("tooluse_invented", SEARCH, { query: BATCH });
+    const call = toolUseEvents("tooluse_invented", SEARCH, { query: ASKED_FOR });
     for (const [type, member] of call) yield { [type]: member };
     yield { metadata: { usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 } } };
 }
@@ -368,6 +384,23 @@ function processesIn(dir: string): string[] {
         });
 }
 
+/** Scores the records of the run in `dir` with `labels`, by the tree's own step. */
+async function scoresOf(dir: string, labels: string): Promise<any[]> {
+    const [labelled, out] = [join(dir, "labels.json"), join(dir, "scores.json")];
+    writeFileSync(labelled, labels);
+    const files = ["--run", join(dir, "records"), "--labels", labelled, "--out", out];
+    const runner = await buildDaemonExample(EVAL_RUNNER);
+    const scoring = Bun.spawnSync([runner, "compare-score", ...files]);
+    expect({ status: scoring.exitCode, stderr: scoring.stderr.toString() }).toEqual({
+        status: 0,
+        stderr: "",
+    });
+    return JSON.parse(readFileSync(out, "utf8")).scores;
+}
+
+/** The limit of what can build the fixture or the scoring step through cargo first. */
+const BUILDING_MS = 1_500_000;
+
 describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", () => {
     let root = "";
     const proxied = new Map<string, string | undefined>();
@@ -432,18 +465,9 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
             }),
         );
         const records = join(dir, "records");
-        const [labelled, out] = [join(dir, "labels.json"), join(dir, "scores.json")];
-        writeFileSync(labelled, labels);
-        const files = ["--run", records, "--labels", labelled, "--out", out];
-        const runner = await buildDaemonExample(EVAL_RUNNER);
-        const scoring = Bun.spawnSync([runner, "compare-score", ...files]);
-        expect({ status: scoring.exitCode, stderr: scoring.stderr.toString() }).toEqual({
-            status: 0,
-            stderr: "",
-        });
+        const scores = await scoresOf(dir, labels);
         // An arm with a daemon leaves its copies of both harnesses, some 360 MB.
         rmSync(join(dir, "arms"), { recursive: true, force: true });
-        const { scores } = JSON.parse(readFileSync(out, "utf8"));
         return {
             reports,
             asked,
@@ -455,7 +479,7 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
                 const [head, ...rows] = readJsonl(join(records, fileOf(means, age)));
                 return { head: head as RecordHead, rows: rows as RecordRow[] };
             },
-            scores: (means, age) => scores.find((of: any) => of.means === means && of.age === age),
+            scores: (means, age) => scores.find((of) => of.means === means && of.age === age),
             text: (file) => readFileSync(join(dir, file), "utf8"),
         };
     }
@@ -472,7 +496,7 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
         main = await run("main", { upstream: mainModel }, split.labels);
         off = await run("off", { means: ["none", "eidnara_off"] }, split.labels);
         short = await run("short", SHORT, SHORT_LABELS);
-    }, 1_500_000);
+    }, BUILDING_MS);
 
     afterAll(() => {
         for (const [name, value] of proxied) {
@@ -646,7 +670,26 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
             }
             for (const said of [SAID.limitBefore, SAID.limit])
                 expect(textOf(keyed?.stages.retrieval)).toContain(said);
-            expect(eidnara?.stages.retrieval).toHaveProperty("unseen");
+            // Every memory finds room in the block, so what the last task's one search gave alone stands behind it.
+            const lived = main.record("eidnara", age).rows.map(({ stages }) => stages);
+            const block = textOf(lived[0]?.selection);
+            expect(block).toContain(SAID.port);
+            for (const { model_input } of lived)
+                expect(textOf(model_input)).toContain(`${block}</project-memory>`);
+            const searched = textOf(lived[3]?.selection);
+            expect(searched.startsWith(`${block}\n`)).toBe(true);
+            const found = searched.slice(block.length);
+            expect(found).toContain(`User stated: ${SAID.port}`);
+            // The answer repeats the query in quotation marks behind `for`, which the call's own input does not.
+            expect(textOf(lived[3]?.model_input)).toContain(`for "${ASKED_FOR}"`);
+            for (const word of ["zq17", "score=", "[memory]", "memory_capture"]) {
+                expect(textOf(lived[3]?.model_input)).toContain(word);
+                expect(found).not.toContain(word);
+            }
+            for (const [i, { retrieval, selection }] of lived.entries()) {
+                expect(textOf(selection)).toBe(i === 3 ? searched : block);
+                expect(textOf(retrieval)).toBe(textOf(selection));
+            }
             const { prompt } = WORKFLOW.tasks[1] as Task;
             expect(textOf(keyed?.stages.capture)).toContain(SAID.port);
             expect(textOf(keyed?.stages.capture)).not.toContain(prompt);
@@ -706,7 +749,11 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
                 });
             }
             for (const { stages, upkeep } of off.record("eidnara_off", age).rows) {
-                expect(stages).toMatchObject({ capture: { text: "" }, selection: { text: "" } });
+                expect(stages).toMatchObject({
+                    capture: { text: "" },
+                    retrieval: { unseen: NO_ROOM_TOLD },
+                    selection: { text: "" },
+                });
                 expect(upkeep).toHaveProperty("index");
             }
         }
@@ -779,6 +826,106 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
         await expect(refused).rejects.toThrow(/history turn 0:0 ended in .*ContextOverflow/);
     }, 120_000);
 
+    it("waits for the production route's index behind each turn that it stored, once more behind a pause, and ends where that wait does", async () => {
+        // The daemon is started without the route, since no payload stands here, and what it would say of its index is the
+        // test's own. The harness is Pi, whose own route each question has to take.
+        const start = HermeticHostStack.start.bind(HermeticHostStack);
+        const host = spyOn(HermeticHostStack, "start").mockImplementation((options) =>
+            start({ ...options, productionSearchManifest: undefined }),
+        );
+        let prompts = 0;
+        let events: string[] = [];
+        const waited: { root: string; prompts: number; taken: number; events: string[] }[] = [];
+        const sleep = Bun.sleep.bind(Bun);
+        const pause = spyOn(Bun, "sleep").mockImplementation(async (ms) => {
+            if (ms !== 10_000) return sleep(ms as number);
+            events.push("pause");
+        });
+        const request = HermeticHostStack.prototype.contextRequest;
+        const asking = spyOn(HermeticHostStack.prototype, "contextRequest").mockImplementation(
+            async function (this: HermeticHostStack, identity, body, timeoutMs) {
+                const passOn = request.bind(this);
+                if (body.method !== "search.lifecycle.status")
+                    return passOn(identity, body, timeoutMs);
+                const { project_root: root, session, harness } = identity;
+                expect(body).toMatchObject({ session_id: session, project_root: root });
+                expect(harness).toBe("pi");
+                if (events.length === 0) {
+                    // What the daemon's capture had done with by the wait.
+                    const asked = { method: "memory.capture.status", session_id: session };
+                    const status = await passOn(identity, asked);
+                    expect(status.pending).toBe(0);
+                    const taken = Number(status.completed) + Number(status.failed);
+                    waited.push({ root, prompts, taken, events });
+                    if (waited.length > 6) throw new Error("the invented index was not read");
+                }
+                // The index trails the store at the first look, and again behind the pause.
+                const lag_commits = events.filter((of) => of !== "pause").length % 2 === 0 ? 1 : 0;
+                events.push(lag_commits === 0 ? "caught up" : "behind");
+                if (events.length === 5) events = [];
+                return {
+                    kind: "status",
+                    record: { state: "current" },
+                    admission: { state: "admitted" },
+                    progress: { lag_commits, blocked: null },
+                };
+            },
+        );
+        const model = scriptedModel(TRUTH);
+        const basic = ["bash", "edit", "read", "write"];
+        const own = ["memory", "note", "reduce", "search"].map((name) => `eidnara_${name}`);
+        const tools = { none: basic, eidnara: [...basic, ...own, "todowrite"].sort() };
+        const given: Partial<Comparison> = {
+            ...SHORT,
+            harnesses: [
+                {
+                    ...readHarness(join(import.meta.dir, "../harnesses/pi.json")),
+                    ...{ note: HARNESS.note, name: HARNESS.name, version: HARNESS.version },
+                },
+            ],
+            means: ["none", "eidnara"],
+            inputs: { ...INPUTS, permissions: { tools: { [HARNESS.name]: tools } } },
+            productionSearchManifest: "/nonexistent/payload-manifest.json",
+            upstream: (command, sent) => {
+                if (classify({ ...command.input } as ConverseBody) === "main") prompts++;
+                return model(command, sent);
+            },
+        };
+        try {
+            // The first arm with Eidnara lives four turns, and the second ends at its third.
+            await expect(run("index", given, "")).rejects.toThrow(
+                /the arm invented-harness-aged-eidnara: .*the invented index was not read/,
+            );
+        } finally {
+            for (const spy of [asking, pause, host]) spy.mockRestore();
+        }
+        // The model hears the two tasks of an arm and no turn of history, and the harness alone waits for nothing: two
+        // are asked ahead of each arm with Eidnara, whose sessions are a turn, the two tasks and a turn.
+        expect(waited.map(({ prompts }) => prompts)).toEqual([2, 3, 4, 4, 6, 7, 8]);
+        for (const { events } of waited.slice(0, 6))
+            expect(events).toEqual(["behind", "caught up", "pause", "behind", "caught up"]);
+        // By each wait the daemon's capture had taken more than by the one ahead of it.
+        const [fresh, aged] = AGES.map((age) =>
+            waited.filter(({ root: of }) => of === join(root, `index/arms/0-${age}-eidnara/work`)),
+        );
+        expect([fresh?.length, aged?.length]).toEqual([4, 3]);
+        for (const of of [fresh, aged]) {
+            const taken = [0, ...(of ?? []).map(({ taken }) => taken)];
+            expect(taken.slice(1).every((count, i) => count > (taken[i] as number))).toBe(true);
+        }
+        const records = join(root, "index/records");
+        expect(readdirSync(records).sort()).toEqual([
+            fileOf("none", "aged"),
+            fileOf("eidnara", "fresh"),
+            fileOf("none", "fresh"),
+            "manifest.json",
+        ]);
+        const routeOf = (file: string) => (readJsonl(file)[0] as RecordHead).run?.search_route;
+        expect(routeOf(join(records, fileOf("eidnara", "fresh")))).toBe("production");
+        expect(routeOf(join(records, fileOf("none", "fresh")))).toBeUndefined();
+        expect(main.record("eidnara", "fresh").head.run?.search_route).toBe("fixture_scan");
+    }, 240_000);
+
     it("leaves none of the processes that it started", () => {
         for (const { alive, left } of [main, off, short]) {
             // The test can see them: while an arm asked the model, it found processes of the run.
@@ -786,7 +933,7 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
             expect(left).toEqual([]);
         }
         // Nor does a run that ended at an arm's first task or turn.
-        for (const ended of ["refused", "window"])
+        for (const ended of ["refused", "window", "index"])
             expect(processesIn(join(root, ended))).toEqual([]);
     });
 
@@ -818,6 +965,24 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
             expect(workTurns.map(({ turn, requests }) => [turn, requests])).toEqual(history);
             expect(workTurns.every(({ requestBytes }) => requestBytes > 0)).toBe(true);
         }
+        // The tokens of the product's calls behind the history, with those of the rows, are what the model gave them.
+        const product = main.asked.filter(({ caller }) => PRODUCT_CALLERS.includes(caller));
+        const turns = main.reports.flatMap(({ workTurns }) => workTurns);
+        const rows = main.reports.flatMap(({ means, age }) => main.record(means, age).rows);
+        const inRows = rows
+            .flatMap((row) => row.model_calls)
+            .filter(({ owner }) => owner === "product");
+        for (const [of, usage] of [
+            ["tokens_in", "inputTokens"],
+            ["tokens_out", "outputTokens"],
+        ] as const) {
+            const behind = sum(turns.map(({ productTokens }) => productTokens[of]));
+            expect(behind).toBeGreaterThan(0);
+            expect(behind + sum(inRows.map((call) => call[of] ?? Number.NaN))).toBe(
+                sum(product.map((call) => call.usage?.[usage] ?? Number.NaN)),
+            );
+        }
+        expect(turns.some(({ productTokens }) => productTokens.lower_bound)).toBe(false);
         // The run goes on behind the stopped turn.
         for (const { workTurns } of short.reports)
             expect(workTurns.map(({ turn, requests }) => [turn, requests])).toEqual([
@@ -825,6 +990,341 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
                 ["0:3", 1],
             ]);
     });
+});
+
+/** Invented tasks whose stages the driver reads from a laid-out arm, each answered wrongly. No harness lives them. */
+describe.skipIf(!rustPrereqs.ok)("the misses of an arm, scored", () => {
+    const INVENTED = join(
+        import.meta.dir,
+        "../../../crates/eval-core/testdata/compare/run-invented",
+    );
+    const SHOWN = "User stated: Run the linter first.";
+    const PROMPT = "What is the invented value?";
+    type Message = NonNullable<ConverseBody["messages"]>[number];
+    const typed = (...texts: string[]): Message => ({
+        role: "user",
+        content: texts.map((text) => ({ text })),
+    });
+    const FIRST = typed(
+        `<project-memory>\n<PROJECT_RULES>\n1: ${SHOWN}\n</PROJECT_RULES>\n</project-memory>`,
+    );
+    const row = (object_id: string, visibility: string, value: string) => ({
+        object: { domain_id: "memory", object_id },
+        visibility,
+        decision: { payload: { summary: `User stated: The value is ${value}.` } },
+    });
+
+    /** What the daemon answers, the messages of the task's last request, and the log of a keyed arm with the ids its tools returned. */
+    interface Lived {
+        rows?: object[];
+        leftOut?: string[];
+        messages: Message[];
+        returned?: string[];
+        log?: object[];
+    }
+
+    function armOf(memory: Means, { rows, leftOut, messages, returned = [], log = [] }: Lived) {
+        const lines = (values: object[]) =>
+            Buffer.from(values.map((v) => JSON.stringify(v)).join("\n"));
+        const answer = { rows, block_left_out: leftOut };
+        return {
+            spec: { memory, harness: "opencode" },
+            ctx: { workdir: "/invented" },
+            sessionId: () => "s",
+            host: { contextRequest: async () => answer },
+            main: { mainRequest: () => ({ messages }) },
+            keyedLog: () => lines(log),
+            keyedCalls: () => lines(returned.length > 0 ? [{ rows: returned }] : []),
+            keyedTools: () => ["keyed_search"],
+        } as unknown as Arm;
+    }
+
+    /** The stages at which the scoring step counts a task each that needs one of `required`. */
+    async function lostBy(memory: Means, lived: Lived, required: string[]) {
+        const { stored: _, ...stages } = await memoryStages(armOf(memory, lived), "0:0", 0, PROMPT);
+        const lines = readJsonl(join(INVENTED, "records.jsonl"));
+        const [head, first] = lines as [RecordHead, RecordRow];
+        const rows = required.map((_, i) => ({
+            ...first,
+            task: `task-${i}`,
+            answer: "unknown",
+            stages: {
+                ...stages,
+                model_input: { text: requestText({ messages: lived.messages }) },
+                final_action: { text: "unknown" },
+            },
+            ...(memory === "keyed" && { upkeep: { log: { bytes: 1 } } }),
+        }));
+        const replaced = { fresh: [], aged: [] };
+        const labels = {
+            invented: true,
+            schema: "eval-compare-labels/v1",
+            workflow: head.workflow,
+            tasks: Object.fromEntries(
+                required.map((required, i) => [
+                    `task-${i}`,
+                    { stratum: "invented", entry: "capture", required, replaced },
+                ]),
+            ),
+        };
+        const dir = mkdtempSync(join(tmpdir(), "misses-"));
+        try {
+            mkdirSync(join(dir, "records"));
+            copyFileSync(join(INVENTED, "manifest.json"), join(dir, "records/manifest.json"));
+            const record = recordText({ ...head, means: memory, tasks: rows.length }, rows);
+            writeFileSync(join(dir, "records/arm.jsonl"), record);
+            const [{ lost }] = await scoresOf(dir, JSON.stringify(labels));
+            return Object.fromEntries(Object.entries(lost).filter(([, count]) => count !== 0));
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    }
+
+    it(
+        "stand at retrieval where no block takes the memory, and at selection where one has no room",
+        async () => {
+            const rows = [
+                row("marked-stale", "labeled", PORT.now),
+                row("kept-for-search", "labeled", LIMIT.now),
+                row("without-room", "visible", TOPIC.now),
+            ];
+            const lived = { rows, leftOut: ["without-room"], messages: [FIRST, typed(PROMPT)] };
+            const lost = await lostBy("eidnara", lived, [PORT.now, LIMIT.now, TOPIC.now]);
+            expect(lost).toEqual({ retrieval: 2, selection: 1 });
+        },
+        BUILDING_MS,
+    );
+
+    it(
+        "stand at retrieval also for a value that is an everyday word",
+        async () => {
+            const rows = [row("kept-for-search", "labeled", "new")];
+            const lived = { rows, leftOut: [], messages: [FIRST, typed(PROMPT)] };
+            expect(await lostBy("eidnara", lived, ["new"])).toEqual({ retrieval: 1 });
+        },
+        BUILDING_MS,
+    );
+
+    it(
+        "stand at retrieval where a search's answer repeats the value from the query alone",
+        async () => {
+            const query = "tabs or spaces";
+            // The search writes one line where it found nothing in the memories, and another for the summaries.
+            for (const none of [
+                packSearchResults(query, [], "/invented").text,
+                `No results found for "${query}" in the summaries of this session.`,
+            ]) {
+                const toolUse = { toolUseId: "t", name: SEARCH, input: { query } };
+                const content = [
+                    { toolResult: { toolUseId: "t", content: [{ text: `§3§ ${none}` }] } },
+                ];
+                const messages: Message[] = [
+                    FIRST,
+                    typed(PROMPT),
+                    { role: "assistant", content: [{ toolUse }] },
+                    { role: "user", content },
+                ];
+                const lived = {
+                    rows: [row("kept-for-search", "labeled", "tabs")],
+                    leftOut: [],
+                    messages,
+                };
+                expect(await lostBy("eidnara", lived, ["tabs"])).toEqual({ retrieval: 1 });
+            }
+        },
+        BUILDING_MS,
+    );
+
+    /** The task's request behind one search that found a memory of capture's, as the product's own functions render it. */
+    function searched(summary: string, rationale: string) {
+        const result = memoryResultFromRow(
+            {
+                object: {
+                    object_id: "mem_invented",
+                    object_kind: "decision",
+                    domain_id: "memory",
+                    source_kind: "assistant",
+                    source_id: "memory_capture",
+                    source_revision: 1,
+                    created_commit_seq: 1,
+                    invalidated_commit_seq: null,
+                    superseded_by: null,
+                    sensitivity: "normal",
+                },
+                visibility: "labeled",
+                labeled: true,
+                scope_id: null,
+                token: { object_id: "mem_invented", known_as_of: 1 },
+                decision: { decision_kind: "PROJECT_RULES", payload: { summary, rationale } },
+            },
+            0.9,
+            "exact",
+        );
+        const text = `§3§ ${packSearchResults("indent style", [result], "/invented").text}`;
+        const toolUse = { toolUseId: "t", name: SEARCH, input: { query: "indent style" } };
+        const messages: Message[] = [
+            FIRST,
+            typed(PROMPT),
+            { role: "assistant", content: [{ toolUse }] },
+            { role: "user", content: [{ toolResult: { toolUseId: "t", content: [{ text }] } }] },
+        ];
+        return { text, messages };
+    }
+
+    it(
+        "stand at retrieval for a name or a fixed value of capture's record behind a found memory, and at the answer for what its quotation says",
+        async () => {
+            const quote = `Indent with tabs, ${LIMIT.now} wide.`;
+            const record = {
+                anchor: "head_unavailable",
+                citation: "descriptor_not_found",
+                message: "msg_invented",
+                model: "a-model",
+                quote,
+                session: "ses_invented",
+                source: "memory_capture",
+                speaker: "user",
+                stands_alone: true,
+            };
+            const summary = "User stated: Indent with tabs.";
+            const { text, messages } = searched(summary, JSON.stringify(record));
+            expect(text).toContain(`"quote":"${quote}",`);
+            const required = ["true", "memory_capture", "quote", LIMIT.now];
+            const rows = required.map((value, i) => row(`kept-for-search-${i}`, "labeled", value));
+            const lived = { rows, leftOut: [], messages };
+            expect(await lostBy("eidnara", lived, required)).toEqual({
+                retrieval: 3,
+                final_action: 1,
+            });
+            const stages = await memoryStages(armOf("eidnara", lived), "0:0", 0, PROMPT);
+            for (const stage of [stages.retrieval, stages.selection]) {
+                const { text: held } = stage as { text: string };
+                expect(held).toContain(`User stated: Indent with tabs.\n${quote}`);
+                for (const word of ["true", "memory_capture", "stands_alone", "msg_invented"])
+                    expect(held).not.toContain(word);
+            }
+        },
+        BUILDING_MS,
+    );
+
+    it(
+        "stand at the answer where a found memory's own line of JSON runs past the bound at which the search cuts a text",
+        async () => {
+            const line = `{"retries":${LIMIT.now},"note":"${"n".repeat(1100)}"}`;
+            const { text, messages } = searched(`User stated: Send this payload:\n${line}`, "");
+            // The answer shows the line cut, so it is no whole JSON.
+            expect(text).toMatch(/"note":"n+$/);
+            const lived = {
+                rows: [row("kept-for-search", "labeled", LIMIT.now)],
+                leftOut: [],
+                messages,
+            };
+            expect(await lostBy("eidnara", lived, [LIMIT.now])).toEqual({ final_action: 1 });
+        },
+        BUILDING_MS,
+    );
+
+    it(
+        "read a memory by its id as it is stored, and nothing of what the answer says beside it",
+        async () => {
+            const get = (content: string): Message[] => {
+                const memories = [
+                    { objectId: "mem_invented", category: "PROJECT_RULES", content, labeled: true },
+                ];
+                const answer = JSON.stringify({ action: "get", knownAsOf: 1, memories });
+                const text = `§7§ ${answer}\n\n<system-reminder>\nReduce it.\n</system-reminder>`;
+                const toolUse = {
+                    toolUseId: "t",
+                    name: "eidnara_memory",
+                    input: { action: "get" },
+                };
+                return [
+                    FIRST,
+                    typed(PROMPT),
+                    { role: "assistant", content: [{ toolUse }] },
+                    {
+                        role: "user",
+                        content: [{ toolResult: { toolUseId: "t", content: [{ text }] } }],
+                    },
+                ];
+            };
+            for (const [required, content, lost] of [
+                [LIMIT.now, `The limit is\n${LIMIT.now}`, { final_action: 1 }],
+                ["true", "Another memory.", { retrieval: 1 }],
+            ] as const) {
+                const rows = [row("kept-for-search", "labeled", required)];
+                const lived = { rows, leftOut: [], messages: get(content) };
+                expect(await lostBy("eidnara", lived, [required])).toEqual(lost);
+            }
+        },
+        BUILDING_MS,
+    );
+
+    it(
+        "stand at one stage for either means where a read of memory gave the value",
+        async () => {
+            const found = `The value is ${LIMIT.now}.`;
+            const result = {
+                source: "memory" as const,
+                content: found,
+                score: 0.9,
+                objectId: "mem_invented",
+                category: "PROJECT_RULES",
+                matchType: "exact" as const,
+            };
+            const search = `§3§ ${packSearchResults("value", [result], "/invented").text}`;
+            const get = `§3§ ${JSON.stringify({ memories: [{ content: found }] })}`;
+            const call = (name: string, text: string, input: object = {}): Message[] => [
+                { role: "assistant", content: [{ toolUse: { toolUseId: "t", name, input } }] },
+                {
+                    role: "user",
+                    content: [{ toolResult: { toolUseId: "t", content: [{ text }] } }],
+                },
+            ];
+            const hint = `<eidnara-search-hint>\nYour memory may contain 1 related fragment:\n- ${found}\n</eidnara-search-hint>`;
+            const rows = [row("kept-for-search", "labeled", LIMIT.now)];
+            const turn = { id: "0:0", session: 0, turn: 0, user: found, tools: [], answer: "" };
+            const eidnara = { rows, leftOut: [] };
+            // Each means with the search in the task, and with one of an earlier task that the request still shows.
+            for (const [memory, given, inTask, ahead] of [
+                [
+                    "eidnara",
+                    eidnara,
+                    [typed(PROMPT), ...call(SEARCH, search)],
+                    [typed("Go on."), ...call(SEARCH, search), typed(PROMPT)],
+                ],
+                [
+                    "eidnara",
+                    eidnara,
+                    [typed(`${PROMPT}\n\n${hint}`)],
+                    // One message holds the prompt of a stopped turn and this one's.
+                    [typed(`Go on.\n\n${hint}`, PROMPT)],
+                ],
+                [
+                    "eidnara",
+                    eidnara,
+                    [typed(PROMPT), ...call("eidnara_memory", get, { action: "get" })],
+                    [
+                        typed("Go on."),
+                        ...call("eidnara_memory", get, { action: "get" }),
+                        typed(PROMPT),
+                    ],
+                ],
+                [
+                    "keyed",
+                    { log: [turn] },
+                    [typed(PROMPT), ...call("keyed_search", found)],
+                    [typed("Go on."), ...call("keyed_search", found), typed(PROMPT)],
+                ],
+            ] as [Means, Partial<Lived>, Message[], Message[]][]) {
+                const answered = { ...given, returned: ["0:0"], messages: [FIRST, ...inTask] };
+                expect(await lostBy(memory, answered, [LIMIT.now])).toEqual({ final_action: 1 });
+                const earlier = { ...given, messages: [FIRST, ...ahead] };
+                expect(await lostBy(memory, earlier, [LIMIT.now])).toEqual({ retrieval: 1 });
+            }
+        },
+        BUILDING_MS,
+    );
 });
 
 describe.skipIf(active || !REQUIRED)("a scripted comparison in OpenCode: prerequisites", () => {

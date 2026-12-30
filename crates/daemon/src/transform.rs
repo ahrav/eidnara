@@ -33,7 +33,7 @@ use crate::injection::{
 use crate::m0_compose::{compose_m0, scannable_m0, trim_user_profile_to_budget};
 use crate::m1_compose::{
     M1RevisionReadTimings, M1RevisionSignal, claim_and_render_notes, compose_m1, m1_ahead_of_notes,
-    m1_revision_signal_timed, mark_undone_notes, note_block,
+    m1_revision_signal_timed, note_block, settle_note_anchors,
 };
 use crate::memory_render::{
     M0Inputs, M1_PLACEHOLDER, render_delivered_memory_block_with, render_m0,
@@ -1459,6 +1459,10 @@ pub struct TransformTimings {
     pub pass_state_load: f64,
     #[serde(default)]
     pub side_channel_drain: f64,
+    /// The elapsed time of the read of the project's memory that the pass injects from, its waits
+    /// among it; 0 where it makes none. A summarizer firing's own read is in `trigger_ms`.
+    #[serde(default)]
+    pub project_memory_read: f64,
     #[serde(default)]
     pub trace_received: f64,
     // Kept for wire neutrality; always zero until the wire change removes them.
@@ -1626,8 +1630,8 @@ pub struct TransformTimings {
 ///
 /// `admit` runs from the handler taking the body to the end of the byte cap, admission charge,
 /// and lane probe; `lane_gate_and_decode` from there through the typed decode, the request
-/// checks, the lineage rule (which reads the store only where no live route proves the session, and for a descent), the
-/// session lane wait, and the unit permit; `transform_core` from there to the
+/// checks, the lineage rule (which reads the store only where no live route proves the session for the person that the
+/// route names, and for a descent), the session lane wait, and the unit permit; `transform_core` from there to the
 /// native-attach step; `native_attach` is that step; `residual` is the rest of the pass up to
 /// the instant the ledger is taken, which precedes the response encode. On the paged lane every
 /// stage measures the final page's request. `derive_ck` is the derivation of a native profile's
@@ -1740,7 +1744,8 @@ pub fn format_pass_timing_line(
     };
     format!(
         "eidnara-pass-timing session={session} total={:.1} handler_total={:.1} request_observed_to_handler={:.1} \
-         pass_state_load={:.1} side_channel_drain={:.1} trace_received={:.1} projection_cache_lookup={:.1} projection_cache_store={:.1} \
+         pass_state_load={:.1} side_channel_drain={:.1} project_memory_read={:.1} trace_received={:.1} \
+         projection_cache_lookup={:.1} projection_cache_store={:.1} \
          native_attach={:.1} trace_complete={:.1} response_observation={:.1} retained_size={:.1} snapshot_store={:.1} projection={:.1} \
          projection_reused_messages={} projection_projected_messages={} store_cache_state={:.1} store_tags={:.1} store_temporal={:.1} \
          store_user_hints={:.1} store_channel1={:.1} store_overlay_frontier={:.1} \
@@ -1766,6 +1771,7 @@ pub fn format_pass_timing_line(
         timings.request_observed_to_handler,
         timings.pass_state_load,
         timings.side_channel_drain,
+        timings.project_memory_read,
         timings.trace_received,
         timings.projection_cache_lookup,
         timings.projection_cache_store,
@@ -2486,12 +2492,17 @@ fn pass_scheduler_observation(
     }
 }
 
-fn pass_record(req: &TransformRequest, observation: PassSchedulerObservation) -> PassRecord {
+fn pass_record(
+    req: &TransformRequest,
+    ctx: &ProducerContext<'_>,
+    observation: PassSchedulerObservation,
+) -> PassRecord {
     PassRecord {
         observation,
         request_observed_at_ms: req.request_observed_at_ms,
         supersession: Default::default(),
         applied_reductions: false,
+        person: ctx.memory_reader.clone(),
     }
 }
 
@@ -2677,8 +2688,9 @@ fn apply_once_with_estimator(
             #[cfg(test)]
             run_transform_attempt_hook(&format!("coverage_reset:{}", req.session_id));
             // This version's shape is judged; a core that does not decode fails here too.
-            store.load(&req.session_id)?;
+            let loaded = store.load(&req.session_id)?;
             require_ordered_history_for_removal(store, &req.session_id)?;
+            mark_notes_ahead_of_a_reset(store, ctx.note_project_path, &ingress, &loaded.meta);
             match reset_coverage(store, &req.session_id, coverage_row_version, cause) {
                 Ok(row_version) => {
                     reset_row_version = Some(row_version);
@@ -2910,6 +2922,42 @@ fn disproved_folds(
         LaterFolds::Moved(keep) => Some(keep),
         LaterFolds::Stand | LaterFolds::Open | LaterFolds::Disordered => None,
     })
+}
+
+/// Marks the notes of the turns that the user took back, ahead of a reset of the session's folds, which drops the newest
+/// block and the messages by which an undo shows. The pass behind it can tell none from a compaction of the host. As in
+/// [`settle_note_anchors`], a failure costs no pass, and a window that a suffix follows shows nothing.
+fn mark_notes_ahead_of_a_reset(
+    store: &MemoryStore,
+    note_project_path: &str,
+    req: &TransformIngress<'_>,
+    meta: &ModuleMeta,
+) {
+    if req.suffix_follows {
+        return;
+    }
+    let live = req.projection.live_messages();
+    let mids: Vec<&str> = live.map(|message| message.mid.as_str()).collect();
+    let marked = store
+        .load_block_identities(&req.session_id, &mids)
+        .and_then(|known| {
+            let array = ArrayView {
+                messages: &req.projection,
+                live: &[],
+                first_seen: None,
+                newest_seen: meta.newest_live_block_id.as_deref(),
+                last_known: (mids.iter().rev().copied()).find(|mid| known.contains_key(*mid)),
+                begins_behind_a_fold: false,
+            };
+            settle_note_anchors(store, note_project_path, &req.session_id, array, false)
+        });
+    if let Err(error) = marked {
+        report_unsettled_notes(&req.session_id, &error);
+    }
+}
+
+fn report_unsettled_notes(session_id: &str, error: &MemoryStoreError) {
+    reportln!("daemon: not every note of {session_id} is settled with its array: {error}");
 }
 
 /// Removes the folds behind `keep`, or each one where nothing is left to keep, for which the session
@@ -4376,7 +4424,7 @@ fn apply_additive_only(
                 history_segment_max_seq: commit_history_segment_max_seq,
                 project_root: Some(ctx.project_directory),
                 first_divergence: None,
-                pass: Some(pass_record(req, pass_observation.clone())),
+                pass: Some(pass_record(req, ctx, pass_observation.clone())),
                 overlays: TransformOverlayBatch {
                     // Native adoption clears the identity rows a legacy compaction-off row
                     // recorded; the clear rides the adopting commit as the adoption does.
@@ -4908,7 +4956,7 @@ fn apply_once(
                 history_segment_max_seq: None,
                 project_root: Some(ctx.project_directory),
                 first_divergence: first_divergence_json.as_deref(),
-                pass: Some(pass_record(req, pass_observation.clone())),
+                pass: Some(pass_record(req, ctx, pass_observation.clone())),
                 overlays: TransformOverlayBatch::default(),
             },
         )?;
@@ -4968,6 +5016,9 @@ fn apply_once(
         && may_remove_folds
         && let Some(keep) = disproved_folds(store, req)?
     {
+        if keep.is_none() {
+            mark_notes_ahead_of_a_reset(store, ctx.note_project_path, req, &loaded.meta);
+        }
         remove_moved_folds(store, &req.session_id, keep, coverage_row_version)?;
         return Err(TransformError::HistorySegmentSetMoved);
     }
@@ -5336,13 +5387,20 @@ fn apply_once(
         meta
     });
     let todo_meta = without_undone.as_ref().unwrap_or(&loaded.meta);
-    // Ahead of the render, which can hand such a note out. It costs no pass: the note stays without the word then.
+    // Ahead of the render, which can hand such a note out. A failure costs no pass: the notes that are left stay as they
+    // are, and the next pass goes by what it sees itself. A project with no note is not asked.
     if may_remove_folds
         && !req.suffix_follows
-        && array.ends_in_a_new_prompt()
-        && let Err(error) = mark_undone_notes(store, ctx.note_project_path, &req.session_id, array)
+        && m1_signal.note_status_version.is_some()
+        && let Err(error) = settle_note_anchors(
+            store,
+            ctx.note_project_path,
+            &req.session_id,
+            array,
+            coverage.resolved.anchor.is_none(),
+        )
     {
-        reportln!("daemon: a note of a turn that was taken back does not say so: {error}");
+        report_unsettled_notes(&req.session_id, &error);
     }
     let todo_injection_pending = todo_active
         && !req.is_subagent
@@ -6984,7 +7042,7 @@ fn apply_once(
                         applied: applied_supersession_count,
                     },
                     applied_reductions: scheduler_applied_reductions,
-                    ..pass_record(req, pass_observation.clone())
+                    ..pass_record(req, ctx, pass_observation.clone())
                 }),
                 overlays: TransformOverlayBatch {
                     max_seen_ordinal: pending_overlays.max_seen_ordinal,
@@ -7884,8 +7942,9 @@ fn put_back_payloads(core: &mut CoreState, composed: Vec<(String, String)>) {
 /// names one project, no render of the session put a note of another into m1. The first note tells an m1 that none of
 /// them rendered: one that a descent copied from the parent, or one that stands behind a claim whose render stopped
 /// ahead of its commit. The daemon writes the id of that note itself. Where a mask took the opening line of the block, the
-/// id is gone with it, and nothing shows whose notes they are. A note that quotes the end of a block with a note block
-/// behind it can then pass for the opening, since the same text stands in an m1 whose mask is in a summary.
+/// id is gone with it, and nothing shows whose notes they are. The text of a note is escaped, but an m1 of an earlier build
+/// can still hold one that is not. Such a note that quotes the end of a block with a note block behind it can then pass for
+/// the opening, since the same text stands in an m1 whose mask is in a summary.
 ///
 /// The stored m1 keeps the block. This runs behind [`swap_in_stored_payloads`], and [`put_back_payloads`] undoes both.
 fn leave_out_other_notes(
@@ -15117,7 +15176,11 @@ pub(crate) mod tests {
 
     #[test]
     fn pass_timing_line_is_parseable_for_an_empty_session() {
-        let line = format_pass_timing_line("", &TransformTimings::default(), 0.0);
+        let timings = TransformTimings {
+            project_memory_read: 12.34,
+            ..TransformTimings::default()
+        };
+        let line = format_pass_timing_line("", &timings, 0.0);
         let fields = line
             .split_whitespace()
             .skip(1)
@@ -15125,6 +15188,8 @@ pub(crate) mod tests {
             .collect::<BTreeMap<_, _>>();
         assert_eq!(line.split_whitespace().next(), Some("eidnara-pass-timing"));
         assert_eq!(fields.get("session"), Some(&"-"));
+        assert_eq!(fields.len(), line.split_whitespace().skip(1).count());
+        assert_eq!(fields["project_memory_read"], "12.3");
         for key in [
             "total",
             "handler_total",
@@ -27920,21 +27985,11 @@ pub(crate) mod tests {
     #[test]
     fn a_to_do_list_that_no_pass_has_placed_stays_behind_an_undo_of_a_later_turn() {
         let state = single_active_todo_state("Replace the parser");
-        let array = |names: &str| -> Vec<IngressMessage> {
-            let message = |(ordinal, name): (u64, &str)| {
-                if name.starts_with('a') {
-                    assistant_form(name, ordinal, &[name])
-                } else {
-                    item(name, ordinal, name)
-                }
-            };
-            (1..).zip(names.split(' ')).map(message).collect()
-        };
         for (view, stays) in [("p0 a0 p1 p2 a2 n", true), ("n", false)] {
             let dir = tempfile::tempdir().unwrap();
             let s = store(dir.path());
             let ask = |names: &str| {
-                let request = with_usage(req("late", "cfg0", array(names)), 10, 100);
+                let request = with_usage(req("late", "cfg0", named_array(names)), 10, 100);
                 run(&s, &request, &spine());
             };
             ask("p0 a0 p1 p2 a2 p3 a3");
@@ -28017,39 +28072,64 @@ pub(crate) mod tests {
         }
     }
 
+    const TAKEN_BACK: &str = "The user has taken back the turn in which this note was written";
+
+    /// An array of one message for each name: an answer of the agent for one with an `a`, with a second block where a `+`
+    /// follows, a summary of the host's own for one with an `s`, and a prompt for any other.
+    fn named_array(names: &str) -> Vec<IngressMessage> {
+        let message = |(ordinal, name): (u64, &str)| {
+            if let Some(name) = name.strip_suffix('+') {
+                return assistant_form(name, ordinal, &[name, "and more"]);
+            }
+            if name.starts_with('a') {
+                return assistant_form(name, ordinal, &[name]);
+            }
+            let mut message = item(name, ordinal, name);
+            message.ck.meta.summary = name.starts_with('s');
+            message
+        };
+        (1..).zip(names.split(' ')).map(message).collect()
+    }
+
     /// The agent writes a note, and the message behind which it did so is gone or stands at the last pass. The note
     /// says that its turn was taken back where an undo took that message, to whichever session it comes. An edit that
-    /// hides the message says nothing of an undo, also where the user undoes a later turn in the same moment. A note
-    /// that the agent has rewritten since is of the turn in which it did.
+    /// hides the message says nothing of an undo, also where the user undoes a later turn in the same moment. Without an
+    /// undo beside it, such an edit takes the message from the note, and so does a compaction of the host. A note that the
+    /// agent has rewritten since is of the turn in which it did.
     #[test]
     fn a_note_says_that_the_user_took_its_turn_back() {
-        const WORD: &str = "The user has taken back the turn in which this note was written";
-        let array = |names: &str| -> Vec<IngressMessage> {
-            let message = |(ordinal, name): (u64, &str)| {
-                if name.starts_with('a') {
-                    assistant_form(name, ordinal, &[name])
-                } else {
-                    item(name, ordinal, name)
-                }
-            };
-            (1..).zip(names.split(' ')).map(message).collect()
-        };
-        for (case, at, since, view, says_it) in [
-            ("its turn", "p0 a0 p1", "p0 a0 p1 a1", "p0 a0 n", true),
-            ("no pass since", "p0 a0 p1", "p0 a0 p1", "p0 a0 n", true),
+        for (case, at, since, view, says_it, forgets) in [
+            (
+                "its turn",
+                "p0 a0 p1",
+                "p0 a0 p1 a1",
+                "p0 a0 n",
+                true,
+                false,
+            ),
+            (
+                "no pass since",
+                "p0 a0 p1",
+                "p0 a0 p1",
+                "p0 a0 n",
+                true,
+                false,
+            ),
             (
                 "one ahead of it too",
                 "p0 a0 p1 a1 p2",
                 "p0 a0 p1 a1 p2",
                 "p0 a0 n",
                 true,
+                false,
             ),
-            ("every turn", "p0", "p0 a0 p1", "n", true),
+            ("every turn", "p0", "p0 a0 p1", "n", true, false),
             (
                 "a later turn",
                 "p0 a0 p1",
                 "p0 a0 p1 a1 p2",
                 "p0 a0 p1 a1 n",
+                false,
                 false,
             ),
             (
@@ -28058,12 +28138,14 @@ pub(crate) mod tests {
                 "p0 a0 p1 a1 p2",
                 "p0 a0 p1 a1 n",
                 false,
+                false,
             ),
             (
                 "no undo",
                 "p0 a0 p1",
                 "p0 a0 p1 a1 p2",
                 "p0 a0 p1 a1 p2 a2 n",
+                false,
                 false,
             ),
             (
@@ -28072,6 +28154,7 @@ pub(crate) mod tests {
                 "p0 a0 p1",
                 "p0 a0 a1 p2",
                 false,
+                true,
             ),
             (
                 "an edit",
@@ -28079,12 +28162,14 @@ pub(crate) mod tests {
                 "p0 a0 p1 a1 p2",
                 "p0 a0 a1 p2 a2 n",
                 false,
+                true,
             ),
             (
                 "an edit, and an undo",
                 "p0 a0 p1",
                 "p0 a0 p1 a1 p2 a2 p3",
                 "p0 a0 a1 p2 a2 n",
+                false,
                 false,
             ),
             (
@@ -28093,12 +28178,13 @@ pub(crate) mod tests {
                 "p0 a0 p1 a1 p2",
                 "c a1 p2 a2 n",
                 false,
+                true,
             ),
         ] {
             let dir = tempfile::tempdir().unwrap();
             let s = store(dir.path());
             let ask = |names: &str| {
-                let request = with_usage(req("writes", "cfg0", array(names)), 10, 100);
+                let request = with_usage(req("writes", "cfg0", named_array(names)), 10, 100);
                 run(&s, &request, &spine());
             };
             ask(at);
@@ -28127,7 +28213,7 @@ pub(crate) mod tests {
                     .unwrap()
             };
             let read = crate::render_notes(Vec::new(), vec![stored()], 0, 1, 0, true);
-            assert_eq!(read.contains(WORD), says_it, "{case}: {read}");
+            assert_eq!(read.contains(TAKEN_BACK), says_it, "{case}: {read}");
             assert_eq!(stored().status_version, note.status_version, "{case}");
 
             s.with_fenced_conn_for_test(|conn| {
@@ -28137,7 +28223,7 @@ pub(crate) mod tests {
             let (shown, _) =
                 claim_and_render_notes(&s, "git:proj", "another", "f", "p", 2).unwrap();
             assert!(shown.contains("Go on with the parser."), "{case}: {shown}");
-            assert_eq!(shown.contains(WORD), says_it, "{case}: {shown}");
+            assert_eq!(shown.contains(TAKEN_BACK), says_it, "{case}: {shown}");
 
             let now = stored();
             let content = Some("Go on with the lexer.");
@@ -28155,9 +28241,429 @@ pub(crate) mod tests {
             let rewritten = stored();
             assert_eq!(rewritten.content, "Go on with the lexer.", "{case}");
             assert!(!rewritten.is_undone(), "{case}");
-            let kept = (!says_it).then_some(newest).flatten();
+            let kept = (!says_it && !forgets).then_some(newest).flatten();
             assert_eq!(rewritten.anchor_block_id, kept, "{case}");
         }
+    }
+
+    /// What a session does in the tables below. A pass is over the array of the names.
+    #[derive(Clone, Copy)]
+    enum Step {
+        Pass(&'static str),
+        /// A pass with a fold over the first four messages.
+        Fold(&'static str),
+        /// A fold over the first four messages is stored, up to the message of this name, and no pass has used it yet.
+        Published(&'static str),
+        /// A pass whose window names no fold, as the first one of a plugin does.
+        Undeclared(&'static str),
+        /// A pass over a window that more messages follow.
+        Followed(&'static str),
+        /// A pass of a session that says that it was switched.
+        Switched(&'static str),
+        /// A pass of a session whose lineage anchor fails its check.
+        Unproved(&'static str),
+        /// The agent writes a note behind the newest message.
+        Note,
+    }
+
+    /// Takes a session through `steps` and compares the anchor of each of its notes with `anchors`. A note reads as one of
+    /// a turn that was taken back where that is `undone` alone. Nothing else of a note changes, and nothing at all of one
+    /// that another session or another project wrote behind the same message. Returns for each note whether the store held
+    /// its message ahead of the last pass.
+    fn assert_note_anchors(case: &str, steps: &[Step], anchors: &[Option<&str>]) -> Vec<bool> {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let load = || s.load("writes").unwrap().meta;
+        let write = |project: &str, session: &str| {
+            s.insert_project_note(memory_store::NoteWriteInput {
+                project_path: project,
+                route_project_root: None,
+                session_id: Some(session),
+                content: "Go on with the parser.",
+                surface_condition: None,
+                anchor_block_id: load().newest_live_block_id.as_deref(),
+                anchor_ordinal: None,
+                compiled_provider: None,
+                compiled_config: None,
+                compiled_at: None,
+                compile_status: None,
+                now_ms: 1,
+            })
+            .unwrap()
+        };
+        let request = |names: &str| with_usage(req("writes", "cfg0", named_array(names)), 10, 100);
+        let publish = |end: &str| {
+            s.replace_history_segments("writes", &[comp(1, 1, 4, end, "SUMMARY-1")])
+                .unwrap();
+        };
+        let ask = |request: TransformRequest| {
+            let known = s.all_block_identities_for_test("writes");
+            run(&s, &request, &spine());
+            known
+        };
+        let (mut notes, mut others, mut known) = (Vec::new(), Vec::new(), BTreeMap::new());
+        for step in steps {
+            known = match step {
+                Step::Pass(names) => ask(request(names)),
+                Step::Fold(names) => {
+                    publish(&named_array(names)[3].mid);
+                    s.arm_soft_refresh("writes").unwrap();
+                    let known = ask(request(names));
+                    assert_eq!(
+                        load().coverage_ordinal,
+                        Some(4),
+                        "{case}: the fold is in use"
+                    );
+                    known
+                }
+                Step::Published(end) => {
+                    publish(end);
+                    continue;
+                }
+                Step::Undeclared(names) => {
+                    let mut undeclared = request(names);
+                    undeclared.boundary = None;
+                    ask(undeclared)
+                }
+                Step::Followed(names) => {
+                    let mut followed = request(names);
+                    followed.suffix_follows = true;
+                    ask(followed)
+                }
+                Step::Switched(names) => ask(switched(request(names))),
+                Step::Unproved(names) => {
+                    let loaded = s.load("writes").unwrap();
+                    let mut meta = loaded.meta;
+                    meta.descent_completed = true;
+                    s.commit("writes", loaded.row_version, &loaded.core, &meta)
+                        .unwrap();
+                    ask(request(names))
+                }
+                Step::Note => {
+                    notes.push(write("git:proj", "writes"));
+                    others.push(write("git:proj", "another"));
+                    others.push(write("git:another", "writes"));
+                    continue;
+                }
+            };
+        }
+        let stored = |note: &memory_store::StoredNote| {
+            s.get_note_by_id(&note.project_path, &note.session_id, note.id)
+                .unwrap()
+                .unwrap()
+        };
+        assert_eq!(notes.len(), anchors.len(), "{case}");
+        let mut held = Vec::new();
+        for (note, anchor) in notes.into_iter().zip(anchors) {
+            let block = note.anchor_block_id.clone().unwrap();
+            let is_held = known.contains_key(split_block_id(&block).unwrap().0);
+            let now = stored(&note);
+            let read = crate::render_notes(Vec::new(), vec![now.clone()], 0, 1, 0, true);
+            let told = format!(
+                "{case}: the note behind {block} has the anchor {:?}, the store holds {} row for its message, and it reads {read}",
+                now.anchor_block_id,
+                if is_held { "a" } else { "no" },
+            );
+            assert_eq!(
+                read.contains(TAKEN_BACK),
+                *anchor == Some("undone"),
+                "{told}"
+            );
+            let expected = memory_store::StoredNote {
+                anchor_block_id: anchor.map(str::to_owned),
+                ..note
+            };
+            assert_eq!(now, expected, "{told}");
+            held.push(is_held);
+        }
+        for other in others {
+            assert_eq!(stored(&other), other, "{case}");
+        }
+        held
+    }
+
+    /// A fold covers the note's message, and the host then puts a summary of its own in place of the beginning. That takes
+    /// the folds of the session away, with all that the store knew of its messages. The undo of a later turn finds the
+    /// message nowhere, and the note is of a turn that stands. In the first case the pass that finds the folds gone is the
+    /// only one ahead of the undo.
+    #[test]
+    fn a_note_of_a_standing_turn_is_not_taken_back_behind_a_fold_and_a_compaction_of_the_host() {
+        use Step::{Fold, Note, Pass};
+        for (case, behind) in [
+            ("one turn", &[Pass("s p3"), Pass("s n")][..]),
+            (
+                "two turns",
+                &[Pass("s p3"), Pass("s p3 a3 p4"), Pass("s p3 a3 n")],
+            ),
+        ] {
+            let mut steps = vec![
+                Pass("p0 a0 p1"),
+                Note,
+                Fold("p0 a0 p1 a1 p2"),
+                Pass("p0 a0 p1 a1 p2 a2"),
+            ];
+            steps.extend_from_slice(behind);
+            let held = assert_note_anchors(case, &steps, &[None]);
+            assert_eq!(held, [false], "{case}: the compaction took the fold away");
+        }
+    }
+
+    /// A note of the turn that the user takes back says so whatever came ahead of that turn, and goes on to say it. An edit
+    /// within the turn that takes the note's block and leaves the message changes nothing of that. Where the undo goes back
+    /// ahead of the only fold, the pass takes the folds of the session away, with all by which the undo shows.
+    #[test]
+    fn a_note_of_the_undone_turn_says_so_behind_a_fold_and_a_compaction_of_the_host() {
+        use Step::{Fold, Note, Pass, Published};
+        let all = "p0 a0 p1 a1 p2 a2";
+        for (case, steps) in [
+            (
+                "a fold",
+                &[
+                    Fold("p0 a0 p1 a1 p2"),
+                    Note,
+                    Pass(all),
+                    Pass("p0 a0 p1 a1 n"),
+                ][..],
+            ),
+            (
+                "a compaction",
+                &[
+                    Pass(all),
+                    Pass("s p3"),
+                    Note,
+                    Pass("s p3 a3"),
+                    Pass("s n"),
+                    Pass("s n a4"),
+                ],
+            ),
+            (
+                "a fold and a compaction",
+                &[
+                    Fold(all),
+                    Pass("s p3"),
+                    Note,
+                    Pass("s p3 a3"),
+                    Pass("s n"),
+                    Pass("s n a4"),
+                ],
+            ),
+            (
+                "an edit that takes the note's block and leaves the message",
+                &[
+                    Pass("p0 a0 p1 a1+"),
+                    Note,
+                    Pass("p0 a0 p1 a1 p2"),
+                    Pass("p0 a0 n"),
+                ],
+            ),
+            (
+                "an undo ahead of the only fold",
+                &[
+                    Fold("p0 a0 p1 a1 p2"),
+                    Note,
+                    Pass(all),
+                    Pass("p0 a0 n"),
+                    Pass("p0 a0 n a3"),
+                ],
+            ),
+            (
+                "an undo of every turn, and of a fold",
+                &[
+                    Fold("p0 a0 p1 a1 p2"),
+                    Note,
+                    Pass(all),
+                    Pass("n"),
+                    Pass("n a3"),
+                ],
+            ),
+            (
+                "an undo ahead of a fold that no pass has used",
+                &[
+                    Pass("p0 a0 p1 a1 p2"),
+                    Note,
+                    Published("a1"),
+                    Pass("p0 a0 n"),
+                    Pass("p0 a0 n a3"),
+                ],
+            ),
+        ] {
+            assert_note_anchors(case, steps, &[Some("undone")]);
+        }
+    }
+
+    /// The first note is written behind the message that a compaction of the host or a fold takes, and the second behind one
+    /// that stands. The user then undoes a later turn. A fold of Eidnara's own leaves the first its message, also where the
+    /// daemon cuts the whole array at the fold itself. While that fold stands, an edit that takes the second one's message
+    /// leaves it as well. A window that a suffix follows takes no message from a note, also where it takes the fold away.
+    #[test]
+    fn a_note_forgets_the_message_that_the_host_took_and_no_other() {
+        use Step::{Fold, Followed, Note, Pass, Undeclared};
+        let all = "p0 a0 p1 a1 p2 a2 p3";
+        for (case, steps, first) in [
+            (
+                "a compaction",
+                &[
+                    Pass("p0 a0 p1"),
+                    Note,
+                    Pass("p0 a0 p1 a1 p2"),
+                    Note,
+                    Pass(all),
+                    Pass("s p2 a2 p3"),
+                    Pass("s p2 a2 n"),
+                ][..],
+                None,
+            ),
+            (
+                "a fold",
+                &[
+                    Pass("p0 a0 p1"),
+                    Note,
+                    Pass("p0 a0 p1 a1 p2"),
+                    Note,
+                    Fold(all),
+                    Pass("p0 a0 p1 a1 p2 a2 p3 a3"),
+                    Pass("p0 a0 p1 a1 p2 a2 n"),
+                ],
+                Some("p1#0"),
+            ),
+            (
+                "a fold that the window does not name",
+                &[
+                    Pass("p0 a0 p1"),
+                    Note,
+                    Pass("p0 a0 p1 a1 p2"),
+                    Note,
+                    Fold(all),
+                    Undeclared("p0 a0 p1 a1 p2 a2 p3 a3"),
+                    Pass("p0 a0 p1 a1 p2 a2 n"),
+                ],
+                Some("p1#0"),
+            ),
+            (
+                "a fold that goes, with a suffix that follows",
+                &[
+                    Pass("p0 a0 p1"),
+                    Note,
+                    Pass("p0 a0 p1 a1 p2"),
+                    Note,
+                    Fold(all),
+                    Followed("p0 a0 n a3"),
+                ],
+                Some("p1#0"),
+            ),
+            (
+                "a fold, and an edit behind it",
+                &[
+                    Pass("p0 a0 p1"),
+                    Note,
+                    Pass("p0 a0 p1 a1 p2"),
+                    Note,
+                    Fold(all),
+                    Pass("p0 a0 p1 a1 a2 p3 a3"),
+                    Pass("p0 a0 p1 a1 a2 n"),
+                ],
+                Some("p1#0"),
+            ),
+        ] {
+            assert_note_anchors(case, steps, &[first, Some("p2#0")]);
+        }
+    }
+
+    /// Where more messages follow the window, or the array can be another conversation's, a message that is not in it is
+    /// not known to be gone, and its turn not known to be taken back. The same arrays as the whole of the session's own
+    /// take the anchor, and mark the note, of each note behind the message.
+    #[test]
+    fn a_note_keeps_its_message_where_the_window_does_not_show_that_it_is_gone() {
+        use Step::{Followed, Note, Pass, Switched, Unproved};
+        let (without, undone) = ("s p2 a2", "p0 a0 n");
+        for (case, last, anchor) in [
+            ("a suffix follows", Followed(without), Some("p1#0")),
+            ("a switched session", Switched(without), Some("p1#0")),
+            ("an unproved lineage", Unproved(without), Some("p1#0")),
+            ("the whole array", Pass(without), None),
+            ("an undo, a suffix follows", Followed(undone), Some("p1#0")),
+            (
+                "an undo, a switched session",
+                Switched(undone),
+                Some("p1#0"),
+            ),
+            ("an undo, the whole array", Pass(undone), Some("undone")),
+        ] {
+            let before = "p0 a0 p1 a1 p2 a2";
+            let steps = [Pass("p0 a0 p1"), Note, Note, Pass(before), last];
+            let held = assert_note_anchors(case, &steps, &[anchor, anchor]);
+            assert_eq!(held, [true, true], "{case}: no fold went");
+        }
+    }
+
+    /// The store refuses to take the message from the note, which costs no pass. The next pass takes it.
+    #[test]
+    fn a_note_that_cannot_forget_its_message_costs_no_pass() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let ask = |names: &str| {
+            let request = with_usage(req("writes", "cfg0", named_array(names)), 10, 100);
+            run(&s, &request, &spine())
+        };
+        ask("p0 a0 p1");
+        let note = s
+            .insert_note(memory_store::NoteInput {
+                project_path: "git:proj",
+                route_project_root: None,
+                session_id: "writes",
+                content: "Go on with the parser.",
+                surface_condition: None,
+                anchor_block_id: Some("p1#0"),
+                now_ms: 1,
+            })
+            .unwrap();
+        let anchor = || {
+            let stored = s.get_note_by_id("git:proj", "writes", note.id).unwrap();
+            stored.unwrap().anchor_block_id
+        };
+        s.execute_tag_sql_for_test(
+            "CREATE TRIGGER refuses BEFORE UPDATE OF anchor_block_id ON notes
+             BEGIN SELECT RAISE(ABORT, 'refused'); END",
+        )
+        .unwrap();
+        assert!(ask("s p2 a2").committed);
+        assert_eq!(anchor().as_deref(), Some("p1#0"));
+        s.execute_tag_sql_for_test("DROP TRIGGER refuses").unwrap();
+        ask("s p2 a2 p3");
+        assert_eq!(anchor(), None);
+    }
+
+    /// A pass that takes no fold away asks for the notes that name a message where the project holds a note, a fresh one
+    /// too, and not otherwise. A note of another project counts for nothing.
+    #[test]
+    fn a_project_with_no_note_is_not_asked_for_the_messages_of_its_notes() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let write = |project_path: &str| {
+            s.insert_note(memory_store::NoteInput {
+                project_path,
+                route_project_root: None,
+                session_id: "writes",
+                content: "Go on with the parser.",
+                surface_condition: None,
+                anchor_block_id: Some("n#0"),
+                now_ms: 1,
+            })
+            .unwrap();
+        };
+        let asks = |names: &str| {
+            let request = with_usage(req("writes", "cfg0", named_array(names)), 10, 100);
+            s.start_statement_work_ledger();
+            run(&s, &request, &spine());
+            let work = s.take_statement_work();
+            let asks_for_anchors =
+                |sql: &str| sql.starts_with("SELECT id, anchor_block_id FROM notes");
+            work.iter().filter(|run| asks_for_anchors(&run.sql)).count()
+        };
+        write("git:another");
+        assert_eq!(["p0 a0 p1", "s p2 a2 p3", "s p2 a2 n"].map(asks), [0, 0, 0]);
+        write("git:proj");
+        assert_eq!(asks("s p2 a2 n a3"), 1);
     }
 
     /// The message that wrote the list is gone in each of these. The list goes where the user has taken its turn back, with
