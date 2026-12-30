@@ -24,7 +24,7 @@ A holder is the value of the `project` term under which a reference was ingested
 - `crates/kernel/src/cas/ingest.rs#fold_described_evidence` folds a row of an
   earlier commit once a descriptor names its holder: a release up to
   `2026.12.28.4` could be cut short between the two.
-- `crates/kernel/src/admission.rs#fold_given_classes` has the serving view ask the
+- `crates/kernel/src/admission.rs#fold_given` has the serving view ask the
   class of the record's own project beside that of a cited row which is not the
   project's. An earlier build let a record cite another project's evidence, and
   evidence with no readable holder is cited still.

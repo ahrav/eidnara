@@ -2,9 +2,10 @@
 
 use kernel::{
     AdmissionDomainSpec, AdmissionEvent, AdmissionRequest, ArtifactIngestRequest, CommitIntent,
-    DomainSpec, EventKind, KernelError, KernelStore, Maturity, ProviderEgress,
-    RepositoryProvenance, STAGING_RETENTION_MS, Sensitivity, SourceClass, StagingCandidateSpec,
-    StagingTerminalState, Surface, TaintClass,
+    DecisionPayload, DecisionSpec, DomainSpec, EventKind, KernelError, KernelStore, Maturity,
+    ProjectScope, ProviderEgress, RepositoryProvenance, STAGING_RETENTION_MS, ScopeSpec,
+    ScopeTermSpec, Sensitivity, SourceClass, StagingCandidateSpec, StagingTerminalState, Surface,
+    TaintClass,
 };
 use rusqlite::{Connection, OpenFlags, params};
 use sha2::{Digest, Sha256};
@@ -90,35 +91,59 @@ fn subject_request(object_id: &str, kind: EventKind) -> AdmissionRequest {
 /// Ingests evidence `key` into `domain_id` at `sensitivity`. Replaying the same
 /// request with a stricter class tightens the evidence in place.
 fn ingest_evidence(store: &KernelStore, key: &str, domain_id: &str, sensitivity: Sensitivity) {
+    let request = evidence_request(key, domain_id, sensitivity);
+    store.ingest_artifact(request).unwrap();
+}
+
+fn evidence_request(key: &str, domain_id: &str, sensitivity: Sensitivity) -> ArtifactIngestRequest {
     let payload = format!("evidence {key}").into_bytes();
     let mut intent = intent(&format!("evidence-{key}"));
     intent.request_digest = format!("{:x}", Sha256::digest(&payload));
-    store
-        .ingest_artifact(ArtifactIngestRequest {
-            intent,
-            payload,
-            evidence_id: format!("{key}-evidence"),
-            object_id: format!("{key}-evidence-object"),
-            object_kind: "evidence".to_string(),
-            domain_id: domain_id.to_string(),
-            source_kind: "fixture".to_string(),
-            source_id: key.to_string(),
-            source_revision: 1,
-            media_type: "text/plain".to_string(),
-            retention_class: "canonical".to_string(),
-            retain_until: None,
-            asserted_sensitivity: sensitivity,
-            provider_egress: ProviderEgress::RemoteAllowed,
-            provenance: Some(RepositoryProvenance {
-                repository_id: "repo".to_string(),
-                revision: "abc123".to_string(),
-            }),
-        })
-        .unwrap();
+    ArtifactIngestRequest {
+        intent,
+        payload,
+        evidence_id: format!("{key}-evidence"),
+        object_id: format!("{key}-evidence-object"),
+        object_kind: "evidence".to_string(),
+        domain_id: domain_id.to_string(),
+        source_kind: "fixture".to_string(),
+        source_id: key.to_string(),
+        source_revision: 1,
+        media_type: "text/plain".to_string(),
+        retention_class: "canonical".to_string(),
+        retain_until: None,
+        asserted_sensitivity: sensitivity,
+        provider_egress: ProviderEgress::RemoteAllowed,
+        provenance: Some(RepositoryProvenance {
+            repository_id: "repo".to_string(),
+            revision: "abc123".to_string(),
+        }),
+    }
+}
+
+/// Ingests `payload` as `holder`'s, declared `secret`.
+fn ingest_evidence_of(
+    store: &KernelStore,
+    operation_key: &str,
+    key: &str,
+    payload: &str,
+    holder: &ProjectScope,
+) {
+    let mut intent = intent(operation_key);
+    intent.request_digest = format!("{:x}", Sha256::digest(payload));
+    let request = ArtifactIngestRequest {
+        payload: payload.as_bytes().to_vec(),
+        intent,
+        ..evidence_request(key, "domain", Sensitivity::Secret)
+    };
+    store.ingest_artifact_held_by(request, holder).unwrap();
 }
 
 fn served_ids(store: &KernelStore) -> std::collections::BTreeSet<String> {
-    let tip = store.tip().unwrap();
+    served_ids_at(store, store.tip().unwrap())
+}
+
+fn served_ids_at(store: &KernelStore, tip: i64) -> std::collections::BTreeSet<String> {
     store
         .visible_as_of(Surface::ExplicitSearch, tip)
         .unwrap()
@@ -6417,6 +6442,172 @@ fn an_object_admitted_by_a_trigger_serves_no_lower_than_that_trigger_reads_today
         !served_ids(&store).contains("object-later"),
         "an object admitted over now-secret evidence kept serving"
     );
+}
+
+/// The class that a record's own project gave the bytes behind it, where the evidence is no row of the project's, goes
+/// where the cited row's own class goes: a record's citation, the observation behind its own latest admission and the one
+/// behind its source's restrict it, and an observation that a later event left behind does not. Another project's record
+/// on the same bytes is served beside it. It rejects a view that asks of each admission the object ever had, one that
+/// passes over the source's admission, and one that keeps an answer by the bytes alone.
+#[test]
+fn a_projects_class_restricts_what_its_record_rests_on_today() {
+    for (road, hidden) in [
+        ("citation", true),
+        ("own trigger", true),
+        ("own trigger, left behind", false),
+        ("source's trigger", true),
+    ] {
+        let directory = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(directory.path()).unwrap();
+        let [ours, theirs] = ["1", "2"].map(|digit| ProjectScope::new(&digit.repeat(64)).unwrap());
+        store
+            .commit(intent("domain"), |envelope| {
+                envelope.insert_domain(DomainSpec {
+                    domain_id: "domain".to_string(),
+                    object_id: "domain-object".to_string(),
+                    name: "domain".to_string(),
+                    source_kind: "fixture".to_string(),
+                    source_id: "domain".to_string(),
+                    source_revision: 1,
+                    sensitivity: Sensitivity::Normal,
+                })?;
+                Ok(String::new())
+            })
+            .unwrap();
+        for key in ["backing", "calm"] {
+            ingest_evidence(&store, key, "domain", Sensitivity::Normal);
+        }
+        let record = |envelope: &mut kernel::Envelope<'_>, id: &str, project: &ProjectScope| {
+            envelope.insert_scope(ScopeSpec {
+                scope_id: format!("scope-{id}"),
+                object_id: format!("scope-object-{id}"),
+                domain_id: "domain".to_string(),
+                source_kind: "fixture".to_string(),
+                source_id: format!("scope-{id}"),
+                source_revision: 1,
+                sensitivity: Sensitivity::Normal,
+                terms: vec![ScopeTermSpec {
+                    dimension: "project".to_string(),
+                    operator: "exact".to_string(),
+                    exact_value: Some(project.digest().to_string()),
+                    ..ScopeTermSpec::default()
+                }],
+            })?;
+            let cited = if road == "citation" {
+                "backing"
+            } else {
+                "calm"
+            };
+            envelope.insert_decision(DecisionSpec {
+                decision_id: format!("decision-{id}"),
+                object_id: id.to_string(),
+                domain_id: "domain".to_string(),
+                proposition_id: None,
+                scope_id: Some(format!("scope-{id}")),
+                anchor_id: None,
+                // Where a trigger is all that a record rests on, nothing else has it asked about.
+                evidence_id: (!road.ends_with("trigger")).then(|| format!("{cited}-evidence")),
+                decision_kind: "memory".to_string(),
+                payload: DecisionPayload {
+                    summary: format!("made-up record {id}"),
+                    rationale: String::new(),
+                },
+                source_kind: "repo".to_string(),
+                source_id: format!("source-{id}"),
+                source_revision: 1,
+                sensitivity: Sensitivity::Normal,
+            })?;
+            let observation = format!("observation-{id}");
+            envelope.insert_admission_observation_for_test(
+                &observation,
+                "code_present",
+                "domain",
+                "repo",
+                &format!("source-{id}"),
+                1,
+            )?;
+            let mut admitted = subject_request(id, EventKind::CodeObserved);
+            if road.starts_with("own trigger") {
+                admitted.event.trigger_object_id = Some(observation);
+            } else {
+                admitted.event.kind = EventKind::Other;
+                admitted.source_class = Some(SourceClass::ModelInference);
+                admitted.taint_class = Some(TaintClass::AssistantInference);
+            }
+            envelope.record_admission(admitted)?;
+            Ok(())
+        };
+        store
+            .commit(intent("records"), |envelope| {
+                record(envelope, "theirs", &theirs)?;
+                record(envelope, "ours", &ours)?;
+                Ok(String::new())
+            })
+            .unwrap();
+        Connection::open(directory.path().join("kernel.sqlite"))
+            .unwrap()
+            .execute("UPDATE observations SET evidence_id='backing-evidence'", [])
+            .unwrap();
+        if road == "source's trigger" {
+            for id in ["theirs", "ours"] {
+                let sibling = format!("sibling-{id}");
+                stage_in_run(&store, &sibling, &sibling, &format!("source-{id}"));
+                let mut observed = request(&sibling);
+                observed.event.trigger_object_id = Some(format!("observation-{id}"));
+                store
+                    .commit(intent(&sibling), |envelope| {
+                        envelope.record_admission(observed)?;
+                        Ok(String::new())
+                    })
+                    .unwrap();
+            }
+        }
+        let ahead_of_the_event = store.tip().unwrap();
+        if road == "own trigger, left behind" {
+            store
+                .commit(intent("stale"), |envelope| {
+                    envelope.record_admission(subject_request("ours", EventKind::MarkStale))?;
+                    Ok(String::new())
+                })
+                .unwrap();
+        }
+        let served = || ["theirs", "ours"].map(|id| served_ids(&store).contains(id));
+        assert_eq!(served(), [true, true], "{road}, ahead of the class");
+        ingest_evidence_of(
+            &store,
+            &format!("{}:artifact_ingest:ours", ours.digest()),
+            "ours",
+            "evidence backing",
+            &ours,
+        );
+        assert_eq!(served(), [true, !hidden], "{road}");
+        // At the snapshot ahead of the event the trigger was the latest admission's.
+        let earlier = served_ids_at(&store, ahead_of_the_event);
+        assert!(!earlier.contains("ours"), "{road}, ahead of the event");
+        // The event would replace the own trigger's row, and no other class.
+        let mut event = subject_request("ours", EventKind::MarkStale);
+        if !road.starts_with("own trigger") {
+            event.source_class = Some(SourceClass::ModelInference);
+            event.taint_class = Some(TaintClass::AssistantInference);
+        }
+        let (_, projected) = store
+            .preview(far_deadline(), |preview| {
+                let served = preview.served_rows_for(&["ours"], None)?;
+                let stale = preview.preview_admission(event)?;
+                Ok(served["ours"].visibility_with(
+                    stale.visibility,
+                    stale.sensitivity,
+                    Surface::ExplicitSearch,
+                ))
+            })
+            .unwrap();
+        let expected = if road.starts_with("own trigger") {
+            kernel::SurfaceVisibility::Labeled
+        } else {
+            kernel::SurfaceVisibility::Hidden
+        };
+        assert_eq!(projected, expected, "{road}, projected");
+    }
 }
 
 /// A preview envelope answers the readers a commit closure sees, judges an admission the way `record_admission` would, and uses each judged decision as the next admission's prior.

@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 pub const POLICY_REVISION: i64 = 1;
 #[cfg(test)]
 const REVISION_1_SOURCE_DIGEST: &str =
-    "7d98aee3aa6a3ad0918e6ba8ae47f70a6e986c41bc3f7678175fdc766a9adec2";
+    "b349d34d350fdf094d8c43fedad1b91ec84f03bb10944d94c7656e0a645eb5cf";
 
 macro_rules! string_enum {
     ($name:ident { $($variant:ident => $value:literal),+ $(,)? }) => {
@@ -4510,7 +4510,7 @@ fn served_chunk(
     let finish = |drafts: &mut Vec<Draft>,
                   decisions: &mut Vec<(u64, Option<ChunkDecision>)>,
                   visible: &mut Vec<ChunkRow>| {
-        fold_given_classes(tx, drafts)?;
+        fold_given(tx, requested, drafts)?;
         let approvals = draft_approvals(tx, requested, drafts)?;
         let finished = visible.len();
         visible.extend(
@@ -5278,7 +5278,7 @@ pub(crate) fn served_classes_selected(
         }
         Ok(drafts)
     })?;
-    fold_given_classes(tx, &mut drafts)?;
+    fold_given(tx, requested, &mut drafts)?;
     let approvals = draft_approvals(tx, requested, &drafts)?;
     Ok(drafts
         .into_iter()
@@ -5401,53 +5401,65 @@ fn fold_history_row(
 
 /// Folds onto each draft the class that its own project has given the bytes behind it, where the evidence it rests on is
 /// no row that the project's own key wrote: a build of an earlier release let a record cite another project's evidence, and
-/// evidence whose holder cannot be told is cited still. The statement has read the class of the cited row alone, onto
-/// which the project's ingest writes nothing.
-fn fold_given_classes(tx: &Transaction<'_>, drafts: &mut [Draft]) -> Result<(), KernelError> {
-    // One entry for each draft, empty where it rests on nothing or is served nowhere.
-    let named = drafts.iter().map(|draft| match &draft.latest.object {
-        Some(object) if draft.latest.rests_on_another_row => object.object_id.as_str(),
-        _ => "",
-    });
-    let named = Vec::from_iter(named);
-    if named.iter().all(|id| id.is_empty()) {
-        return Ok(());
-    }
-    let named = serde_json::to_string(&named).map_err(|_| KernelError::InvalidInput)?;
-    let mut statement = tx
-        .prepare_cached(
-            "SELECT i.key,p.exact_value,e.artifact_digest FROM json_each(?1) i
+/// evidence whose holder cannot be told is cited still. The served statement has read the class of the cited row alone,
+/// onto which the project's ingest writes nothing. A class goes where that statement's own goes: the bytes behind the
+/// object's own trigger restrict its latest row alone.
+fn fold_given(tx: &Transaction<'_>, at: i64, drafts: &mut [Draft]) -> Result<(), KernelError> {
+    static SQL: LazyLock<String> = LazyLock::new(|| {
+        // A store in which no observation admitted anything skips the look for each object.
+        let trigger_of = |decision: String| {
+            format!(
+                "SELECT t.evidence_id FROM admission_decisions r JOIN observations t ON t.object_id=r.trigger_object_id
+                 WHERE r.admission_decision_id=CASE WHEN EXISTS(SELECT 1 FROM admission_decisions WHERE trigger_object_id IS NOT NULL) THEN {decision} END"
+            )
+        };
+        let own = trigger_of(latest_own_decision_sql("a", "AND a.commit_seq<=?2"));
+        let lineage = trigger_of(latest_lineage_decision_sql("a", "AND a.commit_seq<=?2"));
+        let shared = format!(
+            "SELECT COALESCE(d.evidence_id,b.evidence_id)
+             UNION ALL SELECT v.evidence_id FROM decision_events v
+             WHERE v.decision_id=d.decision_id AND v.commit_seq<=?2 AND v.event_kind='{SUPPORT_EVENT_KIND}'
+             UNION ALL {lineage}"
+        );
+        format!(
+            "SELECT i.key,p.exact_value,e.artifact_digest,e.evidence_id IN ({shared}) IS TRUE
+             FROM json_each(?1) i CROSS JOIN object_registry o ON o.object_id=i.value
              LEFT JOIN decisions d ON d.object_id=i.value
              LEFT JOIN observations b ON b.object_id=i.value
              CROSS JOIN scope_term p ON p.scope_id=COALESCE(d.scope_id,b.scope_id)
                 AND p.dimension='project' AND p.operator='exact'
-             CROSS JOIN evidence_meta e ON e.evidence_id IN (
-                SELECT COALESCE(d.evidence_id,b.evidence_id)
-                UNION ALL SELECT v.evidence_id FROM decision_events v
-                WHERE v.decision_id=d.decision_id AND v.event_kind=?2
-                UNION ALL SELECT t.evidence_id FROM admission_decisions a
-                JOIN observations t ON t.object_id=a.trigger_object_id
-                WHERE a.subject_object_id=i.value)
+             CROSS JOIN evidence_meta e ON e.evidence_id IN ({shared} UNION ALL {own})
              CROSS JOIN commit_log c ON c.commit_seq=e.created_commit_seq
-                AND substr(c.operation_key,1,65)<>p.exact_value||':'",
+                AND substr(c.operation_key,1,65)<>p.exact_value||':'"
         )
-        .map_err(map_sqlite)?;
-    let cited = statement.query_map(params![named, SUPPORT_EVENT_KIND], |row| {
-        <(u32, String, String)>::try_from(row)
     });
+    // One entry for each draft, empty where it rests on nothing or is served nowhere.
+    let named = Vec::from_iter(drafts.iter().map(|draft| match &draft.latest.object {
+        Some(object) if draft.latest.rests_on_another_row => object.object_id.as_str(),
+        _ => "",
+    }));
+    if named.iter().all(|id| id.is_empty()) {
+        return Ok(());
+    }
+    let named = serde_json::to_string(&named).map_err(|_| KernelError::InvalidInput)?;
+    let mut statement = tx.prepare_cached(&SQL).map_err(map_sqlite)?;
+    let cited = statement.query_map(params![named, at], |row| row.try_into());
     let mut given = HashMap::new();
     for row in cited.map_err(map_sqlite)? {
-        let (draft, project, digest) = row.map_err(map_sqlite)?;
+        let (draft, project, digest, shared): (u32, String, String, bool) =
+            row.map_err(map_sqlite)?;
+        let Ok(holder) = crate::ProjectScope::new(&project) else {
+            continue;
+        };
         let bytes = (project, digest);
-        if !given.contains_key(&bytes)
-            && let Ok(project) = crate::ProjectScope::new(&bytes.0)
-        {
-            let class = super::cas::sensitivity_given_by(tx, &project, &bytes.1)?;
+        if !given.contains_key(&bytes) {
+            let class = super::cas::sensitivity_given_by(tx, &holder, &bytes.1)?;
             given.insert(bytes.clone(), class);
         }
-        if let Some(class) = given.get(&bytes) {
-            let shared = &mut drafts[draft as usize].latest.shared;
-            *shared = shared.restrictive(*class);
+        let latest = &mut drafts[draft as usize].latest;
+        latest.own_fold = latest.own_fold.restrictive(given[&bytes]);
+        if shared {
+            latest.shared = latest.shared.restrictive(given[&bytes]);
         }
     }
     Ok(())
@@ -7793,7 +7805,7 @@ mod tests {
             "fn served_query<",
             "fn fold_history_row(",
             "fn draft_approvals(",
-            "fn fold_given_classes(",
+            "fn fold_given(",
             "fn visible_row(",
             "fn served_chunk(",
             "fn chunk_decision(",

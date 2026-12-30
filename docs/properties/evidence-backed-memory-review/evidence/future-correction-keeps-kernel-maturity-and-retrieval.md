@@ -38,7 +38,7 @@ digest, and onto every row where it names no project, without touching the
 decisions that cite them, so serving must read the class live. Another project's
 ingest writes none of them, but for the replay of an earlier build's commit that
 finds a secret in the stored bytes: it writes `secret` onto every
-row. `crates/kernel/src/admission.rs#fold_given_classes` reads the class of the
+row. `crates/kernel/src/admission.rs#fold_given` reads the class of the
 decision's own project beside a cited row that is not the project's.
 
 ## Failure scenario
