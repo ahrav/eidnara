@@ -8760,6 +8760,9 @@ fn first_applied_pending_command_ids(
 
 /// Splits off the requests to drop text of a message that is not the assistant's, which the daemon
 /// refuses. What a harness wrote beside a user's words reads the same here, so it stays with them.
+/// The result of [`crate::tool_vocabulary::QUESTION_TOOL`] is refused in the same way: it holds what
+/// a person chose or typed when the agent asked, and its tag is the one place of those words in the
+/// request.
 /// The refusal is about an agent's request alone: the strip of host reminders, terse text compression
 /// where it is on, and a seed can still change the text a user's message is served with. A transform
 /// that commits takes a refused request out of the queue, and the request never reaches the selector,
@@ -8774,8 +8777,12 @@ pub(crate) fn split_user_text_drops(
     let user_text = projection
         .blocks
         .iter()
-        .filter(|block| {
-            block.role != "assistant" && matches!(block.wire.kind(), wire::BlockKind::Text { .. })
+        .filter(|block| match block.wire.kind() {
+            wire::BlockKind::Text { .. } => block.role != "assistant",
+            wire::BlockKind::ToolResult { tool_name, .. } => {
+                tool_name == crate::tool_vocabulary::QUESTION_TOOL
+            }
+            _ => false,
         })
         .map(FlatBlock::id)
         .collect::<HashSet<_>>();

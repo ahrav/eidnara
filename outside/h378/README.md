@@ -24,6 +24,17 @@ user instruction stays distinct from untrusted tool output) and the records that
 | `walk-b.ts` with `H378_MODE=fold` | the same session behind `/eidnara-wrapup 2`: the summarizer's transcript and the request behind the fold | `records/walk-b-fold` |
 | `walk-c.ts` | the fold with a summarizer scripted to emit a fact for each marked sentence, and an extractor that names nothing | `records/walk-c` |
 | `walk-d.ts` | a refused permission with a typed line of feedback: memory, the next block, the fold's transcript | `records/walk-d`, `walk-d-run2` |
+| `walk-e.ts` | the memory and a file disagree: the agent asks as the block tells it to; one disagreement settled by a chosen option, one by a typed answer; with `H378_CONTROL=1` the correction typed as a message | `records/walk-e`, `walk-e-control` |
+| `walk-f.ts` | a task handed to OpenCode's `general` subagent, which is named no `question` tool | `records/walk-f` |
+| `walk-g.ts` | a comment on a line, a typed answer and the line of a refused permission under one `eidnara_reduce`; with `H378_FILLERS=14` as far as the refusal's drop | `records/walk-g`, `walk-g-long` |
+| `walk-h.ts` | the turn with the typed answer taken back, at once and (`H378_WAIT=1`) behind memory's read | `records/walk-h`, `walk-h-wait` |
+| `walk-i.ts` | a fold that is published while the answer box is open; with `H378_WRAPUP=1` the person's own `/eidnara-wrapup 2` meanwhile | `records/walk-i`, `walk-i-wrapup` |
+
+The branch also holds two commits on the product's tree, both on `crates/daemon/src/transform.rs`: a failing test
+(`an_agent_drop_of_an_answer_to_the_question_tool_is_refused_and_leaves_the_queue`, which fails at `7230f25668`) and a
+prototype that makes it pass (`split_user_text_drops` also refuses the drop of a result of the tool `question`).
+`records/prototype/` has the test's output at the tip and with the prototype, and `records/proto-*` the walks B and G
+run again on an install of the prototype.
 
 `records/<walk>/` holds the small files as they were written (tables, lists, the words of each surface);
 `records/all-records.tar.xz` holds every file of every walk, the whole body of each request that the peer received among
