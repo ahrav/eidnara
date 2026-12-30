@@ -297,8 +297,8 @@ sessions, and a long session keeps working inside its context window.
   ahead of it, where a comma or more text stands behind it on its line, where it begins with a sign such as `!`, `@` or
   `$`, and where it holds a bracket, a comma or a semicolon. Behind `=` a value without quotes is taken up to its first
   sign such as `;`, `&` or `$`, and the rest can be stored. A value of plain words is left behind a colon and in a URL,
-  and a number is left behind `key=` and `token:`. A bare key of a form that it does not know, such as a client secret of
-  Google or a webhook secret of Stripe, is stored word for word and given to later sessions.
+  and behind `=` where dots join the words, and a number is left behind `key=` and `token:`. A bare key of a form that it does
+  not know, such as a client secret of Google or a webhook secret of Stripe, is stored word for word and given to later sessions.
 
 ## Supported harnesses and platform
 

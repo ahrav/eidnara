@@ -172,6 +172,7 @@ fn what_the_readme_says_that_the_scan_leaves_is_stored_whole() {
         "token: lantern;4482",
         "token: lantern",
         "password: lantern",
+        "password=blue.lantern.river",
         "db://app:blue-lantern@db.internal/app",
         "key=48213907",
         "token: 48213907",
