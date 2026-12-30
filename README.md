@@ -687,8 +687,8 @@ What a fresh install does:
   first account and what still waits can be sent with the second one: Eidnara does not keep two accounts apart in one
   project folder. Look at that count before you change a key or a sign-in (in Pi a session's open sends what waits, so
   look with `eidnara projects`); where none waits, the status says nothing of
-  it. `/eidnara-memory-mark drop-waiting` drops those that no model has read yet, and with
-  `all` those of every project of this harness under the same `principal`, or none; it
+  it. `/eidnara-memory-mark drop-waiting` drops those that wait with no stored plan, among them a message whose
+  reading by a model failed, and with `all` those of every project of this harness under the same `principal`, or none; it
   asks first, or tells you the line that ends in `--yes`, and says `Nothing Waits` where none does. A drop keeps a model
   from reading them for memory, but for one that is at a model already. Where Eidnara manages a session's context
   window, the words stay in that session's stored history, until the session is deleted in OpenCode, and on Pi until

@@ -5343,6 +5343,13 @@ mod tests {
         };
         let unread = accepted(offer("/project", "pi", "unread"));
         let frozen = accepted(offer("/project", "pi", "frozen"));
+        // A model had this one, and its reading failed: it waits again, with no plan.
+        let failed = accepted(offer("/project", "pi", "failed"));
+        let failed = store.capture_row_for_test("/project", &failed);
+        store.begin_memory_capture_attempt(failed, 0).unwrap();
+        store
+            .fail_memory_capture(failed, "extraction_failed", 0, true, 1)
+            .unwrap();
         accepted(offer("/project", "opencode", "unread"));
         accepted(offer("/other", "pi", "unread"));
         let [unread_row, frozen_row] =
@@ -5351,10 +5358,10 @@ mod tests {
             store.begin_memory_capture_attempt(row, 0).unwrap();
         }
         store.prepare_memory_capture(frozen_row, "[]").unwrap();
-        assert_eq!(waits("pi", false), (1, 1));
-        assert_eq!(waits("pi", true), (2, 0));
+        assert_eq!(waits("pi", false), (2, 1));
+        assert_eq!(waits("pi", true), (3, 0));
 
-        assert_eq!(drops(false, None, 5), (1, 0, 1));
+        assert_eq!(drops(false, None, 5), (2, 0, 1));
         assert_eq!(waits("pi", false), (0, 1));
         let row: (String, String, i64) = store
             .with_conn_for_test(|conn| {
