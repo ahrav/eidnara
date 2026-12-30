@@ -130,6 +130,8 @@ pub struct KernelDaemon {
     engine: Arc<super::embedding_fixtures::TestEngine>,
     route: RouteHandle,
     project: PathBuf,
+    /// The data directory's resolved form, which the store descriptor is composed from.
+    home: PathBuf,
     // Fields drop in declaration order; the directory must outlive the handler
     // that holds files inside it.
     _data: tempfile::TempDir,
@@ -249,6 +251,7 @@ impl KernelDaemon {
             engine,
             route,
             project,
+            home,
             _data: data,
         }
     }
@@ -416,7 +419,7 @@ impl KernelDaemon {
 
     /// Root path the store descriptor was composed from.
     pub fn data_home(&self) -> &Path {
-        self._data.path()
+        &self.home
     }
 
     /// Holds the search lifecycle's loop at the start of the first slice at which `look` finds what it looks for, and
