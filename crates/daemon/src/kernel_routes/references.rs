@@ -102,6 +102,23 @@ impl Retire {
     }
 }
 
+/// The most references that one `retire_references` names, which is the batch of `erase_project`.
+const MAX_RETIRED: usize = 256;
+
+/// The outside seat h349's prototype: the references that a principal's access end takes, named together.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct RetireSet {
+    entries: Vec<Retire>,
+}
+
+impl RetireSet {
+    pub(super) fn is_acceptable(&self) -> bool {
+        (1..=MAX_RETIRED).contains(&self.entries.len())
+            && self.entries.iter().all(Retire::is_acceptable)
+    }
+}
+
 /// What an operation answers. A receipt keeps it, so it holds nothing of the key and of the fields.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "outcome", rename_all = "snake_case")]
@@ -114,6 +131,8 @@ pub(crate) enum Answer {
     Retired { order: i64 },
     /// The key was never handed in.
     Missing,
+    /// So many of the references that a `retire_references` named stood at their revision and were ended.
+    RetiredSet { retired: usize },
 }
 
 /// The ids of a key's rows, all made of one digest of the project, the principal and the key.
@@ -290,4 +309,31 @@ pub(super) fn retire(
     kept.overwrite(envelope)?;
     envelope.retire_decision(&kept.object_id)?;
     Ok(Answer::Retired { order })
+}
+
+/// Overwrites and ends each named reference whose revision stands, all in one commit, and passes over each other one,
+/// as a `retire_reference` that changes nothing does. Where none stands the commit is rolled back.
+pub(super) fn retire_set(
+    envelope: &mut Envelope<'_>,
+    project: &ProjectBinding,
+    set: &RetireSet,
+    refused: &mut Option<CommitFailure>,
+) -> Result<Answer, KernelError> {
+    let mut retired = 0;
+    for retire in &set.entries {
+        let kept = Ids::of(project, &retire.key).newest(envelope)?;
+        let Some(kept) = kept.filter(|kept| kept.is_live) else {
+            continue;
+        };
+        if kept.standing(envelope)?.0 != retire.revision {
+            continue;
+        }
+        kept.overwrite(envelope)?;
+        envelope.retire_decision(&kept.object_id)?;
+        retired += 1;
+    }
+    if retired == 0 {
+        return Err(unchanged(refused, Answer::RetiredSet { retired }));
+    }
+    Ok(Answer::RetiredSet { retired })
 }

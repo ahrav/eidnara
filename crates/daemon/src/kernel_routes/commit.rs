@@ -182,6 +182,8 @@ enum Operation {
     },
     ReferReference(references::Refer),
     RetireReference(references::Retire),
+    /// The outside seat h349's prototype: up to 256 retirements of references in one commit.
+    RetireReferences(references::RetireSet),
     /// Archives the bound project, or ends its archive; it stands alone in its commit, which changes no row.
     ArchiveProject {
         operator_id: String,
@@ -250,6 +252,7 @@ impl Operation {
             | Self::RetireDecision { .. }
             | Self::ReferReference(_)
             | Self::RetireReference(_)
+            | Self::RetireReferences(_)
             | Self::InsertObservation { .. }
             | Self::Disposition { .. } => None,
         }
@@ -260,6 +263,7 @@ impl Operation {
         match self {
             Self::ReferReference(refer) => Some(refer.is_acceptable()),
             Self::RetireReference(retire) => Some(retire.is_acceptable()),
+            Self::RetireReferences(set) => Some(set.is_acceptable()),
             Self::InsertDecision { .. }
             | Self::SupersedeDecision { .. }
             | Self::RetireDecision { .. }
@@ -1458,6 +1462,10 @@ fn apply(
                 let answer = references::retire(envelope, &plan.project, retire, refused)?;
                 (result.reference, result.overwrote) = (Some(answer), true);
             }
+            Operation::RetireReferences(set) => {
+                let answer = references::retire_set(envelope, &plan.project, set, refused)?;
+                (result.reference, result.overwrote) = (Some(answer), true);
+            }
             // The state is set behind this commit, in a commit of the daemon's own.
             Operation::ArchiveProject { .. } => {}
             Operation::Disposition { .. } => {
@@ -2050,6 +2058,7 @@ impl Operation {
             | Self::EraseProject { .. }
             | Self::ReferReference(_)
             | Self::RetireReference(_)
+            | Self::RetireReferences(_)
             | Self::ArchiveProject { .. }
             | Self::Disposition { .. } => false,
         }

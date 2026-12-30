@@ -41,6 +41,8 @@ mod isolation;
 mod projection;
 #[path = "workspace_lifecycle/references.rs"]
 mod references;
+#[path = "workspace_lifecycle/outside_h349.rs"]
+mod outside_h349;
 #[path = "workspace_lifecycle/route.rs"]
 mod route;
 #[path = "workspace_lifecycle/scene.rs"]
