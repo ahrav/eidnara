@@ -351,6 +351,7 @@ describe("an act beside a tool call of A's turn", () => {
         const run: Parameters<typeof answer>[0] = { act: "", requests: [], acts: [], stored: {} };
         const requests: { body: { messages: unknown[] } }[] = [];
         const limits: number[] = [];
+        const ended = Promise.withResolvers<void>();
         const session: Parameters<typeof answer>[1] = {
             label: "A",
             id: "one",
@@ -365,6 +366,7 @@ describe("an act beside a tool call of A's turn", () => {
                 ];
                 const shell = Bun.spawn(["sh", "-c", call.input.command], { stdout: "pipe" });
                 const content = await new Response(shell.stdout).text();
+                ended.resolve();
                 const result = { type: "tool_result", tool_use_id: call.id, content };
                 const body = { messages: [typed, { role: "user", content: [result] }] };
                 requests.push({ body });
@@ -374,7 +376,7 @@ describe("an act beside a tool call of A's turn", () => {
             replies: [],
             sent: [],
         };
-        return { run, session, limits };
+        return { run, session, limits, ended: ended.promise };
     };
     /** Runs `use` with a temporary directory of its own, where the tool call's markers stand. */
     const inOwnDirectory = async (use: () => Promise<void>) => {
@@ -398,15 +400,20 @@ describe("an act beside a tool call of A's turn", () => {
             expect(limits).toEqual([181_000]);
         }));
 
-    it("fails the run where the tool call gave up, which it does behind the act's limit", () =>
-        inOwnDirectory(async () => {
-            const { run, session } = shellSession();
-            run.act = "ERASE IN TURN";
-            const waited = whileToolRuns(run, session, 500, () => Bun.sleep(2_500));
-            await expect(waited).rejects.toThrow(
-                "A's tool call gave up waiting for ERASE IN TURN: missing",
-            );
-        }));
+    it(
+        "fails the run where the tool call gave up waiting",
+        () =>
+            inOwnDirectory(async () => {
+                const { run, session, ended } = shellSession();
+                run.act = "ERASE IN TURN";
+                // The act answers behind the tool call's own end, however long the polls of that take.
+                const waited = whileToolRuns(run, session, 500, () => ended);
+                await expect(waited).rejects.toThrow(
+                    "A's tool call gave up waiting for ERASE IN TURN: missing",
+                );
+            }),
+        60_000,
+    );
 });
 
 describe("a request that the run cannot score", () => {
