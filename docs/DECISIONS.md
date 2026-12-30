@@ -1188,9 +1188,10 @@ repository.
   that wait in the queue when the user changes their key go out under the new one. The keys are compared when a session
   opens, for the models named then. So what was kept until the configuration names a model of another provider, or turns
   the review on, can go to it under the key of any session of the project. A memory that such a session creates by its
-  tool is the project's, and a review may read it. The rule goes by the keys that a session has while it is open:
-  resumed with the daemon's keys, it offers its earlier messages again and they are learned from, as the harness then
-  sends the conversation under those keys itself.
+  tool is the project's, and a review may read it, unless the session names a person and the call leaves `forProject`
+  out, when it is that person's. The rule goes by the keys that a session has while it is open: resumed with the
+  daemon's keys, it offers its earlier messages again and they are learned from, as the harness then sends the
+  conversation under those keys itself.
 - Evidence: `a_session_with_other_keys_gives_no_text_to_a_model_and_takes_none` in
   `crates/daemon/src/memory_auto_delivery_tests.rs`, and there
   `a_session_with_other_keys_leaves_nothing_for_a_model_that_is_named_later` and
@@ -1649,7 +1650,7 @@ repository.
   the harness's own array, and one that fits waits for nothing. Where the count passes the model's limit and no run of
   the summarizer is alive, the plugin gives it to the daemon as the usage and asks once more. By that the daemon does
   what it does at 95 percent: it drops old tool output and begins a run. The run leaves out the newest answer of a turn
-  that is under way: the daemon keeps no identity of it, and refuses a summary that was made of a message without one.
+  that is under way: the daemon keeps no identity of it, but for a transient answer's, and refuses a summary that was made of a message without one.
   While a run is alive the plugin waits for its end, and looks once a second by
   `session.status`, which begins no pass. The pass that waits keeps its answer. Where the run has ended, one pass more
   is sent, and the request goes out with what that one brings. Where that is still over the limit and has moved the
@@ -1931,7 +1932,8 @@ repository.
 
 - State: in force from 2026-12-26.
 - Choice: the line of a tool result that the summarizer reads shows the command of a shell call without a description,
-  up to its first 140 characters. A call that stands on a message without its result shows none.
+  up to its first 140 characters, unless the call is part of a transient answer. A call that stands on a message
+  without its result shows none.
 - Reason: Pi's shell calls have no description, and those recorded from OpenCode 1.19.0 have none either. The
   summarizer read "TC: bash" and the output, so a summary could say what was built, deployed or started only where the
   output or the agent's own words said it. Pi's own compaction shows its summarizer the whole call.

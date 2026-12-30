@@ -9,6 +9,7 @@ pub(crate) mod cite;
 mod deleted;
 mod failures;
 mod head;
+mod held;
 mod native;
 mod queue_health;
 mod reading;
@@ -20,10 +21,12 @@ pub(crate) use cite::CITATION_EVENT_KIND;
 pub(crate) use deleted::{CommitGate, DeletedSessions, MAX_DELETED_SESSIONS};
 pub(crate) use failures::entry_row as is_entry_row;
 pub(crate) use failures::is_record_id as is_memory_id;
-pub(crate) use failures::{DeleteFence, FailureMemo, is_failure_lineage};
+pub(crate) use failures::{DeleteFence, FailureMemo, execution_id, is_failure_lineage};
 #[cfg(test)]
 pub(crate) use head::fixtures as head_fixtures;
 pub(crate) use head::{FrozenHead, observe_head, observe_head_in};
+pub(crate) use held::{Hold, RouteHold, Shown, hold_budget, lock_hold};
+use held::{Offered, Queue};
 #[cfg(test)]
 pub(crate) use native::CaptureWaits;
 #[cfg(test)]
@@ -91,12 +94,14 @@ const MAX_CAPTURE_WORKERS: usize = 16;
 pub(crate) const WORKER_RETAINED_BYTES: u64 =
     kernel_routes::read::MAX_READ_ROW_BYTES as u64 * 9 / 2 + 4 * 1024 * 1024;
 /// The workers' reservations, and at their own bounds the failure recorder's memo and
-/// checkpoints, the readings, the ends without an answer, and the ids of deleted sessions.
+/// checkpoints, the readings, the ends without an answer, the quotations of dropped links, the ids of deleted sessions,
+/// and what waits for a pass.
 pub(crate) const RETAINED_BYTES_BOUND: u64 = MAX_CAPTURE_WORKERS as u64 * WORKER_RETAINED_BYTES
     + deleted::RETAINED_BYTES_BOUND
     + failures::RETAINED_BYTES_BOUND
     + reading::RETAINED_BYTES_BOUND
-    + native::RETAINED_BYTES_BOUND;
+    + native::RETAINED_BYTES_BOUND
+    + held::RETAINED_BYTES_BOUND;
 
 /// The `through` of a count of what waits: the highest row that it holds, and signs of that row and of the question that
 /// was counted for. Within one process a later message always stands above it.
@@ -750,7 +755,12 @@ pub struct CapturedMessage {
     pub given_way: Vec<(String, String)>,
     /// The validated repeat targets that were matched to only part of the final quotation.
     repeated_parts: Vec<RepeatPart>,
+    /// The targets that quotations would replace or retire if they were whole statements with standing.
+    unlinked: Vec<Unlinked>,
 }
+
+/// A quotation, and a memory that it names as replaced and cannot replace.
+type Unlinked = (String, String);
 
 #[derive(Clone)]
 struct RepeatPart {
@@ -1154,10 +1164,16 @@ fn parse_capture_batch(
             let evidence: Vec<CapturedMemory> = decision.memories.drain(evidence).collect();
             // Links are dropped before any is checked, so a quotation without
             // standing claims no target.
+            let mut unlinked = Vec::new();
             if message.role == CaptureRole::User {
                 let prose = Prose::of(&message.text);
                 for memory in &mut decision.memories {
-                    if !has_standing(message.own_id, &prose, memory) {
+                    let has_standing = has_standing(message.own_id, &prose, memory);
+                    // The release below turns what other words than a whole statement replace into contests.
+                    if !(has_standing && states(index, memory)) {
+                        unlinked.extend(dropped_links(memory, message, &prose, existing));
+                    }
+                    if !has_standing {
                         clear_links(memory, existing);
                     }
                 }
@@ -1206,6 +1222,7 @@ fn parse_capture_batch(
                 evidence,
                 given_way,
                 repeated_parts,
+                unlinked,
             })
         })
         .collect())
@@ -1806,6 +1823,69 @@ fn release_unsupported_targets(
     released
 }
 
+/// The replacements that `memory`, a quotation that is no whole statement with standing, would make if it were one. Words that are not the user's
+/// own correct nothing, nor does a question, and a link that fails another check of a replacement is that of no
+/// correction. The links are checked on a copy, which claims no target.
+fn dropped_links(
+    memory: &CapturedMemory,
+    source: &CaptureMessage,
+    prose: &Prose<'_>,
+    existing: &[ExistingCaptureMemory],
+) -> Vec<Unlinked> {
+    let is_users = speaks_for_user(memory) && prose.holds_in_user_prose(&memory.quote);
+    if memory.replaces.is_none() || !is_users || !states_on(&source.text, memory.quote.trim()) {
+        return Vec::new();
+    }
+    let mut checked = memory.clone();
+    release_unsupported_targets(
+        std::slice::from_mut(&mut checked),
+        source,
+        existing,
+        &BTreeSet::new(),
+        &|_| true,
+        &mut Vec::new(),
+    );
+    let targets = checked.replaces.into_iter().chain(checked.also_replaces);
+    targets.map(|id| (memory.quote.clone(), id)).collect()
+}
+
+/// Whether `quote` can be a statement at each of its places in `text`. Where it leaves the end of its sentence out, the
+/// next word that ends one says whether the sentence asks: a word that closes on a terminator, with any marks behind that.
+/// A dot in a version, a name or an abbreviation that [`is_abbreviation`] knows ends none, but behind a dotted
+/// abbreviation a capital letter opens a new sentence, so the proper noun of "5 p.m. Tuesday?" is read as one. A line feed
+/// ends a sentence where the next line is blank, is a list item or opens with a capital letter; ahead of another line it
+/// wraps one in its middle. An ellipsis reads as an end, and so does a dot that ends a word of code.
+fn states_on(text: &str, quote: &str) -> bool {
+    let is_mark = |ch: char| !ch.is_alphanumeric() && !is_terminator(ch);
+    let parts = |ch: char| ch.is_whitespace() || (!ch.is_ascii() && is_terminator(ch));
+    let ends = |word: &str, behind: &str| {
+        let is_new = behind.trim_start().starts_with(char::is_uppercase);
+        let is_dotted = word.matches('.').count() > 1;
+        word.trim_end_matches(is_mark).ends_with(is_terminator)
+            && (asks(word) || (is_new && is_dotted) || !is_abbreviation(word, behind))
+    };
+    let opens = |line: &str| {
+        let line = line.trim_start();
+        line.is_empty() || is_list_item(line) || line.starts_with(char::is_uppercase)
+    };
+    let last = quote.split_whitespace().next_back().unwrap_or_default();
+    let asks_on = |(at, _): (usize, &str)| {
+        let behind = &text[at + quote.len()..];
+        let is_end =
+            |&(at, _): &(usize, &str)| opens(behind[at + 1..].lines().next().unwrap_or_default());
+        let end = behind.match_indices('\n').take(1024).find(is_end);
+        let behind = &behind[..end.map_or(behind.len(), |(at, _)| at)];
+        let mut read = 0;
+        let mut words = behind.split_inclusive(parts).take(1024);
+        let closes = words.find(|word| {
+            read += word.len();
+            ends(word, &behind[read..])
+        });
+        !ends(last, behind) && closes.is_some_and(asks)
+    };
+    paragraph_reads_as_statement(quote) && !text.match_indices(quote).any(asks_on)
+}
+
 /// The target shapes one memory may carry: further targets only beside a
 /// replacement, and a duplicate target beside neither. Extraction and
 /// publication of a stored plan apply this one rule.
@@ -2112,11 +2192,12 @@ fn source_digest(message: &crate::wire::IngressMessage) -> [u8; 32] {
 
 /// `id` names the fragment by its place in a source with the digest `source`. What is stored of
 /// a fragment depends on the text beside it, so a change anywhere in the source offers each of
-/// its fragments again; the store answers an unchanged one as a replay.
-fn fragment_digest(id: &str, role: &str, source: &[u8; 32]) -> FragmentDigest {
+/// its fragments again; the store answers an unchanged one as a replay. What one project passes over behind its restore
+/// another one takes, so the digest is of the queue `project` too.
+fn fragment_digest(project: &str, id: &str, role: &str, source: &[u8; 32]) -> FragmentDigest {
     use sha2::{Digest, Sha256};
     let mut hash = Sha256::new();
-    for part in [id.as_bytes(), role.as_bytes(), source] {
+    for part in [project.as_bytes(), id.as_bytes(), role.as_bytes(), source] {
         hash.update((part.len() as u64).to_le_bytes());
         hash.update(part);
     }
@@ -2382,6 +2463,15 @@ fn capture_project(binding: &SessionBinding) -> String {
     binding.reader().reader_key()
 }
 
+/// The queues that hold what the route's session captured: [`capture_project`], and for a root that was gone at its bind
+/// the queue of the directory's own name, which took the messages while the directory stood.
+pub(crate) fn capture_queues(binding: &SessionBinding) -> Vec<String> {
+    let named = binding.kernel_project.named.as_deref().cloned();
+    let mut queues = vec![capture_project(binding)];
+    queues.extend(named.map(|named| named.read_by(binding.principal.as_deref()).reader_key()));
+    queues
+}
+
 /// How long a user's drop waits for the truncation behind it, for the connection and for a reader of another process
 /// together. The plugins give the whole call 15 seconds.
 const DROP_TRUNCATION_WAIT: Duration = Duration::from_secs(5);
@@ -2410,9 +2500,11 @@ pub(crate) fn truncate_cleared_captures(store: &MemoryStore, within: Duration) {
 /// memo epoch is current, so pre-delete work cannot land after the sweep.
 pub(crate) struct CaptureCheckpoint {
     consent: UserConsent<CaptureWord>,
+    last_restore: switch::LastRestore,
     store: Arc<MemoryStore>,
     commit_gate: Arc<CommitGate>,
     project: String,
+    queues: Vec<String>,
     harness: String,
     pin: MemoPin,
     fragments: Vec<PendingFragment>,
@@ -2424,9 +2516,11 @@ impl CaptureCheckpoint {
     pub(crate) async fn run(self) -> usize {
         let Self {
             consent,
+            last_restore,
             store,
             commit_gate,
             project,
+            queues,
             harness,
             pin,
             fragments,
@@ -2446,7 +2540,7 @@ impl CaptureCheckpoint {
             let deleted = commit_gate.lock().unwrap_or_else(PoisonError::into_inner);
             // The epoch ends what was handed off ahead of a deletion, and the id what a session that stayed open sends
             // behind it. Its passes offer the same again, at the price of their copies.
-            if deleted.contains(&session)
+            if deleted.contains_in(&session, &queues)
                 || !memo
                     .lock()
                     .expect("capture memo mutex")
@@ -2454,6 +2548,9 @@ impl CaptureCheckpoint {
             {
                 return 0;
             }
+            let Some(read_from) = last_restore.floor(read_from) else {
+                return 0;
+            };
             let mut accepted = Vec::with_capacity(fragments.len());
             let mut enqueued = 0;
             for fragment in fragments {
@@ -2495,6 +2592,13 @@ impl CaptureCheckpoint {
 }
 
 impl HandlerCore {
+    /// The last restore of the project that the route of `binding` serves.
+    pub(crate) fn last_restore(&self, binding: &SessionBinding) -> switch::LastRestore {
+        let digest = binding.kernel_project.digest().to_owned();
+        let bindings = Arc::clone(&self.bindings);
+        switch::LastRestore { bindings, digest }
+    }
+
     /// Checkpoints admitted raw text before any transform can fold it away.
     /// Reasoning/tool blocks and synthetic summaries never enter extraction.
     ///
@@ -2517,6 +2621,8 @@ impl HandlerCore {
     /// plugin's own derivation is authoritative there; a daemon copy would
     /// enqueue different text for the same message id and store scaffolding as
     /// user statements.
+    ///
+    /// A transient answer ([`crate::transient`]) is no source.
     ///
     /// Each retained fragment, headers and buffers included, and the text it is cut
     /// from are charged to `reserve` before they are copied, so detached checkpoints
@@ -2555,6 +2661,7 @@ impl HandlerCore {
             let mut memo = self.capture_memo.lock().expect("capture memo mutex");
             for (index, message) in request.messages.iter().enumerate().skip(start) {
                 if message.ck.role != "assistant"
+                    || request.transient_answers.include(&message.mid)
                     || !native_role_is_a_source(index)
                     || message.ck.meta.synthetic
                     || message.ck.meta.summary
@@ -2573,7 +2680,8 @@ impl HandlerCore {
                     if text.trim().is_empty() {
                         return Ok(());
                     }
-                    let digest = fragment_digest(id, role, &revision);
+                    // By the queue too: another project's session of the same id can hold an equal message.
+                    let digest = fragment_digest(&project, id, role, &revision);
                     if memo.contains(&binding.session, &digest) {
                         return Ok(());
                     }
@@ -2618,9 +2726,11 @@ impl HandlerCore {
             consent: self
                 .capture_consent
                 .for_session(&binding.config.session_keys),
+            last_restore: self.last_restore(binding),
             store,
             commit_gate: Arc::clone(&self.capture_commit_gate),
             project: project.clone(),
+            queues: capture_queues(binding),
             harness: binding.harness.clone(),
             pin: MemoPin {
                 memo: Arc::clone(&self.capture_memo),
@@ -2738,14 +2848,19 @@ impl HandlerCore {
         let Some(store) = self.store() else {
             return store_unavailable_error();
         };
-        let project = capture_project(&binding);
-        let harness = binding.harness.clone();
+        let queue = Arc::new(Queue {
+            project: capture_project(&binding),
+            queues: capture_queues(&binding),
+            harness: binding.harness.clone(),
+            session,
+            consent: (self.capture_consent).for_session(&binding.config.session_keys),
+        });
         let gate = Arc::clone(&self.capture_commit_gate);
-        let consent = self
-            .capture_consent
-            .for_session(&binding.config.session_keys);
-        // Session deletion sweeps under the same gate and leaves the session's id there. So none
-        // comes between two messages of a batch, and a batch behind one stores nothing.
+        let last_restore = self.last_restore(&binding);
+        let hold = self.route_hold(channel).unwrap_or_default();
+        let (tools, budget) = (binding.config.transient_tools, self.hold_budget.clone());
+        // Session deletion sweeps under the same gate and leaves the session's id there, with the projects it was for. So
+        // none comes between two messages of a batch, and a batch behind one of the route's project stores nothing.
         //
         // No cancellation ends this work. A harness that ends while the gate or the store is held
         // cancels what it has just handed in, and nobody hands that in again unless its session is
@@ -2755,9 +2870,9 @@ impl HandlerCore {
             let _charge = charge;
             let offered = messages.into_iter().zip(beside);
             // A look can last, so it stands ahead of the gate that a deletion waits for.
-            let word = word_for_a_hand_in(&consent);
+            let word = word_for_a_hand_in(&queue.consent);
             let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
-            if deleted.contains(&session) {
+            if deleted.contains_in(&queue.session, &queue.queues) {
                 return respond(json!({"state":"accepted","jobs":[]}));
             }
             let read_from = match word {
@@ -2767,29 +2882,24 @@ impl HandlerCore {
                 }
                 _ => return word.refusal(),
             };
+            let Some(read_from) = last_restore.floor(read_from) else {
+                return respond(json!({"state":"disabled"}));
+            };
+            let mut offered: Vec<Offered> = offered
+                .map(|(message, beside)| Offered {
+                    queue: Arc::clone(&queue),
+                    message,
+                    beside,
+                    charge: None,
+                })
+                .filter(|offered| read_from.takes(offered.beside.said_at_ms))
+                .collect();
+            if !tools.is_empty() {
+                offered = lock_hold(&hold).sort(channel, &tools, &budget, offered);
+            }
             let mut accepted = Vec::new();
-            for (message, beside) in offered {
-                if !read_from.takes(beside.said_at_ms) {
-                    continue;
-                }
-                match store.enqueue_memory_capture_fragment(
-                    CaptureSource {
-                        project: &project,
-                        harness: &harness,
-                        session_id: &session,
-                        message_id: &message.id,
-                        role: match message.role {
-                            CaptureRole::User => "user",
-                            CaptureRole::Assistant => "assistant",
-                        },
-                        text: &message.text,
-                    },
-                    BesideFragment {
-                        lead: &beside.lead,
-                        tail: &beside.tail,
-                    },
-                    now_ms(),
-                ) {
+            for offered in &offered {
+                match offered.enqueue(&store) {
                     Ok(CaptureEnqueue::Accepted { job_id, .. }) => accepted.push(job_id),
                     Ok(CaptureEnqueue::Full) => {
                         return respond(json!({"state":"queue_full","accepted":accepted}));
@@ -2926,8 +3036,9 @@ impl HandlerCore {
         .unwrap_or_else(|_| respond(json!({"state":"store_failed"})))
     }
 
-    /// What the user's file says of capture now, for a status that they asked for. Capture takes nothing of a session that
-    /// was deleted, whatever the file says, so there is no word then. The look can wait for a disk, and the gate for a
+    /// What the user's file says of capture now, for a status that they asked for. There is no word for a session whose id
+    /// was deleted, for whichever project, whatever the file says: capture takes nothing of it there, and the status does
+    /// not tell a session of another project apart, which is captured. The look can wait for a disk, and the gate for a
     /// writer, so both run off the workers.
     pub(crate) async fn look_for_a_status(&self, request: &Value) -> Option<CaptureWord> {
         let session = request.get("session_id").and_then(Value::as_str);
@@ -3448,7 +3559,11 @@ impl CaptureWork {
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
         let mut reasons = Vec::new();
-        let erases = (self.native.lock().expect("native capture leases mutex")).erases;
+        let native = self.native.lock().expect("native capture leases mutex");
+        let erases = native.erases;
+        let links = native.unlinked.iter().filter(|held| held.0 == job.rowid);
+        let unlinked: Vec<_> = links.map(|held| held.2.clone()).collect();
+        drop(native);
         let time = PublicationTime {
             deadline,
             statement_scan: self.statement_scan,
@@ -3495,6 +3610,7 @@ impl CaptureWork {
             self.pasted_text.enabled(),
             time,
             &mut reasons,
+            &unlinked,
         );
         #[cfg(test)]
         step_for_test(&self.native, "hold");
@@ -3510,18 +3626,18 @@ impl CaptureWork {
                 .forget_reading(job.rowid);
             return Ok(Published::Recovered);
         }
-        let (receipt, repeated) = match committed {
+        let (receipt, told) = match committed {
             Ok(published) => published,
             Err(error) => return Err((unpublished(error), Some(frozen))),
         };
         if !receipt.replayed {
             self.source_capture.record_capture_decisions(&reasons);
         }
-        if !repeated.is_empty() {
+        if !told.is_empty() {
             self.native
                 .lock()
                 .expect("native capture leases mutex")
-                .hold_repeats(job, repeated, erases);
+                .hold(job, told, erases);
         }
         if self
             .store
@@ -7962,8 +8078,9 @@ fn capture_intent(
 /// on explicit search and the refusal is counted. Both commits wait for the
 /// Kernel writer until `time.deadline`, and each starts from an empty `reasons`.
 ///
-/// Beside the receipt it returns the rejected memories that a statement of the
-/// user in this commit repeats, once for each statement; a replayed receipt names none.
+/// Beside the receipt it returns the memories that the session of the source is
+/// to be told of ([`NamedMemory`]), once for each statement; a replayed receipt names none.
+/// `unlinked` holds the links that the parse of the source dropped.
 #[allow(clippy::too_many_arguments)]
 fn publish_captured_memories(
     kernel: &kernel::KernelStore,
@@ -7976,7 +8093,8 @@ fn publish_captured_memories(
     pasted_text: bool,
     time: PublicationTime,
     reasons: &mut Vec<crate::source_capture::Count>,
-) -> Result<(kernel::CommitReceipt, Vec<RepeatedRule>), kernel::KernelError> {
+    unlinked: &[Unlinked],
+) -> Result<(kernel::CommitReceipt, Vec<NamedMemory>), kernel::KernelError> {
     let intent = || capture_intent(project, job, frozen);
     // Ahead of the scan of the records, which a replay does not need. A plan that scans none is
     // left to the commit, which replays its receipt, so that it waits for no reader.
@@ -8071,6 +8189,7 @@ fn publish_captured_memories(
                 earlier: &earlier,
                 behind,
                 recorded,
+                unlinked,
                 notes: &notes,
             };
             write_captured_memories(envelope, &plan, reasons)
@@ -8089,13 +8208,13 @@ fn publish_captured_memories(
     if receipt.replayed {
         return Ok((receipt, Vec::new()));
     }
-    let CommitNotes { lines, repeated } = notes.into_inner();
+    let CommitNotes { lines, told } = notes.into_inner();
     for note in lines {
         reportln!("daemon: memory capture {note}");
         #[cfg(test)]
         LOGGED_NOTES.with(|logged| logged.borrow_mut().push(note));
     }
-    Ok((receipt, repeated))
+    Ok((receipt, told))
 }
 
 /// What a commit tells beside its receipt.
@@ -8103,17 +8222,21 @@ fn publish_captured_memories(
 struct CommitNotes {
     /// Lines for the daemon's log.
     lines: Vec<String>,
-    /// The rejected memories a statement of the user repeats.
-    repeated: Vec<RepeatedRule>,
+    /// The memories that the session is told of.
+    told: Vec<NamedMemory>,
 }
 
-/// A rejected memory that a statement of the user repeats.
-struct RepeatedRule {
+/// A memory that a statement of the user names, and that its session is told of.
+struct NamedMemory {
+    /// The member of the answer that names it: `rejected_repeats` for a rejected memory that the statement repeats,
+    /// `replaced` for one that the commit superseded or retired, and `not_replaced` for one that a correction left as it was.
+    /// Whether that one still stands is asked when the session is answered ([`CaptureWork::look_at_left`]).
+    member: &'static str,
     memory: String,
-    /// The row that holds the statement.
+    /// The row that holds the repeat, empty in another member.
     row: String,
-    /// The first characters of the statement's quotation, as the Kernel stored it after redaction. The rejected memory
-    /// gives none of its own text.
+    /// Of a repeat, the first characters of the statement's quotation, as the Kernel stored it after redaction. The
+    /// rejected memory gives none of its own text.
     start: Option<String>,
 }
 
@@ -8168,6 +8291,8 @@ struct Publication<'a> {
     behind: Option<&'a HashMap<(String, String), i64>>,
     /// See [`recorded_statements`].
     recorded: &'a StatementRecords,
+    /// The links that the parse of the source dropped.
+    unlinked: &'a [Unlinked],
     notes: &'a std::cell::RefCell<CommitNotes>,
 }
 
@@ -8192,6 +8317,7 @@ fn write_captured_memories(
         earlier,
         behind,
         recorded,
+        unlinked,
         notes,
     } = plan;
     // The version is judged inside the commit, so a plan of another
@@ -8241,6 +8367,21 @@ fn write_captured_memories(
     for row in &output.beside {
         checked_capture_target(envelope, project, output, row, false)?;
     }
+    let tell = |member, memory: &str, row: &str, start| {
+        notes.borrow_mut().told.push(NamedMemory {
+            member,
+            memory: memory.to_owned(),
+            row: row.to_owned(),
+            start,
+        });
+    };
+    // The memory that each quotation of a dropped link is stored as: settlement can have widened it, so it is the shortest
+    // one that holds the words, whether the loop writes that one or not.
+    let owner = |quote: &str| {
+        let holds = (output.memories.iter().enumerate()).filter(|(_, it)| it.quote.contains(quote));
+        let closest = holds.min_by_key(|(_, it)| it.quote.len());
+        closest.map(|(index, _)| index)
+    };
     let replaced_observations = replaced_observations(envelope, output, earlier, stated)?;
     // Each restatement decision uses the committed state before the plan
     // writes, regardless of memory order.
@@ -8517,6 +8658,7 @@ fn write_captured_memories(
         for target in superseded.into_iter().chain(retired) {
             retire_statement(envelope, project, target)?;
             passed_over.insert(target.clone());
+            tell("replaced", target, "", None);
         }
         for (target, statement, revision) in ended {
             let end = Rewrite::Ended(End {
@@ -8554,10 +8696,17 @@ fn write_captured_memories(
             });
         }
         for target in kept {
+            tell("not_replaced", target, "", None);
             pending.push(PendingContest {
                 targets: std::slice::from_ref(target),
                 observation: id.to_owned(),
             });
+        }
+        // One that is kept out of memory corrects nothing.
+        for (quote, target) in unlinked {
+            if rejected.is_none() && owner(quote) == Some(index) {
+                tell("not_replaced", target, "", None);
+            }
         }
         cite::append_citations(envelope, &decision_id, &evidence, recorded_at)?;
         // A policy refusal of the statement record, or of the admission that
@@ -8591,8 +8740,7 @@ fn write_captured_memories(
                 "stored {id} rejected: it repeats {row}, a memory that was taken out"
             ));
             if attributed {
-                let (memory, row) = (row.clone(), id.to_owned());
-                (notes.borrow_mut().repeated).push(RepeatedRule { memory, row, start });
+                tell("rejected_repeats", row, id, start);
             }
         }
         if unread {
@@ -8777,8 +8925,9 @@ mod tests {
                 statement_scan: STATEMENT_SCAN,
             },
             reasons,
+            &[],
         )
-        .map(|(receipt, _)| receipt)
+        .map(|(receipt, ..)| receipt)
     }
 
     fn render_capture_prompt(messages: &[CaptureMessage]) -> Result<String, &'static str> {
@@ -18351,6 +18500,7 @@ mod tests {
                     statement_scan: STATEMENT_SCAN,
                 },
                 &mut Vec::new(),
+                &[],
             )
             .unwrap();
             let repeated: Vec<String> = repeated.into_iter().map(|rule| rule.memory).collect();
@@ -18411,6 +18561,7 @@ mod tests {
                         statement_scan: STATEMENT_SCAN,
                     },
                     &mut Vec::new(),
+                    &[],
                 )
                 .unwrap();
                 let id = published_id(&source, 0);
@@ -18442,14 +18593,74 @@ mod tests {
         let mut state = native::NativeCaptureState::default();
         let ids: Vec<String> = (0..65).map(|index| format!("mem_{index:032x}")).collect();
         for named in [&ids[..], &ids[64..]] {
-            let repeated = named.iter().map(|id| RepeatedRule {
+            let repeated = named.iter().map(|id| NamedMemory {
+                member: "rejected_repeats",
                 memory: id.clone(),
                 row: String::new(),
                 start: None,
             });
-            state.hold_repeats(&job("job-a"), repeated.collect(), 0);
+            state.hold(&job("job-a"), repeated.collect(), 0);
         }
         assert_eq!(state.held_repeats_for_test(), ids[1..]);
+    }
+
+    /// Each member is bounded by itself: past 64 ids of one the oldest of that one goes, and what waits in another
+    /// stays, also where it is the oldest of all.
+    #[test]
+    fn the_ids_held_of_one_member_push_out_none_of_another() {
+        for member in ["replaced", "not_replaced"] {
+            let mut state = native::NativeCaptureState::default();
+            let hold = |state: &mut native::NativeCaptureState, member, id: &str| {
+                let named = NamedMemory {
+                    member,
+                    memory: id.to_owned(),
+                    row: String::new(),
+                    start: None,
+                };
+                state.hold(&job("job-a"), vec![named], 0);
+            };
+            hold(&mut state, "rejected_repeats", "waits");
+            let ids: Vec<String> = (0..65).map(|index| format!("mem_{index:032x}")).collect();
+            for id in &ids {
+                hold(&mut state, member, id);
+            }
+            // One memory can wait in two members, each for its own notice.
+            hold(&mut state, "rejected_repeats", &ids[64]);
+            assert_eq!(state.held_ids_for_test(member), ids[1..]);
+            assert_eq!(state.held_repeats_for_test(), ["waits", ids[64].as_str()]);
+        }
+    }
+
+    /// The dropped links are bounded as the ids are: past 64 the oldest go. Those of a later parse of a source take the
+    /// place of the earlier ones, and those of a deleted session go with it.
+    #[test]
+    fn the_held_links_keep_the_newest() {
+        let mut state = native::NativeCaptureState::default();
+        let source = |rowid| CaptureJob {
+            rowid,
+            session_id: format!("s{}", rowid % 2),
+            ..job("job-a")
+        };
+        let link = |target: String| vec![("Use tabs.".to_owned(), target)];
+        for rowid in 0..65 {
+            state.hold_unlinked(&source(rowid), link(format!("m{rowid}")));
+        }
+        state.hold_unlinked(&source(3), link("again".to_owned()));
+        let kept = (1..65).filter(|rowid| *rowid != 3);
+        let mut targets: Vec<String> = kept.map(|rowid| format!("m{rowid}")).collect();
+        targets.push("again".to_owned());
+        let held = |state: &native::NativeCaptureState| -> Vec<String> {
+            let links = state.unlinked.iter();
+            links.map(|(.., (_, target))| target.clone()).collect()
+        };
+        assert_eq!(held(&state), targets);
+        state.forget_session("s1");
+        assert_eq!(held(&state).len(), 32);
+        state.forget_reading(64);
+        assert_eq!(held(&state).len(), 31);
+        // An erase drops the quotations.
+        state.drop_starts("another project", |_| false);
+        assert!(held(&state).is_empty());
     }
 
     /// The records of one text are read in batches, so a rejected statement is
@@ -18567,7 +18778,7 @@ mod tests {
         let state = |key: &str, statement_scan: Duration| {
             let (mut source, plan) = stated_job(key, &[rule.to_string()]);
             source.session_id = key.into();
-            let (receipt, _) = publish_captured_memories(
+            let (receipt, ..) = publish_captured_memories(
                 &kernel,
                 &project,
                 &source,
@@ -18581,6 +18792,7 @@ mod tests {
                     statement_scan,
                 },
                 &mut Vec::new(),
+                &[],
             )
             .unwrap();
             (published_id(&source, 0), receipt.result)
@@ -18643,6 +18855,7 @@ mod tests {
             false,
             time,
             &mut Vec::new(),
+            &[],
         )
         .unwrap();
         assert!(repeated.is_empty(), "no session is told of a report");
@@ -19351,7 +19564,17 @@ mod tests {
             let settled = SettlementOutcome::Settled;
             let reasons = &mut Vec::new();
             publish_captured_memories(
-                &kernel, &project, &source, plan, &frozen, None, settled, false, time, reasons,
+                &kernel,
+                &project,
+                &source,
+                plan,
+                &frozen,
+                None,
+                settled,
+                false,
+                time,
+                reasons,
+                &[],
             )
             .unwrap();
             let case = format!("{beside:?}, {statement_scan:?}, a report: {is_report}");
@@ -19381,7 +19604,17 @@ mod tests {
         let settled = SettlementOutcome::Settled;
         let reasons = &mut Vec::new();
         let (receipt, repeated) = publish_captured_memories(
-            kernel, project, &source, plan, &frozen, None, settled, false, time, reasons,
+            kernel,
+            project,
+            &source,
+            plan,
+            &frozen,
+            None,
+            settled,
+            false,
+            time,
+            reasons,
+            &[],
         )
         .unwrap();
         let repeated = repeated.into_iter().map(|rule| rule.memory).collect();
