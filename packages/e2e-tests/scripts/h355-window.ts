@@ -490,6 +490,16 @@ async function openWorld(cell: Cell, fixtureBin: string) {
                 }
                 return counts;
             },
+            /**
+             * What `session.status` says to the last session of `harness` of the messages that wait: its member
+             * `waiting_messages`, which the status of that harness shows a person, or "absent".
+             */
+            async status(harness: Harness): Promise<unknown> {
+                const { identity, id: session_id } = known(harness);
+                const request = { method: "session.status", session_id };
+                const answer = await host.contextRequest(identity, request);
+                return answer.waiting_messages ?? "absent";
+            },
             /** The rows of the queue as the store's file holds them: who wrote what, and whether it was read. */
             rows(): string[] {
                 const sql =
@@ -642,6 +652,10 @@ async function held(cell: Cell, world: World, say: Say): Promise<Record<string, 
         say("the first harness asked again", {
             block,
             stored: isStored,
+            status_waiting_messages: {
+                [cell.first]: await world.status(cell.first),
+                [other(cell.first)]: await world.status(other(cell.first)),
+            },
             queue: await world.queue(),
             rows: world.rows(),
         });
