@@ -57,7 +57,7 @@ const epochsOut = out.epochs as Array<Record<string, unknown>>;
 const save = (): void => writeFileSync(`${S}/out/${runName}.json`, JSON.stringify(out, null, 1));
 const short = (text: string, n = 1800): string => (text.length > n ? `${text.slice(0, n)} [cut at ${n} of ${text.length}]` : text);
 const marksIn = (text: string): string[] => [...new Set([...text.matchAll(/\bzq\d+[a-z]\d+\b/g)].map((m) => m[0]))].sort();
-const allMarks: string[] = [...new Set(story.epochs.flatMap((e) => e.do.filter((a) => /^(c|w|n|q|say|mark):/.test(a)).map((a) => a.split(":")[1] as string)))];
+const allMarks: string[] = [...new Set(story.epochs.flatMap((e) => e.do.filter((a) => /^(c|w|n|q|d|say|mark):/.test(a)).map((a) => (a.startsWith("d:") ? a.split(":")[2] : a.split(":")[1]) as string)))];
 
 type Harness = "pi" | "opencode";
 interface Open { harness: Harness; told: string[]; prompt(t: string): Promise<string>; command(t: string): Promise<string>; quit(): Promise<void>; id: string; file?: string; pi?: PiSession; oc?: OcSession }
@@ -127,6 +127,13 @@ async function act(a: string, label: string, root: string, seen: Record<string, 
         else await sleep(5_000);
         if (captured) await waitFor(() => disk(root).held.some((h) => h.mark === arg && h.decisions.length > 0), 15_000, 500);
         seen.push({ ...base, answer: short(answer, 200), extractorAsked: extractorAsked(label, arg), extractorAnswered: extractorHolds(label, arg), onDisk: ownerLine(root, arg), ms: Date.now() - t });
+    } else if (kind === "d") {
+        const mark = a.split(":")[2] as string;
+        const answer = await open.prompt(`We always deploy from the ${arg} branch in the zqwalk project ${mark}.`);
+        const captured = await waitFor(() => extractorHolds(label, mark), 30_000, 500);
+        if (captured) await waitFor(() => disk(root).held.some((h) => h.mark === mark && h.decisions.length > 0), 15_000, 500);
+        await sleep(1_500);
+        seen.push({ ...base, answer: short(answer, 200), extractorAsked: extractorAsked(label, mark), extractorAnswered: extractorHolds(label, mark), extractorSaid: peerRecords(lane, label).filter((r) => (r.caller === "memory_capture" || r.caller === "statement_change") && (r.reply?.text ?? "").includes(mark)).map((r) => `${r.caller}: ${(r.reply?.text ?? "").slice(0, 400)}`), onDisk: ownerLine(root, mark), ms: Date.now() - t });
     } else if (kind === "q") {
         // A rule typed as the last thing before the harness is closed: no wait for its capture.
         const answer = await open.prompt(`We always keep the zqwalk rule ${arg} in mind.`);

@@ -19,7 +19,7 @@ for (const file of readdirSync(dir).filter((f) => /^s\d+[a-z]?-.*\.json$/.test(f
     }
     const marks = new Map<string, { kind: string; typed: string }>();
     for (const e of o.epochs) for (const a of e.acts ?? []) {
-        const m = /^(c|w|n|say|q):(.+)$/.exec(a.act);
+        const m = /^(c|w|n|say|q):(.+)$/.exec(a.act) ?? (/^d:/.test(a.act) ? (["", "c", a.act.split(":")[2]] as unknown as RegExpExecArray) : null);
         if (m && !marks.has(m[2] as string)) marks.set(m[2] as string, { kind: KIND[m[1] as string] as string, typed: `${e.tag} under ${ran[e.tag]}${e.harness ? ` in ${e.harness}` : ""}` });
     }
     for (const [mark, info] of marks) {

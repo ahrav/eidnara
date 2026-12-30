@@ -1,0 +1,17 @@
+
+                                                                                              ▄
+                                                             █▀▀█ █▀▀█ █▀▀█ █▀▀▄ █▀▀▀ █▀▀█ █▀▀█ █▀▀█
+                                                             █  █ █  █ █▀▀▀ █  █ █    █  █ █  █ █▀▀▀
+                                                             ▀▀▀▀ █▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀
+
+                                                               /update to upgrade to OpenCode 2.0
+                                           ┃ No matching items                                                       ┃
+                                           ┃
+                                           ┃  /eidnara-status
+                                           ┃
+                                           ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock
+                                           ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+                                                                                           tab agents  ctrl+p commands
+
+  /data/tsw/tmp/h299.VbNU/w/tui1/proj:main                                                                                                              1.19.6
+

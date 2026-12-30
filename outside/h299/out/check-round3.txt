@@ -1,4 +1,4 @@
-/data/tsw/tmp/h299.VbNU/out: 39 runs, 150 reads, 308 cells (a row that stands on disk, at one read)
+/data/tsw/tmp/h299.VbNU/out: 49 runs, 196 reads, 380 cells (a row that stands on disk, at one read)
 
 servedToAnotherName: 0
 
@@ -37,7 +37,7 @@ fileNameDiffersFromOwner: 6
   s16-oc e2 c:zq16c2: file alice, stored for project
   s17-oc e2 c:zq17c2: file bob, stored for alice
 
-waitsUnderANameTheFileNoLongerHas: 18
+waitsUnderANameTheFileNoLongerHas: 22
   s02-oc: 2 in the queue of alice/opencode, the file ends with bob
   s02-oc: 2 in the queue of alice/opencode, the file ends with bob
   s02-pi: 2 in the queue of alice/pi, the file ends with bob
@@ -56,6 +56,10 @@ waitsUnderANameTheFileNoLongerHas: 18
   s15-pi: 2 in the queue of alice/pi, the file ends with no name
   s16-oc: 2 in the queue of project/opencode, the file ends with alice
   s19a-oc: 2 in the queue of project/opencode, the file ends with alice
+  s21-oc: 1 in the queue of alice/opencode, the file ends with no name
+  s21-pi: 1 in the queue of alice/pi, the file ends with no name
+  s23-oc: 1 in the queue of alice/opencode, the file ends with no name
+  s25-oc: 1 in the queue of alice/opencode, the file ends with no name
 
 notOfferedInARefusedSession: 8
   s07-oc e3 c:zq7c3

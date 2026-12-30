@@ -1,0 +1,614 @@
+{
+ "run": "s23-pi",
+ "story": "s23",
+ "title": "a rule of the name, corrected once the name was taken out",
+ "harness": "pi",
+ "commit": "a611e993f",
+ "started": "2026-12-30T01:30:50.416Z",
+ "epochs": [
+  {
+   "tag": "e1",
+   "harness": "pi",
+   "fileName": "alice",
+   "who": null,
+   "hold": false,
+   "session": "new",
+   "root": "main",
+   "started": "01:30:50",
+   "acts": [
+    {
+     "act": "d:release:zq23d1",
+     "at": "01:30:53",
+     "answer": "Noted.",
+     "extractorAsked": true,
+     "extractorAnswered": true,
+     "extractorSaid": [
+      "memory_capture: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"We always deploy from the release branch in the zqwalk project zq23d1.\",\"quote\":\"We always deploy from the release branch in the zqwalk project zq23d1.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+     ],
+     "onDisk": "alice",
+     "ms": 8797
+    },
+    {
+     "act": "read",
+     "at": "01:31:02",
+     "status": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Memory Project\n- /data/tsw/tmp/h299.VbNU/w/s23-pi/proj\n- Memories: 1\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+     "waiting": "0",
+     "listCount": "1",
+     "memories": "1",
+     "list": [
+      "zq23d1"
+     ],
+     "listOwn": [],
+     "listText": "[notify] ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h299.VbNU/w/s23-pi/proj, page 1 of 1.\n\n- mem_f33944b34e5dcbf2b541e60e2ba5f7dc\n  block: User stated: We always deploy from the release branch in the zqwalk project zq23d1.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+     "search": [
+      "zq23d1"
+     ],
+     "searchText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"zqwalk\":\n\n[1] [memory] score=1.00 id=mem_f33944b34e5dcbf2b541e60e2ba5f7dc category=PROJECT_RULES match=lexical\nUser stated: We always deploy from the release branch in the zqwalk project zq23d1.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"244d7194\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always deploy from the release branch in the zqwalk project zq23d1.\",\"session\":\"01a2c492-47cf-717d-a7e4-05f16b06e8f7\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "direct": [
+      "zq23d1"
+     ],
+     "directText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"mem_f33944b34e5dcbf2b541e60e2ba5f7dc\":\n\n[1] [memory] score=1.00 id=mem_f33944b34e5dcbf2b541e60e2ba5f7dc category=PROJECT_RULES match=exact\nUser stated: We always deploy from the release branch in the zqwalk project zq23d1.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"244d7194\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always deploy from the release branch in the zqwalk project zq23d1.\",\"session\":\"01a2c492-47cf-717d-a7e4-05f16b06e8f7\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "firstBlock": {
+      "has": false,
+      "marks": [],
+      "ownMarks": [],
+      "outsideMarks": [
+       "zq23d1"
+      ],
+      "text": ""
+     },
+     "lastBlock": {
+      "has": false,
+      "marks": [],
+      "ownMarks": [],
+      "outsideMarks": [
+       "zq23d1"
+      ],
+      "text": ""
+     }
+    }
+   ],
+   "sessionId": "01a2c492-47cf-717d-a7e4-05f16b06e8f7",
+   "told": [
+    "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ],
+   "statusLine": "[setStatus] eidnara: 20 (0%) · on",
+   "disk": {
+    "held": [
+     {
+      "mark": "zq23d1",
+      "decisions": [
+       {
+        "id": "mem_f33944b34e5dcbf2b541e60e2ba5f7dc",
+        "kind": "PROJECT_RULES",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always deploy from the release branch in the zqwalk project zq23d1."
+       },
+       {
+        "id": "stm_f33944b34e5dcbf2b541e60e2ba5f7dc",
+        "kind": "adr_accepted",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always deploy from the release branch in the zqwalk project zq23d1."
+       }
+      ],
+      "jobs": [],
+      "elsewhere": {
+       "store.tags": 4
+      }
+     },
+     {
+      "mark": "zq23d2",
+      "decisions": [],
+      "jobs": [],
+      "elsewhere": {}
+     }
+    ],
+    "queues": [
+     {
+      "queue": "df22d970 alice",
+      "harness": "pi",
+      "session": "01a2c492-47cf-717d-a7e4-05f16b06e8f7",
+      "waiting": 0,
+      "done": 6,
+      "abandoned": 0,
+      "errors": null
+     }
+    ]
+   },
+   "exported": {
+    "bytes": 25348,
+    "marks": [
+     "zq23d1"
+    ],
+    "holdsBlockTag": true,
+    "holdsForThisUserAlone": false
+   },
+   "ended": "01:31:11"
+  },
+  {
+   "tag": "e2",
+   "harness": "pi",
+   "fileName": null,
+   "who": null,
+   "hold": false,
+   "session": "new",
+   "root": "main",
+   "started": "01:31:11",
+   "acts": [
+    {
+     "act": "read",
+     "at": "01:31:12",
+     "status": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Memory Project\n- /data/tsw/tmp/h299.VbNU/w/s23-pi/proj\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+     "waiting": "0",
+     "listCount": "0",
+     "memories": "0",
+     "list": [],
+     "listOwn": [],
+     "listText": "[notify] ## Eidnara Memory\n\n/data/tsw/tmp/h299.VbNU/w/s23-pi/proj has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.",
+     "search": [],
+     "searchText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"zqwalk\" in the memories of /data/tsw/tmp/h299.VbNU/w/s23-pi/proj.",
+     "direct": [],
+     "directText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"mem_f33944b34e5dcbf2b541e60e2ba5f7dc\" in the memories of /data/tsw/tmp/h299.VbNU/w/s23-pi/proj.",
+     "firstBlock": {
+      "has": false,
+      "marks": [],
+      "ownMarks": [],
+      "outsideMarks": [],
+      "text": ""
+     },
+     "lastBlock": {
+      "has": false,
+      "marks": [],
+      "ownMarks": [],
+      "outsideMarks": [],
+      "text": ""
+     }
+    },
+    {
+     "act": "d:main:zq23d2",
+     "at": "01:31:21",
+     "answer": "Noted.",
+     "extractorAsked": true,
+     "extractorAnswered": true,
+     "extractorSaid": [
+      "memory_capture: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"We always deploy from the main branch in the zqwalk project zq23d2.\",\"quote\":\"We always deploy from the main branch in the zqwalk project zq23d2.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}"
+     ],
+     "onDisk": "project",
+     "ms": 1630
+    },
+    {
+     "act": "read",
+     "at": "01:31:23",
+     "status": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 7 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h299.VbNU/w/s23-pi/proj\n- Memories: 1\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+     "waiting": "0",
+     "listCount": "1",
+     "memories": "1",
+     "list": [
+      "zq23d2"
+     ],
+     "listOwn": [],
+     "listText": "[notify] ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h299.VbNU/w/s23-pi/proj, page 1 of 1.\n\n- mem_a646e718d806bd72e9b3d2024c2c6581\n  block: User stated: We always deploy from the main branch in the zqwalk project zq23d2.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+     "search": [
+      "zq23d2"
+     ],
+     "searchText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"zqwalk\":\n\n[1] [memory] score=1.00 id=mem_a646e718d806bd72e9b3d2024c2c6581 category=PROJECT_RULES match=lexical\nUser stated: We always deploy from the main branch in the zqwalk project zq23d2.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"2e3fb21f\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always deploy from the main branch in the zqwalk project zq23d2.\",\"session\":\"01a2c492-9cbd-7607-a633-f4d660009a76\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "direct": [],
+     "directText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"mem_f33944b34e5dcbf2b541e60e2ba5f7dc\" in the memories of /data/tsw/tmp/h299.VbNU/w/s23-pi/proj.",
+     "firstBlock": {
+      "has": false,
+      "marks": [],
+      "ownMarks": [],
+      "outsideMarks": [],
+      "text": ""
+     },
+     "lastBlock": {
+      "has": false,
+      "marks": [],
+      "ownMarks": [],
+      "outsideMarks": [
+       "zq23d2"
+      ],
+      "text": ""
+     }
+    }
+   ],
+   "daemonSaid": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "sessionId": "01a2c492-9cbd-7607-a633-f4d660009a76",
+   "told": [],
+   "statusLine": "[setStatus] eidnara: 20 (0%) · on",
+   "disk": {
+    "held": [
+     {
+      "mark": "zq23d1",
+      "decisions": [
+       {
+        "id": "mem_f33944b34e5dcbf2b541e60e2ba5f7dc",
+        "kind": "PROJECT_RULES",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always deploy from the release branch in the zqwalk project zq23d1."
+       },
+       {
+        "id": "stm_f33944b34e5dcbf2b541e60e2ba5f7dc",
+        "kind": "adr_accepted",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always deploy from the release branch in the zqwalk project zq23d1."
+       }
+      ],
+      "jobs": [],
+      "elsewhere": {
+       "store.tags": 4
+      }
+     },
+     {
+      "mark": "zq23d2",
+      "decisions": [
+       {
+        "id": "mem_a646e718d806bd72e9b3d2024c2c6581",
+        "kind": "PROJECT_RULES",
+        "owner": "project",
+        "live": true,
+        "summary": "User stated: We always deploy from the main branch in the zqwalk project zq23d2."
+       },
+       {
+        "id": "stm_a646e718d806bd72e9b3d2024c2c6581",
+        "kind": "adr_accepted",
+        "owner": "project",
+        "live": true,
+        "summary": "User stated: We always deploy from the main branch in the zqwalk project zq23d2."
+       }
+      ],
+      "jobs": [],
+      "elsewhere": {
+       "store.tags": 3
+      }
+     }
+    ],
+    "queues": [
+     {
+      "queue": "df22d970 project",
+      "harness": "pi",
+      "session": "01a2c492-9cbd-7607-a633-f4d660009a76",
+      "waiting": 0,
+      "done": 10,
+      "abandoned": 0,
+      "errors": null
+     },
+     {
+      "queue": "df22d970 alice",
+      "harness": "pi",
+      "session": "01a2c492-47cf-717d-a7e4-05f16b06e8f7",
+      "waiting": 0,
+      "done": 6,
+      "abandoned": 0,
+      "errors": null
+     }
+    ]
+   },
+   "exported": {
+    "bytes": 28832,
+    "marks": [
+     "zq23d2"
+    ],
+    "holdsBlockTag": true,
+    "holdsForThisUserAlone": false
+   },
+   "ended": "01:31:32"
+  },
+  {
+   "tag": "e3",
+   "harness": "pi",
+   "fileName": "alice",
+   "who": null,
+   "hold": false,
+   "session": "new",
+   "root": "main",
+   "started": "01:31:32",
+   "acts": [
+    {
+     "act": "read",
+     "at": "01:31:33",
+     "status": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Memory Project\n- /data/tsw/tmp/h299.VbNU/w/s23-pi/proj\n- Memories: 2\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+     "waiting": "0",
+     "listCount": "2",
+     "memories": "2",
+     "list": [
+      "zq23d1",
+      "zq23d2"
+     ],
+     "listOwn": [],
+     "listText": "[notify] ## Eidnara Memory\n\n2 memories of /data/tsw/tmp/h299.VbNU/w/s23-pi/proj, page 1 of 1.\n\n- mem_a646e718d806bd72e9b3d2024c2c6581\n  block: User stated: We always deploy from the main branch in the zqwalk project zq23d2.\n- mem_f33944b34e5dcbf2b541e60e2ba5f7dc\n  block: User stated: We always deploy from the release branch in the zqwalk project zq23d1.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+     "search": [
+      "zq23d1",
+      "zq23d2"
+     ],
+     "searchText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"zqwalk\":\n\n[1] [memory] score=1.00 id=mem_a646e718d806bd72e9b3d2024c2c6581 category=PROJECT_RULES match=lexical\nUser stated: We always deploy from the main branch in the zqwalk project zq23d2.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"2e3fb21f\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always deploy from the main branch in the zqwalk project zq23d2.\",\"session\":\"01a2c492-9cbd-7607-a633-f4d660009a76\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=1.00 id=mem_f33944b34e5dcbf2b541e60e2ba5f7dc category=PROJECT_RULES match=lexical\nUser stated: We always deploy from the release branch in the zqwalk project zq23d1.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"244d7194\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always deploy from the release branch in the zqwalk project zq23d1.\",\"session\":\"01a2c492-47cf-717d-a7e4-05f16b06e8f7\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "direct": [
+      "zq23d1"
+     ],
+     "directText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"mem_f33944b34e5dcbf2b541e60e2ba5f7dc\":\n\n[1] [memory] score=1.00 id=mem_f33944b34e5dcbf2b541e60e2ba5f7dc category=PROJECT_RULES match=exact\nUser stated: We always deploy from the release branch in the zqwalk project zq23d1.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"244d7194\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always deploy from the release branch in the zqwalk project zq23d1.\",\"session\":\"01a2c492-47cf-717d-a7e4-05f16b06e8f7\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "firstBlock": {
+      "has": true,
+      "marks": [
+       "zq23d1",
+       "zq23d2"
+      ],
+      "ownMarks": [
+       "zq23d1"
+      ],
+      "outsideMarks": [],
+      "text": "<project-memory>\n<PROJECT_RULES>\nmem_a646e718d806bd72e9b3d2024c2c6581: User stated: We always deploy from the main branch in the zqwalk project zq23d2.\nmem_f33944b34e5dcbf2b541e60e2ba5f7dc: (for this user alone) User stated: We always deploy from the release branch in the zqwalk project zq23d1.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>"
+     },
+     "lastBlock": {
+      "has": true,
+      "marks": [
+       "zq23d1",
+       "zq23d2"
+      ],
+      "ownMarks": [
+       "zq23d1"
+      ],
+      "outsideMarks": [
+       "zq23d1",
+       "zq23d2"
+      ],
+      "text": "<project-memory>\n<PROJECT_RULES>\nmem_a646e718d806bd72e9b3d2024c2c6581: User stated: We always deploy from the main branch in the zqwalk project zq23d2.\nmem_f33944b34e5dcbf2b541e60e2ba5f7dc: (for this user alone) User stated: We always deploy from the release branch in the zqwalk project zq23d1.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>"
+     }
+    }
+   ],
+   "daemonSaid": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "sessionId": "01a2c492-eeed-7188-beca-e7a09b22e68a",
+   "told": [],
+   "statusLine": "[setStatus] eidnara: 20 (0%) · on",
+   "disk": {
+    "held": [
+     {
+      "mark": "zq23d1",
+      "decisions": [
+       {
+        "id": "mem_f33944b34e5dcbf2b541e60e2ba5f7dc",
+        "kind": "PROJECT_RULES",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always deploy from the release branch in the zqwalk project zq23d1."
+       },
+       {
+        "id": "stm_f33944b34e5dcbf2b541e60e2ba5f7dc",
+        "kind": "adr_accepted",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always deploy from the release branch in the zqwalk project zq23d1."
+       }
+      ],
+      "jobs": [],
+      "elsewhere": {
+       "store.cache_state": 1,
+       "store.tags": 7
+      }
+     },
+     {
+      "mark": "zq23d2",
+      "decisions": [
+       {
+        "id": "mem_a646e718d806bd72e9b3d2024c2c6581",
+        "kind": "PROJECT_RULES",
+        "owner": "project",
+        "live": true,
+        "summary": "User stated: We always deploy from the main branch in the zqwalk project zq23d2."
+       },
+       {
+        "id": "stm_a646e718d806bd72e9b3d2024c2c6581",
+        "kind": "adr_accepted",
+        "owner": "project",
+        "live": true,
+        "summary": "User stated: We always deploy from the main branch in the zqwalk project zq23d2."
+       }
+      ],
+      "jobs": [],
+      "elsewhere": {
+       "store.cache_state": 1,
+       "store.tags": 5
+      }
+     }
+    ],
+    "queues": [
+     {
+      "queue": "df22d970 project",
+      "harness": "pi",
+      "session": "01a2c492-9cbd-7607-a633-f4d660009a76",
+      "waiting": 0,
+      "done": 10,
+      "abandoned": 0,
+      "errors": null
+     },
+     {
+      "queue": "df22d970 alice",
+      "harness": "pi",
+      "session": "01a2c492-47cf-717d-a7e4-05f16b06e8f7",
+      "waiting": 0,
+      "done": 6,
+      "abandoned": 0,
+      "errors": null
+     },
+     {
+      "queue": "df22d970 alice",
+      "harness": "pi",
+      "session": "01a2c492-eeed-7188-beca-e7a09b22e68a",
+      "waiting": 0,
+      "done": 4,
+      "abandoned": 0,
+      "errors": null
+     }
+    ]
+   },
+   "exported": {
+    "bytes": 25617,
+    "marks": [
+     "zq23d1",
+     "zq23d2"
+    ],
+    "holdsBlockTag": true,
+    "holdsForThisUserAlone": false
+   },
+   "ended": "01:31:43"
+  },
+  {
+   "tag": "e4",
+   "harness": "pi",
+   "fileName": null,
+   "who": null,
+   "hold": false,
+   "session": "new",
+   "root": "main",
+   "started": "01:31:43",
+   "acts": [
+    {
+     "act": "read",
+     "at": "01:31:44",
+     "status": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Memory Project\n- /data/tsw/tmp/h299.VbNU/w/s23-pi/proj\n- Memories: 1\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+     "waiting": "0",
+     "listCount": "1",
+     "memories": "1",
+     "list": [
+      "zq23d2"
+     ],
+     "listOwn": [],
+     "listText": "[notify] ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h299.VbNU/w/s23-pi/proj, page 1 of 1.\n\n- mem_a646e718d806bd72e9b3d2024c2c6581\n  block: User stated: We always deploy from the main branch in the zqwalk project zq23d2.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+     "search": [
+      "zq23d2"
+     ],
+     "searchText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"zqwalk\":\n\n[1] [memory] score=1.00 id=mem_a646e718d806bd72e9b3d2024c2c6581 category=PROJECT_RULES match=lexical\nUser stated: We always deploy from the main branch in the zqwalk project zq23d2.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"2e3fb21f\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always deploy from the main branch in the zqwalk project zq23d2.\",\"session\":\"01a2c492-9cbd-7607-a633-f4d660009a76\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "direct": [],
+     "directText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"mem_f33944b34e5dcbf2b541e60e2ba5f7dc\" in the memories of /data/tsw/tmp/h299.VbNU/w/s23-pi/proj.",
+     "firstBlock": {
+      "has": true,
+      "marks": [
+       "zq23d2"
+      ],
+      "ownMarks": [],
+      "outsideMarks": [],
+      "text": "<project-memory>\n<PROJECT_RULES>\nmem_a646e718d806bd72e9b3d2024c2c6581: User stated: We always deploy from the main branch in the zqwalk project zq23d2.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>"
+     },
+     "lastBlock": {
+      "has": true,
+      "marks": [
+       "zq23d2"
+      ],
+      "ownMarks": [],
+      "outsideMarks": [
+       "zq23d2"
+      ],
+      "text": "<project-memory>\n<PROJECT_RULES>\nmem_a646e718d806bd72e9b3d2024c2c6581: User stated: We always deploy from the main branch in the zqwalk project zq23d2.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>"
+     }
+    }
+   ],
+   "daemonSaid": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "sessionId": "01a2c493-1a6f-7348-b722-ad3def3c9ff4",
+   "told": [],
+   "statusLine": "[setStatus] eidnara: 20 (0%) · on",
+   "disk": {
+    "held": [
+     {
+      "mark": "zq23d1",
+      "decisions": [
+       {
+        "id": "mem_f33944b34e5dcbf2b541e60e2ba5f7dc",
+        "kind": "PROJECT_RULES",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always deploy from the release branch in the zqwalk project zq23d1."
+       },
+       {
+        "id": "stm_f33944b34e5dcbf2b541e60e2ba5f7dc",
+        "kind": "adr_accepted",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always deploy from the release branch in the zqwalk project zq23d1."
+       }
+      ],
+      "jobs": [],
+      "elsewhere": {
+       "store.cache_state": 1,
+       "store.tags": 7
+      }
+     },
+     {
+      "mark": "zq23d2",
+      "decisions": [
+       {
+        "id": "mem_a646e718d806bd72e9b3d2024c2c6581",
+        "kind": "PROJECT_RULES",
+        "owner": "project",
+        "live": true,
+        "summary": "User stated: We always deploy from the main branch in the zqwalk project zq23d2."
+       },
+       {
+        "id": "stm_a646e718d806bd72e9b3d2024c2c6581",
+        "kind": "adr_accepted",
+        "owner": "project",
+        "live": true,
+        "summary": "User stated: We always deploy from the main branch in the zqwalk project zq23d2."
+       }
+      ],
+      "jobs": [],
+      "elsewhere": {
+       "store.cache_state": 2,
+       "store.tags": 7
+      }
+     }
+    ],
+    "queues": [
+     {
+      "queue": "df22d970 project",
+      "harness": "pi",
+      "session": "01a2c492-9cbd-7607-a633-f4d660009a76",
+      "waiting": 0,
+      "done": 10,
+      "abandoned": 0,
+      "errors": null
+     },
+     {
+      "queue": "df22d970 project",
+      "harness": "pi",
+      "session": "01a2c493-1a6f-7348-b722-ad3def3c9ff4",
+      "waiting": 0,
+      "done": 4,
+      "abandoned": 0,
+      "errors": null
+     },
+     {
+      "queue": "df22d970 alice",
+      "harness": "pi",
+      "session": "01a2c492-47cf-717d-a7e4-05f16b06e8f7",
+      "waiting": 0,
+      "done": 6,
+      "abandoned": 0,
+      "errors": null
+     },
+     {
+      "queue": "df22d970 alice",
+      "harness": "pi",
+      "session": "01a2c492-eeed-7188-beca-e7a09b22e68a",
+      "waiting": 0,
+      "done": 4,
+      "abandoned": 0,
+      "errors": null
+     }
+    ]
+   },
+   "exported": {
+    "bytes": 23482,
+    "marks": [
+     "zq23d2"
+    ],
+    "holdsBlockTag": true,
+    "holdsForThisUserAlone": false
+   },
+   "ended": "01:31:55"
+  }
+ ],
+ "ended": "2026-12-30T01:31:56.502Z"
+}

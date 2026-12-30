@@ -34,4 +34,4 @@ and the status says `- Memories: 0` and `Capture is on`. Both send the person to
 2. The empty list's hint names the name beside the switch: "or your `principal` is another than the one these were stated under".
 3. The README says in one sentence that Pi reads the name at each session's start and OpenCode at the server's.
 
-**Limits.** One host, a scripted model, stories 7 and 8 run twice and 15 to 17 once a harness. OpenCode's terminal was not on a screen: the rig read the commands' answers over the server's API. The doctor was read once for each harness.
+**Limits.** One host, a scripted model, stories 7 and 8 and 15 to 17 run twice a harness. OpenCode's terminal was not on a screen: the rig read the commands' answers over the server's API. The doctor was read once for each harness.

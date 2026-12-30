@@ -6,7 +6,7 @@ host, copied under `requests/`) cite.
 
 The bet (the lead's, of 23:43 UTC on 29 December 2026, taken as dealt, for the source's statements O2.7 and O2.3): one
 data root followed through the life of one person's `principal`, read as schema migration testing reads a store: the
-rows written under the old rule and read under the new one. Twenty stories of a name by six kinds of row, in Pi 1.12.0
+rows written under the old rule and read under the new one. Twenty-five stories of a name by six kinds of row, in Pi 1.12.0
 and OpenCode 1.19.6 over a scripted model, on a build of `origin/main` at `a611e993f`, installed by the README's
 Install block on an x86_64 host, with a restart of the daemon and the harness between the steps, held against a
 reference of forty lines that was written by hand before the first run (`reference.md`).
@@ -25,18 +25,25 @@ reference of forty lines that was written by hand before the first run (`referen
 - `rig/build.sh`, `rig/setup-home.sh`: the README's Install block and its steps behind the install.
 - `rig/build-proto.sh`: the same for the prototype, installed beside the tip's install.
 - `rig/patch*.ts`, `rig/fix-*.ts`: the seat's own changes to its rig and to two sentences of its requests, as it made them.
-- `out/`: round 3 (00:46 to 01:02 UTC), 39 runs, and `table-round3.txt`; `out-proto/`: the prototype's runs;
+- `out/`: round 3 (00:46 to 01:02 UTC, 39 runs of stories 1 to 20; 01:30 to 01:37 UTC, 10 runs of stories 21 to 25),
+  with `table-round3.txt` and `check-round3.txt`, and the second pass of stories 14 to 18 and 21 to 25 (`*-r.json`,
+  01:51 to 02:00 UTC, held against the first by `rig/repeat.ts`); `out-batch3-loaded/`: the first run of two stories that lost their
+  first capture to the load of the round and were run again alone (four runs); `out-tui/`: three tellings typed into OpenCode's own
+  terminal in a tmux pane (`rig/tui.sh`), a screen a step; `out-proto/`: the first prototype's runs;
+  `out-proto-a/`: the second prototype's runs (the status says what waits under no name);
   `out-batch2/`: round 2; `out-batch1/`: round 1, which is not counted (the rig's extractor took every second rule for
   a repeat); `out-proto1/`: the prototype's first runs, before its status line moved to the head of Pi's status.
-- `peer-logs-*.tar.gz`: every request that the scripted model was sent, by round.
+- Every request that the scripted model was sent stands by round in `peer-logs-*.tar.gz` under
+  `~/research/outside/h299/` on the seat's host (22 MB), and not on this branch's head; the branch's first commit of
+  this directory holds the archives of the rounds up to 01:10 UTC.
 - `requests/`: the seat's requests as filed.
 
 ## The prototype
 
-The commit ahead of this directory's on the same branch changes the product: the daemon says with `project_mismatch`
-whether the user's name is the cause (`cause`), both plugins word that case apart, `/eidnara-status` says of a refused
-session that it is refused, and it names the name that the process runs under. It is a prototype for the lead to weigh
-and opens no pull request. `requests/OUTSIDE-explore-name-prototype.md` holds what was measured with it.
+Two commits of the same branch change the product. `e429f40a8`: the daemon says with `project_mismatch` whether the
+user's name is the cause (`cause`), both plugins word that case apart, `/eidnara-status` says of a refused session
+that it is refused, and it names the name that the process runs under. `c29a300b4`: the status of a session with a
+name says what waits under no name. They are prototypes for the lead to weigh and open no pull request. `requests/OUTSIDE-explore-name-prototype.md` holds what was measured with it.
 
 No benchmark and no test of the repository stands here. The paths are those of the seat's scratch directory. The rig
 starts daemons under data roots of its own and uses no login, no provider and no key.

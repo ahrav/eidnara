@@ -1,0 +1,40 @@
+
+  ┃                                                                                                                     Name walk
+  ┃  We always keep the zqwalk rule zqt1 in mind.
+  ┃                                                                                                                     Context
+                                                                                                                        20 tokens
+     Noted.                                                                                                             0% used
+                                                                                                                        $0.00 spent
+     ▣  Build · Claude Haiku 4.5 (US) · 4.2s
+
+  ┃                                                                                                                       ▼ Eidnara                   v0.1.0
+  ┃  We always keep the zqwalk rule zqt2 in mind.
+  ┃                                                                                                                      0.0% / 65%                10 / 150K
+
+     Noted.                                                                                                              HistorySegments             9 (90%)
+                                                                                                                         Everything else*            1 (10%)
+     ▣  Build · Claude Haiku 4.5 (US) · 1.1s                                                                             * System prompt, tools, memory and
+                                                                                                                         conversation, not measured apart.
+  ┃                                                                                                                      Hygiene excludes reasoning.
+  ┃  eidnara daemon stop                                                                                                 Hygiene           0.0% · 0 / 39 tok
+  ┃
+                                                                                                                         HistorySummarizer              idle
+     Noted.                                                                                                              HistorySegments                   0
+
+     ▣  Build · Claude Haiku 4.5 (US) · 68ms                                                                             Memory
+                                                                                                                         Memories                          1
+                                                                                                                         Count of  …mp/h299.VbNU/w/tui2/proj
+
+                                                                                                                         Stats
+                                                                                                                         Total tokens                     10
+
+                                                                                                                        LSP
+                                                                                                                        LSPs are disabled
+
+  ┃
+  ┃
+  ┃                                                                                                                     /data/tsw/tmp/h299.VbNU/w/tui2/proj:
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                                       main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h299.VbNU/w/tui2/proj                                              20 (0%) · $0.00  ctrl+p commands    • OpenCode 1.19.6
+

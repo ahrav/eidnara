@@ -35,6 +35,8 @@ with no name: **Name: none. What you state here is kept for the project. A "prin
               when this process starts.**
 ```
 
+On OpenCode's own terminal (typed in a tmux pane on the build of the second prototype, `outside/h299/out-tui/tui3/04-rule-under-alice.txt`, beside the tip's `tui2`), the toast of the reopened session reads `This session's memory was taken under another name than the one you have now, or under none ("principal" in your eidnara.jsonc), so its messages are not queued for new memory under this name. What was taken from it stays as it is. To save memory under this name, start a new session.` where the tip's reads `This session's memory belongs to another folder, ...`.
+
 **The measured comparison.** The same four stories (s07 none then `alice`; s09 `alice` then `bob`; s11 `alice`, a drop, then `bob`; s15 `alice` then none), each in Pi and OpenCode, 8 runs a build on this host: the tip in round 3 (00:46 to 00:49 UTC), the prototype at 01:07 to 01:10 UTC.
 
 | What was counted | Tip `a611e993f` | Prototype `e429f40a8` |
@@ -50,6 +52,17 @@ with no name: **Name: none. What you state here is kept for the project. A "prin
 With the name line, the three stories of `OUTSIDE-explore-no-reader-names-the-name` show on one screen: in s15 the file has no name and the status of the running harness says `Name: "alice"`; a name with a space behind it shows the space inside the quotes.
 
 **Checked on the commit.** `cargo fmt --all --check`; `cargo clippy --locked -p memory-store -p daemon --all-targets` with no warning; the changed test of the daemon (1 passed); `tsc` and `biome` for both plugins; `bun test` of `memory-capture.test.ts`, `notice-limit.test.ts` and `hook.test.ts` of the OpenCode plugin (652 of 652) and of `index-session-release.test.ts` and `eidnara-commands.test.ts` of the Pi plugin (364 of 364). In a first form the name line stood at the end of Pi's status and two tests of `eidnara-commands.test.ts` that read the status's last lines failed; it stands at the head of Pi's status now, and the eight runs were made again on that build.
+
+**The second prototype**, commit `c29a300b4` on the same branch ("the status of a session with a name says what waits under no name"; 4 files, 43 lines added and 2 taken out), for the finding `OUTSIDE-explore-waits-under-the-old-name`. `crates/daemon/src/memory_capture.rs` and `lib.rs`: `session.status` of a route that names a principal carries `waiting_under_no_name` (`count`, `oldest_at_ms`) for the queue of its project and harness that names none; `docs/host-wire-protocol.md` says so beside `waiting_messages`; `packages/opencode-plugin/src/shared/memory-capture.ts` words it in the memory paragraph of `/eidnara-status` of both harnesses. Measured on stories s01, s02 and s14 in Pi and OpenCode, one run a build (the prototype at 01:24 to 01:26 UTC, records `outside/h299/out-proto-a/`):
+
+| What was counted | Tip `a611e993f` | Prototype `c29a300b4` |
+|---|---|---|
+| status answers of a session under `alice` that say what waits under no name (2 or 4 messages waited there) | 0 of 6 | 6 of 6 |
+| the same sentence under `bob` while messages of `alice` wait (another name's queue must not show) | 0 of 4 | 0 of 4 |
+| the same sentence under no name (the old count stands there) | 0 of 4 | 0 of 4 |
+| the waiting rule read under `alice` | 0 of 3 | 0 of 3 (it tells; it does not read) |
+
+Checked on it: `cargo fmt`, `cargo clippy` for the two crates with no warning, `tsc` and `biome` for the OpenCode plugin, 790 of 790 tests of four files of the OpenCode plugin and 364 of 364 of two files of the Pi plugin. No test of the daemon was written for the new member.
 
 **What a pass leaves open.**
 

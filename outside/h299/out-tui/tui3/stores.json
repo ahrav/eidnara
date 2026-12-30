@@ -1,0 +1,46 @@
+{
+ "held": [
+  {
+   "mark": "zqt1",
+   "decisions": [
+    {
+     "id": "mem_58e75d8129fd92772e7309fe44f07475",
+     "kind": "PROJECT_RULES",
+     "owner": "project",
+     "live": true,
+     "summary": "User stated: We always keep the zqwalk rule zqt1 in mind."
+    },
+    {
+     "id": "stm_58e75d8129fd92772e7309fe44f07475",
+     "kind": "adr_accepted",
+     "owner": "project",
+     "live": true,
+     "summary": "User stated: We always keep the zqwalk rule zqt1 in mind."
+    }
+   ],
+   "jobs": [],
+   "elsewhere": {
+    "store.tags": 1
+   }
+  },
+  {
+   "mark": "zqt2",
+   "decisions": [],
+   "jobs": [],
+   "elsewhere": {
+    "store.tags": 1
+   }
+  }
+ ],
+ "queues": [
+  {
+   "queue": "a6a495fb project",
+   "harness": "opencode",
+   "session": "ses_d3b5da200ffe7RD7PHM0Lg2khx",
+   "waiting": 0,
+   "done": 2,
+   "abandoned": 0,
+   "errors": null
+  }
+ ]
+}

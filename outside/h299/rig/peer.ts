@@ -57,6 +57,7 @@ const textOf = (blocks: Block[] | undefined): string =>
 // A durable fact of this walk is a sentence of the user's that begins "We always"; each holds one made-up word
 // (zq and letters or digits) by which the seat follows the row.
 const FACT = /\bwe always\b/i;
+const branchOf = (text: string): string | undefined => /deploy from the (\w+) branch/i.exec(text)?.[1]?.toLowerCase();
 const markOf = (text: string): string | undefined => /\bzq\d+[a-z]\d+\b/.exec(text)?.[0];
 function sentences(text: string): string[] {
     const out: string[] = [];
@@ -93,12 +94,42 @@ function captureAnswer(lastUser: string): string {
                     if (same && same.user_statement === true) continue;
                     const memory: Record<string, unknown> = { category: "PROJECT_RULES", content: quote, quote, lifetime: "lasting", speaker: "user" };
                     if (same) memory.duplicate_of = same.id;
+                    // A rule on where the project deploys from changes the stored rule of another branch, where one may be replaced.
+                    const branch = branchOf(quote);
+                    const old = branch === undefined ? [] : existing.filter((e) => e.can_replace === true && branchOf(existingText(e)) !== undefined && branchOf(existingText(e)) !== branch);
+                    if (old.length > 0) {
+                        memory.replaces = (old[0] as Existing).id;
+                        if (old.length > 1) memory.also_replaces = old.slice(1).map((e) => e.id);
+                    }
                     memories.push(memory);
                 }
             }
             return { message_id: source.id, memories };
         }),
     });
+}
+
+/** What a model that follows the instructions says of a message beside the statements that were delivered: a rule on the
+ * deploy branch replaces a delivered rule of another branch. */
+function changeAnswer(lastUser: string): string {
+    let parsed: { delivered?: Array<{ id: string; text?: string; statement?: string }>; message?: unknown } = {};
+    try {
+        parsed = JSON.parse(lastUser.slice(lastUser.indexOf("{")));
+    } catch {
+        return JSON.stringify({ changes: [] });
+    }
+    const message = typeof parsed.message === "string" ? parsed.message : JSON.stringify(parsed.message ?? "");
+    const changes: Record<string, unknown>[] = [];
+    for (const quote of sentences(message)) {
+        const branch = branchOf(quote);
+        if (!FACT.test(quote) || branch === undefined) continue;
+        const target = (parsed.delivered ?? []).find((d) => {
+            const t = String(d.text ?? d.statement ?? JSON.stringify(d));
+            return branchOf(t) !== undefined && branchOf(t) !== branch;
+        });
+        if (target) changes.push({ quote, changes: target.id, how: "replaces", speaker: "user", sure: true });
+    }
+    return JSON.stringify({ changes });
 }
 
 function classifyAnswer(prompt: string): string {
@@ -120,7 +151,7 @@ function decide(body: Body): { caller: string; reply: Reply } {
     if (system.includes("Extract durable project memory") && lastUser.includes('"existing_memories"'))
         return { caller: "memory_capture", reply: { kind: "text", text: captureAnswer(lastUser) } };
     if (system.includes("beside statements the project already keeps from that user"))
-        return { caller: "statement_change", reply: { kind: "text", text: JSON.stringify({ changes: [] }) } };
+        return { caller: "statement_change", reply: { kind: "text", text: changeAnswer(lastUser) } };
     if (system.includes("You read one message that a user sent to a coding agent"))
         return { caller: "statement_reading", reply: { kind: "text", text: JSON.stringify({ statements: [] }) } };
     if (system.includes("You are a memory classifier") && lastUser.includes("<pool>"))

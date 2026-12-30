@@ -30,6 +30,7 @@ for (const file of readdirSync(dir).filter((f) => (proto ? /^s\d+[a-z]?-[a-z]+-p
             if (/^c:/.test(a.act) && a.extractorAsked === false && (e.told ?? []).some((t: string) => /another folder|does not belong to|another name/.test(t))) out.notOfferedInARefusedSession.push(`${o.run} ${e.tag} ${a.act}`);
             const made = /^(c|n|w|q):(.+)$/.exec(a.act);
             if (made) written.add(made[2] as string);
+            if (/^d:/.test(a.act)) written.add(a.act.split(":")[2] as string);
             if (a.act !== "read") continue;
             reads += 1;
             for (const mark of marks) {

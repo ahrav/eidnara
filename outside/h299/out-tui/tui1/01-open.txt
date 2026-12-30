@@ -1,0 +1,21 @@
+
+                                                    Eidnara configuration                                esc
+
+                                                    The "principal" in /data/tsw/tmp/h299.VbNU/hl-tui1/.
+                                                    config/eidnara/eidnara.jsonc cannot be read as a name
+                                                    of 1 to 256 bytes, or a {env:} or {file:} in it gave no
+                                                    value, or the file does not parse. Without the name,
+                                                    your statements would be stored as the project's.
+                                                    Correct the file, or take the name out. The next
+                                                    OpenCode start leaves Eidnara off while the file holds
+                                                    it; restart OpenCode after fixing the file.
+
+                                           ┃
+                                           ┃  Ask                                                      ok
+                                           ┃
+                                           ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock
+                                           ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+                                                                                           tab agents  ctrl+p commands
+
+  /data/tsw/tmp/h299.VbNU/w/tui1/proj:main                                                                                                              1.19.6
+

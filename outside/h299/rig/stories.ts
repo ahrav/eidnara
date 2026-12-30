@@ -266,4 +266,52 @@ Object.assign(STORIES, {
             { tag: "e2", name: A, session: "resume:e1", place: "other", do: ["status", "c:zq20c2", "status"] },
         ],
     },
+    s21: {
+        title: "a rule of before the name, corrected under the name",
+        harnesses: ["pi", "opencode"],
+        epochs: [
+            { tag: "e1", name: null, do: ["d:release:zq21d1", "read"] },
+            { tag: "e2", name: A, do: ["read", "d:main:zq21d2", "read"] },
+            { tag: "e3", name: A, do: ["read"] },
+            { tag: "e4", name: null, do: ["read"] },
+        ],
+    },
+    s22: {
+        title: "the control: a rule and its correction, both under no name",
+        harnesses: ["pi", "opencode"],
+        epochs: [
+            { tag: "e1", name: null, do: ["d:release:zq22d1", "read"] },
+            { tag: "e2", name: null, do: ["read", "d:main:zq22d2", "read"] },
+            { tag: "e3", name: null, do: ["read"] },
+        ],
+    },
+    s23: {
+        title: "a rule of the name, corrected once the name was taken out",
+        harnesses: ["pi", "opencode"],
+        epochs: [
+            { tag: "e1", name: A, do: ["d:release:zq23d1", "read"] },
+            { tag: "e2", name: null, do: ["read", "d:main:zq23d2", "read"] },
+            { tag: "e3", name: A, do: ["read"] },
+            { tag: "e4", name: null, do: ["read"] },
+        ],
+    },
+    s24: {
+        title: "the control: a rule and its correction, both under the name",
+        harnesses: ["pi", "opencode"],
+        epochs: [
+            { tag: "e1", name: A, do: ["d:release:zq24d1", "read"] },
+            { tag: "e2", name: A, do: ["read", "d:main:zq24d2", "read"] },
+            { tag: "e3", name: A, do: ["read"] },
+        ],
+    },
+    s25: {
+        title: "a rule of before the name, corrected under the name, and the old rule marked stale by hand",
+        harnesses: ["pi", "opencode"],
+        epochs: [
+            { tag: "e1", name: null, do: ["say:zq25h0", "wait:10", "d:release:zq25d1", "read"] },
+            { tag: "e2", name: A, do: ["read", "d:main:zq25d2", "mark:zq25d1", "read"] },
+            { tag: "e3", name: A, do: ["read"] },
+            { tag: "e4", name: null, do: ["read"] },
+        ],
+    },
 } as unknown as Record<string, Story>);

@@ -1,4 +1,4 @@
-OUTSIDE explore: the name that came later, the table, part 2 of 3 (stories 7 to 20)
+OUTSIDE explore: the name that came later, the table, part 2 of 3 (stories 7 to 25)
 
 ## What I need
 
@@ -6,7 +6,7 @@ Nothing. This is an outside seat's finding for the lead: the second part of the 
 
 ## What I have
 
-Build `origin/main` at `a611e993f`, round 3 (00:46 to 01:02 UTC on 30 December), Pi and OpenCode alike unless a cell names one. `-` is no name, A `alice`, B `bob`; B block, B* a block line that says `(for this user alone)`, L list, S search, D direct read by id, H only inside the session's own history.
+Build `origin/main` at `a611e993f`, round 3 (00:46 to 01:02 and 01:30 to 01:37 UTC on 30 December), Pi and OpenCode alike unless a cell names one. `-` is no name, A `alice`, B `bob`; B block, B* a block line that says `(for this user alone)`, L list, S search, D direct read by id, H only inside the session's own history.
 
 | Story | Kind of row | Owner on disk (reference) | Served to, by reader (reference) | Counted for (reference) | Meets it |
 |---|---|---|---|---|---|
@@ -39,11 +39,15 @@ Build `origin/main` at `a611e993f`, round 3 (00:46 to 01:02 UTC on 30 December),
 | S18 a session that has a block, opened again under B, under `-`, under A | the block | - | e2(A): B* with A's statement; e3(B), e4(-): no block at all, A's statement only in H (the answers of e2's own list and search); e5(A): B* again (composed anew for each name) | - | yes |
 | S19 how long OpenCode has to stay open behind the answer | the last typed rule, the server closed 0, 1, 2, 4, 8 s behind the answer, then A | 0 s: waits in the project's queue, unread under A; 1 s and more: read, the project's | 0 s: nobody under A; else B L S under A | - | one run each; the scripted model answers in milliseconds, so the window was under a second here |
 | S20 the control for the prototype (Pi, a session opened from another folder) | - | - | Pi kept the session's own folder, so no refusal came: **the control did not apply** | - | not judged |
+| S21 a rule of before the name, corrected under the name (the model proposes a replacement wherever the daemon allows one) | the old rule, typed under `-` | project, **live** (the reference has no line for a correction; R1 keeps it the project's) | e3(A): **B, beside the correction B***; e4(-): B alone | list of A: 2 | by the rules, and the person's sessions are given the rule and its correction: finding `OUTSIDE-explore-correction-beside-the-rule` |
+| S22, S24 the controls: both under `-`, both under A | the old rule | ended, replaced | the next session's block holds the correction alone | list: 1 | yes |
+| S23 a rule of A, the name taken out, corrected under `-` | the old rule, typed under A | alice, **live** | e3(A): **B*, beside the project's correction B**; e4(-): the correction alone | list of A: 2 | as S21; the mark `(for this user alone)` stands on the older rule |
+| S25 as S21, then the old rule marked stale under A | the old rule | project, marked stale for every name | e3(A): the correction B* alone; e4(-): **no rule on the subject** | list of `-`: 1, the stale one | the README's cure works for A and leaves the sessions with no name without the rule |
 
-**Lines of the reference that hold for every story** (round 3, 39 runs, 150 reads of every reader, 308 cells of a row that stands on disk at a read):
+**Lines of the reference that hold for every story** (round 3, 49 runs, 196 reads of every reader, 380 cells of a row that stands on disk at a read):
 
-- A row of another name served by the block, the list, the search or a direct read of its id: **0 of 308**.
+- A row of another name served by the block, the list, the search or a direct read of its id: **0 of 380**.
 - The block's `(for this user alone)` on a row that is the project's, or missing on a named row: **0**.
 - A project's row, or a session's own row, not served to a session that the reference gives it to: 0, but for 1 cell where the first read of a step came before a waiting rule was read and the second read held it.
-- The export: of 150 steps, Pi's session file and `opencode export` held what was typed and what a tool or a command answered in the session, and in none the words `(for this user alone)`: the block is not written into the harness's own record of the session.
+- The export: of 186 steps, Pi's session file and `opencode export` held what was typed and what a tool or a command answered in the session, and in none the words `(for this user alone)`: the block is not written into the harness's own record of the session.
 - The search answered each time by the plugin's own scan (`Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.`): the ranked search was never available in these installs, so it was not read.

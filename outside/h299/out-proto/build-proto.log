@@ -1,23 +1,22 @@
-a611e993f0d347baeceb130422e80298c72ca9e1
+dc8f11f082ddc68ab757f12d360efa4c6ad41849
+ M crates/daemon/src/lib.rs
  M crates/daemon/src/memory_capture.rs
- M crates/memory-store/src/memory_capture.rs
- M packages/opencode-plugin/src/hooks/context/command-handler.ts
- M packages/opencode-plugin/src/hooks/context/hook.ts
- M packages/opencode-plugin/src/hooks/context/module-transport.ts
+ M docs/host-wire-protocol.md
  M packages/opencode-plugin/src/shared/memory-capture.ts
- M packages/pi-plugin/src/commands/eidnara-status.ts
- M packages/pi-plugin/src/index.ts
-== 01:03:29 bun run --cwd packages/opencode-plugin typecheck
+== 01:21:14 bun run --cwd packages/opencode-plugin typecheck
 $ tsc --noEmit && tsc -p tsconfig.scripts.json && tsc -p tsconfig.tui.json
-== 01:03:39 rc=0 secs=10 :: bun run --cwd packages/opencode-plugin typecheck
-== 01:03:39 bun run --cwd packages/pi-plugin typecheck
+== 01:21:23 rc=0 secs=9 :: bun run --cwd packages/opencode-plugin typecheck
+== 01:21:23 bun run --cwd packages/pi-plugin typecheck
 $ tsc -p ../fs-observer/tsconfig.build.json && tsc --noEmit
-== 01:03:45 rc=0 secs=6 :: bun run --cwd packages/pi-plugin typecheck
-== 01:03:45 cargo build --release -p daemon --bin eidnara-host --locked
+== 01:21:29 rc=0 secs=6 :: bun run --cwd packages/pi-plugin typecheck
+== 01:21:29 cargo build --release -p daemon --bin eidnara-host --locked
+   Compiling memory-store v0.1.0 (/data/tsw/checkout/crates/memory-store)
+   Compiling host-runtime v0.1.0 (/data/tsw/checkout/crates/host-runtime)
+   Compiling portable-gateway v0.1.0 (/data/tsw/checkout/crates/portable-gateway)
    Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
-    Finished `release` profile [optimized] target(s) in 1m 07s
-== 01:04:52 rc=0 secs=67 :: cargo build --release -p daemon --bin eidnara-host --locked
-== 01:04:52 bun run build
+    Finished `release` profile [optimized] target(s) in 1m 15s
+== 01:22:45 rc=0 secs=76 :: cargo build --release -p daemon --bin eidnara-host --locked
+== 01:22:45 bun run build
 $ bun run --cwd packages/shm-native build:js && bun run --cwd packages/fs-observer build && bun run --cwd packages/opencode-plugin build && bun run --cwd packages/pi-plugin build && bun run --cwd packages/cli build
 $ bun build index.ts --outfile index.js --target node --format esm
 Bundled 1 module in 4ms
@@ -29,7 +28,7 @@ $ bun run clean && bun run build:tui && bun build src/index.ts --outdir dist --t
 $ rm -rf dist
 $ bun scripts/build-tui.ts
 build-tui: wrote 9 file(s) to src/tui-compiled
-Bundled 320 modules in 45ms
+Bundled 320 modules in 44ms
 
   index.js                              2.75 MB  (entry point)
   index-644n1d3v.js                     1.1 KB   (chunk)
@@ -38,10 +37,10 @@ Bundled 320 modules in 45ms
 
 $ bun run clean && tsc -p ../fs-observer/tsconfig.build.json && bun build src/index.ts src/subagent-entry.ts --outdir dist --target node --format esm --splitting --external @eidnara/shm-native --external @earendil-works/pi-coding-agent --external @earendil-works/pi-ai --external @earendil-works/pi-tui --external node:sqlite --external jsonc-parser
 $ rm -rf dist
-Bundled 687 modules in 56ms
+Bundled 687 modules in 55ms
 
   index.js                              0.51 MB  (entry point)
-  index-3940rb05.js                     2.31 MB  (chunk)
+  index-nzmz7d51.js                     2.31 MB  (chunk)
   index-3qw3p46r.js                     0.99 KB  (chunk)
   subagent-entry.js                     2.18 KB  (entry point)
   safe-notification-target-18czba43.js  1.65 KB  (chunk)
@@ -53,16 +52,16 @@ Bundled 1 module in 3ms
 
   index.js  1.55 KB  (entry point)
 
-Bundled 267 modules in 33ms
+Bundled 267 modules in 34ms
 
   dispatch.js  2.55 MB  (entry point)
 
-== 01:04:58 rc=0 secs=6 :: bun run build
-== 01:04:58 bun run payload:release
+== 01:22:51 rc=0 secs=6 :: bun run build
+== 01:22:51 bun run payload:release
 $ bun scripts/build-host-payload.ts --release
-built production payload at /data/tsw/checkout/packages/host-linux-x64-gnu (payload-manifest digest ddf3e06cf88a57df79da72505874a7a8f7542b7a04238ffeffc98e683e3b29bd, launcher sha256 8787b62a4ddef9bef6ff72d5a8b194d7e1555a916077f66aab6809c7e2979894)
-== 01:05:01 rc=0 secs=3 :: bun run payload:release
-== 01:05:01 npm pack --pack-destination /data/tsw/tmp/h299.VbNU/tar-proto
+built production payload at /data/tsw/checkout/packages/host-linux-x64-gnu (payload-manifest digest e768e6dcc719268619f642c5346dce2f47f092f689c89813a80fdb456f83d9fe, launcher sha256 1ed5170c0556dbc5addd86292e7e4c044cecf3a5c696926bbdcd4f7e517b9b81)
+== 01:22:54 rc=0 secs=3 :: bun run payload:release
+== 01:22:54 npm pack --pack-destination /data/tsw/tmp/h299.VbNU/tar-proto
 
 > @eidnara/shm-native@0.1.0 prepack
 > bun run build:js
@@ -89,8 +88,8 @@ npm notice integrity: sha512-+1PUAfAcTHK8j[...]/HiYqZUjQVmpQ==
 npm notice total files: 3
 npm notice
 eidnara-shm-native-0.1.0.tgz
-== 01:05:02 rc=0 secs=1 :: npm pack --pack-destination /data/tsw/tmp/h299.VbNU/tar-proto
-== 01:05:02 npm pack --pack-destination /data/tsw/tmp/h299.VbNU/tar-proto
+== 01:22:54 rc=0 secs=0 :: npm pack --pack-destination /data/tsw/tmp/h299.VbNU/tar-proto
+== 01:22:54 npm pack --pack-destination /data/tsw/tmp/h299.VbNU/tar-proto
 npm notice
 npm notice 📦  @eidnara/opencode@0.1.0
 npm notice Tarball Contents
@@ -456,8 +455,8 @@ npm notice 687B dist/shared/loopback-fetch.d.ts
 npm notice 237B dist/shared/loopback-fetch.d.ts.map
 npm notice 493B dist/shared/markdown-code-span.d.ts
 npm notice 208B dist/shared/markdown-code-span.d.ts.map
-npm notice 29.4kB dist/shared/memory-capture.d.ts
-npm notice 10.1kB dist/shared/memory-capture.d.ts.map
+npm notice 29.7kB dist/shared/memory-capture.d.ts
+npm notice 10.2kB dist/shared/memory-capture.d.ts.map
 npm notice 7.5kB dist/shared/memory-list.d.ts
 npm notice 3.5kB dist/shared/memory-list.d.ts.map
 npm notice 8.3kB dist/shared/memory-mark-command.d.ts
@@ -764,7 +763,7 @@ npm notice 13.4kB src/shared/log-facts.ts
 npm notice 14.8kB src/shared/logger.ts
 npm notice 770B src/shared/loopback-fetch.ts
 npm notice 655B src/shared/markdown-code-span.ts
-npm notice 89.7kB src/shared/memory-capture.ts
+npm notice 90.9kB src/shared/memory-capture.ts
 npm notice 26.0kB src/shared/memory-list.ts
 npm notice 38.9kB src/shared/memory-mark-command.ts
 npm notice 5.8kB src/shared/memory-project.ts
@@ -850,18 +849,18 @@ npm notice version: 0.1.0
 npm notice filename: eidnara-opencode-0.1.0.tgz
 npm notice package size: 1.5 MB
 npm notice unpacked size: 6.4 MB
-npm notice shasum: eb89b5c4babe6cf393381b3d6a630672aa2fa986
-npm notice integrity: sha512-kHfKjMbUfHFrx[...]L+2S5m42IEVAQ==
+npm notice shasum: 83cc5e8dd3aa7b03c22f8c80a57f1e02cbc21518
+npm notice integrity: sha512-3LxJ2VlHuBRmQ[...]jXkNErBLgff+A==
 npm notice total files: 750
 npm notice
 eidnara-opencode-0.1.0.tgz
-== 01:05:03 rc=0 secs=1 :: npm pack --pack-destination /data/tsw/tmp/h299.VbNU/tar-proto
-== 01:05:03 npm pack --pack-destination /data/tsw/tmp/h299.VbNU/tar-proto
+== 01:22:55 rc=0 secs=1 :: npm pack --pack-destination /data/tsw/tmp/h299.VbNU/tar-proto
+== 01:22:55 npm pack --pack-destination /data/tsw/tmp/h299.VbNU/tar-proto
 npm notice
 npm notice 📦  @eidnara/pi@0.1.0
 npm notice Tarball Contents
 npm notice 993B dist/index-3qw3p46r.js
-npm notice 2.3MB dist/index-3940rb05.js
+npm notice 2.3MB dist/index-nzmz7d51.js
 npm notice 507.8kB dist/index.js
 npm notice 2.7kB dist/prompt-context-6kagc2j6.js
 npm notice 1.6kB dist/safe-notification-target-18czba43.js
@@ -871,15 +870,15 @@ npm notice Tarball Details
 npm notice name: @eidnara/pi
 npm notice version: 0.1.0
 npm notice filename: eidnara-pi-0.1.0.tgz
-npm notice package size: 687.1 kB
+npm notice package size: 687.5 kB
 npm notice unpacked size: 2.8 MB
-npm notice shasum: c4d0420d01b07a57095c4c4f3894d108552b146a
-npm notice integrity: sha512-AfazFWbpWrQb4[...]Ki1ZywWkA8yPA==
+npm notice shasum: 76f42598e874065ff360278ddb9973157795f359
+npm notice integrity: sha512-EdS/YEAsxc+7N[...]GLhRUyV0vf3fA==
 npm notice total files: 7
 npm notice
 eidnara-pi-0.1.0.tgz
-== 01:05:03 rc=0 secs=0 :: npm pack --pack-destination /data/tsw/tmp/h299.VbNU/tar-proto
-== 01:05:03 npm pack --pack-destination /data/tsw/tmp/h299.VbNU/tar-proto
+== 01:22:56 rc=0 secs=1 :: npm pack --pack-destination /data/tsw/tmp/h299.VbNU/tar-proto
+== 01:22:56 npm pack --pack-destination /data/tsw/tmp/h299.VbNU/tar-proto
 npm notice
 npm notice 📦  @eidnara/cli@0.1.0
 npm notice Tarball Contents
@@ -894,15 +893,15 @@ npm notice Tarball Details
 npm notice name: @eidnara/cli
 npm notice version: 0.1.0
 npm notice filename: eidnara-cli-0.1.0.tgz
-npm notice package size: 867.3 kB
+npm notice package size: 867.5 kB
 npm notice unpacked size: 5.0 MB
-npm notice shasum: eea61f1a5c3e5ccd140e2c9ec89588b678bcf149
-npm notice integrity: sha512-Xz/cKMeZ7W5qi[...]BUlBj84mxprMw==
+npm notice shasum: a759e9bebb39f8f2ddd32f548a0c26fc5bd680f0
+npm notice integrity: sha512-HeHuQtyJHyHXE[...]Qn0JC65rvGAVg==
 npm notice total files: 7
 npm notice
 eidnara-cli-0.1.0.tgz
-== 01:05:04 rc=0 secs=1 :: npm pack --pack-destination /data/tsw/tmp/h299.VbNU/tar-proto
-== 01:05:04 npm pack --pack-destination /data/tsw/tmp/h299.VbNU/tar-proto
+== 01:22:57 rc=0 secs=1 :: npm pack --pack-destination /data/tsw/tmp/h299.VbNU/tar-proto
+== 01:22:57 npm pack --pack-destination /data/tsw/tmp/h299.VbNU/tar-proto
 npm notice
 npm notice 📦  @eidnara/host-linux-x64-gnu@0.1.0
 npm notice Tarball Contents
@@ -927,13 +926,13 @@ npm notice version: 0.1.0
 npm notice filename: eidnara-host-linux-x64-gnu-0.1.0.tgz
 npm notice package size: 380.0 MB
 npm notice unpacked size: 703.1 MB
-npm notice shasum: 9b7bed77f3f85ae4e3223f0a8bc2b807be9647ce
-npm notice integrity: sha512-Dcf/CLlU36IIt[...]FKH4pe9Q4Dndg==
+npm notice shasum: 29d1e0898544ca39d7b4b89df1432be6af69c49d
+npm notice integrity: sha512-lL1AidstFPIe/[...]3DiJLIIwIdtwg==
 npm notice total files: 15
 npm notice
 eidnara-host-linux-x64-gnu-0.1.0.tgz
-== 01:05:27 rc=0 secs=23 :: npm pack --pack-destination /data/tsw/tmp/h299.VbNU/tar-proto
-== 01:05:28 env -i HOME=/data/tsw/tmp/h299.VbNU/h PATH=/opt/node/line-24/bin:/usr/bin:/bin npm install
+== 01:23:20 rc=0 secs=23 :: npm pack --pack-destination /data/tsw/tmp/h299.VbNU/tar-proto
+== 01:23:21 env -i HOME=/data/tsw/tmp/h299.VbNU/h PATH=/opt/node/line-24/bin:/usr/bin:/bin npm install
 npm warn deprecated glob@9.3.5: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
 
 added 145 packages, and audited 146 packages in 19s
@@ -951,7 +950,7 @@ npm warn install-scripts 1 package has install scripts not yet covered by allowS
 npm warn install-scripts   msgpackr-extract@3.0.7 (install: node-gyp-build-optional-packages)
 npm warn install-scripts
 npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
-== 01:05:47 rc=0 secs=19 :: env -i HOME=/data/tsw/tmp/h299.VbNU/h PATH=/opt/node/line-24/bin:/usr/bin:/bin npm install
+== 01:23:40 rc=0 secs=19 :: env -i HOME=/data/tsw/tmp/h299.VbNU/h PATH=/opt/node/line-24/bin:/usr/bin:/bin npm install
 20c38bf789e81e45cbbd927034be1cbfce683196f232be28d0d8bde2ec2777e7  /data/tsw/tmp/h299.VbNU/i/node_modules/@eidnara/host-linux-x64-gnu/payload-manifest.json
-d7c5f260b4f310ba4c18bd32a283fab78aabd3e4fb76f83f291660f70adff978  /data/tsw/tmp/h299.VbNU/i-proto/node_modules/@eidnara/host-linux-x64-gnu/payload-manifest.json
-PROTO-BUILD-DONE 01:05:47
+b5458fe5cb1fce727c84d93ee3357bdb0d07b5bc6fdf32bffc610a938d15a641  /data/tsw/tmp/h299.VbNU/i-proto/node_modules/@eidnara/host-linux-x64-gnu/payload-manifest.json
+PROTO-BUILD-DONE 01:23:40
