@@ -2161,7 +2161,8 @@ pasted block does not itself displace a reference. A canonical reference
 carries `created_commit_seq`: publishing claim descriptors for a pasted block
 can move the sequence of later memories and change their prompt bytes. This
 also applies to a request that falls back to canonical ids. A compact row
-omits the sequence and revision. In either form prompt text is determined
+omits the sequence and revision. So does a canonical one on a route of the
+harness `cli`. In either form prompt text is determined
 by the messages and the fields serialized for the ordered rows after
 selection and trimming. Equal prompt text does not mean equal leases. The store
 can refuse a plan, for its size or by its secret scan, for these memories or
