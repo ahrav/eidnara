@@ -65,3 +65,7 @@ hundredth turn, with the shortening summarizer; the second holds one whole reque
 without a typed word of the person's).
 Second runs added later, each packed: `edge-b`, `r300-tip-b`, `r300-rule20-b`, `r300-rule20room-b`, `ruleall20-b`.
 `rig/compaction-effect.ts` counts the harness's own summary requests behind which the next request was no smaller.
+`runs/sweep.tar.gz` holds the share swept from 30 to 10 percent, alone and with the fold's line over the room, at
+16,000 to 32,000 tokens (`sweep-tip`, `sweep-s30` to `sweep-s10`, and the same with `-room`); `rig/sweep-pivot.ts` and
+`rig/sweep-digest.ts` print it (`out/sweep-pivot.md`). `runs/final-check.tar.gz` holds four cells of the tip run once
+more with the rig as it stands at the branch's head, which agree with `r1`.
