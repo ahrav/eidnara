@@ -500,3 +500,50 @@ async fn h364_every_method_of_a_session_under_one_session_id() {
         "{answer}"
     );
 }
+
+/// The other order of the sweep's finding. The first project's session types a message, which the capture queue
+/// takes, and sends no pass; the second project's route then sends a pass under the same session id. The lineage
+/// rule knows no root for the id yet, so the pass is the second's, and the first's own pass is refused afterwards:
+/// the capture is the first's and the lineage the second's.
+#[tokio::test]
+async fn h364_a_session_that_typed_first_and_passed_second_under_one_session_id() {
+    let site = Site::start().await;
+    site.name_a_model();
+    let (acme, globex) = (site.project("acme-tool"), site.project("globex-tool"));
+    let first = Session::open(&site, &acme, OPENCODE, "s-h364-typed", None).await;
+    let (accepted, typed) = offer(&first, 0, 1).await;
+    println!("h364 order: the first project's typed message: {typed}");
+    assert_eq!(
+        (accepted, &typed["state"]),
+        (1, &json!("accepted")),
+        "{typed}"
+    );
+
+    let second = Session::open(&site, &globex, OPENCODE, "s-h364-typed", None).await;
+    let pass = second
+        .send(second.window(&[("globex-x-1", "Please tidy the README headings.")]))
+        .await;
+    let word = match &pass {
+        Ok(answer) => format!("served (committed: {})", answer["committed"]),
+        Err(error) => format!("refused ({})", error.code()),
+    };
+    println!("h364 order: the second project's pass under the same session id: {word}");
+    let (accepted, typed) = offer(&second, 0, 1).await;
+    println!("h364 order: the second project's typed message: {typed}");
+    let theirs = (accepted, typed["state"].clone());
+
+    let own = first.send(first.window(&FIRST_SAID)).await;
+    let own_word = match &own {
+        Ok(answer) => format!("served (committed: {})", answer["committed"]),
+        Err(error) => format!("refused ({})", error.code()),
+    };
+    println!("h364 order: the first project's own pass behind it: {own_word}");
+    assert_eq!(
+        (word.as_str(), theirs, own_word.as_str()),
+        (
+            "served (committed: true)",
+            (0, json!("project_mismatch")),
+            "refused (host.session_unresolved)"
+        )
+    );
+}
