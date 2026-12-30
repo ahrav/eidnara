@@ -608,8 +608,7 @@ async fn ahead_of_any_pass(site: &Site, own: &Site, table: &mut Table) {
             let answers = format!("{status} {pass}");
             assert!(!answers.contains(word), "{id}: the control: {answers}");
 
-            let said = refused(id, asks(&first).await);
-            assert!(!said.contains(word), "{id}: {said}");
+            refused(id, asks(&first).await);
         }
     }
     for plugin in PLUGINS {
@@ -617,7 +616,8 @@ async fn ahead_of_any_pass(site: &Site, own: &Site, table: &mut Table) {
             let id = &format!("6.32-{}-{method}", plugin.0);
             for (daemon, asked_between) in [(own, false), (site, true)] {
                 let second = Session::open(daemon, &globex, plugin, id, None).await;
-                served(id, second.call(method, body.clone()).await);
+                let made = served(id, second.call(method, body.clone()).await);
+                assert_eq!(made["armed"] == true, word.is_empty(), "{id}: {made}");
                 if asked_between {
                     let first = Session::open(daemon, &acme, plugin, id, None).await;
                     refused(id, asks(&first).await);
@@ -634,14 +634,14 @@ async fn ahead_of_any_pass(site: &Site, own: &Site, table: &mut Table) {
         "6.30",
         "the routes of 6.12: the second imports a history segment by `state_sync` ahead of any pass, and \
          the first sends `session.status` and a pass that shows the segment's message ids",
-        "each refused with `session_unresolved`, with nothing of the segment; under a data root of its own the first is \
+        "each refused with `session_unresolved`; under a data root of its own the first is \
          served with none of it",
         "nothing of what the second put under the id",
     );
     table.same(
         "6.31",
         "the same, where the second sets a to-do list by `todo_state.set` in the place of the import",
-        "each refused with `session_unresolved`, with nothing of the list; under a data root of its own the first is \
+        "each refused with `session_unresolved`; under a data root of its own the first is \
          served with none of it",
         "nothing of what the second put under the id",
     );
@@ -654,14 +654,14 @@ async fn ahead_of_any_pass(site: &Site, own: &Site, table: &mut Table) {
     );
 }
 
-/// The text of two answers, each a refusal of the session `id` as another project's.
-fn refused(id: &str, answers: [Result<Value, CallError>; 2]) -> String {
+/// Holds two answers to refusals of the session `id` as another project's. The client shows the code of a refusal and not its
+/// message, whose words the daemon's own tests hold.
+fn refused(id: &str, answers: [Result<Value, CallError>; 2]) {
     let said = format!("{answers:?}");
     for answer in answers {
         let code = answer.as_ref().err().map(CallError::code);
         assert_eq!(code, Some(UNRESOLVED), "{id}: {said}");
     }
-    said
 }
 
 /// The answers to `session.status` and to a pass of [`EQUAL_IDS`] whose harness has the to-do tool, in that order.

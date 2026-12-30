@@ -24558,9 +24558,9 @@ mod tests {
     /// A route's call that makes the session's row writes the route's root and the person's mark in the same transaction,
     /// once, with one receipt of the root that outlives a reset of the session: where one of the three writes fails, or the
     /// call is refused, none is stored. A call on a session that has its row writes no lineage, whether the session has that
-    /// lineage, whether the session has that lineage, another root's, its root's alone or none, and whatever the scanner
-    /// says of the route's root. It rejects a write in a transaction of its own ahead of the row's or behind it, one that a
-    /// refused call leaves, and one that asks the lineage rows whether the session has its row.
+    /// lineage, its root alone, another root's or none, and whatever the scanner says of the route's root. It rejects a write
+    /// in a transaction of its own ahead of the row's or behind it, one that a refused call leaves, and one that asks the
+    /// lineage rows whether the session has its row.
     #[test]
     fn a_call_that_makes_the_sessions_row_writes_its_routes_lineage_with_it_or_neither() {
         type Call = fn(&MemoryStore, &str, u64, RouteLineage<'_>) -> Result<(), String>;
