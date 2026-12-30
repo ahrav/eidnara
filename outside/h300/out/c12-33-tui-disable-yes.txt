@@ -1,0 +1,20 @@
+
+                                                         ✅ Configuration Fixed                               esc
+
+                                                         • Enabled auto-compaction
+
+                                                         Please restart OpenCode for changes to take effect.
+
+                                                                                                            ok
+
+                                                ┃
+                                                ┃  Ask anything… "What is the tech stack of this project?"
+                                                ┃
+                                                ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock
+                                                ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+                                                                                                tab agents  ctrl+p commands
+
+                                                   ● Tip Define custom formatter commands with file extensions in config
+
+  /data/tsw/tmp/h300.w8J3W5/w/c12/repo:main                                                                                                                       1.19.6
+

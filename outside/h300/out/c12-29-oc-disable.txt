@@ -1,0 +1,38 @@
+02:00:37 OpenCode open in 882 ms
+02:00:37 > hello
+ Noted.
+02:01:00 > /eidnara-status
+ Eidnara Status
+
+**Compaction:** disabled at plugin startup (history_summarizer.disable is true) — the Fold Authority section shows the authority the daemon applies.
+
+### Module Cache
+- Usage: 0 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- Pending: 0 drops, 0 tags, m1 delta none
+- Wrapup: idle
+- HistorySummarizer publish health: ok (0 consecutive publish failures)
+- AWS credentials: environment ready
+- Search admission: refused (no_manifest)
+- Passes: 1 received, 0 rejected
+- Daemon: fold authority native; user config encoded:/data/tsw/tmp/h300.w8J3W5/hl-c12/.config/eidnara/eidnara.jsonc; session ses_d3b5273a (last active 22s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 0 tags, pending m1 delta false, last history_summarizer: none, publish failures: 0, surface inactive
+
+### Fold Authority
+- On disk: ` Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages or reviewed either, and OpenCode's own compaction may be off as well) `
+- Plugin startup: Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages or reviewed either, and OpenCode's own compaction may be off as well)
+- Daemon applied (session.status): OpenCode's native compaction folds
+- User config: daemon /data/tsw/tmp/h300.w8J3W5/hl-c12/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h300.w8J3W5/hl-c12/.config/eidnara/eidnara.jsonc
+- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]
+
+### Compaction Timing
+- Firings 0, published 0, superseded before activation 0
+- Best effort: validation rejected 0, invalidated 0, connect failed 0
+- Pass reasons: HARD first_render ×1
+
+### Memory Project
+- /data/tsw/tmp/h300.w8J3W5/w/c12/repo
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 2 messages wait to be read for memory, the oldest since Dec 30, 2026, 2:00 AM. A long one counts as several. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false.
+02:01:00 told: []

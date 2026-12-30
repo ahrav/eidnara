@@ -1,0 +1,8 @@
+02:02:13 OpenCode open in 864 ms
+02:02:13 > Our tests run on jest.
+ Noted.
+02:02:36 > /eidnara-memory-mark list
+ {"name":"UnknownError","data":{"message":"Unexpected server error. Check server logs for details.","ref":"err_7c14687c"}}
+02:02:36 > /eidnara-status
+ {"name":"UnknownError","data":{"message":"Unexpected server error. Check server logs for details.","ref":"err_c1d14748"}}
+02:02:36 told: []

@@ -1,0 +1,22 @@
+
+                                                           Eidnara Warning                                    esc
+
+                                                         Type yes to fix these, and any other conflict found
+                                                         then. That edits OpenCode's settings and those of the
+                                                         plugins named below. Enter alone changes nothing.
+
+                                                         nothing compacts a session: history_summarizer.disable
+                                                         is true, and OpenCode's compaction.auto is false. Run
+                                                         `eidnara setup --harness opencode` and answer `Keep the
+                                                         existing summarizer`, or type /compact in a long session
+                                                ┃
+                                                ┃  Ask   yes
+                                                ┃
+                                                ┃  Buil
+                                                ╹▀▀▀▀▀▀                                                            ▀▀▀▀▀▀▀▀
+                                                         enter submit                                              commands
+
+                                                   ● Tip Define custom formatter commands with file extensions in config
+
+  /data/tsw/tmp/h300.w8J3W5/w/c12/repo:main                                                                                                                       1.19.6
+

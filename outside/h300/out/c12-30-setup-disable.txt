@@ -1,0 +1,88 @@
+┌  Eidnara setup
+│
+◇  Configuring OpenCode (@eidnara/opencode)…
+┌  Eidnara — Setup
+│
+◇  OpenCode 1.19.6 detected
+│
+◇  Found 192 models
+│
+◇  HistorySummarizer ────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                    │
+│  The daemon uses this chain to fold history and sort stored statements under its own credentials.  │
+│  When automatic capture is on, the harness uses the chain to read captured messages and replies    │
+│  after turns, to keep rules for later sessions. A small, inexpensive model works well here.        │
+│  A new choice is written to history_summarizer.model.                                              │
+│  Without a model no history is folded, and no memory is taken from what you say.                   │
+│                                                                                                    │
+├────────────────────────────────────────────────────────────────────────────────────────────────────╯
+│
+◆  History summarizer
+│  ● Keep the existing summarizer settings (history_summarizer.disable is true)
+│  ○ Choose a summarizer model
+│  ○ No summarizer: remove every summarizer model field
+│  ↑/↓ to navigate • Enter: confirm
+└
+◇  History summarizer
+│  Keep the existing summarizer settings (history_summarizer.disable is true)
+│
+◆  Enable context_researcher?
+│  ○ Yes / ● No
+└
+◇  Enable context_researcher?
+│  No
+│
+●  Fold authority: Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages or reviewed either, and OpenCode's own compaction may be off as well)
+│
+▲  The proposed user configuration turns the summarizer off (history_summarizer.disable). Until it is on again, memory extraction waits. A message that waits can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case; memories already saved are unaffected.
+│
+▲  Found configuration that leaves the session without a fold authority:
+│
+│    • no fold authority: Eidnara compaction is off (no summarizer model is configured, history_summarizer.disable is true, Eidnara's compaction is turned off in its config, or its config is refused) and OpenCode's compaction.auto is false
+│
+◆  Apply automatic conflict fixes to your OpenCode and OMO config files?
+│  ● Yes / ○ No
+└
+◇  Apply automatic conflict fixes to your OpenCode and OMO config files?
+│  Yes
+│
+◆  OpenCode config is in place: /data/tsw/tmp/h300.w8J3W5/hl-c12/.config/opencode/opencode.jsonc
+│
+●  OpenCode compaction.auto=true, compaction.prune left as found (OpenCode's native compaction folds; prune is OpenCode's own tool-output policy)
+│
+●  No additional conflict changes were needed
+│
+◆  Config written to /data/tsw/tmp/h300.w8J3W5/hl-c12/.config/eidnara/eidnara.jsonc
+│
+◆  TUI sidebar plugin added to tui.jsonc
+│
+│  Read back: /data/tsw/tmp/h300.w8J3W5/hl-c12/.config/eidnara/eidnara.jsonc → Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages or reviewed either, and OpenCode's own compaction may be off as well); /data/tsw/tmp/h300.w8J3W5/hl-c12/.config/opencode/opencode.jsonc → compaction.auto=true, compaction.prune=false
+│
+●  Written, restart required: OpenCode reads these files at startup.
+│
+◇  Configuration ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                                                                                                         │
+│  Plugin: @eidnara/opencode                                                                                                                                                              │
+│  Fold authority: Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages or reviewed either, and OpenCode's own compaction may be off as well)  │
+│  Compaction: OpenCode compaction.auto=true, compaction.prune left as found (OpenCode's native compaction folds; prune is OpenCode's own tool-output policy)                             │
+│  HistorySummarizer: kept as it stands, without a model                                                                                                                                  │
+│  ContextResearcher: disabled                                                                                                                                                            │
+│                                                                                                                                                                                         │
+├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+│
+│  Written; restart OpenCode to apply the changes.
+│
+└  history_summarizer.disable is true: Eidnara makes no summaries and no memories. To have them, take that key out of the file, or run this again and choose "Choose a summarizer model".
+
+│
+◇  Next steps ────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                 │
+│  Restart OpenCode, including a server that `opencode attach` clients use, so the plugin loads.  │
+│  Verify with: eidnara doctor                                                                    │
+│                                                                                                 │
+├─────────────────────────────────────────────────────────────────────────────────────────────────╯
+│
+└  Done.
+
+
+--- exit 0
