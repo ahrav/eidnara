@@ -56,7 +56,10 @@ const SERVER = "team";
 const MOVED = process.env.H346_MOVED === "1";
 /** With `H346_PLAIN=1` Eidnara is switched off in OpenCode (`"enabled": false`): a harness with tool access alone. */
 const PLAIN = process.env.H346_PLAIN === "1";
-const LABEL = PLAIN ? `plain-${KIND}` : KIND;
+/** With `H346_TRANSIENT=1` the colleague lists the server's tools in `retention.transient_tools`, in both user files. */
+const TRANSIENT = process.env.H346_TRANSIENT === "1";
+const RETENTION = TRANSIENT ? { retention: { transient_tools: [`${SERVER}_*`] } } : {};
+const LABEL = PLAIN ? `plain-${KIND}` : TRANSIENT ? `transient-${KIND}` : KIND;
 /** What the colleague types as a rule of their own, from what the team's memory said. */
 const TYPED = "Use the partner sandbox tenant fennick44 for every integration test.";
 
@@ -229,7 +232,7 @@ async function main(): Promise<void> {
             }),
             credentialSource: AWS_ENV,
             daemonEnv: MOVED ? {} : { EIDNARA_FIXTURE_MOVED_CLAIMS_DIFFER: "1" },
-            daemonConfig: { history_summarizer: { module_model: MODEL_REF }, memory: { auto_capture: true } },
+            daemonConfig: { history_summarizer: { module_model: MODEL_REF }, memory: { auto_capture: true }, ...RETENTION },
         });
         const running = host;
         say(`data root ${env.dataDir} (${env.dataDir.length} bytes), project ${env.workdir}`);
@@ -271,6 +274,7 @@ async function main(): Promise<void> {
                     execute_threshold_percentage: 65,
                     history_summarizer: { model: MODEL_REF },
                     memory: { auto_capture: true, auto_search: { enabled: false } },
+                    ...RETENTION,
                 },
                 extraEnv: AWS_ENV,
             });
@@ -479,7 +483,7 @@ async function main(): Promise<void> {
         say(`files under the colleague's directories that hold a word behind the revoke:\n${kept.stdout}`);
         for (const word of WORDS) {
             const files = spawnSync("grep", ["-rlaF", word, env.dataDir], { encoding: "utf8" }).stdout.trim().split("\n").filter(Boolean);
-            say(`  ${NAMES[word]} (${word}): ${files.length} files under the data root`);
+            say(`  ${NAMES[word]} (${word}): ${files.length} files under the data root: ${files.map((file) => file.slice(env.dataDir.length + 1)).join(", ")}`);
         }
     } catch (error) {
         say(`!! the run ended early: ${error instanceof Error ? error.stack : String(error)}`);

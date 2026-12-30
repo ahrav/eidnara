@@ -11,7 +11,7 @@
  * Every request that the colleague's model got is recorded at a scripted endpoint and searched for the made-up
  * words of the rules.
  *
- *     bun packages/e2e-tests/outside-h346/pi-key-taken-back.ts <archive|erase|delete|reject> <out-dir>
+ *     bun packages/e2e-tests/outside-h346/pi-key-taken-back.ts <archive|erase|delete|reject|inside|then-away> <out-dir>
  *
  * Nothing here is a test of the repository's: it asserts nothing and writes a record.
  */
@@ -204,6 +204,19 @@ async function main(): Promise<void> {
         };
         const search = (query: string): Step[] => [{ tool: "eidnara_search", input: { query } }, { text: "done" }];
         const notes: Step[] = [{ tool: "eidnara_note", input: { action: "read" } }, { text: "done" }];
+        /** What a command of the colleague's shows on Pi's screen. */
+        const shown = async (line: string, heading: string): Promise<string> => {
+            if (!rpc) throw new Error("no Pi runs");
+            const event = rpc
+                .waitForEvent(
+                    (seen) => seen.type === "extension_ui_request" && seen.method === "notify" && String(seen.message).startsWith(heading),
+                    { timeoutMs: 20_000, label: line },
+                )
+                .then((seen) => String(seen.message))
+                .catch((error) => `(no answer on the screen within 20 s: ${String(error).slice(0, 120)})`);
+            void rpc.sendCommand("prompt", { message: line }).catch(() => undefined);
+            return (await event).slice(0, 2_600);
+        };
         const segments = async (id: string): Promise<number> =>
             Number(
                 (await running.contextRequest({ project_root: env.workdir, harness: "pi", session: id }, { method: "session.status", session_id: id }))
@@ -232,18 +245,41 @@ async function main(): Promise<void> {
         await fill(first.id, "Fact");
         phase = "before";
         await prompt("ahead of the revoke: go on.");
+        say(`the colleague's /eidnara-status ahead of the revoke:\n${await shown("/eidnara-status", "## Eidnara Status")}`);
         const summarized = [peers.closure.requests.length, peers.live.requests.length];
 
         if (KIND === "erase") for (const id of ids) told.push(operator("erase-record", ["--key", id], dataDir, env.workdir));
         else if (KIND === "delete") told.push(operator("delete-memory", [], dataDir, env.workdir));
         else if (KIND === "reject")
             for (const id of ids) told.push(`the daemon's own control (no documented command of the sharer's): explicit_reject ${id}: ${JSON.stringify(await running.memoryAdmission(id, "explicit_reject"))}`);
-        else told.push(operator("archive", [], dataDir, env.workdir));
-        taken = Date.now();
+        else if (KIND === "inside") {
+            phase = "inside";
+            const archive = (): void => {
+                told.push(operator("archive", [], dataDir, env.workdir));
+                taken = Date.now();
+            };
+            await prompt("Search the project's memory for the staging gate code.", [
+                { tool: "eidnara_search", input: { query: "staging gate code" }, before: archive },
+                { text: "done" },
+            ]);
+            say(`eidnara_search inside the request in which the archive was made told the model:\n    ${answers(1)}`);
+        } else told.push(operator("archive", [], dataDir, env.workdir));
+        if (KIND !== "inside") taken = Date.now();
         say(`the sharer was told:\n${told.join("\n")}`);
+        if (KIND === "then-away") {
+            await running.terminateHost();
+            phase = "daemon-away";
+            for (let turn = 1; turn <= 3; turn += 1) await prompt(`behind the revoke, the daemon away, turn ${turn}: go on.`);
+            say(`the colleague's /eidnara-status while the daemon is away:\n${await shown("/eidnara-status", "## Eidnara Status")}`);
+            await running.restartHost();
+            phase = "daemon-back";
+            for (let turn = 1; turn <= 3; turn += 1) await prompt(`the daemon back, turn ${turn}: go on.`);
+        }
 
         phase = "same";
         for (let turn = 1; turn <= 3; turn += 1) await prompt(`behind the revoke, turn ${turn}: go on.`);
+        say(`the colleague's /eidnara-status behind the revoke:\n${await shown("/eidnara-status", "## Eidnara Status")}`);
+        say(`the colleague's /eidnara-memory-mark list behind the revoke:\n${await shown("/eidnara-memory-mark list", "## Eidnara Memory")}`);
         phase = "same-notes";
         await prompt("Read your notes.", notes);
         say(`a read of the notes behind the revoke, in the open session, told the model:\n    ${answers(1)}`);
