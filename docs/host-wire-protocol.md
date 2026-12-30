@@ -4118,8 +4118,13 @@ nor resumes an upload. The reserved id prefixes for these checks are
 an `insert_decision` or `insert_observation` attempts to insert a nonreserved
 `object_id` that the store already holds, the commit answers
 `invalid:already_exists` and writes nothing, whether the holder is live or
-retired, in the bound project or outside it. This reservation does not rewrite
-rows stored by earlier builds.
+retired, in the bound project or outside it. If a
+`kernel.artifact.ingest.finish` attempts to store evidence under an
+`evidence_id` that the store already holds, it answers
+`invalid:already_exists` and stores no evidence, whether the holder is live or
+retired, in the bound project or outside it, and whether the bytes are the
+holder's or others. This reservation does not rewrite rows stored by earlier
+builds.
 
 The task reads each result ahead of the capture publication gate and judges it
 under the gate, which it takes by polling: it reads the Kernel's log for the
