@@ -1,0 +1,10 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "bun /data/tsw/tmp/h374.zWOxLu/rig/hook.ts", "timeout": 150 }] }],
+    "Stop": [{ "hooks": [{ "type": "command", "command": "bun /data/tsw/tmp/h374.zWOxLu/rig/hook.ts", "timeout": 150 }] }],
+    "SubagentStop": [{ "hooks": [{ "type": "command", "command": "bun /data/tsw/tmp/h374.zWOxLu/rig/hook.ts", "timeout": 150 }] }],
+    "SessionStart": [{ "hooks": [{ "type": "command", "command": "bun /data/tsw/tmp/h374.zWOxLu/rig/hook.ts", "timeout": 150 }] }],
+    "SessionEnd": [{ "hooks": [{ "type": "command", "command": "bun /data/tsw/tmp/h374.zWOxLu/rig/hook.ts", "timeout": 150 }] }],
+    "PreCompact": [{ "hooks": [{ "type": "command", "command": "bun /data/tsw/tmp/h374.zWOxLu/rig/hook.ts", "timeout": 150 }] }]
+  }
+}

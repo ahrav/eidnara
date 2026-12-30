@@ -1,0 +1,22 @@
+SessionEnd hook [bun /data/tsw/tmp/h374.zWOxLu/rig/hook.ts] failed: 108 | async function capture(offer: { id: string; by: "user" | "assistant"; text: string } | null, work: boolean)| null, work: boolean): Promise<void> {
+                                                                                                                 ^
+error: Expected ";" but found "|"
+    at /data/tsw/tmp/h374.zWOxLu/rig/hook.ts:108:108
+
+108 | async function capture(offer: { id: string; by: "user" | "assistant"; text: string } | null, work: boolean)| null, work: boolean): Promise<void> {
+                                                                                                                             ^
+error: Expected ";" but found ":"
+    at /data/tsw/tmp/h374.zWOxLu/rig/hook.ts:108:120
+
+108 | async function capture(offer: { id: string; by: "user" | "assistant"; text: string } | null, work: boolean)| null, work: boolean): Promise<void> {
+                                                                                                                                      ^
+error: Expected ";" but found ")"
+    at /data/tsw/tmp/h374.zWOxLu/rig/hook.ts:108:129
+
+108 | async function capture(offer: { id: string; by: "user" | "assistant"; text: string } | null, work: boolean)| null, work: boolean): Promise<void> {
+                                                                                                                                       ^
+error: Unexpected :
+    at /data/tsw/tmp/h374.zWOxLu/rig/hook.ts:108:130
+
+Bun v1.3.14 (Linux x64)
+
