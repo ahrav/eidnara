@@ -357,7 +357,14 @@ fn case_mutants_on_both_runners() {
 fn wrong_answers_on_both_runners() {
     let out = out_dir();
     let began = Instant::now();
-    let files: Vec<(u8, String, Case)> = (originals(&["shared-case-", "write-acceptance-"]).iter())
+    // The shared files and the files of a `write`'s acceptance, or the files whose names open with the prefix that
+    // `SHARED_CASE_MATRIX_FILES` names; an empty prefix takes every file of both directories.
+    let named = std::env::var("SHARED_CASE_MATRIX_FILES").ok();
+    let prefixes = match named.as_deref() {
+        Some(prefix) => vec![prefix],
+        None => vec!["shared-case-", "write-acceptance-"],
+    };
+    let files: Vec<(u8, String, Case)> = (originals(&prefixes).iter())
         .map(|original| {
             let id = format!("as-it-stands-{}-{}", original.version, original.file);
             let case = loaded(&out, &id, &original.file, &original.value);
