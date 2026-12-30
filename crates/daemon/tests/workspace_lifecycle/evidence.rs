@@ -1330,9 +1330,14 @@ async fn a_pass_behind_the_rebuild_of_a_start_takes_a_deleted_sessions_file() {
 /// words several ways (a memory whose summary they are, a captured message that the memory cites, further captures and
 /// memories as the order brings them) and takes its ends in a generated order: an erase, the delete of its session, the
 /// expiry of its captures, a retirement, the collector's run, a maintenance pass, an asked reclaim. Behind each act the
-/// other workspace's capture of the same words is whole, by [`Twins::assert_theirs_whole`]. At the end every memory of
-/// ours is erased, its session deleted and its captures expired: each erase answers `done`, each of ours' captures is
-/// refused, the file of the words that ours alone held is gone, and a Kernel opened on the files reads the twin.
+/// other workspace's capture of the same words is whole, by [`Twins::assert_theirs_whole`], and what a `kernel.read`
+/// of the other workspace is answered on both surfaces is the same row for row: it holds the words as a memory of its
+/// own and as a decision that `auto_inject` serves. At the end every memory of ours is erased, its session deleted and
+/// its captures expired: each erase answers `done`, each of ours' captures is refused, the file of the words that ours
+/// alone held is gone, and a Kernel opened on the files reads the twin. Two further tests: the same beside a search
+/// projection, and a hold on one workspace's ended evidence that keeps the other workspace's erase pending.
+///
+/// `H343_HISTORIES`, `H343_FIRST` and `H343_STEPS` size a run; `H343_PLANT` plants a fault for the oracle's own test.
 mod twins_h343 {
     use super::*;
 
