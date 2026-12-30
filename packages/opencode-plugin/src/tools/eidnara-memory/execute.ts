@@ -415,7 +415,7 @@ function refusedRewriteText(
     const ways =
         action === "archive"
             ? `/${MEMORY_MARK_COMMAND} mark_stale ${ids[0]} takes it out of the <project-memory> block, and /${MEMORY_MARK_COMMAND} explicit_reject ${ids[0]} hides it from every list and search. Its text stays in the store either way.`
-            : `state the new rule in a message as a plain sentence, which normally replaces it while memory capture is on, or run /${MEMORY_MARK_COMMAND} mark_stale ${marked}.`;
+            : `state the new rule in a message as a plain sentence, which normally replaces it while memory capture is on, or run /${MEMORY_MARK_COMMAND} mark_stale ${marked}. The typed rule alone is enough; do not mark the new one.`;
     const told =
         off !== undefined
             ? `Memory capture is off (${off}), so a sentence that the user types now replaces nothing. Tell the user the one way, in a session opened at the root of this project: run /${MEMORY_MARK_COMMAND} mark_stale ${each}${stored}`

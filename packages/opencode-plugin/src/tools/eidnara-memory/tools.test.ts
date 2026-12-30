@@ -2314,7 +2314,7 @@ const CAPTURED_RULE = { source_id: "memory_capture", labeled: false } as const;
 
 /** The answer to a refused rewrite of one such rule, with the id as the list prints it. */
 const ONE_RULE = (id: string) =>
-    `Error: This memory rests on the user's own statement or on an approval, and this tool does not change or archive it; nothing was written. Tell the user the two ways, in a session opened at the root of this project: state the new rule in a message as a plain sentence, which normally replaces it while memory capture is on, or run /eidnara-memory-mark mark_stale ${id} to take it out. If memory was switched off for this session since this call read the memory, that is the cause instead.`;
+    `Error: This memory rests on the user's own statement or on an approval, and this tool does not change or archive it; nothing was written. Tell the user the two ways, in a session opened at the root of this project: state the new rule in a message as a plain sentence, which normally replaces it while memory capture is on, or run /eidnara-memory-mark mark_stale ${id} to take it out. The typed rule alone is enough; do not mark the new one. If memory was switched off for this session since this call read the memory, that is the cause instead.`;
 
 /** The answer to a refused archive of one such rule. An archive asks for no new rule, so its two ways are the user's marks, and the one that hides the memory is named. */
 const ARCHIVED_RULE = (id: string) =>
@@ -2322,7 +2322,7 @@ const ARCHIVED_RULE = (id: string) =>
 
 describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
     const SEVERAL_RULES = (ids: string) =>
-        `Error: ${ids} rest on the user's own statement or on an approval, and this tool does not change or archive them; nothing was written. Tell the user the two ways, in a session opened at the root of this project: state the new rule in a message as a plain sentence, which normally replaces it while memory capture is on, or run /eidnara-memory-mark mark_stale with the id to take out. If memory was switched off for this session since this call read the memory, that is the cause instead.`;
+        `Error: ${ids} rest on the user's own statement or on an approval, and this tool does not change or archive them; nothing was written. Tell the user the two ways, in a session opened at the root of this project: state the new rule in a message as a plain sentence, which normally replaces it while memory capture is on, or run /eidnara-memory-mark mark_stale with the id to take out. The typed rule alone is enough; do not mark the new one. If memory was switched off for this session since this call read the memory, that is the cause instead.`;
     const ONE_RULE_CAPTURE_OFF = (id: string, cause: string) =>
         `Error: This memory rests on the user's own statement or on an approval, and this tool does not change or archive it; nothing was written. Memory capture is off (${cause}), so a sentence that the user types now replaces nothing. Tell the user the one way, in a session opened at the root of this project: run /eidnara-memory-mark mark_stale ${id} to take it out, and then store the new rule with this tool's create. A rule stored so is found by a search and is given to no session unasked. If memory was switched off for this session since this call read the memory, that is the cause instead.`;
     const SEVERAL_RULES_CAPTURE_OFF = (ids: string, cause: string) =>
