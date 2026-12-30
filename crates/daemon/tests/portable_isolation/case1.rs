@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use daemon::kernel_route_fixtures::{route_request, sha256_hex};
+use daemon::kernel_route_fixtures::{commit_request, route_request, sha256_hex};
 use portable_gateway::SeedStanding;
 use serde_json::{Value, json};
 
@@ -236,6 +236,55 @@ async fn plugins_path(site: &Site, own: &Site, table: &mut Table) {
         "no string of bob's answer, no file and no table row under his data root holds the rule",
         "the same",
     );
+    // Seat h324: with `H324_ERASE_TYPED` the memory that capture made of alice's typed rule is erased through her own
+    // route, and the data root is searched for the rule: the capture queue and the sessions that were served it are
+    // places that the contract says an erase does not reach. It prints what it finds.
+    if std::env::var_os("H324_ERASE_TYPED").is_some() {
+        let memories = site.captured_memories();
+        let places = |found: Vec<String>| -> Vec<String> {
+            let found = found.into_iter();
+            found.filter(|place| place.ends_with(": value")).collect()
+        };
+        let ahead = places(site.scan(RULE, &[]));
+        println!(
+            "h324 typed: {} captured; ahead of the erase the rule stands at {ahead:?}",
+            memories.len()
+        );
+        for memory in &memories {
+            let erase =
+                json!({"op": "erase_decision", "object_id": memory, "operator_id": "operator"});
+            let operations = vec![erase];
+            let digest = sha256_hex(serde_json::to_string(&operations).unwrap().as_bytes());
+            let key = format!("erase-typed-{memory}");
+            let mut request = commit_request(&project, &alice.id, &key, operations, vec![]);
+            request["intent"]["actor"] = json!("agent:pi");
+            request["intent"]["request_digest"] = json!(digest);
+            request["deadline_ms"] = json!(10_000);
+            let limit = Instant::now() + Duration::from_secs(60);
+            let erased = loop {
+                let erased = alice.send(request.clone()).await;
+                let pending =
+                    (erased.as_ref()).is_ok_and(|erased| erased["erase"]["state"] == "pending");
+                if !pending || Instant::now() >= limit {
+                    break erased;
+                }
+            };
+            match erased {
+                Ok(erased) => println!("h324 typed: the erase answers {}", erased["erase"]),
+                Err(error) => println!("h324 typed: the erase is refused: {error}"),
+            }
+        }
+        let behind = places(site.scan(RULE, &[]));
+        println!("h324 typed: behind the erase the rule stands at {behind:?}");
+        let served = hers.pass().await.to_string();
+        println!(
+            "h324 typed: behind the erase her second session's next pass holds the rule: {}",
+            served.contains(RULE)
+        );
+        let later = places(site.scan(RULE, &[]));
+        println!("h324 typed: behind that pass the rule stands at {later:?}");
+        site.hook("1-typed-erased");
+    }
     capture_work(site, own, table).await;
 }
 
