@@ -294,7 +294,7 @@ and the commit; the read runs in the writer transaction, as in the
 liveness record. The sequential form (preview, citer retired, commit) is
 constructed by `kernel_routes.rs:6425`. A citer written earlier in the
 same envelope counts: `apply` runs operations in order in one transaction
-(`commit.rs:926-1069`), and `kernel_routes.rs:6525` observes it.
+(`commit.rs#apply`), and `kernel_routes.rs:6525` observes it.
 Required faults and enabling state: two bound projects in one Kernel
 store; evidence cited only by the other project; evidence cited by both
 projects with the foreign scope sorting first; evidence cited by both

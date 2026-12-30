@@ -59,7 +59,7 @@ fn refused(word: &str) -> (i32, String, String) {
 }
 
 /// Writes the records `ids`, which `principal` alone reads.
-async fn put_for(daemon: &FixtureProcess, project: &Path, principal: &str, ids: &[String]) {
+pub async fn put_for(daemon: &FixtureProcess, project: &Path, principal: &str, ids: &[String]) {
     let operations = ids.iter().map(|id| {
         let mut own = insert(id, id);
         own["spec"]["principal_only"] = json!(true);
@@ -147,7 +147,7 @@ async fn an_id_never_written_and_the_wrong_data_root_read_zeros() {
 
 /// The rows of every table of the Kernel store and of the Memory Store, and the name of every file and directory under
 /// the data root.
-fn stored(root: &Path) -> ([BTreeMap<String, Vec<String>>; 2], Vec<PathBuf>) {
+pub fn stored(root: &Path) -> ([BTreeMap<String, Vec<String>>; 2], Vec<PathBuf>) {
     let flags = OpenFlags::SQLITE_OPEN_READ_ONLY;
     let memory = Connection::open_with_flags(root.join(MEMORY_STORE), flags);
     let rows = [
@@ -535,16 +535,16 @@ async fn show_prints_the_numbers_of_an_available_answer_alone() {
     running.await.unwrap().expect("the host ends");
 }
 
-/// A word that the entry does not know is a usage error with status 2, whose line names the five acts and not the word.
+/// A word that the entry does not know is a usage error with status 2, whose line names the six acts and not the word.
 ///
 /// Rejects a refusal that names fewer acts, and one that repeats what was typed.
 #[test]
-fn an_unknown_word_behind_workspace_names_the_five_acts() {
+fn an_unknown_word_behind_workspace_names_the_six_acts() {
     let root = tempfile::tempdir().expect("a data root");
     let (status, stdout, stderr) = ended(workspace_command(root.path(), "zebrine", &[]));
     assert_eq!((status, stdout.as_str()), (2, ""), "{stderr}");
     let first = stderr.lines().next().unwrap();
-    let acts = "workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, or restore --workspace <id> [--directory <dir>] --operator <id>";
+    let acts = "workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, or export --workspace <id> [--directory <dir>] --operator <id> --to <file>";
     assert_eq!(first, format!("eidnara-host: {acts}"));
     assert!(!stderr.contains("zebrine"), "{stderr}");
 }

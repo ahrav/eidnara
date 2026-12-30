@@ -195,12 +195,14 @@ async fn a_kernel_store_whose_file_cannot_be_read_is_unavailable_and_not_unsuppo
     let request = read_with(&daemon.project, &json!({}));
     let answer = daemon.call(daemon.route, request).await;
     assert_state(&answer, "unavailable", Some("store_unavailable"));
-    // The state is answered ahead of the body, whose further member no answer names, and with no number beside it.
-    let mut show = route_request("kernel.project.show", "session-a", &daemon.project);
-    show["ids"] = json!([]);
-    let shown = daemon.call(daemon.route, show).await;
+    // The state is answered ahead of the body, whose further member no answer names, and with no member beside it.
     let unready = json!({"kind": "unavailable", "reason": "store_unavailable"});
-    assert_eq!(shown, json!({"state": unready}));
+    for method in ["kernel.project.show", "kernel.project.export"] {
+        let mut ask = route_request(method, "session-a", &daemon.project);
+        ask["ids"] = json!([]);
+        let answer = daemon.call(daemon.route, ask).await;
+        assert_eq!(answer, json!({"state": unready}), "{method}");
+    }
     daemon.handler.shutdown().await.unwrap();
 
     mode(0o600);

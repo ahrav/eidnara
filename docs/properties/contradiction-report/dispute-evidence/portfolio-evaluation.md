@@ -162,7 +162,7 @@ consistently.
 
 ## Gaps queued
 
-- **G1.** Read `commit.rs:926-1069` and `crates/kernel/src/slice/write.rs#require_parents`.
+- **G1.** Read `commit.rs#apply` and `crates/kernel/src/slice/write.rs#require_parents`.
   Write one route test: in one envelope, `insert_decision` citing
   evidence that only project B cites, then a dispute citing it. Record
   the result. An owner then decides whether visibility means "already
