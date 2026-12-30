@@ -941,9 +941,9 @@ const COMMAND_LINE = /^\/\S/;
  * - of the line of a known command, `/<name>` and, after a space, its arguments, the arguments are
  *   the typed text ({@link offeredBehind}), empty where there are none;
  * - `false` is `false`, and a line of that shape that names no known command (one this instance
- *   may not know) gives its name up to the first white space, `undefined` where no word stands
- *   behind that, so a bare name that holds white space reads as a name with words; each offers
- *   nothing for the message;
+ *   may not know) gives its name up to the first white space or control character, `undefined`
+ *   where no word stands behind white space, so a bare name that holds white space reads as a
+ *   name with words; each offers nothing for the message;
  * - any other value is `undefined`, which leaves the part's stored text offered.
  */
 function typedMark(
