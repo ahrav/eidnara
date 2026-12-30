@@ -24,7 +24,9 @@ use rusqlite::Connection;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
-use super::claims::{NOW, cite, evidence_of, live, materialize_within};
+use super::claims::{
+    NOW, cite, evidence_of, kept_rows, live, materialize_within, put_back, traces,
+};
 use super::command::{Scripted, printed};
 use super::files::{commit, send, start};
 use super::projection;
@@ -45,7 +47,7 @@ pub const MEMORY_STORE: &str = "eidnara/context/store.db";
 /// The producer of the daemon's own commits behind the request's.
 const DAEMON: &str = "eidnara-daemon/kernel-erase";
 
-fn delete() -> Value {
+pub fn delete() -> Value {
     json!({"op": "erase_project", "operator_id": OPERATOR})
 }
 
@@ -252,6 +254,109 @@ async fn a_delete_takes_every_record_of_the_project_and_none_of_another() {
     assert_eq!(batch_keys(&daemon), (2, 2));
 }
 
+/// Behind a delete's `done` no retired row holds the SHA-256 or the length of a deleted text, nor does the store's file or
+/// its log, for more evidence than one commit of the step takes, and for a record whose own erase was `pending` ahead
+/// of the delete; evidence of another project with the words of one of them keeps its row. A repeat writes nothing. It
+/// rejects a step on the road of one record's erase alone, one that ends with its first commit, one that keys two commits
+/// alike, and one that reaches the rows of this delete's batches alone.
+#[tokio::test]
+async fn behind_a_deletes_done_no_retired_row_holds_the_address_of_a_deleted_text() {
+    let daemon = KernelDaemon::start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    ClaimMaterializer::register(&store, NOW).unwrap();
+    fill(&daemon, 0..70).await;
+    let texts = (1..70).flat_map(|row| {
+        let tag = format!("fill{row}x");
+        [prose(&tag, 12), prose(&format!("{tag}why"), 12)]
+    });
+    let texts: Vec<String> = texts.collect();
+    let elsewhere = tempfile::tempdir().unwrap();
+    let route = daemon.bind_root(9, elsewhere.path()).await;
+    let theirs = vec![insert("theirs", "fill0x")];
+    let theirs = commit_request(elsewhere.path(), "theirs", "theirs", theirs);
+    let answer = daemon.call_on(route, theirs).await;
+    assert_eq!(state_kind(&answer), "available", "{answer}");
+    materialize(&store);
+    assert!(traces(root, &texts).1 > 0);
+    let first = write(&daemon, "erase", vec![erase("row-1")]).await;
+    assert_eq!(first["erase"], pending("claim_artifacts"));
+
+    write(&daemon, "delete", vec![delete()]).await;
+    materialize(&store);
+    let answer = write(&daemon, "delete", vec![delete()]).await;
+    assert_eq!(answer["erase"], done());
+    assert_eq!(traces(root, &texts), (0, 0));
+    evidence_of(root, &prose("fill0x", 12));
+    assert_eq!(published(root), [2, 2], "the other project's");
+    let tip = daemon.tip();
+    let again = write(&daemon, "delete", vec![delete()]).await;
+    assert_eq!((&again["erase"], daemon.tip()), (&done(), tip));
+}
+
+/// The second commit of a delete's overwrite is refused, its operation key spent by a direct writer: the answer names the
+/// claims, the first commit's rows are overwritten and the others hold the address. At a later tip the repeat takes them.
+/// It rejects a `done` behind a commit that failed, and an overwrite in one commit.
+#[tokio::test]
+async fn a_later_commit_of_the_overwrite_that_failed_is_pending() {
+    let daemon = KernelDaemon::start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    ClaimMaterializer::register(&store, NOW).unwrap();
+    fill(&daemon, 0..70).await;
+    materialize(&store);
+    write(&daemon, "delete", vec![delete()]).await;
+    materialize(&store);
+    let ended = count(root, "SELECT MAX(invalidated_commit_seq) FROM decisions");
+    let mut spent = intent(&format!("addresses:{ended}@{}", daemon.tip() + 2));
+    spent.producer = DAEMON.to_owned();
+    store.commit(spent, |_| Ok(String::new())).unwrap();
+    let refused = write(&daemon, "delete", vec![delete()]).await;
+    assert_eq!(refused["erase"], pending("claim_artifacts"));
+    assert_eq!(overwritten(root), [128, 12]);
+    let later = store.commit(intent("later"), |_| Ok(String::new()));
+    later.unwrap();
+    let answer = write(&daemon, "delete", vec![delete()]).await;
+    assert_eq!(answer["erase"], done());
+    assert_eq!(overwritten(root), [140, 0]);
+}
+
+/// How many rows of evidence are overwritten, and how many hold an address and a length.
+fn overwritten(root: &Path) -> [i64; 2] {
+    let forgotten = format!("GLOB '*{}'", "0".repeat(32));
+    let sql = "SELECT COUNT(*) FROM evidence_meta WHERE byte_length";
+    [
+        count(root, &format!("{sql}=0 AND artifact_digest {forgotten}")),
+        count(
+            root,
+            &format!("{sql}>0 AND artifact_digest NOT {forgotten}"),
+        ),
+    ]
+}
+
+/// A delete that a build ahead of the overwrite answered with `done` is cleared by the same delete under its own key, as
+/// the README says.
+#[tokio::test]
+async fn a_delete_that_an_earlier_build_answered_is_cleared_by_its_repeat() {
+    let daemon = KernelDaemon::start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    ClaimMaterializer::register(&store, NOW).unwrap();
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    materialize(&store);
+    write(&daemon, "delete", vec![delete()]).await;
+    let earlier = kept_rows(root);
+    materialize(&store);
+    let answer = write(&daemon, "delete", vec![delete()]).await;
+    assert_eq!(answer["erase"], done());
+    put_back(earlier);
+    let texts = [prose("note", 12), prose("notewhy", 12)];
+    let (retired, found) = traces(root, &texts);
+    assert!(retired == 2 && found > 0, "{retired} rows, {found} times");
+
+    let again = write(&daemon, "delete", vec![delete()]).await;
+    let answered = (&again["erase"], &again["receipt"]["replayed"]);
+    assert_eq!(answered, (&done(), &json!(true)));
+    assert_eq!(traces(root, &texts), (0, 0));
+}
+
 /// The clock of a batch's audit.
 fn audited_at() -> u128 {
     let now = std::time::UNIX_EPOCH.elapsed();
@@ -341,6 +446,11 @@ async fn a_deadline_with_rows_left_and_a_held_off_log_are_pending() {
     assert_eq!((left(root), live(root, "evidence")), (0, 0));
     materialize(&store);
     assert_eq!(within(30_000).await, pending("write_ahead_log"));
+    // The Memory Store's log is a cause as the Kernel's is: no address is overwritten beside it.
+    assert_eq!(
+        traces(root, &[prose("note", 12), prose("notewhy", 12)]).0,
+        2
+    );
     assert_ne!(holding(root, &[said]), [Vec::<String>::new()]);
     drop(reader);
     assert_eq!(within(30_000).await, done());
@@ -1155,8 +1265,8 @@ async fn another_workspace_stands_as_it_was_across_a_delete_a_creation_a_rebindi
     daemon.shutdown();
 }
 
-const DONE: &str = "eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file\n";
-const PENDING: &str = "eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file\n";
+const DONE: &str = "eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file\n";
+const PENDING: &str = "eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file\n";
 
 /// Runs the command: its status, the member `erase` it printed, `null` for none, and its standard error.
 fn delete_in(root: &Path, args: &[&str]) -> (i32, Value, String) {

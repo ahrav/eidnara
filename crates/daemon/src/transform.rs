@@ -1143,6 +1143,28 @@ pub struct TransformRequest {
     pub compaction_observed: bool,
 }
 
+impl TransformRequest {
+    /// The edge that a pass with `lineage_switched` names does not say what to copy, so nothing is copied for it.
+    fn descent_edge_is_malformed(&self) -> bool {
+        self.descent_edge_id == 0
+            || self.prior_conversation_key.is_empty()
+            || self.constituents.len() > 5
+            || (self.constituents.last()).is_some_and(|(_, new_key, _)| *new_key != self.session_id)
+    }
+
+    /// The conversations that the pass's descent can copy from; none where the pass descends from nothing. A key past the
+    /// bound of a session's id names none, since no pass of one was accepted.
+    pub(crate) fn descent_sources(&self) -> BTreeSet<&str> {
+        if !self.lineage_switched || self.is_subagent || self.descent_edge_is_malformed() {
+            return BTreeSet::new();
+        }
+        let hops = self.constituents.iter().map(|(prior, _, _)| prior.as_str());
+        hops.chain([self.prior_conversation_key.as_str()])
+            .filter(|prior| prior.len() <= MAX_REQUEST_IDENTITY_BYTES)
+            .collect()
+    }
+}
+
 fn default_clear_reasoning_age() -> u64 {
     DEFAULT_CLEAR_REASONING_AGE
 }
@@ -1601,7 +1623,8 @@ pub struct TransformTimings {
 ///
 /// `admit` runs from the handler taking the body to the end of the byte cap, admission charge,
 /// and lane probe; `lane_gate_and_decode` from there through the typed decode, the request
-/// checks, the session lane wait, and the unit permit; `transform_core` from there to the
+/// checks, the lineage rule (which reads the store only where no live route proves the session, and for a descent), the
+/// session lane wait, and the unit permit; `transform_core` from there to the
 /// native-attach step; `native_attach` is that step; `residual` is the rest of the pass up to
 /// the instant the ledger is taken, which precedes the response encode. On the paged lane every
 /// stage measures the final page's request. `derive_ck` is the derivation of a native profile's
@@ -1988,6 +2011,9 @@ pub struct HistorySummarizerDiagnostics {
     /// The configured models that a Pi session's daemon calls ended on because Pi does not have them; absent where there are none.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub refused_models: Option<RefusedModels>,
+    /// Whether eight runs of the session in a row, or more, ended without a summary, whatever the cause was. Absent where the pass did not load the state that counts them.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub keeps_failing: Option<bool>,
 }
 
 /// The configured models that Pi does not have.
@@ -2017,6 +2043,7 @@ impl HistorySummarizerDiagnostics {
             last_failure: None,
             project_memory: None,
             refused_models: None,
+            keeps_failing: None,
         }
     }
 }
@@ -3495,12 +3522,70 @@ impl std::ops::Deref for TransformIngress<'_> {
 
 fn normalize_synthetic_todo_ingress(req: &TransformRequest) -> TransformIngress<'_> {
     let mut normalized = TransformIngress::original(req);
-    for message in &req.messages {
+    mark_synthetic_todos(&mut normalized.projection, &req.messages);
+    normalized
+}
+
+fn mark_synthetic_todos<'a>(
+    projection: &mut wire::MessageProjection<'a>,
+    messages: &'a wire::IngressMessages,
+) {
+    for message in messages {
         if !message.ck.meta.synthetic && carries_synthetic_todo(message) {
-            normalized.projection.mark_synthetic(message);
+            projection.mark_synthetic(message);
         }
     }
-    normalized
+}
+
+/// Whether the window `messages` is of the conversation that the store holds as `session_id`: one of its messages has a
+/// stored identity, equal block by block to the one that the daemon makes of it from the request alone. A pass forgives
+/// a changed identity in some cases, and this does not. A session with no stored identity and no history segment, as
+/// under the harness's own folds, is shown by each message that its cache row names, the first live one and the newest; a
+/// row that names neither is shown by nothing. A message with no block shows nothing. Nor does a window that does not
+/// project, which the pass refuses; the first message may answer a call of the history ahead of it, as in a window that
+/// begins behind a fold. The projection copies a message's id and role into each of its blocks, so a window with one
+/// past the bound of an id shows nothing, ahead of that copy.
+/// The messages and their projection are given back ahead of the first read, which can wait for the store.
+pub(crate) fn window_shows_session(
+    store: &MemoryStore,
+    session_id: &str,
+    messages: wire::IngressMessages,
+) -> Result<bool, MemoryStoreError> {
+    let bounded = |text: &str| text.len() <= wire::MAX_MID_BYTES;
+    if !messages
+        .iter()
+        .all(|message| bounded(&message.mid) && bounded(&message.ck.role))
+    {
+        return Ok(false);
+    }
+    let mut window = wire::MessageProjection::new(&messages).with_covered_head();
+    mark_synthetic_todos(&mut window, &messages);
+    // With no list of transient tools: a row keeps one fixed word for every result of such a tool, which is no proof.
+    let window = window.project(TransientTools::none());
+    let Ok(mut shown) = window.map(|window| window.identity_by_mid) else {
+        return Ok(false);
+    };
+    drop(messages);
+    shown.retain(|_, blocks| !blocks.is_empty());
+    let mids: Vec<&str> = shown.keys().map(String::as_str).collect();
+    let stored = store.load_block_identities(session_id, &mids)?;
+    if stored
+        .iter()
+        .any(|(mid, blocks)| shown.get(mid) == Some(blocks))
+    {
+        return Ok(true);
+    }
+    let Some(meta) = store.load_meta_if_no_content(session_id)? else {
+        return Ok(false);
+    };
+    let first = meta.first_message_digest.as_deref();
+    let newest = meta.newest_live_block_id.as_deref();
+    let shows_first = first.is_none_or(|digest| shown.keys().any(|mid| id_digest(mid) == digest));
+    let shows_newest = newest.is_none_or(|id| {
+        split_block_id(id)
+            .is_some_and(|(mid, index)| shown.get(mid).is_some_and(|blocks| index < blocks.len()))
+    });
+    Ok((first.is_some() || newest.is_some()) && shows_first && shows_newest)
 }
 
 /// A message carrying the daemon's synthetic todo arc is synthetic whatever its ingress flag.
@@ -3751,7 +3836,8 @@ fn apply_additive_only(
 ) -> Result<TransformWithProjection, TransformError> {
     let total_started_at = Instant::now();
     let projection_started_at = Instant::now();
-    let projection = window_projection(req).project(ctx.transient_tools)?;
+    let ingress = normalize_synthetic_todo_ingress(req);
+    let projection = ingress.projection.project(ctx.transient_tools)?;
     let live = projection
         .blocks
         .iter()
@@ -3777,7 +3863,7 @@ fn apply_additive_only(
     for message in req
         .messages
         .iter()
-        .filter(|message| !message.ck.meta.synthetic)
+        .filter(|message| !ingress.is_synthetic(message))
     {
         if previous_ordinal.is_some_and(|ordinal| message.ordinal <= ordinal) {
             return Err(TransformError::OrdinalViolation);
@@ -4395,16 +4481,7 @@ fn apply_once(
     let mut lineage_state = LineagePassState::default();
     let mut rebased_req = None;
     if ingress_req.lineage_switched && !ingress_req.is_subagent {
-        if ingress_req.descent_edge_id == 0
-            || ingress_req.prior_conversation_key.is_empty()
-            || ingress_req.constituents.len() > 5
-            || ingress_req.session_id
-                != ingress_req
-                    .constituents
-                    .last()
-                    .map(|(_, new_key, _)| new_key.as_str())
-                    .unwrap_or(ingress_req.session_id.as_str())
-        {
+        if ingress_req.descent_edge_is_malformed() {
             reportln! {
                 "daemon: lineage protocol error for {}: malformed edge {} or target mismatch",
                 ingress_req.session_id, ingress_req.descent_edge_id
@@ -4429,6 +4506,7 @@ fn apply_once(
             })
             .collect::<Vec<_>>();
         let outcome = store.descend_lineage(LineageDescentRequest {
+            project_root: Some(ctx.project_directory),
             target_key: &ingress_req.session_id,
             expected_target_row_version: coverage_row_version,
             edge_id: ingress_req.descent_edge_id,
@@ -7449,7 +7527,8 @@ fn block_identity_hash_prefix(vector: &[BlockIdentity], other: &[BlockIdentity])
     wire::fingerprint(&serialized).chars().take(12).collect()
 }
 
-/// The ingress facts every pass records, whichever authority folds.
+/// The ingress facts every pass records, whichever authority folds. `window_shows_session` goes by the two ids: for a
+/// session that holds no block identity and no history segment they decide whether a pass on another root joins it.
 fn apply_ingress_scalars(
     meta: &mut ModuleMeta,
     req: &TransformRequest,
@@ -29031,6 +29110,34 @@ pub(crate) mod tests {
         assert_eq!(serde_json::to_vec(replay.messages()).unwrap(), active_bytes);
     }
 
+    /// A short message that the user typed stands in the session's stored rows byte for byte where Eidnara manages the
+    /// context window, on OpenCode and on Pi. Without the tool, and with no compression of texts, no such row is stored.
+    /// This reads those rows and no other table.
+    #[test]
+    fn a_typed_message_is_a_stored_row_where_the_window_is_managed() {
+        let typed = "  Keep the walnut list, \u{e9}t\u{e9} \u{2014} as it is.\n";
+        for profile in [SerializerProfile::OpencodeAiSdk, SerializerProfile::Pi] {
+            for tool_present in [true, false] {
+                let dir = tempfile::tempdir().unwrap();
+                let s = store(dir.path());
+                let messages = vec![item("m1", 1, typed)];
+                let mut request = profile_req(profile, "typed", "cfg0", messages);
+                request.tool_present = tool_present;
+                assert!(run(&s, &request, &spine()).committed);
+                let rows = s.load_tags_for_session("typed").unwrap();
+                let stored: Vec<_> = rows
+                    .iter()
+                    .map(|row| (row.block_id.as_str(), row.source_bytes.as_slice()))
+                    .collect();
+                let expected: &[_] = match tool_present {
+                    true => &[("m1#0", typed.as_bytes())],
+                    false => &[],
+                };
+                assert_eq!(stored, expected, "{} {tool_present}", profile.wire_id());
+            }
+        }
+    }
+
     /// A log that a user puts into his message can be longer than the store takes one text. The session goes on with it.
     #[test]
     fn a_text_past_the_bound_of_the_store_refuses_no_pass() {
@@ -37014,6 +37121,7 @@ pub(crate) mod tests {
         );
         store
             .descend_lineage(LineageDescentRequest {
+                project_root: None,
                 target_key: "B",
                 expected_target_row_version: None,
                 edge_id: 101,

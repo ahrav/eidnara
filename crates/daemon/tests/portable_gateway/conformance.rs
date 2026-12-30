@@ -1,8 +1,8 @@
 //! The conformance case files through the gateway library, in process, over the fixture daemon: a provider of
 //! the conformance crate's interface whose Bind, `reach`, `end`, `write`, `capture`, Find and Read are the library's own, which seeds through the
 //! library's seeding function and opens a fresh daemon for each case. Its Bind lists what the library lists, so of the
-//! release's files the `stale` cases, the cautions file and the two files that hide a memory alone go unserved, and of
-//! version 2's those of `version_2.rs`, the six whose `write` a binding allows among them. The lane of draws (`draws.rs`) and the
+//! release's files the `stale` cases, the cautions file and the three files that hide a memory alone go unserved, and of
+//! version 2's those that `version_2.rs` lists. The lane of draws (`draws.rs`) and the
 //! race (`race.rs`) drive the same provider: they state a caution, end the daemon and start another on its state,
 //! call from a second set of gateways beside the writes, and end a call's budget at a reading of the gateways' clock.
 
@@ -14,7 +14,8 @@ use std::time::{Duration, Instant};
 
 use portable_conformance::{
     CAUTIONED_SOURCE, CaseResult, Caution, Memory, Needed, NotServed, Opened, Provider,
-    ProviderError, Sent, SentCapture, Statement, StoreState, Stored, fixtures_dir, load_cases, run,
+    ProviderError, Sent, SentCapture, Statement, StoreState, Stored, fixtures_dir, load_cases,
+    make_directory, run,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, CaptureAnswer, CaptureBody, DEADLINE_MS,
@@ -31,7 +32,10 @@ use serde_json::json;
 use super::label::disposition;
 use super::sequences::{Rng, sent};
 use super::support::direct_host::FixtureProcess;
-use super::version_2::passes_but_for_the_operations_it_does_not_list;
+use super::version_2::{
+    makes_a_repository_entry_but_where_none_is_stated,
+    passes_but_for_the_operations_it_does_not_list,
+};
 use super::writes::writes;
 use super::{Daemon, bind_request, commit_answer, open_stores, route_on};
 
@@ -373,10 +377,10 @@ impl Provider for Library {
                 directory,
                 existing_project,
                 resolves,
+                has_repository,
             } => {
                 if let Some(directory) = directory.as_deref().filter(|_| *resolves) {
-                    std::fs::create_dir_all(format!("{directory}/.git"))
-                        .map_err(|error| failed("a project directory", error))?;
+                    make_directory(directory, *has_repository)?;
                 }
                 let stated = Workspace {
                     directory: directory.clone(),
@@ -753,7 +757,7 @@ impl Provider for Library {
 }
 
 /// CF1: every case file of the conformance crate runs through the library. Every case passes but the `stale`
-/// cases, which need the derived source the library does not list, and the cautions file and the two files that hide a
+/// cases, which need the derived source the library does not list, and the cautions file and the three files that hide a
 /// memory, which need Find on the cautioned source it does not list; they are reported as not served, and the run
 /// passes.
 #[test]
@@ -787,12 +791,18 @@ fn every_case_file_runs_through_the_library() {
         "find-stale-corrected",
         "find-stale-retired",
         "find-stale-scan-bound",
+        "shared-case-2-delayed-search",
     ]);
     assert_eq!(
         unserved, stale_names,
         "the stale cases need the derived source"
     );
-    let marked = named(&["label-cautioned", "hide", "host-records-beside-hidden"]);
+    let marked = named(&[
+        "label-cautioned",
+        "hide",
+        "host-records-beside-hidden",
+        "shared-case-3-fresh-run-behind-a-hide",
+    ]);
     let lacking = |name: &String| {
         (unserved.contains(name).then(|| stale.clone()))
             .or_else(|| marked.contains(name).then(|| cautioned.clone()))
@@ -835,6 +845,17 @@ fn every_case_of_version_2_that_the_library_serves_passes_through_it() {
     passes_but_for_the_operations_it_does_not_list(&mut Library::new(), "gateway-library");
 }
 
+#[test]
+fn the_library_makes_a_repository_entry_but_where_none_is_stated() {
+    makes_a_repository_entry_but_where_none_is_stated(&mut Library::new());
+}
+
+/// One Find answers each of three people what her host granted of the six scopes, through the library.
+#[test]
+fn one_find_over_the_six_scopes_passes_through_the_library() {
+    super::six_scopes::passes_one_find_over_the_six_scopes(&mut Library::new(), HOST_REVISION);
+}
+
 /// A case's restart of the store starts another daemon in place of the first. Rejects a provider that takes the step and
 /// leaves its daemon in place, which passes every case file.
 #[test]
@@ -853,12 +874,7 @@ fn a_restart_of_the_store_starts_another_daemon() {
 fn a_store_stated_unavailable_twice_stays_unavailable() {
     let mut library = Library::new();
     library.open(None).expect("a store opens");
-    let workspace = Statement::Workspace {
-        workspace: "w".to_owned(),
-        directory: None,
-        existing_project: false,
-        resolves: true,
-    };
+    let workspace = Statement::workspace("w");
     library.seed(&workspace).expect("a workspace");
     let memory = Memory {
         content: MemoryContent {

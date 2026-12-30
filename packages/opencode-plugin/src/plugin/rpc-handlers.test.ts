@@ -27,6 +27,7 @@ import { KernelClient, type KernelMemorySnapshot, unavailable } from "../shared/
 import { ANTI_MEMORY_CATEGORY, renderAntiMemoryContent } from "../shared/kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "../shared/kernel-client-testing/fake-kernel";
 import { MEMORY_EXTRACTION_WAITS_NOTICE, SETTINGS_REFUSED_NOTICE } from "../shared/memory-capture";
+import { refreshModelLimitsFromApi } from "../shared/models-dev-cache";
 import type { EidnaraRpcServer } from "../shared/rpc-server";
 import {
     formatMemoryCount,
@@ -405,6 +406,15 @@ describe("registerRpcHandlers", () => {
             );
             expect(detail.memoryNotice).toEndWith(`${counts} ${said}`);
         }
+    });
+
+    test("status-detail names what capture gave up on", async () => {
+        const chain = { history_summarizer: { model: "provider/summarizer" } };
+        const { handlers } = register(chain, { ...DAEMON_STATUS, given_up: 1 });
+        const detail = (await handlers.get("status-detail")?.({
+            sessionId: "ses-handler-loss",
+        })) as unknown as StatusDetail;
+        expect(detail.memoryNotice).toStartWith("Eidnara gave up on 1 message or part of a long");
     });
 
     test("status-detail says that capture is on, and not where this instance was started with it off", async () => {
@@ -1528,6 +1538,31 @@ describe("buildSidebarSnapshot — daemon status", () => {
         expect(detail.usagePercentage).toBe(50);
         expect(detail.native_context_usage_percentage).toBe(50);
         expect(detail.windowGeometry?.usableSoft).toBe(32_000);
+    });
+
+    test("the status carries what OpenCode states for a model whose window is under the floor", async () => {
+        const live = createLiveSessionState();
+        const models = {
+            under: { limit: { context: 12_000 } },
+            floor: { limit: { context: 16_000 } },
+            none: {},
+        };
+        const providers = async () => ({ data: { providers: [{ id: "local", models }] } });
+        await refreshModelLimitsFromApi(live.modelLimits, { config: { providers } });
+        const stated = Object.keys(models).map((modelID) => {
+            live.liveModelBySession.set(modelID, { providerID: "local", modelID });
+            const usage = { current_total_input_tokens: 8_000 };
+            const root = process.cwd();
+            const detail = buildStatusDetail(modelID, root, undefined, undefined, live, undefined, {
+                usage,
+            });
+            return [modelID, detail.windowUnderFloor, detail.windowGeometry?.usableSoft];
+        });
+        expect(stated).toEqual([
+            ["under", 12_000, undefined],
+            ["floor", undefined, 16_000],
+            ["none", undefined, undefined],
+        ]);
     });
 
     test("without daemon usage the sidebar reports the live event usage", () => {

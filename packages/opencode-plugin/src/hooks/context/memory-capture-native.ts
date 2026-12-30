@@ -222,6 +222,9 @@ const ACCOUNT_FAULTS: ReadonlySet<unknown> = new Set(["insufficient_quota", "usa
  * unless the text or the body names the window. No code of a fault is read there: `rate_limit_exceeded` also stands on
  * one request that is larger than a quota.
  *
+ * An `UnknownError` is the provider's where its text is an error event that the provider sent inside a stream, whatever
+ * that says. A fault of OpenCode's own has the name as well, and a plain sentence for its text.
+ *
  * An error of any other name is the model's.
  */
 function isProviderUnavailable(error: unknown): boolean {
@@ -231,6 +234,7 @@ function isProviderUnavailable(error: unknown): boolean {
     } | null;
     if (!failure || typeof failure !== "object") return false;
     if (failure.name === "ProviderAuthError") return true;
+    if (failure.name === "UnknownError") return isStreamEvent(failure.data?.message);
     const text = String(failure.data?.message);
     const body = String(failure.data?.responseBody);
     const isWindow = namesWindow(text) || namesWindow(body);
@@ -239,6 +243,24 @@ function isProviderUnavailable(error: unknown): boolean {
     const status = failure.data?.statusCode;
     if (isWindow && (status === 400 || status === 413)) return false;
     return failure.data?.isRetryable === true || typeof status === "number" || isAccountFault(body);
+}
+
+/** Whether `text` is the JSON of an error event, as in `{"type":"overloaded_error","message":"Overloaded"}`. */
+function isStreamEvent(text: unknown): boolean {
+    if (typeof text !== "string") return false;
+    try {
+        const event = JSON.parse(text);
+        return typeof event?.type === "string" && typeof event.message === "string";
+    } catch {
+        return false;
+    }
+}
+
+/** Whether an error of the provider's says that it refused the key, or that OpenCode has none to send. */
+function isKeyRefused(error: unknown): boolean {
+    const { name, data } = error as { name?: unknown; data?: { statusCode?: unknown } };
+    const status = data?.statusCode;
+    return name === "ProviderAuthError" || status === 401 || status === 403;
 }
 
 function isAccountFault(responseBody: string): boolean {
@@ -624,8 +646,13 @@ export function openCodeMemoryCaptureExecutor(
             const isOther =
                 (result?.info?.modelID ?? modelID) !== modelID ||
                 (result?.info?.providerID ?? providerID) !== providerID;
-            if (!isOther && isProviderUnavailable(result?.info?.error))
-                throw new NativeCaptureError("provider_unavailable");
+            const error = result?.info?.error;
+            if (!isOther && isProviderUnavailable(error))
+                throw new NativeCaptureError(
+                    "provider_unavailable",
+                    undefined,
+                    isKeyRefused(error),
+                );
             if (
                 !result ||
                 result.info?.error ||
