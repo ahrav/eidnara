@@ -1348,7 +1348,8 @@ async fn a_full_queue_refuses_its_own_routes_and_no_other_queue_of_the_project()
 /// With no route of its queue, a source that no model has read expires, though another queue's enqueue brings the prune.
 /// One with a frozen plan stays, and no other queue's claim publishes it. A claim of its own queue does, once a route
 /// of it opens, and the deletion of its session on a route of that queue removes one that stands. The session had no pass,
-/// so a deletion on a route of another person, or of nobody, would leave it.
+/// so a deletion on a route that names nobody takes the row that names nobody and leaves hers. Fails for a deletion that
+/// takes each person's rows of the project.
 #[tokio::test]
 async fn a_queue_that_no_route_opens_keeps_its_frozen_plans_until_one_does_or_their_session_goes() {
     for comes_back in [true, false] {
@@ -1421,14 +1422,29 @@ async fn leave_a_frozen_plan(comes_back: bool) {
         }
         return;
     }
-    rig.open(ALICE);
-    let request = json!({"method": "session.delete", "session_id": ALICE.1});
-    let core = &rig.handler.core;
-    let deleted = core
-        .handle_session_delete_value(test_route(ALICE.0), &request)
-        .await;
-    assert_eq!(body(deleted)["ok"], true);
-    assert_eq!(counts(), (0, 0, 0, 0));
+    let nobodys = rig.reader(NOBODY).reader_key();
+    // No hand-in puts it beside hers: a row of the project under another name refuses one.
+    let row = format!(
+        "INSERT INTO memory_capture_jobs(job_id,project,harness,session_id,message_id,role,text,created_at_ms)
+         VALUES ('unnamed','{nobodys}','pi','{}','m0','user','{PNPM}',1);",
+        ALICE.1
+    );
+    rig.store.execute_tag_sql_for_test(&row).unwrap();
+    let unnamed = || {
+        let status = rig.store.memory_capture_status(&nobodys);
+        status.unwrap().pending
+    };
+    assert_eq!(unnamed(), 1);
+    for (route, left) in [((43, ALICE.1, None), (1, 1, 1, 0)), (ALICE, (0, 0, 0, 0))] {
+        rig.open(route);
+        let request = json!({"method": "session.delete", "session_id": ALICE.1});
+        let core = &rig.handler.core;
+        let deleted = core
+            .handle_session_delete_value(test_route(route.0), &request)
+            .await;
+        assert_eq!(body(deleted)["ok"], true);
+        assert_eq!((counts(), unnamed()), (left, 0), "{route:?}");
+    }
     assert_eq!(rig.rows_of(RULE), []);
 }
 
