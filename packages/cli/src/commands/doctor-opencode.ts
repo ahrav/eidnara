@@ -1,7 +1,8 @@
 import { execSync, spawnSync } from "node:child_process";
-import { existsSync, lstatSync } from "node:fs";
+import { existsSync, lstatSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
     type loadPluginConfigDetailed,
     loadSessionConfigDetailed,
@@ -42,6 +43,8 @@ import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { lastFailedRun, summarizerDoctorText } from "@eidnara/opencode/shared/summarizer-failure";
 import { parse } from "comment-json";
 import {
+    devPathPluginRoot,
+    installedPluginEntry,
     isDevPathPluginEntry,
     isLocalPathPluginEntry,
     matchesPluginEntry,
@@ -356,6 +359,23 @@ function pluginEntryName(entry: unknown): string {
     return "";
 }
 
+/**
+ * The directory of a registered local entry where it is another one than the `@eidnara/opencode` installed beside
+ * this CLI, as behind an update into another directory whose old URL stayed in the file. `undefined` where the two
+ * are one directory, and where either cannot be looked up: the doctor then says nothing of it.
+ */
+function otherInstallOf(entry: unknown): { registered: string; own: string } | undefined {
+    try {
+        const root = devPathPluginRoot(entry, process.cwd());
+        if (root === undefined) return undefined;
+        const registered = realpathSync(root);
+        const own = realpathSync(fileURLToPath(installedPluginEntry()));
+        return registered === own ? undefined : { registered, own };
+    } catch {
+        return undefined;
+    }
+}
+
 function isUnverifiableLocalPluginEntry(entry: unknown): boolean {
     return (
         isLocalPathPluginEntry(entry) &&
@@ -449,6 +469,14 @@ export async function runDoctor(
             if (configPath !== paths.opencodeConfig && configPath !== paths.tuiConfig)
                 log.info(`  Take the package name out of ${configName} by hand`);
             return localEntry !== undefined || registeredInAnotherLayer;
+        }
+        const other = otherInstallOf(localEntry);
+        if (other !== undefined) {
+            // The entry loads, so it counts as registered; what it loads is not this CLI's install.
+            warn(
+                `${what} registered in ${configName} names ${other.registered}, and this CLI is of the install that has ${PLUGIN_NAME} at ${other.own}. OpenCode loads the entry; where the two are of two builds, its sessions run without Eidnara. Take the entry out of ${configName} and run \`eidnara setup --harness opencode\``,
+            );
+            return true;
         }
         pass(`${what} registered in ${configName} (${pluginEntryName(localEntry)})`);
         return true;

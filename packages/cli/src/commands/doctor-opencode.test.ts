@@ -2182,6 +2182,36 @@ async function toldBy(
 }
 
 describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
+    // Rejects a doctor that passes every live local entry: behind an update into another directory, with the old URL
+    // left in the files, OpenCode loads the old install while setup and this CLI are of the new one.
+    it("the_doctor_warns_of_an_entry_that_names_another_install_than_its_own", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        const older = realpathSync(makeTempDir("eidnara-doctor-older-install-"));
+        writeJsonc(join(older, "package.json"), { name: "@eidnara/opencode", version: "0.1.0" });
+        const olderEntry = pathToFileURL(older).href;
+        const own = realpathSync(join(import.meta.dir, "..", "..", "..", "opencode-plugin"));
+        writeJsonc(opencodeConfigPath, { ...REGISTERED_PLUGIN, plugin: [olderEntry] });
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const warnings: string[] = [];
+        const warnSpy = spyOn(log, "warn").mockImplementation((message: string) => {
+            warnings.push(unjudged(message));
+        });
+        try {
+            const tester = await toldBy(cwd);
+            // The entry loads, so nothing fails; the server's entry is told as another install, the sidebar's as before.
+            expect(tester.code).toBe(0);
+            expect(warnings.filter((line) => line.includes(" registered in "))).toEqual([
+                `Plugin registered in opencode.jsonc names ${older}, and this CLI is of the install that has @eidnara/opencode at ${own}. OpenCode loads the entry; where the two are of two builds, its sessions run without Eidnara. Take the entry out of opencode.jsonc and run \`eidnara setup --harness opencode\``,
+            ]);
+            expect(tester.told.filter((line) => line.includes(" registered in "))).toEqual([
+                `TUI sidebar plugin registered in tui.jsonc (${PLUGIN_ENTRY})`,
+            ]);
+        } finally {
+            warnSpy.mockRestore();
+        }
+    });
+
     // Rejects a look into the variable's directory alone, and a line that does not say which file holds the entry.
     it("the_doctor_names_the_file_that_holds_the_entry", async () => {
         const { configDir: own, opencodeConfigPath } = installIsolatedHome();
