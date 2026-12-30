@@ -1,7 +1,7 @@
 # Outside seat h298 (explore, fields), campaign eid-1: the rig and the records of the bet
 
 This directory stands on the seat's own branch, `eid-outside/eid-1/outside-h298-fields`, and is no part of any tree that
-lands. No gate and no lane runs what it holds, and it opens no pull request. Beside it the branch holds one test in
+lands. No gate and no lane runs what it holds, and it opens no pull request. Beside it the branch holds two tests in
 `crates/daemon/src/transient_tests.rs` and a prototype of one rule in five files of `crates/daemon/src/` (two test files
 of the crate follow a changed signature), named below.
 
@@ -36,7 +36,8 @@ taint tracking: fifty marked values at the source, and every durable thing asked
 - `rig/table.ts`: the table of window change by sink with every sink. `rig/compact.ts`: one line a cell.
 - `tables/`: the tables of the batches, one line a cell and with every sink: `pi-tip`, `oc-tip` (the default branch at
   `a611e993f`, fixture binary `016b6f02…f592`), `pi-prototype`, `oc-prototype` (the commit of the prototype, fixture
-  binary `b6b96dd8…cc45`), and the cells of each batch. `records/`: each cell's report, packed.
+  binary `b6b96dd8…cc45`), `pi-prototype-cause`, `oc-prototype-cause` (the commit of the cause, fixture binary
+  `48d8246a…5af1`), and the cells of each batch. `records/`: each cell's report, packed.
 - `requests/`: the seat's requests to the lead as filed.
 
 ## Running it
@@ -58,18 +59,25 @@ outside/h298/rig/batch.sh pi "$scratch" "$scratch/out" 8 "$scratch/cells.txt"
 block of a later request (`records/wide-window-tip.tar.xz`). A run needs `opencode` 1.19.6 and Node 24 on the path. 108 cells of Pi take about three
 minutes and 88 of OpenCode about five on 96 cores, fourteen at a time.
 
-## The test and the prototype
+## The tests and the prototype
 
 - `a_result_that_a_pass_withheld_stays_withheld_once_its_tool_is_off_the_list` in
   `crates/daemon/src/transient_tests.rs` states the rule. `cargo test --locked -p daemon --lib
   a_result_that_a_pass_withheld_stays_withheld_once_its_tool_is_off_the_list`: 1 failed on the default branch's tree at
-  `a611e993f` with the test alone, 1 passed with the prototype.
-- The prototype, one rule: what a pass has withheld stays withheld. `keep_withheld` and `hold_withheld` in
-  `crates/daemon/src/transform.rs` take a tool result for transient where its stored identity holds the fixed word,
-  also where the list no longer names its tool, in the pass, the additive pass and the wrap-up
+  `a611e993f` with the test alone (commit `8871f8889`), 1 passed with the prototype.
+- The prototype's first commit (`8cd445d7a`), one rule: what a pass has withheld stays withheld. `keep_withheld` and
+  `hold_withheld` in `crates/daemon/src/transform.rs` take a tool result for transient where its stored identity holds
+  the fixed word, also where the list no longer names its tool, in the pass, the additive pass and the wrap-up
   (`crates/daemon/src/lib.rs`); source capture leaves out the same results by their call ids
   (`crates/daemon/src/transient.rs`, `source_capture.rs`, `harness_sources.rs`). It is a measurement's prototype: the
-  call ids stand in a map of the process, and it reads the identities once more a pass.
+  call ids stand in a map of the process, and it reads the identities once more a pass. It changes the expected value
+  of one existing test that states the opposite (`a_strip_of_a_message_stays_beside_a_transient_result`).
+- The prototype's second commit (`c5467e90b`), the cause of a word: a result that a pass first withheld under a list
+  that could not be read, and that no readable list has named since, is not held behind the repair; a list that names
+  the tool is a cause that stays. The causes stand in a map of the process too. The existing test is as the default
+  branch has it again, and `a_word_of_a_list_that_could_not_be_read_does_not_hold_behind_the_repair` states the cause.
+- Tables: `tables/pi-prototype.md` and `tables/oc-prototype.md` are of the first commit, `tables/pi-prototype-cause.md`
+  and `tables/oc-prototype-cause.md` of the second.
 
 ## Limits
 
