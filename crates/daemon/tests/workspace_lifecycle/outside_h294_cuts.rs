@@ -419,6 +419,15 @@ impl World {
                 let second = self.commit(key, vec![operation]).await;
                 format!("{}; repeated: {}", said(&first), said(&second))
             }
+            // The erase to its `done`: the erase, the claim consumer, the repeat, a rebuild, and the repeat that answers
+            // `done` behind it, so that the calls of that last answer are cut as well.
+            "erase-done" => {
+                let first = self.commit("erase", vec![erase("citer")]).await;
+                materialize(&store);
+                let rebuilt = rebuild(&self.daemon).await;
+                let last = self.commit("erase", vec![erase("citer")]).await;
+                format!("{}; {rebuilt}; repeated: {}", said(&first), said(&last))
+            }
             "session-delete" => {
                 let answer = said(&self.call(None, delete).await);
                 materialize(&store);

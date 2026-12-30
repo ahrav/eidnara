@@ -1,0 +1,65 @@
+erase-done	156	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal len=4096
+erase-done	8	pwrite64 /eidnara/context/kernel/acknowledged-commits len=16
+erase-done	131	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal len=24
+erase-done	160	pwrite64 /eidnara/context/kernel/kernel.sqlite len=4096
+erase-done	1	ftruncate /eidnara/context/kernel/kernel.sqlite-wal to=0
+erase-done	1	ftruncate /eidnara/context/kernel/kernel.sqlite to=987136
+erase-done	13	mkdirat /eidnara/lifecycle/generations
+erase-done	25	pwrite64 /search-families/<digest>/search/search.sqlite-wal len=24
+erase-done	36	pwrite64 /search-families/<digest>/search/search.sqlite-wal len=4096
+erase-done	12	openat /search-lifecycle/intent.<n>.tmp
+erase-done	12	rename /search-lifecycle/intent.json
+erase-done	5	mkdir /search-lifecycle/replacement/search
+erase-done	7	mkdir /search-lifecycle
+erase-done	2	unlink /search-lifecycle/replacement/search/search.sqlite
+erase-done	2	unlink /search-lifecycle/replacement/search/search.sqlite-journal
+erase-done	5	unlink /search-lifecycle/replacement/search/search.sqlite-shm
+erase-done	1	write /search-lifecycle/intent.<n>.tmp len=677
+erase-done	1	openat /search-lifecycle/replacement/search/search.sqlite
+erase-done	1	pwrite64 /search-lifecycle/replacement/search/search.sqlite-journal len=512
+erase-done	2	pwrite64 /search-lifecycle/replacement/search/search.sqlite-journal len=12
+erase-done	44	pwrite64 /search-lifecycle/replacement/search/search.sqlite len=4096
+erase-done	2	openat /search-lifecycle/replacement/search/search.sqlite-shm
+erase-done	1	ftruncate /search-lifecycle/replacement/search/search.sqlite-shm to=3
+erase-done	11	pwrite64 /search-lifecycle/replacement/search/search.sqlite-shm len=1
+erase-done	1	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal len=32
+erase-done	71	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal len=4096
+erase-done	58	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal len=24
+erase-done	1	write /search-lifecycle/intent.<n>.tmp len=690
+erase-done	2	ftruncate /search-lifecycle/replacement/search/search.sqlite to=176128
+erase-done	2	write /search-lifecycle/intent.<n>.tmp len=1505
+erase-done	3	unlink /search-lifecycle/replacement/search/search.sqlite-wal
+erase-done	2	openat /eidnara/lifecycle/generations/tmp-<hex>/seed-report.json
+erase-done	3	openat /eidnara/lifecycle/generations/tmp-<hex>/manifest.json
+erase-done	3	write /eidnara/lifecycle/generations/tmp-<hex>/manifest.json len=589
+erase-done	1	ftruncate /search-lifecycle/replacement/search/search.sqlite-wal to=0
+erase-done	2	openat /search-lifecycle/replacement/seed-report.json.tmp
+erase-done	1	mkdirat /eidnara/lifecycle/generations/tmp-<hex>
+erase-done	1	write /eidnara/lifecycle/generations/tmp-<hex>/search.sqlite len=131072
+erase-done	1	write /search-families/<digest>/search/search.sqlite len=65536
+erase-done	2	write /search-lifecycle/intent.<n>.tmp len=1567
+erase-done	1	openat /search-families/<digest>/search/search.sqlite-wal
+erase-done	2	mkdir /search-families
+erase-done	2	write /search-families/<digest>/bootstrap.json len=3329
+erase-done	2	openat /search-families/<digest>/search/.<id>.lease.<tmp>
+erase-done	1	openat /search-families/<digest>/search/search.sqlite
+erase-done	1	renameat2 /search-families/<digest>/search/<id>.lease
+erase-done	13	pwrite64 /search-families/<digest>/search/search.sqlite-shm len=1
+erase-done	1	mkdir /search-families/<digest>/search
+erase-done	1	ftruncate /search-families/<digest>/search/search.sqlite-shm to=3
+erase-done	1	pwrite64 /search-families/<digest>/search/search.sqlite-wal len=32
+erase-done	17	pwrite64 /search-families/<digest>/search/search.sqlite len=4096
+erase-done	1	openat /eidnara/lifecycle/.current-profile.json.da2040644a39170d.tmp
+erase-done	2	write /search-families/<digest>/search/<id>.lease len=20
+erase-done	2	ftruncate /search-families/<digest>/search/search.sqlite to=184320
+erase-done	2	unlink /search-families/<digest>/search/search.sqlite-wal
+erase-done	2	unlink /search-families/<digest>/search/search.sqlite-journal
+erase-done	2	unlink /search-families/<digest>/search/search.sqlite-shm
+erase-done	2	unlink /search-families/<digest>/search/search.sqlite
+erase-done	3	unlink /search-families/<digest>/bootstrap.json
+erase-done	1	unlinkat /eidnara/lifecycle/generations/<digest>/search.sqlite
+erase-done	1	unlinkat /eidnara/lifecycle/generations/<digest>
+erase-done	2	write /search-lifecycle/replacement/search/<id>.lease len=20
+erase-done	2	write /search-lifecycle/intent.<n>.tmp len=570
+erase-done	1	write /search-lifecycle/intent.<n>.tmp len=593
+erase-done	2	unlinkat /eidnara/context/kernel/artifacts/objects/1a/1d09e15c1bc2aa3ca2e61b08b6ec03b9ef03e35713a2e88e4de7ee5a440f5d
