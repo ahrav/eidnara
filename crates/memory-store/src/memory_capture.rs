@@ -802,7 +802,7 @@ impl MemoryStore {
         })?;
         self.given_up_captures().all = (earlier.sources > 0).then_some(earlier);
         self.inner.with_conn(|conn| {
-            // This index holds the error, so no text or plan of a source with another one is read.
+            // This index holds all that the statement reads, so a damaged row does not end it.
             let conflicted = conn.prepare("SELECT rowid FROM memory_capture_jobs INDEXED BY idx_memory_capture_project WHERE commit_seq IS NULL AND abandoned_at_ms IS NULL AND last_error='reconciliation_conflict'")?
                 .query_map([], |row| row.get(0))?
                 .collect::<rusqlite::Result<Vec<i64>>>()?;
@@ -3998,7 +3998,7 @@ mod tests {
     }
 
     /// An opening counts the dispatches of each source whose last recorded error is the conflict, and of no other. Behind
-    /// eight calls that nobody reported, or a conflict and seven failures of the model, the first conflict is retried, as
+    /// eight calls that nobody reported, or a conflict and seven failures of the model, the next conflict is retried, as
     /// with no opening: a typed statement is not lost to them. Behind seven unreported calls and a conflict, the next
     /// conflict abandons the source. Behind one conflict and the opening, eight unreported calls count for nothing, and
     /// the next conflict is retried at a count of two. This rejects a count for every waiting source, one for each source
@@ -4054,7 +4054,7 @@ mod tests {
     /// A source that conflicts have abandoned holds the same error and opens with no count. This rejects a count for each
     /// source that ever met a conflict, one that leaves out the calls behind it, and one that takes in what waits no more.
     #[test]
-    fn a_dispatch_that_records_an_error_behind_a_conflict_opens_with_no_count() {
+    fn what_a_dispatch_records_behind_a_conflict_decides_the_count_at_an_opening() {
         let dir = tempfile::tempdir().unwrap();
         let store = MemoryStore::open_for_test(dir.path(), "capture");
         let queued = |index: usize| {
@@ -4143,7 +4143,8 @@ mod tests {
 
     /// A source behind a conflict whose dispatches cannot be read costs the store no opening and no other source its count:
     /// one whose `attempts` is no number, and one whose text ends early in the file, ahead of its `attempts`. This rejects
-    /// one read of all the rows, which ends at the first damaged one.
+    /// one read of all the rows, which ends at the first damaged one, and a read inside the resume's write. Such a row that
+    /// holds a pause too still refuses the opening: the write reads it to end the pause.
     #[test]
     fn a_damaged_row_behind_a_conflict_opens_with_no_count() {
         let dir = tempfile::tempdir().unwrap();
@@ -4187,7 +4188,8 @@ mod tests {
                 conn.query_row(sql, [rowid], |row| row.get::<_, u32>(0))
             })
         };
-        assert!(attempts(no_number).is_err() && attempts(cut).is_err());
+        assert!(attempts(no_number).is_err());
+        assert!(attempts(cut).is_err());
     }
 
     /// A store that is opened again while a plan of a source is frozen counts its plans from zero: eight more that meet a
