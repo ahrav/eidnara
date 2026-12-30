@@ -14,10 +14,15 @@ const originalEnv = {
     XDG_DATA_HOME: process.env.XDG_DATA_HOME,
 };
 const originalCwd = process.cwd();
+// Resolved ahead of any change of directory, since a relative one would lead elsewhere behind it.
+const tempRoot = realpathSync.native(tmpdir());
 const tempRoots: string[] = [];
 let shutdown: () => Promise<void> = async () => undefined;
 
-beforeEach(() => __test.resetUnreadListNotice());
+beforeEach(() => {
+    __test.resetUnreadListNotice();
+    __test.resetFirstFactoryRun();
+});
 
 afterEach(async () => {
     await shutdown();
@@ -34,12 +39,20 @@ afterEach(async () => {
 });
 
 const NO_ARRAY = "/retention/transient_tools is not an array";
+const UNREAD = "retention.transient_tools cannot be read";
 const unreadList = (file: string, cause: string) =>
-    `${file}: ${cause}, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again`;
+    `${file}: ${cause}, so ${UNREAD} and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again`;
+
+function newCheckout(): string {
+    const checkout = mkdtempSync(join(tempRoot, "eidnara-pi-checkout-"));
+    tempRoots.push(checkout);
+    mkdirSync(join(checkout, ".git"));
+    return checkout;
+}
 
 /** A process in a checkout of its own, under a user file that holds `settings` beside a summarizer's model. */
 function processUnder(settings: Record<string, unknown>) {
-    const home = mkdtempSync(join(tmpdir(), "eidnara-pi-transient-"));
+    const home = mkdtempSync(join(tempRoot, "eidnara-pi-home-"));
     tempRoots.push(home);
     process.env.XDG_CONFIG_HOME = join(home, "config");
     process.env.XDG_DATA_HOME = join(home, "data");
@@ -47,12 +60,12 @@ function processUnder(settings: Record<string, unknown>) {
     const userFile = join(home, "config", "eidnara", "eidnara.jsonc");
     mkdirSync(dirname(userFile), { recursive: true });
     const model = { history_summarizer: { model: "anthropic/claude-haiku-4-5" } };
-    writeFileSync(userFile, JSON.stringify({ ...model, ...settings }));
-    const checkout = realpathSync.native(mkdtempSync(join(tmpdir(), "eidnara-pi-checkout-")));
-    tempRoots.push(checkout);
-    mkdirSync(join(checkout, ".git"));
+    const write = (written: Record<string, unknown>) =>
+        writeFileSync(userFile, JSON.stringify({ ...model, ...written }));
+    write(settings);
+    const checkout = newCheckout();
     process.chdir(checkout);
-    return { checkout, userFile };
+    return { checkout, userFile, write };
 }
 
 /** The runtime of one run of the factory, as Pi makes one behind `/new` too, once the one before has shut down. */
@@ -71,13 +84,18 @@ async function runtimeIn(checkout: string, factory = eidnaraPiExtension) {
             await (handler as (event: unknown, ctx: unknown) => unknown)({}, ctx);
     };
     shutdown = () => fire("session_shutdown", { ...fakeContext("ses-transient", checkout), ui });
-    /** What a session's start told the person. */
-    const start = async ({ hasUI = true, failNotify = false } = {}) => {
+    /** What the start of a session of its own told the person. */
+    const start = async ({
+        cwd = checkout,
+        hasUI = true,
+        mode = "tui",
+        failNotify = false,
+    } = {}) => {
         const notify = mock((_text: string, _level: string) => {
             if (failNotify) throw new Error("notify failed");
         });
-        const ctx = fakeContext("ses-transient", checkout);
-        await fire("session_start", { ...ctx, hasUI, ui: { ...ui, notify } });
+        const ctx = fakeContext(`ses-transient-${++starts}`, cwd);
+        await fire("session_start", { ...ctx, hasUI, mode, ui: { ...ui, notify } });
         return notify.mock.calls;
     };
     /** The member that the command's text and the dialog both print, and that text by its lines. */
@@ -93,15 +111,29 @@ async function runtimeIn(checkout: string, factory = eidnaraPiExtension) {
     return { start, status };
 }
 
-const onList = (calls: string[][]) => calls.filter(([text]) => text?.includes("transient"));
+let starts = 0;
+const onList = (calls: string[][]) => calls.filter(([text]) => text?.includes(UNREAD));
 
 describe("a Pi session whose list of transient tools cannot be read", () => {
-    // Rejects a notice at each session's start, one without an interface, a mark set ahead of the call, and a mark of
-    // one runtime or of one evaluation of the module.
+    // Rejects a notice at each session's start, one without an interface, also on a stream, a mark set ahead of the call,
+    // and a mark of one session, of one runtime or of one evaluation of the module.
     it("says so once in a process, in the first session with an interface that can show it", async () => {
         const { checkout, userFile } = processUnder({ retention: { transient_tools: "read" } });
         const { start } = await runtimeIn(checkout);
-        expect(await start({ hasUI: false })).toEqual([]);
+        const outputs = [
+            spyOn(console, "error"),
+            spyOn(console, "log"),
+            spyOn(process.stdout, "write"),
+            spyOn(process.stderr, "write"),
+        ];
+        try {
+            for (const mode of ["print", "json"])
+                expect(await start({ hasUI: false, mode })).toEqual([]);
+            const printed = outputs.flatMap(({ mock }) => mock.calls.map(([text]) => String(text)));
+            expect(printed.filter((text) => text.includes(UNREAD))).toEqual([]);
+        } finally {
+            for (const output of outputs) output.mockRestore();
+        }
         const logSpy = spyOn(loggerModule.sessionLog, "info").mockImplementation(() => undefined);
         try {
             expect(onList(await start({ failNotify: true }))).toHaveLength(1);
@@ -123,9 +155,10 @@ describe("a Pi session whose list of transient tools cannot be read", () => {
         expect(onList(await second.start())).toEqual([notice]);
     });
 
-    // Rejects a notice or a line made from every warning of the loader.
+    // Rejects a notice or a line made from every warning of the loader, a notice of no list, and one that goes by what the
+    // process read at its start in a checkout that it enters later.
     it("says nothing of the list where it can be read, beside another warning on the file", async () => {
-        const { checkout } = processUnder({
+        const { checkout, userFile, write } = processUnder({
             retention: { transient_tools: ["read", "github_*"] },
             protected_tags: "many",
         });
@@ -133,24 +166,36 @@ describe("a Pi session whose list of transient tools cannot be read", () => {
         const { start, status } = await runtimeIn(checkout);
         const logged = logSpy.mock.calls.map(([line]) => String(line));
         logSpy.mockRestore();
-        expect(logged.filter((line) => line.includes("protected_tags"))).not.toEqual([]);
+        expect(logged.filter((line) => line.includes('"protected_tags"'))).not.toEqual([]);
         const told = (await start()).map(([text]) => text);
-        expect(told.filter((text) => /transient|protected_tags/.test(text))).toEqual([]);
+        expect(told.filter((text) => text.startsWith("Eidnara config warning:"))).toEqual([]);
         const { member, lines } = await status(checkout);
         expect(member).toBeFalsy();
-        expect(lines.join("\n")).not.toMatch(/transient_tools|protected_tags/);
+        expect(lines.join("\n")).not.toContain(UNREAD);
+        expect(lines.join("\n")).not.toContain('"protected_tags"');
+        write({ retention: { transient_tools: "read" } });
+        const later = newCheckout();
+        expect(onList(await start())).toEqual([]);
+        expect(onList(await start({ cwd: later }))).toEqual([
+            [`Eidnara config warning: ${unreadList(userFile, NO_ARRAY)}`, "warning"],
+        ]);
+        expect((await status(later)).member).toBe(unreadList("eidnara.jsonc", NO_ARRAY));
+        expect((await status(checkout)).member).toBeFalsy();
     });
 
     // Rejects a line in the text or in the dialog alone, one that holds the file's directory, which Pi's session would
-    // keep, and one that names the `eidnara.json` beside a file that cannot be read.
+    // keep, one that goes once the notice was shown, one of the process's start in a checkout that it enters behind a
+    // repair, and one that names the file of the two that was read.
     it("gives /eidnara-status one line on it, behind that of a project file that is not read", async () => {
-        const { checkout, userFile } = processUnder({ retention: { transient_tools: "read" } });
+        const unread = { retention: { transient_tools: "read" } };
+        const { checkout, userFile, write } = processUnder(unread);
         const nested = join(checkout, "inner");
         mkdirSync(join(nested, ".eidnara"), { recursive: true });
         const file = join(nested, ".eidnara", "eidnara.jsonc");
         writeFileSync(file, "{}");
         const projectLine = `${file} is not read: a Pi session takes a project's settings from ${join(checkout, ".eidnara", "eidnara.jsonc")}. Put the setting there.`;
-        const { status } = await runtimeIn(checkout);
+        const { start, status } = await runtimeIn(checkout);
+        expect(onList(await start())).toHaveLength(1);
         const line = unreadList("eidnara.jsonc", NO_ARRAY);
         for (const [cwd, member] of [
             [checkout, line],
@@ -158,13 +203,24 @@ describe("a Pi session whose list of transient tools cannot be read", () => {
         ] as const) {
             const answer = await status(cwd);
             expect(answer.member).toBe(member);
-            expect(answer.lines.filter((text) => text.includes("transient"))).toEqual([line]);
+            expect(answer.lines.filter((text) => text.includes(UNREAD))).toEqual([line]);
             expect(answer.lines.join("\n")).toEndWith(`\n\n${member}`);
         }
+        write({});
+        const repaired = newCheckout();
+        __test.resetUnreadListNotice();
+        expect(onList(await start({ cwd: repaired }))).toEqual([]);
+        expect((await status(repaired)).member).toBeFalsy();
+        const beside = join(dirname(userFile), "eidnara.json");
         rmSync(userFile);
         mkdirSync(userFile);
-        writeFileSync(join(dirname(userFile), "eidnara.json"), "{}");
+        writeFileSync(beside, "{}");
         const unopened = unreadList("eidnara.jsonc", "the file does not read as a JSON object");
         expect((await (await runtimeIn(checkout)).status(checkout)).member).toBe(unopened);
+        rmSync(userFile, { recursive: true });
+        writeFileSync(beside, JSON.stringify(unread));
+        expect((await (await runtimeIn(checkout)).status(checkout)).member).toBe(
+            unreadList("eidnara.json", NO_ARRAY),
+        );
     });
 });

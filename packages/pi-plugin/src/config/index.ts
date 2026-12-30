@@ -81,8 +81,9 @@ export interface LoadPiConfigResult {
     isHomeDeclined: boolean;
     warnings: string[];
     /**
-     * The sentence on the user's file where its list of transient tools cannot be read, which `warnings` holds first.
-     * `stored` is for a text that Pi's session keeps: the file by its name, with no directory.
+     * What says that the user's list of transient tools cannot be read. `shown` is the loader's sentence, which
+     * `warnings` holds first, behind `[user config] `. `stored` is that sentence for the status, whose text Pi's session
+     * keeps: it names the file with no directory.
      */
     unreadTransientTools?: { shown: string; stored: string } | undefined;
     loadedFromPaths: string[];

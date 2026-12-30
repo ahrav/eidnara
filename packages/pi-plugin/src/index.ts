@@ -776,6 +776,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         projectIdentity: string;
         config: LoadPiConfigResult["config"];
         admission: ConfigAdmission;
+        unreadTransientTools: LoadPiConfigResult["unreadTransientTools"];
         context_researcherConfig: PiContextResearcherConfig | undefined;
     };
 
@@ -797,13 +798,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     function buildProjectDeps(
         dir: string,
         identity: string,
-        { config: cfg, admission }: LoadPiConfigResult,
+        { config: cfg, admission, unreadTransientTools }: LoadPiConfigResult,
     ): ResolvedPiProjectDeps {
         return {
             projectDir: dir,
             projectIdentity: identity,
             config: cfg,
             admission,
+            unreadTransientTools,
             context_researcherConfig: resolveContextResearcherFromConfig(cfg),
         };
     }
@@ -1084,7 +1086,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 memoryNotice: memoryExtractionNotice(cfg, admission),
                 unreadFileNotice: [
                     unreadProjectFileNotice(ctx.cwd),
-                    loaded.unreadTransientTools?.stored,
+                    deps.unreadTransientTools?.stored,
                 ]
                     .filter((text) => text !== undefined)
                     .join("\n"),
@@ -1165,10 +1167,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     });
     pi.on("session_start", (_event, ctx) => {
         const shown = globalThis as Record<symbol, unknown>;
-        const unread = loaded.unreadTransientTools?.shown;
-        if (!ctx.hasUI || unread === undefined || shown[PI_UNREAD_LIST_NOTICE_SHOWN] === true)
-            return;
+        if (!ctx.hasUI || shown[PI_UNREAD_LIST_NOTICE_SHOWN] === true) return;
         try {
+            const unread = resolveCurrentProjectDeps(ctx).unreadTransientTools?.shown;
+            if (unread === undefined) return;
             ctx.ui.notify(`Eidnara config warning: ${unread}`, "warning");
             shown[PI_UNREAD_LIST_NOTICE_SHOWN] = true;
         } catch (error) {
