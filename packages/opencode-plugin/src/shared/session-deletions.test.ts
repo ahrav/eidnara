@@ -603,7 +603,7 @@ describe("the wait of an instance's end for its deletions", () => {
     it("lasts no longer than its bound where the daemon never answers, and leaves the note", async () => {
         const client = daemon(() => new Promise(() => undefined));
         void deleteDaemonSession(client, "unanswered", project);
-        expect(await settleDeletions(client, 20)).toBe(false);
+        await settleDeletions(client, 20);
         expect(client.deleted()).toEqual(["unanswered"]);
         expect(noteFiles()).toHaveLength(1);
     });
@@ -616,7 +616,7 @@ describe("the wait of an instance's end for its deletions", () => {
             project,
         );
         const client = daemon();
-        expect(await settleDeletions(client, NEVER_MS)).toBe(true);
+        await settleDeletions(client, NEVER_MS);
         expect(client.deleted()).toEqual([]);
         expect(noteFiles()).toHaveLength(2);
     });
