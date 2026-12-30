@@ -62,7 +62,7 @@
     {"name": "the dotted capital I lowers to an i and a combining dot, which splits", "query": "\u0130stanbul", "terms": ["stanbul"]},
     {"name": "the capital sharp s lowers to the small one", "query": "STRA\u1e9eE", "terms": ["stra\u00dfe"]},
     {"name": "a ligature is a letter", "query": "\ufb01le", "terms": ["\ufb01le"]},
-    {"name": "a combining accent splits a word", "query": "cafe\u0301 au", "terms": ["cafe", "au"]},
+    {"name": "a combining accent splits a word", "query": "cafe\u0301 au", "plugin": ["caf\u00e9", "au"], "crate": ["cafe", "au"], "why": "the plugin composes a word of the query with its mark where Unicode has one character for the two, and the crate takes the query as it is given"},
     {"name": "a precomposed accent does not", "query": "caf\u00e9 au", "terms": ["caf\u00e9", "au"]},
     {"name": "a virama splits a word on both sides", "query": "\u0915\u094d\u0937", "terms": []},
     {"name": "an object id is one term", "query": "mem_0123456789abcdef0123456789abcdef", "terms": ["mem_0123456789abcdef0123456789abcdef"]},

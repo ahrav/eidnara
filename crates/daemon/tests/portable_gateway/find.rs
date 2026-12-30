@@ -1158,3 +1158,20 @@ async fn a_word_that_form_c_shortens_misses_a_text_in_other_characters_than_its_
         );
     }
 }
+
+/// Form C makes one letter of a Korean syllable typed in its parts, which is too short to be a term, so the word is
+/// taken as it is sent. It finds the row that holds the same characters, alone and behind a stop word. A gateway that
+/// takes the form reads no page for the first query and answers the row of the stop word for the second.
+#[tokio::test]
+async fn one_korean_syllable_typed_in_its_parts_keeps_its_term() {
+    let daemon = Daemon::start().await;
+    let syllable = "\u{1112}\u{1161}\u{11ab}";
+    let written = rows(&daemon, &[syllable, "the lamp"]).await;
+    let mut gateway = frozen(&daemon);
+    let handle = bound(&mut gateway, "b-1", "ws-alpha").await;
+    let only = found(vec![result(&written[0].object_id, 1)], complete());
+    for query in [syllable, &format!("the {syllable}")] {
+        let answer = find(&gateway, &find_request(&handle, query, 10)).await;
+        assert_eq!(decoded(&answer), only, "{query:?}");
+    }
+}

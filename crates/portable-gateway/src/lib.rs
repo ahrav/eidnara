@@ -933,7 +933,8 @@ impl<D: Daemon> Gateway<D> {
     /// the search answers no result, the candidates' among them, and `unavailable` for each source that was searched.
     ///
     /// The search takes its terms from the query, each word of it in Unicode's Normalization Form C where that form is
-    /// shorter, unless the query would then pass 4,096 bytes; no row and no candidate is composed. It leaves out the stop
+    /// shorter and leaves the word a term that it has, unless the query would then pass 4,096 bytes; no row and no
+    /// candidate is composed. It leaves out the stop
     /// words that the contract's document lists for this
     /// build where another term stands and the other terms, joined by spaces, take at most 4,096 bytes. It reads each
     /// source in the

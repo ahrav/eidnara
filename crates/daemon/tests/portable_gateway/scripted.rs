@@ -951,6 +951,8 @@ async fn a_page_is_asked_with_the_terms_of_the_composed_query() {
         ("la TA\u{302}CHE", "la t\u{e2}che"),
         // No term but a stop word is left, so the composed query is asked as it stands.
         ("the a\u{302}", "the \u{e2}"),
+        // The form of this word is one letter and no term, so the word is asked for as it is sent.
+        ("the \u{1112}\u{1161}\u{11ab}", "\u{1112}\u{1161}\u{11ab}"),
         // Form KC would shorten this word and Form C keeps it.
         ("\u{ff76}\u{ff9e}\u{ff7d}", "\u{ff76}\u{ff9e}\u{ff7d}"),
         // The mark shortens the word, and the form replaces its other letter as well.

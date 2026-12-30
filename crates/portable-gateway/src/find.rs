@@ -67,7 +67,8 @@ const STOP_WORDS: [&str; 32] = [
 /// holds fewer characters than the word as it is sent: a word typed with a letter and a combining mark then has the
 /// terms of its Form C, which has one character for the two. A word that the form does not shorten, as one with a
 /// letter that it takes apart or with marks that it only puts in another order, stays as it is sent, since a row that
-/// holds the same characters would be missed. A query of ASCII is in the form already, and one that would pass
+/// holds the same characters would be missed. So does a word whose terms the form would leave too short to be one, as
+/// one Korean syllable sent in its parts. A query of ASCII is in the form already, and one that would pass
 /// [`MAX_QUERY_BYTES`], which the daemon's read refuses, stays as it is sent whole. The plugins' `composed` in
 /// `packages/opencode-plugin/src/tools/eidnara-search/bounds.ts` follows this rule but for the bound and the white space
 /// that its comment names.
@@ -77,8 +78,9 @@ fn composed(query: &str) -> String {
     }
     let words = query.split_inclusive(char::is_whitespace).map(|word| {
         let form: String = word.nfc().collect();
-        let shorter = form.chars().count() < word.chars().count();
-        if shorter { form } else { word.to_owned() }
+        let loses_terms = query_terms(&form).is_empty() && !query_terms(word).is_empty();
+        let is_taken = form.chars().count() < word.chars().count() && !loses_terms;
+        if is_taken { form } else { word.to_owned() }
     });
     let composed: String = words.collect();
     if composed.len() > MAX_QUERY_BYTES {

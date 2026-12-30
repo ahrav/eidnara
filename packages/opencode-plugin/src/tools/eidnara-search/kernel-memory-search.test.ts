@@ -2454,6 +2454,13 @@ describe("searchKernelMemoryRows for a word that Unicode writes in two forms", (
         expect(hits?.map((hit) => hit.matchType)).toEqual(["exact"]);
     });
 
+    test("one Korean syllable typed in its parts keeps its term", () => {
+        // Form C makes it one letter, which is too short to be a term.
+        const syllable = "\u1112\u1161\u11ab";
+        const rows = rowsOf(`${syllable} one`, "the lamp");
+        for (const query of [syllable, `${syllable}!`]) expect(found(rows, query)).toEqual([0]);
+    });
+
     test("the form is Form C, and its characters are code points", () => {
         // Form KC would shorten the first word. Form C gives the second one character for one, of fewer UTF-16 units.
         for (const word of ["\uff76\uff9e\uff7d", "\u{2f800}\u5b57"])
