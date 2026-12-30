@@ -190,3 +190,30 @@ async fn an_erase_beside_a_connection_that_stays_taken_answers_ahead_of_its_dead
     assert_eq!(session.join().unwrap(), Ok(()), "{answer}");
     assert_eq!(answer["erase"], pending("write_ahead_log"));
 }
+
+/// The bound of the wait for the log begins at the log. The claim consumer passes the erase's commit later than that bound
+/// is long, and the log is free then: the first call is `done`. It rejects a bound that is taken where the settlement
+/// begins, which the wait for the consumer spends.
+#[tokio::test]
+async fn a_long_wait_for_the_consumer_leaves_the_log_its_own() {
+    let daemon = claims::start().await;
+    let store = daemon.store();
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    materialize(&store);
+    let tip = daemon.tip();
+    let consumer = claims::behind(
+        {
+            let store = daemon.store();
+            move || store.tip().unwrap() > tip
+        },
+        move || {
+            // Past the five seconds of the daemon's `READ_WAIT`.
+            std::thread::sleep(Duration::from_millis(5_100));
+            materialize(&store);
+        },
+    );
+    let answer = write_within(&daemon, "erase", erase("note"), 30_000).await;
+    assert_eq!(answer["erase"], done());
+    assert_eq!(answer["receipt"]["replayed"], false);
+    consumer.join().unwrap();
+}
