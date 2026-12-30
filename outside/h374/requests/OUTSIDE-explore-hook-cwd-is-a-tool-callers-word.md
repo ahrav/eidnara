@@ -11,7 +11,8 @@ Seat h374 (explore, system; O5.2, and the invariant that no caller selects its o
 head of `eid/eid-1/2167-gateway-serves-capture` (`cd8a1ac191`); Claude Code 2.1.358, headless and at a pseudo
 terminal with `--allowedTools Bash`; a scripted model. Branch `eid-outside/eid-1/outside-h374-system`,
 `outside/h374/` (`rig/hook.ts`, the constant `dir`; `rig/steps-tty-15.json`, `-16.json`;
-`records/hooklog/cwd-1.jsonl`, `tty-15-cwd.jsonl`, `tty-16-project-dir.jsonl`).
+`records/hooklog/cwd-1.jsonl`, `tty-15-cwd.jsonl`, `tty-16-project-dir.jsonl`, `tty-17-last-project-dir.jsonl`,
+`tty-18-select-cwd.jsonl`, `tty-19-select-project-dir.jsonl`).
 
 **What I saw.** Every hook event of Claude Code carries `cwd`. It is the session's working directory at that moment,
 and the model moves it: a call of the harness's own shell tool with `cd nested && pwd` changed the `cwd` of every later
@@ -63,8 +64,21 @@ result under the nested checkout.
 
 **What it means.** In this run the product refused the moved Bind's `offer`, so the damage was a lost rule and not a
 rule in another project's memory. A hook that also named its host session by the directory would have had the offer
-accepted there, and the selection of such a hook reads the other project's rules into the session: Find and Read need
-no queue. A plain subdirectory is harmless, since the mapped Bind finds the same root (`cap-21-subdir`).
+accepted there. The selection has no such stop, since Find and Read need no queue, and a run shows it
+(`tty-18-select-cwd`, selection alone; the nested checkout's memory holds one rule, typed in a session of its own):
+behind the model's `cd`, the user's message "Please deploy the nested module h374nested1 now." got
+`"select":{"results":1,"lines":1}` under the nested checkout, and the model's request held
+
+```text
+UserPromptSubmit hook success: <eidnara-memory>
+[…]
+- User stated: Never deploy the nested module h374nested1 on Fridays. (mem_cdb5d44c4eaa3265e905ee2cfbe06e4a@1, written by assistant)
+</eidnara-memory>
+```
+
+in a session that was started in the outer project, whose own memory holds no such record (`{"root":0}`). With the
+hook mapping the directory the harness was started in (`tty-19-select-project-dir`) no request of the session holds
+that rule. A plain subdirectory is harmless, since the mapped Bind finds the same root (`cap-21-subdir`).
 
 **Where it stands.** In the host. In the contract there is a sentence that such a host could read the other way:
 "A host that maps a session it already started passes the working directory that session reports, not the spelling

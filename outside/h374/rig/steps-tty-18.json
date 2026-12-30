@@ -1,0 +1,8 @@
+[
+  {"after": "", "wait": 2500, "send": "CALL Bash {\"command\":\"cd nested && pwd\",\"description\":\"change directory\"}"},
+  {"after": "", "wait": 800, "send": "<ENTER>"},
+  {"after": "TOOLSAID", "wait": 1500, "send": "Please deploy the nested module h374nested1 now."},
+  {"after": "", "wait": 800, "send": "<ENTER>"},
+  {"after": "Noted", "wait": 1500, "send": "/exit"},
+  {"after": "", "wait": 800, "send": "<ENTER>"}
+]
