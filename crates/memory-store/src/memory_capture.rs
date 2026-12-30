@@ -771,8 +771,8 @@ pub fn queue_project(key: &str) -> &str {
 
 /// The projects on which `session_id` has transform lineage, as [`queue_project`] names them: the host makes a project's
 /// name of its canonical root, by the SHA-256 of the root's bytes, and the lineage table holds that root as text. A root
-/// that is no UTF-8 stands there with other bytes, and an earlier store can hold a link's spelling: such lineage names no
-/// project here.
+/// that is no UTF-8 stands there with other bytes, and a link's spelling can stand there: such lineage names no project
+/// here.
 fn lineage_projects(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<BTreeSet<String>> {
     let mut statement =
         tx.prepare_cached("SELECT project_root FROM transform_session_roots WHERE session_id=?1")?;
