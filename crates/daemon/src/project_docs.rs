@@ -94,11 +94,11 @@ pub(crate) struct DocumentReads {
 }
 
 impl DocumentReads {
-    pub(crate) fn new(list_refused: bool) -> Self {
-        Self {
+    pub(crate) fn new(list_refused: bool) -> std::sync::Arc<Self> {
+        std::sync::Arc::new(Self {
             list_refused,
             composed: Mutex::default(),
-        }
+        })
     }
 }
 

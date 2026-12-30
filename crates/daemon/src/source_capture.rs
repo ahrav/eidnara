@@ -276,7 +276,7 @@ pub(crate) struct SourceCapture {
     /// Each project's repository identity, fixed for the incarnation once a derivation settles it, so a repository that changes mid-incarnation moves its documents at the next restart rather than between passes.
     repository_ids: Mutex<HashMap<String, RepositoryIdentity>>,
     swept_paths: Mutex<HashSet<String>>,
-    /// The latest composition of each project whose list and reads a documents batch applied ([`ComposedReads::order`]). A job runs behind its pass's response, so it can run behind the job of a pass that composed later, and then applies nothing.
+    /// The latest composition of each project whose list a documents batch applied ([`ComposedReads::order`]), recorded ahead of the batch's reads, so that one which fails behind its sweep still holds off an earlier one. A job runs behind its pass's response, so it can run behind the job of a pass that composed later, and its documents batch then applies nothing.
     applied_compositions: Mutex<HashMap<String, u64>>,
     /// The number of the last `session.delete`, which advances it under the capture commit gate. A job whose session was deleted since it was taken publishes nothing ([`crate::memory_capture::DeletedSessions::deleted_since`]).
     delete_epoch: AtomicU64,
@@ -1159,7 +1159,7 @@ impl CaptureJob {
     /// - Identity: the project, its repository identity ([`crate::repository_identity`]), and the path. A derivation the environment cuts short refuses every read as `documents_refused`, retires nothing at a listed path, publishes nothing, and memoizes nothing.
     /// - A path whose read settles its current lineage (text to publish, unchanged text, or a verified missing file) first retires every live row this capture's domain owns for the path under another repository identity.
     /// - Text whose bytes equal the live revision's artifact is unchanged.
-    /// - Other text publishes at the lineage's historical head plus one, which the descriptor commit checks as the expected head; a head that moved refuses as `documents_refused`.
+    /// - Other text publishes at the lineage's historical head plus one, which the descriptor commit checks as the expected head; a head that moved refuses as `documents_refused`, and text that exact retention refuses keeps the row the path has.
     /// - `documents_refused` also counts every read the pass's capture drops before this batch handles it: a refused or dropped handoff, a job that ends before the batch, a deadline, a failed preview, or a failed retirement.
     /// - A verified missing file retires its live revision when this capture's domain owns it; every other read is counted and retires nothing.
     /// - Ahead of the reads, the project's rows at paths that the pass's list does not hold retire ([`Self::retire_unlisted`]), whatever the reads found and whether or not the identity was derived.
@@ -1315,13 +1315,7 @@ impl CaptureJob {
                 run_hook(&self.capture.before_stale_sweep);
             }
             let settled_paths: Vec<&str> = settled.iter().map(DocumentPath::as_str).collect();
-            let stale = stale_documents(
-                preview,
-                &self.budget,
-                project_id,
-                repository_id,
-                &settled_paths,
-            )?;
+            let stale = stale_documents(preview, project_id, repository_id, &settled_paths)?;
             Ok(DocumentPlan {
                 steps,
                 stale,
@@ -1426,7 +1420,7 @@ impl CaptureJob {
             if composed.list_refused {
                 return Ok(Vec::new());
             }
-            document_rows(preview, &self.budget, project_id, |_, path| {
+            document_rows(preview, project_id, |_, path| {
                 !(composed.reads.iter()).any(|(listed, _)| listed.as_str() == path)
             })
         })?;
@@ -1871,7 +1865,6 @@ const DOCUMENT_PAGE_ROWS: std::num::NonZeroUsize = std::num::NonZeroUsize::new(2
 /// The live capture-domain document rows of `project_id` at a path in `paths` whose `repository_id` differs from `repository_id`: lineages an earlier identity of the same checkout left live.
 fn stale_documents(
     preview: &kernel::Envelope<'_>,
-    budget: &EvalBudget,
     project_id: &str,
     repository_id: &str,
     paths: &[&str],
@@ -1879,7 +1872,7 @@ fn stale_documents(
     if paths.is_empty() {
         return Ok(Vec::new());
     }
-    document_rows(preview, budget, project_id, |repository, path| {
+    document_rows(preview, project_id, |repository, path| {
         repository != Some(repository_id) && paths.contains(&path)
     })
 }
@@ -1887,7 +1880,6 @@ fn stale_documents(
 /// The live capture-domain document rows of `project_id` that `selects` takes by their `repository_id` and their `relative_path`.
 fn document_rows(
     preview: &kernel::Envelope<'_>,
-    budget: &EvalBudget,
     project_id: &str,
     selects: impl Fn(Option<&str>, &str) -> bool,
 ) -> Result<Vec<String>, KernelError> {
@@ -1913,7 +1905,6 @@ fn document_rows(
                 .map(|row| row.object_id.clone()),
         );
         match page.next {
-            Some(_) if budget.is_exhausted() => return Err(KernelError::Deadline),
             Some(next) => after = Some(next),
             None => return Ok(selected),
         }

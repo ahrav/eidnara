@@ -10893,9 +10893,8 @@ impl HandlerCore {
                 &binding.harness,
             );
         // The pass leaves the configured documents it reads for its prompt here, and capture takes them once the response is built.
-        let list_refused = binding.config.project_doc_files_refused;
         let document_reads = (consents && binding.config.inject_docs)
-            .then(|| Arc::new(project_docs::DocumentReads::new(list_refused)));
+            .then(|| project_docs::DocumentReads::new(binding.config.project_doc_files_refused));
         let capture = consents.then(|| source_capture::Offer {
             profile: serializer_profile,
             session_id: parsed.session_id.clone(),

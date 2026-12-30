@@ -3271,12 +3271,14 @@ fn apply_key(
             }
         }
         ConfigKey::ProjectDocsFiles => {
+            let block = tier.get("project_docs");
+            let mut refused = block.is_some_and(|block| !block.is_object());
             if let Some(value) = tier.pointer(pointer) {
                 // The warning names the pointer and an index only: a configured path is the user's own text and stays out of logs.
                 let entries: Option<Vec<&str>> = value
                     .as_array()
                     .and_then(|items| items.iter().map(Value::as_str).collect());
-                cfg.project_doc_files_refused = true;
+                refused = true;
                 match entries {
                     None => warnings.push(format!(
                         "ignoring {pointer}: not an array of strings; the default documents are read"
@@ -3284,7 +3286,7 @@ fn apply_key(
                     Some(entries) => match crate::project_docs::admit_document_paths(&entries) {
                         Ok(files) => {
                             cfg.project_doc_files = files;
-                            cfg.project_doc_files_refused = false;
+                            refused = false;
                         }
                         Err(index) => warnings.push(format!(
                             "ignoring {pointer}: entry {index} is not an admissible document path; the default documents are read"
@@ -3292,6 +3294,7 @@ fn apply_key(
                     },
                 }
             }
+            cfg.project_doc_files_refused = refused;
         }
         ConfigKey::TemporalAwareness => {
             if let Some(enabled) = tier.pointer(pointer).and_then(Value::as_bool) {
@@ -5302,6 +5305,12 @@ mod tests {
             {
                 assert!(!warnings[0].contains(entry), "{warnings:?} leaks {entry:?}");
             }
+        }
+        for block in [serde_json::json!(["A.md"]), serde_json::json!("A.md")] {
+            let user = serde_json::json!({ "project_docs": block });
+            let (cfg, _) = merge_tiers_with_warnings(Some(&user), None);
+            assert_eq!(cfg.project_doc_files, default, "{block}");
+            assert!(cfg.project_doc_files_refused, "{block}");
         }
     }
 

@@ -114,7 +114,7 @@ pub(super) async fn pass_on(handler: &Handler, route: RouteHandle, request: Valu
 }
 
 pub(super) async fn settle(handler: &Handler) {
-    for _ in 0..500 {
+    for _ in 0..1_000 {
         if handler.source_capture.is_idle() {
             return;
         }
@@ -3002,7 +3002,7 @@ async fn a_missing_document_retires_only_the_captures_own_lineage() {
     let (handler, _dir, project) = capture_handler(capture_config(true), true).await;
     document_pass(&handler, "base-0").await;
     let store = kernel_store(&handler);
-    publish_under_another_domain(&store, &project, "ARCHITECTURE.md");
+    publish_under_another_domain(&store, &project, &["ARCHITECTURE.md".to_owned()]);
     let foreign = live_document(&store, "ARCHITECTURE.md");
     assert_eq!(foreign.len(), 1);
     let missing = report(&handler)["documents_missing"].as_u64().unwrap();
@@ -3019,8 +3019,8 @@ async fn a_missing_document_retires_only_the_captures_own_lineage() {
     );
 }
 
-/// Publishes a `repository_documents` row of `project` at `path` that another producer's domain owns. A pass of the project has ensured the project's scope.
-fn publish_under_another_domain(store: &KernelStore, project: &Path, path: &str) {
+/// Publishes a `repository_documents` row of `project` at each of `paths` that another producer's domain owns. A pass of the project has ensured the project's scope.
+fn publish_under_another_domain(store: &KernelStore, project: &Path, paths: &[String]) {
     let binding = kernel_routes::ProjectBinding::new(project);
     store
         .commit(
@@ -3041,13 +3041,13 @@ fn publish_under_another_domain(store: &KernelStore, project: &Path, path: &str)
             },
         )
         .unwrap();
-    let digest = binding.digest().to_owned();
-    let unit = crate::harness_sources::SourceUnit {
+    let digest = binding.digest();
+    let unit = |path: &String| crate::harness_sources::SourceUnit {
         class: OccurrenceClass::RepositoryDocuments,
         identity: vec![
-            ("project_id", digest.clone()),
-            ("repository_id", digest),
-            ("relative_path", path.to_owned()),
+            ("project_id", digest.to_owned()),
+            ("repository_id", digest.to_owned()),
+            ("relative_path", path.clone()),
         ],
         revision: "1".to_owned(),
         representation: crate::harness_sources::Representation::Text,
@@ -3056,15 +3056,18 @@ fn publish_under_another_domain(store: &KernelStore, project: &Path, path: &str)
         not_typed: false,
         outcome: None,
     };
-    crate::harness_sources::SourcePublisher {
+    let scope_id = binding.scope_id();
+    let publisher = crate::harness_sources::SourcePublisher {
         kernel: store,
         domain_id: "other-producer",
-        scope_id: Some(&binding.scope_id()),
+        scope_id: Some(&scope_id),
         egress: kernel::ProviderEgress::LocalOnly,
         sensitivity: kernel::Sensitivity::Sensitive,
+    };
+    for batch in paths.chunks(MAX_SOURCE_BATCH_UNITS) {
+        let units: Vec<_> = batch.iter().map(unit).collect();
+        crate::harness_sources::publish_screened(&publisher, &units, now_ms(), None).unwrap();
     }
-    .publish(&unit, now_ms())
-    .unwrap();
 }
 
 /// A rename is a retirement at the old path and a publication at the new one, in one pass.
@@ -4246,7 +4249,7 @@ async fn a_reused_block_another_project_and_another_domain_end_no_document() {
     std::fs::write(other.join("STRUCTURE.md"), "# another project\n").unwrap();
     document_pass_at(&handler, &other, 300, "base-o").await;
     let of_other_project = captured_document(&store, "STRUCTURE.md");
-    publish_under_another_domain(&store, &project, "FOREIGN.md");
+    publish_under_another_domain(&store, &project, &["FOREIGN.md".to_owned()]);
     let of_other_domain = captured_document(&store, "FOREIGN.md");
     let rows = [own, of_other_project, of_other_domain];
     assert_eq!(evidence_is_live(&store, &rows), [true; 3]);
@@ -4270,11 +4273,11 @@ async fn a_reused_block_another_project_and_another_domain_end_no_document() {
     assert_eq!(evidence_is_live(&store, &rows), [false, true, true]);
 }
 
-/// A `project_docs.files` that the loader refuses stands for no list of the user's: the default documents are read and captured in its place, and a document of the earlier list stays, also with its file changed. A valid shorter list then ends it. It rejects a sweep by the default list that stands in for the refused one.
+/// A `project_docs.files` that the loader refuses, or a `project_docs` that is no object, stands for no list of the user's: the default documents are read and captured in its place, and a document of the earlier list stays, also with its file changed. A valid shorter list then ends it. It rejects a sweep by the default list that stands in for the refused one.
 #[tokio::test]
 async fn a_refused_list_ends_no_document() {
-    let loaded = |files: Value| {
-        let user = json!({ "project_docs": { "files": files } });
+    let loaded = |block: Value| {
+        let user = json!({ "project_docs": block });
         let (read, _) = crate::config::merge_tiers_with_warnings(Some(&user), None);
         DaemonConfig {
             project_doc_files: read.project_doc_files,
@@ -4282,40 +4285,52 @@ async fn a_refused_list_ends_no_document() {
             ..capture_config(true)
         }
     };
-    let (handler, _dir, project) = capture_handler(loaded(json!(["GUIDE.md"])), true).await;
+    let listed = |path: &str| loaded(json!({ "files": [path] }));
+    let (handler, _dir, project) = capture_handler(listed("GUIDE.md"), true).await;
     std::fs::write(project.join("GUIDE.md"), "# guide\n").unwrap();
     std::fs::write(project.join("ARCHITECTURE.md"), "# default\n").unwrap();
     document_pass(&handler, "base-1").await;
     let store = kernel_store(&handler);
     let guide = [captured_document(&store, "GUIDE.md")];
     std::fs::write(project.join("GUIDE.md"), "# changed\n").unwrap();
-    for (round, refused) in [json!(["GUIDE.md", "GUIDE.md"]), json!("GUIDE.md")]
-        .into_iter()
-        .enumerate()
+    for (round, refused) in [
+        json!({ "files": ["GUIDE.md", "GUIDE.md"] }),
+        json!({ "files": "GUIDE.md" }),
+        json!(["GUIDE.md"]),
+    ]
+    .into_iter()
+    .enumerate()
     {
         rebind(&handler, &project, loaded(refused));
         document_pass(&handler, &format!("base-r{round}")).await;
         assert_eq!(captured_paths(&store), ["ARCHITECTURE.md", "GUIDE.md"]);
         assert_eq!(evidence_is_live(&store, &guide), [true]);
     }
-    rebind(&handler, &project, loaded(json!(["ARCHITECTURE.md"])));
+    rebind(&handler, &project, listed("ARCHITECTURE.md"));
     document_pass(&handler, "base-2").await;
     assert_eq!(captured_paths(&store), ["ARCHITECTURE.md"]);
     assert_eq!(evidence_is_live(&store, &guide), [false]);
 }
 
-/// A pass that composed earlier and whose job runs behind the job of a later one applies nothing: the later list and the later text stay, whichever of the two lists is the shorter. The older session's next composition decides again. It rejects a rule by which the job that runs last decides.
+/// A pass that composed earlier and whose job runs behind the job of a later one applies nothing: the later list and the later text stay, whichever of the two lists is the shorter. The older session's next composition decides again, and a late job of another project applies its own. It rejects a rule by which the job that runs last decides, and one order kept for all projects.
 #[tokio::test]
 async fn a_late_job_of_an_earlier_composition_applies_nothing() {
     let both = ["ARCHITECTURE.md", "docs/GUIDE.md"];
     for (older, newer) in [(&both[..], &both[..1]), (&both[..1], &both[..])] {
-        let (handler, _dir, project) = capture_handler(docs_config(&both), true).await;
+        let (handler, dir, project) = capture_handler(docs_config(&both), true).await;
+        let other = dir.path().join("other");
+        std::fs::create_dir_all(&other).unwrap();
+        std::fs::write(other.join("ARCHITECTURE.md"), "# other\n").unwrap();
         std::fs::create_dir_all(project.join("docs")).unwrap();
         std::fs::write(project.join("ARCHITECTURE.md"), "# earlier\n").unwrap();
         std::fs::write(project.join("docs/GUIDE.md"), "# guide\n").unwrap();
-        for (route, list) in [(8, older), (9, newer)] {
+        for (route, root, list) in [
+            (8, &project, older),
+            (9, &project, newer),
+            (10, &other, &both[..]),
+        ] {
             let session = format!("ses-{route}");
-            let mut bound = binding_with_harness(project.to_str().unwrap(), "opencode", &session);
+            let mut bound = binding_with_harness(root.to_str().unwrap(), "opencode", &session);
             bound.config = docs_config(list);
             handler.bind_route(test_route(route), bound);
         }
@@ -4334,6 +4349,7 @@ async fn a_late_job_of_an_earlier_composition_applies_nothing() {
             after
         };
         let late = composed(8, "first").await;
+        let of_other = composed(10, "first").await;
         std::fs::write(project.join("ARCHITECTURE.md"), "# later\n").unwrap();
         composed(9, "first").await.run();
         settle(&handler).await;
@@ -4354,10 +4370,15 @@ async fn a_late_job_of_an_earlier_composition_applies_nothing() {
         composed(8, "second").await.run();
         settle(&handler).await;
         assert_eq!(captured_paths(&store), older);
+
+        of_other.run();
+        settle(&handler).await;
+        let captured = live(&store, OccurrenceClass::RepositoryDocuments);
+        assert_eq!(captured.len(), older.len() + 1);
     }
 }
 
-/// A budget that ends while a document read is under way ends that read: the job reports the deadline and counts its reads as refused, where the document it would have found unchanged stands. It rejects a read that goes on past the job's budget.
+/// A budget that ends while the plan reads the documents ends the batch: the job reports the deadline and counts its reads as refused, where the document it would have found unchanged stands. It rejects a read whose budget is looked at ahead of it alone.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_document_read_ends_with_the_jobs_budget() {
     let (handler, _dir, project) = capture_handler(docs_config(&["ARCHITECTURE.md"]), true).await;
@@ -4377,6 +4398,27 @@ async fn a_document_read_ends_with_the_jobs_budget() {
     assert_eq!(count(&handler, "deadline") - deadlines, 1);
     assert_eq!(count(&handler, "documents_refused") - refused, 1);
     assert_eq!(captured_paths(&kernel_store(&handler)), ["ARCHITECTURE.md"]);
+}
+
+/// The sweep passes every page of the project's rows: eight documents end among 600 rows of another domain, which stand between them in the order that a page reads. It rejects a sweep of the first page alone, but where all eight stand in it, once in about a thousand runs.
+#[tokio::test]
+async fn an_emptied_list_ends_documents_on_every_page() {
+    let paths = [
+        "A.md", "B.md", "C.md", "D.md", "E.md", "F.md", "G.md", "H.md",
+    ];
+    let (handler, _dir, project) = capture_handler(docs_config(&paths), true).await;
+    for path in paths {
+        std::fs::write(project.join(path), format!("# {path}\n")).unwrap();
+    }
+    document_pass(&handler, "base-1").await;
+    let store = kernel_store(&handler);
+    assert_eq!(captured_paths(&store), paths);
+    let mut foreign: Vec<String> = (0..600).map(|n| format!("foreign/{n:03}.md")).collect();
+    foreign.sort_unstable();
+    publish_under_another_domain(&store, &project, &foreign);
+    rebind(&handler, &project, docs_config(&[]));
+    document_pass(&handler, "base-2").await;
+    assert_eq!(captured_paths(&store), foreign);
 }
 
 /// The stored prompt text of `session_id` in the Memory Store.
