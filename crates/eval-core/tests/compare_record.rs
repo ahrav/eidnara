@@ -807,6 +807,7 @@ fn a_manifest_and_a_head_state_what_the_run_was() {
     };
     let lived = LivedRun {
         sandbox: Some(LivedSandbox::On),
+        configuration: Some(json!({"memory": {"auto_capture": false}})),
         search_route: Some(LivedSearchRoute::FixtureScan),
         search_admission: Some(json!({"state": "invented", "waiting": 0})),
         fused_searches: Some(vec![true, false]),
@@ -824,6 +825,8 @@ fn a_manifest_and_a_head_state_what_the_run_was() {
         (r#""estimated""#, r#""measured""#),
         (r#"{"count":7}"#, unseen),
         ("[true,false]", "[]"),
+        // Two arms of one cell under two files agree as two under one do: the head states it, and no step compares it.
+        (r#"{"memory":{"auto_capture":false}}"#, "{}"),
         (
             r#"{"state":"invented","waiting":0}"#,
             r#""an invented word""#,
@@ -947,6 +950,11 @@ fn what_the_stated_members_do_not_hold_is_refused_by_name() {
         (r#"[true,false]"#, r#"[true,"PLANTED"]"#, "fused_searches"),
         (r#""on""#, "null", "sandbox"),
         (r#""fixture_scan""#, "null", "search_route"),
+        (
+            r#"{"memory":{"auto_capture":false}}"#,
+            "null",
+            "configuration",
+        ),
         (
             r#"{"state":"invented","waiting":0}"#,
             "null",

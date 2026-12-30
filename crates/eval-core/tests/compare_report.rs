@@ -214,8 +214,8 @@ fn the_report_says_what_the_run_was_and_what_ran() {
     );
 }
 
-/// Rejects a head that is silent on what its arm lived, an empty store read as memory that did not
-/// help, a store of one memory read as an empty one, a late answer read as none, a price, an
+/// Rejects a head that is silent on what its arm lived, a turned default that leaves the page of
+/// the arm's own file, an empty store read as memory that did not help, a store of one memory read as an empty one, a late answer read as none, a price, an
 /// estimate printed as a measurement, and a route named as started where the daemon refused it.
 #[test]
 fn the_report_says_what_each_arm_lived() {
@@ -261,6 +261,19 @@ fn the_report_says_what_each_arm_lived() {
         "- stored memories: fresh project count 1, aged project not stated"
     );
     assert!(!one.contains(&none_stored), "{one:?}");
+    // What a run laid over an arm's file is printed as the head states it: an arm under a turned
+    // default has another page than one under the arm's own file, and that one says so too.
+    let laid = text_of(|run| {
+        let turned =
+            json!({"memory": {"auto_capture": false}, "history_summarizer": {"model": null}});
+        run_at(run, 2).configuration = Some(turned);
+        run_at(run, 0).configuration = Some(json!({}));
+    });
+    let turned = "- configuration: the arm's own file; laid over it: history_summarizer (model \
+                  none), memory (auto_capture false)";
+    assert_eq!(under(&laid, FRESH)[1], turned);
+    let own = "- configuration: the arm's own file; laid over it: none";
+    assert_eq!(under(&laid, "### invented-harness, aged, eidnara")[1], own);
     // With its memory off the product stored none either, and its arm gets no such line. Nor has
     // the harness alone a search route.
     let off = under(&text, "### invented-third, aged, eidnara_off");

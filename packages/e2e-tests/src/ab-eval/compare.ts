@@ -90,6 +90,8 @@ export interface Comparison {
     sandbox?: boolean;
     /** A built payload's `payload-manifest.json`: each daemon then answers a search by the production route. */
     productionSearchManifest?: string;
+    /** Laid over the file of each arm with Eidnara and over its daemon's. Each such arm's head states it. */
+    configuration?: Record<string, unknown>;
     /** What the manifest says of the run beside what it was asked to hold. */
     stated?: RunStated;
 }
@@ -124,6 +126,8 @@ export interface FixedInputs {
 /** What the arm of a record lived. */
 export interface LivedRun {
     sandbox: "on" | "off";
+    /** What the run laid over the file of an arm with Eidnara and over its daemon's: an object, empty where nothing was. */
+    configuration?: unknown;
     search_route?: "production" | "fixture_scan";
     search_admission?: unknown;
     fused_searches?: boolean[];
@@ -188,7 +192,7 @@ const ORDER = `
     fixed time permissions evidence model budget digest value
     task_budgets max_model_calls max_tool_calls max_tokens_in max_tokens_out hard_deadline_ms
     max_no_progress_iterations context_window_tokens
-    run sandbox search_route search_admission fused_searches stored_memories count
+    run sandbox configuration search_route search_admission fused_searches stored_memories count
     work_turns basis turns turn requests request_bytes input_tokens tasks
     task prompt_digest answer censored
     owner tokens_in cache_read cache_write tokens_out elapsed_ms model_calls tool_calls name key
@@ -196,7 +200,7 @@ const ORDER = `
     log bytes index store file wal shm processor_ms product_calls`.split(/\s+/);
 
 /** The members that hold any JSON, whose own members stand by their names. */
-const OPEN = ["value", "search_admission"];
+const OPEN = ["value", "configuration", "search_admission"];
 
 /** `value` with its members in the order of the form. */
 function inOrder(value: unknown): unknown {
@@ -796,6 +800,7 @@ export function livedRun(
     return {
         sandbox: ctx.sandboxDir ? "on" : "off",
         ...(runsEidnara(spec) && {
+            configuration: ctx.configuration ?? {},
             search_route: ctx.productionSearchManifest ? "production" : "fixture_scan",
             ...(searchAdmission !== null && { search_admission: searchAdmission }),
             fused_searches: fusedSearches,
@@ -864,6 +869,7 @@ async function runArm(
         workdir,
         sandboxDir: comparison.sandbox ? dir : "",
         productionSearchManifest: comparison.productionSearchManifest,
+        configuration: comparison.configuration,
         model: {
             id: inputs.model.identifier,
             contextTokens: inputs.budget.context_window_tokens,

@@ -197,6 +197,10 @@ pub struct ComparisonHead {
 pub struct LivedRun {
     #[serde(deserialize_with = "stated", skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<LivedSandbox>,
+    /// What the run laid over the file of an arm with Eidnara and over its daemon's: any JSON
+    /// value but null, an empty object where nothing was laid over them.
+    #[serde(deserialize_with = "stated", skip_serializing_if = "Option::is_none")]
+    pub configuration: Option<Value>,
     #[serde(deserialize_with = "stated", skip_serializing_if = "Option::is_none")]
     pub search_route: Option<LivedSearchRoute>,
     /// What the daemon's status reported of the route. Beside a stated `search_route`, a member left

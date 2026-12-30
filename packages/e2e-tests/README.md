@@ -583,6 +583,11 @@ turns and the probes and starts nothing. No command writes a workflow file or it
 (`src/ab-eval/workflow.ts`) makes both from a pair of projects, and `buildPair` (`src/ab-eval/world.ts`) generates such a
 pair.
 
+`--configuration <file>` lays a JSON object over the file of each arm with Eidnara and over its daemon's, member by
+member, and a null takes a member out: `{"compaction":{"enabled":false}}` lives the arms with the fold off. The arm
+`eidnara_off` keeps `memory.enabled` off whatever the file says. Each such arm's head states what was laid over its
+file, and the report prints it under what the arm lived. The inputs' tools have to be those that the arm then offers.
+
 With `--kind` the run is a run of record. The command then refuses to start without the sandbox, without a payload manifest
 for the production search route, on a checkout that is not clean, with a harness file that the checkout does not track, with
 a harness file of another release than the pinned one, and with labels, thresholds or a workflow that an arm could read, or

@@ -4731,7 +4731,10 @@ workflow, and age (`parse_comparison_record`). Its first line is the head:
 `schema` (`eval-compare-record/v1`), `harness`, `means`, `workflow`, `age`,
 `fixed`, and `tasks`, the count of lines that follow, so that a file cut short
 is refused. A head can also hold `run`, between `fixed` and `tasks`: what its
-arm lived. `sandbox` is `on` or `off`, as the arm was launched. `search_route`
+arm lived. `sandbox` is `on` or `off`, as the arm was launched. `configuration`
+is what the run laid over the file of an arm with Eidnara and over its daemon's
+(`--configuration`): any JSON value but null, and an empty object where the arm
+ran under the driver's own file. `search_route`
 is `production` or `fixture_scan`, `search_admission`, what the daemon's status
 reported of that route, is any JSON value but null, and `fused_searches` is a
 list of true and false that says of each search of the product whose result a
@@ -4741,8 +4744,9 @@ search, or `unseen` with a reason. `work_turns` holds a `basis`, `measured` or
 `estimated`, and in `turns` for each scripted turn of history its `turn`,
 `requests`, `request_bytes` and `input_tokens`. Each member of `run` is optional
 and left out when absent, and the agreement of a cell compares none of them.
-`search_admission` is open as a fixed input's `value` is: a name that stands
-twice in it is read as its last, and a writer puts its names in their order.
+`configuration` and `search_admission` are open as a fixed input's `value` is: a
+name that stands twice in one is read as its last, and a writer puts its names in
+their order.
 Each later line is one task, named once, and the lines stand in the order in
 which the tasks were lived, since the last one holds the final readings of the
 upkeep:

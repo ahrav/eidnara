@@ -478,6 +478,10 @@ fn what_an_arm_lived(record: &ComparisonRecord, records: &[&ComparisonRecord]) -
         None => "- sandbox: not stated\n",
     };
     if matches!(head.means, MemoryMeans::Eidnara | MemoryMeans::EidnaraOff) {
+        if let Some(over) = &run.configuration {
+            let over = flat(over);
+            text += &format!("- configuration: the arm's own file; laid over it: {over}\n");
+        }
         text += &search_line(&run);
     }
     if head.means == MemoryMeans::Eidnara {

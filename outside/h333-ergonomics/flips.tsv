@@ -1,28 +1,28 @@
-# name	harnesses	overlay	unset	tools left out of the inputs, opencode	tools left out of the inputs, pi	no wait for capture	means
-control-a	opencode pi	{}	-	-	-	-
-control-b	opencode pi	{}	-	-	-	-
-control-nowait	opencode pi	{}	-	-	-	1
-enabled-off	opencode pi	{"enabled":false}	-	eidnara_memory,eidnara_note,eidnara_reduce,eidnara_search	eidnara_memory,eidnara_note,eidnara_reduce,eidnara_search,todowrite	1
-memory-off	opencode pi	{"memory":{"enabled":false}}	-	-	-	1
-capture-off	opencode pi	{"memory":{"auto_capture":false}}	-	-	-	1
-promote-off	opencode pi	{"memory":{"auto_promote":false}}	-	-	-	1
-inject-off	opencode pi	{"memory":{"auto_inject":{"enabled":false}}}	-	-	-	-
-hint-off	opencode pi	{"memory":{"auto_search":{"enabled":false}}}	-	-	-	-
-fold-off	opencode pi	{"compaction":{"enabled":false}}	-	eidnara_reduce	eidnara_reduce	-
-guidance-off	opencode pi	{"system_prompt_injection":{"enabled":false}}	-	-	-	-
-gaps-off	opencode pi	{"temporal_awareness":false}	-	-	-	-
-todo-off	pi	{"todowrite":{"enabled":false}}	-	-	todowrite	-
-no-summarizer	opencode pi	{}	history_summarizer.model,history_summarizer.module_model,context_researcher.model	eidnara_reduce	eidnara_reduce	1
-summarizer-off	opencode pi	{"history_summarizer":{"disable":true}}	-	eidnara_reduce	eidnara_reduce	1
-pasted-on	opencode pi	{"memory":{"pasted_text":{"enabled":true}}}	-	-	-	-
-reading-on	opencode pi	{"memory":{"statement_reading":{"enabled":true}}}	-	-	-	-
-reviewer-on	opencode pi	{"memory_reviewer":{"enabled":true}}	-	-	-	-
-terse-on	opencode pi	{"terse_text_compression":{"enabled":true}}	-	-	-	-
-smart-drops-on	opencode pi	{"smart_drops":true}	-	-	-	-
-source-capture-on	opencode pi	{"source_capture":{"enabled":true}}	-	-	-	-
-contradiction-on	opencode pi	{"contradiction_candidates":{"enabled":true}}	-	-	-	-
-verifier-on	opencode pi	{"verifier":{"enabled":true}}	-	-	-	-
-transient-read	opencode pi	{"retention":{"transient_tools":["read"]}}	-	-	-	-
-budget-500	opencode pi	{"memory":{"injection_budget_tokens":500}}	-	-	-	-
-four-means	opencode pi	{}	-	-	-	-	none,keyed,eidnara,eidnara_off
-changes-on	opencode pi	{"memory":{"statement_reading":{"enabled":true,"changes":true}}}	-	-	-	-
+# name	harnesses	what is laid over the arm's file	tools left out of the inputs, opencode	tools left out of the inputs, pi	no wait for capture	means
+control-a	opencode pi	{}	-	-	-
+control-b	opencode pi	{}	-	-	-
+control-nowait	opencode pi	{}	-	-	1
+enabled-off	opencode pi	{"enabled":false}	eidnara_memory,eidnara_note,eidnara_reduce,eidnara_search	eidnara_memory,eidnara_note,eidnara_reduce,eidnara_search,todowrite	1
+memory-off	opencode pi	{"memory":{"enabled":false}}	-	-	1
+capture-off	opencode pi	{"memory":{"auto_capture":false}}	-	-	1
+promote-off	opencode pi	{"memory":{"auto_promote":false}}	-	-	1
+inject-off	opencode pi	{"memory":{"auto_inject":{"enabled":false}}}	-	-	-
+hint-off	opencode pi	{"memory":{"auto_search":{"enabled":false}}}	-	-	-
+fold-off	opencode pi	{"compaction":{"enabled":false}}	eidnara_reduce	eidnara_reduce	-
+guidance-off	opencode pi	{"system_prompt_injection":{"enabled":false}}	-	-	-
+gaps-off	opencode pi	{"temporal_awareness":false}	-	-	-
+todo-off	pi	{"todowrite":{"enabled":false}}	-	todowrite	-
+no-summarizer	opencode pi	{"history_summarizer":{"model":null,"module_model":null},"context_researcher":{"model":null}}	eidnara_reduce	eidnara_reduce	1
+summarizer-off	opencode pi	{"history_summarizer":{"disable":true}}	eidnara_reduce	eidnara_reduce	1
+pasted-on	opencode pi	{"memory":{"pasted_text":{"enabled":true}}}	-	-	-
+reading-on	opencode pi	{"memory":{"statement_reading":{"enabled":true}}}	-	-	-
+reviewer-on	opencode pi	{"memory_reviewer":{"enabled":true}}	-	-	-
+terse-on	opencode pi	{"terse_text_compression":{"enabled":true}}	-	-	-
+smart-drops-on	opencode pi	{"smart_drops":true}	-	-	-
+source-capture-on	opencode pi	{"source_capture":{"enabled":true}}	-	-	-
+contradiction-on	opencode pi	{"contradiction_candidates":{"enabled":true}}	-	-	-
+verifier-on	opencode pi	{"verifier":{"enabled":true}}	-	-	-
+transient-read	opencode pi	{"retention":{"transient_tools":["read"]}}	-	-	-
+budget-500	opencode pi	{"memory":{"injection_budget_tokens":500}}	-	-	-
+four-means	opencode pi	{}	-	-	-	none,keyed,eidnara,eidnara_off
+changes-on	opencode pi	{"memory":{"statement_reading":{"enabled":true,"changes":true}}}	-	-	-

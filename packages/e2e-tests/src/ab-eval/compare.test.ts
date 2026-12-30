@@ -57,16 +57,26 @@ describe("recordText", () => {
             fusedSearches: [true, false],
             workTurns: [turn("0:0", 2, 2048, 512), turn("1:4", 1, 4096, 1024)],
         };
-        const arm = (memory: Means, sandboxDir: string) =>
-            ({ spec: { memory }, ctx: { sandboxDir } }) as Pick<Arm, "spec" | "ctx">;
-        const lived = livedRun(arm("eidnara", "/invented"), { storedCount: 7, told });
+        // What the run laid over the arm's file stands in the head, its members by their names.
+        const configuration = { memory: { auto_capture: false } };
+        const arm = (memory: Means, sandboxDir: string, over?: object) =>
+            ({ spec: { memory }, ctx: { sandboxDir, configuration: over } }) as Pick<
+                Arm,
+                "spec" | "ctx"
+            >;
+        const lived = livedRun(arm("eidnara", "/invented", configuration), {
+            storedCount: 7,
+            told,
+        });
         expect(recordText({ ...head, run: lived }, [])).toBe(`${line}\n`);
         // An arm that gives none of it leaves the member out: the reader takes no null.
         const unread = { ...told, searchAdmission: null };
         const bare = livedRun(arm("eidnara_off", ""), { storedCount: undefined, told: unread });
         const { search_admission: _, stored_memories: __, ...rest } = lived;
-        expect(bare).toEqual({ ...rest, sandbox: "off" });
+        // Nothing was laid over this arm's file, and its head says that too.
+        expect(bare).toEqual({ ...rest, sandbox: "off", configuration: {} });
         expect("search_admission" in bare || "stored_memories" in bare).toBe(false);
+        // An arm without Eidnara has no such file.
         expect(livedRun(arm("keyed", ""), { storedCount: undefined, told: unread })).toEqual({
             sandbox: "off",
             work_turns: lived.work_turns,

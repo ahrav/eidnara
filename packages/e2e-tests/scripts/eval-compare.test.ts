@@ -476,13 +476,21 @@ describe("eval:compare", () => {
         const live = async (of: Comparison) => {
             mkdirSync(of.dir, { recursive: true });
             handed.push([of.stated?.kind, of.sandbox, of.productionSearchManifest]);
+            laid.push(of.configuration);
             return [];
         };
+        const laid: unknown[] = [];
         const { payload } = given.files;
+        // What a run lays over its arms' files goes to the driver as its file holds it, a null with it.
+        const over = join(root, "over.json");
+        writeFileSync(
+            over,
+            '{"memory":{"auto_capture":false},"history_summarizer":{"model":null}}',
+        );
         for (const [name, more] of [
             ["record", ofRecord()],
             ["trial", ["--payload-manifest", payload]],
-            ["scan", []],
+            ["scan", ["--configuration", over]],
         ] as const) {
             out = join(root, name);
             await command([...more], { live });
@@ -492,6 +500,8 @@ describe("eval:compare", () => {
             [undefined, false, payload],
             [undefined, false, undefined],
         ]);
+        const turned = { memory: { auto_capture: false }, history_summarizer: { model: null } };
+        expect(laid).toEqual([undefined, undefined, turned]);
     });
 
     it("names a run of the isolation target that failed, and writes the report", async () => {
@@ -914,6 +924,11 @@ describe("eval:compare", () => {
         await refused("--kind needs a value", ["--kind", ""]);
         await refused("--kind needs a value", ["--kind"]);
         await refused("is no payload manifest", ["--payload-manifest", given.files.labels]);
+        // A list is laid over nothing, and a file that is absent holds no configuration.
+        const list = join(root, "list.json");
+        writeFileSync(list, "[]");
+        await refused(`${list}: a configuration is a JSON object`, ["--configuration", list]);
+        await refused("absent.json", ["--configuration", join(root, "absent.json")]);
         // The schema alone is no payload: what the daemon starts from it stands beside it.
         const bare = join(root, "bare");
         mkdirSync(bare);

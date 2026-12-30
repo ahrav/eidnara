@@ -153,44 +153,39 @@ export interface ArmContext {
     productionSearchManifest?: string;
     /** Answers the calls that both gateways forward, in place of the provider. */
     upstream?: Upstream;
+    /** What the run lays over the file of an arm with Eidnara and over its daemon's. */
+    configuration?: Record<string, unknown>;
 }
+
+/** Whether `value` is an object with members, and no list. */
+const hasMembers = (value: unknown): value is Record<string, unknown> =>
+    value !== null && typeof value === "object" && !Array.isArray(value);
 
 /**
- * The hook of the outside seat h333, which no run of the tree sets and which is not meant to land: `H333_OVERLAY` holds a JSON
- * object that is laid over the file of an arm with Eidnara and over the file of its daemon, and `H333_UNSET` names members
- * to take out of both, as dotted paths joined by commas. A flip of `eidnara_off` is left as the arm has it.
+ * `base` with `over` laid over it, member by member: an object goes into the object below it, any other value takes
+ * the member's place, and null takes the member out.
  */
-function h333Turned(base: Record<string, unknown>): Record<string, unknown> {
-    const lay = (under: Record<string, unknown>, over: Record<string, unknown>) => {
-        const out: Record<string, unknown> = { ...under };
-        for (const [key, value] of Object.entries(over)) {
-            const below = out[key];
-            const nested =
-                value !== null &&
-                typeof value === "object" &&
-                !Array.isArray(value) &&
-                below !== null &&
-                typeof below === "object" &&
-                !Array.isArray(below);
-            out[key] = nested
-                ? lay(below as Record<string, unknown>, value as Record<string, unknown>)
-                : value;
-        }
-        return out;
-    };
-    const turned = lay(base, JSON.parse(process.env.H333_OVERLAY || "{}"));
-    for (const path of (process.env.H333_UNSET || "").split(",").filter(Boolean)) {
-        const names = path.split(".");
-        let at: Record<string, unknown> | undefined = turned;
-        for (const name of names.slice(0, -1))
-            at = at?.[name] as Record<string, unknown> | undefined;
-        if (at) delete at[names[names.length - 1] as string];
+export function laidOver(
+    base: Record<string, unknown>,
+    over: Record<string, unknown> = {},
+): Record<string, unknown> {
+    const out = { ...base };
+    for (const [name, value] of Object.entries(over)) {
+        const below = out[name];
+        if (value === null) delete out[name];
+        else
+            out[name] = hasMembers(value) ? laidOver(hasMembers(below) ? below : {}, value) : value;
     }
-    return turned;
+    return out;
 }
 
-function eidnaraUserConfig({ connectionFile, modelRef, spec }: Arm): Record<string, unknown> {
-    return h333Turned({
+/** What keeps the memory of an arm `eidnara_off` off, whatever a run lays over the arm's file. */
+const offOf = ({ memory }: ArmSpec) =>
+    memory === "eidnara_off" ? { memory: { enabled: false } } : {};
+
+/** The file of an arm with Eidnara: the driver's own, what the run lays over it, and the arm's switch last. */
+function eidnaraUserConfig({ connectionFile, modelRef, spec, ctx }: Arm): Record<string, unknown> {
+    const own = {
         enabled: true,
         host: { connection_file: connectionFile },
         execute_threshold_percentage: 65,
@@ -199,13 +194,14 @@ function eidnaraUserConfig({ connectionFile, modelRef, spec }: Arm): Record<stri
         history_summarizer: { model: modelRef },
         context_researcher: { model: modelRef },
         memory: {
-            enabled: spec.memory !== "eidnara_off",
+            enabled: true,
             auto_promote: true,
             auto_capture: true,
             auto_search: { enabled: true },
             git_commit_indexing: { enabled: false },
         },
-    });
+    };
+    return laidOver(laidOver(own, ctx.configuration), offOf(spec));
 }
 
 function treeBytes(dir: string): number {
@@ -306,10 +302,13 @@ export abstract class Arm {
             startTimeoutMs: 300_000,
             harnessRuntime,
             credentialSource: DUMMY_AWS,
-            daemonConfig: h333Turned({
-                history_summarizer: { module_model: this.modelRef },
-                ...(this.spec.memory === "eidnara_off" && { memory: { enabled: false } }),
-            }),
+            daemonConfig: laidOver(
+                laidOver(
+                    { history_summarizer: { module_model: this.modelRef } },
+                    this.ctx.configuration,
+                ),
+                offOf(this.spec),
+            ),
         });
     }
 

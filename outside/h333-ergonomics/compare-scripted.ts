@@ -3,7 +3,7 @@
 // H333_CHECKOUT names the checkout and H333_TRUTH the file that tells the scripted model what each task's answer is.
 // H333_RUNNER names a built `eval_runner`, H333_NO_BUILD keeps the bundles as an earlier run built them, and
 // H333_NO_ISOLATION leaves the isolation target out: a run with any of the three is the seat's trial of one arm and
-// not the command as the documents give it. H333_OVERLAY and H333_UNSET are read by the hook in `arms.ts`.
+// not the command as the documents give it. H333_NO_CAPTURE_WAIT is read by the seat's hook in `compare.ts`.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";

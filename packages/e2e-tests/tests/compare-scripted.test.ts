@@ -625,7 +625,8 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
                 // The one search of the last task, which the fixture's own route gave.
                 expect(lived?.fused_searches).toEqual([false]);
                 // The daemon's fixture is started without the fused route, so its status has nothing to say of one.
-                members.push("fused_searches", "search_route", "stored_memories");
+                members.push("configuration", "fused_searches", "search_route", "stored_memories");
+                expect(lived?.configuration).toEqual({});
                 // Each statement of an earlier session was stored, the replaced one of the aged project too.
                 const said = [SAID.port, SAID.limitBefore, SAID.limit, SAID.topic];
                 const inAged = [SAID.portBefore, SAID.other];

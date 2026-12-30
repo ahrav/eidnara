@@ -100,6 +100,10 @@ export const COMPARE_FLAGS = {
     out: needed("a directory that is missing or empty"),
     means: { values: `names joined by commas, of ${MEANS.join(", ")}`, fallback: MEANS.join() },
     thresholds: optional("a thresholds file", "no verdicts"),
+    configuration: optional(
+        "a file with a JSON object that is laid over the file of each arm with Eidnara and over its daemon's; a null takes a member out",
+        "the arm's own file",
+    ),
     kind: optional(KINDS, "a trial"),
     "payload-manifest": optional("a built payload's manifest", "the fixture's scan answers"),
     "release-fixture": optional("a path, with --release-pi-plugin", "no earlier release"),

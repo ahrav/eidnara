@@ -10,6 +10,7 @@ import {
     Arm,
     armSpec,
     inheritedHarnessEnv,
+    laidOver,
     MODEL_REF,
     OpencodeArm,
     PiArm,
@@ -402,6 +403,35 @@ describe("what an arm reads of its processes and its stores", () => {
             rmSync(root, { recursive: true, force: true });
             expect([enabled, written.enabled]).toEqual([true, memory === "eidnara"]);
         }
+    });
+
+    it("lays a run's configuration over the arm's own file member by member, and keeps the off arm's memory off", () => {
+        const over = {
+            memory: { enabled: true, auto_capture: false },
+            history_summarizer: { model: null },
+        };
+        for (const memory of ["eidnara", "eidnara_off"] as const) {
+            const root = mkdtempSync(join(tmpdir(), "ab-pi-arm-"));
+            const ctx = { ...armAt(root).ctx, configuration: over };
+            const arm = new PiArm({ ...armSpec("pi-on"), memory }, ctx);
+            const gateway = arm as unknown as { main: unknown; writeConfigs(): void };
+            gateway.main = { h2Url: "http://127.0.0.1:1" };
+            gateway.writeConfigs();
+            const path = join(root, "home/config/eidnara/eidnara.jsonc");
+            const written = JSON.parse(readFileSync(path, "utf8"));
+            rmSync(root, { recursive: true, force: true });
+            // The member beside the turned one stands, the null took its member out, and no file turns the off arm on.
+            expect(written.memory).toMatchObject({
+                enabled: memory === "eidnara",
+                auto_capture: false,
+                auto_promote: true,
+            });
+            expect(written.history_summarizer).toEqual({});
+            expect(written.context_researcher.model).toBeString();
+        }
+        expect(
+            laidOver({ a: { b: 1, c: 2 }, d: 3 }, { a: { b: null }, d: { e: null, f: 4 } }),
+        ).toEqual({ a: { c: 2 }, d: { f: 4 } });
     });
 
     it("sums the two stores and their sidecars by kind, and nothing else beside them", () => {

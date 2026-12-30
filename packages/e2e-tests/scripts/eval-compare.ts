@@ -94,6 +94,7 @@ function parseCompareArgs(argv: readonly string[]) {
             .split(",")
             .map((word) => oneOf("means", files.MEANS, word)),
         thresholds: path("thresholds"),
+        configuration: path("configuration"),
         kind: get("kind") ? oneOf("kind", driver.KINDS, get("kind")) : undefined,
         payloadManifest: path("payload-manifest"),
         bound: version
@@ -106,6 +107,14 @@ function parseCompareArgs(argv: readonly string[]) {
 }
 
 type Asked = ReturnType<typeof parseCompareArgs>;
+
+/** The object of a `--configuration` file. A list or a bare value is laid over nothing, so it is refused. */
+function laidOverOf(text: string): Record<string, unknown> {
+    const value: unknown = JSON.parse(text);
+    if (value === null || typeof value !== "object" || Array.isArray(value))
+        throw new Error("a configuration is a JSON object");
+    return value as Record<string, unknown>;
+}
 
 /** What `parse` makes of the file at `path`, which a refusal names. */
 function readAs<T>(path: string, parse: (text: string) => T): T {
@@ -236,6 +245,7 @@ async function run(asked: Asked, given: Given): Promise<number> {
     const harnesses = asked.harnesses.map((path) => readAs(path, files.parseHarness));
     const workflow = readAs(asked.workflow, readWorkflow);
     const inputs = readAs(asked.inputs, files.parseInputs);
+    const configuration = asked.configuration ? readAs(asked.configuration, laidOverOf) : undefined;
     if (asked.plan) {
         console.log(usage.comparePlan({ workflow, harnesses, means }));
         return 0;
@@ -288,6 +298,7 @@ async function run(asked: Asked, given: Given): Promise<number> {
         dir: out,
         sandbox: kind !== undefined,
         productionSearchManifest: payloadManifest || undefined,
+        configuration,
     };
     driver.taken(comparison);
     const named = Object.entries({
