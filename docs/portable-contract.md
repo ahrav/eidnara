@@ -1839,6 +1839,10 @@ says so.
   a build of release 1, and they leave the mode of the data root and of every directory on the way to it as they found
   it and write nothing below the one that did not open. The pinned build's `start`, `stop` and `restart` set such a
   directory to mode 0700 and go on where the running user owns it and it is closed to group and others too.
+- Where the selected absolute data root is spelled with a `..` component, the host command's `start`, `stop`, `restart`
+  and `status` refuse it before checking its length, answer `unavailable` with the reason `data_dir_insecure` and the
+  remediation `secure_data_directory`, and name the variable on standard error in place of the length diagnostic in
+  [Deployment](#deployment); the gateway's Bind refusal is unchanged.
 - A tool mode. A gateway started in it reads no line of this contract on its standard input and writes none on its
   standard output. Its one binding is made at its launch, from the fields of Bind's request that the host gives
   there, and a launch that cannot bind ends the gateway. Each call of its two tools is one Find, without
@@ -1855,6 +1859,9 @@ says so.
   the daemon reads no file under that directory, neither the `eidnara.jsonc` nor the `eidnara.json` beside it,
   whether or not one stands there, and the user's file counts as one that the daemon cannot read whole, as
   [Bind's request](#binds-request) states of a file whose absence the daemon cannot establish.
+- In place of the release 1 integrations' offer of the typed command line, the native integrations offer the words
+  behind a name they recognize as described in section 7.9 of the host wire protocol; this is no proof of who typed a
+  captured memory.
 
 ## Deployment
 
