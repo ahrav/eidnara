@@ -870,9 +870,9 @@ daemon's for a model that the file names as the status looks, which has capture 
 no wish of the user, for one whose capture an address's word withholds (Section
 13.7), for one that the daemon knows as deleted, unless the member says
 `"off"` of it, and where the store does not keep the user's word. A consumer that does
-not hand in what is said, as in a subagent's session, says nothing of `"on"` and
-`"unanswered"`. While the user's file says no, nothing is queued; what waits can still
-expire (`memory.capture`, Section 7.9).
+not hand in what is said says nothing of `"on"` or `"unanswered"`; in a session of the user's own it
+may say instead that it takes nothing now. While the user's file says no, nothing is queued; what waits
+can still expire (`memory.capture`, Section 7.9).
 
 It reports the models of a session's
 last failed summarizer run as `history_summarizer.model_failures`: an array of
@@ -2111,7 +2111,9 @@ that holds only `…` and a closing fence, the run of the opening line. A block
 whose first nonblank line does not fit that way stores nothing. A block that
 stores nothing takes none of the source's four places.
 
-The memory carries `decision_kind` `PASTED_TEXT`, a category the extractor may
+For the memory fields above and for the title and snippet of a session summary, the search tool first cuts the field to its own byte bound, then writes its first line two spaces in unless it follows `Evidence: `, `Rationale: `, the words introducing a part of a warning, or the message range before a session summary's title; it writes each CRLF, LF, CR, VT, FF, NEL, LS or PS in the cut field as one line feed followed by two spaces (trailing blanks of the memory part are trimmed when a part on the summaries follows), so no line of that text opens at the first column, and the indent counts against the token bound on the results.
+
+The memory of a pasted block carries `decision_kind` `PASTED_TEXT`, a category the extractor may
 not name, with `speaker` `other` and `lifetime` `status`, and names no target.
 It follows the source's other memories in the plan, so their ids are those of
 a plan without it, and a plan holds it only while the plan's memories number
@@ -2136,7 +2138,7 @@ search tool prints no `Contested by` line for it once it has read the
 contesting row and found a pasted block; while it cannot read that row, the
 rule for a contesting fact that cannot be read applies (below): the line
 names the id without text and a note says so. The statement's rationale,
-which a search result shows as stored within its field, holds the id, and
+which a search result shows within its field, holds the id, and
 the block stays a search result of its own. The exception is to what is
 shown. Review, the `contested` mark of a reference memory, and the settling
 of a repeated statement read a stored contest by its presence and not by
@@ -2376,7 +2378,7 @@ daemon and each plugin ignore a project `true` with a warning. The same goes for
 is off by default, so a project `true` counts only over a user-tier `true`, and a project may only raise
 `terse_text_compression.min_chars`. A route takes the three as they stood when it was bound, but `memory.enabled` counts
 as off while the route's project is archived (Section 7.20), and capture asks the user's
-own file once more for them and for `enabled`, the switch of the plugins, which a running one no longer reads: ahead of
+own file once more for them and for `enabled`, the switch of the plugins, which stops no running one: ahead of
 a request's messages that it queues, of the text, the failed commands and the named files of a transform, of a batch
 that `next` makes ready, of that batch's answer, behind the record of its dispatch, of the judging that a drained `next`
 starts and of each request and each reply of it, and of an answer that `submit` keeps. That file alone is asked, and no
@@ -4719,7 +4721,7 @@ The answer is that of the facade, a JSON list as the text of a tool result. Each
 The snippet is the fullest text of the segment, cut to about 1,200 bytes around the whole query, or else around the
 first place of the heaviest word that it holds. It begins with the text where the title or a shorter tier alone holds
 one. The text is the stored one: what a later segment corrects or settles in it, and a rendered history marks or leaves
-out, stands in it as it was. A consumer says so beside the hits. A daemon that does not know `match` answers as without
+out, stands in it as it was. A consumer says so beside the hits. For display the plugins cut a session summary's title at 1,024 UTF-8 bytes and its snippet at 1,400 without splitting a character, before applying the indentation of Section 7.9. A daemon that does not know `match` answers as without
 it, and refuses a query of more than 1,024 bytes; a consumer that wants segments alone leaves out each hit whose
 `source` does not begin with `history_segment_`.
 

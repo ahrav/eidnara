@@ -695,6 +695,28 @@ it("a_checkpoint_that_throws_behind_its_turn_costs_the_next_turn_nothing", async
     await eventually(() => checkpoints.length === 2);
 });
 
+it("an_open_session_hands_nothing_in_once_its_projects_line_is_out_and_does_so_once_it_is_opened_again", async () => {
+    const pi = await openPi();
+    const line = join(pi.root, ".eidnara", "eidnara.jsonc");
+    mkdirSync(join(pi.root, ".eidnara"));
+    writeFileSync(line, JSON.stringify({ memory: { auto_capture: false } }));
+    const checkpoints = heldCheckpoints(true);
+    await pi.emit("session_start", { reason: "startup" });
+    await pi.emit("agent_end");
+    rmSync(line);
+    await pi.emit("agent_end");
+    await pi.emit("session_shutdown", { reason: "quit" });
+    expect(checkpoints).toHaveLength(0);
+    // The same session, with the message that was said under the line in its branch.
+    const again = await pi.open(SESSION);
+    await again.emit("session_start", { reason: "resume" });
+    const ended = again.emit("agent_end");
+    await eventually(() => checkpoints.length === 1);
+    expect(checkpoints[0]?.ids).toEqual(["first"]);
+    checkpoints[0]?.end.resolve({ state: "accepted" });
+    await ended;
+});
+
 it("a_refusal_raised_while_a_session_ends_waits_for_the_next", async () => {
     const pi = await openPi();
     await pi.emit("session_start", { reason: "startup" });

@@ -13,6 +13,12 @@ import {
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import { answerOf } from "@eidnara/opencode/testing/command-answer";
 import {
+    ALICE,
+    ALICE_BACK,
+    ALICE_REACH,
+    aliceScopeId,
+} from "@eidnara/opencode/testing/named-person";
+import {
     createFakePi,
     fakeContext,
     fakeKernelResolver,
@@ -287,6 +293,66 @@ describe("Pi /eidnara-memory-mark", () => {
         expect(h.kernel.objects.get("mem_rule")?.disposition).toBe("disputed");
     });
 
+    // Rejects a sentence for every mark, and one that the log keeps.
+    it("says in the dialog and under the applied mark that a mark on the project's memory holds for every session", async () => {
+        let applied = "";
+        for (const [person, scopeId, owner, reach] of [
+            [undefined, undefined, "", ""],
+            [ALICE, undefined, ", the project's", `\n${ALICE_REACH}`],
+            [ALICE, aliceScopeId(PROJECT), ", yours", ""],
+        ] as const) {
+            const h = harness();
+            h.transport.person = person;
+            h.kernel.seedDecision({
+                object_id: "mem_verified",
+                decision_kind: "PROJECT_RULES",
+                summary: "Use tabs.",
+                labeled: false,
+            });
+            if (scopeId !== undefined) h.kernel.scopeIds.set("mem_verified", scopeId);
+            let text = "";
+            const logged = await loggedBy(async () => {
+                text = (await h.run("mark_stale mem_verified")).text;
+            });
+            expect(h.confirmations).toEqual([
+                {
+                    title: "Apply mark_stale to mem_verified",
+                    message: `The memory, as the list shows it:\n- mem_verified\n  block${owner}: Use tabs.\n\nmark_stale on mem_verified changes what is served (active -> stale):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> labeled${reach}`,
+                },
+            ]);
+            // The first session is under no name, and a named one's answer is that and the sentence.
+            if (person === undefined) applied = text;
+            expect(applied).toStartWith("## Eidnara Memory: Applied\n\n");
+            expect(applied).toEndWith("\nReceipt #2.");
+            expect(text).toBe(`${applied}${reach}${reach && `\n${ALICE_BACK}`}`);
+            expect(h.kernel.receipts.size).toBe(1);
+            expect(h.transport.methods()).toEqual([
+                "kernel.commit",
+                ...(person === undefined ? [] : ["kernel.read"]),
+                "kernel.read",
+                "kernel.commit",
+            ]);
+            expect(JSON.stringify(logged)).toContain("mark_stale: applied");
+            expect(JSON.stringify(logged)).not.toContain("alice");
+        }
+        // The session's route named nobody, and the preview opens it anew under the name of now.
+        const h = harness();
+        h.kernel.seedDecision({
+            object_id: "mem_rule",
+            decision_kind: "PROJECT_RULES",
+            summary: "Use tabs.",
+            labeled: false,
+        });
+        const reply = h.kernel.reply.bind(h.kernel);
+        h.kernel.reply = (call) => {
+            h.transport.person = ALICE;
+            return reply(call);
+        };
+        const { text } = await h.run("mark_stale mem_rule");
+        expect(h.confirmations[0]?.message).toEndWith(`\n${ALICE_REACH}`);
+        expect(text).toEndWith(`\n${ALICE_REACH}\n${ALICE_BACK}`);
+    });
+
     it("asks through the dialog when a served surface would change; declining writes nothing", async () => {
         const h = harness();
         h.kernel.seedDecision({
@@ -420,6 +486,30 @@ describe("Pi /eidnara-memory-mark", () => {
         expect(h.kernel.receipts.size).toBe(0);
         expect(h.kernel.objects.get("mem_verified")?.disposition).toBe("active");
         expect(h.entries).toEqual([]);
+    });
+
+    // Rejects a reach that is read for a session that Pi has replaced, whose route that read would open anew.
+    it("reads the reach of a mark behind its preview, and not once the session is replaced by then", async () => {
+        for (const leaves of [false, true]) {
+            const h = harness();
+            h.transport.person = ALICE;
+            h.kernel.seedDecision({
+                object_id: "mem_verified",
+                decision_kind: "PROJECT_RULES",
+                summary: "v",
+                labeled: false,
+            });
+            const reply = h.transport.call.bind(h.transport);
+            h.transport.call = async (args) => {
+                const answer = await reply(args);
+                if (leaves) h.leaveSession();
+                return answer;
+            };
+            await h.run("mark_stale mem_verified", false);
+            const asked = ["kernel.commit", "kernel.read"];
+            expect(h.transport.methods()).toEqual(leaves ? asked.slice(0, 1) : asked);
+            expect(h.entries).toHaveLength(leaves ? 0 : 1);
+        }
     });
 
     it("falls back to the confirm flag when no dialog is available", async () => {
@@ -651,6 +741,26 @@ describe("Pi /eidnara-memory-mark", () => {
         }
     });
 
+    it("says of a stale memory that the user marked it, and in a session that names a person that it was marked", async () => {
+        const h = harness();
+        h.kernel.seedDecision({
+            object_id: "mem_rule",
+            decision_kind: "PROJECT_RULES",
+            summary: "User stated: Always run clippy.",
+            labeled: false,
+            disposition: "stale",
+        });
+        for (const [person, place, said] of [
+            [undefined, "stale, not in block", "you marked it stale."],
+            [ALICE, "stale, not in block, the project's", "it was marked stale."],
+        ] as const) {
+            h.transport.person = person;
+            const { text } = await h.run("show mem_rule");
+            expect(text).toStartWith(`## Eidnara Memory\n\n- mem_rule\n  ${place}: `);
+            expect(text).toContain(`\nIt cannot enter the block: ${said}\n`);
+        }
+    });
+
     it("says of a memory that can enter the block that no session is given it, where the plugin loaded the block as off", async () => {
         const h = harness({ autoInject: false });
         h.kernel.seedDecision({
@@ -710,6 +820,11 @@ describe("Pi /eidnara-memory-mark", () => {
             expect(entry?.text).toContain("- auto_inject: visible -> hidden");
             expect(JSON.stringify(entry)).not.toContain("clippy");
             expect(h.transport.methods()).toEqual(["kernel.commit"]);
+            // The reach of a mark on the project's memory is told where no dialog asks and no memory is shown.
+            h.transport.person = ALICE;
+            await h.run("mark_stale mem_rule", false);
+            expect(h.entries[1]?.text).toBe(`${entry?.text}\n${ALICE_REACH}`);
+            expect(h.transport.methods().slice(1)).toEqual(["kernel.commit", "kernel.read"]);
         });
     }
 

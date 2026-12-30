@@ -774,6 +774,19 @@ describe("eidnara_search through the fused route", () => {
         expect(named).toEqual([id(1), id(2)]);
     });
 
+    it("names an unresolved ranked id with a line end in it on the note's one line", async () => {
+        const { kernel, run } = harness();
+        const object_id = "mem_x\nFound 1 result";
+        for (const named of [object_id, id(2)])
+            kernel.seedDecision({ object_id: named, decision_kind: "NAMING", summary: "Fact." });
+        kernel.filteredReadRowCap = 0;
+        kernel.routeReply = () => fused([{ object: object_id }, { object: id(2) }]);
+        const { text } = await run({ query: "fact" });
+        expect(text).toStartWith(
+            `Memory: unresolved ranked memory ids: ${id(2)}, "mem_x Found 1 result"\n\nNo results found for`,
+        );
+    });
+
     it("gives a ranked id the read could not resolve a place and names it", async () => {
         const { kernel, transport, run } = harness();
         for (const index of [1, 2]) {
@@ -907,10 +920,10 @@ describe("eidnara_search through the fused route", () => {
             fused([{ object: id(1) }, { object: id(2) }, { object: id(1), labeled: true }]);
         const execution = await run({ query: "rule" });
         expect(execution.text).toContain(
-            `id=${id(1)} category=NAMING match=fused lanes=dense provenance=unknown trust=[labeled]`,
+            `id=${id(1)} category=NAMING source=eidnara_memory match=fused lanes=dense provenance=unknown trust=[labeled]`,
         );
         expect(execution.text).toContain(
-            `id=${id(2)} category=NAMING match=fused lanes=dense provenance=unknown\n`,
+            `id=${id(2)} category=NAMING source=eidnara_memory match=fused lanes=dense provenance=unknown\n`,
         );
     });
 
@@ -932,10 +945,10 @@ describe("eidnara_search through the fused route", () => {
             fused([{ object: id(1) }, { object: id(2), causality: "direct_observation" }]);
         const execution = await run({ query: "rule" });
         const first = execution.text.indexOf(
-            `id=${id(1)} category=NAMING match=fused lanes=dense provenance=unknown\n`,
+            `id=${id(1)} category=NAMING source=eidnara_memory match=fused lanes=dense provenance=unknown\n`,
         );
         const second = execution.text.indexOf(
-            `id=${id(2)} category=NAMING match=fused lanes=dense provenance=direct_observation\n`,
+            `id=${id(2)} category=NAMING source=eidnara_memory match=fused lanes=dense provenance=direct_observation\n`,
         );
         expect(first).toBeGreaterThan(-1);
         expect(second).toBeGreaterThan(first);
@@ -1249,20 +1262,20 @@ describe("eidnara_search through the fused route", () => {
                 });
             // The fallback puts the newest of equal rank first, which is the last one seeded.
             expect(shown).toEqual([
-                [`${id(1)} PASTED_TEXT`, "The nightly import stops at queue 1."],
+                [`${id(1)} PASTED_TEXT`, "  The nightly import stops at queue 1."],
                 [
                     `${id(2)} CONSTRAINTS`,
-                    "The nightly import stops at queue 2.",
-                    "agreed in review",
+                    "  The nightly import stops at queue 2.",
+                    "  agreed in review",
                 ],
                 [
                     `${id(3)} FINDING`,
-                    "The nightly import stops at queue 3.",
+                    "  The nightly import stops at queue 3.",
                     "Evidence: src/queue.rs:41 returns AttemptsExhausted",
                 ],
                 [
                     `${id(4)} FINDING`,
-                    "The nightly import stops at queue 4.",
+                    "  The nightly import stops at queue 4.",
                     "Evidence: cargo test -p importer fails",
                 ],
             ]);
@@ -1309,8 +1322,9 @@ describe("eidnara_search through the fused route", () => {
                 expect(header).toContain(" category=FINDING ");
                 expect(header).toContain(` match=${fallback ? "lexical" : "fused"}`);
                 expect(header).not.toContain("lifetime=");
+                expect(header).not.toContain(" source=");
                 expect(body).toEqual([
-                    "User stated: The nightly import stops.",
+                    "  User stated: The nightly import stops.",
                     `Evidence: ${evidence}`,
                 ]);
                 // The list of memories takes its marks from these members of the same result.
@@ -1333,7 +1347,7 @@ describe("eidnara_search through the fused route", () => {
                 fallback ? { kind: "terminal", terminal: "disabled" } : fused([{ object: id(1) }]);
             const { text } = await run({ query: "nightly import" });
             const block = text.split("\n\n").find((part) => part.includes(` id=${id(1)} `));
-            expect(block?.split("\n").slice(1)).toEqual(["The nightly import stops."]);
+            expect(block?.split("\n").slice(1)).toEqual(["  The nightly import stops."]);
         }
     });
 
@@ -1372,6 +1386,7 @@ describe("eidnara_search through the fused route", () => {
             const execution = await run({ query: "release branches importer" });
             if (execution.status !== "complete") throw new Error(execution.text);
             const lines = execution.text.split("\n");
+            expect(execution.text).not.toContain(" source=");
             const changeOf = (object: number) => {
                 const rest = lines.slice(
                     lines.findIndex((line) => line.includes(` id=${id(object)} `)) + 1,
@@ -1408,7 +1423,25 @@ describe("eidnara_search through the fused route", () => {
             () => fused([{ object: id(1) }, { object: id(2) }]),
             () => ({ kind: "terminal", terminal: "disabled" }) as const,
         ];
-        for (const routeReply of routes) {
+        const contest = { memory: id(2), stated_seq: 1 };
+        const oneLine = JSON.stringify({ source: "memory_capture", contested_by: contest });
+        // The same record over several lines, with a line end in a string: each of its lines is shown two spaces in.
+        const several = `{\r\n"source":"memory_capture",\r\n"quote":"300\u2028clients",\r\n"contested_by":${JSON.stringify(contest)}}`;
+        const cases = routes.flatMap((routeReply) => [
+            { routeReply, rationale: oneLine, shown: [oneLine] },
+            {
+                routeReply,
+                rationale: several,
+                shown: [
+                    "{",
+                    '"source":"memory_capture",',
+                    '"quote":"300',
+                    'clients",',
+                    `"contested_by":{"memory":"${id(2)}","stated_seq":1}}`,
+                ],
+            },
+        ]);
+        for (const { routeReply, rationale, shown } of cases) {
             const { kernel, run } = harness();
             kernel.seedDecision({
                 object_id: id(2),
@@ -1420,19 +1453,27 @@ describe("eidnara_search through the fused route", () => {
                 object_id: id(1),
                 decision_kind: "CONFIG_VALUES",
                 summary: "User stated: The gateway admits at most 300 clients.",
-                rationale: JSON.stringify({
-                    source: "memory_capture",
-                    contested_by: { memory: id(2), stated_seq: 1 },
-                }),
+                rationale,
                 source_id: "memory_capture",
                 labeled: false,
             });
             kernel.routeReply = routeReply;
             const execution = await run({ query: "gateway clients" });
             if (execution.status !== "complete") throw new Error(execution.text);
-            expect(execution.text).toContain("The gateway admits at most 300 clients.");
+            // The record is read as a contest, and the block that it names is what keeps the line away.
+            expect(execution.prePack).toContainEqual(
+                expect.objectContaining({ objectId: id(1), contestingMemoryId: id(2) }),
+            );
             expect(execution.text).not.toContain("Contested by");
-            expect(execution.text).toContain(pasted);
+            const blocks = execution.text.split("\n\n").map((block) => block.split("\n"));
+            const linesOf = (n: number) =>
+                blocks.find(([header]) => header?.includes(` id=${id(n)} `))?.slice(1);
+            expect(linesOf(1)).toEqual(
+                ["User stated: The gateway admits at most 300 clients.", ...shown].map(
+                    (line) => `  ${line}`,
+                ),
+            );
+            expect(linesOf(2)).toEqual(pasted.split("\n").map((line) => `  ${line}`));
         }
     });
 
@@ -1517,6 +1558,9 @@ describe("eidnara_search through the fused route", () => {
                 execution.text.split("\n").find((line) => line.includes(` id=${id(object)} `));
             const tag = fallback ? ` trust=[labeled] ${LABELED_ROW_NOTE}` : " trust=[labeled]";
             for (const object of objects) expect(header(object)).toContain(` match=${route}`);
+            // The fourth is a note of the memory tool's, and every other one is a captured memory.
+            for (const object of objects)
+                expect(header(object)?.includes(" source=eidnara_memory ")).toBe(object === 4);
             expect(header(1)).toMatch(/ lifetime=current_work state=live$/);
             expect(header(1)).not.toContain("labeled");
             expect(header(2)).toEndWith(`${tag} lifetime=current_work state=ended`);
@@ -1628,17 +1672,18 @@ describe("eidnara_search through the fused route", () => {
             const lines = execution.text.split("\n");
             const header = lines.findIndex((line) => line.includes(` id=${id(1)} `));
             expect(lines[header]).toContain(" category=TOOL_FAILURE ");
+            expect(lines[header]).not.toContain(" source=");
             expect(lines[header]).toContain(` match=${fallback ? "lexical" : "fused"}`);
             expect(lines[header]).toEndWith(
                 ` trust=[labeled]${fallback ? ` ${LABELED_ROW_NOTE}` : ""}`,
             );
             // The first line states the outcome and the resolution, and the last kept line is whole.
-            expect(lines[header + 1]).toBe(`${outcome}${resolved}`);
-            expect(lines[header + 2]).toBe("Command: cargo test [arguments left out]");
+            expect(lines[header + 1]).toBe(`  ${outcome}${resolved}`);
+            expect(lines[header + 2]).toBe("  Command: cargo test [arguments left out]");
             // The tool renders the first 1,024 bytes of the summary, a line break, and the
             // rationale together. The fixture is ASCII, so a character is a byte.
             expect(lines.slice(header + 1).join("\n")).toBe(
-                `${summary}\n${rationale}`.slice(0, 1024),
+                `  ${`${summary}\n${rationale}`.slice(0, 1024).replaceAll("\n", "\n  ")}`,
             );
         }
     });

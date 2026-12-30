@@ -139,8 +139,8 @@ pub struct SwitchedReview {
     /// Whether the search lifecycle owner runs the claim consumer; this worker runs it otherwise.
     pub claims_published: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
     claims: Mutex<ClaimProgress>,
-    /// One pass runs at a time, whether the loop or a caller of [`Worker::drain`] started it.
-    serial: tokio::sync::Mutex<()>,
+    /// One pass runs at a time, whether the loop or a caller of [`Worker::drain`] started it. A listing gives a switched root its authority in several writes, so a caller of [`Worker::projects`] outside a pass holds this too.
+    pub(crate) serial: tokio::sync::Mutex<()>,
     /// Where typed-classifier requests wait for the harness; the daemon's `memory.review.classify` handlers hold the same exchange.
     pub classifiers: Arc<ClassifierExchange>,
     /// The user's consent to capture, which a session review asks for as capture does.
