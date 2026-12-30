@@ -11,6 +11,7 @@ mod targets;
 
 use std::path::Path;
 
+use daemon::dispatch::PreparedOutcome;
 use daemon::kernel_route_fixtures::{commit_verified_memory, route_identity};
 use daemon::kernel_routes::read::{MAX_READ_ROW_BYTES, MAX_READ_ROWS};
 use host_runtime::{BindOutcome, CompositeComponent as _, RouteHandle};
@@ -98,13 +99,7 @@ impl<'a> Reader<'a> {
     /// The messages that a pass of the session serves, as text, and its answer less what no two passes share: its
     /// timings and the name of its output.
     async fn pass(&self) -> (String, Value) {
-        let request = json!({
-            "kind": "transform", "boundary": null, "base_revision": "principal-base",
-            "serializer_profile": "owned-llmrunner", "render_config": "principal",
-            "messages": [{"mid": "m1", "ordinal": 1, "ck": {
-                "role": "user", "content": [{"kind": {"type": "text", "text": "live prompt"}}],
-                "meta": {"harness_id": "m1"}}}],
-        });
+        let request = live_prompt();
         let mut answer = self.call("transform", request.clone()).await;
         assert_eq!(answer["status"], "ok", "{answer}");
         let text = serde_json::to_string(&applied_messages(&request, &answer)).unwrap();
@@ -113,6 +108,16 @@ impl<'a> Reader<'a> {
         }
         (text, answer)
     }
+}
+
+fn live_prompt() -> Value {
+    json!({
+        "kind": "transform", "boundary": null, "base_revision": "principal-base",
+        "serializer_profile": "owned-llmrunner", "render_config": "principal",
+        "messages": [{"mid": "m1", "ordinal": 1, "ck": {
+            "role": "user", "content": [{"kind": {"type": "text", "text": "live prompt"}}],
+            "meta": {"harness_id": "m1"}}}],
+    })
 }
 
 fn merged(mut base: Value, members: Value) -> Value {
@@ -334,11 +339,21 @@ async fn each_reader_answers_others_as_on_a_store_without_the_records() {
             "{told}"
         );
     }
-    // Bob behind alice, on a session of the same name: his pass composes the block anew.
+    // Bob behind alice, on a session of the same name: her passes made it, so his is refused and she is served hers.
     let taken = Reader::open(&with, 40, with.project(), "alice-1", Some("bob")).await;
-    let (told, _) = taken.pass().await;
+    let session =
+        json!({"method": "transform", "session_id": taken.session, "project_root": taken.root});
+    let refused = with
+        .outcome_on(taken.route, merged(live_prompt(), session))
+        .await;
+    let PreparedOutcome::Error { code, message } = refused else {
+        panic!("not refused: {refused:?}");
+    };
+    let refusal = "this session is not open on this route; start a new session.";
+    assert_eq!((&*code, &*message), ("session_unresolved", refusal));
+    let (told, _) = alice.pass().await;
     assert!(
-        told.contains("harbor fact") && !told.contains(hers),
+        told.contains("harbor fact") && told.contains(hers),
         "{told}"
     );
     with.shutdown().await;

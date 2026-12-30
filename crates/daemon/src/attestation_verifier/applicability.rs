@@ -12,6 +12,7 @@ use super::attest::{
     verifier_intent,
 };
 use super::classify::VERIFIER_SOURCE_KIND;
+use crate::kernel_routes::archive;
 
 /// How an attestation's witnessed document stands against its lineage's live descriptor.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -159,6 +160,7 @@ pub fn mark_republished(
             {
                 return Err(changed());
             }
+            archive::refuse_in_scope(envelope, state.scope_id.as_deref())?;
             let (prior, _) = envelope
                 .subject_admission(attestation)?
                 .ok_or_else(changed)?;

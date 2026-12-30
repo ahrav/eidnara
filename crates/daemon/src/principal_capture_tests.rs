@@ -396,6 +396,82 @@ async fn a_block_marks_the_lines_that_are_kept_for_its_own_reader_and_no_others(
     }
 }
 
+/// Work in progress that is kept for one person and contested: the mark stands behind the handle, the id or the number, and
+/// the words that say whom the line is for stand at the head of the text. An excerpt that would mask the text is left out,
+/// and the text stands whole.
+#[tokio::test]
+async fn contested_work_of_one_person_has_its_mark_ahead_of_whom_it_is_for() {
+    const WORK: &str = "I am moving \"main\" to the new parser.";
+    for (report, quote) in [
+        ("The parser is in place.", ": \"The parser is in place.\""),
+        ("The parser reads API_KEY=", ""),
+    ] {
+        for memory_numbered_block in [false, true] {
+            let rig = Rig::new().await;
+            let config = DaemonConfig {
+                memory_numbered_block,
+                ..capture_config()
+            };
+            rig.open_with(ALICE_LATER, config);
+            let reader = rig.reader(ALICE);
+            let kernel = rig.handler.kernel.kernel_store().unwrap();
+            let intent = kernel_route_fixtures::intent("work");
+            let written = kernel.commit(intent, |envelope| {
+                kernel_route_fixtures::ensure_domain(envelope, "memory")?;
+                let (mut ready, mut domains, mut refusal) = (false, HashSet::new(), None);
+                kernel_routes::commit::ensure_scope(
+                    envelope,
+                    &reader,
+                    &mut ready,
+                    &mut domains,
+                    &mut refusal,
+                )?;
+                let spec = kernel_route_fixtures::memory_decision_spec;
+                let scope = reader.scope_id();
+                envelope.insert_decision(spec("mem-report", &scope, "PROJECT_RULES", report))?;
+                let classes = (
+                    kernel::SourceClass::TrustedLocalCode,
+                    kernel::TaintClass::CurrentCode,
+                );
+                let labeled = kernel::EventKind::Other;
+                let labeled =
+                    kernel_route_fixtures::admission("mem-report", labeled, None, classes);
+                envelope.record_admission(labeled)?;
+                let mut work = pi_native_serving_tests::statement(&scope, "mem-work", 1);
+                work.payload.summary = stated(WORK);
+                work.payload.rationale = json!({
+                    "session": "alice-1",
+                    "lifetime": "current_work",
+                    "contested_by": { "memory": "mem-report", "stated_seq": 1 },
+                })
+                .to_string();
+                envelope.insert_attributed_decision(work, by("alice"))?;
+                let lineage = ("assistant", memory_capture::CAPTURE_SOURCE_ID, 1);
+                pi_native_serving_tests::verify_on(envelope, "mem-work", lineage)?;
+                Ok(String::new())
+            });
+            written.unwrap();
+            let day = |seq: i64| commit_day(&rig.handler, seq);
+            let (stated_day, contested_day) = (day(1), day(kernel.tip().unwrap()));
+            let block = rig.block(ALICE_LATER).await.expect("a block");
+            let handle = if memory_numbered_block {
+                "1"
+            } else {
+                "mem-work"
+            };
+            let work = block_element(&block, "CURRENT_WORK").expect("the section");
+            assert_eq!(
+                work.lines().skip(1).collect::<Vec<_>>(),
+                [format!(
+                    "{handle} (stated {stated_day}; contested {contested_day} by mem-report{quote}): (for this user alone) {}",
+                    stated(WORK)
+                )],
+                "{block}"
+            );
+        }
+    }
+}
+
 /// A person's own statements and the project's stand in one order, the newest first: with room for one of two, her block
 /// holds the one that was stated last, whosever it is.
 #[tokio::test]
@@ -626,11 +702,8 @@ async fn a_contested_or_rejected_row_of_the_workspace_keeps_no_statement_of_hers
     .await;
     let block = rig.block(ALICE_LATER).await.expect("her statements");
     for text in [THURSDAY, RULE, WORK] {
-        let line = stated(text);
-        assert!(
-            block.lines().any(|held| held.ends_with(&line)),
-            "{text}: {block}"
-        );
+        let line = format!("(for this user alone) {}", stated(text));
+        assert!(shows_as_stated(&block, &line), "{text}: {block}");
         let mine = rig.rows_of(text).into_iter();
         let mine = mine.filter(|(.., said)| *said == by("alice")).count();
         assert_eq!(mine, 2, "{text}: the memory and its approval");
@@ -772,6 +845,38 @@ async fn a_persons_repeat_of_her_own_statement_is_judged_by_her_own_records() {
     assert_eq!(
         (&status["pending"], &status["failed"]),
         (&json!(0), &json!(0))
+    );
+}
+
+/// A report is looked up in the scope of its own route. What alice took out keeps the agent's report of the same words
+/// out of her memory, and out of nobody else's. What was taken out of the workspace's memory keeps no report out of bob's.
+#[tokio::test]
+async fn a_report_that_a_person_rejected_stays_out_of_that_persons_memory_alone() {
+    let rig = Rig::new().await;
+    let report = |id: &'static str| (id, "assistant", REPORTED_LINE);
+    let said = |_: &[Value]| fact(REPORTED_LINE);
+    rig.state(ALICE, report("m1"), said).await;
+    rig.reject(ALICE, REPORTED_LINE).await;
+
+    rig.state(BOB, report("m2"), said).await;
+    rig.state(ALICE_LATER, report("m3"), said).await;
+    let served = [row_of(AGENT, REPORTED_LINE, "labeled")];
+    assert_eq!(rig.page(BOB_LATER).await, served);
+    assert_eq!(rig.page(ALICE_LAST).await, []);
+    assert_eq!(rig.rows_of(REPORTED_LINE).len(), 3);
+
+    rig.state(NOBODY, report("m4"), said).await;
+    assert_eq!(rig.page(NOBODY_LATER).await, served);
+
+    let report = |id: &'static str| (id, "assistant", ASSISTANT_NOTE);
+    let said = |_: &[Value]| fact(ASSISTANT_NOTE);
+    rig.state(NOBODY, report("m5"), said).await;
+    rig.reject(NOBODY, ASSISTANT_NOTE).await;
+    rig.state(BOB, report("m6"), said).await;
+    let page = rig.page(BOB_LATER).await;
+    assert!(
+        page.contains(&row_of(AGENT, ASSISTANT_NOTE, "labeled")),
+        "{page:?}"
     );
 }
 

@@ -1,4 +1,4 @@
-//! The daemon's owner of the search projection lifecycle. One owner per data home holds the admission owner, the selection manager, and the running identity, and advances the durable lifecycle record one bounded slice at a time: a recorded rebuild or authorized recovery is built, selected, and completed across scheduled slices; a completed record is reopened and revalidated once and judged on its coverage after that; a disabled record admits nothing. Every slice first refreshes admission with what the daemon has actually opened: the selected family's own coverage once one is open, the unregistered observation before then, and no coverage at all for a selected family that refuses to be read. Readers pin the selected family through the owner and revalidate canonical authorization at use. An absent record with installed admission records is registered by the slice loop as a first build; every other rebuild or recovery starts from an explicit request, and a restart resumes the record it finds as recorded. A rebuild whose deadline passes, or whose recording the wall clock steps back past, before it stages a seed is renewed by the slice loop with a fresh allowance and deadline under a bounded backoff. A Current family catches up in the same slices: the construction hold outlives completion, so each slice applies the commits since the family's checkpoint under that hold and acknowledges them. A slice whose catch-up hold no longer extends, whose selected family is damaged, or whose running identity differs from the selected seed's in a rebuilt dimension reports the rebuild cause, and the slice loop records the replacement through the next registered consumer; the family serves within the freshness limit until the replacement is selected. Embedding maintenance runs one supervisor at a time, rotated round-robin across the bound projects the daemon reports through a roster, each for a fixed tenure of slices; a slice that finds the tenure over or the roster changed hands the supervisor back to the loop, which joins it before the next slice starts the next one.
+//! The daemon's owner of the search projection lifecycle. One owner per data home holds the admission owner, the selection manager, and the running identity, and advances the durable lifecycle record one bounded slice at a time: a recorded rebuild or authorized recovery is built, selected, and completed across scheduled slices; a completed record is reopened and revalidated once and judged on its coverage after that; a disabled record admits nothing. Every slice first refreshes admission with what the daemon has actually opened: the selected family's own coverage once one is open, the unregistered observation before then, and no coverage at all for a selected family that refuses to be read. Readers pin the selected family through the owner and revalidate canonical authorization at use. An absent record with installed admission records is registered by the slice loop as a first build; every other rebuild or recovery starts from an explicit request, and a restart resumes the record it finds as recorded. A rebuild whose deadline passes, or whose recording the wall clock steps back past, before it stages a seed is renewed by the slice loop with a fresh allowance and deadline under a bounded backoff. A Current family catches up in the same slices: the construction hold outlives completion, so each slice applies the commits since the family's checkpoint under that hold and acknowledges them. A slice whose catch-up hold no longer extends, whose selected family is damaged, or whose running identity differs from the selected seed's in a rebuilt dimension reports the rebuild cause, and the slice loop records the replacement through the next registered consumer; the family serves within the freshness limit until the replacement is selected. A slice that finds the family at the tip also checks that its hold is of the running lease, so the first slice after a restart asks for the rebuild, and reclaims one bounded slice of the family's obsolete message rows. Embedding maintenance runs one supervisor at a time, rotated round-robin across the bound projects the daemon reports through a roster, each for a fixed tenure of slices; a slice that finds the tenure over or the roster changed hands the supervisor back to the loop, which joins it before the next slice starts the next one.
 
 use std::collections::BTreeMap;
 use std::num::{NonZeroU32, NonZeroU64, NonZeroUsize};
@@ -25,6 +25,7 @@ use crate::claim_sources::{
 use crate::coverage::ProjectionCoverage;
 use crate::embedding_dispatch::{DispatchBounds, InputEnvelope, LaneIdentity};
 use crate::embedding_supervisor::{DrainReport, Maintained, SliceBounds, Unresolved};
+use crate::message_cleanup::{CleanupBounds, MessageCleanup};
 use crate::panic_words::how_it_ended;
 use crate::projection_admission::{
     AdmissionInputs, Closed, InputRefusal, ProjectionAdmission, Refresh, SelectedProjection,
@@ -44,7 +45,9 @@ use crate::search_catchup::{
 use crate::search_replacement::selection::disable::{DisableEvent, MaintenanceHandle, cleanup_end};
 use crate::search_replacement::selection::recovery::{RecoveryFailure, RecoveryProgress};
 use crate::search_replacement::selection::retirement::DISPOSITION_ROW_BYTES;
-use crate::search_replacement::selection::{SearchReader, SearchSelection, damages_family};
+use crate::search_replacement::selection::{
+    SearchReader, SearchSelection, damages_family, family_damage,
+};
 use crate::search_replacement::{BuildError, ReplacementSpec, RetirementBounds};
 use crate::search_seed::SeedBounds;
 
@@ -91,6 +94,13 @@ fn next_claim_batch(batch: NonZeroUsize, report: &MaterializationReport) -> NonZ
     };
     NonZeroUsize::new(next.min(CLAIM_SLICE_BOUNDS.batch.get())).unwrap_or(NonZeroUsize::MIN)
 }
+
+/// One slice of message cleanup inspects at most four pages of 64 tombstones, each page in its own transaction.
+const MESSAGE_CLEANUP_BOUNDS: CleanupBounds = CleanupBounds {
+    page_rows: NonZeroUsize::new(64).expect("nonzero"),
+    max_pages: NonZeroUsize::new(4).expect("nonzero"),
+    max_reclaimed: NonZeroUsize::new(256).expect("nonzero"),
+};
 
 /// The daemon's own projection serves local reads, so maintenance judges eligibility for local egress; a remote destination would retire every non-normal row as provider-sensitive.
 const MAINTENANCE_DESTINATION: ArtifactDestination = ArtifactDestination::Local;
@@ -156,7 +166,7 @@ pub enum SliceOutcome {
     Blocked(String),
     /// The active record's renewal is due: it is renewable, and its deadline has passed or the wall clock stepped back past its recording. The records stay installed with no coverage, and the loop renews the record through [`SearchLifecycleOwner::renew_expired_rebuild`].
     Expired,
-    /// The selected Current family needs a replacement for `Cause`: its catch-up hold cannot extend, its database is damaged, or the running identity differs from the one it was built under. The loop records the rebuild after the slice releases the manager.
+    /// The selected Current family needs a replacement for `Cause`: its catch-up hold cannot extend or is of an earlier lease, its database is damaged, or the running identity differs from the one it was built under. The loop records the rebuild after the slice releases the manager.
     Rebuild(Cause),
 }
 
@@ -196,6 +206,8 @@ pub struct SearchLifecycleOwner {
     last_grace: Mutex<Option<(ProjectionIdentity, Duration)>>,
     /// Where the canonical-claim source runner stands; a restart begins its bootstrap again.
     claims: Mutex<ClaimProgress>,
+    /// The occurrence id message cleanup continues after; `None` starts a pass over the tombstones. The scan wraps, so a cursor kept across a replaced family skips rows for one pass at most.
+    message_cleanup_cursor: Mutex<Option<String>>,
     /// Set by a test that drives the materializer itself; no slice runs while it holds.
     claims_paused: Arc<std::sync::atomic::AtomicBool>,
     /// The batch size of the next claim-source slice, at most `CLAIM_SLICE_BOUNDS.batch`.
@@ -259,6 +271,8 @@ pub enum SliceEvent {
         deadline: Option<Instant>,
     },
     Episode(EpisodeEvent),
+    /// Message cleanup moved its cursor behind a page, which may have reclaimed nothing, and has not admitted the next one. The page that ends a pass over the tombstones sends no event.
+    MessageCleanupPage,
     /// A handed-back supervisor's drain begins under the grace given.
     Draining(Duration),
     /// The slice loop is cancelled and waits for the slice under way, which a test may still hold.
@@ -321,6 +335,7 @@ impl SearchLifecycleOwner {
             slice_tap: Mutex::new(None),
             last_grace: Mutex::new(None),
             claims: Mutex::new(ClaimProgress::default()),
+            message_cleanup_cursor: Mutex::new(None),
             claims_paused: Arc::default(),
             claim_batch: std::sync::atomic::AtomicUsize::new(CLAIM_SLICE_BOUNDS.batch.get()),
             preparation_refused: Mutex::new(None),
@@ -1395,7 +1410,7 @@ impl SearchLifecycleOwner {
         }
     }
 
-    /// Reports a Current family: `Current` at the kernel tip, `CaughtUp` after one catch-up episode toward the tip with admission refreshed on the family the episode moved, or `RotateMaintenance` when the tenant's supervisor must be joined first. Maintenance is reconciled whether or not the episode advanced, so a family whose hold is dead still rotates; a maintenance start that fails after an episode ran leaves that episode's report in place.
+    /// Reports a Current family: `Current` at the kernel tip under a hold of the running lease, `CaughtUp` after one catch-up episode toward the tip with admission refreshed on the family the episode moved, or `RotateMaintenance` when the tenant's supervisor must be joined first. Maintenance is reconciled whether or not the episode advanced, so a family whose hold is dead still rotates; a maintenance start that fails after an episode ran leaves that episode's report in place. At the tip, message cleanup runs last, so a cleanup that waits out the slice's budget costs maintenance nothing.
     fn settle_current(
         &self,
         selection: &mut SearchSelection,
@@ -1405,23 +1420,27 @@ impl SearchLifecycleOwner {
         identity: &ProjectionIdentity,
         budget: &EvalBudget,
     ) -> SliceOutcome {
-        let report = match self.catch_up(
+        // A catch-up that is refused ahead of the hold's extension does not say that the hold is of an earlier lease, and at the tip none asks.
+        let of_earlier_lease = !selection.hold_is_of_lease(self.kernel.lease_epoch());
+        let (acknowledged_tip, report) = match self.catch_up(
             selection,
             spec,
             &intent.consumer.consumer_id,
             identity,
             budget,
         ) {
-            Ok(report) => report,
+            Ok(caught_up) => caught_up,
+            Err(_) if of_earlier_lease => (None, None),
             Err(error) => return SliceOutcome::Blocked(error.to_string()),
         };
         if report.is_some() {
             let _ = self.refresh(inputs, Some(selection), identity, budget);
         }
-        let hold_lost = report
-            .as_ref()
-            .is_some_and(|report| catch_up_hold_lost(&report.end));
-        match self.maintain(selection, inputs.manifest(), spec, budget) {
+        let hold_lost = of_earlier_lease
+            || report
+                .as_ref()
+                .is_some_and(|report| catch_up_hold_lost(&report.end));
+        let outcome = match self.maintain(selection, inputs.manifest(), spec, budget) {
             Ok(Some(handle)) => SliceOutcome::RotateMaintenance(handle),
             // Maintenance is attempted again next slice; the replacement it would maintain is recorded now.
             Ok(None) | Err(_) if hold_lost => SliceOutcome::Rebuild(Cause::CatchUpHoldLost),
@@ -1431,10 +1450,47 @@ impl SearchLifecycleOwner {
                 || SliceOutcome::Blocked(error.to_string()),
                 SliceOutcome::CaughtUp,
             ),
+        };
+        if let Some(checkpoint) = acknowledged_tip {
+            self.clean_messages(selection, checkpoint, budget);
+        }
+        outcome
+    }
+
+    /// Runs one bounded slice of message cleanup over the selected family, whose checkpoint `acknowledged_through` the family's consumer has acknowledged. The budget ends the waits and is asked ahead of each page's read and write; a page whose transaction is open runs to its commit. The slice reports nothing: a denied hook, an ended budget, or a refused read leaves the rows to a later slice, and an error that shows damage quarantines the family, so the next slice reports its corruption.
+    fn clean_messages(
+        &self,
+        selection: &SearchSelection,
+        acknowledged_through: i64,
+        budget: &EvalBudget,
+    ) {
+        let Some(projection) = selection.selected_projection() else {
+            return;
+        };
+        let mut cursor = self
+            .message_cleanup_cursor
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        let mut cleanup = MessageCleanup::new(
+            &projection,
+            selection.identity().kernel_incarnation_id.clone(),
+            acknowledged_through,
+        )
+        .resuming(cursor.take());
+        #[cfg(feature = "test-support")]
+        {
+            cleanup = cleanup.with_after_page_for_test(|| self.tap(SliceEvent::MessageCleanupPage));
+        }
+        let cleaned = cleanup.run_slice(self.admission.gate(), MESSAGE_CLEANUP_BOUNDS, budget);
+        *cursor = cleanup.cursor().map(str::to_owned);
+        if let Err(error) = cleaned.map_err(BuildError::from)
+            && let Some(kind) = family_damage(&error)
+        {
+            projection.enter_quarantine(kind, &error);
         }
     }
 
-    /// Applies the commits since the selected family's checkpoint under the hold that checkpoint names, one episode toward the tip, and acknowledges them. Returns `None` only when the selected checkpoint is at the kernel tip and the consumer has acknowledged that checkpoint; an unacknowledged prefix runs the episode, whose reconciliation acknowledges it. The hold binding is the running lease, so a family built in an earlier incarnation reports its dead hold as a blocked episode.
+    /// Applies the commits since the selected family's checkpoint under the hold that checkpoint names, one episode toward the tip, and acknowledges them. Returns the selected checkpoint alone when it is at the kernel tip and the consumer has acknowledged it, and otherwise the episode's report alone; an unacknowledged prefix runs the episode, whose reconciliation acknowledges it. The hold binding is the running lease, so a family built in an earlier incarnation reports its dead hold as a blocked episode. At the tip no episode asks for the hold, and one that is refused earlier does not reach it, so `settle_current` also judges the hold by the lease it was captured under.
     fn catch_up(
         &self,
         selection: &SearchSelection,
@@ -1442,7 +1498,7 @@ impl SearchLifecycleOwner {
         consumer_id: &str,
         identity: &ProjectionIdentity,
         budget: &EvalBudget,
-    ) -> Result<Option<EpisodeReport>, BuildError> {
+    ) -> Result<(Option<i64>, Option<EpisodeReport>), BuildError> {
         let checkpoint = selection.observe_selected(budget)?.checkpoint;
         let local = checkpoint.checkpoint_commit_seq;
         if local >= self.kernel.tip_within_budget(budget)?
@@ -1451,7 +1507,7 @@ impl SearchLifecycleOwner {
                 .outbox_consumer_checkpoint_within_budget(budget, consumer_id)?
                 .is_some_and(|acknowledged| acknowledged >= local)
         {
-            return Ok(None);
+            return Ok((Some(local), None));
         }
         let reader = selection.pin(&self.kernel, self.admission.gate(), budget)?;
         let grants = self.admission.gate().admit_all(
@@ -1490,7 +1546,7 @@ impl SearchLifecycleOwner {
                     episode.cancel();
                 }
             })?;
-        Ok(Some(report))
+        Ok((None, Some(report)))
     }
 
     /// Keeps one supervisor maintaining the selected family for the current tenant. A running tenant within its tenure and still on the roster is left alone; one past its tenure or off the roster, whose episode grant has expired, or whose bounds the manifest no longer yields is handed back for joining; with none running, the next roster project in sorted order after the last tenant starts through [`SearchSelection::start_maintenance`], which admits and charges it. No roster means no maintenance.

@@ -348,7 +348,10 @@ export interface PiRun {
     close(): Promise<void>;
 }
 
-/** Opens a Pi session over a fresh transcript of `writeTextSession` with the plugin dialing `stack`. */
+/**
+ * Opens a Pi session over a fresh transcript of `writeTextSession` with the plugin dialing `stack`. With `notify` it has
+ * an interface, whose notices go there.
+ */
 export async function openPiSession(
     root: string,
     stack: HermeticHostStack,
@@ -359,6 +362,7 @@ export async function openPiSession(
     count = MESSAGES,
     tools?: string[],
     told?: Told,
+    notify?: (notice: string) => void,
 ): Promise<PiRun> {
     const modules = await pluginModules();
     const configHome = join(root, `${sessionId}-config`);
@@ -381,6 +385,7 @@ export async function openPiSession(
             contextWindow: 1_000_000,
             settings,
             ...(tools ? { tools } : {}),
+            ...(notify ? { ui: { notify } } : {}),
         });
         return {
             harness,
