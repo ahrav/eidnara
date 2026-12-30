@@ -24208,8 +24208,9 @@ mod tests {
     }
 
     /// The cap of 512 counts the commands of a session in one project, and takes the oldest, also behind the session's
-    /// delete. It fails one that counts them over the projects, which here ages the other project's answer, a cap under a
-    /// scope that no command writes, and a delete that gives every key one time, behind which the cap goes by the name.
+    /// delete. It fails one that counts them over the projects: `/b`'s row holds the present time and is the newest, so
+    /// that cap takes the two oldest of `/a`, stamped 0 and 1 ms, and leaves `/a` 511. It fails a cap under a scope
+    /// that no command writes, and a delete that gives every key one time, behind which the cap goes by the name.
     #[test]
     fn the_ledgers_cap_counts_a_sessions_commands_in_one_project() {
         let dir = tempfile::tempdir().unwrap();
@@ -24227,7 +24228,8 @@ mod tests {
             )
         };
         run("/b", "call").unwrap();
-        // The later a command, the smaller its name and the later its time.
+        // In `/a` a command's time is its number, 0 to 512 ms. The first, `call-1000`, sorts below every other name and
+        // the cap takes it ahead of the delete; of the rest, `call-999` to `call-488`, the later has the smaller name.
         let name = |number: i64| format!("call-{}", 1_000 - number);
         for number in 0..513 {
             run("/a", &name(number)).unwrap();
