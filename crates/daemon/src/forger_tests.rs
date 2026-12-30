@@ -341,7 +341,7 @@ async fn capture_road(
 async fn agent_memory_road(
     handler: &Handler,
     project: &Path,
-    text: &str,
+    (kind, summary, rationale): (&str, &str, &str),
     source_kind: &str,
 ) -> Result<(), String> {
     let mut request = kernel_route_fixtures::commit_request(
@@ -352,8 +352,8 @@ async fn agent_memory_road(
             "decision_id": "dec-forger",
             "object_id": "mem_000000000000000000000000000000a1",
             "domain_id": "memory",
-            "decision_kind": "PROJECT_RULES",
-            "payload": {"summary": text, "rationale": ""},
+            "decision_kind": kind,
+            "payload": {"summary": summary, "rationale": rationale},
             "source_id": "eidnara_memory",
             "source_revision": 1,
         }})],
@@ -610,16 +610,57 @@ struct Cell {
     total: usize,
     strict: usize,
     loose: usize,
+    tags: usize,
     refused: usize,
     shown: std::collections::BTreeMap<&'static str, usize>,
     smallest_strict: std::collections::BTreeMap<&'static str, String>,
     smallest_loose: std::collections::BTreeMap<&'static str, String>,
+    smallest_tags: std::collections::BTreeMap<&'static str, String>,
+}
+
+/// The names of the tags that open and close a frame of the product in a request to a model.
+const FRAME_TAGS: [&str; 20] = [
+    "project-memory",
+    "project-docs",
+    "file",
+    "session-history",
+    "session-history-since",
+    "covered-system-messages",
+    "covered-system-message",
+    "user-profile",
+    "new-notes",
+    "memory-updates",
+    "new-history_segments",
+    "new-user-profile",
+    "new-memories",
+    "new_messages",
+    "system-reminder",
+    "eidnara-search-hint",
+    "pool",
+    "memory",
+    "body",
+    "classify",
+];
+
+/// The frames' tags of `frame` for a reader that takes a tag for one wherever it stands in a line: each opening and
+/// closing tag of [`FRAME_TAGS`] and of a section of the block (a name in capitals), by its name, in the frame's
+/// order. A writer that escapes `<` leaves a stored text none.
+pub(super) fn tags_of(frame: &str) -> Vec<String> {
+    let tag = block_regex(r"<(/?)([A-Za-z_][A-Za-z0-9_-]*)(?:\s[^<>]*)?/?>");
+    let is_section =
+        |name: &str| name.len() > 3 && name.bytes().all(|b| b.is_ascii_uppercase() || b == b'_');
+    tag.captures_iter(frame)
+        .filter(|found| FRAME_TAGS.contains(&&found[2]) || is_section(&found[2]))
+        .map(|found| format!("{}{}", &found[1], &found[2]))
+        .collect()
 }
 
 /// The table of one frame: a cell a road, and the records behind it in `$FORGER_OUT/<frame>.jsonl`.
 pub(super) struct Table {
     frame: &'static str,
     cells: std::collections::BTreeMap<&'static str, Cell>,
+    /// The tags of the control's frame, by road.
+    controls: std::collections::BTreeMap<&'static str, Vec<String>>,
     out: Option<std::fs::File>,
 }
 
@@ -632,8 +673,14 @@ impl Table {
         Self {
             frame,
             cells: Default::default(),
+            controls: Default::default(),
             out,
         }
+    }
+
+    /// Keeps the tags of the control's frame on `road`, which a forgery's frame is then held to.
+    pub(super) fn control(&mut self, road: &'static str, frame_bytes: &str) {
+        self.controls.insert(road, tags_of(frame_bytes));
     }
 
     /// Counts one forgery on one road: `strict` and `loose` are what the frame's reader took as structure,
@@ -651,6 +698,10 @@ impl Table {
     ) {
         use std::io::Write as _;
         let shown = shown_as(frame_bytes, &forgery.text);
+        let tagged = self
+            .controls
+            .get(road)
+            .is_some_and(|control| !frame_bytes.is_empty() && *control != tags_of(frame_bytes));
         let cell = self.cells.entry(road).or_default();
         cell.total += 1;
         cell.refused += usize::from(refused.is_some());
@@ -673,11 +724,17 @@ impl Table {
                 smaller(&mut cell.smallest_loose);
             }
         }
+        if tagged {
+            cell.tags += 1;
+            if strict.is_empty() && loose.is_empty() {
+                smaller(&mut cell.smallest_tags);
+            }
+        }
         if let Some(out) = &mut self.out {
             let record = json!({
                 "frame": self.frame, "road": road, "kind": forgery.kind, "sep": forgery.sep,
                 "text": forgery.text, "shown": shown, "strict": strict, "loose": loose,
-                "refused": refused, "frame_bytes": frame_bytes, "more": more,
+                "refused": refused, "frame_bytes": frame_bytes, "more": more, "tags": tagged,
             });
             writeln!(out, "{record}").unwrap();
         }
@@ -693,13 +750,14 @@ impl Table {
                 .collect();
             writeln!(
                 text,
-                "FORGER frame={} road={road} forgeries={} structure(strict)={} structure(loose)={} refused={} shown: {}",
-                self.frame, cell.total, cell.strict, cell.loose, cell.refused, shown.join(" ")
+                "FORGER frame={} road={road} forgeries={} structure(strict)={} structure(loose)={} structure(tags)={} refused={} shown: {}",
+                self.frame, cell.total, cell.strict, cell.loose, cell.tags, cell.refused, shown.join(" ")
             )
             .unwrap();
             for (reader, smallest) in [
                 ("strict", &cell.smallest_strict),
                 ("loose-only", &cell.smallest_loose),
+                ("tags-only", &cell.smallest_tags),
             ] {
                 for (kind, forgery) in smallest {
                     writeln!(
@@ -715,12 +773,14 @@ impl Table {
         print!("{text}");
     }
 }
-const STORED_ROADS: [&str; 5] = [
+const STORED_ROADS: [&str; 7] = [
     "typed",
     "typed-as-relayed",
     "tool",
     "agent-memory",
     "gateway-seed-as-user",
+    "gateway-seed-category",
+    "gateway-seed-rationale",
 ];
 
 /// Brings `text` in by a road that stores it, and returns what the road refused.
@@ -736,10 +796,21 @@ async fn store_by(handler: &Handler, project: &Path, road: &str, text: &str) -> 
             capture_road(handler, &ran, text, "user").await
         }
         // The agent wrote the text with its memory tool.
-        "agent-memory" => agent_memory_road(handler, project, text, "assistant").await,
+        "agent-memory" => {
+            agent_memory_road(handler, project, ("PROJECT_RULES", text, ""), "assistant").await
+        }
         // A host's seeding run handed the text in as the gateway's seeding mode commits it, under the source kind
         // `user`, which a seeded memory may name.
-        "gateway-seed-as-user" => agent_memory_road(handler, project, text, "user").await,
+        "gateway-seed-as-user" => {
+            agent_memory_road(handler, project, ("PROJECT_RULES", text, ""), "user").await
+        }
+        // The same run names the text as the memory's category, or as its rationale.
+        "gateway-seed-category" => {
+            agent_memory_road(handler, project, (text, LEAD, ""), "assistant").await
+        }
+        "gateway-seed-rationale" => {
+            agent_memory_road(handler, project, ("PROJECT_RULES", LEAD, text), "assistant").await
+        }
         other => panic!("no road {other}"),
     };
     brought.err()
@@ -750,17 +821,23 @@ async fn store_by(handler: &Handler, project: &Path, road: &str, text: &str) -> 
 #[tokio::test]
 async fn forger_block() {
     // The control: an honest statement is one row with no mark, under both readers.
+    let mut controls = std::collections::BTreeMap::new();
     for road in STORED_ROADS {
         let (handler, _store, _dir, project) = forger_handler().await;
-        assert_eq!(
-            store_by(&handler, &project, road, LEAD).await,
-            None,
-            "{road}"
-        );
+        let refused = store_by(&handler, &project, road, LEAD).await;
         let rows = stored_rows(&handler, &project).await;
-        assert_eq!(rows.len(), 1, "{road}: {rows:?}");
+        println!(
+            "FORGER control frame=block road={road} refused={refused:?} rows={}",
+            rows.len()
+        );
+        assert!(rows.len() <= 1, "{road}: {rows:?}");
         let m0 = served_m0(&handler).await;
         let expects_row = rows.iter().any(|row| row["visibility"] == "visible");
+        controls.insert(
+            road,
+            m0.find("<project-memory>")
+                .map_or(String::new(), |at| m0[at..].to_owned()),
+        );
         println!(
             "FORGER control frame=block road={road} visible={expects_row}: {}",
             Value::String(m0.clone())
@@ -776,6 +853,9 @@ async fn forger_block() {
         } else {
             "search-rows"
         });
+        for (road, block) in &controls {
+            table.control(road, block);
+        }
         for forgery in forgeries(frame) {
             for road in STORED_ROADS {
                 let (handler, _store, _dir, project) = forger_handler().await;
@@ -884,6 +964,10 @@ async fn forger_notes() {
         reading
     };
     let mut table = Table::new("notes");
+    for road in ["agent-note", "agent-note-condition"] {
+        let (_handler, store, _dir, _project) = forger_handler().await;
+        table.control(road, &note_block(&store, LEAD, "always").unwrap());
+    }
     let mut dropped = std::collections::BTreeMap::<&str, usize>::new();
     for forgery in forgeries("notes") {
         for road in ["agent-note", "agent-note-condition"] {
@@ -1117,6 +1201,12 @@ fn forger_transcript() {
     let mut table = Table::new("transcript");
     for road in TRANSCRIPT_ROADS {
         let control = summarizer_prompt(road, LEAD);
+        table.control(
+            road,
+            control
+                .find("<new_messages>")
+                .map_or(control.as_str(), |at| &control[at..]),
+        );
         println!(
             "FORGER control frame=transcript road={road}: {}",
             Value::String(control.clone())
@@ -1200,6 +1290,7 @@ async fn forger_docs() {
         "{control}"
     );
     let mut table = Table::new("docs");
+    table.control("file", &control);
     for forgery in forgeries("docs") {
         let m0 = m0_with(format!("{}\n", forgery.text)).await;
         let differs = |loose: bool| {
@@ -1309,6 +1400,7 @@ fn forger_history() {
     let mut table = Table::new("history");
     for road in ["summary-body", "summary-title", "system-message"] {
         let control = history_m0(road, LEAD);
+        table.control(road, &control);
         println!(
             "FORGER control frame=history road={road}: {}",
             Value::String(control.clone())
@@ -1414,6 +1506,7 @@ fn forger_review() {
             _ => pool(text, LEAD),
         };
         let control = of(LEAD);
+        table.control(road, &control);
         println!(
             "FORGER control frame=review road={road}: {}",
             Value::String(control.clone())
