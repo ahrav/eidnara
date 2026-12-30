@@ -555,7 +555,7 @@ field has no lever on these events.
 Confidence: high - [evidence](evidence/dispute-with-evidence-never-raises-standing.md).
 Read `event_effect` (`crates/kernel/src/admission.rs#event_effect`), the restrictiveness table,
 the relaxation rule, and the five tests.
-Existing check: `admission.rs:5593`; `kernel_routes.rs:5746`, `:6169`,
+Existing check: `crates/kernel/src/admission.rs#a_dispute_with_evidence_never_raises_standing_across_the_grid`; `kernel_routes.rs:5746`, `:6169`,
 `:6202`, `:6468`. Status unaudited.
 Impact: a report would become a promotion path.
 Open questions:
