@@ -1235,9 +1235,13 @@ the user typed behind the command's name, in place of the command's body, and no
 stands behind the name; a message whose record names a command that it does not know offers nothing. A `subtask` part
 itself offers no message text. The OpenCode plugin knows a command that its server's list has named to this instance or
 that this instance has run. Where either plugin would offer words behind a name, including for a subtask command below,
-it offers the whole line instead if the name ends in `=`, `:` or a word beginning with `-` (a word here is a maximal run
-of characters other than JavaScript white space); this keeps a possible label with its value for the daemon's scan for
-credentials. Where `opencode acp` serves an editor, OpenCode joins the text parts of a message that
+it offers the whole line instead if one of the following holds (a word here is a maximal run of characters other than
+JavaScript white space): the name ends in `=` or `:`, or in one of them, white space and one word; the last word of the
+name holds a `-` at its start or directly behind a `/` or a `:`; the words hold a word beginning with `-`; they open with
+`=` or `:`; or they hold a `=`, `:`, `>`, `|` or `,` and, at most eight characters of white space, quotation marks,
+backticks, `=`, `:`, `>` and `|` behind it, eight characters in a row other than white space. This keeps a possible label
+with its value for the daemon's scan for credentials. Where `opencode acp` serves an editor, OpenCode joins the text
+parts of a message that
 begins with a slash into the command's line and writes each run of white space as one space, so an attached file or
 selection stands in the arguments. The plugin's line ends there ahead of the first `[` that opens an absolute path, or a
 URI with no white space and a lower-case scheme of at least two characters, and that is closed within 4,200 characters
