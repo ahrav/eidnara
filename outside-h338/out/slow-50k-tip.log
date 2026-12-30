@@ -1,0 +1,108 @@
+tip-50k first cand=false deadline=5000 ms=180.9/177.17/200.45
+    20x healthy=7 team=1 host=0 {"team":"complete/current","memory":"complete/current","task":"complete/current","shared":"complete/current","org":"complete/current"}
+tip-50k first cand=false deadline=1000 ms=182.22/178.11/267.56
+    20x healthy=7 team=1 host=0 {"team":"complete/current","memory":"complete/current","task":"complete/current","shared":"complete/current","org":"complete/current"}
+tip-50k first cand=false deadline=500 ms=180.77/177.84/183.71
+    20x healthy=7 team=1 host=0 {"team":"complete/current","memory":"complete/current","task":"complete/current","shared":"complete/current","org":"complete/current"}
+tip-50k first cand=false deadline=300 ms=180.04/176.96/185.15
+    20x healthy=7 team=1 host=0 {"team":"complete/current","memory":"complete/current","task":"complete/current","shared":"complete/current","org":"complete/current"}
+tip-50k first cand=false deadline=250 ms=180.06/177.44/183.35
+    20x healthy=7 team=1 host=0 {"team":"complete/current","memory":"complete/current","task":"complete/current","shared":"complete/current","org":"complete/current"}
+tip-50k first cand=false deadline=200 ms=180.62/176.22/184.29
+    20x healthy=7 team=1 host=0 {"team":"complete/current","memory":"complete/current","task":"complete/current","shared":"complete/current","org":"complete/current"}
+tip-50k first cand=false deadline=150 ms=151.47/150.74/152.28
+    20x healthy=0 team=0 host=0 {"team":"partial/deadline/current","memory":"unavailable","task":"unavailable","shared":"unavailable","org":"unavailable"}
+tip-50k first cand=false deadline=100 ms=101.46/100.71/102.28
+    20x healthy=0 team=0 host=0 {"team":"partial/deadline/current","memory":"unavailable","task":"unavailable","shared":"unavailable","org":"unavailable"}
+tip-50k first cand=false deadline=50 ms=51.34/50.34/52.22
+    20x healthy=0 team=0 host=0 {"team":"partial/deadline/current","memory":"unavailable","task":"unavailable","shared":"unavailable","org":"unavailable"}
+tip-50k first cand=true deadline=5000 ms=182.28/177.49/185.96
+    20x healthy=7 team=1 host=0 {"team":"complete/current","memory":"complete/current","task":"complete/current","shared":"complete/current","org":"complete/current","host_records":"complete/current"}
+tip-50k first cand=true deadline=1000 ms=182.23/179.7/186.29
+    20x healthy=7 team=1 host=0 {"team":"complete/current","memory":"complete/current","task":"complete/current","shared":"complete/current","org":"complete/current","host_records":"complete/current"}
+tip-50k first cand=true deadline=500 ms=182.63/179.57/185.45
+    20x healthy=7 team=1 host=0 {"team":"complete/current","memory":"complete/current","task":"complete/current","shared":"complete/current","org":"complete/current","host_records":"complete/current"}
+tip-50k first cand=true deadline=300 ms=181.58/178.94/186.4
+    20x healthy=7 team=1 host=0 {"team":"complete/current","memory":"complete/current","task":"complete/current","shared":"complete/current","org":"complete/current","host_records":"complete/current"}
+tip-50k first cand=true deadline=250 ms=182.14/178.56/187.71
+    20x healthy=7 team=1 host=0 {"team":"complete/current","memory":"complete/current","task":"complete/current","shared":"complete/current","org":"complete/current","host_records":"complete/current"}
+tip-50k first cand=true deadline=200 ms=182.02/179.57/188.48
+    20x healthy=7 team=1 host=0 {"team":"complete/current","memory":"complete/current","task":"complete/current","shared":"complete/current","org":"complete/current","host_records":"complete/current"}
+tip-50k first cand=true deadline=150 ms=151.43/150.85/152.13
+    20x healthy=0 team=0 host=3 {"team":"partial/deadline/current","memory":"unavailable","task":"unavailable","shared":"unavailable","org":"unavailable","host_records":"complete/current"}
+tip-50k first cand=true deadline=100 ms=101.13/100.57/102.2
+    20x healthy=0 team=0 host=3 {"team":"partial/deadline/current","memory":"unavailable","task":"unavailable","shared":"unavailable","org":"unavailable","host_records":"complete/current"}
+tip-50k first cand=true deadline=50 ms=51.17/50.32/52.13
+    20x healthy=0 team=0 host=3 {"team":"partial/deadline/current","memory":"unavailable","task":"unavailable","shared":"unavailable","org":"unavailable","host_records":"complete/current"}
+tip-50k middle cand=false deadline=5000 ms=183.3/179.32/188.08
+    20x healthy=7 team=1 host=0 {"memory":"complete/current","task":"complete/current","team":"complete/current","shared":"complete/current","org":"complete/current"}
+tip-50k middle cand=false deadline=1000 ms=184.36/180.98/187.62
+    20x healthy=7 team=1 host=0 {"memory":"complete/current","task":"complete/current","team":"complete/current","shared":"complete/current","org":"complete/current"}
+tip-50k middle cand=false deadline=500 ms=184.52/180.05/186.99
+    20x healthy=7 team=1 host=0 {"memory":"complete/current","task":"complete/current","team":"complete/current","shared":"complete/current","org":"complete/current"}
+tip-50k middle cand=false deadline=300 ms=184.24/179.8/187.47
+    20x healthy=7 team=1 host=0 {"memory":"complete/current","task":"complete/current","team":"complete/current","shared":"complete/current","org":"complete/current"}
+tip-50k middle cand=false deadline=250 ms=184.52/179.62/188.18
+    20x healthy=7 team=1 host=0 {"memory":"complete/current","task":"complete/current","team":"complete/current","shared":"complete/current","org":"complete/current"}
+tip-50k middle cand=false deadline=200 ms=183.7/180.28/187.87
+    20x healthy=7 team=1 host=0 {"memory":"complete/current","task":"complete/current","team":"complete/current","shared":"complete/current","org":"complete/current"}
+tip-50k middle cand=false deadline=150 ms=151.53/150.5/152.31
+    20x healthy=0 team=0 host=0 {"memory":"partial/deadline/current","task":"partial/deadline/current","team":"partial/deadline/current","shared":"unavailable","org":"unavailable"}
+tip-50k middle cand=false deadline=100 ms=101.52/100.34/102.69
+    20x healthy=0 team=0 host=0 {"memory":"partial/deadline/current","task":"partial/deadline/current","team":"partial/deadline/current","shared":"unavailable","org":"unavailable"}
+tip-50k middle cand=false deadline=50 ms=51.3/50.49/52.22
+    20x healthy=0 team=0 host=0 {"memory":"partial/deadline/current","task":"partial/deadline/current","team":"partial/deadline/current","shared":"unavailable","org":"unavailable"}
+tip-50k middle cand=true deadline=5000 ms=182.55/176.94/187.76
+    20x healthy=7 team=1 host=0 {"memory":"complete/current","task":"complete/current","team":"complete/current","shared":"complete/current","org":"complete/current","host_records":"complete/current"}
+tip-50k middle cand=true deadline=1000 ms=182.59/177.91/186.34
+    20x healthy=7 team=1 host=0 {"memory":"complete/current","task":"complete/current","team":"complete/current","shared":"complete/current","org":"complete/current","host_records":"complete/current"}
+tip-50k middle cand=true deadline=500 ms=183.75/181.76/187.68
+    20x healthy=7 team=1 host=0 {"memory":"complete/current","task":"complete/current","team":"complete/current","shared":"complete/current","org":"complete/current","host_records":"complete/current"}
+tip-50k middle cand=true deadline=300 ms=183.37/180.66/187.96
+    20x healthy=7 team=1 host=0 {"memory":"complete/current","task":"complete/current","team":"complete/current","shared":"complete/current","org":"complete/current","host_records":"complete/current"}
+tip-50k middle cand=true deadline=250 ms=183.73/180.48/186.56
+    20x healthy=7 team=1 host=0 {"memory":"complete/current","task":"complete/current","team":"complete/current","shared":"complete/current","org":"complete/current","host_records":"complete/current"}
+tip-50k middle cand=true deadline=200 ms=184.24/180.89/190.33
+    20x healthy=7 team=1 host=0 {"memory":"complete/current","task":"complete/current","team":"complete/current","shared":"complete/current","org":"complete/current","host_records":"complete/current"}
+tip-50k middle cand=true deadline=150 ms=151.16/150.31/152
+    20x healthy=0 team=0 host=3 {"memory":"partial/deadline/current","task":"partial/deadline/current","team":"partial/deadline/current","shared":"unavailable","org":"unavailable","host_records":"complete/current"}
+tip-50k middle cand=true deadline=100 ms=101.46/100.51/102.13
+    20x healthy=0 team=0 host=3 {"memory":"partial/deadline/current","task":"partial/deadline/current","team":"partial/deadline/current","shared":"unavailable","org":"unavailable","host_records":"complete/current"}
+tip-50k middle cand=true deadline=50 ms=51.39/50.66/52.23
+    20x healthy=0 team=0 host=3 {"memory":"partial/deadline/current","task":"partial/deadline/current","team":"partial/deadline/current","shared":"unavailable","org":"unavailable","host_records":"complete/current"}
+tip-50k last cand=false deadline=5000 ms=183.73/181.44/188.28
+    20x healthy=7 team=1 host=0 {"memory":"complete/current","task":"complete/current","shared":"complete/current","org":"complete/current","team":"complete/current"}
+tip-50k last cand=false deadline=1000 ms=183.18/179.79/192.62
+    20x healthy=7 team=1 host=0 {"memory":"complete/current","task":"complete/current","shared":"complete/current","org":"complete/current","team":"complete/current"}
+tip-50k last cand=false deadline=500 ms=184.09/180.55/188.57
+    20x healthy=7 team=1 host=0 {"memory":"complete/current","task":"complete/current","shared":"complete/current","org":"complete/current","team":"complete/current"}
+tip-50k last cand=false deadline=300 ms=184.08/179.16/188.8
+    20x healthy=7 team=1 host=0 {"memory":"complete/current","task":"complete/current","shared":"complete/current","org":"complete/current","team":"complete/current"}
+tip-50k last cand=false deadline=250 ms=183.2/181.46/189.87
+    20x healthy=7 team=1 host=0 {"memory":"complete/current","task":"complete/current","shared":"complete/current","org":"complete/current","team":"complete/current"}
+tip-50k last cand=false deadline=200 ms=182.76/180.79/189.04
+    20x healthy=7 team=1 host=0 {"memory":"complete/current","task":"complete/current","shared":"complete/current","org":"complete/current","team":"complete/current"}
+tip-50k last cand=false deadline=150 ms=151.41/150.82/152.3
+    20x healthy=0 team=0 host=0 {"memory":"partial/deadline/current","task":"partial/deadline/current","shared":"partial/deadline/current","org":"partial/deadline/current","team":"partial/deadline/current"}
+tip-50k last cand=false deadline=100 ms=101.3/100.37/102.05
+    20x healthy=0 team=0 host=0 {"memory":"partial/deadline/current","task":"partial/deadline/current","shared":"partial/deadline/current","org":"partial/deadline/current","team":"partial/deadline/current"}
+tip-50k last cand=false deadline=50 ms=51.56/50.68/52.37
+    20x healthy=0 team=0 host=0 {"memory":"partial/deadline/current","task":"partial/deadline/current","shared":"partial/deadline/current","org":"partial/deadline/current","team":"partial/deadline/current"}
+tip-50k last cand=true deadline=5000 ms=182.97/178.85/186.78
+    20x healthy=7 team=1 host=0 {"memory":"complete/current","task":"complete/current","shared":"complete/current","org":"complete/current","team":"complete/current","host_records":"complete/current"}
+tip-50k last cand=true deadline=1000 ms=182.47/177.96/189.24
+    20x healthy=7 team=1 host=0 {"memory":"complete/current","task":"complete/current","shared":"complete/current","org":"complete/current","team":"complete/current","host_records":"complete/current"}
+tip-50k last cand=true deadline=500 ms=181.35/177.73/186.94
+    20x healthy=7 team=1 host=0 {"memory":"complete/current","task":"complete/current","shared":"complete/current","org":"complete/current","team":"complete/current","host_records":"complete/current"}
+tip-50k last cand=true deadline=300 ms=181.24/176.08/183.82
+    20x healthy=7 team=1 host=0 {"memory":"complete/current","task":"complete/current","shared":"complete/current","org":"complete/current","team":"complete/current","host_records":"complete/current"}
+tip-50k last cand=true deadline=250 ms=180.6/177.72/186
+    20x healthy=7 team=1 host=0 {"memory":"complete/current","task":"complete/current","shared":"complete/current","org":"complete/current","team":"complete/current","host_records":"complete/current"}
+tip-50k last cand=true deadline=200 ms=180.65/176.35/185.3
+    20x healthy=7 team=1 host=0 {"memory":"complete/current","task":"complete/current","shared":"complete/current","org":"complete/current","team":"complete/current","host_records":"complete/current"}
+tip-50k last cand=true deadline=150 ms=151.28/150.42/152.01
+    20x healthy=0 team=0 host=3 {"memory":"partial/deadline/current","task":"partial/deadline/current","shared":"partial/deadline/current","org":"partial/deadline/current","team":"partial/deadline/current","host_records":"complete/current"}
+tip-50k last cand=true deadline=100 ms=101.33/100.49/102.13
+    20x healthy=0 team=0 host=3 {"memory":"partial/deadline/current","task":"partial/deadline/current","shared":"partial/deadline/current","org":"partial/deadline/current","team":"partial/deadline/current","host_records":"complete/current"}
+tip-50k last cand=true deadline=50 ms=51.38/50.68/52.76
+    20x healthy=0 team=0 host=3 {"memory":"partial/deadline/current","task":"partial/deadline/current","shared":"partial/deadline/current","org":"partial/deadline/current","team":"partial/deadline/current","host_records":"complete/current"}
