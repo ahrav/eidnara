@@ -284,6 +284,17 @@ async fn plugins_path(site: &Site, own: &Site, table: &mut Table) {
         let later = places(site.scan(RULE, &[]));
         println!("h324 typed: behind that pass the rule stands at {later:?}");
         site.hook("1-typed-erased");
+        // With the value `restart` a real build's daemon is stopped and started, and the data root is searched once
+        // more. The site's client is lost behind the stop, so the measurement ends the case there.
+        if std::env::var_os("H324_ERASE_TYPED").is_some_and(|value| value == "restart") {
+            let runs = site.restart_build();
+            let last = places(site.scan(RULE, &[]));
+            println!(
+                "h324 typed: the daemon runs again: {runs}; behind its stop and start the rule stands at {last:?}"
+            );
+            site.hook("1-typed-restarted");
+            panic!("h324 typed: the measurement ends the case here");
+        }
     }
     capture_work(site, own, table).await;
 }
