@@ -1,0 +1,15 @@
+diff --git a/crates/daemon/src/lib.rs b/crates/daemon/src/lib.rs
+index c045e2d1c..d3831bdfc 100644
+--- a/crates/daemon/src/lib.rs
++++ b/crates/daemon/src/lib.rs
+@@ -12544,6 +12544,10 @@ impl HandlerCore {
+                 return invalid_params_error(error.to_string());
+             }
+         };
++        // An experiment of the outside seat h361, never committed: the two members that write tables of no project.
++        if parsed.user_profile.is_some() || parsed.workspace.is_some() {
++            return invalid_params_error("state_sync takes no user_profile and no workspace");
++        }
+         let binding = match self.state_sync_binding(channel, parsed.session_id.as_deref()) {
+             Ok(binding) => binding,
+             Err(outcome) => return outcome,

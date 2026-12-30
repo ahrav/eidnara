@@ -1,0 +1,21 @@
+diff --git a/crates/daemon/src/lib.rs b/crates/daemon/src/lib.rs
+index c045e2d1c..5268d3421 100644
+--- a/crates/daemon/src/lib.rs
++++ b/crates/daemon/src/lib.rs
+@@ -8417,7 +8417,7 @@ impl HandlerCore {
+     ) -> PreparedOutcome {
+         let store = self.store();
+         let (session_id, binding) =
+-            match self.bound_session(channel, request, "todo_state.set").await {
++            match self.management_binding(channel, request, "todo_state.set") {
+                 Ok(scope) => scope,
+                 Err(outcome) => return outcome,
+             };
+@@ -17018,6 +17018,7 @@ impl HandlerCore {
+                         .await
+                 }
+                 "session.wrapup" => self.handle_session_wrapup_value(channel, &request).await,
++                "session.peek" => self.handle_status_value(&request),
+                 "kernel.read" => self.handle_kernel_read(entry, request).await,
+                 "kernel.chain" => self.handle_kernel_chain(entry, request).await,
+                 "kernel.project.show" => self.handle_kernel_project_show(entry, request).await,

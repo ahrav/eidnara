@@ -24,3 +24,16 @@ daemon's sources is its probe.
 What the tests assert: `the_dispatch_names_no_method_without_a_probe` reads the dispatch's arms from the source and
 fails for a method with no probe; `the_doors_go_by_what_the_table_says` holds each probe to the row of the table
 `DOORS` (what the method goes by when it decides whose rows it reads or writes). The other tests print.
+
+Added behind the first commit:
+
+- `table-by-probe.md` and `result-table.ts`: one row a probe, built from the census lines of `1c1a755e3` (the default
+  branch's code) and a hand-written map of where each method binds. At `2d1006196` one answer of the census differs:
+  `transform.boundary` on route 9 of a session that `alice` made.
+- `planted/`: three patches that were never committed, each with what the tree said under it.
+  `two-planted-defects.patch` (a new arm in the dispatch; `todo_state.set` without the lineage rule) with the words of
+  the table's two tests and the failures of the daemon's library suite under nextest.
+  `retire-fifteen-names.patch` (the fourteen `authority.*` arms and the `state_sync` arm out of the dispatch) with the
+  dead-code warnings of `cargo check -p daemon --all-features --locked --lib`.
+  `refuse-profile-member.patch` (a `state_sync` with `user_profile` or `workspace` answers `invalid_params`) with the
+  failures of the same suite.

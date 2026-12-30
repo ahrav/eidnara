@@ -1,0 +1,9 @@
+FAIL [   0.015s] (2591/4777) daemon tests::door_census_tests::the_dispatch_names_no_method_without_a_probe
+FAIL [   0.020s] (4081/4777) daemon tests::with_no_store_open_the_lineage_rule_goes_by_what_the_process_holds
+FAIL [   0.416s] (2277/4777) daemon tests::a_store_that_opens_behind_the_lineage_question_is_not_read_by_the_call
+FAIL [   0.435s] (3856/4777) daemon tests::todo_state_set_on_a_root_without_the_sessions_lineage_sets_nothing
+FAIL [   0.439s] (2155/4777) daemon tests::a_lineage_read_that_fails_ends_each_call_with_no_answer_of_the_store
+FAIL [   0.489s] (2245/4777) daemon tests::a_second_root_is_refused_while_this_process_holds_the_pruned_first
+FAIL [   0.562s] (2255/4777) daemon tests::a_second_person_on_a_root_is_refused_the_first_persons_session
+FAIL [  42.041s] (4748/4777) daemon tests::door_census_tests::the_doors_go_by_what_the_table_says
+Summary [ 104.394s] 4777 tests run: 4769 passed (2 slow), 8 failed, 19 skipped

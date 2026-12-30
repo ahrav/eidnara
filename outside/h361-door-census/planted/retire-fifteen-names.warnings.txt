@@ -1,0 +1,25 @@
+warning: constant `STATE_SYNC_SEED_MAX_ID_BYTES` is never used @ crates/daemon/src/lib.rs:1142:7
+warning: constant `STATE_SYNC_SEED_REQUIRED_FINAL_FIELDS` is never used @ crates/daemon/src/lib.rs:1146:7
+warning: constant `STATE_SYNC_SEED_FINAL_ONLY_FIELDS` is never used @ crates/daemon/src/lib.rs:1155:7
+warning: multiple fields are never read @ crates/daemon/src/lib.rs:1226:5
+warning: fields `block_id`, `related_block_ids`, `drop_mode`, and `payload` are never read @ crates/daemon/src/lib.rs:1301:5
+warning: fields `block_id` and `queued_at_ms` are never read @ crates/daemon/src/lib.rs:1312:5
+warning: fields `message_id` and `text` are never read @ crates/daemon/src/lib.rs:1319:5
+warning: fields `block_id` and `hint_text` are never read @ crates/daemon/src/lib.rs:1325:5
+warning: fields `call_id`, `message_id`, and `state_json` are never read @ crates/daemon/src/lib.rs:1332:5
+warning: fields `last_input_sample`, `has_prior_drop`, and `last_execute_ordinal` are never read @ crates/daemon/src/lib.rs:1339:5
+warning: fields `message_id` and `strip_kind` are never read @ crates/daemon/src/lib.rs:1346:5
+warning: function `state_sync_seq_mismatch_error` is never used @ crates/daemon/src/lib.rs:1350:4
+warning: function `history_summarizer_history_segment_sync_busy_error` is never used @ crates/daemon/src/lib.rs:1362:4
+warning: multiple fields are never read @ crates/daemon/src/lib.rs:1383:5
+warning: variants `AwaitingSeed`, `Collecting`, and `Applying` are never constructed @ crates/daemon/src/lib.rs:1397:5
+warning: fields `seed_id`, `final_digest`, `generation`, `expected_seq`, `total`, and `result` are never read @ crates/daemon/src/lib.rs:1404:5
+warning: field `completed` is never read @ crates/daemon/src/lib.rs:1415:5
+warning: field `max_staged_bytes` is never read @ crates/daemon/src/lib.rs:1432:5
+warning: methods `release_phase`, `set_phase`, and `evict_stale_collectors` are never used @ crates/daemon/src/lib.rs:1472:8
+warning: fields `fingerprint` and `members` are never read @ crates/daemon/src/lib.rs:2089:5
+warning: field `project_path` is never read @ crates/daemon/src/lib.rs:2095:5
+warning: multiple methods are never used @ crates/daemon/src/lib.rs:5428:8
+warning: function `state_sync_seed_content_digest` is never used @ crates/daemon/src/lib.rs:18763:4
+warning: function `assemble_state_sync_seed` is never used @ crates/daemon/src/lib.rs:18971:4
+warning: function `authority_request_key` is never used @ crates/daemon/src/lib.rs:19098:4

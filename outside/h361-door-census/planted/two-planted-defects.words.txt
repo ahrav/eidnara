@@ -1,0 +1,5 @@
+thread 'tests::door_census_tests::the_dispatch_names_no_method_without_a_probe' (176706) panicked at crates/daemon/src/./door_census_tests.rs:461:5:
+methods of the dispatch with no probe: ["session.peek"]
+thread 'tests::door_census_tests::the_doors_go_by_what_the_table_says' (176707) panicked at crates/daemon/src/./door_census_tests.rs:925:17:
+todo_state.set at another root: {"ok":true} ["cache_state", "field_scans", "scan_batches", "scan_domain_owners", "scan_owner_copies", "transform_session_roots"]
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 4794 filtered out; finished in 6.78s
