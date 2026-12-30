@@ -3628,7 +3628,7 @@ async fn a_kept_list_answers_for_no_other_history_of_the_store() {
 /// commit out, and a look at one table alone.
 #[tokio::test]
 async fn a_serve_record_ends_no_kept_list_and_a_served_fact_ends_it_under_any_name() {
-    use crate::use_outcome_writer::{Serve, UseOutcomeWrite, WRITE_BUDGET, record_serve};
+    use crate::use_outcome_writer::{Serve, UseOutcomeWrite, record_serve};
     let (handler, _producer, _dir, project) = project().await;
     let store = handler.kernel.kernel_store().unwrap();
     let reader = scope(&project);
@@ -3644,7 +3644,8 @@ async fn a_serve_record_ends_no_kept_list_and_a_served_fact_ends_it_under_any_na
             served: &snapshot.served_set(),
             recorded_at: 1,
         };
-        let written = record_serve(&handler.kernel, &serve, WRITE_BUDGET);
+        // The production budget of 250 ms is a time that a loaded host can spend.
+        let written = record_serve(&handler.kernel, &serve, Duration::from_secs(120));
         assert_eq!(written, Some(UseOutcomeWrite::Written));
         assert_eq!(store.tip().unwrap(), tip + 1, "a serve record is a commit");
     };

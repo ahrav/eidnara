@@ -393,11 +393,11 @@ mod tests {
         assert_eq!(read.ids(at), listed(&["rule"], true));
     }
 
-    /// A classification change between the taking of a kept list and the look at the store ends the list, also where the
-    /// tip has moved by an empty commit and no event stands behind the list. It rejects a generation that is read ahead of
-    /// the list.
+    /// A classification change that stands ahead of the taking of a kept list, while a pass asks for it, ends the list, also
+    /// where the tip has moved by an empty commit and no event stands behind the list. It rejects a generation that is read
+    /// ahead of the lookup.
     #[test]
-    fn a_classification_change_behind_the_lookup_ends_the_list() {
+    fn a_classification_change_as_a_pass_asks_ends_the_list() {
         let read = Read::of("rule");
         assert_eq!(read.ids(read.at()), listed(&["rule"], false));
         read.commit("empty", |_| ());

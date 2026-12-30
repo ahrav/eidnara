@@ -736,41 +736,48 @@ fn a_change_is_told_for_the_commits_behind_the_one_that_is_asked_of() {
     );
 }
 
-/// The tip and the answer are of one snapshot: while another thread commits a change at a time, a tip behind `after` is
-/// answered with the change that moved it, and a tip at `after` without one. It rejects a tip and a range that are read
-/// one after the other, between which a commit can stand.
+/// The tip and the answer are of one snapshot: a tip behind `after` is answered with the change that moved it, and a tip
+/// at `after` without one. A look runs once for each step of SQLite's machine in it, and a change commits at that step, so
+/// each place between two of its reads is met. It rejects a tip and a range that are read one after the other.
 #[test]
 fn the_tip_and_the_look_at_the_events_are_of_one_snapshot() {
-    let mut history = History::open();
-    history.commit("domain", |envelope| {
-        envelope.insert_domain(domain("memory", 1))
-    });
-    let store = &history.store;
-    let done = std::sync::atomic::AtomicBool::new(false);
-    let (mut moved, mut stood) = (0, 0);
-    std::thread::scope(|scope| {
-        scope.spawn(|| {
-            for index in 0..400 {
-                let commit = store.commit(intent(&format!("change {index}"), b""), |envelope| {
-                    envelope.insert_domain(domain(&format!("domain-{index}"), 1))?;
+    use std::sync::atomic::{AtomicI64, Ordering};
+    let root = tempfile::tempdir().unwrap();
+    let store = Arc::new(KernelStore::open(root.path()).unwrap());
+    // The steps left until the change commits; below 0 it has been made.
+    let left = Arc::new(AtomicI64::new(i64::MAX));
+    let commits = Arc::new(AtomicI64::new(0));
+    for reader in &store.readers {
+        let writer = Arc::downgrade(&store);
+        let (left, commits) = (Arc::clone(&left), Arc::clone(&commits));
+        let step = move || {
+            if left.fetch_sub(1, Ordering::SeqCst) == 0 {
+                let store = writer.upgrade().unwrap();
+                let id = format!("domain-{}", commits.fetch_add(1, Ordering::SeqCst));
+                let commit = store.commit(intent(&id, b""), |envelope| {
+                    envelope.insert_domain(domain(&id, 1))?;
                     Ok(String::new())
                 });
                 commit.unwrap();
             }
-            done.store(true, std::sync::atomic::Ordering::SeqCst);
-        });
-        let mut after = store.tip().unwrap();
-        while !done.load(std::sync::atomic::Ordering::SeqCst) {
-            let (now, changed) = store.changed_since(after).unwrap();
-            assert_eq!(changed, now.tip > after, "{after} to {}", now.tip);
-            if changed {
-                moved += 1
-            } else {
-                stood += 1
-            }
-            after = now.tip;
+            false
+        };
+        let reader = reader.lock().unwrap();
+        reader.progress_handler(1, Some(step)).unwrap();
+    }
+    let (mut moved, mut stood) = (0, 0);
+    for place in 0.. {
+        let after = store.tip().unwrap();
+        left.store(place, Ordering::SeqCst);
+        let (now, changed) = store.changed_since(after).unwrap();
+        let made = left.swap(i64::MAX, Ordering::SeqCst) < 0;
+        assert_eq!(store.tip().unwrap(), after + i64::from(made), "{place}");
+        assert_eq!(changed, now.tip > after, "{place}: {after} to {}", now.tip);
+        if !made {
+            break;
         }
-    });
+        if changed { moved += 1 } else { stood += 1 }
+    }
     assert!(moved > 0 && stood > 0, "{moved} moved, {stood} stood");
 }
 

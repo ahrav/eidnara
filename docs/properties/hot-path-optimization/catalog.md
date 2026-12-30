@@ -181,9 +181,10 @@ domain's rows and for the two reads that find the project's beginning for the
 unread documents. The
 recorded files and the block-order judgements are read at each pass. The tests
 compare the delivered memories, in their order, behind a new row, a withdrawal,
-a retirement, a revoked approval, a serve record, a restore, a restart and a
-classification change with the rows that each left and with a read that takes
-no kept list
+a retirement, a revoked approval, a serve record, a restore and a classification
+change with the rows that each left and with a read that takes no kept list.
+Behind a restart the test compares the delivered texts with two fixed ones and
+checks that no list answered
 (`crates/daemon/src/block_order_tests.rs#a_pass_behind_no_change_takes_the_kept_list_and_a_change_ends_it`,
 `crates/daemon/src/block_order_tests.rs#a_serve_record_ends_no_kept_list_and_a_served_fact_ends_it_under_any_name`,
 `crates/daemon/src/block_order_tests.rs#a_kept_list_answers_for_no_other_history_of_the_store`,
