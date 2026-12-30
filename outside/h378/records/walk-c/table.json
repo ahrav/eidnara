@@ -1,0 +1,30 @@
+[
+ {
+  "word": "taipan-1012",
+  "who": "typed as a message",
+  "list": 0,
+  "nextBlock": 0,
+  "search": 0
+ },
+ {
+  "word": "wallaby-1013",
+  "who": "typed into the answer box",
+  "list": 0,
+  "nextBlock": 0,
+  "search": 0
+ },
+ {
+  "word": "kookaburra-1008",
+  "who": "printed by a program (bash, described 'Print the line')",
+  "list": 0,
+  "nextBlock": 0,
+  "search": 0
+ },
+ {
+  "word": "emu-1009",
+  "who": "printed by a program (bash, described 'question')",
+  "list": 0,
+  "nextBlock": 0,
+  "search": 0
+ }
+]

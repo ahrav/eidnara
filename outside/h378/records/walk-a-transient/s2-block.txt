@@ -1,0 +1,7 @@
+<project-memory>
+<PROJECT_RULES>
+mem_4a689822e9789939ddb19218981f2f6f: User stated: Always run the quokka-1001 suite before a commit.
+mem_8d94f301e16dc2916d3664afb796330e: User stated: Always keep the galah-1007 header in this file.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.
+</project-memory>

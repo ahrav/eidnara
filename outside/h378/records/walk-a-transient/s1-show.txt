@@ -1,0 +1,36 @@
+===== show undefined (koala-1010) =====
+(not listed)
+===== show mem_8d94f301e16dc2916d3664afb796330e (galah-1007) =====
+Eidnara Memory
+
+- mem_8d94f301e16dc2916d3664afb796330e
+  block: User stated: Always keep the galah-1007 header in this file.
+
+Source, as the stored line names it:
+  who spoke: the user
+  session: ses_d36cd58c5ffe8qvkeM4afT6Qq0
+  message: opencode-line-comment#prt_2c932d8580035Kasn6PXjcArlI
+  quoted sentence: "Always keep the galah-1007 header in this file."
+
+It can enter the block.
+This answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.
+===== show undefined (wombat-1002) =====
+(not listed)
+===== show undefined (taipan-1012) =====
+(not listed)
+===== show undefined (wallaby-1013) =====
+(not listed)
+===== show mem_4a689822e9789939ddb19218981f2f6f (quokka-1001) =====
+Eidnara Memory
+
+- mem_4a689822e9789939ddb19218981f2f6f
+  block: User stated: Always run the quokka-1001 suite before a commit.
+
+Source, as the stored line names it:
+  who spoke: the user
+  session: ses_d36cd58c5ffe8qvkeM4afT6Qq0
+  message: msg_2c932c2960015325BxQylBoYTO
+  quoted sentence: "Always run the quokka-1001 suite before a commit."
+
+It can enter the block.
+This answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.

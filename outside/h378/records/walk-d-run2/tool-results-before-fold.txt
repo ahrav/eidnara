@@ -1,0 +1,1 @@
+§6§ The user rejected permission to use this specific tool call with the following feedback: Always keep the platypus-1014 lockfile.

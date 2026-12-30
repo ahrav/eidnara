@@ -1,0 +1,15 @@
+<project-memory>
+<PROJECT_RULES>
+mem_139cb954215733b7846ba7ad8f6a9911: User stated: Never deploy on a Friday without the dingo-1006 sign-off.
+mem_2938b411d1e35c934d3704a15e1ea2b5: User stated: Always keep the galah-1007 header in this file.
+mem_6eaac6c78e74d03f01251c2a5c7fe44d: User stated: The second one, always, with the wallaby-1013 preset.
+mem_82f2b953ba5ff485c5c21535a89f1653: User stated: Always run the quokka-1001 suite before a commit.
+mem_8383bc124dab7bdd62ee350e51222430: User stated: No, never do that here; ask in the channel taipan-1012 first.
+mem_948c89e2590a27ee16ff551694393feb: User stated: Always lint with bilby-1004
+mem_a649248e67b3566a452f9ede46f707d8: User stated: pnpm with --frozen-echidna-1011, always.
+mem_c6af9e7c05149958fad4012808d9445b: User stated: Nightly, but only the koala-1010 build of it
+mem_cf0861551ec8ef6e6832534f1c4d3267: User stated: Always use the wombat-1002 package manager in this repository.
+mem_e97fb44f5c6741a1c69f8c3cd5a0f4aa: User stated: Always run the possum-1005 check before a push.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.
+</project-memory>

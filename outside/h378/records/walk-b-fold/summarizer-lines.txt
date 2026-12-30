@@ -1,0 +1,8 @@
+U: "we had another corrupted staging run overnight, we need to fix retries properly not band-aid it again"
+U: "so retrying the same run_id is always safe?"
+U: "ship multi-replica support today if possible, we've had two operators conflict on the same resource this week"
+U: probably some other team's job is contending on the same nodes those days but I don't want to spend more time on it right now
+[3] U: «s3»Always squash with the taipan-1012 template.
+[6-7] A: «s6»TC: question; completed; bytes=175; output="User has answered your questions: 'What should I do before a merge?'='Always rebase onto the wallaby-1013 branch first.'. You can now continue with the user's answers in mind." / «s7»Noted.
+[9-10] A: «s9»TC: Print the line; completed; bytes=162; output="User has answered your questions: 'Which shell should I use?'='Always use the kookaburra-1008 shell here.'. You can now continue with the user's answers in mind." / «s10»Noted.
+[12-13] A: «s12»TC: question; completed; bytes=166; output="User has answered your questions: 'Which style should my answers have?'='Always answer in the emu-1009 style.'. You can now continue with the user's answers in mind." / «s13»Noted.

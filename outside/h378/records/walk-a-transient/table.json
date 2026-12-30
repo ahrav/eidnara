@@ -1,0 +1,110 @@
+[
+ {
+  "cell": "c0",
+  "word": "quokka-1001",
+  "jobs": 0,
+  "list": 1,
+  "block": 1,
+  "search": 2,
+  "sameSessionRequest": 1
+ },
+ {
+  "cell": "c1",
+  "word": "wombat-1002",
+  "jobs": 0,
+  "list": 0,
+  "block": 0,
+  "search": 0,
+  "sameSessionRequest": 1
+ },
+ {
+  "cell": "c2",
+  "word": "numbat-1003",
+  "jobs": 0,
+  "list": 0,
+  "block": 0,
+  "search": 0,
+  "sameSessionRequest": 2
+ },
+ {
+  "cell": "c3",
+  "word": "bilby-1004",
+  "jobs": 0,
+  "list": 0,
+  "block": 0,
+  "search": 0,
+  "sameSessionRequest": 2
+ },
+ {
+  "cell": "c4",
+  "word": "possum-1005",
+  "jobs": 0,
+  "list": 0,
+  "block": 0,
+  "search": 0,
+  "sameSessionRequest": 1
+ },
+ {
+  "cell": "c5",
+  "word": "dingo-1006",
+  "jobs": 0,
+  "list": 0,
+  "block": 0,
+  "search": 0,
+  "sameSessionRequest": 1
+ },
+ {
+  "cell": "c6",
+  "word": "galah-1007",
+  "jobs": 0,
+  "list": 1,
+  "block": 1,
+  "search": 2,
+  "sameSessionRequest": 1
+ },
+ {
+  "cell": "c7",
+  "word": "kookaburra-1008",
+  "jobs": 0,
+  "list": 0,
+  "block": 0,
+  "search": 0,
+  "sameSessionRequest": 1
+ },
+ {
+  "cell": "c9",
+  "word": "koala-1010",
+  "jobs": 0,
+  "list": 0,
+  "block": 0,
+  "search": 0,
+  "sameSessionRequest": 1
+ },
+ {
+  "cell": "c10",
+  "word": "echidna-1011",
+  "jobs": 0,
+  "list": 0,
+  "block": 0,
+  "search": 0,
+  "sameSessionRequest": 1
+ },
+ {
+  "cell": "c11",
+  "word": "taipan-1012",
+  "jobs": 0,
+  "list": 0,
+  "block": 0,
+  "search": 0,
+  "sameSessionRequest": 1
+ },
+ {
+  "cell": "c12",
+  "word": "wallaby-1013",
+  "jobs": 0,
+  "list": 0,
+  "block": 0,
+  "search": 0,
+  "sameSessionRequest": 1
+ }
+]

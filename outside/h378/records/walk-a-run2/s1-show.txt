@@ -1,0 +1,84 @@
+===== show mem_8856a12f3b3caba326a574f534aa3675 (koala-1010) =====
+Eidnara Memory
+
+- mem_8856a12f3b3caba326a574f534aa3675
+  block: User stated: Nightly, but only the koala-1010 build of it
+
+Source, as the stored line names it:
+  who spoke: the user
+  session: ses_d36cb7358ffeVO7Iwhv5TLLsDz
+  message: opencode-question-answer#prt_2c934b0f1001A2tjl2P0ET1AOu#0#0
+  quoted sentence: "Nightly, but only the koala-1010 build of it"
+
+It can enter the block.
+This answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.
+===== show mem_45000ad1dda4aa668fa0a72724c15bbc (galah-1007) =====
+Eidnara Memory
+
+- mem_45000ad1dda4aa668fa0a72724c15bbc
+  block: User stated: Always keep the galah-1007 header in this file.
+
+Source, as the stored line names it:
+  who spoke: the user
+  session: ses_d36cb7358ffeVO7Iwhv5TLLsDz
+  message: opencode-line-comment#prt_2c934ba61002lO4CL43PiLLo5B
+  quoted sentence: "Always keep the galah-1007 header in this file."
+
+It can enter the block.
+This answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.
+===== show mem_c6a2a570a1ba9362b88d2d21f7ada910 (wombat-1002) =====
+Eidnara Memory
+
+- mem_c6a2a570a1ba9362b88d2d21f7ada910
+  block: User stated: Always use the wombat-1002 package manager in this repository.
+
+Source, as the stored line names it:
+  who spoke: the user
+  session: ses_d36cb7358ffeVO7Iwhv5TLLsDz
+  message: opencode-question-answer#prt_2c934a513001qH5O2OLdcS3MO5#0#0
+  quoted sentence: "Always use the wombat-1002 package manager in this repository."
+
+It can enter the block.
+This answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.
+===== show mem_ca0364cc36086d79ac9334bd7e3ce77b (taipan-1012) =====
+Eidnara Memory
+
+- mem_ca0364cc36086d79ac9334bd7e3ce77b
+  block: User stated: No, never do that here; ask in the channel taipan-1012 first.
+
+Source, as the stored line names it:
+  who spoke: the user
+  session: ses_d36cb7358ffeVO7Iwhv5TLLsDz
+  message: opencode-question-answer#prt_2c934b5bb001z1InSDRmiFADiv#0#0
+  quoted sentence: "No, never do that here; ask in the channel taipan-1012 first."
+
+It can enter the block.
+This answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.
+===== show mem_21da5eaf5df93bb0357812428c4c733c (wallaby-1013) =====
+Eidnara Memory
+
+- mem_21da5eaf5df93bb0357812428c4c733c
+  block: User stated: The second one, always, with the wallaby-1013 preset.
+
+Source, as the stored line names it:
+  who spoke: the user
+  session: ses_d36cb7358ffeVO7Iwhv5TLLsDz
+  message: opencode-question-answer#prt_2c934b81b001k345jZN2L8mAgQ#0#0
+  quoted sentence: "The second one, always, with the wallaby-1013 preset."
+
+It can enter the block.
+This answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.
+===== show mem_e46a4c251cae16a60c5259aa88b29157 (quokka-1001) =====
+Eidnara Memory
+
+- mem_e46a4c251cae16a60c5259aa88b29157
+  block: User stated: Always run the quokka-1001 suite before a commit.
+
+Source, as the stored line names it:
+  who spoke: the user
+  session: ses_d36cb7358ffeVO7Iwhv5TLLsDz
+  message: msg_2c934a4a5001m9m9YKlGFqXfej
+  quoted sentence: "Always run the quokka-1001 suite before a commit."
+
+It can enter the block.
+This answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.

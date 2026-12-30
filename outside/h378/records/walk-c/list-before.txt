@@ -1,0 +1,5 @@
+===== page 1 =====
+Eidnara Memory
+
+/data/tsw/tmp/opencode-e2e-myaql9yptj0q/work has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list. Rules in your harness's rule file, such as AGENTS.md, are not memories and are not listed here.
+To store a rule, state it as a plain sentence in a message of its own, such as "From now on always run clippy." With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.

@@ -1,0 +1,70 @@
+===== page 1 =====
+Eidnara Memory
+
+10 memories of /data/tsw/tmp/opencode-e2e-myaqv0fwxo06/work, page 1 of 4.
+
+- mem_45000ad1dda4aa668fa0a72724c15bbc
+  block: User stated: Always keep the galah-1007 header in this file.
+- mem_21da5eaf5df93bb0357812428c4c733c
+  block: User stated: The second one, always, with the wallaby-1013 preset.
+- mem_ca0364cc36086d79ac9334bd7e3ce77b
+  block: User stated: No, never do that here; ask in the channel taipan-1012 first.
+
+Next page:
+/eidnara-memory-mark list 2
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+===== page 2 =====
+Eidnara Memory
+
+10 memories of /data/tsw/tmp/opencode-e2e-myaqv0fwxo06/work, page 2 of 4.
+
+- mem_62a4b81bc1a8c0e474c8335281df1c47
+  block: User stated: pnpm with --frozen-echidna-1011, always.
+- mem_8856a12f3b3caba326a574f534aa3675
+  block: User stated: Nightly, but only the koala-1010 build of it
+- mem_f454901782a9bb728a7da0e9c1b0ea0f
+  block: User stated: Never deploy on a Friday without the dingo-1006 sign-off.
+
+Next page:
+/eidnara-memory-mark list 3
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+===== page 3 =====
+Eidnara Memory
+
+10 memories of /data/tsw/tmp/opencode-e2e-myaqv0fwxo06/work, page 3 of 4.
+
+- mem_ab7bf97f2f96ca09a9b0451c5a0d30f8
+  block: User stated: Always run the possum-1005 check before a push.
+- mem_3ad98f5c02a2035e16e40f4cc5c3fa83
+  block: User stated: Always lint with bilby-1004
+- mem_c6a2a570a1ba9362b88d2d21f7ada910
+  block: User stated: Always use the wombat-1002 package manager in this repository.
+
+Next page:
+/eidnara-memory-mark list 4
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+===== page 4 =====
+Eidnara Memory
+
+10 memories of /data/tsw/tmp/opencode-e2e-myaqv0fwxo06/work, page 4 of 4.
+
+- mem_e46a4c251cae16a60c5259aa88b29157
+  block: User stated: Always run the quokka-1001 suite before a commit.
+
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID

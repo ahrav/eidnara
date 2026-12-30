@@ -1,0 +1,20 @@
+[
+ {
+  "word": "quokka-1001",
+  "who": "typed as a message",
+  "offeredToCapture": 3,
+  "list": 1,
+  "nextBlock": 1,
+  "sameSessionAfterFold": 2,
+  "sameSessionBlock": 1
+ },
+ {
+  "word": "platypus-1014",
+  "who": "typed as the feedback of a refused permission",
+  "offeredToCapture": 0,
+  "list": 0,
+  "nextBlock": 0,
+  "sameSessionAfterFold": 1,
+  "sameSessionBlock": 0
+ }
+]

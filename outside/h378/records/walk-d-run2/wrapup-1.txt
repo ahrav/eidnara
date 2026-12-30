@@ -1,0 +1,3 @@
+Eidnara Wrapup: Completed
+
+compacted 18 messages into 4 history_segments; takes effect on your next message (1 round)

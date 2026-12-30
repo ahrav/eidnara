@@ -1,0 +1,53 @@
+{
+ "d1": [
+  {
+   "permission": {
+    "id": "per_2c930422b001zbY7HY8dQP0jk4",
+    "sessionID": "ses_d36cfd67bffeeBztNWwEAJtpAs",
+    "permission": "bash",
+    "patterns": [
+     "rm -f package-lock.json"
+    ],
+    "metadata": {
+     "command": "rm -f package-lock.json"
+    },
+    "always": [
+     "rm *"
+    ],
+    "tool": {
+     "messageID": "msg_2c93041da001mXsBvp1HGCycuK",
+     "callID": "tooluse_h378_1"
+    }
+   },
+   "reply": {
+    "reply": "reject",
+    "message": "Always keep the platypus-1014 lockfile."
+   }
+  }
+ ],
+ "d2": [
+  {
+   "permission": {
+    "id": "per_2c9304483001ijnPU1m4ZcdXkv",
+    "sessionID": "ses_d36cfd67bffeeBztNWwEAJtpAs",
+    "permission": "bash",
+    "patterns": [
+     "echo done"
+    ],
+    "metadata": {
+     "command": "echo done"
+    },
+    "always": [
+     "echo *"
+    ],
+    "tool": {
+     "messageID": "msg_2c9304457001wJWWxxwdDSbb4i",
+     "callID": "tooluse_h378_2"
+    }
+   },
+   "reply": {
+    "reply": "once"
+   }
+  }
+ ]
+}

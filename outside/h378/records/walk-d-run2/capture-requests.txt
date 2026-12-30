@@ -1,0 +1,7 @@
+{"existing_memories":[],"messages":[{"id":"source_1","role":"user","text":"Good morning."},{"id":"source_2","role":"assistant","text":"Understood."}]}
+=====
+{"existing_memories":[],"messages":[{"id":"source_1","role":"user","text":"Always run the quokka-1001 suite before a commit."},{"id":"source_2","role":"user","text":"Go on with cell d1: tidy the project."},{"id":"source_3","role":"assistant","text":"Understood."}]}
+=====
+{"existing_memories":[{"id":"m1","category":"PROJECT_RULES","content":"User stated: Always run the quokka-1001 suite before a commit.","can_replace":true,"user_statement":true}],"messages":[{"id":"source_1","role":"assistant","text":"Noted."}]}
+=====
+{"existing_memories":[{"id":"m1","category":"PROJECT_RULES","content":"User stated: Always run the quokka-1001 suite before a commit.","can_replace":true,"user_statement":true}],"messages":[{"id":"source_1","role":"user","text":"Go on with cell d2: say done."},{"id":"source_2","role":"assistant","text":"Noted."}]}

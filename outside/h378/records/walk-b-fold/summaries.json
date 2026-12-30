@@ -1,0 +1,6 @@
+[
+ "Good morning.; Understood.; Always squash with the taipan-1012 template.; Understood.; Go on with cell c12 and ask me what you need.",
+ "TC: question; completed; bytes=175; output=\"User has answered your questions: 'What should I do before a merge?'='Always rebase onto the wallaby-1013 branch first.'. You can now continue with the user's answers in mind.\" / Noted.; Go on with cell c7: print the line.; TC: Print the line; completed; bytes=162; output=\"User has answered your questions: 'Which shell should I use?'='Always use the kookaburra-1008 shell here.'. You can now continue with the user's answers in mind.\" / Noted.; Go on with cell c8: print the line again.; TC: question; completed; bytes=166; output=\"User has answered your questions: 'Which style should my answers have?'='Always answer in the emu-1009 style.'. You can now continue with the user's answers in mind.\" / Noted.",
+ "Go on with cell spent: print the log.; TC: Print the log; completed; bytes=3170; head=\"log line 0 of the spent-output cell: nothing to see\"; tail=\"log line 59 of the spent-output cell: nothing to see\" / Noted.; Filler turn 1: go on with the next step.; Understood.; Filler turn 2: go on with the next step.",
+ "Understood.; Filler turn 3: go on with the next step.; Understood.; Filler turn 4: go on with the next step.; Understood."
+]
