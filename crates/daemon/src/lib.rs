@@ -6681,7 +6681,7 @@ impl HandlerCore {
     }
 
     /// The canonical memory read for one pass, trimmed to `budget`, the block's
-    /// in this pass; `None` when memory is disabled, so a disabled deployment never
+    /// budget in this pass; `None` when memory is disabled, so a disabled deployment never
     /// touches the kernel store for it. It serves the canonical rows at the tip
     /// at any consumer lag; lag marks come from a fresh kernel health block,
     /// and a read without one keeps the report's prior verdict.

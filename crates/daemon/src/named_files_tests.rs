@@ -1,7 +1,9 @@
 //! Tests for the record of a project file the user named and the agent used, and for the
 //! `NAMED_FILES` element a later session's `<project-memory>` block holds.
 
-use super::memory_auto_delivery_tests::{delivered_block, serve_with, stating};
+use super::memory_auto_delivery_tests::{
+    SMALL_WINDOW_SHARE, delivered_block, section, serve_with, stating,
+};
 use super::*;
 
 const NOTES: &str = "docs/release-notes.md";
@@ -1491,7 +1493,8 @@ async fn a_summarizer_prompt_holds_the_facts_and_no_named_file() {
 }
 
 /// The changed documents and the named files share one eighth of the block's budget: of the summaries' share where that is
-/// the budget. A changed document goes first, so lines of the files give way to it.
+/// the budget. A changed document goes first, so lines of the files give way to it. The eighth of a small share has no
+/// room for a file at all.
 #[tokio::test]
 async fn a_changed_document_takes_room_from_the_files_in_one_eighth_of_a_stated_share() {
     use named_files::change_fixtures::{check_out, commit, repository_at};
@@ -1502,19 +1505,21 @@ async fn a_changed_document_takes_room_from_the_files_in_one_eighth_of_a_stated_
     for path in &paths {
         record_use(&handler, &project, "s1", path);
     }
-    let elements = async |session: String| {
+    store_statement(&handler, &project, ("mem-a", "s1", "Use tabs."), true);
+    let elements = async |session: String, share: f64| {
         handler.bind_route(test_route(7), session_binding(&project, &session));
-        let fields = stating(Some(30_000), Some(SHARE));
+        let fields = stating(Some(30_000), Some(share));
         let block = delivered_block(&serve_with(&handler, 7, &session, fields).await).unwrap();
+        assert!(block.contains("Use tabs."), "{block}");
         ["CHANGED_DOCS", "NAMED_FILES"].map(|name| {
-            let (_, open) = block.split_once(&format!("<{name}"))?;
-            let (element, _) = open.split_once(&format!("</{name}>"))?;
-            let element = format!("<{name}{element}</{name}>");
-            let tokens = crate::token_cache::cached_estimate_tokens(&element);
+            let element = section(&block, name)?;
+            let tokens = crate::token_cache::cached_estimate_tokens(element);
             Some((tokens as f64, element.matches("src/part").count()))
         })
     };
-    let [no_document, listed] = elements("before".to_owned()).await;
+    let small = elements("small".to_owned(), SMALL_WINDOW_SHARE).await;
+    assert_eq!(small, [None, None]);
+    let [no_document, listed] = elements("before".to_owned(), SHARE).await;
     let (tokens, before) = listed.expect("the files");
     assert!(no_document.is_none() && tokens <= SHARE / 8.0, "{tokens}");
 
@@ -1525,14 +1530,14 @@ async fn a_changed_document_takes_room_from_the_files_in_one_eighth_of_a_stated_
     // A pass whose read of the history gets no answer in its time lists no document, so another session asks again.
     let mut found = None;
     for n in 0..20 {
-        let [document, files] = elements(format!("behind-{n}")).await;
+        let [document, files] = elements(format!("behind-{n}"), SHARE).await;
         if let Some(document) = document {
-            found = Some((document, files.unwrap_or((0.0, 0))));
+            found = Some((document, files.expect("a file beside the document")));
             break;
         }
     }
     let ((document, _), (files, behind)) = found.expect("the changed document");
-    assert!(behind < before, "{behind} of {before} lines");
+    assert!((1..before).contains(&behind), "{behind} of {before} lines");
     assert!(document + files <= SHARE / 8.0, "{document} and {files}");
 }
 

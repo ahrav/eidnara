@@ -3739,7 +3739,7 @@ pub(super) fn stating(usable: Option<u64>, share: Option<f64>) -> Value {
     let mut fields = json!({});
     if let Some(usable) = usable {
         fields["geometry"] =
-            json!({ "usable_soft": usable, "usable_hard": 12_000, "derivation": "d" });
+            json!({ "usable_soft": usable, "usable_hard": usable.max(12_000), "derivation": "d" });
     }
     if let Some(share) = share {
         fields["history_budget_tokens"] = json!(share);
@@ -3749,31 +3749,50 @@ pub(super) fn stating(usable: Option<u64>, share: Option<f64>) -> Value {
 
 /// A reader under a window of 16,000 tokens is served a block that takes the summaries' share of it and no more, and the
 /// newest statement is in it whole. So is one under the smallest window that the daemon takes for one, 1,024 usable
-/// tokens, and one with a budget that the person set, in a session in which Eidnara makes no summaries.
+/// tokens, and one with a budget that the person set, in a session in which Eidnara makes no summaries. A share under 500
+/// tokens, a negative one too, leaves the block 500, and a set budget under the share stays as it is.
 #[tokio::test]
 async fn a_stated_window_bounds_the_block_and_the_newest_statement_stays() {
     let (handler, _store, _dir, project) = project_with_a_full_block().await;
-    let set = DaemonConfig {
-        memory_budget_tokens: 20_000.0,
-        compaction_enabled: false,
-        ..capture_config()
-    };
-    bind(&handler, OTHER_PROJECT, &project, "s4", set);
-    for (channel, session, usable) in [
-        (SECOND, "s2", 12_000),
-        (THIRD, "s3", 1_024),
-        (OTHER_PROJECT, "s4", 12_000),
-    ] {
-        let fields = stating(Some(usable), Some(SMALL_WINDOW_SHARE));
-        let served = serve_with(&handler, channel, session, fields).await;
+    for (index, (usable, share, budget, compaction_enabled, most)) in [
+        (
+            12_000,
+            SMALL_WINDOW_SHARE,
+            4_000.0,
+            true,
+            SMALL_WINDOW_SHARE,
+        ),
+        (1_024, SMALL_WINDOW_SHARE, 4_000.0, true, SMALL_WINDOW_SHARE),
+        (
+            12_000,
+            SMALL_WINDOW_SHARE,
+            20_000.0,
+            false,
+            SMALL_WINDOW_SHARE,
+        ),
+        (12_000, 99.0, 4_000.0, true, 500.0),
+        (12_000, -1.0, 4_000.0, true, 500.0),
+        (12_000, SMALL_WINDOW_SHARE, 500.0, true, 500.0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (channel, session) = (71 + index as u16, format!("reader-{index}"));
+        let config = DaemonConfig {
+            memory_budget_tokens: budget,
+            compaction_enabled,
+            ..capture_config()
+        };
+        bind(&handler, channel, &project, &session, config);
+        let fields = stating(Some(usable), Some(share));
+        let served = serve_with(&handler, channel, &session, fields).await;
         let block = delivered_block(&served).expect("a small window still carries a block");
         let tokens = block_tokens(&block);
         assert!(
-            tokens <= SMALL_WINDOW_SHARE,
-            "{session}, {usable} usable tokens and {SMALL_WINDOW_SHARE} for the summaries: a block of {tokens} tokens"
+            tokens <= most && tokens > most - 170.0,
+            "{usable} usable tokens, {share} for the summaries and {budget} set: a block of {tokens} tokens"
         );
-        assert!(tokens > 1_000.0, "{session}: a block of {tokens} tokens");
-        assert!(block.contains(NEWEST), "{session}: {block}");
+        assert!(block.contains(NEWEST), "{index}: {block}");
     }
 }
 
@@ -3799,45 +3818,42 @@ async fn a_share_with_no_stated_window_leaves_the_block_its_configured_budget() 
     }
 }
 
-/// The list of what a new session's block has no room for counts no window. Of two rules that the block of a small window
-/// leaves out, it names the one that the configured budget leaves out too, and not the other.
+/// The list of what a new session's block has no room for counts no window: it names each rule that a block of the
+/// configured budget leaves out, and none that only the block of a small window does.
 #[tokio::test]
 async fn the_list_of_rules_without_room_counts_no_window() {
     let (handler, _store, _dir, project) = project_with_a_full_block().await;
     let fields = stating(Some(12_000), Some(SMALL_WINDOW_SHARE));
-    let block = delivered_block(&serve_with(&handler, SECOND, "s2", fields).await).unwrap();
+    let small = delivered_block(&serve_with(&handler, SECOND, "s2", fields).await).unwrap();
+    let whole = delivered_block(&serve(&handler, THIRD, "s3").await).unwrap();
     let mut request = kernel_route_fixtures::read_request(&project, "s2", "explicit_search", None);
     request["block_room"] = json!(true);
     let asked = handler.dispatch_value_for_test(test_route(SECOND), request);
     let page = body(asked.await);
     let left_out = page["block_left_out"].as_array().unwrap();
-    let rows = page["rows"].as_array().unwrap();
-    for (rule, is_named) in [(0, true), (60, false)] {
-        let rule = format!("The billing service number {rule} listens");
-        assert!(!block.contains(&rule), "{rule}: {block}");
-        let of_rule = |row: &&Value| {
-            let summary = row["decision"]["payload"]["summary"].as_str();
-            summary.is_some_and(|summary| summary.contains(&rule))
-        };
-        let id = &rows.iter().find(of_rule).unwrap()["object"]["object_id"];
-        assert_eq!(left_out.contains(id), is_named, "{rule}: {left_out:?}");
+    let is_memory = |row: &&Value| row["object"]["domain_id"] == "memory";
+    let (mut by_the_window, mut by_both) = (0, 0);
+    for row in page["rows"].as_array().unwrap().iter().filter(is_memory) {
+        let rule = row["decision"]["payload"]["summary"].as_str().unwrap();
+        let has_no_room = !whole.contains(rule);
+        let is_named = left_out.contains(&row["object"]["object_id"]);
+        assert_eq!(is_named, has_no_room, "{rule}: {left_out:?}");
+        by_the_window += usize::from(!small.contains(rule) && !has_no_room);
+        by_both += usize::from(!small.contains(rule) && has_no_room);
     }
+    assert!(
+        by_the_window > 0 && by_both > 0,
+        "{by_the_window} {by_both}"
+    );
 }
 
-/// With automatic injection off a pass reads no block, and the summarizer that it starts reads the facts for its prompt
-/// itself: with the configured budget, whatever window the pass states.
+/// The facts of a summarizer's prompt. Where a pass read a block, they are of that read and in its bound. With automatic
+/// injection off a pass reads none, and the summarizer that it starts reads them itself: with the configured budget,
+/// whatever window the pass states.
 #[tokio::test(flavor = "current_thread")]
 async fn a_summarizers_own_read_of_the_facts_counts_no_window() {
-    let producer = Arc::new(ProducerState::default());
-    let (handler, _store, _dir, project) =
-        handler_with_store_and_kernel(Arc::clone(&producer), default_test_config()).await;
-    let config = DaemonConfig {
-        memory_auto_inject: false,
-        ..default_test_config()
-    };
-    bind(&handler, FIRST, &project, "s1", config);
-    let kernel = handler.kernel.kernel_store().unwrap();
-    let rules: Vec<(String, String)> = (0..60)
+    const SET: f64 = 2_000.0;
+    let rules: Vec<(String, String)> = (0..100)
         .map(|index| {
             let rule = "every handler of the service logs its request id once.";
             (format!("mem-rule-{index}"), format!("Rule {index}: {rule}"))
@@ -3846,19 +3862,39 @@ async fn a_summarizers_own_read_of_the_facts_counts_no_window() {
     let rules: Vec<(&str, &str)> = (rules.iter())
         .map(|(id, rule)| (id.as_str(), rule.as_str()))
         .collect();
-    use_outcome_writer_tests::seed_memories(&kernel, &project, &rules);
-    let mut fields = stating(Some(50_000), Some(SMALL_WINDOW_SHARE));
-    fields["geometry"]["usable_hard"] = json!(50_000);
-    fields["usage"] =
-        json!({ "current_total_input_tokens": 45_000, "context_limit_tokens": 50_000 });
-    fields["messages"] = json!(big_messages());
-    let served = serve_with(&handler, FIRST, "s1", fields).await;
-    assert_eq!(delivered_block(&served), None);
-    assert_eq!(served["history_summarizer"]["fired"], true, "{served}");
-    wait_for_count(&producer.starts, 1).await;
-    let prompt = producer.prompts.lock().unwrap()[0].clone();
-    let tokens = block_tokens(block_in(&prompt).expect("the prompt holds the facts"));
-    assert!(tokens > SMALL_WINDOW_SHARE, "{tokens} tokens of facts");
+    for (memory_auto_inject, most) in [(true, SMALL_WINDOW_SHARE), (false, SET)] {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, _store, _dir, project) =
+            handler_with_store_and_kernel(Arc::clone(&producer), default_test_config()).await;
+        let config = DaemonConfig {
+            memory_auto_inject,
+            memory_budget_tokens: SET,
+            ..default_test_config()
+        };
+        bind(&handler, FIRST, &project, "s1", config);
+        let kernel = handler.kernel.kernel_store().unwrap();
+        use_outcome_writer_tests::seed_memories(&kernel, &project, &rules);
+        let mut fields = stating(Some(50_000), Some(SMALL_WINDOW_SHARE));
+        fields["usage"] =
+            json!({ "current_total_input_tokens": 45_000, "context_limit_tokens": 50_000 });
+        fields["messages"] = json!(big_messages());
+        let served = serve_with(&handler, FIRST, "s1", fields).await;
+        let summarizer = &served["history_summarizer"];
+        assert_eq!(summarizer["fired"], true, "{served}");
+        if memory_auto_inject {
+            let of_the_pass = &served["project_memory"]["revision"];
+            assert_eq!(&summarizer["project_memory"]["revision"], of_the_pass);
+        } else {
+            assert_eq!(delivered_block(&served), None);
+        }
+        wait_for_count(&producer.starts, 1).await;
+        let prompt = producer.prompts.lock().unwrap()[0].clone();
+        let tokens = block_tokens(block_in(&prompt).expect("the prompt holds the facts"));
+        assert!(
+            tokens <= most && tokens > most - 170.0,
+            "{memory_auto_inject}: {tokens} tokens of facts"
+        );
+    }
 }
 
 /// Behind a summary the block is fitted anew with the statements of its own session whose messages the request does not
@@ -3888,6 +3924,15 @@ async fn a_stated_window_bounds_the_block_that_a_fold_fits_anew_with_the_session
     assert!(block.contains(own), "{block}");
     let tokens = block_tokens(&block);
     assert!(tokens <= SMALL_WINDOW_SHARE, "a block of {tokens} tokens");
+    // Its own statements take a quarter of the share at most, which has no room for the 20.
+    let is_own = |line: &&str| line.contains("The search service number");
+    let own: Vec<&str> = block.lines().filter(is_own).collect();
+    let tokens = crate::token_cache::cached_estimate_tokens(&(own.join("\n") + "\n"));
+    assert!(
+        own.len() < 20 && tokens as f64 <= SMALL_WINDOW_SHARE / 4.0,
+        "{} of its own statements, {tokens} tokens",
+        own.len()
+    );
 }
 
 /// Fills the statement lineage of capture job `job` with 64 accepted records,
@@ -8574,7 +8619,7 @@ async fn work_in_progress_fills_a_quarter_of_the_budget_beside_the_lasting_state
     assert_eq!(lasting_sections(&block), control);
     // The section's share counts the delivered element through the line
     // break that follows its closing tag.
-    let section = current_work_section(&block).expect("the section renders");
+    let section = section(&block, "CURRENT_WORK").expect("the section renders");
     assert!(
         tokens(section) <= config.memory_budget_tokens / 4.0,
         "{}",
@@ -20288,13 +20333,12 @@ pub(super) fn delivered_block(response: &Value) -> Option<String> {
     block.map(str::to_owned)
 }
 
-/// The `CURRENT_WORK` element of `block`, through the line break that
-/// follows its closing tag.
-fn current_work_section(block: &str) -> Option<&str> {
-    const CLOSE: &str = "</CURRENT_WORK>\n";
-    let start = block.find("<CURRENT_WORK")?;
-    let end = block[start..].find(CLOSE)? + start + CLOSE.len();
-    Some(&block[start..end])
+/// The element `name` of `block`, through the line break that follows its closing tag.
+pub(super) fn section<'b>(block: &'b str, name: &str) -> Option<&'b str> {
+    let start = block.find(&format!("<{name}"))?;
+    let close = format!("</{name}>\n");
+    let end = block[start..].find(&close).expect("an open element ends");
+    Some(&block[start..start + end + close.len()])
 }
 
 /// The budget oracle counts the bytes the decoded m0 delivers. A block whose

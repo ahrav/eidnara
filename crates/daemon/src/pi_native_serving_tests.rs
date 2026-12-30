@@ -4,7 +4,9 @@
 use super::fold_authority_handler_tests::{
     assert_native_state, bind_with, native_config, restarted,
 };
-use super::memory_auto_delivery_tests::{SMALL_WINDOW_SHARE, block_in, block_tokens, stating};
+use super::memory_auto_delivery_tests::{
+    SMALL_WINDOW_SHARE, block_in, block_tokens, section, stating,
+};
 use super::*;
 
 const SYNTHETIC_ID_PREFIX: &str = "eidnara:synthetic:";
@@ -3190,7 +3192,7 @@ async fn a_served_block_keeps_its_size_until_a_pass_composes_it_anew() {
             fields["is_subagent"] = json!(is_subagent);
             block_of(&s.pass_of(0..2, fields).await)
         };
-        let whole = pass("model:a", json!({})).await;
+        let whole = pass("model:a", stating(Some(12_000), Some(4_000.0))).await;
         assert!(block_tokens(&whole) > 3_800.0, "{case}");
         for (model, stands) in ["model:a", "model:b"].into_iter().zip(stands) {
             let fields = stating(Some(12_000), Some(SMALL_WINDOW_SHARE));
@@ -3217,12 +3219,15 @@ async fn open_work_takes_a_quarter_of_the_share_that_bounds_the_block() {
     }
     let fields = stating(Some(12_000), Some(2_000.0));
     let block = block_of(&s.pass_of(0..2, fields).await);
-    let (_, work) = block.split_once("<CURRENT_WORK").expect("open work");
-    let (work, _) = work.split_once("</CURRENT_WORK>").unwrap();
-    assert!(work.contains(&OwnSession::rule(340)), "{block}");
-    let element = format!("<CURRENT_WORK{work}</CURRENT_WORK>");
-    let tokens = crate::token_cache::cached_estimate_tokens(&element);
-    assert!(tokens <= 500, "{tokens}: {block}");
+    let work = section(&block, "CURRENT_WORK").expect("open work");
+    let shown = [301, 340].map(|turn| work.contains(&OwnSession::rule(turn)));
+    assert_eq!(
+        shown,
+        [false, true],
+        "the oldest finds no room, the newest does: {block}"
+    );
+    let tokens = crate::token_cache::cached_estimate_tokens(work);
+    assert!((400..=500).contains(&tokens), "{tokens}: {block}");
 }
 
 /// A session's own statement stands in no block of its own, and yet it is one of those that a new session's block has no

@@ -1350,9 +1350,9 @@ async fn a_stated_window_starts_no_judging() {
     const ROWS: usize = 120;
     let (handler, producer, _dir, project) = project().await;
     seed(&handler, &project, 0..ROWS);
-    let rows = delivered(&handler, &project, UNBOUNDED);
-    let room = room_of(&rows, RowHandle::ObjectId);
-    assert!(SMALL_WINDOW_SHARE < room && room <= 3_000.0, "{room}");
+    // The rows fit three quarters of the setting, and not the share.
+    let fits = |budget: f64| delivered(&handler, &project, budget).len() == ROWS;
+    assert!(fits(3_000.0) && !fits(SMALL_WINDOW_SHARE));
     let with_room = |memory_budget_tokens: f64| DaemonConfig {
         memory_budget_tokens,
         ..capture_config()
