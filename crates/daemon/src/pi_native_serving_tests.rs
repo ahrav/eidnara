@@ -3227,7 +3227,7 @@ async fn an_own_statement_keeps_its_line_behind_many_that_are_for_the_search_alo
     assert!((101..=240).all(|turn| OwnSession::shown(&folded, turn) == NOWHERE));
 }
 
-/// Holds every pooled reader of `kernel` until the answer is called, and for ten seconds at most.
+/// Holds every pooled reader of `kernel` until the answer is called, and for two minutes at most.
 fn hold_readers(kernel: &Arc<kernel::KernelStore>) -> impl FnOnce() + 'static + use<> {
     let (release, released) = std::sync::mpsc::channel::<()>();
     let (entered, held) = std::sync::mpsc::channel();
@@ -3235,7 +3235,7 @@ fn hold_readers(kernel: &Arc<kernel::KernelStore>) -> impl FnOnce() + 'static + 
     let holder = std::thread::spawn(move || {
         kernel.with_readers_held_for_test(|| {
             entered.send(()).unwrap();
-            let _ = released.recv_timeout(std::time::Duration::from_secs(10));
+            let _ = released.recv_timeout(std::time::Duration::from_secs(120));
         });
     });
     held.recv().unwrap();
