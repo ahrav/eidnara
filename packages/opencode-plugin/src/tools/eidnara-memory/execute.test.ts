@@ -1154,9 +1154,9 @@ describe("executeEidnaraMemory", () => {
 describe("a memory that capture recorded and keeps for search", () => {
     const TEXT = "Ferry data is imported by a script on Mondays.";
     const REVISE =
-        "memory capture recorded mem_a from what was said in a session, and this tool does not rewrite its text or its record; nothing was written. To correct it, create a memory of your own, unless one with those words stands already. The daemon admits an archive of mem_a, and, in a session that names no person, a revise that states its category alone, unless the memory rests on the user's statement, or the session names a person and the memory is kept for the whole project.";
+        "memory capture recorded mem_a from what was said in a session, and this tool does not rewrite its text or its record; nothing was written. To correct it, create a memory of your own, unless one with those words stands already; where this session's route names the user, set forProject to true for it, or it is kept for this user alone. The daemon admits an archive of mem_a, and, in a session that names no person or where the memory is kept for the session's own person, a revise that states its category alone, unless the memory rests on the user's statement, or the session names a person and the memory is kept for the whole project.";
     const MERGE = (ids: string) =>
-        `memory capture recorded ${ids} from what was said in a session, and this tool does not merge or rewrite what capture recorded; nothing was written. To correct it, create a memory of your own, unless one with those words stands already. The daemon admits an archive of each, unless the memory rests on the user's statement, or the session names a person and the memory is kept for the whole project.`;
+        `memory capture recorded ${ids} from what was said in a session, and this tool does not merge or rewrite what capture recorded; nothing was written. To correct it, create a memory of your own, unless one with those words stands already; where this session's route names the user, set forProject to true for it, or it is kept for this user alone. The daemon admits an archive of each, unless the memory rests on the user's statement, or the session names a person and the memory is kept for the whole project.`;
 
     /**
      * Three memories of capture's and two of the tool's. `mem_a` holds an agent's words, as an earlier build's rewrite
@@ -1243,7 +1243,7 @@ describe("a memory that capture recorded and keeps for search", () => {
         expect(store()).toEqual(before);
     });
 
-    // Rejects advice that would publish a person's memory, since a note of the tool's is kept for the whole project; and a merge that is judged by its first target or by all of them. The table above rejects a judgment by who wrote a memory.
+    // Rejects advice that would publish a person's memory, since a note of the tool's is kept for the whole project where its call says `forProject`; and a merge that is judged by its first target or by all of them. The table above rejects a judgment by who wrote a memory.
     test.each([
         ["revise", { objectId: "mem_a", content: TEXT }, REVISE],
         [
@@ -1256,7 +1256,7 @@ describe("a memory that capture recorded and keeps for search", () => {
         const row = kernel.objects.get("mem_a") as { decision: { payload: object } };
         Object.assign(row.decision.payload, { author: "vadu", applies_to: "vadu" });
         const advice =
-            " To correct it, create a memory of your own, unless one with those words stands already.";
+            " To correct it, create a memory of your own, unless one with those words stands already; where this session's route names the user, set forProject to true for it, or it is kept for this user alone.";
         expect(refusal).toContain(advice);
         const call = run(client, action, rawArgs({ ...args }), "call-hers");
         const refused = await call.catch((error: unknown) => error);
