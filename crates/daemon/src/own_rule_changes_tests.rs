@@ -56,6 +56,11 @@ fn stored(turn: usize) -> String {
     format!("User stated: {}", OwnSession::rule(turn))
 }
 
+/// The line that tells that the rule of turn `turn` was marked stale.
+fn stale(turn: usize) -> String {
+    format!("mem-own-{turn}: marked stale: \"{}\"", stored(turn))
+}
+
 fn elsewhere() -> Value {
     json!({ "session": "another", "message": "m1" })
 }
@@ -86,6 +91,19 @@ impl OwnSession {
         );
         assert_eq!(changes, Vec::<String>::new());
         (s, folded)
+    }
+
+    /// Stores the rule `rule` as the memory `id`, which capture took from `source`.
+    fn store(&self, id: &str, revision: i64, source: Value, rule: &str) {
+        let scope = self.0.bound.kernel_project.scope_id();
+        self.0.change(id, |envelope| {
+            kernel_route_fixtures::ensure_domain(envelope, kernel_route_fixtures::MEMORY_DOMAIN)?;
+            let mut spec = statement(&scope, id, revision);
+            spec.payload.summary = format!("User stated: {rule}");
+            spec.payload.rationale = source.to_string();
+            envelope.insert_decision(spec)?;
+            verify_on(envelope, id, ("assistant", "memory_capture", revision))
+        });
     }
 
     /// Records `event` on the rule of turn `turn`.
@@ -264,17 +282,11 @@ async fn a_session_is_told_what_became_of_a_rule_that_it_stated() {
         if !is_sent_again {
             let mut stood = told(&before).0;
             stood.retain(|stood| *stood != line(1));
-            let new = lines.iter().filter(|line| !stood.contains(line)).cloned();
-            let new: Vec<String> = new.collect();
-            assert_eq!(
-                new,
-                if became == "corrected" {
-                    vec![line(9)]
-                } else {
-                    vec![]
-                }
-            );
-            assert_eq!(lines.len(), stood.len() + new.len(), "{became}: {lines:?}");
+            let mut rest = lines;
+            let new = rest.iter().position(|told| *told == line(9));
+            assert_eq!(new.is_some(), became == "corrected", "{became}: {rest:?}");
+            new.map(|new| rest.remove(new));
+            assert_eq!(rest, stood, "{became}");
         }
         assert_stands(&s, &next).await;
     }
@@ -567,10 +579,10 @@ async fn a_session_under_another_name_is_told_nothing() {
     assert_eq!(changes(&s.pass().await), stale);
 }
 
-/// Nine rules change, one ahead of each request. The block tells of the eight that changed last, the newest change first,
-/// and the first one's id leaves the ids beside it. The rules that stand keep their lines throughout.
+/// Nine rules change, one ahead of each request. What a pass finds stands ahead of what was told, so the ninth pushes the
+/// first one out, and its id leaves the ids beside the block. The rules that stand keep their lines throughout.
 #[tokio::test(flavor = "current_thread")]
-async fn the_newest_eight_changes_are_told() {
+async fn a_ninth_change_pushes_the_first_one_out() {
     let mut s = OwnSession::new().await;
     for turn in 1..=4 {
         s.turn(turn, false).await;
@@ -708,15 +720,7 @@ async fn a_stale_rule_whose_text_is_restricted_is_not_quoted() {
 #[tokio::test(flavor = "current_thread")]
 async fn a_long_rule_is_quoted_in_part() {
     let s = OwnSession::new().await;
-    let scope = s.0.bound.kernel_project.scope_id();
-    s.0.change("long", |envelope| {
-        kernel_route_fixtures::ensure_domain(envelope, kernel_route_fixtures::MEMORY_DOMAIN)?;
-        let mut spec = statement(&scope, "mem-long", 1);
-        spec.payload.summary = format!("User stated: {}", "ab ".repeat(200));
-        spec.payload.rationale = OwnSession::said_in(1).to_string();
-        envelope.insert_decision(spec)?;
-        verify_on(envelope, "mem-long", ("assistant", "memory_capture", 1))
-    });
+    s.store("mem-long", 1, OwnSession::said_in(1), &"ab ".repeat(200));
     s.mark_as("mem-long", MarkStale);
     let told = format!(
         "mem-long: marked stale: \"User stated: {}ab\u{2026}\"",
@@ -799,7 +803,8 @@ async fn a_session_with_no_changed_rule_looks_no_chain_up() {
 }
 
 /// The look at the chains gets no reader of the store in its time. That proves nothing: the lines that stood go on, no new
-/// one comes, no id goes, and the rule that stands is served.
+/// one comes, no id goes, and the rule that stands is served. A rule that was erased meanwhile goes on with its quote for that
+/// long, and the next look that answers takes it out.
 #[tokio::test(flavor = "current_thread")]
 async fn a_look_at_the_chains_that_fails_leaves_the_lines_that_stood() {
     let s = OwnSession::new().await;
@@ -815,18 +820,104 @@ async fn a_look_at_the_chains_that_fails_leaves_the_lines_that_stood() {
     canonical_memory::cut_read_for_test("changes", move || {
         held.send(hold_readers(&kernel)).unwrap();
     });
+    s.erase(2).await;
     let ids = [&ids[..1], &[String::new()], &ids[1..]].concat();
     let read = look(&s, &ids, &stood);
-    is_held.recv().unwrap()();
+    is_held.try_recv().expect("the look reaches its cut")();
     assert_eq!(lines_of(&read), stood);
     assert_eq!(read.inventory().own, ids);
     assert!(read.served_ids().contains(&"mem-own-4"));
     let found = look(&s, &ids, &stood);
-    assert_eq!(lines_of(&found).len(), 3);
     assert_eq!(
-        lines_of(&found)[2],
-        format!("mem-own-1: marked stale: \"{}\"", stored(1))
+        lines_of(&found),
+        [&stale(3), "taken out: mem-own-2", &stale(1)]
     );
+}
+
+/// The chains are read in time and the texts are not. The line that quotes goes on as it stood, and a rule that was found
+/// taken out is told as that, with no word of it.
+#[tokio::test(flavor = "current_thread")]
+async fn texts_that_are_not_read_bring_back_no_rule_that_was_taken_out() {
+    let s = OwnSession::new().await;
+    (1..=2).for_each(|turn| s.state(turn, OwnSession::said_in(turn)));
+    s.mark(1, MarkStale);
+    s.mark(2, ExplicitReject);
+    let stood = [1, 2].map(|n| format!("mem-own-{n}: marked stale: \"as it stood\""));
+    // The time of one look goes by.
+    let late = || std::thread::sleep(std::time::Duration::from_millis(300));
+    canonical_memory::cut_read_for_test("quotes", late);
+    let read = look(&s, &[1, 2].map(OwnSession::id), &stood);
+    assert_eq!(lines_of(&read), [&stood[0], "taken out: mem-own-2"]);
+}
+
+/// What the line of a new rule says by what its row records: the first span of a statement of two is quoted with it, work in
+/// progress is no rule, and a review's record counts with one of its two effects, also where it names no later sentence.
+#[tokio::test(flavor = "current_thread")]
+async fn a_new_rule_is_told_by_what_its_row_records() {
+    let change = |effect: &str| json!({ "effect": effect, "session": "another", "message": "m2" });
+    let quoted = format!(
+        "mem-own-1: replaced by mem-own-9; the new rule: \"{}\"",
+        stored(9)
+    );
+    let staged = quoted.replace("stated: ", "stated: On staging: [\u{2026}] ");
+    for (field, value, expected) in [
+        ("lead", json!("On staging:"), &*staged),
+        (
+            "lifetime",
+            json!("current_work"),
+            "mem-own-1: replaced by mem-own-9",
+        ),
+        ("changed_by", change("moot"), "taken out: mem-own-1"),
+        ("changed_by", change("settled"), &*quoted),
+    ] {
+        let s = OwnSession::new().await;
+        s.approved(1, &OwnSession::said_in(1), None);
+        let mut source = elsewhere();
+        source[field] = value;
+        s.correct(1, 9, &source);
+        assert_eq!(
+            lines_of(&look(&s, &[OwnSession::id(1)], &[])),
+            [expected],
+            "{field}"
+        );
+    }
+}
+
+/// A rule is folded into another one of the session that is older and stands. It was replaced, and not written again.
+#[tokio::test(flavor = "current_thread")]
+async fn a_rule_that_was_folded_into_an_older_one_is_told_of() {
+    let s = OwnSession::new().await;
+    [3, 1]
+        .into_iter()
+        .for_each(|turn| s.state(turn, OwnSession::said_in(turn)));
+    let scope = s.0.bound.kernel_project.scope_id();
+    s.0.change("fold", |envelope| {
+        let mut spec = statement(&scope, "mem-own-3", 1_003);
+        spec.payload.summary = stored(3);
+        spec.payload.rationale = OwnSession::said_in(3).to_string();
+        envelope.supersede_decision("mem-own-1", spec).map(drop)
+    });
+    let read = look(&s, &[3, 1].map(OwnSession::id), &[]);
+    assert_eq!(lines_of(&read), ["mem-own-1: replaced by mem-own-3"]);
+    assert_eq!(read.inventory().own, ["mem-own-3", "", "mem-own-1"]);
+}
+
+/// The user states a rule again in the words of the one that was marked stale. The block has them as a rule that stands, so
+/// no line says that they are stale. The old id stays, and once the new one is stale the session is told so.
+#[tokio::test(flavor = "current_thread")]
+async fn a_stale_rule_that_was_stated_again_is_not_told_as_stale() {
+    let (s, _) = OwnSession::summarized().await;
+    s.mark(1, MarkStale);
+    assert_eq!(changes(&s.pass().await), [stale(1)]);
+    s.store("mem-again", 2_000, elsewhere(), &OwnSession::rule(1));
+    let next = s.pass().await;
+    let again = format!("mem-again: {}", stored(1));
+    assert!(told(&next).0.contains(&again), "{next}");
+    assert_eq!(changes(&next), Vec::<String>::new());
+    assert_eq!(s.kept(), ["mem-own-2", "", "mem-own-1"]);
+    assert_stands(&s, &next).await;
+    s.mark_as("mem-again", MarkStale);
+    assert_eq!(changes(&s.pass().await), [stale(1)]);
 }
 
 /// A look names 64 of a session's rules, the newest. An older one that had a line is no changed rule for that: it gets no
@@ -875,24 +966,14 @@ async fn an_old_rule_waits_for_a_fold_also_where_there_is_room_for_it() {
     for turn in 1..=6 {
         s.turn(turn, false).await;
     }
-    let scope = s.0.bound.kernel_project.scope_id();
-    let write = |s: &OwnSession, id: &str, revision: i64, turn: usize, rule: &str| {
-        s.0.change(id, |envelope| {
-            kernel_route_fixtures::ensure_domain(envelope, kernel_route_fixtures::MEMORY_DOMAIN)?;
-            let mut spec = statement(&scope, id, revision);
-            spec.payload.summary = format!("User stated: {rule}");
-            spec.payload.rationale = OwnSession::said_in(turn).to_string();
-            envelope.insert_decision(spec)?;
-            verify_on(envelope, id, ("assistant", "memory_capture", revision))
-        });
-    };
-    write(&s, "mem-s", 1, 1, "Use tabs.");
+    s.store("mem-s", 1, OwnSession::said_in(1), "Use tabs.");
     let short = "mem-s: User stated: Use tabs.".to_owned();
     s.summarize(1, (1, 4));
     assert!(told(&s.flushed().await).0.contains(&short));
     (101..=170).for_each(|n| s.state(n, OwnSession::said_in(3)));
     // Behind this one and the newest that fit, the short one's room is left, and no other's.
-    write(&s, "mem-l", 2_000, 3, "Use more more more more tabs.");
+    let long = "Use more more more more tabs.";
+    s.store("mem-l", 2_000, OwnSession::said_in(3), long);
     s.summarize(2, (5, 8));
     let folded = s.flushed().await;
     let (lines, changes, _) = told(&folded);
@@ -905,18 +986,24 @@ async fn an_old_rule_waits_for_a_fold_also_where_there_is_room_for_it() {
     assert_stands(&s, &folded).await;
 }
 
-/// A read of the session's rules ends at its byte cap, ahead of the oldest. Those have a row, so none of them changed.
+/// A read of the session's rules ends at its byte cap, ahead of the oldest. What it left out is asked for again: the oldest
+/// one keeps its line, and the one that changed is told of.
 #[tokio::test(flavor = "current_thread")]
 async fn a_rule_behind_the_byte_cap_of_the_read_is_no_changed_one() {
     let s = OwnSession::new().await;
     let mut said = OwnSession::said_in(1);
     said["pad"] = json!("x".repeat(500_000));
     (1..=20).for_each(|turn| s.state(turn, said.clone()));
+    s.mark(2, MarkStale);
     let ids: Vec<String> = (1..=20).rev().map(OwnSession::id).collect();
     let read = look(&s, &ids, &[]);
-    assert!(!read.served_ids().contains(&"mem-own-1"));
-    assert_eq!(lines_of(&read), Vec::<&str>::new());
-    assert!(read.inventory().own.contains(&OwnSession::id(1)));
+    assert!(read.served_ids().contains(&"mem-own-1"));
+    assert_eq!(lines_of(&read), [stale(2)]);
+    let own = &read.inventory().own;
+    assert_eq!(
+        (own.len(), &own[19..]),
+        (21, &["".to_owned(), OwnSession::id(2)][..])
+    );
 }
 
 /// The session's own rules alone pass their share of the block in a second fold, which takes the line of an older rule for

@@ -781,7 +781,7 @@ pub(crate) type MayJoin<'a> = dyn Fn(bool, &str) -> bool + 'a;
 const OWN_STATEMENTS_SHARE: f64 = 0.25;
 
 /// How long the look for a session's own statements goes on, with the reads of what it finds. Where the look fails, those
-/// that stood are read for as long once more.
+/// that stood are read for as long once more. The look at what became of changed ones has as long for itself.
 const OWN_STATEMENTS_TIME: std::time::Duration = std::time::Duration::from_millis(250);
 
 /// The most lines that tell of a session's own rules which changed, and the most ids that are kept for them.
@@ -868,8 +868,8 @@ pub(crate) fn with_own_statements(
         truncated: false,
         decisions: std::collections::HashMap::new(),
     };
-    // The ids of the rows that the reads returned, and of the statements behind the newest ones or behind a read that its
-    // caps cut short. Neither proves a change.
+    // The ids of the rows that the reads returned, and of the statements behind the newest ones or that no read comes to.
+    // Neither proves a change.
     let mut returned = std::collections::HashSet::new();
     let mut behind = std::collections::HashSet::new();
     // The walk tests no visibility and no category: one that is for search alone takes no place here.
@@ -888,8 +888,12 @@ pub(crate) fn with_own_statements(
             Some(&lists),
         )?;
         returned.extend(read.rows.iter().map(|row| row.object.object_id.clone()));
-        if read.truncated {
-            behind.extend(page.into_iter().filter(|id| !returned.contains(id)));
+        // What the byte cap cut off is asked for again, while a read comes to one more.
+        let cut = page.into_iter().filter(|id| !returned.contains(id));
+        if read.truncated && read.rows.is_empty() {
+            behind.extend(cut);
+        } else if read.truncated {
+            ids.splice(0..0, cut);
         }
         // The walk hands on a payload that is too long to be tested, so each is asked again.
         read.rows.retain(|row| {
@@ -945,7 +949,7 @@ pub(crate) fn with_own_statements(
         let of = (kernel, &*store, project, &lists);
         // A failure proves nothing of any of them.
         let found = changes_of(of, &gone, &block.inventory.own, &limit()).unwrap_or_default();
-        let (told, changed) = told_changes(gone, found, lines);
+        let (told, changed) = told_changes(gone, found, lines, &block.rows);
         kept.extend(changed);
         if !told.is_empty() {
             block = block.telling(told);
@@ -969,16 +973,22 @@ type Found = (Vec<Became>, std::collections::HashMap<String, String>);
 
 /// The lines that tell of `ids`, which the store serves no more, by what was `found` of the first of them, and the ids that
 /// stay kept: both in the order of `ids`, and [`MAX_CHANGES_TOLD`] at most. One of which nothing was found keeps its line
-/// of `stood_lines`.
+/// of `stood_lines`. One that carries a mark has no line while the block has its very words in another of its `rows`: the
+/// user stated them again.
 fn told_changes(
     ids: Vec<String>,
     (changes, texts): Found,
     stood_lines: &[String],
+    rows: &[CanonicalMemory],
 ) -> (Vec<CanonicalMemory>, Vec<String>) {
     let shown_id = |id: &str| contest_id(&served(id)).into_owned();
     let quote = |lead: &str, id: &str| {
         let text = texts.get(id).map(|text| contest_excerpt(&served(text)));
         text.map_or_else(String::new, |text| format!("{lead}{text}"))
+    };
+    let is_restated = |id: &str| {
+        let text = texts.get(id).map(|text| served(text));
+        text.is_some_and(|text| rows.iter().any(|row| row.content == text))
     };
     let (mut told, mut kept) = (Vec::new(), Vec::new());
     let mut changes = changes.into_iter();
@@ -994,9 +1004,12 @@ fn told_changes(
             Became::Unknown => {
                 let opening = format!("{shown}: ");
                 let is_of_it = |line: &&String| **line == taken_out || line.starts_with(&opening);
-                stood_lines.iter().find(is_of_it).cloned()
+                // An id that is not shown whole can share its line's opening with another.
+                let line = stood_lines.iter().find(is_of_it).cloned();
+                line.filter(|_| shown == object_id)
             }
             Became::TakenOut => Some(taken_out),
+            Became::Marked(_) if is_restated(&object_id) => None,
             Became::Marked(word) => Some(format!("{shown}: {word}{}", quote(": ", &object_id))),
             Became::Replaced { by, is_quoted } => {
                 let text = is_quoted.then(|| quote("; the new rule: ", &by));
@@ -1042,18 +1055,27 @@ fn changes_of(
                 .collect::<Result<Vec<_>, _>>()
         },
     )?;
-    let quoted = ids.iter().zip(&changes);
-    let quoted = quoted.filter_map(|(id, change)| match change {
+    let quoted = |(id, change): (&String, &Became)| match change {
         Became::Replaced {
             by,
             is_quoted: true,
         } => Some(by.clone()),
         Became::Marked(_) => Some(id.clone()),
         _ => None,
-    });
-    let quoted: Vec<String> = quoted.collect();
+    };
+    let texts: Vec<String> = ids.iter().zip(&changes).filter_map(quoted).collect();
+    #[cfg(test)]
+    run_read_cut("quotes");
     // What carries a caution is left out above, where the line does not tell of it.
-    let texts = quotable_observations(store, project, tip, &quoted, Some(budget), true)?;
+    let texts = quotable_observations(store, project, tip, &texts, Some(budget), true);
+    let Ok(texts) = texts else {
+        // A line that quotes stands as it is, and one that is taken out is told as that.
+        let told = ids.iter().zip(changes).map(|(id, change)| {
+            let is_open = quoted((id, &change)).is_some();
+            if is_open { Became::Unknown } else { change }
+        });
+        return Ok((told.collect(), std::collections::HashMap::new()));
+    };
     Ok((changes, texts))
 }
 
@@ -1082,15 +1104,19 @@ impl Became {
         (id, chain): (&str, ChainEntry),
         own: &[String],
     ) -> Result<Self, kernel::KernelError> {
-        let (head_id, caution) = match chain {
+        let (head_id, caution, is_one_chain) = match chain {
             ChainEntry::Absent => return Ok(Self::Absent),
             ChainEntry::Unresolved => return Ok(Self::Unknown),
             ChainEntry::Resolved {
                 head_live: false, ..
             } => return Ok(Self::TakenOut),
             ChainEntry::Resolved {
-                head_id, caution, ..
-            } => (head_id, caution),
+                first_id,
+                head_id,
+                head_first_id,
+                caution,
+                ..
+            } => (head_id, caution, first_id == head_first_id),
         };
         if head_id == id {
             return Ok(match caution {
@@ -1102,8 +1128,8 @@ impl Became {
         let head = preview.decisions_for_objects(std::slice::from_ref(&head_id))?;
         let head = head.first();
         // A correction that the user typed in this session was first stated behind the row that it corrects, also where
-        // a later statement contests it and capture writes it again.
-        if let Some(head) = head.filter(|_| own.contains(&head_id))
+        // a later statement contests it and capture writes it again. A row that a fold led to is another statement.
+        if let Some(head) = head.filter(|_| is_one_chain && own.contains(&head_id))
             && let Some(row) = preview.supersession_row(id)?
             && stated_commit(head) <= row.created_commit_seq
         {
@@ -1725,11 +1751,17 @@ fn quotable_observations(
             && crate::memory_capture::is_memory_decision(&row.object)
             && let Some(decision) = decision
             && !crate::memory_capture::is_pasted_text(&decision)
+            // Work in progress and what is for search alone are no rule.
+            && (!with_marked
+                || is_positive_memory_category(&decision.decision_kind)
+                    && !crate::memory_capture::is_current_work(&row.object, &decision))
         {
             if row.visibility == SurfaceVisibility::Labeled && !with_marked {
                 labeled.push(decision.object_id.clone());
             }
-            observations.insert(decision.object_id, decision.payload.summary);
+            let whole = with_marked.then(|| crate::memory_capture::with_lead(&decision));
+            let text = whole.flatten().unwrap_or(decision.payload.summary);
+            observations.insert(decision.object_id, text);
         }
     }
     // Explicit search can still serve a marked observation. Withhold its quote using the same
@@ -2102,10 +2134,43 @@ mod tests {
             .unwrap();
         let line = "mem_told: marked stale: \"Name it so.\"".to_owned();
         let found = (changes, HashMap::new());
-        let (told, kept) = told_changes(ids.to_vec(), found, std::slice::from_ref(&line));
+        let (told, kept) = told_changes(ids.to_vec(), found, std::slice::from_ref(&line), &[]);
         let told: Vec<_> = told.into_iter().map(|row| row.content).collect();
         assert_eq!(told, [line]);
         assert_eq!(kept, ids);
+
+        // Two ids that are shown alike, for their length, and the line of one of them.
+        let ids = ["a", "b"]
+            .map(|end| format!("{}{end}", "x".repeat(300)))
+            .to_vec();
+        let line = format!("{}: disputed", contest_id(&ids[0]));
+        let (told, kept) = told_changes(ids.clone(), Found::default(), &[line], &[]);
+        assert_eq!((told, kept), (Vec::new(), ids));
+    }
+
+    /// The lines on changed rules move the revision by being there, by their words and by their order, and serve no object.
+    #[test]
+    fn the_lines_on_changed_rules_enter_the_revision_and_serve_no_object() {
+        for handle in [RowHandle::ObjectId, RowHandle::Number] {
+            let row = |id: &str, category: &str, content: &str| CanonicalMemory {
+                object_id: id.to_owned(),
+                category: category.to_owned(),
+                content: content.to_owned(),
+            };
+            let rule = row("mem_1", "PROJECT_RULES", "a rule");
+            let bare = CanonicalMemorySnapshot::with_row_handle(7, false, vec![rule], handle);
+            let telling = |lines: &[&str]| {
+                let line = |line: &&str| row("mem_gone", CHANGED_SINCE_STATED_SECTION, line);
+                bare.clone().telling(lines.iter().map(line).collect())
+            };
+            let told = [&["a", "b"][..], &["b", "a"], &["a", "c"], &["a"]].map(telling);
+            let mut revisions = std::collections::HashSet::from([bare.revision()]);
+            for told in told {
+                assert!(revisions.insert(told.revision()), "{told:?}");
+                assert_eq!(told.served_ids(), ["mem_1"]);
+                assert_eq!(told.served_set_digest(), bare.served_set_digest());
+            }
+        }
     }
 
     fn lagging(lag_positions: i64) -> Observed {

@@ -1500,11 +1500,16 @@ mod tests {
                 project_memory_note(handle)
             );
             assert_eq!(block, expected);
-            assert_eq!(delivered_changes(&format!("{expected}\n\n{block}")), lines);
+            // A text ahead of the block quotes another one whole.
+            let quoted = expected.replace("mem_4", "mem_9");
+            assert_eq!(delivered_changes(&format!("{quoted}\n\n{block}")), lines);
         }
         let without = render_delivered_memory_block(&rows[3..]);
         assert_eq!(
-            delivered_changes(&format!("{}\n\n{without}", rows[0].content)),
+            delivered_changes(&format!(
+                "{}\n\n{without}",
+                render_delivered_memory_block(&rows)
+            )),
             [""; 0]
         );
         assert_eq!(delivered_changes(M0_EMPTY_BODY), [""; 0]);

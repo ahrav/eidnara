@@ -6155,7 +6155,8 @@ struct End {
 pub(crate) struct Change {
     /// `replaced` or `moot`.
     pub(crate) effect: String,
-    /// The row holding the user's later sentence.
+    /// The row holding the user's later sentence. A reader takes a record that names none as one that names no row.
+    #[serde(default)]
     pub(crate) memory: String,
     pub(crate) session: String,
     /// The native id of the user message that has the change.
@@ -6169,7 +6170,8 @@ pub(crate) fn recorded_change(decision: &kernel::DecisionRow) -> Option<Change> 
         changed_by: Change,
     }
     let recorded = serde_json::from_str::<Recorded>(&decision.payload.rationale);
-    recorded.ok().map(|recorded| recorded.changed_by)
+    let change = recorded.ok()?.changed_by;
+    matches!(&*change.effect, "replaced" | "moot").then_some(change)
 }
 
 /// The commit that first recorded a statement: the one its contest record

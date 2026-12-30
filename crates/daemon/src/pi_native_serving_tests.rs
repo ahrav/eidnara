@@ -3118,10 +3118,8 @@ fn look_for_a_fold(
         },
         Some(&|_, message| sent != message),
     )?;
-    let has = |turn: &usize| {
-        let id = OwnSession::id(*turn);
-        found.rows().iter().any(|row| row.object_id == id)
-    };
+    let served = found.served_ids();
+    let has = |turn: &usize| served.contains(&&*OwnSession::id(*turn));
     Ok((1..=9).filter(has).collect())
 }
 
