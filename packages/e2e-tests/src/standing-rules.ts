@@ -8,8 +8,8 @@
 
 import type { BindIdentity } from "@eidnara/opencode/shared/host-client";
 import type { ScriptedCapture } from "./bedrock-peer/answers";
-import { waitFor } from "./bedrock-peer/scenario";
 import type { BedrockPeer, CapturedBedrockRequest } from "./bedrock-peer/server";
+import { waitFor } from "./harness-primitives";
 import type { HermeticHostStack } from "./rust-runner/hermetic-host";
 
 export interface Rule {
@@ -107,6 +107,13 @@ export function requestsFor(peer: BedrockPeer, prompt: string): CapturedBedrockR
     );
 }
 
+/** A read left rows out. `held` counts the texts of memory on the page that came. */
+export class CutPageError extends Error {
+    constructor(readonly held: number) {
+        super("memory was not read whole: the page was cut");
+    }
+}
+
 /** What memory holds of the project, by its text, with whether it is `visible` or only `labeled` for the search. A read that was refused or cut throws. */
 export async function storedStatements(
     host: HermeticHostStack,
@@ -122,13 +129,12 @@ export async function storedStatements(
     if (!Array.isArray(read.rows)) {
         throw new Error(`memory was not read: ${JSON.stringify(read.state ?? read)}`);
     }
-    if (read.truncated === true) throw new Error("memory was not read whole: the page was cut");
     const rows = read.rows as {
         object?: { domain_id?: unknown };
         visibility?: unknown;
         decision?: { payload?: { summary?: unknown } } | null;
     }[];
-    return new Map(
+    const texts = new Map(
         rows.flatMap(({ object, visibility, decision }) => {
             const summary = decision?.payload?.summary;
             return object?.domain_id === "memory" && typeof summary === "string"
@@ -136,6 +142,8 @@ export async function storedStatements(
                 : [];
         }),
     );
+    if (read.truncated === true) throw new CutPageError(texts.size);
+    return texts;
 }
 
 /** The lines of the block's element on the rules of the session itself that changed. */

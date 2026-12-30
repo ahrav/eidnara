@@ -3,7 +3,6 @@
 //! other tests, which has a rule's text stand once ahead of the messages.
 
 use super::*;
-use crate::canonical_memory::TIME_FOR_TEST;
 use crate::kernel_routes::commit::{accept_statement, admit_capture, decision_scope};
 use crate::memory_capture::{Change, STATEMENT_DOMAIN_ID};
 use kernel::EventKind::{ExplicitReject, MarkDisputed, MarkStale};
@@ -827,9 +826,9 @@ async fn a_look_at_the_chains_that_fails_leaves_the_lines_that_stood() {
     ];
     s.erase(2).await;
     let ids = [&ids[..1], &[String::new()], &ids[1..]].concat();
-    let time = TIME_FOR_TEST.replace(Duration::ZERO);
+    s.time_looks(Some(Duration::ZERO));
     let read = look(&s, &ids, &stood);
-    TIME_FOR_TEST.set(time);
+    s.time_looks(None);
     assert_eq!(lines_of(&read), stood);
     assert_eq!(read.inventory().own, ids);
     assert!(read.served_ids().contains(&"mem-own-4"));
@@ -849,7 +848,10 @@ async fn texts_that_are_not_read_bring_back_no_rule_that_was_taken_out() {
     s.mark(1, MarkStale);
     s.mark(2, ExplicitReject);
     let stood = [1, 2].map(|n| format!("mem-own-{n}: marked stale: \"as it stood\""));
-    canonical_memory::cut_read_for_test("quotes", || TIME_FOR_TEST.set(Duration::ZERO));
+    let project = s.0.bound.kernel_project.clone();
+    canonical_memory::cut_read_for_test("quotes", move || {
+        canonical_memory::time_looks_for_test(&project, Some(Duration::ZERO));
+    });
     let read = look(&s, &[1, 2].map(OwnSession::id), &stood);
     assert_eq!(lines_of(&read), [&stood[0], "taken out: mem-own-2"]);
 }

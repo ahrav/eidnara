@@ -394,17 +394,25 @@ repository.
   request. A replacement from a capture job held back past a newer statement of the same fact is out of this decision:
   the queue's job rows are pruned, swept, and re-created, a target's rationale names no harness, and enqueue times are
   wall-clock milliseconds, so those rows cannot date a target. It waits for a design that records the statement's
-  capture time with the memory at commit. Points (b) and (c) read as they were changed on 2026-12-22.
+  capture time with the memory at commit. Points (b) and (c) read as they were changed on 2026-12-22. Since the change of
+  2026-12-30 (#2200) the lookup drops the lead of an agent's report or a relayed text for every row that is not
+  approved, so the rule on the lead holds for a match with an approved row, and the exception for a reason in prose
+  holds behind a lead as well.
 - Choice: (a) The key is `statement_text`, the key the freeze-time copy link already uses: the stored text
   without its `User stated: `, `Relayed text: ` or `Assistant reported: ` label, edge whitespace, and closing marks
-  (those of D31 (d)), with case and inner whitespace kept. The lead rule (`is_same_statement`) and the delivery-class rule
-  (`native::matches_delivery_class`) of that link apply to every match. (b) A checked statement is a memory
+  (those of D31 (d)), with case and inner whitespace kept. The delivery-class rule (`native::matches_delivery_class`)
+  of that link applies to every match, and the lead rule (`is_same_statement`) to every match but one: an agent's
+  report or a relayed text asks a row that explicit search does not serve as approved with no lead. (b) A checked
+  statement is a memory
   that names no `replaces` or `also_replaces` and holds no pasted block; one that names a `duplicate_of` row is
   checked once the duplicate rule writes it beside that row. Before the writer is taken, one scan of the
   project's statement records, retired ones included, picks out by its stored text each record of a key, with
   no cap on rows or bytes, and reads of those records in batches, as the committed tip serves them, map each key to the
   memories they name. The scan runs on the interruptible reader for at most one second (`STATEMENT_SCAN`) of
-  the publication's five, and one lookup reads at most 1,024 matched records (`MATCHED_RECORDS`). Inside the commit, a store that holds a later commit is scanned over the commits
+  the publication's five, and one lookup reads at most 1,024 matched records (`MATCHED_RECORDS`). For a plan
+  that holds an agent's report or a relayed text a second scan, under the same scope, reads the memories in the words of
+  those reports, in what the first leaves of the second and of the 1,024. Where it is cut, the lookup of the user's own
+  statement is not. Inside the commit, a store that holds a later commit is scanned over the commits
   since alone, and the matched records are read at the commit's predecessor; a store of another incarnation
   fails the publication, which is tried again: the writer guard keeps every commit and restore out until the plan
   writes, so the commit acts on the records of its own snapshot. Inside the commit, before the plan writes,
@@ -424,17 +432,22 @@ repository.
   the plan is kept. A lookup that met a damaged or unusual row is the other case: a record whose memory id does not
   decode, a live row with no served row or no decision row, a capture row whose rationale does not decode, or an
   admission the Kernel refuses to read. With no approved match found and none that was taken out,
-  such a statement is written as it was before this check, and the commit logs one line naming it.
+  such a statement is written as it was before this check, and the commit logs one line naming it. A row's reason in
+  prose, which a revision by the agent's memory tool leaves, is no such row for an agent's report or a relayed text
+  that asks with no lead, unless the reason, white space ahead of it aside, opens with `{` and does not decode as a
+  record.
 - Reason: a statement record holds the text and the memory id of every approved capture statement, and a user's
   rejection of the memory leaves the record visible, so one read finds both the copies two sessions race to write and
   the statements the user rejected. The rejected state is the state the user's rejection gave the same words, so the
   restatement stays out of every block and keeps its row. A contest puts the contesting memory's words beside the
   statement it names in every block, so the words the user rejected leave the statements they name as they are.
 - Known limits: "taken out" is said here of a memory with the mark `rejected` or `quarantined`, as the store holds it,
-  whoever had the right to set it. The check covers one that holds a visible statement record. A labeled row that is
-  taken out, and a memory whose statement record was itself rejected, have none. A `review_only` row is hidden on
-  explicit search too. A user who states such a rule again in the same words, in the same delivery class and under the
-  same lead, gets such a row, and is told so once, in the session where the message was said (changed on 2026-12-24).
+  whoever had the right to set it. A row that the commit which wrote it stored `rejected`, as capture stores a repeat,
+  is none unless it is quarantined. The check covers a memory that holds a visible statement record; for an agent's
+  report or a relayed text it also covers a labeled row that was taken out, by its text. A memory whose statement record
+  was itself rejected has none. A `review_only` row is hidden on explicit search too. A user who states such a rule
+  again in the same words, in the same delivery class and under the same lead, gets such a row, and is told so once, in
+  the session where the message was said (changed on 2026-12-24).
   The commit names the memory that was taken out; the daemon holds it in memory for that session, 64 at most over all
   sessions, and the answer that ends the session's next drain carries it, whichever session's drain did the work.
   OpenCode tells it by a toast of 30 seconds that waits until a terminal shows the session. It comes by itself, so it
@@ -450,7 +463,7 @@ repository.
   approved copies of the same words were taken out, each holds them back until it is marked. A match found only at
   commit settles no contest: an unlinked repeat of a contested statement writes nothing and the contest stays. A session
   review looks up the sentence that it would write in the same way, inside its commit, whatever it does with it: words
-  of a memory that was taken out replace, contest, retire and end nothing, and neither do words whose lookup met a
+  that this lookup finds taken out replace, contest, retire and end nothing, and neither do words whose lookup met a
   damaged row or did not reach its end. An earlier message's change of that statement is written in their place. A
   quotation that capture stores as the correction of another memory is not looked up, so a correction in the words of a
   rule that was taken out is approved. A memory with the disposition `contradicted` holds nothing back: the agent's
@@ -2370,7 +2383,7 @@ exception and no precedent.
   ends, and the harness has to start it again. A call that needs nothing of the daemon, such as a Find with no term or a
   refused one, does not show the loss.
 - Evidence: `crates/daemon/tests/portable_gateway/tools.rs`, and the tool calls of `scripted.rs` beside it; the case
-  files through the mode, 30 of the 42, 6 of them not served by any build of release 1, in
+  files through the mode, 36 of the 49, 8 of them not served by any build of release 1, in
   `crates/daemon/tests/portable_build.rs`; and the servers that a signal ended in
   `crates/daemon/tests/portable_gateway_ended.rs`.
 
