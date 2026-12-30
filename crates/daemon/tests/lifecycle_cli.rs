@@ -3809,10 +3809,11 @@ fn climbing_roots(home: &Path) -> [(&'static str, PathBuf, String); 2] {
 }
 
 /// Two homes below `root` with an empty data root each: spelled with `..`, one root is within the 84 bytes that a data
-/// root may take, and the other is past them.
+/// root may take, and the other is past them. The first home's name is one letter, which leaves the temporary directory
+/// the most of those bytes.
 #[cfg(target_os = "linux")]
 fn homes_within_and_past_the_bound(root: &Path) -> [PathBuf; 2] {
-    let homes = ["idle".to_owned(), "x".repeat(90)].map(|name| root.join(name));
+    let homes = ["i".to_owned(), "x".repeat(90)].map(|name| root.join(name));
     let [within, past] = homes.each_ref().map(|home| {
         std::fs::create_dir_all(home.join(".local/share")).expect("an empty data root");
         climbing_roots(home)[0].1.as_os_str().len()
