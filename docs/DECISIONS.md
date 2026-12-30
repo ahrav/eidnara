@@ -1539,7 +1539,10 @@ repository.
 ### D78. A message that the model had before stays in the request, or under a summary
 
 - State: in force from 2026-12-25. It takes back the cold import of a long session from its newest messages.
-- Choice: the bound is "a message that the model had before is in the request behind it, or under a summary." So the
+- Choice: the bound is "a message that the model had before is in the request behind it, or under a summary." The
+  message that the user typed last is in the request as well where a summary covers it, unless it is a command or a
+  template, or in Pi the prompt of a run without a terminal, is longer than the part that the summarizer keeps, or
+  stands ahead of the window with no text of it stored with its tags. So the
   window of a session starts at its first message, or at the last summary's end, and never at a message that a plugin
   picks. It ends at the daemon's cap of 800 blocks, and what stands behind it goes out as the harness made it. Each
   fold moves the next window on, until one reaches the newest message. The message that a summary ends on does not count
