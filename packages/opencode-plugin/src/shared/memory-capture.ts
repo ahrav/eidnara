@@ -407,8 +407,8 @@ export function captureNoStands(
  * This session gives nothing to a model for it then, so a model that is missing does not matter. What the store of sources
  * and the reviews do goes by switches of their own, of which this says nothing.
  * With `offers` at `false` this process hands in nothing of what the user says in the session. The text then begins with
- * that where `capture` is `"on"` or `"unanswered"`, and `notice` does not stand. A caller leaves `offers` out where it
- * says nothing of that, as for a subagent's session.
+ * that where `capture` is `"on"` or `"unanswered"`, with the same word on summaries behind it, and `notice` does not
+ * stand. A caller leaves `offers` out where it says nothing of that, as for a subagent's session.
  */
 export function memoryStatusText(
     status: unknown,
@@ -418,12 +418,13 @@ export function memoryStatusText(
     isUnsummarized?: boolean,
 ): string | undefined {
     const capture = record(status)?.capture;
+    const isSummarized = !isUnsummarized && isStillSummarized(status);
     // The sentence of the daemon's own off, and behind it what waits and what is lost.
     if (offers === false && (capture === "on" || capture === "unanswered"))
-        return `${waitingStatusText({ capture: "off" }, undefined)} ${memoryStatusText(status, undefined) ?? ""}`.trimEnd();
+        return `${waitingStatusText({ capture: "off" }, undefined, undefined, isSummarized)} ${memoryStatusText(status, undefined) ?? ""}`.trimEnd();
     const lost = givenUpIn(status);
     const loss = lost && wholeNotice(givenUpParts(lost, undefined, true));
-    const texts = [waitingStatusText(status, notice, projectOff, isUnsummarized), loss];
+    const texts = [waitingStatusText(status, notice, projectOff, isSummarized), loss];
     return texts.filter((text) => text !== undefined).join(" ") || undefined;
 }
 
@@ -449,13 +450,12 @@ function waitingStatusText(
     status: unknown,
     notice: string | undefined,
     projectOff?: string,
-    isUnsummarized?: boolean,
+    isSummarized?: boolean,
 ): string | undefined {
     const isOff = saysCaptureOff(status);
     const own =
         projectOff ??
         "Automatic capture is off: it takes nothing from what you say in this session now.";
-    const isSummarized = !isUnsummarized && isStillSummarized(status);
     const off = isSummarized ? `${own} ${STILL_SUMMARIZED}` : own;
     const waits = waitingIn(status);
     if (waits === undefined) return isOff ? off : notice;

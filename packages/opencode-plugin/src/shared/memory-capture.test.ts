@@ -919,6 +919,13 @@ describe("what a status says of memory", () => {
                 true,
             ),
         ).toBe(off);
+        // A no of this process's own load beside a daemon that says "on": the sentence goes by the same rule.
+        const held = { capture: "on", summary: folded };
+        expect(memoryStatusText(held, "A notice.", undefined, false)).toBe(`${off} ${still}`);
+        // A session that cannot be summarized gets no such word there, by its harness's word or by the status itself.
+        expect(memoryStatusText(held, "A notice.", undefined, false, true)).toBe(off);
+        const native = { ...held, summary: summary("native") };
+        expect(memoryStatusText(native, "A notice.", undefined, false)).toBe(off);
         for (const capture of ["on", "unanswered", undefined])
             expect(memoryStatusText({ capture, summary: folded }, "A notice.")).toBe("A notice.");
         // It stands directly behind the sentence on capture, ahead of what is still stored.
