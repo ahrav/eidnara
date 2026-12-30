@@ -66,7 +66,10 @@ async function deletedWhole(continues: boolean): Promise<void> {
             await h.sendPrompt(sessionId, "Go on under the checkout's root.");
             expect((await kept(h, sessionId)).captures).toBeGreaterThan(before.captures);
         }
-        const { error } = await h.client.session.delete({ path: { id: sessionId } });
+        const session = h.client.session as unknown as {
+            delete(request: { path: { id: string } }): Promise<{ error?: unknown }>;
+        };
+        const { error } = await session.delete({ path: { id: sessionId } });
         expect(error).toBeUndefined();
         let left = await kept(h, sessionId);
         await waitFor(
