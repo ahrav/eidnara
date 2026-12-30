@@ -275,6 +275,38 @@ async fn an_erase_whose_consumer_never_passes_is_pending_with_its_claims_retired
     );
 }
 
+/// The consumer publishes the erased text while the call waits for it, from a read ahead of the erase, and passes behind
+/// that. The first call clears that publication too: it is `done`, and no file holds the text. Other publications come
+/// first, so a daemon that cleared the claims ahead of its wait had cleared them by then, and leaves this one.
+#[tokio::test]
+async fn a_publication_during_the_wait_is_cleared_by_the_same_call() {
+    let daemon = start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    write(&daemon, "others", others("others")).await;
+    let texts = needles(root, &["note"]);
+    let first: Vec<_> = (0..24)
+        .map(|row| late_publisher(&daemon, &format!("others-{row}")))
+        .collect();
+    let late = late_publisher(&daemon, "note");
+    let tip = daemon.tip();
+    let consumer = behind(
+        {
+            let store = Arc::clone(&store);
+            move || store.tip().unwrap() > tip
+        },
+        move || {
+            first.into_iter().for_each(|publish| publish());
+            late();
+            materialize_within(&store, CLAIM_SLICE_BOUNDS.commits);
+        },
+    );
+    let answer = write_within(&daemon, "erase", erase("note"), 30_000).await;
+    assert_eq!(answer["erase"], done());
+    consumer.join().unwrap();
+    assert_gone(root, &texts);
+}
+
 /// A caller that is gone ends an erase's wait for a consumer that never passes, and no step behind the wait: the claims are
 /// retired, and the answer that the erase computes is `pending`. The call ends ahead of one beside it, whose wait has less
 /// time than its own.
