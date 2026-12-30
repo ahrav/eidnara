@@ -3313,9 +3313,10 @@ impl CaptureWork {
         else {
             return Ok(());
         };
-        let named: Vec<_> = (existing.iter().filter_map(|row| row.stated_in.as_ref()))
+        let named: HashSet<_> = (existing.iter().filter_map(|row| row.stated_in.as_ref()))
             .map(|stated| stated.message.clone())
             .collect();
+        let named: Vec<_> = named.into_iter().collect();
         let arrived = self
             .store
             .memory_captures_queued_behind(&earliest.project, earliest.rowid, &named)
