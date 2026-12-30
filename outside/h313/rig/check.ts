@@ -26,11 +26,14 @@ export type Event = {
 export type Recorded = { kind: string; seed: number; word: string; callers: string[]; tKill0?: number | null; tKill: number | null; events: Event[]; build?: string };
 
 /** What kind of answer a history without an order broke on, by the answer behind which no order is left. */
-export function classOf(recorded: Recorded, bad: Event): string {
+export function classOf(recorded: Recorded, bad: Event, kept: Event[] = []): string {
     const lost = recorded.tKill0 !== undefined && recorded.tKill0 !== null && bad.life === 0 && (bad.t1 as number) >= recorded.tKill0;
     if (JSON.stringify(bad.ans).includes("[redacted:operator]")) return `${bad.op}: an erased memory answered as live, with the marker of the erase as its text`;
     if (bad.op === "get" && bad.ans.k === "got" && Object.values(bad.ans.map as Json).some((got) => got === null))
         return lost ? "get: a live memory answered as missing under an earlier id, the daemon lost during the call" : "get: a live memory answered as missing under an earlier id";
+    // A get that named a live memory missing while the daemon was killed can pass at first, where a write that the kill left unanswered could explain it, and fall with the later answer that shows the memory live.
+    const earlier = kept.find((event) => event.i !== bad.i && event.op === "get" && event.ans.k === "got" && event.t1 !== null && Object.values(event.ans.map as Json).some((got) => got === null));
+    if (earlier !== undefined) return `${classOf(recorded, earlier)}, shown by the later answer of a ${bad.op}`;
     return `${bad.op}: ${bad.ans.k}`;
 }
 
@@ -384,18 +387,73 @@ export function cut(given: Recorded, ids: Map<string, string>): { bad: Event; ke
             drop = dropped;
         }
     }
-    // Then single calls: one that changed nothing in the store, or that was never answered, goes where the rest still has no order.
+    // Then single calls: one that only read, or that was answered and changed nothing, goes where the rest still has no
+    // order. A call that changed the store, or that may have (no answer), stays, so that the cut does not fail for want
+    // of a memory's own history.
     for (const event of inCut()) {
         if (event.i === bad.i || drop.has(event.i)) continue;
-        if (event.t1 !== null && EFFECTS.has(event.ans.k) && event.op !== "mark") continue;
+        const idle = event.t1 !== null && ["refused", "key_reused", "unchanged", "replayed"].includes(event.ans.k);
+        if (!READS.has(event.op) && !idle) continue;
         drop.add(event.i);
         if (!fails()) drop.delete(event.i);
     }
     return { bad: recorded.events.find((event) => event.i === first.i) as Event, kept: inCut().filter((event) => !drop.has(event.i)) };
 }
 
+const short = (id: unknown): string => (typeof id === "string" ? id.replace(/^(\??mem_[0-9a-f]{6})[0-9a-f]*$/, "$1") : String(id));
+/** One call of a cut in a few words, for the list of cuts. */
+function brief(event: Event, origin: number): string {
+    const a = event.args;
+    const ans = event.ans;
+    const ms = (t: number): string => ((t - origin) / 1e6).toFixed(1);
+    const when = `[${ms(event.t0)}-${event.t1 === null ? "no answer" : ms(event.t1)}]`;
+    const word = ans.k === "unknown" ? "no answer" : ans.k;
+    let what: string;
+    switch (event.op) {
+        case "create":
+            what = `create -> ${short(ans.id ?? event.makes)} ${word}`;
+            break;
+        case "revise":
+            what = `revise ${short(a.objectId)} -> ${short(ans.id ?? event.makes)} ${word}`;
+            break;
+        case "archive":
+        case "mark":
+            what = `${event.op} ${short(a.objectId)} ${word}${ans.prev === undefined ? "" : ` (was ${String(ans.prev)})`}`;
+            break;
+        case "put":
+            what = `put -> ${ans.k === "printed" ? `${short(ans.id)}@${String(ans.rev)}` : word}`;
+            break;
+        case "correct":
+            what = `correct ${short(a.id)}@${String(a.rev)} -> ${ans.k === "printed" ? `${short(ans.id)}@${String(ans.rev)}` : word}`;
+            break;
+        case "retire":
+            what = `retire ${short(a.id)}@${String(a.rev)} ${word}`;
+            break;
+        case "erase":
+            what = `erase ${short(a.key)} ${word}`;
+            break;
+        case "read":
+            what = `read ${short(a.key)}@${String(a.rev)} -> ${ans.k === "content" ? `content "${String(ans.text)}"` : ans.k === "changed" ? `changed ${short(ans.key)}@${String(ans.rev)}` : word}`;
+            break;
+        case "find":
+            what = `find -> ${ans.k === "found" ? `[${(ans.results as [string, number, string][]).map((r) => `${short(r[0])}@${r[1]}`).join(",")}] ${String(ans.outcome)}/${String(ans.freshness)}` : word}`;
+            break;
+        default:
+            what = `get -> ${ans.k === "got" ? Object.entries(ans.map as Record<string, { head: string; text: string } | null>).map(([id, got]) => `${short(id)}: ${got === null ? "missing" : `${short(got.head)} "${got.text}"`}`).join(", ") : word}`;
+    }
+    return `#${event.i} ${event.caller}${event.again ? " again" : ""} ${what} ${when}`;
+}
+const CODES: [string, string][] = [
+    ["with the marker of the erase", "M"],
+    ["the daemon lost during the call, shown by the later answer", "GK*"],
+    ["the daemon lost during the call", "GK"],
+    ["answered as missing under an earlier id", "G"],
+];
+const codeOf = (named: string): string => CODES.find(([part]) => named.includes(part))?.[1] ?? "?";
+
 if (import.meta.main) {
     const quiet = process.argv.includes("--quiet");
+    const lines = process.argv.includes("--lines");
     const files = process.argv.slice(2).filter((arg) => !arg.startsWith("--"));
     const table = new Map<string, { ordered: number; none: number; gaveUp: number; calls: number; weak: number }>();
     const classes = new Map<string, number>();
@@ -411,13 +469,19 @@ if (import.meta.main) {
         else row.none += 1;
         table.set(recorded.kind, row);
         if (result.ok && quiet) continue;
-        console.log(`${recorded.kind} seed=${recorded.seed} calls=${recorded.events.length} tried=${result.tried} -> ${result.gaveUp ? "GAVE UP" : result.ok ? "one order" : "NO ORDER"}`);
+        if (!lines) console.log(`${recorded.kind} seed=${recorded.seed} calls=${recorded.events.length} tried=${result.tried} -> ${result.gaveUp ? "GAVE UP" : result.ok ? "one order" : "NO ORDER"}`);
         if (!result.ok && !result.gaveUp) {
             const found = cut(recorded, ids);
             if (found !== undefined) {
                 const origin = Math.min(...found.kept.map((event) => event.t0));
-                const named = classOf(recorded, found.bad);
+                const named = classOf(recorded, found.bad, found.kept);
                 classes.set(`${recorded.kind}\t${named}`, (classes.get(`${recorded.kind}\t${named}`) ?? 0) + 1);
+                if (lines) {
+                    const answered = found.kept.filter((event) => event.i !== found.bad.i && event.t1 !== null && event.t1 <= (found.bad.t1 as number) && (EFFECTS.has(event.ans.k) || event.op === "get"));
+                    const other = answered.filter((event) => event.op === "get").pop() ?? answered.pop();
+                    console.log(`CUT\t${recorded.kind} ${recorded.seed}\t${codeOf(named)}\t${found.kept.map((event) => brief(event, origin)).join("; ")}\tno order behind #${found.bad.i}; the two answers: #${other?.i ?? "?"} and #${found.bad.i}`);
+                    continue;
+                }
                 console.log(` shortest cut found (${found.kept.length} calls); the answer behind which no order is left is #${found.bad.i} (${named}):`);
                 for (const event of found.kept) console.log(line(event, origin));
             }

@@ -1,0 +1,24 @@
+{
+ "rounds": 200,
+ "roundsWithMarker": 53,
+ "counts": {
+  "lines": {
+   "content, the seeded text": 4129,
+   "missing": 5878,
+   "content, the marker": 19
+  },
+  "tools": {
+   "content, the seeded text": 4125,
+   "missing": 5938,
+   "content, the marker": 16
+  },
+  "get": {
+   "listed, the seeded text": 3185,
+   "missing": 1792,
+   "listed, the marker as its content": 21
+  }
+ }
+}
+tools: {"content":{"category":"FACT","rationale":"","summary":"[redacted:operator]"},"outcome":"content","provenance":{"label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"},"request_id":"call-295","revision":1}
+lines: {"request_id":"q-759","outcome":"content","revision":1,"content":{"category":"FACT","summary":"[redacted:operator]","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+get: "{\"action\":\"get\",\"knownAsOf\":64,\"memories\":[{\"objectId\":\"mem_261488b3445634102784b2edabe70436\",\"category\":\"FACT\",\"content\":\"[redacted:operator]\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":64}],\"missingObjectIds\":[]}"

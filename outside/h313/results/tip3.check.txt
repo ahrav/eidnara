@@ -1,0 +1,293 @@
+kill3 seed=250016 calls=83 tried=934 -> NO ORDER
+ shortest cut found (6 calls); the answer behind which no order is left is #62 (get: a live memory answered as missing under an earlier id):
+  #4 OP1 put {"name":"OP1-1","text":"zqofwa tec"} from 0.00 ms to no answer -> {"k":"unknown","err":"eidnara-host gateway: seeding outcome unknown (eof); sending the statement again replays it, unless its memory was erased"}
+  #5 OP2 put {"name":"OP2-1","text":"zqofwa tfc"} from 0.36 ms to no answer -> {"k":"unknown","err":"eidnara-host gateway: seeding outcome unknown (eof); sending the statement again replays it, unless its memory was erased"}
+  #12 OP2 put (sent again) {"name":"OP2-1","text":"zqofwa tfc"} from 431.62 ms to 447.82 ms -> {"k":"printed","id":"mem_4b7959","rev":1}
+  #26 OP2 correct {"id":"mem_4b7959","rev":1,"text":"zqofwa tfd"} from 447.85 ms to 462.51 ms -> {"k":"printed","id":"mem_6b07b1","rev":2}
+  #39 OP2 erase {"key":"mem_6b07b1"} from 462.54 ms to 496.06 ms -> {"k":"erased","state":"done","cause":null}
+  #62 OC1 get {"call":"OC1-11","objectIds":["mem_6b07b1","mem_4b7959"]} from 488.30 ms to 491.45 ms -> {"k":"got","map":{"mem_6b07b1":{"head":"mem_6b07b1","text":"zqofwa tfd"},"mem_4b7959":null},"asOf":266}
+kill3 seed=250037 calls=81 tried=122 -> NO ORDER
+ shortest cut found (4 calls); the answer behind which no order is left is #29 (get: a live memory answered as missing under an earlier id, the daemon lost during the call):
+  #4 OP1 put {"name":"OP1-1","text":"zqofwv tec"} from 0.00 ms to 16.00 ms -> {"k":"printed","id":"mem_3ec3a4","rev":1}
+  #17 OP1 correct {"id":"mem_3ec3a4","rev":1,"text":"zqofwv ted"} from 16.03 ms to 30.01 ms -> {"k":"printed","id":"mem_bf1272","rev":2}
+  #19 OP2 correct {"id":"mem_3ec3a4","rev":1,"text":"zqofwv tfd"} from 19.52 ms to no answer -> {"k":"unknown","err":"eidnara-host gateway: seeding outcome unknown (eof); sending the statement again replays it, unless its memory was erased"}
+  #29 PI1 get {"call":"PI1-5","objectIds":["mem_3ec3a4"]} from 29.15 ms to 46.83 ms -> {"k":"got","map":{"mem_3ec3a4":null},"asOf":600}
+kill3 seed=250142 calls=80 tried=102 -> NO ORDER
+ shortest cut found (4 calls); the answer behind which no order is left is #27 (get: a live memory answered as missing under an earlier id, the daemon lost during the call):
+  #1 OC1 create {"call":"OC1-1","content":"zqogaw tbc","category":"PROJECT_RULES"} from 0.00 ms to 8.65 ms -> {"k":"applied","id":"mem_8a03ec","seq":2253}
+  #12 OC1 revise {"call":"OC1-3","objectId":"mem_8a03ec","content":"zqogaw tbe","category":"PROJECT_RULES"} from 8.68 ms to 18.86 ms -> {"k":"applied","id":"mem_11382a","seq":2255}
+  #27 PI1 get {"call":"PI1-4","objectIds":["mem_8a03ec"]} from 26.08 ms to 43.92 ms -> {"k":"got","map":{"mem_8a03ec":null},"asOf":2257}
+  #31 OP2 correct {"id":"mem_8a03ec","rev":1,"text":"zqogaw tfd"} from 27.75 ms to no answer -> {"k":"unknown","err":"eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written"}
+kill3 seed=250165 calls=77 tried=95 -> NO ORDER
+ shortest cut found (3 calls); the answer behind which no order is left is #32 (get: a live memory answered as missing under an earlier id, the daemon lost during the call):
+  #1 OC1 create {"call":"OC1-1","content":"zqogbt tbc","category":"PROJECT_RULES"} from 0.00 ms to 8.38 ms -> {"k":"applied","id":"mem_95838c","seq":2624}
+  #18 PI1 revise {"call":"PI1-3","objectId":"mem_95838c","content":"zqogbt tae","category":"PROJECT_RULES"} from 18.02 ms to 32.72 ms -> {"k":"applied","id":"mem_2a2cce","seq":2629}
+  #32 PI1 get {"call":"PI1-5","objectIds":["mem_95838c"]} from 32.75 ms to 46.98 ms -> {"k":"got","map":{"mem_95838c":null},"asOf":2629}
+nokill3 seed=150055 calls=77 tried=229 -> NO ORDER
+ shortest cut found (4 calls); the answer behind which no order is left is #49 (get: an erased memory answered as live, with the marker of the erase as its text):
+  #1 OC1 create {"call":"OC1-1","content":"zqinzj tbc","category":"PROJECT_RULES"} from 0.00 ms to 10.45 ms -> {"k":"applied","id":"mem_f1c120","seq":822}
+  #23 OP1 correct {"id":"mem_f1c120","rev":1,"text":"zqinzj ted"} from 21.47 ms to 36.76 ms -> {"k":"printed","id":"mem_aca97f","rev":2}
+  #29 OP2 erase {"key":"mem_f1c120"} from 28.05 ms to 70.58 ms -> {"k":"erased","state":"done","cause":null}
+  #49 PI1 get {"call":"PI1-6","objectIds":["mem_f1c120"]} from 56.11 ms to 62.08 ms -> {"k":"got","map":{"mem_f1c120":{"head":"mem_aca97f","text":"[redacted:operator]"}},"asOf":831}
+nokill3 seed=150057 calls=77 tried=146 -> NO ORDER
+ shortest cut found (5 calls); the answer behind which no order is left is #54 (read: an erased memory answered as live, with the marker of the erase as its text):
+  #4 OP1 put {"name":"OP1-1","text":"zqinzl tec"} from 0.00 ms to 22.05 ms -> {"k":"printed","id":"mem_c8bc15","rev":1}
+  #21 OP1 put {"name":"OP1-1","text":"zqinzl tec"} from 23.14 ms to 30.16 ms -> {"k":"printed","id":"mem_c8bc15","rev":1}
+  #28 OP1 erase {"key":"mem_c8bc15"} from 30.17 ms to 68.71 ms -> {"k":"erased","state":"done","cause":null}
+  #47 OP2 erase {"key":"mem_c8bc15"} from 47.34 ms to 69.33 ms -> {"k":"erased","state":"done","cause":null}
+  #54 G1 read {"key":"mem_c8bc15","rev":1} from 56.76 ms to 57.51 ms -> {"k":"content","text":"[redacted:operator]","label":"inferred","rev":1}
+nokill3 seed=150129 calls=77 tried=154 -> NO ORDER
+ shortest cut found (4 calls); the answer behind which no order is left is #38 (read: an erased memory answered as live, with the marker of the erase as its text):
+  #1 OC1 create {"call":"OC1-1","content":"zqiocf tbc","category":"PROJECT_RULES"} from 0.00 ms to 14.99 ms -> {"k":"applied","id":"mem_5be265","seq":1974}
+  #15 OC1 mark {"objectId":"mem_5be265"} from 16.77 ms to 27.41 ms -> {"k":"applied","prev":"active","now":"stale","seq":1977,"replayed":false}
+  #20 OP1 erase {"key":"mem_5be265"} from 23.80 ms to 52.83 ms -> {"k":"erased","state":"done","cause":null}
+  #38 G1 read {"key":"mem_5be265","rev":1} from 42.50 ms to 43.21 ms -> {"k":"content","text":"[redacted:operator]","label":"outdated","rev":1}
+nokill3 seed=150137 calls=77 tried=112 -> NO ORDER
+ shortest cut found (4 calls); the answer behind which no order is left is #33 (get: an erased memory answered as live, with the marker of the erase as its text):
+  #4 OP1 put {"name":"OP1-1","text":"zqiocn tec"} from 0.00 ms to 14.55 ms -> {"k":"printed","id":"mem_8139f3","rev":1}
+  #17 OP1 correct {"id":"mem_8139f3","rev":1,"text":"zqiocn ted"} from 14.56 ms to 32.43 ms -> {"k":"printed","id":"mem_bd75b5","rev":2}
+  #27 OP2 erase {"key":"mem_8139f3"} from 25.26 ms to 55.00 ms -> {"k":"erased","state":"done","cause":null}
+  #33 PI1 get {"call":"PI1-6","objectIds":["mem_8139f3"]} from 35.70 ms to 42.02 ms -> {"k":"got","map":{"mem_8139f3":{"head":"mem_bd75b5","text":"[redacted:operator]"}},"asOf":2084}
+nokill3 seed=150192 calls=79 tried=228 -> NO ORDER
+ shortest cut found (4 calls); the answer behind which no order is left is #44 (get: an erased memory answered as live, with the marker of the erase as its text):
+  #4 OP1 put {"name":"OP1-1","text":"zqioeq tec"} from 0.00 ms to 15.62 ms -> {"k":"printed","id":"mem_46de96","rev":1}
+  #20 OP2 correct {"id":"mem_46de96","rev":1,"text":"zqioeq tfd"} from 20.10 ms to 33.26 ms -> {"k":"printed","id":"mem_625b58","rev":2}
+  #34 OP2 erase {"key":"mem_46de96"} from 34.34 ms to 68.25 ms -> {"k":"erased","state":"done","cause":null}
+  #44 PI1 get {"call":"PI1-3","objectIds":["mem_625b58"]} from 45.20 ms to 50.81 ms -> {"k":"got","map":{"mem_625b58":{"head":"mem_625b58","text":"[redacted:operator]"}},"asOf":2916}
+one seed=450004 calls=41 tried=92 -> NO ORDER
+ shortest cut found (4 calls); the answer behind which no order is left is #34 (get: a live memory answered as missing under an earlier id):
+  #3 OC2 create {"call":"OC2-1","content":"zqzprw tdc","category":"PROJECT_RULES"} from 0.00 ms to 20.35 ms -> {"k":"applied","id":"mem_f5cbfc","seq":74}
+  #18 OC1 revise {"call":"OC1-6","objectId":"mem_f5cbfc","content":"zqzprw tbh","category":"PROJECT_RULES"} from 41.38 ms to 48.15 ms -> {"k":"applied","id":"mem_a3eea6","seq":79}
+  #31 OC2 revise {"call":"OC2-11","objectId":"mem_a3eea6","content":"zqzprw tdm","category":"PROJECT_RULES"} from 57.50 ms to 63.87 ms -> {"k":"applied","id":"mem_9be4fa","seq":82}
+  #34 PI1 get {"call":"PI1-12","objectIds":["mem_f5cbfc"]} from 60.50 ms to 64.24 ms -> {"k":"got","map":{"mem_f5cbfc":null},"asOf":81}
+one seed=450014 calls=41 tried=86 -> NO ORDER
+ shortest cut found (6 calls); the answer behind which no order is left is #32 (get: a live memory answered as missing under an earlier id):
+  #2 PI2 create {"call":"PI2-1","content":"zqzpsg tcc","category":"PROJECT_RULES"} from 0.00 ms to 15.63 ms -> {"k":"applied","id":"mem_e0a5cc","seq":231}
+  #14 OC1 revise {"call":"OC1-6","objectId":"mem_e0a5cc","content":"zqzpsg tbh","category":"PROJECT_RULES"} from 27.97 ms to 37.71 ms -> {"k":"applied","id":"mem_5c32a3","seq":237}
+  #22 OC2 revise {"call":"OC2-7","objectId":"mem_5c32a3","content":"zqzpsg tdi","category":"PROJECT_RULES"} from 39.31 ms to 49.94 ms -> {"k":"applied","id":"mem_cd1c9f","seq":238}
+  #28 OC1 revise {"call":"OC1-10","objectId":"mem_cd1c9f","content":"zqzpsg tbl","category":"PROJECT_RULES"} from 53.98 ms to 62.54 ms -> {"k":"applied","id":"mem_0bf999","seq":241}
+  #32 PI1 get {"call":"PI1-5","objectIds":["mem_cd1c9f","mem_e0a5cc"]} from 59.93 ms to 64.31 ms -> {"k":"got","map":{"mem_cd1c9f":{"head":"mem_cd1c9f","text":"zqzpsg tdi"},"mem_e0a5cc":null},"asOf":240}
+  #33 OC1 revise {"call":"OC1-12","objectId":"mem_0bf999","content":"zqzpsg tbn","category":"PROJECT_RULES"} from 62.58 ms to 68.38 ms -> {"k":"applied","id":"mem_cf816a","seq":242}
+one seed=450015 calls=41 tried=97 -> NO ORDER
+ shortest cut found (5 calls); the answer behind which no order is left is #31 (get: a live memory answered as missing under an earlier id):
+  #2 PI2 create {"call":"PI2-1","content":"zqzpsh tcc","category":"PROJECT_RULES"} from 0.00 ms to 14.94 ms -> {"k":"applied","id":"mem_c6db0d","seq":247}
+  #6 PI2 mark {"objectId":"mem_c6db0d"} from 14.96 ms to 23.25 ms -> {"k":"applied","prev":"active","now":"stale","seq":250,"replayed":false}
+  #8 OC2 revise {"call":"OC2-4","objectId":"mem_c6db0d","content":"zqzpsh tdf","category":"PROJECT_RULES"} from 20.03 ms to 26.41 ms -> {"k":"applied","id":"mem_1f3890","seq":251}
+  #28 OC1 revise {"call":"OC1-14","objectId":"mem_1f3890","content":"zqzpsh tbp","category":"PROJECT_RULES"} from 55.77 ms to 63.86 ms -> {"k":"applied","id":"mem_3a23f3","seq":259}
+  #31 PI1 get {"call":"PI1-9","objectIds":["mem_c6db0d"]} from 61.54 ms to 65.97 ms -> {"k":"got","map":{"mem_c6db0d":null},"asOf":258}
+one seed=450019 calls=41 tried=64 -> NO ORDER
+ shortest cut found (5 calls); the answer behind which no order is left is #18 (get: a live memory answered as missing under an earlier id):
+  #1 OC1 create {"call":"OC1-1","content":"zqzpsl tbc","category":"PROJECT_RULES"} from 0.00 ms to 7.98 ms -> {"k":"applied","id":"mem_5594e0","seq":310}
+  #7 PI1 revise {"call":"PI1-3","objectId":"mem_5594e0","content":"zqzpsl tae","category":"PROJECT_RULES"} from 14.44 ms to 24.95 ms -> {"k":"applied","id":"mem_dfb37c","seq":315}
+  #13 PI1 revise {"call":"PI1-6","objectId":"mem_dfb37c","content":"zqzpsl tah","category":"PROJECT_RULES"} from 29.15 ms to 35.82 ms -> {"k":"applied","id":"mem_9bcb46","seq":317}
+  #18 PI2 get {"call":"PI2-7","objectIds":["mem_dfb37c","mem_5594e0"]} from 33.94 ms to 38.30 ms -> {"k":"got","map":{"mem_dfb37c":{"head":"mem_dfb37c","text":"zqzpsl tae"},"mem_5594e0":null},"asOf":316}
+  #20 PI1 revise {"call":"PI1-8","objectId":"mem_9bcb46","content":"zqzpsl taj","category":"PROJECT_RULES"} from 35.85 ms to 41.98 ms -> {"k":"applied","id":"mem_afb3d7","seq":318}
+one seed=450040 calls=41 tried=107 -> NO ORDER
+ shortest cut found (7 calls); the answer behind which no order is left is #32 (get: a live memory answered as missing under an earlier id):
+  #3 OC2 create {"call":"OC2-1","content":"zqzptg tdc","category":"PROJECT_RULES"} from 0.00 ms to 7.48 ms -> {"k":"applied","id":"mem_3545e3","seq":671}
+  #6 PI2 revise {"call":"PI2-3","objectId":"mem_3545e3","content":"zqzptg tce","category":"PROJECT_RULES"} from 12.02 ms to 20.51 ms -> {"k":"applied","id":"mem_2118a9","seq":674}
+  #9 PI2 revise {"call":"PI2-5","objectId":"mem_2118a9","content":"zqzptg tcg","category":"PROJECT_RULES"} from 20.54 ms to 28.52 ms -> {"k":"applied","id":"mem_b6765d","seq":676}
+  #19 PI1 revise {"call":"PI1-6","objectId":"mem_b6765d","content":"zqzptg tah","category":"PROJECT_RULES"} from 37.98 ms to 43.40 ms -> {"k":"applied","id":"mem_cb2f53","seq":679}
+  #27 PI1 revise {"call":"PI1-8","objectId":"mem_cb2f53","content":"zqzptg taj","category":"PROJECT_RULES"} from 44.45 ms to 63.34 ms -> {"k":"applied","id":"mem_3d6a00","seq":683}
+  #28 OC2 mark {"objectId":"mem_cb2f53"} from 45.72 ms to 57.39 ms -> {"k":"applied","prev":"active","now":"stale","seq":681,"replayed":false}
+  #32 OC1 get {"call":"OC1-12","objectIds":["mem_2118a9","mem_cb2f53"]} from 61.68 ms to 64.64 ms -> {"k":"got","map":{"mem_2118a9":null,"mem_cb2f53":{"head":"mem_cb2f53","text":"zqzptg tah"}},"asOf":682}
+one seed=450048 calls=41 tried=101 -> NO ORDER
+ shortest cut found (4 calls); the answer behind which no order is left is #30 (get: a live memory answered as missing under an earlier id):
+  #4 PI1 create {"call":"PI1-3","content":"zqzpto tae","category":"PROJECT_RULES"} from 0.00 ms to 13.52 ms -> {"k":"applied","id":"mem_d98612","seq":819}
+  #13 PI1 revise {"call":"PI1-6","objectId":"mem_d98612","content":"zqzpto tah","category":"PROJECT_RULES"} from 25.62 ms to 41.26 ms -> {"k":"applied","id":"mem_105c43","seq":824}
+  #28 OC2 revise {"call":"OC2-8","objectId":"mem_105c43","content":"zqzpto tdj","category":"PROJECT_RULES"} from 54.37 ms to 62.16 ms -> {"k":"applied","id":"mem_2849e5","seq":828}
+  #30 PI2 get {"call":"PI2-4","objectIds":["mem_105c43","mem_d98612"]} from 58.51 ms to 64.79 ms -> {"k":"got","map":{"mem_105c43":{"head":"mem_105c43","text":"zqzpto tah"},"mem_d98612":null},"asOf":827}
+one seed=450087 calls=41 tried=79 -> NO ORDER
+ shortest cut found (4 calls); the answer behind which no order is left is #18 (get: a live memory answered as missing under an earlier id):
+  #1 OC1 create {"call":"OC1-1","content":"zqzpvb tbc","category":"PROJECT_RULES"} from 0.00 ms to 12.77 ms -> {"k":"applied","id":"mem_f8ec9f","seq":1506}
+  #5 OC1 revise {"call":"OC1-3","objectId":"mem_f8ec9f","content":"zqzpvb tbe","category":"PROJECT_RULES"} from 12.80 ms to 34.05 ms -> {"k":"applied","id":"mem_300441","seq":1510}
+  #17 OC1 archive {"call":"OC1-8","objectId":"mem_300441","reason":"h313"} from 44.02 ms to 48.93 ms -> {"k":"applied","id":null,"seq":1513}
+  #18 PI1 get {"call":"PI1-5","objectIds":["mem_300441","mem_f8ec9f"]} from 44.23 ms to 50.94 ms -> {"k":"got","map":{"mem_300441":{"head":"mem_300441","text":"zqzpvb tbe"},"mem_f8ec9f":null},"asOf":1512}
+one seed=450118 calls=41 tried=171 -> NO ORDER
+ shortest cut found (5 calls); the answer behind which no order is left is #34 (get: a live memory answered as missing under an earlier id):
+  #2 PI2 create {"call":"PI2-1","content":"zqzpwg tcc","category":"PROJECT_RULES"} from 0.00 ms to 13.44 ms -> {"k":"applied","id":"mem_6daeb5","seq":2071}
+  #9 PI2 revise {"call":"PI2-6","objectId":"mem_6daeb5","content":"zqzpwg tch","category":"PROJECT_RULES"} from 25.38 ms to 40.80 ms -> {"k":"applied","id":"mem_6d1562","seq":2078}
+  #18 PI2 revise {"call":"PI2-8","objectId":"mem_6d1562","content":"zqzpwg tcj","category":"PROJECT_RULES"} from 45.53 ms to 52.87 ms -> {"k":"applied","id":"mem_4b6a8d","seq":2081}
+  #28 PI1 revise {"call":"PI1-9","objectId":"mem_4b6a8d","content":"zqzpwg tak","category":"PROJECT_RULES"} from 65.84 ms to 77.15 ms -> {"k":"applied","id":"mem_68e970","seq":2087}
+  #34 OC1 get {"call":"OC1-14","objectIds":["mem_6daeb5"]} from 74.39 ms to 78.52 ms -> {"k":"got","map":{"mem_6daeb5":null},"asOf":2086}
+one seed=450139 calls=41 tried=68 -> NO ORDER
+ shortest cut found (5 calls); the answer behind which no order is left is #12 (get: a live memory answered as missing under an earlier id):
+  #2 PI2 create {"call":"PI2-1","content":"zqzpxb tcc","category":"PROJECT_RULES"} from 0.00 ms to 9.88 ms -> {"k":"applied","id":"mem_72be24","seq":2449}
+  #4 PI2 revise {"call":"PI2-3","objectId":"mem_72be24","content":"zqzpxb tce","category":"PROJECT_RULES"} from 9.91 ms to 20.63 ms -> {"k":"applied","id":"mem_dc8eeb","seq":2452}
+  #8 PI2 mark {"objectId":"mem_dc8eeb"} from 20.64 ms to 30.58 ms -> {"k":"applied","prev":"active","now":"stale","seq":2455,"replayed":false}
+  #10 OC1 archive {"call":"OC1-6","objectId":"mem_dc8eeb","reason":"h313"} from 27.59 ms to 35.50 ms -> {"k":"applied","id":null,"seq":2456}
+  #12 PI2 get {"call":"PI2-5","objectIds":["mem_dc8eeb","mem_72be24"]} from 30.60 ms to 34.78 ms -> {"k":"got","map":{"mem_dc8eeb":{"head":"mem_dc8eeb","text":"zqzpxb tce"},"mem_72be24":null},"asOf":2455}
+one seed=450169 calls=41 tried=130 -> NO ORDER
+ shortest cut found (4 calls); the answer behind which no order is left is #31 (get: a live memory answered as missing under an earlier id):
+  #2 PI2 create {"call":"PI2-1","content":"zqzpyf tcc","category":"PROJECT_RULES"} from 0.00 ms to 31.75 ms -> {"k":"applied","id":"mem_505f23","seq":3005}
+  #22 OC2 revise {"call":"OC2-7","objectId":"mem_505f23","content":"zqzpyf tdi","category":"PROJECT_RULES"} from 51.47 ms to 59.10 ms -> {"k":"applied","id":"mem_b3aee7","seq":3011}
+  #26 OC1 revise {"call":"OC1-10","objectId":"mem_b3aee7","content":"zqzpyf tbl","category":"PROJECT_RULES"} from 64.83 ms to 70.67 ms -> {"k":"applied","id":"mem_034b78","seq":3014}
+  #31 PI1 get {"call":"PI1-12","objectIds":["mem_505f23"]} from 68.95 ms to 72.22 ms -> {"k":"got","map":{"mem_505f23":null},"asOf":3013}
+one seed=450186 calls=41 tried=68 -> NO ORDER
+ shortest cut found (4 calls); the answer behind which no order is left is #30 (get: a live memory answered as missing under an earlier id):
+  #3 OC2 create {"call":"OC2-1","content":"zqzpyw tdc","category":"PROJECT_RULES"} from 0.00 ms to 14.00 ms -> {"k":"applied","id":"mem_ff24c7","seq":3306}
+  #5 OC2 revise {"call":"OC2-3","objectId":"mem_ff24c7","content":"zqzpyw tde","category":"PROJECT_RULES"} from 14.04 ms to 28.17 ms -> {"k":"applied","id":"mem_dbc164","seq":3310}
+  #26 OC1 revise {"call":"OC1-9","objectId":"mem_dbc164","content":"zqzpyw tbk","category":"PROJECT_RULES"} from 49.17 ms to 55.45 ms -> {"k":"applied","id":"mem_794b97","seq":3314}
+  #30 PI2 get {"call":"PI2-8","objectIds":["mem_ff24c7"]} from 52.45 ms to 57.24 ms -> {"k":"got","map":{"mem_ff24c7":null},"asOf":3313}
+onekill seed=550011 calls=45 tried=395 -> NO ORDER
+ shortest cut found (6 calls); the answer behind which no order is left is #36 (get: a live memory answered as missing under an earlier id):
+  #1 OC1 create {"call":"OC1-1","content":"zqbfhqh tbc","category":"PROJECT_RULES"} from 0.00 ms to 11.21 ms -> {"k":"applied","id":"mem_57217b","seq":202}
+  #6 OC1 revise {"call":"OC1-4","objectId":"mem_57217b","content":"zqbfhqh tbf","category":"PROJECT_RULES"} from 15.82 ms to 34.86 ms -> {"k":"applied","id":"mem_234feb","seq":208}
+  #15 PI1 revise {"call":"PI1-8","objectId":"mem_234feb","content":"zqbfhqh taj","category":"PROJECT_RULES"} from 37.03 ms to no answer -> {"k":"unknown"}
+  #22 PI1 revise (sent again) {"call":"PI1-8","objectId":"mem_234feb","content":"zqbfhqh taj","category":"PROJECT_RULES"} from 467.00 ms to 487.70 ms -> {"k":"applied","id":"mem_c72ed2","seq":213}
+  #30 OC2 revise {"call":"OC2-5","objectId":"mem_c72ed2","content":"zqbfhqh tdg","category":"PROJECT_RULES"} from 489.60 ms to 499.69 ms -> {"k":"applied","id":"mem_c12a4b","seq":214}
+  #36 PI1 get {"call":"PI1-15","objectIds":["mem_57217b"]} from 497.18 ms to 500.13 ms -> {"k":"got","map":{"mem_57217b":null},"asOf":213}
+onekill seed=550029 calls=43 tried=100 -> NO ORDER
+ shortest cut found (3 calls); the answer behind which no order is left is #24 (get: a live memory answered as missing under an earlier id, the daemon lost during the call):
+  #0 PI1 create {"call":"PI1-1","content":"zqbfhqz tac","category":"PROJECT_RULES"} from 0.00 ms to 21.43 ms -> {"k":"applied","id":"mem_bf1d77","seq":535}
+  #16 PI1 revise {"call":"PI1-6","objectId":"mem_bf1d77","content":"zqbfhqz tah","category":"PROJECT_RULES"} from 39.08 ms to 49.28 ms -> {"k":"applied","id":"mem_3feb0a","seq":541}
+  #24 PI1 get {"call":"PI1-11","objectIds":["mem_3feb0a","mem_bf1d77"]} from 57.07 ms to 69.04 ms -> {"k":"got","map":{"mem_3feb0a":{"head":"mem_3feb0a","text":"zqbfhqz tah"},"mem_bf1d77":null},"asOf":543}
+onekill seed=550031 calls=44 tried=354 -> NO ORDER
+ shortest cut found (5 calls); the answer behind which no order is left is #31 (get: a live memory answered as missing under an earlier id):
+  #1 OC1 create {"call":"OC1-1","content":"zqbfhrb tbc","category":"PROJECT_RULES"} from 0.00 ms to 23.79 ms -> {"k":"applied","id":"mem_b0f03f","seq":576}
+  #19 OC2 mark {"objectId":"mem_b0f03f"} from 475.76 ms to 492.97 ms -> {"k":"applied","prev":"active","now":"stale","seq":586,"replayed":false}
+  #25 PI2 revise {"call":"PI2-12","objectId":"mem_b0f03f","content":"zqbfhrb tcn","category":"PROJECT_RULES"} from 488.75 ms to 497.70 ms -> {"k":"applied","id":"mem_f7688c","seq":587}
+  #30 PI1 revise {"call":"PI1-9","objectId":"mem_f7688c","content":"zqbfhrb tak","category":"PROJECT_RULES"} from 501.93 ms to 509.35 ms -> {"k":"applied","id":"mem_2ed7db","seq":590}
+  #31 OC1 get {"call":"OC1-8","objectIds":["mem_f7688c","mem_b0f03f"]} from 507.18 ms to 511.68 ms -> {"k":"got","map":{"mem_f7688c":{"head":"mem_f7688c","text":"zqbfhrb tcn"},"mem_b0f03f":null},"asOf":589}
+onekill seed=550032 calls=44 tried=104 -> NO ORDER
+ shortest cut found (5 calls); the answer behind which no order is left is #21 (get: a live memory answered as missing under an earlier id, the daemon lost during the call, shown by the later answer of a archive):
+  #2 PI2 create {"call":"PI2-1","content":"zqbfhrc tcc","category":"PROJECT_RULES"} from 0.00 ms to 24.23 ms -> {"k":"applied","id":"mem_72aa53","seq":596}
+  #9 PI2 revise {"call":"PI2-4","objectId":"mem_72aa53","content":"zqbfhrc tcf","category":"PROJECT_RULES"} from 27.99 ms to 37.21 ms -> {"k":"applied","id":"mem_611acf","seq":599}
+  #16 PI1 archive {"call":"PI1-5","objectId":"mem_611acf","reason":"h313"} from 40.22 ms to no answer -> {"k":"unknown"}
+  #17 PI2 get {"call":"PI2-7","objectIds":["mem_72aa53"]} from 40.43 ms to 54.85 ms -> {"k":"got","map":{"mem_72aa53":null},"asOf":599}
+  #21 PI1 archive (sent again) {"call":"PI1-5","objectId":"mem_611acf","reason":"h313"} from 477.40 ms to 485.31 ms -> {"k":"applied","id":null,"seq":601}
+onekill seed=550034 calls=42 tried=83 -> NO ORDER
+ shortest cut found (3 calls); the answer behind which no order is left is #26 (get: a live memory answered as missing under an earlier id, the daemon lost during the call):
+  #0 PI1 create {"call":"PI1-1","content":"zqbfhre tac","category":"PROJECT_RULES"} from 0.00 ms to 17.48 ms -> {"k":"applied","id":"mem_3c62ce","seq":626}
+  #7 PI1 revise {"call":"PI1-3","objectId":"mem_3c62ce","content":"zqbfhre tae","category":"PROJECT_RULES"} from 17.53 ms to 25.13 ms -> {"k":"applied","id":"mem_8f62d4","seq":628}
+  #26 PI2 get {"call":"PI2-7","objectIds":["mem_3c62ce"]} from 40.62 ms to 58.25 ms -> {"k":"got","map":{"mem_3c62ce":null},"asOf":632}
+onekill seed=550036 calls=42 tried=46 -> NO ORDER
+ shortest cut found (3 calls); the answer behind which no order is left is #17 (get: a live memory answered as missing under an earlier id, the daemon lost during the call):
+  #0 PI1 create {"call":"PI1-1","content":"zqbfhrg tac","category":"PROJECT_RULES"} from 0.00 ms to 12.84 ms -> {"k":"applied","id":"mem_426f5e","seq":653}
+  #13 OC2 revise {"call":"OC2-4","objectId":"mem_426f5e","content":"zqbfhrg tdf","category":"PROJECT_RULES"} from 23.78 ms to 41.31 ms -> {"k":"applied","id":"mem_a75c9f","seq":658}
+  #17 OC2 get {"call":"OC2-6","objectIds":["mem_426f5e"]} from 41.35 ms to 56.75 ms -> {"k":"got","map":{"mem_426f5e":null},"asOf":658}
+onekill seed=550039 calls=43 tried=70 -> NO ORDER
+ shortest cut found (3 calls); the answer behind which no order is left is #19 (get: a live memory answered as missing under an earlier id, the daemon lost during the call):
+  #5 OC2 create {"call":"OC2-3","content":"zqbfhrj tde","category":"PROJECT_RULES"} from 0.00 ms to 11.71 ms -> {"k":"applied","id":"mem_9e0880","seq":711}
+  #9 PI2 revise {"call":"PI2-6","objectId":"mem_9e0880","content":"zqbfhrj tch","category":"PROJECT_RULES"} from 13.97 ms to 23.20 ms -> {"k":"applied","id":"mem_551f40","seq":714}
+  #19 OC1 get {"call":"OC1-5","objectIds":["mem_9e0880"]} from 30.48 ms to 47.44 ms -> {"k":"got","map":{"mem_9e0880":null},"asOf":716}
+onekill seed=550045 calls=45 tried=354 -> NO ORDER
+ shortest cut found (6 calls); the answer behind which no order is left is #42 (get: a live memory answered as missing under an earlier id):
+  #6 OC1 create {"call":"OC1-4","content":"zqbfhrp tbf","category":"PROJECT_RULES"} from 0.00 ms to no answer -> {"k":"unknown"}
+  #23 OC2 mark {"objectId":"mem_f1e30e"} from 460.78 ms to 470.47 ms -> {"k":"applied","prev":"active","now":"stale","seq":821,"replayed":false}
+  #26 PI1 revise {"call":"PI1-7","objectId":"mem_f1e30e","content":"zqbfhrp tai","category":"PROJECT_RULES"} from 468.00 ms to 487.13 ms -> {"k":"applied","id":"mem_c49a25","seq":824}
+  #31 OC2 revise {"call":"OC2-11","objectId":"mem_c49a25","content":"zqbfhrp tdm","category":"PROJECT_RULES"} from 490.83 ms to 497.72 ms -> {"k":"applied","id":"mem_83a477","seq":827}
+  #40 OC1 revise {"call":"OC1-11","objectId":"mem_83a477","content":"zqbfhrp tbm","category":"PROJECT_RULES"} from 506.39 ms to 512.29 ms -> {"k":"applied","id":"mem_f25245","seq":829}
+  #42 PI2 get {"call":"PI2-9","objectIds":["mem_c49a25"]} from 510.73 ms to 513.23 ms -> {"k":"got","map":{"mem_c49a25":null},"asOf":828}
+onekill seed=550049 calls=44 tried=66 -> NO ORDER
+ shortest cut found (4 calls); the answer behind which no order is left is #23 (get: a live memory answered as missing under an earlier id, the daemon lost during the call):
+  #2 PI2 create {"call":"PI2-1","content":"zqbfhrt tcc","category":"PROJECT_RULES"} from 0.00 ms to 18.15 ms -> {"k":"applied","id":"mem_9db00e","seq":895}
+  #12 PI1 revise {"call":"PI1-7","objectId":"mem_9db00e","content":"zqbfhrt tai","category":"PROJECT_RULES"} from 36.05 ms to 42.46 ms -> {"k":"applied","id":"mem_6f33fe","seq":900}
+  #20 OC2 revise {"call":"OC2-8","objectId":"mem_6f33fe","content":"zqbfhrt tdj","category":"PROJECT_RULES"} from 44.09 ms to 60.55 ms -> {"k":"applied","id":"mem_41def7","seq":902}
+  #23 PI2 get {"call":"PI2-9","objectIds":["mem_9db00e"]} from 61.70 ms to 76.45 ms -> {"k":"got","map":{"mem_9db00e":null},"asOf":902}
+onekill seed=550058 calls=44 tried=87 -> NO ORDER
+ shortest cut found (4 calls); the answer behind which no order is left is #20 (get: a live memory answered as missing under an earlier id, the daemon lost during the call):
+  #0 PI1 create {"call":"PI1-1","content":"zqbfhsc tac","category":"PROJECT_RULES"} from 0.00 ms to 10.72 ms -> {"k":"applied","id":"mem_8c1563","seq":1038}
+  #12 OC1 revise {"call":"OC1-3","objectId":"mem_8c1563","content":"zqbfhsc tbe","category":"PROJECT_RULES"} from 23.29 ms to 43.85 ms -> {"k":"applied","id":"mem_ef317d","seq":1044}
+  #19 OC1 revise {"call":"OC1-5","objectId":"mem_ef317d","content":"zqbfhsc tbg","category":"PROJECT_RULES"} from 44.95 ms to no answer -> {"k":"unknown"}
+  #20 OC2 get {"call":"OC2-8","objectIds":["mem_8c1563"]} from 50.50 ms to 64.14 ms -> {"k":"got","map":{"mem_8c1563":null},"asOf":1045}
+onekill seed=550061 calls=43 tried=53 -> NO ORDER
+ shortest cut found (3 calls); the answer behind which no order is left is #12 (get: a live memory answered as missing under an earlier id, the daemon lost during the call):
+  #3 OC2 create {"call":"OC2-1","content":"zqbfhsf tdc","category":"PROJECT_RULES"} from 0.00 ms to 7.47 ms -> {"k":"applied","id":"mem_3a6703","seq":1090}
+  #4 OC2 revise {"call":"OC2-3","objectId":"mem_3a6703","content":"zqbfhsf tde","category":"PROJECT_RULES"} from 7.52 ms to 15.82 ms -> {"k":"applied","id":"mem_99ec1d","seq":1092}
+  #12 PI1 get {"call":"PI1-3","objectIds":["mem_3a6703"]} from 28.54 ms to 46.12 ms -> {"k":"got","map":{"mem_3a6703":null},"asOf":1095}
+onekill seed=550068 calls=44 tried=87 -> NO ORDER
+ shortest cut found (4 calls); the answer behind which no order is left is #19 (get: a live memory answered as missing under an earlier id, the daemon lost during the call):
+  #0 PI1 create {"call":"PI1-1","content":"zqbfhsm tac","category":"PROJECT_RULES"} from 0.00 ms to 20.07 ms -> {"k":"applied","id":"mem_95bc47","seq":1225}
+  #14 PI2 revise {"call":"PI2-8","objectId":"mem_95bc47","content":"zqbfhsm tcj","category":"PROJECT_RULES"} from 24.26 ms to 32.86 ms -> {"k":"applied","id":"mem_315cf5","seq":1229}
+  #19 PI2 get {"call":"PI2-10","objectIds":["mem_95bc47"]} from 33.97 ms to 50.31 ms -> {"k":"got","map":{"mem_95bc47":null},"asOf":1229}
+  #21 OC1 mark {"objectId":"mem_315cf5"} from 34.57 ms to no answer -> {"k":"unknown","state":{"kind":"invalid","reason":"internal"}}
+onekill seed=550100 calls=43 tried=60 -> NO ORDER
+ shortest cut found (3 calls); the answer behind which no order is left is #14 (get: a live memory answered as missing under an earlier id, the daemon lost during the call):
+  #2 PI2 create {"call":"PI2-1","content":"zqbfhts tcc","category":"PROJECT_RULES"} from 0.00 ms to 9.04 ms -> {"k":"applied","id":"mem_ac979b","seq":1823}
+  #4 PI2 revise {"call":"PI2-3","objectId":"mem_ac979b","content":"zqbfhts tce","category":"PROJECT_RULES"} from 9.07 ms to 21.81 ms -> {"k":"applied","id":"mem_9fdc1b","seq":1826}
+  #14 OC2 get {"call":"OC2-3","objectIds":["mem_ac979b"]} from 37.88 ms to 52.96 ms -> {"k":"got","map":{"mem_ac979b":null},"asOf":1830}
+onekill seed=550121 calls=43 tried=88 -> NO ORDER
+ shortest cut found (4 calls); the answer behind which no order is left is #20 (get: a live memory answered as missing under an earlier id, the daemon lost during the call):
+  #2 PI2 create {"call":"PI2-1","content":"zqbfhun tcc","category":"PROJECT_RULES"} from 0.00 ms to 8.58 ms -> {"k":"applied","id":"mem_3d9206","seq":2226}
+  #4 PI2 revise {"call":"PI2-3","objectId":"mem_3d9206","content":"zqbfhun tce","category":"PROJECT_RULES"} from 8.62 ms to 35.86 ms -> {"k":"applied","id":"mem_4b577a","seq":2230}
+  #19 OC1 revise {"call":"OC1-5","objectId":"mem_4b577a","content":"zqbfhun tbg","category":"PROJECT_RULES"} from 46.83 ms to no answer -> {"k":"unknown"}
+  #20 OC2 get {"call":"OC2-13","objectIds":["mem_3d9206"]} from 49.31 ms to 60.95 ms -> {"k":"got","map":{"mem_3d9206":null},"asOf":2233}
+onekill seed=550140 calls=43 tried=60 -> NO ORDER
+ shortest cut found (4 calls); the answer behind which no order is left is #11 (get: a live memory answered as missing under an earlier id, the daemon lost during the call):
+  #2 PI2 create {"call":"PI2-1","content":"zqbfhvg tcc","category":"PROJECT_RULES"} from 0.00 ms to 12.83 ms -> {"k":"applied","id":"mem_96e811","seq":2567}
+  #5 PI2 revise {"call":"PI2-3","objectId":"mem_96e811","content":"zqbfhvg tce","category":"PROJECT_RULES"} from 12.86 ms to 32.32 ms -> {"k":"applied","id":"mem_20f06f","seq":2572}
+  #11 OC1 get {"call":"OC1-4","objectIds":["mem_96e811"]} from 32.56 ms to 47.15 ms -> {"k":"got","map":{"mem_96e811":null},"asOf":2572}
+  #13 PI2 create {"call":"PI2-1","content":"zqbfhvg tcc","category":"PROJECT_RULES"} from 33.47 ms to no answer -> {"k":"unknown"}
+onekill seed=550148 calls=45 tried=236 -> NO ORDER
+ shortest cut found (5 calls); the answer behind which no order is left is #31 (get: a live memory answered as missing under an earlier id):
+  #2 PI2 create {"call":"PI2-1","content":"zqbfhvo tcc","category":"PROJECT_RULES"} from 0.00 ms to 16.20 ms -> {"k":"applied","id":"mem_418aa7","seq":2726}
+  #8 OC2 revise {"call":"OC2-5","objectId":"mem_418aa7","content":"zqbfhvo tdg","category":"PROJECT_RULES"} from 21.52 ms to 28.40 ms -> {"k":"applied","id":"mem_450bc9","seq":2729}
+  #13 OC1 revise {"call":"OC1-3","objectId":"mem_450bc9","content":"zqbfhvo tbe","category":"PROJECT_RULES"} from 29.25 ms to no answer -> {"k":"unknown"}
+  #28 PI1 revise {"call":"PI1-9","objectId":"mem_c1e8b6","content":"zqbfhvo tak","category":"PROJECT_RULES"} from 468.27 ms to 486.36 ms -> {"k":"applied","id":"mem_b99b37","seq":2736}
+  #31 OC2 get {"call":"OC2-11","objectIds":["mem_418aa7"]} from 474.34 ms to 478.43 ms -> {"k":"got","map":{"mem_418aa7":null},"asOf":2735}
+onekill seed=550150 calls=43 tried=83 -> NO ORDER
+ shortest cut found (4 calls); the answer behind which no order is left is #19 (get: a live memory answered as missing under an earlier id, the daemon lost during the call):
+  #3 OC2 create {"call":"OC2-1","content":"zqbfhvq tdc","category":"PROJECT_RULES"} from 0.00 ms to 8.33 ms -> {"k":"applied","id":"mem_ffb0be","seq":2757}
+  #4 OC2 revise {"call":"OC2-3","objectId":"mem_ffb0be","content":"zqbfhvq tde","category":"PROJECT_RULES"} from 8.36 ms to 15.91 ms -> {"k":"applied","id":"mem_e7b96f","seq":2759}
+  #6 OC2 revise {"call":"OC2-5","objectId":"mem_e7b96f","content":"zqbfhvq tdg","category":"PROJECT_RULES"} from 15.94 ms to 32.04 ms -> {"k":"applied","id":"mem_da1cea","seq":2763}
+  #19 PI2 get {"call":"PI2-6","objectIds":["mem_e7b96f"]} from 43.97 ms to 56.70 ms -> {"k":"got","map":{"mem_e7b96f":null},"asOf":2766}
+onekill seed=550151 calls=45 tried=240 -> NO ORDER
+ shortest cut found (5 calls); the answer behind which no order is left is #27 (get: a live memory answered as missing under an earlier id):
+  #1 OC1 create {"call":"OC1-1","content":"zqbfhvr tbc","category":"PROJECT_RULES"} from 0.00 ms to 13.15 ms -> {"k":"applied","id":"mem_764f3f","seq":2775}
+  #18 OC1 revise {"call":"OC1-7","objectId":"mem_764f3f","content":"zqbfhvr tbi","category":"PROJECT_RULES"} from 458.17 ms to 464.53 ms -> {"k":"applied","id":"mem_a7a28b","seq":2783}
+  #24 PI1 revise {"call":"PI1-5","objectId":"mem_a7a28b","content":"zqbfhvr tag","category":"PROJECT_RULES"} from 473.85 ms to 482.59 ms -> {"k":"applied","id":"mem_527344","seq":2787}
+  #27 OC2 get {"call":"OC2-5","objectIds":["mem_764f3f"]} from 480.96 ms to 484.83 ms -> {"k":"got","map":{"mem_764f3f":null},"asOf":2786}
+  #29 PI2 revise {"call":"PI2-7","objectId":"mem_527344","content":"zqbfhvr tci","category":"PROJECT_RULES"} from 483.20 ms to 491.66 ms -> {"k":"applied","id":"mem_9bc5f2","seq":2789}
+onekill seed=550153 calls=45 tried=300 -> NO ORDER
+ shortest cut found (5 calls); the answer behind which no order is left is #37 (get: a live memory answered as missing under an earlier id):
+  #0 PI1 create {"call":"PI1-1","content":"zqbfhvt tac","category":"PROJECT_RULES"} from 0.00 ms to no answer -> {"k":"unknown"}
+  #10 PI1 create (sent again) {"call":"PI1-1","content":"zqbfhvt tac","category":"PROJECT_RULES"} from 439.11 ms to 451.38 ms -> {"k":"applied","id":"mem_3687db","seq":2813}
+  #15 PI1 revise {"call":"PI1-5","objectId":"mem_3687db","content":"zqbfhvt tag","category":"PROJECT_RULES"} from 455.36 ms to 464.31 ms -> {"k":"applied","id":"mem_e5f683","seq":2816}
+  #31 PI1 revise {"call":"PI1-12","objectId":"mem_e5f683","content":"zqbfhvt tan","category":"PROJECT_RULES"} from 481.19 ms to 490.40 ms -> {"k":"applied","id":"mem_805d8d","seq":2822}
+  #37 PI2 get {"call":"PI2-11","objectIds":["mem_3687db"]} from 488.15 ms to 493.25 ms -> {"k":"got","map":{"mem_3687db":null},"asOf":2821}
+onekill seed=550168 calls=42 tried=68 -> NO ORDER
+ shortest cut found (3 calls); the answer behind which no order is left is #18 (get: a live memory answered as missing under an earlier id, the daemon lost during the call):
+  #2 PI2 create {"call":"PI2-1","content":"zqbfhwi tcc","category":"PROJECT_RULES"} from 0.00 ms to 21.62 ms -> {"k":"applied","id":"mem_addd1b","seq":3093}
+  #6 PI1 revise {"call":"PI1-5","objectId":"mem_addd1b","content":"zqbfhwi tag","category":"PROJECT_RULES"} from 26.13 ms to 39.41 ms -> {"k":"applied","id":"mem_bf2599","seq":3098}
+  #18 PI1 get {"call":"PI1-8","objectIds":["mem_addd1b"]} from 46.76 ms to 60.52 ms -> {"k":"got","map":{"mem_addd1b":null},"asOf":3099}
+onekill seed=550173 calls=42 tried=70 -> NO ORDER
+ shortest cut found (5 calls); the answer behind which no order is left is #20 (get: a live memory answered as missing under an earlier id, the daemon lost during the call):
+  #0 PI1 create {"call":"PI1-1","content":"zqbfhwn tac","category":"PROJECT_RULES"} from 0.00 ms to 12.65 ms -> {"k":"applied","id":"mem_72a12d","seq":3183}
+  #9 PI2 revise {"call":"PI2-5","objectId":"mem_72a12d","content":"zqbfhwn tcg","category":"PROJECT_RULES"} from 21.48 ms to 30.07 ms -> {"k":"applied","id":"mem_e26c7c","seq":3188}
+  #15 OC1 revise {"call":"OC1-5","objectId":"mem_e26c7c","content":"zqbfhwn tbg","category":"PROJECT_RULES"} from 30.43 ms to 36.05 ms -> {"k":"applied","id":"mem_76301a","seq":3189}
+  #20 PI2 get {"call":"PI2-8","objectIds":["mem_72a12d"]} from 35.69 ms to 50.21 ms -> {"k":"got","map":{"mem_72a12d":null},"asOf":3189}
+  #22 OC2 revise {"call":"OC2-7","objectId":"mem_76301a","content":"zqbfhwn tdi","category":"PROJECT_RULES"} from 37.74 ms to no answer -> {"k":"unknown"}
+onekill seed=550183 calls=44 tried=70 -> NO ORDER
+ shortest cut found (5 calls); the answer behind which no order is left is #14 (get: a live memory answered as missing under an earlier id, the daemon lost during the call):
+  #3 OC2 create {"call":"OC2-1","content":"zqbfhwx tdc","category":"PROJECT_RULES"} from 0.00 ms to 8.63 ms -> {"k":"applied","id":"mem_ee5a73","seq":3354}
+  #4 OC2 revise {"call":"OC2-3","objectId":"mem_ee5a73","content":"zqbfhwx tde","category":"PROJECT_RULES"} from 8.67 ms to 17.20 ms -> {"k":"applied","id":"mem_d2acbc","seq":3357}
+  #11 OC1 mark {"objectId":"mem_d2acbc"} from 28.60 ms to no answer -> {"k":"unknown","state":{"kind":"unavailable","reason":"outcome_unknown"}}
+  #12 PI1 mark {"objectId":"mem_d2acbc"} from 28.66 ms to no answer -> {"k":"unknown","state":{"kind":"unavailable","reason":"outcome_unknown"}}
+  #14 OC2 get {"call":"OC2-7","objectIds":["mem_d2acbc","mem_ee5a73"]} from 36.14 ms to 48.16 ms -> {"k":"got","map":{"mem_d2acbc":{"head":"mem_d2acbc","text":"zqbfhwx tde"},"mem_ee5a73":null},"asOf":3361}
+repeat3 seed=350015 calls=79 tried=138 -> NO ORDER
+ shortest cut found (3 calls); the answer behind which no order is left is #52 (read: an erased memory answered as live, with the marker of the erase as its text):
+  #1 OC1 create {"call":"OC1-1","content":"zqtxud tbc","category":"PROJECT_RULES"} from 0.00 ms to 18.12 ms -> {"k":"applied","id":"mem_a5996c","seq":185}
+  #44 OP1 erase {"key":"mem_a5996c"} from 43.80 ms to 60.01 ms -> {"k":"erased","state":"done","cause":null}
+  #52 T1 read {"key":"mem_a5996c","rev":1} from 53.00 ms to 53.89 ms -> {"k":"content","text":"[redacted:operator]","label":"inferred","rev":1}
+repeat3 seed=350159 calls=78 tried=170 -> NO ORDER
+ shortest cut found (3 calls); the answer behind which no order is left is #60 (read: an erased memory answered as live, with the marker of the erase as its text):
+  #22 OP1 put {"name":"OP1-3","text":"zqtxzr tee"} from 0.00 ms to 12.62 ms -> {"k":"printed","id":"mem_797def","rev":1}
+  #50 OP1 erase {"key":"mem_797def"} from 32.15 ms to 56.13 ms -> {"k":"erased","state":"done","cause":null}
+  #60 G1 read {"key":"mem_797def","rev":1} from 41.63 ms to 43.25 ms -> {"k":"content","text":"[redacted:operator]","label":"inferred","rev":1}
+kind	histories	one order	no order	gave up	calls	finds that vouch for less
+kill3	200	196	4	0	16333	212
+nokill3	200	195	5	0	15571	163
+one	200	189	11	0	8200	0
+onekill	200	178	22	0	8843	0
+repeat3	200	198	2	0	15442	168
+kind	what the first answer without an order was	histories
+kill3	get: a live memory answered as missing under an earlier id, the daemon lost during the call	3
+kill3	get: a live memory answered as missing under an earlier id	1
+nokill3	get: an erased memory answered as live, with the marker of the erase as its text	3
+nokill3	read: an erased memory answered as live, with the marker of the erase as its text	2
+one	get: a live memory answered as missing under an earlier id	11
+onekill	get: a live memory answered as missing under an earlier id, the daemon lost during the call, shown by the later answer of a archive	1
+onekill	get: a live memory answered as missing under an earlier id, the daemon lost during the call	15
+onekill	get: a live memory answered as missing under an earlier id	6
+repeat3	read: an erased memory answered as live, with the marker of the erase as its text	2

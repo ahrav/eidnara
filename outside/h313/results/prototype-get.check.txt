@@ -1,0 +1,27 @@
+nokill3 seed=140020 calls=79 tried=258 -> NO ORDER
+ shortest cut found (5 calls); the answer behind which no order is left is #62 (read: an erased memory answered as live, with the marker of the erase as its text):
+  #4 OP1 put {"name":"OP1-1","text":"zqhzdk tec"} from 0.00 ms to 18.73 ms -> {"k":"printed","id":"mem_9895fa","rev":1}
+  #34 OC1 mark {"objectId":"mem_9895fa"} from 29.63 ms to 42.88 ms -> {"k":"applied","prev":"active","now":"stale","seq":319,"replayed":false}
+  #43 PI1 mark {"objectId":"mem_9895fa"} from 39.57 ms to 54.57 ms -> {"k":"applied","prev":"stale","now":"stale","seq":322,"replayed":false}
+  #52 OP1 erase {"key":"mem_9895fa"} from 48.53 ms to 65.56 ms -> {"k":"erased","state":"done","cause":null}
+  #62 T1 read {"key":"mem_9895fa","rev":1} from 57.02 ms to 57.93 ms -> {"k":"content","text":"[redacted:operator]","label":"outdated","rev":1}
+nokill3 seed=140079 calls=78 tried=179 -> NO ORDER
+ shortest cut found (3 calls); the answer behind which no order is left is #49 (get: an erased memory answered as live, with the marker of the erase as its text):
+  #1 OC1 create {"call":"OC1-1","content":"zqhzfr tbc","category":"PROJECT_RULES"} from 0.00 ms to 20.13 ms -> {"k":"applied","id":"mem_4c724b","seq":1193}
+  #41 OP1 erase {"key":"mem_4c724b"} from 42.75 ms to 70.52 ms -> {"k":"erased","state":"done","cause":null}
+  #49 OC1 get {"call":"OC1-6","objectIds":["mem_4c724b"]} from 49.88 ms to 54.04 ms -> {"k":"got","map":{"mem_4c724b":{"head":"mem_4c724b","text":"[redacted:operator]"}},"asOf":1198}
+repeat3 seed=340065 calls=77 tried=200 -> NO ORDER
+ shortest cut found (3 calls); the answer behind which no order is left is #57 (read: an erased memory answered as live, with the marker of the erase as its text):
+  #25 PI1 create {"call":"PI1-3","content":"zqtjbl tae","category":"PROJECT_RULES"} from 0.00 ms to 9.44 ms -> {"k":"applied","id":"mem_f7a8db","seq":781}
+  #38 OP1 erase {"key":"mem_f7a8db"} from 16.45 ms to 42.25 ms -> {"k":"erased","state":"done","cause":null}
+  #57 T1 read {"key":"mem_f7a8db","rev":1} from 36.44 ms to 37.33 ms -> {"k":"content","text":"[redacted:operator]","label":"inferred","rev":1}
+kind	histories	one order	no order	gave up	calls	finds that vouch for less
+kill3	150	150	0	0	12217	123
+nokill3	150	148	2	0	11685	106
+one	150	150	0	0	6150	0
+onekill	150	150	0	0	6645	0
+repeat3	100	99	1	0	7716	55
+kind	what the first answer without an order was	histories
+nokill3	get: an erased memory answered as live, with the marker of the erase as its text	1
+nokill3	read: an erased memory answered as live, with the marker of the erase as its text	1
+repeat3	read: an erased memory answered as live, with the marker of the erase as its text	1

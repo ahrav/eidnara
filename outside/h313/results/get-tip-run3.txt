@@ -1,0 +1,3 @@
+{"corrections":300,"getters":2,"gets":2648,"served":2506,"missing":142,"other":0,"first":"mem_68136cc8d50aca5bffedb2274b4b96e5","head":"mem_40ead36e40001d6c3d02f128fd161392"}
+a get that answered the live memory as missing: {"action":"get","knownAsOf":5,"memories":[],"missingObjectIds":["mem_68136cc8d50aca5bffedb2274b4b96e5"]}
+the same get with every caller at rest: {"action":"get","knownAsOf":302,"memories":[{"objectId":"mem_40ead36e40001d6c3d02f128fd161392","category":"PROJECT_RULES","content":"the harbor opens at six, said the 300th time","labeled":true,"sensitivity":"normal","knownAsOf":302}],"notes":["mem_68136cc8d50aca5bffedb2274b4b96e5 is an earlier version of mem_40ead36e40001d6c3d0

@@ -1,0 +1,6 @@
+kind	histories	one order	no order	gave up	calls	finds that vouch for less
+kill3	200	200	0	0	16304	213
+nokill3	200	200	0	0	15553	187
+one	150	150	0	0	6150	0
+onekill	150	150	0	0	6626	0
+repeat3	200	200	0	0	15444	170

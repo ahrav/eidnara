@@ -1,0 +1,48 @@
+repeat3 seed=9000 calls=82 tried=103 -> NO ORDER
+ shortest cut found (2 calls); the answer behind which no order is left is #29 (create: applied):
+  #15 OC1 create {"call":"OC1-5","content":"zqnie tbg","category":"PROJECT_RULES"} from 0.00 ms to 15.18 ms -> {"k":"applied","id":"mem_ae50f7","seq":6}
+  #29 OC1 create {"call":"OC1-5","content":"zqnie tbg","category":"PROJECT_RULES"} from 15.25 ms to 23.40 ms -> {"k":"applied","id":"mem_b3ee86","seq":8}
+repeat3 seed=9001 calls=80 tried=117 -> NO ORDER
+ shortest cut found (2 calls); the answer behind which no order is left is #21 (create: applied):
+  #0 PI1 create {"call":"PI1-1","content":"zqnif tac","category":"PROJECT_RULES"} from 0.00 ms to 20.20 ms -> {"k":"applied","id":"mem_85b8b5","seq":22}
+  #21 PI1 create {"call":"PI1-1","content":"zqnif tac","category":"PROJECT_RULES"} from 20.24 ms to 27.75 ms -> {"k":"applied","id":"mem_eeefff","seq":24}
+repeat3 seed=9002 calls=80 tried=129 -> NO ORDER
+ shortest cut found (3 calls); the answer behind which no order is left is #28 (create: applied):
+  #0 PI1 create {"call":"PI1-1","content":"zqnig tac","category":"PROJECT_RULES"} from 0.00 ms to 11.45 ms -> {"k":"applied","id":"mem_d0368c","seq":37}
+  #13 PI1 archive {"call":"PI1-3","objectId":"mem_d0368c","reason":"h313"} from 11.50 ms to 22.01 ms -> {"k":"applied","id":null,"seq":40}
+  #28 PI1 create {"call":"PI1-1","content":"zqnig tac","category":"PROJECT_RULES"} from 26.92 ms to 34.97 ms -> {"k":"applied","id":"mem_73071c","seq":43}
+repeat3 seed=9003 calls=82 tried=106 -> NO ORDER
+ shortest cut found (3 calls); the answer behind which no order is left is #29 (create: applied):
+  #1 OC1 create {"call":"OC1-1","content":"zqnih tbc","category":"PROJECT_RULES"} from 0.00 ms to 10.48 ms -> {"k":"applied","id":"mem_c1e879","seq":49}
+  #17 OC1 archive {"call":"OC1-3","objectId":"mem_c1e879","reason":"h313"} from 10.53 ms to 24.32 ms -> {"k":"applied","id":null,"seq":53}
+  #29 OC1 create {"call":"OC1-1","content":"zqnih tbc","category":"PROJECT_RULES"} from 25.40 ms to 34.06 ms -> {"k":"applied","id":"mem_ba2910","seq":55}
+repeat3 seed=9004 calls=85 tried=57 -> NO ORDER
+ shortest cut found (2 calls); the answer behind which no order is left is #9 (create: applied):
+  #1 OC1 create {"call":"OC1-1","content":"zqnii tbc","category":"PROJECT_RULES"} from 0.00 ms to 7.87 ms -> {"k":"applied","id":"mem_a068ab","seq":67}
+  #9 OC1 create {"call":"OC1-1","content":"zqnii tbc","category":"PROJECT_RULES"} from 7.89 ms to 16.83 ms -> {"k":"applied","id":"mem_7e1409","seq":69}
+repeat3 seed=9005 calls=83 tried=85 -> NO ORDER
+ shortest cut found (2 calls); the answer behind which no order is left is #14 (create: applied):
+  #0 PI1 create {"call":"PI1-1","content":"zqnij tac","category":"PROJECT_RULES"} from 0.00 ms to 9.78 ms -> {"k":"applied","id":"mem_ff7048","seq":87}
+  #14 PI1 create {"call":"PI1-1","content":"zqnij tac","category":"PROJECT_RULES"} from 10.81 ms to 24.97 ms -> {"k":"applied","id":"mem_6ba394","seq":91}
+repeat3 seed=9006 calls=83 tried=44 -> NO ORDER
+ shortest cut found (2 calls); the answer behind which no order is left is #11 (create: applied):
+  #1 OC1 create {"call":"OC1-1","content":"zqnik tbc","category":"PROJECT_RULES"} from 0.00 ms to 7.97 ms -> {"k":"applied","id":"mem_eabc25","seq":104}
+  #11 OC1 create {"call":"OC1-1","content":"zqnik tbc","category":"PROJECT_RULES"} from 7.98 ms to 16.28 ms -> {"k":"applied","id":"mem_acef48","seq":106}
+repeat3 seed=9007 calls=82 tried=47 -> NO ORDER
+ shortest cut found (3 calls); the answer behind which no order is left is #11 (create: applied):
+  #1 OC1 create {"call":"OC1-1","content":"zqnil tbc","category":"PROJECT_RULES"} from 0.00 ms to 9.83 ms -> {"k":"applied","id":"mem_e0a5e8","seq":119}
+  #11 OC1 create {"call":"OC1-1","content":"zqnil tbc","category":"PROJECT_RULES"} from 9.85 ms to 18.13 ms -> {"k":"applied","id":"mem_8d021c","seq":121}
+  #17 OP1 correct {"id":"mem_e0a5e8","rev":1,"text":"zqnil ted"} from 14.46 ms to 41.07 ms -> {"k":"printed","id":"mem_35d135","rev":2}
+repeat3 seed=9008 calls=77 tried=63 -> NO ORDER
+ shortest cut found (3 calls); the answer behind which no order is left is #11 (create: applied):
+  #1 OC1 create {"call":"OC1-1","content":"zqnim tbc","category":"PROJECT_RULES"} from 0.00 ms to 8.29 ms -> {"k":"applied","id":"mem_197cd3","seq":137}
+  #11 OC1 create {"call":"OC1-1","content":"zqnim tbc","category":"PROJECT_RULES"} from 9.37 ms to 29.54 ms -> {"k":"applied","id":"mem_14332e","seq":141}
+  #21 OP2 retire {"id":"mem_197cd3","rev":1} from 22.65 ms to 33.28 ms -> {"k":"printed","id":"mem_197cd3","rev":1}
+repeat3 seed=9009 calls=85 tried=142 -> NO ORDER
+ shortest cut found (2 calls); the answer behind which no order is left is #31 (create: applied):
+  #21 OC1 create {"call":"OC1-5","content":"zqnin tbg","category":"PROJECT_RULES"} from 0.00 ms to 8.00 ms -> {"k":"applied","id":"mem_e0541f","seq":155}
+  #31 OC1 create {"call":"OC1-5","content":"zqnin tbg","category":"PROJECT_RULES"} from 8.02 ms to 14.83 ms -> {"k":"applied","id":"mem_d15ffb","seq":157}
+kind	histories	one order	no order	gave up	calls	finds that vouch for less
+repeat3	10	0	10	0	819	10
+kind	what the first answer without an order was	histories
+repeat3	create: applied	10

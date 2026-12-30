@@ -1,0 +1,20 @@
+widekill3 seed=770038 calls=113 tried=2129 -> NO ORDER
+ shortest cut found (4 calls); the answer behind which no order is left is #97 (get: a live memory answered as missing under an earlier id):
+  #6 PI2 create {"call":"PI2-1","content":"zqbrvcw tgc","category":"PROJECT_RULES"} from 0.00 ms to 27.50 ms -> {"k":"applied","id":"mem_431fad","seq":757}
+  #89 PI2 revise {"call":"PI2-6","objectId":"mem_431fad","content":"zqbrvcw tgh","category":"PROJECT_RULES"} from 482.10 ms to 492.58 ms -> {"k":"applied","id":"mem_08fa69","seq":767}
+  #94 OP2 correct {"id":"mem_08fa69","rev":2,"text":"zqbrvcw tfe"} from 511.38 ms to 530.94 ms -> {"k":"printed","id":"mem_3bf9c8","rev":3}
+  #97 PI1 get {"call":"PI1-11","objectIds":["mem_431fad","mem_08fa69"]} from 527.72 ms to 531.76 ms -> {"k":"got","map":{"mem_431fad":null,"mem_08fa69":{"head":"mem_08fa69","text":"zqbrvcw tgh"}},"asOf":770}
+widekill3 seed=770130 calls=112 tried=2717 -> NO ORDER
+ shortest cut found (6 calls); the answer behind which no order is left is #71 (get: an erased memory answered as live, with the marker of the erase as its text):
+  #4 OP1 put {"name":"OP1-1","text":"zqbrvgk tec"} from 0.00 ms to 15.95 ms -> {"k":"printed","id":"mem_95dc78","rev":1}
+  #24 OP1 erase {"key":"mem_95dc78"} from 15.97 ms to no answer -> {"k":"unknown","err":"eidnara-host workspace: erase outcome unknown (eof: reason_withheld); the erase may be applied, so run the same command again"}
+  #27 OC1 revise {"call":"OC1-3","objectId":"mem_95dc78","content":"zqbrvgk tbe","category":"PROJECT_RULES"} from 19.30 ms to no answer -> {"k":"unknown"}
+  #51 OP1 erase (sent again) {"key":"mem_95dc78"} from 435.60 ms to 472.68 ms -> {"k":"erased","state":"done","cause":null}
+  #52 OC1 revise (sent again) {"call":"OC1-3","objectId":"mem_95dc78","content":"zqbrvgk tbe","category":"PROJECT_RULES"} from 435.89 ms to 451.30 ms -> {"k":"applied","id":"mem_133e0f","seq":2562}
+  #71 PI2 get {"call":"PI2-5","objectIds":["mem_95dc78"]} from 454.59 ms to 459.12 ms -> {"k":"got","map":{"mem_95dc78":{"head":"mem_133e0f","text":"[redacted:operator]"}},"asOf":2563}
+kind	histories	one order	no order	gave up	calls	finds that vouch for less
+wide3	150	150	0	0	16080	209
+widekill3	150	148	2	0	16779	227
+kind	what the first answer without an order was	histories
+widekill3	get: a live memory answered as missing under an earlier id	1
+widekill3	get: an erased memory answered as live, with the marker of the erase as its text	1

@@ -1,0 +1,8 @@
+CUT	widekill3 770038	G	#6 PI2 create -> mem_431fad applied [0.0-27.5]; #89 PI2 revise mem_431fad -> mem_08fa69 applied [482.1-492.6]; #94 OP2 correct mem_08fa69@2 -> mem_3bf9c8@3 [511.4-530.9]; #97 PI1 get -> mem_431fad: missing, mem_08fa69: mem_08fa69 "zqbrvcw tgh" [527.7-531.8]	no order behind #97; the two answers: #94 and #97
+CUT	widekill3 770130	M	#4 OP1 put -> mem_95dc78@1 [0.0-16.0]; #24 OP1 erase mem_95dc78 no answer [16.0-no answer]; #27 OC1 revise mem_95dc78 -> mem_133e0f no answer [19.3-no answer]; #51 OP1 again erase mem_95dc78 erased [435.6-472.7]; #52 OC1 again revise mem_95dc78 -> mem_133e0f applied [435.9-451.3]; #71 PI2 get -> mem_95dc78: mem_133e0f "[redacted:operator]" [454.6-459.1]	no order behind #71; the two answers: #52 and #71
+kind	histories	one order	no order	gave up	calls	finds that vouch for less
+wide3	150	150	0	0	16080	209
+widekill3	150	148	2	0	16779	227
+kind	what the first answer without an order was	histories
+widekill3	get: a live memory answered as missing under an earlier id	1
+widekill3	get: an erased memory answered as live, with the marker of the erase as its text	1

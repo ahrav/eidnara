@@ -1,0 +1,33 @@
+--- src-h313fix/tools/eidnara-memory/execute.ts	2026-12-30 04:37:34.906057989 +0000
++++ src-h313fix2/tools/eidnara-memory/execute.ts	2026-12-30 04:45:04.001534964 +0000
+@@ -758,7 +758,8 @@
+         // heads that the lookup named. The walk ends where a read serves every id or its head, or where the read
+         // behind a lookup serves what the read before it served and the lookup named no other head: what is not
+         // served then is gone or hidden. An id whose memory moved three times, or behind which a lookup or a read
+-        // failed, is unresolved: it is not told as missing.
++        // failed, is unresolved: it is not told as missing. A row that holds the marker of an erase was read across
++        // that erase or is a memory of that very text; one lookup behind the last read tells the two apart.
+         let read = await readMemoryRows(client, signal, wanted);
+         if (!read.ok) return renderEidnaraMemoryStateText(read.state, []);
+         const headOf = new Map<string, string>();
+@@ -800,6 +801,20 @@
+             read = again;
+             before = now;
+         }
++        const marked = read.rows
++            .filter((row) => row.decision?.payload.summary === "[redacted:operator]" && !row.decision.payload.rationale)
++            .map((row) => row.object.object_id);
++        if (marked.length > 0 && !unsettled) {
++            const looked = await client.chainHeads({ ...(signal ? { signal } : {}), objectIds: marked });
++            if (signal?.aborted) return renderEidnaraMemoryStateText({ kind: "cancelled" }, []);
++            if (!isAvailable(looked)) unsettled = true;
++            else {
++                const erased = new Set(marked.filter((id) => looked.heads.get(id) === undefined));
++                if (marked.some((id) => !erased.has(id) && looked.heads.get(id) !== id)) unsettled = true;
++                read.rows = read.rows.filter((row) => !erased.has(row.object.object_id));
++            }
++        }
++        if (unsettled) read.rows = read.rows.filter((row) => !marked.includes(row.object.object_id));
+         const returnedIds = new Set(read.rows.map((row) => row.object.object_id));
+         const newest = {
+             heads: unsettled ? [] : [...headOf].filter(([, head]) => returnedIds.has(head)),

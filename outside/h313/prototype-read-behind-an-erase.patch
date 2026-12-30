@@ -1,0 +1,40 @@
+diff --git a/crates/portable-gateway/src/find.rs b/crates/portable-gateway/src/find.rs
+index eb463c294..a07844b37 100644
+--- a/crates/portable-gateway/src/find.rs
++++ b/crates/portable-gateway/src/find.rs
+@@ -242,6 +242,12 @@ impl Payload {
+     /// The summary, and the rationale that Read answers and Find matches: what was said ([`said`]) for a rationale
+     /// that is a capture's record, and every other one as served, a record that is no whole JSON object any more
+     /// among them.
++    /// PROTOTYPE of seat h313: whether the texts are those that an erase leaves, the marker and no rationale. A
++    /// memory whose writer wrote the marker itself has them too, so a reader asks the chain once more.
++    pub(crate) fn holds_the_erase_marker(&self) -> bool {
++        self.summary == "[redacted:operator]" && self.rationale.is_empty()
++    }
++
+     pub(crate) fn answered(self) -> (String, String) {
+         let rationale = said(&self.rationale).unwrap_or(self.rationale);
+         (self.summary, rationale)
+diff --git a/crates/portable-gateway/src/read.rs b/crates/portable-gateway/src/read.rs
+index 595e2a667..7d7bfc0b0 100644
+--- a/crates/portable-gateway/src/read.rs
++++ b/crates/portable-gateway/src/read.rs
+@@ -52,6 +52,18 @@ async fn answer<D: Daemon>(
+         return Some(ReadOutcome::Missing);
+     };
+     if let Some(row) = head_row(daemon, source, budget, &head.id).await? {
++        // PROTOTYPE of seat h313: a head's row that holds the erase's marker was read across an erase, which wrote the
++        // marker and retired the record in one commit, or is a memory of that very text. One more lookup tells the
++        // two apart: no live head answers `missing`, the state behind the erase; the same live head is served.
++        let marked = row.decision.as_ref().is_some_and(|decision| decision.payload.holds_the_erase_marker());
++        if marked {
++            let Resolved::Head(still) = resolve(daemon, source, budget, &request.key).await? else {
++                return Some(ReadOutcome::Missing);
++            };
++            if still.id != head.id {
++                return None;
++            }
++        }
+         return at_revision(request, source, head, row);
+     }
+     let Resolved::Head(moved) = resolve(daemon, source, budget, &request.key).await? else {

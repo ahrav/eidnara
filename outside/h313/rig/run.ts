@@ -1,6 +1,6 @@
 // run.ts: plays histories of concurrent callers against one daemon and records every call and its answer with its
 // start and end time on the coordinator's one monotonic clock.
-//   H313_SCRATCH=<dir> bun run.ts --kind <nokill3|kill3|repeat3|one|onekill> --seed <n> --count <m> --root <name> --out <dir>
+//   H313_SCRATCH=<dir> bun run.ts --kind <nokill3|kill3|repeat3|one|onekill|wide3|widekill3> --seed <n> --count <m> --root <name> --out <dir>
 // Every history has a project directory of its own, so its memories meet no other history's; histories of one run
 // share one daemon and one data root. The seed of a history is --seed plus its index, and it fixes the kind and the
 // order of each caller's calls and the choice of every target among what the callers know at that moment; what the
@@ -400,9 +400,11 @@ function callersOf(history: History): Caller[] {
         ...(mode === undefined ? {} : { mode }),
     });
     if (KIND === "one" || KIND === "onekill") return [make(0, "PI1", "plugin"), make(1, "OC1", "plugin"), make(2, "PI2", "plugin"), make(3, "OC2", "plugin")];
-    return [make(0, "PI1", "plugin"), make(1, "OC1", "plugin"), make(2, "T1", "gateway", "tools"), make(3, "G1", "gateway", "lines"), make(4, "OP1", "operator"), make(5, "OP2", "operator")];
+    const six = [make(0, "PI1", "plugin"), make(1, "OC1", "plugin"), make(2, "T1", "gateway", "tools"), make(3, "G1", "gateway", "lines"), make(4, "OP1", "operator"), make(5, "OP2", "operator")];
+    // The wide kinds play eight callers: a third plugin session and a second tool-mode gateway beside the six.
+    return KIND.startsWith("wide") ? [...six, make(6, "PI2", "plugin"), make(7, "T2", "gateway", "tools")] : six;
 }
-const KILLS = KIND === "kill3" || KIND === "onekill";
+const KILLS = KIND === "kill3" || KIND === "onekill" || KIND === "widekill3";
 
 async function play(daemon: Daemon, seed: number): Promise<void> {
     const history = new History(seed, daemon);

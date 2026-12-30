@@ -1,0 +1,91 @@
+nokill3 seed=9100 calls=79 tried=19 -> NO ORDER
+ shortest cut found (2 calls); the answer behind which no order is left is #7 (read: missing):
+  #1 OC1 create {"call":"OC1-1","content":"zqnma tbc","category":"PROJECT_RULES"} from 0.00 ms to 3.37 ms -> {"k":"applied","id":"mem_fb7fa3","seq":0}
+  #7 T1 read {"key":"mem_fb7fa3","rev":1} from 3.46 ms to 4.27 ms -> {"k":"missing"}
+nokill3 seed=9101 calls=77 tried=18 -> NO ORDER
+ shortest cut found (2 calls); the answer behind which no order is left is #8 (read: missing):
+  #0 PI1 create {"call":"PI1-1","content":"zqnmb tac","category":"PROJECT_RULES"} from 0.00 ms to 2.00 ms -> {"k":"applied","id":"mem_3a55c3","seq":0}
+  #8 T1 read {"key":"mem_3a55c3","rev":1} from 2.70 ms to 3.40 ms -> {"k":"missing"}
+nokill3 seed=9102 calls=78 tried=18 -> NO ORDER
+ shortest cut found (2 calls); the answer behind which no order is left is #6 (find: found):
+  #1 OC1 create {"call":"OC1-1","content":"zqnmc tbc","category":"PROJECT_RULES"} from 0.00 ms to 1.97 ms -> {"k":"applied","id":"mem_bdeb79","seq":0}
+  #6 T1 find {} from 2.68 ms to 3.30 ms -> {"k":"found","results":[],"outcome":"complete","freshness":"current","gap":""}
+nokill3 seed=9103 calls=78 tried=18 -> NO ORDER
+ shortest cut found (2 calls); the answer behind which no order is left is #8 (read: missing):
+  #0 PI1 create {"call":"PI1-1","content":"zqnmd tac","category":"PROJECT_RULES"} from 0.00 ms to 1.93 ms -> {"k":"applied","id":"mem_1ca6ca","seq":0}
+  #8 T1 read {"key":"mem_1ca6ca","rev":1} from 2.68 ms to 3.33 ms -> {"k":"missing"}
+nokill3 seed=9104 calls=80 tried=26 -> NO ORDER
+ shortest cut found (2 calls); the answer behind which no order is left is #9 (read: missing):
+  #1 OC1 create {"call":"OC1-1","content":"zqnme tbc","category":"PROJECT_RULES"} from 0.00 ms to 2.02 ms -> {"k":"applied","id":"mem_2c39aa","seq":0}
+  #9 T1 read {"key":"mem_2c39aa","rev":1} from 3.93 ms to 4.68 ms -> {"k":"missing"}
+nokill3 seed=9105 calls=76 tried=18 -> NO ORDER
+ shortest cut found (2 calls); the answer behind which no order is left is #8 (read: missing):
+  #0 PI1 create {"call":"PI1-1","content":"zqnmf tac","category":"PROJECT_RULES"} from 0.00 ms to 2.40 ms -> {"k":"applied","id":"mem_ceef09","seq":0}
+  #8 G1 read {"key":"mem_ceef09","rev":1} from 3.09 ms to 3.71 ms -> {"k":"missing"}
+nokill3 seed=9106 calls=80 tried=18 -> NO ORDER
+ shortest cut found (2 calls); the answer behind which no order is left is #7 (read: missing):
+  #1 OC1 create {"call":"OC1-1","content":"zqnmg tbc","category":"PROJECT_RULES"} from 0.00 ms to 2.00 ms -> {"k":"applied","id":"mem_4b3a53","seq":0}
+  #7 G1 read {"key":"mem_4b3a53","rev":1} from 2.49 ms to 3.14 ms -> {"k":"missing"}
+nokill3 seed=9107 calls=79 tried=18 -> NO ORDER
+ shortest cut found (2 calls); the answer behind which no order is left is #8 (read: missing):
+  #0 PI1 create {"call":"PI1-1","content":"zqnmh tac","category":"PROJECT_RULES"} from 0.00 ms to 1.99 ms -> {"k":"applied","id":"mem_e17d69","seq":0}
+  #8 G1 read {"key":"mem_e17d69","rev":1} from 2.45 ms to 3.13 ms -> {"k":"missing"}
+nokill3 seed=9108 calls=78 tried=18 -> NO ORDER
+ shortest cut found (2 calls); the answer behind which no order is left is #7 (read: missing):
+  #0 PI1 create {"call":"PI1-1","content":"zqnmi tac","category":"PROJECT_RULES"} from 0.00 ms to 2.49 ms -> {"k":"applied","id":"mem_3bf698","seq":0}
+  #7 G1 read {"key":"mem_3bf698","rev":1} from 2.53 ms to 3.07 ms -> {"k":"missing"}
+nokill3 seed=9109 calls=78 tried=18 -> NO ORDER
+ shortest cut found (2 calls); the answer behind which no order is left is #8 (find: found):
+  #1 OC1 create {"call":"OC1-1","content":"zqnmj tbc","category":"PROJECT_RULES"} from 0.00 ms to 2.43 ms -> {"k":"applied","id":"mem_cd0e30","seq":0}
+  #8 T1 find {} from 2.60 ms to 3.22 ms -> {"k":"found","results":[],"outcome":"complete","freshness":"current","gap":""}
+one seed=9200 calls=41 tried=18 -> NO ORDER
+ shortest cut found (2 calls); the answer behind which no order is left is #4 (revise: refused):
+  #0 PI1 create {"call":"PI1-1","content":"zqnpw tac","category":"PROJECT_RULES"} from 0.00 ms to 2.80 ms -> {"k":"applied","id":"mem_624f18","seq":0}
+  #4 PI1 revise {"call":"PI1-3","objectId":"mem_624f18","content":"zqnpw tae","category":"PROJECT_RULES"} from 2.95 ms to 5.09 ms -> {"k":"refused"}
+one seed=9201 calls=41 tried=20 -> NO ORDER
+ shortest cut found (2 calls); the answer behind which no order is left is #4 (archive: refused):
+  #3 OC2 create {"call":"OC2-1","content":"zqnpx tdc","category":"PROJECT_RULES"} from 0.00 ms to 2.04 ms -> {"k":"applied","id":"mem_776797","seq":0}
+  #4 OC2 archive {"call":"OC2-3","objectId":"mem_776797","reason":"h313"} from 2.09 ms to 6.11 ms -> {"k":"refused"}
+one seed=9202 calls=41 tried=28 -> NO ORDER
+ shortest cut found (2 calls); the answer behind which no order is left is #8 (create: applied):
+  #2 PI2 create {"call":"PI2-1","content":"zqnpy tcc","category":"PROJECT_RULES"} from 0.00 ms to 3.08 ms -> {"k":"applied","id":"mem_b8d1ad","seq":0}
+  #8 PI2 create {"call":"PI2-1","content":"zqnpy tcc","category":"PROJECT_RULES"} from 3.12 ms to 3.53 ms -> {"k":"applied","id":"mem_b8d1ad","seq":0}
+one seed=9203 calls=41 tried=16 -> NO ORDER
+ shortest cut found (2 calls); the answer behind which no order is left is #4 (revise: refused):
+  #0 PI1 create {"call":"PI1-1","content":"zqnpz tac","category":"PROJECT_RULES"} from 0.00 ms to 1.91 ms -> {"k":"applied","id":"mem_da0d51","seq":0}
+  #4 PI1 revise {"call":"PI1-3","objectId":"mem_da0d51","content":"zqnpz tae","category":"PROJECT_RULES"} from 1.96 ms to 5.06 ms -> {"k":"refused"}
+one seed=9204 calls=41 tried=16 -> NO ORDER
+ shortest cut found (2 calls); the answer behind which no order is left is #7 (revise: refused):
+  #1 OC1 create {"call":"OC1-1","content":"zqnqa tbc","category":"PROJECT_RULES"} from 0.00 ms to 2.42 ms -> {"k":"applied","id":"mem_cdfe1b","seq":0}
+  #7 OC2 revise {"call":"OC2-3","objectId":"mem_cdfe1b","content":"zqnqa tde","category":"PROJECT_RULES"} from 3.13 ms to 4.95 ms -> {"k":"refused"}
+one seed=9205 calls=41 tried=16 -> NO ORDER
+ shortest cut found (2 calls); the answer behind which no order is left is #4 (create: applied):
+  #0 PI1 create {"call":"PI1-1","content":"zqnqb tac","category":"PROJECT_RULES"} from 0.00 ms to 2.25 ms -> {"k":"applied","id":"mem_43e54b","seq":0}
+  #4 PI1 create {"call":"PI1-1","content":"zqnqb tac","category":"PROJECT_RULES"} from 2.27 ms to 4.35 ms -> {"k":"applied","id":"mem_43e54b","seq":0}
+one seed=9206 calls=41 tried=16 -> NO ORDER
+ shortest cut found (3 calls); the answer behind which no order is left is #4 (revise: refused):
+  #3 OC2 create {"call":"OC2-1","content":"zqnqc tdc","category":"PROJECT_RULES"} from 0.00 ms to 1.91 ms -> {"k":"applied","id":"mem_56528e","seq":0}
+  #4 OC2 revise {"call":"OC2-3","objectId":"mem_56528e","content":"zqnqc tde","category":"PROJECT_RULES"} from 1.94 ms to 5.26 ms -> {"k":"refused"}
+  #7 OC1 revise {"call":"OC1-3","objectId":"mem_56528e","content":"zqnqc tbe","category":"PROJECT_RULES"} from 3.00 ms to 4.56 ms -> {"k":"refused"}
+one seed=9207 calls=41 tried=24 -> NO ORDER
+ shortest cut found (2 calls); the answer behind which no order is left is #5 (create: applied):
+  #4 OC1 create {"call":"OC1-3","content":"zqnqd tbe","category":"PROJECT_RULES"} from 0.00 ms to 0.41 ms -> {"k":"applied","id":"mem_5e9d26","seq":0}
+  #5 OC1 create {"call":"OC1-3","content":"zqnqd tbe","category":"PROJECT_RULES"} from 0.42 ms to 2.32 ms -> {"k":"applied","id":"mem_5e9d26","seq":0}
+one seed=9208 calls=41 tried=16 -> NO ORDER
+ shortest cut found (2 calls); the answer behind which no order is left is #7 (get: a live memory answered as missing under an earlier id):
+  #1 OC1 create {"call":"OC1-1","content":"zqnqe tbc","category":"PROJECT_RULES"} from 0.00 ms to 2.44 ms -> {"k":"applied","id":"mem_be9545","seq":0}
+  #7 PI1 get {"call":"PI1-3","objectIds":["mem_be9545"]} from 3.03 ms to 5.66 ms -> {"k":"got","map":{"mem_be9545":null},"asOf":1}
+one seed=9209 calls=41 tried=16 -> NO ORDER
+ shortest cut found (2 calls); the answer behind which no order is left is #6 (revise: refused):
+  #2 PI2 create {"call":"PI2-1","content":"zqnqf tcc","category":"PROJECT_RULES"} from 0.00 ms to 1.95 ms -> {"k":"applied","id":"mem_c158c5","seq":0}
+  #6 OC2 revise {"call":"OC2-3","objectId":"mem_c158c5","content":"zqnqf tde","category":"PROJECT_RULES"} from 2.54 ms to 5.97 ms -> {"k":"refused"}
+kind	histories	one order	no order	gave up	calls	finds that vouch for less
+nokill3	10	0	10	0	783	5
+one	10	0	10	0	410	0
+kind	what the first answer without an order was	histories
+nokill3	find: found	2
+nokill3	read: missing	8
+one	archive: refused	1
+one	create: applied	3
+one	get: a live memory answered as missing under an earlier id	1
+one	revise: refused	5
