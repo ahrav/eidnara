@@ -215,8 +215,10 @@ export function piUserOffer(
  * `=` or `:` at its end, a word behind one of them, as in `Authorization: Basic`, in its last word an option, which
  * the scan begins at any `-` with no ASCII letter, digit or `_` ahead of it, or the label `Authorization:Bearer` or
  * `Authorization:Basic` in letters of either case, which two rules of the scan read with no white space at the colon.
+ * The scan folds case by Unicode, which adds one form to the label: a long s (U+017F) for the `s` of `Basic`.
  */
-const LABELS_A_VALUE = /(?:^|\W)-\S*$|[=:]$|[=:]\s+\S+$|\bauthorization\s*:\s*(?:bearer|basic)$/i;
+const LABELS_A_VALUE =
+    /(?:^|\W)-\S*$|[=:]$|[=:]\s+\S+$|\bauthorization\s*:\s*(?:bearer|ba[s\u017f]ic)$/i;
 
 /**
  * Words that the scan can read otherwise with a command's name ahead of them: they hold an option, as those of `curl` and
