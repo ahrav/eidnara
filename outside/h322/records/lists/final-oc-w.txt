@@ -1,0 +1,12 @@
+y001 ov0001 none
+y002 ov0002 none
+y003 ov0003 D:pw:900
+y004 ov0004 D:pw:1500
+y005 ov0005 D:pw:2100
+y006 ov0006 T:req:6
+y007 ov0007 T:req:12
+y008 ov0008 T:req:18
+y009 ov0009 T:req:24
+y010 ov0010 P:req:6
+y011 ov0011 P:req:12
+y012 ov0012 P:req:18

@@ -1,0 +1,12 @@
+x001 ow0001 none
+x002 ow0002 none
+x003 ow0003 D:pw:900
+x004 ow0004 D:pw:1500
+x005 ow0005 D:pw:2100
+x006 ow0006 T:req:6
+x007 ow0007 T:req:12
+x008 ow0008 T:req:18
+x009 ow0009 T:req:24
+x010 ow0010 P:req:6
+x011 ow0011 P:req:12
+x012 ow0012 P:req:18
