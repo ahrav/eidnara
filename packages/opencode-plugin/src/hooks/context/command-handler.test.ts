@@ -1424,7 +1424,7 @@ describe("createEidnaraCommandHandler", () => {
                 "Or, from a shell in this project's directory:",
                 `opencode run --command eidnara-memory-mark -- mark_stale ${RULE} --yes`,
                 "",
-                "The memory, as the list shows it:",
+                "The memory, with its whole text:",
                 `- ${RULE}`,
                 "  block: User stated: Always run clippy.",
                 "",
@@ -1612,7 +1612,7 @@ describe("createEidnaraCommandHandler", () => {
             ].join("\n");
             const asked = expect.stringMatching(
                 new RegExp(
-                    `^Nothing was written\\. To apply it, run:\\n/eidnara-memory-mark explicit_reject ${RULE} --yes\\nOr, from a shell in this project's directory:\\nopencode run --command eidnara-memory-mark -- explicit_reject ${RULE} --yes\\n\\nThe memory, as the list shows it:\\n- ${RULE}\\n  block: User stated: Always run clippy\\.\\n\\nexplicit_reject on [\\s\\S]*\\n\\nThis cannot be taken back: the memory has no valid approval, so no mark brings it back\\.$`,
+                    `^Nothing was written\\. To apply it, run:\\n/eidnara-memory-mark explicit_reject ${RULE} --yes\\nOr, from a shell in this project's directory:\\nopencode run --command eidnara-memory-mark -- explicit_reject ${RULE} --yes\\n\\nThe memory, with its whole text:\\n- ${RULE}\\n  block: User stated: Always run clippy\\.\\n\\nexplicit_reject on [\\s\\S]*\\n\\nThis cannot be taken back: the memory has no valid approval, so no mark brings it back\\.$`,
                 ),
             );
             const final = expect.stringContaining(
@@ -1706,7 +1706,7 @@ describe("createEidnaraCommandHandler", () => {
                 const asked = await answerOf(set.run(COMMAND, "ses-mark", `mark_stale ${RULE}`));
                 expect(asked, name).toStartWith("Eidnara Memory: Confirmation Needed\n\n");
                 expect(asked, name).toContain(`\n\nmark_stale on ${RULE} changes what is served`);
-                expect(asked, name).not.toContain("as the list shows it");
+                expect(asked, name).not.toContain("with its whole text");
                 expect(asked, name).not.toContain("clippy");
                 expect(transport.methods(), name).toEqual(["kernel.commit", "kernel.read"]);
                 // A failure inside of the read would pass for a failed read, so the refused reply is looked at here.
@@ -1974,7 +1974,7 @@ describe("createEidnaraCommandHandler", () => {
             expect(id).toBe("--id=note%20one%3A%20100%25");
             // The question ahead of its mark reads it by the id that is stored, and shows the same line.
             expect(await answer(`mark_stale ${id}`)).toContain(
-                `\nThe memory, as the list shows it:\n- ${id}\n  block: User stated: Use tabs.\n`,
+                `\nThe memory, with its whole text:\n- ${id}\n  block: User stated: Use tabs.\n`,
             );
             expect(await answer(`mark_stale ${id} --yes`)).toContain("active -> stale");
             expect(kernel.objects.get(odd)?.disposition).toBe("stale");
@@ -1986,7 +1986,7 @@ describe("createEidnaraCommandHandler", () => {
             const asked = await answer(`explicit_reject ${id}`);
             expect(asked).toContain("Confirmation Needed");
             expect(asked).toContain(
-                `\nThe memory, as the list shows it:\n- ${id}\n  stale, not in block: User stated: Use tabs.\n`,
+                `\nThe memory, with its whole text:\n- ${id}\n  stale, not in block: User stated: Use tabs.\n`,
             );
             expect(kernel.objects.get(odd)?.disposition).toBe("stale");
             expect(kernel.receipts.size).toBe(receipts);

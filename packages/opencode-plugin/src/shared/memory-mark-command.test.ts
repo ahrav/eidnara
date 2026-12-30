@@ -570,9 +570,9 @@ describe("runMemoryMarkCommand", () => {
             return { outcome, reply: formatMemoryMarkOutcome(outcome, input), kernel: h.kernel };
         };
         const { reply } = await mark(asked, async () => row);
-        expect(reply).toContain(`\n\nThe memory, as the list shows it:\n${row}\n\nmark_stale on `);
+        expect(reply).toContain(`\n\nThe memory, with its whole text:\n${row}\n\nmark_stale on `);
         const { reply: byId } = await mark(asked, async () => undefined);
-        expect(byId).toBe(reply.replace(`The memory, as the list shows it:\n${row}\n\n`, ""));
+        expect(byId).toBe(reply.replace(`The memory, with its whole text:\n${row}\n\n`, ""));
         expect(byId).toContain("mark_stale on mem_verified changes what is served");
 
         const fails = async () => {
@@ -597,7 +597,7 @@ describe("runMemoryMarkCommand", () => {
                 return false;
             },
         });
-        const read = `The memory, as the list shows it:\n${row}\n\n`;
+        const read = `The memory, with its whole text:\n${row}\n\n`;
         expect(shown).toEqual([read + questions[0]]);
         // Pi keeps the outcome of a command in the session, which is no place for the memory's text.
         expect(JSON.stringify(declined.outcome)).not.toContain("block: verified");

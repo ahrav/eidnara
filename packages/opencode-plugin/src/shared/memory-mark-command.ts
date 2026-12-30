@@ -244,7 +244,7 @@ export function commandLine(args: MemoryMarkArgs): string {
 export type MemoryMarkOutcome = MarkOutcome & BehindMark;
 
 type MarkOutcome =
-    /** The preview reported a visibility change and the user has not confirmed. `listed` is the memory as the list shows it. */
+    /** The preview reported a visibility change and the user has not confirmed. `listed` is the memory as the list shows it, with its text whole. */
     | { kind: "needs_confirmation"; preview: DispositionPreview; listed?: string; open?: "sent" }
     /** The user declined the confirmation; this command wrote nothing. */
     | { kind: "declined"; preview: DispositionPreview; open?: "sent" }
@@ -291,7 +291,7 @@ export interface MemoryMarkInput {
     args: MemoryMarkArgs;
     /** Asked exactly once, with the text of `formatMemoryMarkConfirmation`, when the preview reports a visibility change and `args.confirmed` is false. A surface without a dialog leaves it out, and the decision falls to the user's next invocation (`needs_confirmation`). */
     confirm?: (preview: DispositionPreview, question: string) => Promise<boolean>;
-    /** Reads the named memory as the list shows it, ahead of the question alone. `undefined` leaves the question with the id. */
+    /** Reads the named memory as the list shows it, with its text whole, ahead of the question alone. `undefined` leaves the question with the id. */
     readListed?: () => Promise<string | undefined>;
     /**
      * Reads the sentence for a mark that reaches more people, behind the preview, which can open the route by another name.
@@ -598,14 +598,14 @@ export function formatVisibilityDelta(preview: DispositionPreview): string {
 const NO_WAY_BACK =
     "This cannot be taken back: the memory has no valid approval, so no mark brings it back.";
 
-/** `listed` is the named memory as the list shows it, where a read serves it. */
+/** `listed` is the named memory as the list shows it, with its text whole, where a read serves it. */
 export function formatMemoryMarkConfirmation(
     preview: DispositionPreview,
     listed?: string,
     { noWayBack, reach }: BehindMark = {},
 ): string {
     return [
-        ...(listed === undefined ? [] : ["The memory, as the list shows it:", listed, ""]),
+        ...(listed === undefined ? [] : ["The memory, with its whole text:", listed, ""]),
         `${preview.event} on ${markableId(preview.object_id)} changes what is served (${preview.previous_disposition} -> ${preview.disposition}):`,
         formatVisibilityDelta(preview),
         ...(noWayBack ? ["", NO_WAY_BACK] : []),

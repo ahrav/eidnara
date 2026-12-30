@@ -246,7 +246,7 @@ describe("parseMemoryListArgs", () => {
 });
 
 describe("listedMemory", () => {
-    test("gives the line from the list, checks any contest, and writes nothing", async () => {
+    test("gives the line from the list with its text whole, checks any contest, and writes nothing", async () => {
         const h = harness();
         h.capture(1, "Assistant reported: The limit is 500.", true);
         h.capture(2, "User stated: The limit is 300.", false, {
@@ -270,7 +270,15 @@ describe("listedMemory", () => {
             h.transport.calls.length = 0;
             const lines = await listedMemory(h.client, listed as string);
             expect(lines).toStartWith(`- ${listed}\n  `);
-            expect(`${page}\n`).toContain(`\n${lines}\n`);
+            // A page cuts the long rule behind 90 characters, and the line of the one memory goes on from there.
+            if (listed === id(3)) {
+                const cut =
+                    "block: User stated: a long rule a long rule a long rule a long rule a long rule a long rule a lon…";
+                expect(page).toContain(`\n- ${listed}\n  ${cut}\n`);
+                expect(lines).toBe(
+                    `- ${listed}\n  block: User stated: ${"a long rule ".repeat(20).trim()}`,
+                );
+            } else expect(`${page}\n`).toContain(`\n${lines}\n`);
             expect(h.transport.calls[0]?.body).toMatchObject({
                 object_ids: [listed],
                 gated: false,
@@ -294,6 +302,25 @@ describe("listedMemory", () => {
         // A read that keeps its tokens shows in the same place.
         await h.client.read({ surface: "explicit_search", objectIds: [id(3)] });
         expect(h.client.tokens.get(PROJECT, id(3))).toBeDefined();
+    });
+
+    // Rejects the cut of a page's row: under it both answers end in the same 90 characters and an ellipsis.
+    test("gives the text whole, so two memories that a page shows alike are told apart", async () => {
+        const h = harness();
+        const start =
+            "User stated: In the staging environment of the billing service, when the nightly reconciliation job fails";
+        h.capture(1, `${start}, page the on-call engineer.`, false);
+        h.capture(2, `${start} twice in a row, open a ticket for the payments team.`, false);
+        const page = await pages(h, 1);
+        const rows = page.split("\n").filter((line) => line.includes("User stated:"));
+        expect(rows).toHaveLength(2);
+        expect(rows[0]).toBe(rows[1]);
+        expect(await listedMemory(h.client, id(1))).toBe(
+            `- ${id(1)}\n  block: ${start}, page the on-call engineer.`,
+        );
+        expect(await listedMemory(h.client, id(2))).toBe(
+            `- ${id(2)}\n  block: ${start} twice in a row, open a ticket for the payments team.`,
+        );
     });
 
     test("gives nothing of a memory that the list hides, and nothing where the read fails", async () => {

@@ -223,6 +223,8 @@ function listedRow(
     withoutRoom: ReadonlySet<string> | undefined,
     /** Whether the session names a person, whose list says whom each row is kept for. */
     isNamed: boolean,
+    /** How much of the text the row shows: a page's share, or all of it for the one memory that a mark's question names. */
+    textChars = MAX_SHOWN_TEXT_CHARS,
 ): string {
     const place = placeOf(row, withoutRoom);
     const state = [keptForSearch.has(row) ? `${place} (${KEPT_FOR_SEARCH})` : place];
@@ -239,7 +241,7 @@ function listedRow(
         }
     }
     const text = listedText(row).replace(/\s+/g, " ").trim();
-    const shown = shownPlainText(text, MAX_SHOWN_TEXT_CHARS);
+    const shown = shownPlainText(text, textChars);
     return `- ${markableId(row.object.object_id)}\n  ${state.join(", ")}: ${shown}`;
 }
 
@@ -310,6 +312,7 @@ export async function readListedMemory(
     objectId: string,
     signal?: AbortSignal,
     room?: BlockRoom,
+    textChars?: number,
 ): Promise<{ state: MemoryState; memory?: ListedMemory }> {
     const connection = client.connectionIdentity();
     const { read, row } = await readMemoryRow(client, objectId, signal);
@@ -334,6 +337,7 @@ export async function readListedMemory(
         kept,
         withoutRoom,
         client.person() !== undefined,
+        textChars,
     );
     const isRoomTold = withoutRoom !== undefined;
     const marks = {
@@ -364,13 +368,18 @@ export async function projectMemoryReach(
     return `This memory is kept for the project and not under the name "${shownPersonName(person)}": a mark on it holds for every session of this project, whatever name it has.`;
 }
 
-/** The memory as a page of the list writes it, if its read serves it, with no word on the block's room, which it does not ask. */
+/**
+ * The memory as a page of the list writes it, if its read serves it, with no word on the block's room, which it does not
+ * ask, and with its text whole: a mark's question names one memory, and two memories that start alike read as one row
+ * where a page cuts them.
+ */
 export async function listedMemory(
     client: KernelClient,
     objectId: string,
     signal?: AbortSignal,
 ): Promise<string | undefined> {
-    const { memory } = await readListedMemory(client, objectId, signal);
+    const whole = Number.POSITIVE_INFINITY;
+    const { memory } = await readListedMemory(client, objectId, signal, undefined, whole);
     return memory && withContest(memory);
 }
 
