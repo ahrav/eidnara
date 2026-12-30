@@ -19,6 +19,7 @@ import {
     KERNEL_UNAVAILABLE_NOTICE,
     KERNEL_UNSUPPORTED_NOTICE,
     managedStartNotice,
+    NAMED_DAEMON_OF_A_BUILD_NOT_KNOWN_NOTICE,
     NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE,
     STORAGE_UNAVAILABLE_NOTICE,
 } from "./start-notice";
@@ -629,6 +630,22 @@ describe("managed start notice", () => {
         announcer.foreignDaemon();
         expect(seen).toEqual([NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE]);
         expect(seen[0]).toContain("host.connection_file names is of another build");
+    });
+
+    it("tells a named daemon of a build it does not know to update this install, and to go back the other way", () => {
+        const announcer = createStartRefusalAnnouncer(() => ({}), "pi");
+        const seen: string[] = [];
+        announcer.listen((notice) => seen.push(notice));
+        announcer.foreignDaemon("not_known");
+        expect(seen).toEqual([NAMED_DAEMON_OF_A_BUILD_NOT_KNOWN_NOTICE]);
+        expect(seen[0]).toContain("Update this install to the daemon's release");
+        expect(seen[0]).toContain("to go back, stop the daemon where it was started");
+        expect((seen[0] as string).length).toBeLessThanOrEqual(512);
+        const earlier = createStartRefusalAnnouncer(() => ({}), "pi");
+        const told: string[] = [];
+        earlier.listen((notice) => told.push(notice));
+        earlier.foreignDaemon("earlier");
+        expect(told).toEqual([NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE]);
     });
 
     it("tells a damaged package behind the daemon of another install, though both have one reason", () => {

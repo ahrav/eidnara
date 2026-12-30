@@ -104,9 +104,9 @@ const lazyDemandStart = createLazyManagedDemandStart({
         isWithoutDaemon = true;
         startRefusals.storageUnavailable();
     },
-    onForeignDaemon: () => {
+    onForeignDaemon: (age) => {
         isWithoutDaemon = true;
-        startRefusals.foreignDaemon();
+        startRefusals.foreignDaemon(age);
     },
     onAbsentConnectionFile: (file) => {
         isWithoutDaemon = true;

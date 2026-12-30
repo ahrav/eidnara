@@ -14,6 +14,7 @@ const DAEMON_VERSION_PREFIX: string = hostRelease.versions.daemon.slice(
 );
 
 import wireDocument from "../../../../../docs/host-wire-protocol.md" with { type: "text" };
+import earlierWireWords from "../../../../../release/earlier-wire-words.json";
 import hostRelease from "../../../../../release/host-release.json";
 import type { EpochName, ModuleKey } from "./contract-vocabulary";
 
@@ -103,6 +104,19 @@ export function evaluateWire(wireDigest: string | undefined): CompatibilityVerdi
         reason: "incompatible_daemon",
         detail: "daemon is of another build: its wire word is not this build's",
     };
+}
+
+/** What a build can say of a daemon whose wire word is not its own: the word orders nothing, and the words of the releases before this build are known when it is built. */
+export type DaemonAge = "earlier" | "not_known";
+
+/**
+ * `earlier` for the word of a release before this build, by `release/earlier-wire-words.json`, and for a daemon that
+ * names no word, which only a release from before the word does. `not_known` for every other word: a later release's,
+ * or a build of no release.
+ */
+export function daemonAge(wireDigest: string | undefined): DaemonAge {
+    if (wireDigest === undefined) return "earlier";
+    return Object.hasOwn(earlierWireWords.words, wireDigest) ? "earlier" : "not_known";
 }
 
 const FIXED_MODULES: ReadonlyArray<{

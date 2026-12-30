@@ -46,7 +46,7 @@ import {
     type StorageReadiness,
     WaiterDetachedError,
 } from "../../shared/host-lifecycle";
-import { evaluateWire } from "../../shared/host-lifecycle/compatibility";
+import { type DaemonAge, daemonAge, evaluateWire } from "../../shared/host-lifecycle/compatibility";
 import {
     isDaemonReason,
     isPersistentStartRefusal,
@@ -143,7 +143,7 @@ export interface ManagedDemandStart {
     /** Reports a refused default root, with where it was refused, through the startup announcer without preparing a launch. */
     reportRefusedRoot?: (obstacle?: string) => void;
     /** Reports that the daemon the user's connection file names is of another build. A managed one is judged by the start check. */
-    reportForeignDaemon?: () => void;
+    reportForeignDaemon?: (age?: DaemonAge) => void;
     /** Reports that the user's connection file is not there. A file that is refused, or whose daemon is gone, is no such case. */
     reportAbsentConnectionFile?: (file: string) => void;
 }
@@ -185,7 +185,7 @@ export interface LazyManagedDemandStartOptions {
     ) => void;
     /** The caller invokes `onStorageUnavailable` only when the daemon reports storage as `unavailable`. */
     onStorageUnavailable?: () => void;
-    onForeignDaemon?: () => void;
+    onForeignDaemon?: (age?: DaemonAge) => void;
     onAbsentConnectionFile?: (file: string) => void;
     /** Receives the {@link networkNotice} of a daemon that reaches the providers by another way than this process. */
     onNetworkNotice?: (notice: string) => void;
@@ -465,7 +465,7 @@ export function createLazyManagedDemandStart(
         const remediation = remediationForReason(reason);
         options.onRefusal?.(reason, remediation, undefined, "unavailable", obstacle);
     };
-    start.reportForeignDaemon = () => options.onForeignDaemon?.();
+    start.reportForeignDaemon = (age) => options.onForeignDaemon?.(age);
     start.reportAbsentConnectionFile = (file) => options.onAbsentConnectionFile?.(file);
     return start;
 }
@@ -2216,7 +2216,9 @@ export class HostModuleTransport {
         });
         const verdict = evaluateWire(status.wireDigest);
         if (verdict.ok) return expectedDaemonId;
-        if (this.connectionOrigin === "explicit") this.demandStart?.reportForeignDaemon?.();
+        if (this.connectionOrigin === "explicit") {
+            this.demandStart?.reportForeignDaemon?.(daemonAge(status.wireDigest));
+        }
         throw Object.assign(new Error(`no route was asked for: ${verdict.detail}`), {
             code: verdict.reason,
         });

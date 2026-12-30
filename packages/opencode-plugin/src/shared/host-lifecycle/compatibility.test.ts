@@ -4,6 +4,7 @@ import { join } from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
 import type { AuthenticatedPeer, CatalogEntry } from "../host-client";
 import {
+    daemonAge,
     evaluateCompatibility,
     evaluateDaemonCompatibility,
     evaluateEpochCompatibility,
@@ -179,6 +180,21 @@ describe("composed gate order", () => {
                 epochs: {},
             });
             expect(verdict).toMatchObject({ ok: false, reason: "incompatible_daemon" });
+        }
+    });
+
+    test("a daemon of another word is of an earlier release by the list of earlier words, and not known otherwise", () => {
+        // The SHA-256 of `docs/host-wire-protocol.md` at the tags `eidnara-2026.12.27.2` and `eidnara-2026.12.28.4`, by `sha256sum`.
+        const earlier = [
+            "73f6cd5f75a5aa8f20468ef53cea6b1409d6fdde4cdd31e9a2cb6302769efca4",
+            "fb246b2af46932ef9ddd04a4407a040a6ef592048ab6b402a096aa437e2d357d",
+        ];
+        for (const word of earlier) expect(daemonAge(word)).toBe("earlier");
+        // A daemon that names no word is from before the word.
+        expect(daemonAge(undefined)).toBe("earlier");
+        // A word of no release that this build's list holds, as a later release's is.
+        for (const word of ["0".repeat(64), earlier[0]?.toUpperCase(), ""]) {
+            expect(daemonAge(word)).toBe("not_known");
         }
     });
 

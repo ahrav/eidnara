@@ -9,6 +9,7 @@ import {
 import { logFact } from "../logger";
 import { REST } from "../notice-limit";
 import { readRegularFileSync } from "../regular-file";
+import type { DaemonAge } from "./compatibility";
 import { isPersistentStartRefusal, RETRIED_TIMEOUT_REASONS } from "./contract";
 import {
     OTHER_INSTALL_REMEDY,
@@ -176,10 +177,19 @@ export const KERNEL_UNAVAILABLE_NOTICE =
     "what else holds the store, then run `eidnara daemon restart`. For a host.connection_file daemon, do this where " +
     "it was started.";
 
-/** For the daemon of a `host.connection_file`, which `eidnara daemon stop` does not end. */
+/** For the daemon of a `host.connection_file`, which `eidnara daemon stop` does not end: one of an earlier release, or one that names no wire word. */
 export const NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE =
     "Eidnara is off in this process: the daemon that your host.connection_file names is of another build " +
     "(incompatible_daemon). Stop it where it was started, start this install's there, and send your next message.";
+
+/**
+ * For such a daemon whose wire word is no earlier release's by this build's list, as a later release's is: the side to
+ * update is then this install, and to put this install's daemon there is a way back.
+ */
+export const NAMED_DAEMON_OF_A_BUILD_NOT_KNOWN_NOTICE =
+    "Eidnara is off in this process: the daemon that your host.connection_file names is of a build that this install " +
+    "does not know, as a newer release is (incompatible_daemon). Update this install to the daemon's release and open " +
+    "the harness again. Or, to go back, stop the daemon where it was started and start this install's there.";
 
 /**
  * For a `host.connection_file` that is not there. The log gets it as it stands, and a user reads the path behind it.
@@ -300,7 +310,14 @@ export function createStartRefusalAnnouncer(
             emit(told, logged, isPersistentStartRefusal(reason));
         },
         storageUnavailable: () => once("storage", STORAGE_UNAVAILABLE_NOTICE, true),
-        foreignDaemon: () => once("foreign daemon", NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE, true),
+        foreignDaemon: (age?: DaemonAge) =>
+            once(
+                "foreign daemon",
+                age === "not_known"
+                    ? NAMED_DAEMON_OF_A_BUILD_NOT_KNOWN_NOTICE
+                    : NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE,
+                true,
+            ),
         connectionFileAbsent: (file: string) =>
             once(
                 "connection file",

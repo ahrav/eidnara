@@ -215,8 +215,8 @@ const managedDemandStart = createLazyManagedDemandStart({
         startRefusals.storageUnavailable();
         showCurrentStartNotices();
     },
-    onForeignDaemon: () => {
-        startRefusals.foreignDaemon();
+    onForeignDaemon: (age) => {
+        startRefusals.foreignDaemon(age);
         showCurrentStartNotices();
     },
     onAbsentConnectionFile: (file) => {

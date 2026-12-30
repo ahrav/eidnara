@@ -76,7 +76,7 @@ export function unconfirmedDaemonOf(error: unknown): string | undefined {
  * by that file: the words are the start notice's, for a call.
  */
 export const NAMED_DAEMON_OF_ANOTHER_BUILD =
-    "Memory is off in this process: the daemon that host.connection_file names is of another build. Stop it where it was started and start this install's there.";
+    "Memory is off in this process: the daemon that host.connection_file names is of another build than this install. Bring both to one release and call again.";
 
 /** Whether a call failed on such a daemon, by the error's `code` with no `state`, also behind the transport's own refusal of later calls. */
 export function isNamedDaemonOfAnotherBuild(error: unknown): boolean {
