@@ -1952,20 +1952,23 @@ says so.
   `done` means that this call's checkpoint was not held back, the Kernel's write-ahead log is empty, the daemon can
   tell that every search projection file under the data root was built from Kernel state at or after the erase
   commit, no registered claim consumer of the daemon has yet to pass that commit, and no artifact that the daemon
-  published from the record still stands, unless other live evidence names the same bytes. If any of those checks
-  fails or a retirement behind the erase's own commit failed, the erase result is `pending`, with the first cause
-  that applies: `search_projection` for the projection check, `claim_artifacts` for the claim consumer or artifact
-  check or that retirement, and `write_ahead_log` otherwise. A repeat of the same request under the same operation
-  key, with the same `--principal` as the first, or with none where the first had none, makes no further commit of
-  the request and checks again. On a build whose host wire overwrites the address and byte length of retired
-  evidence, the operator's `done` and `pending` follow Sections 7.16 and 7.17 of the host wire protocol, including
-  the address overwrite, its waits and the limits of what `done` says; neither word is a portable answer.
+  published from the record still stands, unless other live evidence names the same bytes. On a build whose host wire
+  says so in Section 7.16 of `docs/host-wire-protocol.md`, `done` means also that this call emptied the Memory Store's
+  write-ahead log. If any of those checks fails or a retirement behind the erase's own commit failed, the erase result
+  is `pending`, with the first cause that applies: `search_projection` for the projection check, `claim_artifacts` for
+  the claim consumer or artifact check or that retirement, and `write_ahead_log` otherwise. A repeat of the same
+  request under the same operation key, with the same `--principal` as the first, or with none where the first had
+  none, makes no further commit of the request and checks again. On a build whose host wire overwrites the address and
+  byte length of retired evidence, the operator's `done` and `pending` follow Sections 7.16 and 7.17 of the host wire
+  protocol, including the address overwrite, its waits and the limits of what `done` says; neither word is a portable
+  answer.
 
-  Neither answer certifies that the text is absent from every file. The erase does not reach copies in store pages
-  freed by earlier builds or in gaps left by moved rows, the Memory Store's capture queue and write-ahead log, stored
-  histories or prompts of sessions that were shown the record, a cited source message while a live source descriptor or
-  another live row still cites it, staged review facts, review proposals that wrote no revision of the record, a
-  statement record (the store's own record of words that it approved as the user's own statement) that stands under
+  Neither answer certifies that the text is absent from every file or from the memory of any running process. The
+  erase does not reach copies in store pages freed by earlier builds or in gaps left by moved rows, the Memory Store's
+  capture queue, stored histories or prompts of sessions that were shown the record, a cited source message while a
+  live source descriptor or another live row still cites it, staged review facts, review proposals that wrote no
+  revision of the record, a statement record (the store's own record of words that it approved as the user's own
+  statement) that stands under
   another scope than the record and on whose approval a revision of the record was admitted, or host copies such as
   backups. A source message here is a message, or the result of a tool call, that source capture stored. One that the
   record cited and that no live row cites when the call looks is retired by that call, in a commit behind the erase's
@@ -2020,8 +2023,8 @@ says so.
   mistyped id answers in the same way. Behind a restore of the store, a delete of a workspace that the restored store
   holds nothing of can answer `done` while a search projection built from the discarded history still holds that
   workspace's text, once the store has reached that history's commit number again. A delete leaves for every record what
-  an erase leaves, but for the statement records, which it takes under every scope of the workspace, the text of each
-  captured message that it cleared, and the Memory Store's write-ahead log where it truncated it.
+  an erase leaves, but for the statement records, which it takes under every scope of the workspace, and the text and
+  plan of each captured message that it abandoned.
   Of a captured message whose text it cleared, it can leave a copy of that text in a gap left by a
   moved row in the Memory Store's file. For a workspace mapped to a project, the delete does not take what the
   harness's sessions stored outside the Kernel: their histories and summaries and the project's notes. The delete
