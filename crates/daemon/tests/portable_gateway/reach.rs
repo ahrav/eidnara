@@ -102,7 +102,7 @@ pub(super) struct Store {
     pub(super) takes: BTreeMap<PathBuf, Duration>,
     pub(super) elapsed: Duration,
     /// The time that passes behind each reading of the clock.
-    tick: Duration,
+    pub(super) tick: Duration,
 }
 
 /// A daemon that holds the memory of several workspaces, each under its root.

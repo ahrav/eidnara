@@ -41,7 +41,7 @@
 //! names under `unsupported`
 //! ([`BindExpect::Bound`]). Each case that binds version 2 or sends a `reach`, an `end`, a `write` or a `capture` fails behind
 //! [`ThroughClient`] and [`ThroughProgram`], which carry version 1 alone. A case that
-//! expects a result takes each word of its query as a term, which the contract leaves to the provider, and twenty of
+//! expects a result takes each word of its query as a term, which the contract leaves to the provider, and twenty-one of
 //! version 2's cases ask more beside. `four-workspaces`, `end-of-an-alias` and `host-records-change-between-finds` rank records
 //! by their count of terms, where the contract leaves scoring to the provider. The last of these and
 //! `host-records-key-and-revision` expect no result for a candidate that holds no term, which the contract says of a
@@ -53,7 +53,8 @@
 //! the contract leaves the order of a scan to the provider. `capture-of-an-alias-binding` expects the label `inferred`,
 //! which a build may leave out. A case that expects `work` expects it at the first ask behind an `offer`, where a
 //! provider may answer `idle`: `capture-by-tool-and-assistant`, `capture-answered`,
-//! `capture-by-user`, `capture-result-twice`, `capture-offer-twice`, `capture-work-behind-a-reach` and
+//! `capture-by-user`, `capture-result-twice`, `capture-offer-twice`, `capture-work-behind-a-reach`,
+//! `capture-quoting-another-part` and
 //! `capture-work-of-another-binding`. The second to the fourth and the sixth
 //! expect one statement, which opens with `User stated:`, of an output that quotes one part, where a `taken` says
 //! nothing of what was stored. Those that expect `idle` behind a `taken` expect one piece of one `offer`, and the last one

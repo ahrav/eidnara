@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 
 use super::reach::{Bound, Workspaces, bind_of};
 use super::scripted::{json_lines, read_request};
+use super::{ScriptedHost, handle_of};
 
 /// A lease token of the daemon's form.
 const LEASE: &str = "0123456789abcdef0123456789abcdef";
@@ -43,6 +44,21 @@ pub(super) fn result_of(work_id: &str, output: &str) -> Value {
     json!({"result": {"work_id": work_id, "output": output}})
 }
 
+/// The log of a serving, each line's one duration taken out once it is a number.
+fn timeless(log: &mut [Value]) -> Vec<Value> {
+    for line in log.iter_mut().filter(|line| line["event"] == "answered") {
+        assert!(line["duration_us"].take().is_u64(), "{line}");
+    }
+    log.to_vec()
+}
+
+/// The whole log of a serving that answers a `capture` with each of `words` and then meets the input's end.
+fn noted<const N: usize>(words: [&str; N]) -> Vec<Value> {
+    let line = |word| json!({"event": "answered", "request_id": "c-1", "outcome": word, "duration_us": null, "wait_us": 0});
+    let ended = json!({"event": "input_ended"});
+    words.map(line).into_iter().chain([ended]).collect()
+}
+
 /// A gateway on the double whose binding has `capture`.
 async fn capturing(double: &Workspaces) -> Bound {
     let mut bind = bind_of("ws-own", &[]);
@@ -65,8 +81,9 @@ async fn answered(bound: &Bound, form: Value) -> Value {
 }
 
 /// Each form is `denied` alike before Bind, under a handle of no binding and on each binding that lacks one of what a
-/// `capture` needs: version 2, `capture`, `infer`, `memory` among Bind's sources. None calls the daemon, and the log holds
-/// the word alone. The same forms on a binding that has all four each take a step, which is the control of the calls.
+/// `capture` needs: version 2, `capture`, `infer`, `memory` among Bind's sources. None calls the daemon. The same forms on a
+/// binding that has all four each take a step, which is the control of the calls. The log holds the word of each answer and
+/// nothing of a part, a lease or an output, served or denied.
 #[tokio::test]
 async fn a_binding_that_lacks_what_a_capture_needs_is_denied_it_with_no_call() {
     let double = Workspaces::default();
@@ -90,11 +107,7 @@ async fn a_binding_that_lacks_what_a_capture_needs_is_denied_it_with_no_call() {
         assert_eq!(json_lines(output), vec![denied; 3], "{case}");
         assert_eq!(double.store().seam_calls, before, "{case}");
         let mut log = json_lines(log);
-        for line in &mut log[..3] {
-            assert!(line["duration_us"].take().is_u64(), "{line}");
-        }
-        let noted = json!({"event": "answered", "request_id": "c-1", "outcome": "denied", "duration_us": null, "wait_us": 0});
-        assert_eq!(log[..3], vec![noted; 3], "{case}");
+        assert_eq!(timeless(&mut log), noted(["denied"; 3]), "{case}");
     };
     let mut unbound =
         Gateway::with_daemon(GatewayConfig::new("/no-connection-file"), double.clone());
@@ -132,9 +145,14 @@ async fn a_binding_that_lacks_what_a_capture_needs_is_denied_it_with_no_call() {
     let states = ["accepted", "ready", "processed"];
     let states = states.map(|state| Ok(json!({ "state": state })));
     double.store().step_answers.extend(states);
-    for (form, word) in forms.into_iter().zip(["accepted", "idle", "taken"]) {
-        assert_eq!(answered(&bound, form).await["outcome"], word);
-    }
+    let input = lines(&bound.handle);
+    let (mut output, mut log) = (Vec::new(), Vec::new());
+    let served = serve(&mut bound.gateway, input.as_bytes(), &mut output, &mut log).await;
+    assert_eq!(served.unwrap(), Served::Ended);
+    let words = ["accepted", "idle", "taken"];
+    let expected = words.map(|word| json!({"request_id": "c-1", "outcome": word}));
+    assert_eq!(json_lines(output), expected);
+    assert_eq!(timeless(&mut json_lines(log)), noted(words));
     assert_eq!(double.store().steps.len(), 3);
 }
 
@@ -257,15 +275,12 @@ async fn each_word_of_the_daemon_is_one_outcome_of_the_contract() {
     }
     double.store().step_answers.push_back(Ok(leased));
     let requests = [Request::Capture(capture_of(&bound.handle, work()))];
-    let (served, answers, log) = bound.serve(&requests).await;
+    let (served, answers, mut log) = bound.serve(&requests).await;
     assert_eq!(served, Served::Ended);
     let work_answer = json!({"request_id": "c-1", "outcome": "work", "work_id": LEASE, "system": "a system",
         "prompt": "a prompt", "max_output_tokens": 8192, "lease_ms": 180_000});
     assert_eq!(answers, [work_answer]);
-    assert_eq!(log[0]["outcome"], "work");
-    let members: Vec<&String> = log[0].as_object().unwrap().keys().collect();
-    let logged = ["duration_us", "event", "outcome", "request_id", "wait_us"];
-    assert_eq!(members, logged);
+    assert_eq!(timeless(&mut log), noted(["work"]));
 
     for ended in [CallFailed::RouteEnded, CallFailed::Unanswered] {
         let double = Workspaces::default();
@@ -349,6 +364,84 @@ async fn a_capture_has_its_deadline_as_its_one_budget_and_takes_no_step_behind_i
     let given_up = json!({"request_id": "c-1", "outcome": "unavailable"});
     assert_eq!(json_lines(output), [given_up]);
     assert_eq!(double.store().steps, []);
+    // The deadline passes between the check at the start and the step.
+    double.store().elapsed = Duration::ZERO;
+    double.store().tick = Duration::from_millis(5_000);
+    assert_eq!(answered(&bound, work()).await["outcome"], "unavailable");
+    assert_eq!(double.store().steps, []);
+}
+
+/// A part is dated by the arrival of its line, ahead of the time that the line waited for an earlier one: the user may have
+/// turned capture on meanwhile.
+#[tokio::test]
+async fn a_part_is_dated_by_the_arrival_of_its_line() {
+    let double = Workspaces::default();
+    let mut bound = capturing(&double).await;
+    double.store().elapsed = Duration::from_millis(4_000);
+    let accepted = Ok(json!({"state": "accepted"}));
+    double.store().step_answers.push_back(accepted);
+    let offer = offer_of(&[("a-kite", "user", "delta")]);
+    let line = json!({"capture": capture_of(&bound.handle, offer)}).to_string();
+    let arrival = Arrival {
+        line: Some(line.into_bytes()),
+        at: bound.began,
+    };
+    let ahead = Received::now().unix_ms;
+    let served = serve_arrivals(&mut bound.gateway, [Ok(arrival)], io::sink(), io::sink()).await;
+    let behind = Received::now().unix_ms;
+    assert_eq!(served.unwrap(), Served::Ended);
+    let (_, step) = double.store().steps.pop().unwrap();
+    let dated = step["messages"][0]["created_at_ms"].as_u64().unwrap();
+    assert!((ahead - 4_000..=behind - 4_000).contains(&dated), "{dated}");
+}
+
+/// The whole body that the gateway sends for each form, as a host of the test's own reads it, on the one route that Bind
+/// opened: no step names a model or a time at which the host told of anything.
+#[tokio::test]
+async fn each_step_names_its_route_and_no_model_on_the_wire() {
+    let host = ScriptedHost::start();
+    let mut gateway = Gateway::new(host.config());
+    let mut bind = bind_of("ws-own", &[]);
+    bind.operations
+        .extend(["capture", "infer"].map(str::to_owned));
+    let handle = handle_of(&gateway.bind(&bind).await);
+    let (_, identity) = host.opens().remove(0);
+    let received = Received {
+        unix_ms: 1_000_000,
+        ..Received::now()
+    };
+    let body = |method: &str, step: Value| {
+        let mut body = json!({"method": method, "session_id": identity.session, "project_root": identity.project_root});
+        body.as_object_mut()
+            .unwrap()
+            .extend(step.as_object().unwrap().clone());
+        body
+    };
+    let id = "part-c728660afb8e42404134a49e1c35c9203816ce7f8c2224240aa1c253ca4f9800";
+    let message = json!({"id": id, "role": "user", "text": "delta", "created_at_ms": 1_000_000});
+    let cases = [
+        (
+            offer_of(&[("a-kite", "user", "delta")]),
+            body("memory.capture", json!({"messages": [message]})),
+        ),
+        (
+            work(),
+            body("memory.capture.next", json!({"unattended": true})),
+        ),
+        (
+            result_of(LEASE, "an output"),
+            body(
+                "memory.capture.submit",
+                json!({"unattended": true, "lease": LEASE, "output": "an output"}),
+            ),
+        ),
+    ];
+    for (form, sent) in cases {
+        host.script.requests.lock().unwrap().clear();
+        let _ = gateway.capture(&capture_of(&handle, form), received).await;
+        assert_eq!(*host.script.requests.lock().unwrap(), [sent]);
+    }
+    assert_eq!(host.opens().len(), 1);
 }
 
 /// A `capture` that the contract refuses leaves its fault in the log and nothing of its part or its lease: neither an id, nor
@@ -386,11 +479,9 @@ async fn a_refused_capture_leaves_its_fault_and_nothing_of_a_part_in_the_log() {
         assert_eq!(served.unwrap(), Served::Ended);
         let refused = json!({"request_id": "c-1", "refusal": "malformed_request"});
         assert_eq!(json_lines(output), [refused], "{form}");
-        let mut log = json_lines(log);
-        assert!(log[0]["duration_us"].take().is_u64(), "{}", log[0]);
-        let noted = json!({"event": "answered", "request_id": "c-1", "outcome": "malformed_request", "fault": fault,
-            "duration_us": null, "wait_us": 0});
-        assert_eq!(log[0], noted, "{form}");
+        let mut expected = noted(["malformed_request"]);
+        expected[0]["fault"] = fault;
+        assert_eq!(timeless(&mut json_lines(log)), expected, "{form}");
     }
     assert_eq!(double.store().seam_calls, before);
     let read = Request::Read(read_request(&bound.handle, "own", 1, 1000));

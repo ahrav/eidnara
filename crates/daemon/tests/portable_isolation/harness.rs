@@ -300,11 +300,15 @@ impl Site {
     }
 
     /// Names a model in the site's user tier. Capture issues no lease and the daemon folds no session without one, and
-    /// nothing the probes send calls it. A real build's daemon does not read the tier.
+    /// nothing the probes send calls it.
     pub fn name_a_model(&self) {
+        self.writes_the_users_file(&json!({"history_summarizer": {"model": "test/model"}}));
+    }
+
+    /// Writes `config` as the site's user tier, which stands once. A real build's daemon does not read it.
+    pub fn writes_the_users_file(&self, config: &Value) {
         let tier = self.config_home.join("eidnara");
         std::fs::create_dir(&tier).expect("the user tier's directory");
-        let config = json!({"history_summarizer": {"model": "test/model"}});
         std::fs::write(tier.join("eidnara.jsonc"), config.to_string()).expect("the user tier");
     }
 

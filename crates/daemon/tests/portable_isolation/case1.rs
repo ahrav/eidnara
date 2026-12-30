@@ -148,7 +148,7 @@ async fn case1_two_users() {
     plugins_path(&site, &own, &mut table).await;
     one_project_root(&site, &own, &mut table).await;
     names_that_read_alike(&site, &mut table).await;
-    captured_through_a_host(&site, &alice, &bob, &mut table).await;
+    captured_through_a_host(&site, [&alice, &bob], &shared_note, &mut table).await;
     table.finish(&NAMES);
 }
 

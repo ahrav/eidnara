@@ -3427,18 +3427,10 @@ fn the_pinned_build_refuses_a_well_formed_capture_under_its_request_id() {
     let provider = BuildProvider::from_release(&repository, &build.data_root());
     let mut provider = provider.expect("the pinned build");
     provider.open(None).expect("the daemon starts");
+    let operations = ["find", "read", "capture", "infer"];
     let request = BindRequest {
-        request_id: "b".to_owned(),
-        versions: vec![1],
-        workspace: "ws-alpha".to_owned(),
-        principal: "p-1".to_owned(),
-        host_session: "s-1".to_owned(),
-        sources: vec!["memory".to_owned()],
-        operations: ["find", "read", "capture", "infer"]
-            .map(str::to_owned)
-            .to_vec(),
-        directory: None,
-        existing_project: false,
+        operations: operations.map(str::to_owned).to_vec(),
+        ..bind_ws()
     };
     let extra = Map::new();
     let bound = provider.bind("g", &Sent { request, extra });

@@ -20,7 +20,7 @@ use portable_conformance::{
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, CaptureAnswer, CaptureBody, DEADLINE_MS,
     EndAnswer, EndBody, EndRequest, FindAnswer, FindBody, FindRequest, LeasedWork, Malformed,
-    MemoryContent, Operation, ReachAnswer, ReachBody, ReachRequest, ReadAnswer, ReadBody,
+    MemoryContent, Operation, Part, ReachAnswer, ReachBody, ReachRequest, ReadAnswer, ReadBody,
     ReadOutcome, ReadRequest, Refusal, Request, WriteAnswer, WriteBody, WriteRequest,
     decode_request,
 };
@@ -81,6 +81,7 @@ struct Store {
     cautions: usize,
     killed: bool,
     clock: Clock,
+    offered: Vec<Part>,
 }
 
 /// The clock of a store's gateways: the host's, but during a call whose budget the library ends
@@ -285,6 +286,7 @@ impl Store {
             cautions: 0,
             killed: false,
             clock: Clock::default(),
+            offered: Vec::new(),
         }
     }
 
@@ -653,7 +655,10 @@ impl Provider for Library {
         gateway: &str,
         request: &SentCapture,
     ) -> Result<CaptureAnswer, ProviderError> {
-        let request = match decode_request(&request.line()) {
+        let offered = request.parts();
+        let line = request.line();
+        let received = Received::now();
+        let request = match decode_request(&line) {
             Ok(Request::Capture(request)) => request,
             Ok(_) => {
                 return Err(ProviderError(
@@ -667,16 +672,17 @@ impl Provider for Library {
             }
         };
         let (runtime, store) = self.parts()?;
+        store.offered.extend(offered);
         let gateway = store.gateway(gateway);
         if gateway.lost() {
             return Err(ProviderError("the gateway takes no further line".into()));
         }
-        let received = Received::now();
         Ok(runtime.block_on(gateway.capture(&request, received)))
     }
 
     fn infer(&mut self, work: &LeasedWork, answer: &[Quotation]) -> Result<String, ProviderError> {
-        extraction(work, answer)
+        let (_, store) = self.parts()?;
+        extraction(work, &store.offered, answer)
     }
 
     fn find(

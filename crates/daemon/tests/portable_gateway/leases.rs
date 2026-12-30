@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use daemon::kernel_route_fixtures::route_identity;
 use host_runtime::{RouteTarget, TargetKind};
 use portable_conformance::{Quotation, Speaker, extraction};
-use portable_contract::{BindRequest, LeasedWork};
+use portable_contract::{Author, BindRequest, LeasedWork, Part};
 use portable_gateway::{
     Gateway, GatewayConfig, Received, SeedMemory, SeedStanding, SeedStatement, seed_as,
 };
@@ -30,6 +30,9 @@ const KITE: &str = "delta is the word for a paper kite";
 const LAMP: &str = "gamma is the word for a paper lamp";
 const CAPTURE_OFF: &str = r#"{"memory": {"auto_capture": false}}"#;
 const CAPTURE_ON: &str = r#"{"memory": {"auto_capture": true}}"#;
+
+/// More than the daemon's widest margin about a change of the user's file: a stamp of whole seconds and 20 ms.
+const FILE_MARGIN_MS: u64 = 1_100;
 
 /// A row of the capture queue: its role, its text and its last error.
 type Queued = (String, String, Option<String>);
@@ -102,12 +105,16 @@ impl Host {
         Self { gateway, handle }
     }
 
-    /// The answer to the `capture` of `form`, without its request id. It is dated a second ahead, so that an `offer` sent right
-    /// behind a change of the user's file is dated behind that change, in whatever millisecond each falls.
+    /// The answer to the `capture` of `form`, without its request id. It is dated ahead by the margin, so that an `offer` sent
+    /// right behind a change of the user's file is dated behind that change.
     async fn answer(&self, form: Value) -> Value {
-        let request = capture_of(&self.handle, form);
         let mut received = Received::now();
-        received.unix_ms += 1_000;
+        received.unix_ms += FILE_MARGIN_MS;
+        self.answer_at(form, received).await
+    }
+
+    async fn answer_at(&self, form: Value, received: Received) -> Value {
+        let request = capture_of(&self.handle, form);
         let answer = json!(self.gateway.capture(&request, received).await);
         without_id(answer, "c-1")
     }
@@ -159,13 +166,30 @@ impl Host {
     }
 }
 
+/// What a model that quotes each of `quotes`, a whole part each, as the user's words answers to `work`.
 fn extraction_of(work: &LeasedWork, quotes: &[&str]) -> String {
-    let quotes = quotes.iter().map(|quote| Quotation {
-        id: String::new(),
+    let whole = quotes.iter().map(|text| (*text, *text));
+    quoting(work, &whole.collect::<Vec<_>>())
+}
+
+/// The same of pairs: the text of the part that the model names, and the words that it quotes from it, whether or not that
+/// part holds them.
+fn quoting(work: &LeasedWork, quotes: &[(&str, &str)]) -> String {
+    let part = |text: &str, by| Part {
+        id: text.to_owned(),
+        by,
+        text: text.to_owned(),
+    };
+    let by_either =
+        |(text, _): &(&str, &str)| [Author::User, Author::Assistant].map(|by| part(text, by));
+    let quotation = |(text, quote): &(&str, &str)| Quotation {
+        id: (*text).to_owned(),
         quote: (*quote).to_owned(),
         speaker: Speaker::User,
-    });
-    extraction(work, &quotes.collect::<Vec<_>>()).expect("an extraction")
+    };
+    let offered: Vec<Part> = quotes.iter().flat_map(by_either).collect();
+    let answer: Vec<Quotation> = quotes.iter().map(quotation).collect();
+    extraction(work, &offered, &answer).expect("an extraction")
 }
 
 /// The text of each source that `work` is made from.
@@ -185,7 +209,9 @@ fn stated(text: &str) -> String {
 /// of `infer`. The user's file names a model and the smallest block, and sixteen lasting memories do not fit it, so a queue
 /// that a plugin's route finds drained starts the judging: that is the control at the end, whose run is the first that the
 /// backend counts and the one that the log names as ended. The review's count has no such control: the file leaves the
-/// review off, as it is by default.
+/// review off, as it is by default, and the daemon's own tests hold that a `cli` route enrolls no project in it. The host
+/// refuses a model run on a
+/// `cli` route, so a judging that such a route began would show in the count of the log's lines alone.
 #[tokio::test]
 async fn a_capture_through_the_contract_starts_no_model_run_of_the_daemons() {
     let users_file = r#"{"history_summarizer": {"model": "test/model"}, "memory": {"injection_budget_tokens": 500}}"#;
@@ -276,13 +302,14 @@ async fn no_denied_capture_moves_the_queue_or_the_store() {
         hosts.push(Host::on(daemon.gateway(), &bind).await);
     }
     let denied = async |hosts: &[Host], forms: &[Value]| {
-        let before = (rows(&root), daemon.tip().await);
         for (case, host) in hosts.iter().enumerate() {
             for form in forms {
+                let before = (rows(&root), daemon.tip().await);
                 assert_eq!(host.word(form.clone()).await, "denied", "{case}, {form}");
+                let behind = (rows(&root), daemon.tip().await);
+                assert_eq!(behind, before, "{case}, {form}");
             }
         }
-        assert_eq!((rows(&root), daemon.tip().await), before);
     };
     let further = offer_of(&[("a-lamp", "user", LAMP)]);
     let forms = [further.clone(), work()];
@@ -409,10 +436,7 @@ async fn a_part_of_tool_and_a_blank_one_are_accepted_and_queued_nowhere() {
     assert_eq!(sources(&leased), [KITE]);
     assert!(!json!(leased).to_string().contains(counted));
     // The output gives the tool's words as the user's, under the one source there is, which does not hold them.
-    let prompt: Value = serde_json::from_str(&leased.prompt).unwrap();
-    let memory = json!({"category": "CONFIG_VALUES", "content": counted, "quote": counted, "speaker": "user"});
-    let decision = json!({"message_id": prompt["messages"][0]["id"], "memories": [memory]});
-    let output = json!({"version": 1, "decisions": [decision]}).to_string();
+    let output = quoting(&leased, &[(KITE, counted)]);
     let result = result_of(&leased.work_id, &output);
     assert_eq!(host.word(result).await, "taken");
     let held = rows(&root).concat();
@@ -531,8 +555,10 @@ async fn a_part_handed_in_again_behind_a_restart_makes_no_second_row_and_no_seco
 
 /// The user turns capture off while a lease stands. A `work` then answers `idle`, since the daemon finds the queue leased
 /// ahead of its look at the user's file; the `result` is `denied`, ends the lease and stores nothing; and the same `result`
-/// again is `expired`. With no lease a `work` is `denied`. Once capture is on again the next `offer` is `accepted`, and what
-/// waited is leased. A binding that was made under the no stays without it.
+/// again is `expired`. With no lease a `work` is `denied`. Once capture is on again an `offer` that is dated ahead of that
+/// change is `accepted` and queued nowhere, the next one is queued, and what
+/// waited is leased. A binding that was made under the no stays without it, and its `result` under the lease of another
+/// binding of the same names leaves that lease as it stands.
 #[tokio::test]
 async fn a_result_behind_the_users_no_stores_nothing_and_ends_its_lease() {
     let daemon = Daemon::start().await;
@@ -550,15 +576,42 @@ async fn a_result_behind_the_users_no_stores_nothing_and_ends_its_lease() {
     assert_eq!(host.word(work()).await, "denied");
     assert_eq!(daemon.tip().await, tip);
     assert_eq!(host.found("delta").await, []);
-    let bound_under_the_no = Host::bind(&daemon, ["ws-alpha", "p-1", "s-2"]).await;
+    let bound_under_the_no = Host::bind(&daemon, ["ws-alpha", "p-1", "s-1"]).await;
+    let mut under_the_no = Received::now();
+    under_the_no.unix_ms -= FILE_MARGIN_MS;
     std::fs::write(&users_file, CAPTURE_ON).unwrap();
     let lamp = [("a-lamp", "user", LAMP)];
     assert_eq!(bound_under_the_no.offer(&lamp).await, "denied");
+    let before = rows(&root);
+    let dated = host.answer_at(offer_of(&lamp), under_the_no).await;
+    assert_eq!(dated["outcome"], "accepted");
+    assert_eq!(rows(&root), before);
     assert_eq!(host.offer(&lamp).await, "accepted");
     // The first lease set the time ahead of which its source is leased to nobody.
     let due = "UPDATE memory_capture_jobs SET retry_at_ms = 0";
     queue_of(&root).execute(due, []).unwrap();
-    assert_eq!(sources(&host.work().await), [KITE, LAMP]);
+    let leased = host.work().await;
+    assert_eq!(sources(&leased), [KITE, LAMP]);
+    let denied = bound_under_the_no.hands_back(&leased, &[KITE]).await;
+    assert_eq!(denied, "denied");
+    assert_eq!(host.hands_back(&leased, &[KITE]).await, "taken");
+    assert_eq!(host.summaries("delta").await, [stated(KITE)]);
+}
+
+/// A key that the build does not know may be a misspelled no, so it denies each `capture`. The same binding is served once the
+/// user corrects the key.
+#[tokio::test]
+async fn a_misspelled_no_denies_each_offer_until_its_key_is_corrected() {
+    let misspelled = r#"{"memory": {"auto_captur": false}}"#;
+    let daemon = Daemon::start_beside(Some(misspelled)).await;
+    let root = daemon.fixture.root().to_owned();
+    let host = Host::bind(&daemon, ["ws-alpha", "p-1", "s-1"]).await;
+    let kite = [("a-kite", "user", KITE)];
+    assert_eq!(host.offer(&kite).await, "denied");
+    assert_eq!(rows(&root), [""; 0]);
+    std::fs::write(user_tier(&daemon, Path::new("")), CAPTURE_ON).unwrap();
+    assert_eq!(host.offer(&kite).await, "accepted");
+    assert_eq!(sources(&host.work().await), [KITE]);
 }
 
 /// A binding of the same workspace, principal and host session as the one that took a lease hands its result back under the
@@ -602,6 +655,7 @@ async fn another_binding_of_the_same_names_hands_back_the_result_of_a_standing_l
 /// The work of a binding shows the stored memories of its own workspace and holds no mark of what the binding may not read or
 /// did not hand in: a retired memory, a rejected one, a note of another principal's own, the waiting parts of another host
 /// session and of another principal, and a memory of a workspace that a `reach` mapped, which a Find of the alias answers.
+/// Nor does it tell the place of the memory it shows in the store.
 #[tokio::test]
 async fn no_prompt_holds_what_the_binding_may_not_read_or_did_not_hand_in() {
     let daemon = Daemon::start().await;
@@ -614,7 +668,7 @@ async fn no_prompt_holds_what_the_binding_may_not_read_or_did_not_hand_in() {
         writer,
     };
     let of = |name, text| rule(name, text, "agent:test");
-    seeded(&daemon, "ws-alpha", &of("visible", visible)).await;
+    let shown = seeded(&daemon, "ws-alpha", &of("visible", visible)).await;
     let gone = seeded(&daemon, "ws-alpha", &of("retired", retired)).await;
     let retire = SeedStatement::Retire {
         memory: &gone,
@@ -656,15 +710,24 @@ async fn no_prompt_holds_what_the_binding_may_not_read_or_did_not_hand_in() {
     request.sources = vec!["notes".to_owned()];
     let of_the_alias = json!(host.gateway.find(&request, Received::now()).await);
     assert_eq!(of_the_alias["results"].as_array().map(Vec::len), Some(1));
-    assert_eq!(host.offer(&[("a-kite", "user", KITE)]).await, "accepted");
-    let leased = json!(host.work().await).to_string();
+    // The second part names an ordinal by which the daemon would shorten an id, so the prompt keeps the memory's own.
+    let berth = ("a-berth", "user", "the first berth is named m1");
+    let kite = ("a-kite", "user", KITE);
+    assert_eq!(host.offer(&[kite, berth]).await, "accepted");
+    let work = host.work().await;
+    let prompt: Value = serde_json::from_str(&work.prompt).unwrap();
+    let memory = json!({"id": shown.object_id, "category": "PROJECT_RULES", "content": visible, "can_replace": false,
+        "user_statement": false});
+    assert_eq!(prompt["existing_memories"], json!([memory]));
+    let leased = json!(work).to_string();
     assert!(leased.contains(KITE), "{leased}");
     assert!(leased.contains(visible.as_str()), "{leased}");
     assert_eq!(leased.matches("delta marked as").count(), 1, "{leased}");
 }
 
 /// While a lease stands, a second host session of the same workspace and principal whose part waits is `idle`, and another
-/// principal of the workspace is leased its own part: the daemon holds one lease for a workspace and a principal.
+/// principal of the workspace is leased its own part: the daemon holds one lease for a workspace and a principal. Each
+/// binding lists `capture` and `infer` alone, which is all that a `capture` needs.
 #[tokio::test]
 async fn a_lease_keeps_the_work_of_its_own_principal_alone_waiting() {
     let daemon = Daemon::start().await;
@@ -674,7 +737,9 @@ async fn a_lease_keeps_the_work_of_its_own_principal_alone_waiting() {
         (["ws-alpha", "p-1", "s-2"], LAMP),
         (["ws-alpha", "p-2", "s-1"], "beta"),
     ] {
-        let host = Host::bind(&daemon, names).await;
+        let mut bind = bind_of(names);
+        bind.operations = ["capture", "infer"].map(str::to_owned).to_vec();
+        let host = Host::on(daemon.gateway(), &bind).await;
         assert_eq!(host.offer(&[("a-part", "user", text)]).await, "accepted");
         hosts.push(host);
     }
@@ -684,8 +749,10 @@ async fn a_lease_keeps_the_work_of_its_own_principal_alone_waiting() {
     let leased = first.work().await;
     assert_eq!(second.word(work()).await, "idle");
     assert_eq!(sources(&other.work().await), ["beta"]);
-    assert_eq!(first.hands_back(&leased, &[]).await, "taken");
+    assert_eq!(first.hands_back(&leased, &[KITE]).await, "taken");
     assert_eq!(sources(&second.work().await), [LAMP]);
+    let finding = Host::bind(&daemon, ["ws-alpha", "p-1", "s-3"]).await;
+    assert_eq!(finding.summaries("delta").await, [stated(KITE)]);
 }
 
 const HOUR_MS: i64 = 3_600_000;
@@ -739,7 +806,8 @@ async fn a_part_is_given_up_at_the_ninth_output_that_cannot_be_used() {
 
 /// A part that waited for more than seven days expires unread at an `offer` of its queue, where a binding of that queue has
 /// asked for work for an hour: its text is gone, its own session's `work` is `idle`, and no answer of a `capture` tells of
-/// it. The `offer` an hour ahead, at the same age of the part, is the control: nobody had asked for an hour, and it waits.
+/// it. The `offer` an hour ahead, at an age past the seven days as well, is the control: nobody had asked for an hour, and it
+/// waits. The first `offer` behind the long step expires nothing in any case, since the daemon passes over such a step once.
 #[tokio::test]
 async fn a_part_that_waits_for_more_than_seven_days_can_expire_unread() {
     let _clock = CLOCK.lock().await;
@@ -747,19 +815,28 @@ async fn a_part_that_waits_for_more_than_seven_days_can_expire_unread() {
     let (daemon, in_process, config) = in_process().await;
     let bind = |session| bind_of(["ws-alpha", "p-1", session]);
     let host = Host::on(Gateway::new(config.clone()), &bind("s-1")).await;
-    let later = Host::on(Gateway::new(config), &bind("s-2")).await;
+    let later = Host::on(Gateway::new(config.clone()), &bind("s-2")).await;
+    let asking = Host::on(Gateway::new(config), &bind("s-3")).await;
     assert_eq!(host.offer(&[("a-kite", "user", KITE)]).await, "accepted");
     clock.step(7 * DAY_MS + HOUR_MS);
-    assert_eq!(later.word(work()).await, "idle");
     assert_eq!(later.offer(&[("a-lamp", "user", LAMP)]).await, "accepted");
-    assert_eq!(queued(daemon.data_home()), [waits(KITE), waits(LAMP)]);
     clock.step(HOUR_MS);
+    assert_eq!(asking.word(work()).await, "idle");
     assert_eq!(later.offer(&[("a-bell", "user", "beta")]).await, "accepted");
-    let expired = [gone("source_expired"), waits(LAMP), waits("beta")];
+    let waiting = [waits(KITE), waits(LAMP), waits("beta")];
+    assert_eq!(queued(daemon.data_home()), waiting);
+    clock.step(HOUR_MS);
+    assert_eq!(later.offer(&[("a-gull", "user", "zeta")]).await, "accepted");
+    let expired = [
+        gone("source_expired"),
+        waits(LAMP),
+        waits("beta"),
+        waits("zeta"),
+    ];
     assert_eq!(queued(daemon.data_home()), expired);
     assert_eq!(host.word(work()).await, "idle");
-    assert_eq!(sources(&later.work().await), [LAMP, "beta"]);
-    for gateway in [host.gateway, later.gateway] {
+    assert_eq!(sources(&later.work().await), [LAMP, "beta", "zeta"]);
+    for gateway in [host.gateway, later.gateway, asking.gateway] {
         gateway.close().await;
     }
     in_process.stop().await;

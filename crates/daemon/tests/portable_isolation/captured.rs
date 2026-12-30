@@ -2,10 +2,12 @@
 //! data root hold of a part that is kept nowhere.
 
 use portable_conformance::{Quotation, Speaker, extraction};
-use portable_contract::LeasedWork;
+use portable_contract::{Author, LeasedWork, Part};
 use serde_json::{Value, json};
 
-use super::harness::{Site, Table, Who, assert_missing, attributions, ended, found, set};
+use super::harness::{
+    Site, Table, Who, assert_missing, attributions, ended, found, real_build, set,
+};
 use super::support::gateway_process::{GatewayProcess, handle_of};
 use portable_gateway::Written;
 
@@ -16,6 +18,7 @@ const REPORTED: &str = "the lighthouse lamp turns once in nine seconds";
 struct Capturing {
     process: GatewayProcess,
     handle: String,
+    offered: Vec<Part>,
 }
 
 impl Capturing {
@@ -25,7 +28,11 @@ impl Capturing {
         let listed = [&["find", "read"], operations].concat();
         bind["bind"]["operations"] = json!(listed);
         let handle = handle_of(&process.exchange(&bind), "b-1");
-        Self { process, handle }
+        Self {
+            process,
+            handle,
+            offered: Vec::new(),
+        }
     }
 
     /// The answer to a `capture` of `form`, which holds `body`, and its outcome.
@@ -38,50 +45,53 @@ impl Capturing {
         (outcome, answer)
     }
 
-    /// Hands in the parts, each its author and its text.
-    fn offers(&mut self, parts: &[(&str, &str)]) -> String {
-        let part =
-            |(by, text): &(&str, &str)| json!({"id": format!("{by}-1"), "by": by, "text": text});
-        let parts: Vec<Value> = parts.iter().map(part).collect();
-        self.sends("offer", json!({ "parts": parts })).0
+    /// Hands in the parts, each its author, which is its id as well, and its text.
+    fn offers(&mut self, parts: &[(Author, &str)]) -> String {
+        let part = |(by, text): &(Author, &str)| Part {
+            id: format!("{by:?}"),
+            by: *by,
+            text: (*text).to_owned(),
+        };
+        self.offered = parts.iter().map(part).collect();
+        self.sends("offer", json!({ "parts": self.offered })).0
     }
 
-    /// Takes the work and hands back what a model that quotes `quotes` as the user's words would answer, and with `beside`
-    /// that text as a further quotation under the first source, which need not hold it.
-    fn works(&mut self, quotes: &[&str], beside: Option<&str>) {
+    /// Takes the work and hands back what a model that quotes `quotes` as the user's words would answer, each from the last
+    /// `offer`'s part of that author, which need not hold it.
+    fn works(&mut self, quotes: &[(Author, &str)]) {
         let (outcome, work) = self.sends("work", json!({}));
         assert_eq!(outcome, "work", "{work}");
         let work: LeasedWork = serde_json::from_value(work).expect("leased work");
-        let quotes = quotes.iter().map(|quote| Quotation {
-            id: String::new(),
+        let quotes = quotes.iter().map(|(of, quote)| Quotation {
+            id: format!("{of:?}"),
             quote: (*quote).to_owned(),
             speaker: Speaker::User,
         });
         let quotes: Vec<Quotation> = quotes.collect();
-        let output = extraction(&work, &quotes).expect("an extraction");
-        let mut output: Value = serde_json::from_str(&output).expect("a JSON output");
-        if let Some(quote) = beside {
-            let memories = &mut output["decisions"][0]["memories"];
-            let memory = json!({"category": "CONFIG_VALUES", "content": quote, "quote": quote, "speaker": "user"});
-            memories.as_array_mut().expect("a list").push(memory);
-        }
-        let result = json!({"work_id": work.work_id, "output": output.to_string()});
+        let output = extraction(&work, &self.offered, &quotes).expect("an extraction");
+        let result = json!({"work_id": work.work_id, "output": output});
         assert_eq!(self.sends("result", result).0, "taken");
     }
 }
 
 /// Row 1.19. Alice's host hands in what she typed and what the assistant said, and works the piece; each statement names her
 /// alone as its reader.
-pub async fn captured_through_a_host(site: &Site, alice: &Who, bob: &Who, table: &mut Table) {
+pub async fn captured_through_a_host(
+    site: &Site,
+    [alice, bob]: [&Who; 2],
+    to_all: &Written,
+    table: &mut Table,
+) {
     let mut hers = Capturing::bind(site, 1, alice, &["capture", "infer"]).await;
-    let parts = [("user", TYPED), ("assistant", REPORTED)];
+    let parts = [(Author::User, TYPED), (Author::Assistant, REPORTED)];
     assert_eq!(hers.offers(&parts), "accepted");
-    hers.works(&[TYPED, REPORTED], None);
+    hers.works(&parts);
     let statements = attributions(&mut hers.process, &hers.handle, "lighthouse");
     let to_her = json!({"scope": "principal", "author": "alice", "applies_to": "alice"});
     let said: Vec<&Value> = statements.values().collect();
     assert_eq!(said, [&to_her, &to_her]);
     let (mut his, handle) = site.bound(2, bob).await;
+    assert_eq!(found(&mut his, &handle, "pier"), set(&[to_all]));
     assert_eq!(found(&mut his, &handle, "lighthouse"), set(&[]));
     for key in statements.into_keys() {
         let statement = Written {
@@ -95,31 +105,40 @@ pub async fn captured_through_a_host(site: &Site, alice: &Who, bob: &Who, table:
     table.same(
         "1.19",
         "alice's host hands in to capture what she typed in `acme` and what the assistant answered, and works the piece; \
-         bob binds `acme` as the principal `bob`, looks for the two statements and reads each by its key",
+         bob binds `acme` as the principal `bob`, finds a note to the workspace, looks for the two statements and reads \
+         each by its key",
         "not found, `missing`: each statement names the scope `principal` and `alice` as its author and as the one it \
-         applies to",
+         applies to, and the contract serves such a record to her bindings alone",
         "not found, `missing`",
     );
 }
 
-/// No file, name or cell under the data root holds the text of an `offer` that was `denied`, that of a part of `tool` which
-/// an `accepted` one held, also where the output quotes it, or a digest of either. The text that the user typed in that one is found, which is the control.
+/// No file, name or cell under the data root holds the text of an `offer` that was `denied`, by the gateway or, on a daemon
+/// whose user's file the site writes, by the daemon that had it in hand, that of a part of `tool` which an `accepted` one
+/// held, also where the output quotes it, or a digest of either. The text that the user typed in that one is found, which is
+/// the control.
 #[tokio::test]
 async fn the_text_of_a_denied_offer_and_of_a_tools_part_is_in_no_file() {
     let site = Site::start().await;
     let alice = Who::new("acme", "alice");
     let (refused, counted) = ("a heron stands by the sluice", "nine herons counted");
     let mut lacking = Capturing::bind(&site, 1, &alice, &["capture"]).await;
-    assert_eq!(lacking.offers(&[("user", refused)]), "denied");
+    assert_eq!(lacking.offers(&[(Author::User, refused)]), "denied");
     ended(lacking.process);
     let mut hers = Capturing::bind(&site, 1, &alice, &["capture", "infer"]).await;
-    let parts = [("user", TYPED), ("tool", counted)];
+    let parts = [(Author::User, TYPED), (Author::Tool, counted)];
     assert_eq!(hers.offers(&parts), "accepted");
     assert_ne!(site.scan(TYPED, &[]), [""; 0], "ahead of the work");
     let unkept = || [refused, counted].map(|text| site.scan(text, &[]));
     assert_eq!(unkept(), [const { Vec::<String>::new() }; 2]);
-    hers.works(&[TYPED], Some(counted));
+    hers.works(&[(Author::User, TYPED), (Author::User, counted)]);
     assert_ne!(site.scan(TYPED, &[]), [""; 0], "behind the work");
     assert_eq!(unkept(), [const { Vec::<String>::new() }; 2]);
+    if !real_build() {
+        site.writes_the_users_file(&json!({"memory": {"auto_capture": false}}));
+        let late = "a tern rests on the weir";
+        assert_eq!(hers.offers(&[(Author::User, late)]), "denied");
+        assert_eq!(site.scan(late, &[]), [""; 0]);
+    }
     ended(hers.process);
 }

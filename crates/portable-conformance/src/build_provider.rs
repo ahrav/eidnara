@@ -11,10 +11,10 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use portable_contract::{
-    Answer, BindAnswer, BindBody, BindRequest, CLIENT_GRACE_MS, CONTRACT_VERSION,
+    Answer, Author, BindAnswer, BindBody, BindRequest, CLIENT_GRACE_MS, CONTRACT_VERSION,
     CONTRACT_VERSION_2, CaptureAnswer, CaptureBody, CaptureOutcome, Coverage, DEADLINE_MS,
     EndAnswer, EndBody, EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest,
-    HOST_RECORDS_SOURCE, LeasedWork, MAX_LINE_BYTES, Operation, ReachAnswer, ReachBody,
+    HOST_RECORDS_SOURCE, LeasedWork, MAX_LINE_BYTES, Operation, Part, ReachAnswer, ReachBody,
     ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest,
     Refusal, Request, SourceReport, WriteAnswer, WriteRequest, decode_answer, query_terms,
 };
@@ -153,6 +153,7 @@ struct Store {
     gateways: HashMap<String, Gateway>,
     workspaces: HashMap<String, Value>,
     memories: HashMap<String, Kept>,
+    offered: Vec<Part>,
 }
 
 struct Kept {
@@ -732,11 +733,17 @@ fn text(memory: &Memory) -> Value {
         "source_kind": memory.writer, "lineage": memory.lineage})
 }
 
-/// The output of a model that answers `answer` to a piece of capture work which the daemon of this source leased, in the
-/// form that the piece's `system` asks for: one decision for each source of the `prompt`, with each entry of `answer`
-/// under the first source whose text holds its quotation. An entry that no source holds, as one of a part of `tool`, has
-/// no source to stand under and is left out.
-pub fn extraction(work: &LeasedWork, answer: &[Quotation]) -> Result<String, ProviderError> {
+/// The output of a model that answers `answer` to an extraction which the daemon of this source leased, in the form that
+/// the piece's `system` asks for: one decision for each source of the `prompt`, with each entry of `answer` under the
+/// source that the part it names became, whether or not that one holds the quotation. `offered` holds the parts that the
+/// case handed in. An entry of a part of `tool`, of which the daemon makes no source, is left out. A statement or a change
+/// reading, which the daemon leases first where the user's file turns one on, is an error, so a build of that
+/// configuration does not run the cases of `capture`.
+pub fn extraction(
+    work: &LeasedWork,
+    offered: &[Part],
+    answer: &[Quotation],
+) -> Result<String, ProviderError> {
     #[derive(Deserialize)]
     struct Prompt {
         messages: Vec<Source>,
@@ -744,17 +751,27 @@ pub fn extraction(work: &LeasedWork, answer: &[Quotation]) -> Result<String, Pro
     #[derive(Deserialize)]
     struct Source {
         id: String,
+        role: Author,
         text: String,
     }
     let prompt: Prompt = serde_json::from_str(&work.prompt)
         .map_err(|cause| failed("the leased work asks for no extraction", cause))?;
     let sources = prompt.messages;
     let mut memories = vec![Vec::new(); sources.len()];
-    for Quotation { quote, speaker, .. } in answer {
-        if let Some(place) = sources.iter().position(|it| it.text.contains(quote)) {
+    for Quotation { id, quote, speaker } in answer {
+        let named: Vec<&Part> = offered.iter().filter(|part| part.id == *id).collect();
+        let is_named = |source: &Source| {
+            let is = |part: &&Part| part.by == source.role && part.text == source.text;
+            named.iter().any(is)
+        };
+        if let Some(place) = sources.iter().position(is_named) {
             memories[place].push(json!({
                 "category": "CONFIG_VALUES", "content": quote, "quote": quote, "speaker": speaker,
             }));
+        } else if !named.iter().any(|part| part.by == Author::Tool) {
+            return Err(error(
+                "a quotation names no part that the piece is made from",
+            ));
         }
     }
     let decisions = (sources.iter().zip(memories))
@@ -1002,6 +1019,7 @@ impl Provider for BuildProvider {
         gateway: &str,
         request: &SentCapture,
     ) -> Result<CaptureAnswer, ProviderError> {
+        self.store.offered.extend(request.parts());
         let wait = with_grace(request.deadline_ms);
         let answer = self.call::<CaptureAnswer>(gateway, false, &request.line(), wait)?;
         let answer = answer.ok_or_else(|| error("the gateway ended ahead of the `capture`"))?;
@@ -1014,7 +1032,7 @@ impl Provider for BuildProvider {
     }
 
     fn infer(&mut self, work: &LeasedWork, answer: &[Quotation]) -> Result<String, ProviderError> {
-        extraction(work, answer)
+        extraction(work, &self.store.offered, answer)
     }
 
     fn find(

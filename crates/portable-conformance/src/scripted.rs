@@ -228,13 +228,19 @@ impl ScriptedProvider {
         listed
     }
 
-    /// The same provider with version 2 and with `capture`, which it lists of `memory` for every binding and serves as
+    /// The same provider with version 2 and with `capture`, over a fresh store. It lists `capture` of `memory` for every
+    /// binding and serves it as
     /// [`optional_operations`](Self::optional_operations) does. Behind [`memory_only`](Self::memory_only) it lists what a
     /// build of this source lists of `memory`.
     #[must_use]
     pub fn with_capture(self) -> Self {
-        let mut listed = self.with_version_2();
-        listed.capabilities[0].operations.push(Operation::Capture);
+        let mut listed = Self::listing(self.capabilities).with_version_2();
+        for memory in &mut listed.capabilities {
+            let of_memory = memory.source == MEMORY_SOURCE;
+            if of_memory && !memory.operations.contains(&Operation::Capture) {
+                memory.operations.push(Operation::Capture);
+            }
+        }
         listed
     }
 

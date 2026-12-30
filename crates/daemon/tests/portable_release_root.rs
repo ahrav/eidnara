@@ -101,7 +101,7 @@ fn own_start(scene: &Scene) {
 /// The lines that the gateway of the build at `bin` answers to the list, a Bind and each Find with a Read of each of its
 /// results behind it, held to [`FINDS`] so that no equal failure of both builds passes, and a Read of `old`, the
 /// corrected memory at its first revision, which names the second. The Bind's line stands without its handle and
-/// without the capability `host_records`, which release 1 does not serve.
+/// without the capability `host_records` and the word `capture`, which release 1 does not serve.
 fn answers(scene: &Scene, bin: &Path, old: &Stored) -> Vec<String> {
     let began = Instant::now();
     // The daemon may still hold the connections of the clients that ended a moment ago. No request id is used twice at
@@ -118,7 +118,8 @@ fn answers(scene: &Scene, bin: &Path, old: &Stored) -> Vec<String> {
     };
     let handle = handle_of(&serde_json::from_str(&bound).expect("JSON"), "b-1");
     let host_records = r#",{"source":"host_records","operations":["find"],"candidates":true}"#;
-    let mut lines = vec![bound.replacen(&handle, "", 1).replacen(host_records, "", 1)];
+    let bound = bound.replacen(&handle, "", 1).replacen(host_records, "", 1);
+    let mut lines = vec![bound.replacen(r#""read","capture"]"#, r#""read"]"#, 1)];
     let mut ask = |request: &Value| {
         gateway.send(request.to_string().as_bytes());
         let line = gateway.answer_line();
