@@ -855,7 +855,7 @@ export async function runDoctor(
     if (storage?.openFiles !== undefined) warn(openFilesText(storage.openFiles));
     const tried = triedMessagesText(storage?.captureQueue);
     if (tried !== undefined) warn(tried.doctor);
-    const store = storeFromBeforeText(configuredConnectionFile(cwd));
+    const store = storeFromBeforeText(loaded);
     if (store !== undefined && storage?.status !== "fail") log.info(store);
 
     console.log("");

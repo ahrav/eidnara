@@ -96,10 +96,10 @@ const workMetricsCarryBySession = new BoundedSessionMap<WorkMetricsCarry>(
 );
 const RUST_STATUS_CACHE_TTL_MS = 2_000;
 /**
- * Behind this time no detail asks for the capture queue. The terminal waits five seconds for all of it, of which OpenCode's
- * record of the session can have taken two.
+ * Where the status and the memories take longer than this, the detail asks for no capture queue. The terminal waits five
+ * seconds for all of it: OpenCode's record of the session can take two of them, and the queue half of one.
  */
-const QUEUE_DEADLINE_MS = 2_500;
+const QUEUE_DEADLINE_MS = 2_000;
 /** Live entries per poll cache. Each open sidebar pane polls one `(session, directory)` pair, so the cap covers concurrent panes while bounding growth across sessions and projects. */
 const POLL_CACHE_MAX_ENTRIES = 32;
 
@@ -150,7 +150,10 @@ interface SessionOwner {
     offersCapture: boolean;
     ownership: CompactionOwnership;
     foldAuthority?: PluginFoldAuthority;
-    /** What the daemon of this instance says of the session; it throws where the daemon does not answer. */
+    /**
+     * What the daemon of this instance says of the session; it throws where the daemon does not answer. `looks` is for a user
+     * who asks: with it the daemon looks at the user's file, and is asked for its capture queue as well.
+     */
     ask: (sessionId: string, directory: string, looks: boolean) => Promise<DaemonAnswers>;
 }
 
@@ -902,7 +905,8 @@ export function registerRpcHandlers(
     const registration = registrations;
     /**
      * Reads the daemon with this instance's clients. `memoryOff` is the switch of the session's own directory. With `looks`
-     * the daemon looks at the user's settings file for its answer, as for a user who asks.
+     * the daemon looks at the user's settings file for its answer, as for a user who asks, and its capture queue is asked for
+     * behind that answer. The queue stays out where nobody tells it in time.
      */
     const askWith =
         (kernelClient: ReturnType<typeof kernelClientResolver>, memoryOff: boolean) =>
@@ -923,23 +927,23 @@ export function registerRpcHandlers(
                         ),
                 );
             };
+            const load = () =>
+                Promise.all([
+                    loadRustSessionStatus(
+                        rustModeModuleClient,
+                        sessionId,
+                        dir,
+                        registration,
+                        looks,
+                    ),
+                    readMemory(),
+                ]);
             const latest = performance.now() + QUEUE_DEADLINE_MS;
-            const status = loadRustSessionStatus(
-                rustModeModuleClient,
-                sessionId,
-                dir,
-                registration,
-                looks,
-            );
-            const readQueue = () => {
-                const left = latest - performance.now();
-                return left > 0 ? rustModeModuleClient?.captureQueue?.(left) : undefined;
-            };
-            const [moduleStatus, memory, queue] = await Promise.all([
-                status,
-                readMemory(),
-                looks ? status.then(readQueue) : undefined,
-            ]);
+            let [moduleStatus, memory] = await load();
+            // An event of the session during this last read has emptied the caches; without one both answer again from them.
+            const asks = looks && performance.now() < latest;
+            const queue = asks ? await rustModeModuleClient?.captureQueue?.() : undefined;
+            if (asks) [moduleStatus, memory] = await load();
             return { moduleStatus, memory: { ...memory, projectRoot }, queue };
         };
     // RPC results serialize to JSON, so handler-map values use the JSON-object envelope.
@@ -1017,7 +1021,8 @@ export function registerRpcHandlers(
     };
 
     // An unreachable daemon fails the poll rather than yielding zero counts, because `applyStickySnapshotCache` treats zero counts as lost state and blanks the sidebar.
-    // `publish` lets a poll raise or clear the warning row of the session. A status that the user asks for writes none.
+    // `publish` lets a poll raise or clear the warning row of the session. A status that the user asks for writes none, and it alone asks
+    // for the capture queue.
     const loadPollInputs = async (
         sessionId: string,
         dir: string,

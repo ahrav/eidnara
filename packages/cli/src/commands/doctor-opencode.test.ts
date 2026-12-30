@@ -32,6 +32,7 @@ import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/ch
 import { plain } from "@eidnara/opencode/testing/plain";
 import { parse as parseJsonc } from "comment-json";
 import productionInputs from "../../../../release/production-inputs.lock.json";
+import { DISABLED_LINE } from "../lib/__tests__/disabled-line";
 import { expectStoreFromBefore } from "../lib/__tests__/store-from-before";
 import * as prompts from "../lib/prompts";
 import { log } from "../lib/prompts";
@@ -1106,7 +1107,7 @@ describe("doctor OpenCode read-only checks", () => {
         const failing = { memory_capture: { ...CAPTURE_QUEUE, retrying: 2, paused: 1 } };
         expect(await run(failing)).toEqual([
             expect.stringMatching(
-                /^WARN Calls for 3 messages that wait to be read for memory failed/,
+                /^WARN 3 messages on this data root were tried and still wait to be read for memory;/,
             ),
             "Nothing failed, but 1 warning stands above. Look for WARN.",
         ]);
@@ -1153,6 +1154,9 @@ describe("doctor OpenCode read-only checks", () => {
         const userConfig = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara", "eidnara.jsonc");
         writeJsonc(userConfig, { host: { connection_file: "/srv/x/connection.json" } });
         expect(await run()).toEqual([]);
+        writeJsonc(userConfig, { no_such_key: 1 });
+        expect(await run()).toEqual([]);
+        expect(refused.join("\n")).toContain("Could not load Eidnara config");
     });
 
     it("warns that the last summary failed and names the model where the configured chain is the failed one", async () => {
@@ -1637,11 +1641,9 @@ describe("doctor OpenCode read-only checks", () => {
             expect(errors.some((message) => message.startsWith("Conflict:"))).toBe(false);
             expect(successes.some((message) => message.startsWith("Fixed:"))).toBe(false);
             const disabled = successes.findIndex((line) => line.startsWith("Eidnara is disabled"));
-            const kept =
-                "Nothing you type while it is disabled is read into memory, now or later; what was stored before stays and is served again once it is on. Turn it on again by changing the file, not by removing it: a removed file does not tell that Eidnara was off.";
             expect(successes.slice(disabled, disabled + 2)).toEqual([
                 "Eidnara is disabled (enabled: false); doctor leaves OpenCode's compaction settings, DCP, and OMO hooks as found",
-                kept,
+                DISABLED_LINE,
             ]);
             const untouched = parseJsonc(readFileSync(opencodeConfigPath, "utf-8")) as {
                 plugin?: unknown[];
@@ -1650,7 +1652,7 @@ describe("doctor OpenCode read-only checks", () => {
             writeJsonc(join(eidnaraDir, "eidnara.jsonc"), { enabled: true });
             successes.length = 0;
             await runDoctor({});
-            expect(successes).not.toContain(kept);
+            expect(successes).not.toContain(DISABLED_LINE);
         } finally {
             infoSpy.mockRestore();
             restore();

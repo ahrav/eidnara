@@ -224,7 +224,8 @@ function claimVersion(
 
 /** The address that each daemon took for Pi's calls to Bedrock at its start, by the daemon's id. It keeps that one. */
 const bedrockEndpoints = new Map<string, ShownEndpoint>();
-const HOST_QUESTION_MS = 2_000;
+const BEDROCK_QUESTION_MS = 2_000;
+const QUEUE_QUESTION_MS = 500;
 
 /** The metrics of `host.status` over `client`, or `undefined` of a daemon that does not answer in `timeoutMs`. */
 async function hostMetrics(
@@ -1700,7 +1701,7 @@ export class HostModuleTransport {
             ? await untilAborted(
                   bedrockEndpointOf(
                       client,
-                      deadline.stageBudgetMs(HOST_QUESTION_MS),
+                      deadline.stageBudgetMs(BEDROCK_QUESTION_MS),
                       expectedDaemonId,
                   ),
                   signal,
@@ -1852,7 +1853,7 @@ export class HostModuleTransport {
                     if (endpoint === undefined && namesEndpoint())
                         endpoint = await bedrockEndpointOf(
                             client,
-                            budget.stageBudgetMs(HOST_QUESTION_MS),
+                            budget.stageBudgetMs(BEDROCK_QUESTION_MS),
                             checked.expectedDaemonId,
                         );
                     if (budget.isExpired()) throw refused;
@@ -2081,12 +2082,14 @@ export class HostModuleTransport {
         this.backoffMs = CONNECT_BACKOFF_INITIAL_MS;
     }
 
-    /** The daemon's last sample of its capture queue, asked for over the connection that stands. `undefined` where none does. */
-    async captureQueue(timeoutMs = HOST_QUESTION_MS): Promise<CaptureQueue | undefined> {
-        if (!this.client) return undefined;
-        const daemonId = this.connectionCertification?.expectedDaemonId;
-        const boundMs = Math.min(timeoutMs, HOST_QUESTION_MS);
-        const metrics = await hostMetrics(this.client, boundMs, daemonId);
+    /**
+     * The last sample that the daemon of the live connection has of its capture queue. A client that has lost its connection
+     * would dial for it, and can meet another daemon, so it is not asked.
+     */
+    async captureQueue(): Promise<CaptureQueue | undefined> {
+        if (!this.client?.authenticated) return undefined;
+        const daemonId = this.connectionCertification?.expectedDaemonId ?? this.metDaemonId;
+        const metrics = await hostMetrics(this.client, QUEUE_QUESTION_MS, daemonId);
         return metrics && memoryCaptureObservation(metrics);
     }
 
@@ -2551,7 +2554,7 @@ export function createHostModuleClient(
         hasSessionRoute: (sessionId) => transport.hasSessionRoute(sessionId),
         endStarts: () => transport.endStarts(),
         generation: () => transport.generation,
-        captureQueue: (timeoutMs) => transport.captureQueue(timeoutMs),
+        captureQueue: () => transport.captureQueue(),
         endBackoff: () => transport.endBackoff(),
         disconnect: () => transport.disconnect(),
         end: () => transport.end(),

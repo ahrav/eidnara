@@ -20,6 +20,7 @@ import { parseConfigJsonc } from "@eidnara/opencode/shared/jsonc-parser";
 import { piMemoryCaptureExecutor } from "@eidnara/pi/memory-capture-native";
 import { parse as parseJsonc } from "comment-json";
 import { installedPluginEntry } from "../adapters/opencode";
+import { DISABLED_LINE } from "../lib/__tests__/disabled-line";
 import { expectStoreFromBefore } from "../lib/__tests__/store-from-before";
 import { MissingPackageError } from "../lib/installed-package";
 import { getSharedUserConfigPath } from "../lib/paths";
@@ -695,7 +696,7 @@ describe("runSetup", () => {
         const disabled = prompts.messages.findIndex((line) => line.includes("Eidnara is disabled"));
         expect(prompts.messages.slice(disabled, disabled + 2)).toEqual([
             `warn:Eidnara is disabled (\`enabled: false\`) in ${configPath}; setup keeps that setting.`,
-            "info:Nothing you type while it is disabled is read into memory, now or later; what was stored before stays and is served again once it is on. Turn it on again by changing the file, not by removing it: a removed file does not tell that Eidnara was off.",
+            `info:${DISABLED_LINE}`,
         ]);
         const config = parseJsonc(readFileSync(configPath, "utf-8")) as { enabled?: boolean };
         expect(config.enabled).toBe(false);
@@ -721,7 +722,7 @@ describe("runSetup", () => {
         const run = async () => {
             const prompts = new MockPrompts({ confirms: [true, false] });
             expect(await runSetup({ prompts, env, dryRun: true })).toBe(0);
-            expect(prompts.messages.join("\n")).not.toContain("Nothing you type");
+            expect(prompts.messages.join("\n")).not.toContain(DISABLED_LINE);
             return prompts.messages.flatMap(
                 (line) => line.split(/^info:(?=A store from)/)[1] ?? [],
             );
@@ -730,10 +731,17 @@ describe("runSetup", () => {
         process.env.XDG_DATA_HOME = join(root, "data");
         try {
             await expectStoreFromBefore(join(root, "data"), run);
-            const host = { connection_file: "/srv/x/connection.json" };
-            writeFileSync(configPath, JSON.stringify({ host }));
-            expect(await run()).toEqual([]);
+            process.env.EIDNARA_TEST_HOST_KEY = "connection_file";
+            for (const [key, value, lines] of [
+                ["connection_file", "/srv/x/connection.json", 0],
+                ["{env:EIDNARA_TEST_HOST_KEY}", "/srv/x/connection.json", 0],
+                ["connection_file", " ", 1],
+            ] as const) {
+                writeFileSync(configPath, JSON.stringify({ host: { [key]: value } }));
+                expect(await run()).toHaveLength(lines);
+            }
         } finally {
+            delete process.env.EIDNARA_TEST_HOST_KEY;
             if (dataHome === undefined) delete process.env.XDG_DATA_HOME;
             else process.env.XDG_DATA_HOME = dataHome;
         }

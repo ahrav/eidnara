@@ -34,7 +34,7 @@ import {
 import { Database } from "../shared/sqlite";
 import { closeQuietly } from "../shared/sqlite-helpers";
 import { CAPTURE_OFF_FILES, writeCaptureOffFiles } from "../testing/capture-off-files";
-import { CAPTURE_QUEUE, PAUSE_END } from "../testing/capture-queue-block";
+import { CAPTURE_QUEUE, ONE_RESTS } from "../testing/capture-queue-block";
 import { checkoutTree, youngCheckoutSentence } from "../testing/checkout-tree";
 import { answerOf } from "../testing/command-answer";
 import { gitEntryReads } from "../testing/git-entry-reads";
@@ -395,8 +395,11 @@ describe("registerRpcHandlers", () => {
     test("status-detail says how many messages of all projects rest, and a poll of the sidebar asks for no queue", async () => {
         const chain = { history_summarizer: { model: "provider/summarizer" } };
         const waiting_messages = { count: 1, oldest_at_ms: Date.now() - 60_000 };
-        const noticeWith = async (captureQueue: RustModeModuleClient["captureQueue"]) => {
-            const { handlers, client } = register(chain, { ...DAEMON_STATUS, waiting_messages });
+        const noticeWith = async (
+            status: object,
+            captureQueue?: RustModeModuleClient["captureQueue"],
+        ) => {
+            const { handlers, client } = register(chain, { ...DAEMON_STATUS, ...status });
             Object.assign(client, { captureQueue });
             const read = async (method: string) =>
                 (await handlers.get(method)?.({
@@ -407,44 +410,65 @@ describe("registerRpcHandlers", () => {
             return { polled, notice: (await read("status-detail")).memoryNotice };
         };
         let asked = 0;
-        const today = await noticeWith(undefined);
-        const resting = await noticeWith(async () => {
+        const rests = async () => {
             asked += 1;
             return { ...CAPTURE_QUEUE, paused: 1 };
-        });
+        };
+        const today = await noticeWith({ waiting_messages });
+        const resting = await noticeWith({ waiting_messages }, rests);
         expect([resting.polled, asked]).toEqual([0, 1]);
-        expect(resting.notice).toBe(
-            `${today.notice} Of the messages of all projects on this data root, 1 rests after failed tries until ${PAUSE_END}. Only a session of a message's own project and harness tries it again, while capture is on.`,
-        );
-        expect((await noticeWith(async () => undefined)).notice).toBe(today.notice);
+        expect(resting.notice).toBe(`${today.notice} ${ONE_RESTS}`);
+        expect((await noticeWith({}, rests)).notice).toBe(ONE_RESTS);
+        const late = await noticeWith({ waiting_messages }, async () => undefined);
+        expect(late.notice).toBe(today.notice);
     });
 
-    test("status-detail asks for the queue once the status has come, for the time that the terminal still waits", async () => {
+    test("status-detail asks for the queue once the status has come, and not where that took two seconds", async () => {
         let now = 0;
         const clock = spyOn(performance, "now").mockImplementation(() => now);
         try {
-            for (const [statusMs, left] of [
-                [1_000, [1_500]],
-                [2_500, []],
+            for (const [statusMs, order] of [
+                [1_999, ["status", "queue"]],
+                [2_000, ["status"]],
             ] as const) {
                 const { handlers, client } = register({}, DAEMON_STATUS);
                 const { call } = client;
-                const bounds: unknown[] = [];
+                const came: string[] = [];
                 Object.assign(client, {
                     call: async (...args: Parameters<typeof call>) => {
                         await Bun.sleep(1);
                         now += statusMs;
+                        came.push("status");
                         return call(...args);
                     },
-                    captureQueue: async (timeoutMs?: number) => void bounds.push(timeoutMs),
+                    captureQueue: async () => void came.push("queue"),
                 });
                 const detail = await handlers.get("status-detail")?.({ sessionId: "ses-late" });
                 expect(detail?.error).toBeUndefined();
-                expect(bounds).toEqual([...left]);
+                expect(came).toEqual([...order]);
             }
         } finally {
             clock.mockRestore();
         }
+    });
+
+    test("status-detail reads the status again where an event of the session came while it asked for the queue", async () => {
+        const { handlers, client, calls } = register({}, DAEMON_STATUS);
+        const { call } = client;
+        let segments = 4;
+        Object.assign(client, {
+            call: async (...args: Parameters<typeof call>) => {
+                await call(...args);
+                return { result: { ...DAEMON_STATUS, history_segment_count: segments } };
+            },
+            captureQueue: async () => {
+                segments = 9;
+                clearSessionPollCaches("ses-changed");
+                return undefined;
+            },
+        });
+        const detail = await handlers.get("status-detail")?.({ sessionId: "ses-changed" });
+        expect([detail?.history_segmentCount, calls.length]).toEqual([9, 2]);
     });
 
     test("status-detail says that capture is on, and not where this instance was started with it off", async () => {

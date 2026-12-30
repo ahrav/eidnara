@@ -1,7 +1,12 @@
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
+import type { UserTierLoad } from "@eidnara/opencode/config";
+import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import { getDataDir, storageSubtreePath } from "@eidnara/opencode/shared/data-path";
-import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
+import {
+    managedSubtreePath,
+    resolveLifecycleDataRoot,
+} from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { pinnedReleases } from "@eidnara/opencode/shared/runner-notice";
 import productionInputs from "../../../../release/production-inputs.lock.json";
 
@@ -45,14 +50,18 @@ export function copiedRelease(
 }
 
 /**
- * What setup and doctor say of a Memory Store that stands under the data home, and `undefined` where none does, or behind a
- * `connectionFile` as {@link copiedRelease} says. This look goes by names and stamps alone. What was written last can still
- * be in the store's log, so the later stamp of the two files counts.
+ * What setup and doctor say of a Memory Store under the data root that a managed daemon takes. `undefined` where none
+ * stands, where `loaded` names another daemon by `host.connection_file`, and for settings that are refused, with which no
+ * plugin starts one. This look goes by names and stamps alone. What was written last can still be in the store's log, so
+ * the later stamp of the two files counts.
  */
-export function storeFromBeforeText(connectionFile: unknown): string | undefined {
-    if (connectionFile !== undefined) return undefined;
+export function storeFromBeforeText(loaded: UserTierLoad | undefined): string | undefined {
+    if (loaded?.admission.status !== "admitted" || loaded.config.host?.connection_file)
+        return undefined;
     try {
-        const store = join(storageSubtreePath(getDataDir()), "store.db");
+        const data = resolveLifecycleDataRoot();
+        if (!data.ok) return undefined;
+        const store = join(storageSubtreePath(data.root), "store.db");
         const file = lstatSync(store, { throwIfNoEntry: false });
         if (file?.isFile() !== true) return undefined;
         const log = lstatSync(`${store}-wal`, { throwIfNoEntry: false });
@@ -60,7 +69,7 @@ export function storeFromBeforeText(connectionFile: unknown): string | undefined
             undefined,
             { dateStyle: "medium" },
         );
-        return `A store from before stands at ${store}, last written on ${day}: this install uses it, and sessions get what it holds. The README's "Removing what Eidnara stored" says how to begin without it.`;
+        return `A store from before stands at ${shownFilePath(store, Number.POSITIVE_INFINITY)}, last written on ${day}: this install uses it where it can open it, and sessions get what it holds while Eidnara is on. The README's "Removing what Eidnara stored" says how to begin without it.`;
     } catch {
         return undefined;
     }

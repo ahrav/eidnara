@@ -20,7 +20,7 @@ import {
     type RpcNotification,
     registerNotificationSink,
 } from "../../shared/rpc-notifications";
-import { CAPTURE_QUEUE, PAUSE_END } from "../../testing/capture-queue-block";
+import { CAPTURE_QUEUE, ONE_RESTS } from "../../testing/capture-queue-block";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "../../testing/checkout-tree";
 import { answerOf, expectSentinel, sentinelFor } from "../../testing/command-answer";
 import { BLOCK_STAYS, createEidnaraCommandHandler } from "./command-handler";
@@ -735,19 +735,39 @@ describe("createEidnaraCommandHandler", () => {
 
         it("says how many messages of all projects rest behind failed tries, and until when", async () => {
             const waiting_messages = { count: 1, oldest_at_ms: Date.now() - 60_000 };
-            const answer = () => ({ ...STATUS_RESPONSE, waiting_messages });
-            const textWith = async (client: Partial<RustModeModuleClient>, name: string) => {
-                const { run } = setup(answer, {}, client);
-                return answerOf(run("eidnara-status", `ses-status-rest-${name}`));
-            };
-            const today = await textWith({}, "none");
             const queue = { ...CAPTURE_QUEUE, paused: 1 };
-            const resting = await textWith({ captureQueue: async () => queue }, "one");
-            expect(resting).toBe(
-                `${today} Of the messages of all projects on this data root, 1 rests after failed tries until ${PAUSE_END}. Only a session of a message's own project and harness tries it again, while capture is on.`,
-            );
-            // The transport answers so behind a read that failed or was late.
-            expect(await textWith({ captureQueue: async () => undefined }, "late")).toBe(today);
+            const textWith = async (
+                answer: () => unknown,
+                captureQueue?: RustModeModuleClient["captureQueue"],
+            ) => {
+                const { run } = setup(answer, {}, { captureQueue });
+                return answerOf(run("eidnara-status", "ses-status-rest"));
+            };
+            for (const [status, lead] of [
+                [{ ...STATUS_RESPONSE, waiting_messages }, " "],
+                [STATUS_RESPONSE, "\n\n**Memory:** "],
+            ] as const) {
+                const today = await textWith(() => status);
+                expect(
+                    await textWith(
+                        () => status,
+                        async () => queue,
+                    ),
+                ).toBe(`${today}${lead}${ONE_RESTS}`);
+                expect(
+                    await textWith(
+                        () => status,
+                        async () => undefined,
+                    ),
+                ).toBe(today);
+            }
+            const captureQueue = mock(async () => queue);
+            const refused = await textWith(() => {
+                throw new Error("daemon unavailable");
+            }, captureQueue);
+            expect(refused).toContain("Session status is unavailable: daemon unavailable");
+            expect(refused).not.toContain("after failed tries");
+            expect(captureQueue).not.toHaveBeenCalled();
         });
 
         it("says that capture is on with nothing that waits, and not in a subagent's session", async () => {

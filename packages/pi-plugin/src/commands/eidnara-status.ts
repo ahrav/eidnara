@@ -118,6 +118,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 }
             }
 
+            const connection = deps.moduleClient.generation?.();
             let queue = daemonStatus ? await deps.moduleClient.captureQueue?.() : undefined;
             try {
                 // The dialog renders a missing daemon answer as zero counts and cannot render
@@ -128,17 +129,17 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     // that one, whose daemon has not looked. An "off" is not kept: a later answer without one means that
                     // another look has found a yes.
                     const { capture } = daemonStatus;
-                    const connection = deps.moduleClient.generation?.();
                     let found = capture === "off" ? {} : { capture };
                     const opened = { ...dialogDeps, queue: () => queue };
                     await showStatusDialog(pi, ctx, opened, {
                         initial: daemonStatus,
                         read: async () => {
+                            // A queue belongs to the answer that it was read behind, so behind a failed read none stands.
+                            queue = undefined;
                             const answer = await readDaemonStatus(false);
                             const isAnother = deps.moduleClient.generation?.() !== connection;
                             if (isAnother || answer.capture !== undefined) found = {};
-                            // A daemon that is slow with this holds the dialog's other figures back for half of a refresh at most.
-                            queue = await deps.moduleClient.captureQueue?.(500);
+                            queue = await deps.moduleClient.captureQueue?.();
                             return { ...found, ...answer };
                         },
                     });

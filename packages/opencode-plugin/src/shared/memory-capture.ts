@@ -303,7 +303,7 @@ export function projectCaptureOffText(
  * `queue`, and then `notice`. `undefined` where none is. While capture is off, by `capture`, it says so, also where
  * nothing waits: the user has no other place to see it. Its words then are `projectOff`, of
  * {@link projectCaptureOffText}, where there is one. This session gives nothing to a model for it then, so a model that is
- * missing does not matter, and neither does the hour of a next try. What the store of sources and the reviews do goes by
+ * missing does not matter, and neither does the end of a pause. What the store of sources and the reviews do goes by
  * switches of their own, of which this says nothing.
  */
 export function memoryStatusText(

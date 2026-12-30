@@ -636,7 +636,7 @@ async function runHealthChecks(options: {
     if (openFiles !== undefined) add(results, "warn", openFilesText(openFiles));
     const tried = triedMessagesText(options.storage?.captureQueue);
     if (tried !== undefined) add(results, "warn", tried.doctor);
-    const store = storeFromBeforeText(configuredConnectionFile(options.cwd));
+    const store = storeFromBeforeText(loadedConfig);
     if (store !== undefined && options.storage?.status !== "fail") add(results, "info", store);
 
     if (!options.quiet) {

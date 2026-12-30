@@ -5,7 +5,11 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import type { RustModeModuleClient } from "@eidnara/opencode/hooks/context/transform-session-client";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
-import { CAPTURE_QUEUE, PAUSE_END } from "@eidnara/opencode/testing/capture-queue-block";
+import {
+    CAPTURE_QUEUE,
+    ONE_RESTS,
+    severalRest,
+} from "@eidnara/opencode/testing/capture-queue-block";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
 import { plain } from "@eidnara/opencode/testing/plain";
 import { createFakePi, fakeContext, fakeKernelResolver } from "../__tests__/test-utils";
@@ -342,47 +346,116 @@ describe("Pi /eidnara-status", () => {
         );
     });
 
+    /** The text of the command, and what its dialog draws as it opens and behind each of `refreshes` refreshes. */
+    const toldWith = async (
+        respond: () => unknown,
+        client: Partial<RustModeModuleClient>,
+        refreshes = 3,
+    ) => {
+        const { pi, run } = harness();
+        const module = fakeModuleClient(() => ({ result: respond() }));
+        const settings = { projectIdentity: "proj", beginsWithMemories: true, offersCapture: true };
+        registerCtxStatusCommand(pi, {
+            ...statusDeps({ ...module.client, ...client }),
+            resolveProjectSettings: () => settings,
+        });
+        const drawn: string[] = [];
+        const { ui } = dialogUi(async (dialog) => {
+            for (let n = 0; n <= refreshes; n++) {
+                if (n > 0) await dialog.refresh();
+                drawn.push(
+                    dialog
+                        .render(100)
+                        .join(" ")
+                        .replace(/[│\s]+/g, " "),
+                );
+            }
+        });
+        await run("eidnara-status", "", { hasUI: true, ui });
+        return { pi, run, drawn };
+    };
+    const oneLine = (text: string) => ` ${text.replace(/\s+/g, " ")}`;
+
     it("says how many messages of all projects rest behind failed tries, in the text and in the dialog", async () => {
         const waiting_messages = { count: 1, oldest_at_ms: Date.now() - 60_000 };
-        const rests = `Of the messages of all projects on this data root, 1 rests after failed tries until ${PAUSE_END}. Only a session of a message's own project and harness tries it again, while capture is on.`;
-        const told = async (captureQueue: RustModeModuleClient["captureQueue"]) => {
-            const { pi, run } = harness();
-            const { client } = fakeModuleClient(() => ({
-                result: { ...DAEMON_STATUS, waiting_messages },
-            }));
-            registerCtxStatusCommand(pi, statusDeps({ ...client, captureQueue }));
-            const [entry] = await run("eidnara-status");
-            const drawn: string[] = [];
-            const { ui } = dialogUi(async (dialog) => {
-                const draw = () =>
-                    drawn.push(
-                        dialog
-                            .render(100)
-                            .join(" ")
-                            .replace(/[│\s]+/g, " "),
-                    );
-                draw();
-                for (let refreshes = 0; refreshes < 2; refreshes++) {
-                    await dialog.refresh();
-                    draw();
-                }
-            });
-            await run("eidnara-status", "", { hasUI: true, ui });
-            return { text: entry?.text, drawn };
+        const status = { ...DAEMON_STATUS, waiting_messages };
+        const textWith = async (respond: () => unknown, client: Partial<RustModeModuleClient>) => {
+            const { run } = await toldWith(respond, client, 0);
+            return (await run("eidnara-status"))[0]?.text;
         };
-        const today = await told(undefined);
-        const bounds: unknown[] = [];
-        const resting = await told(async (timeoutMs) => {
-            bounds.push(timeoutMs);
-            return { ...CAPTURE_QUEUE, paused: bounds.length < 3 ? 1 : 0 };
+        const rests = { captureQueue: async () => ({ ...CAPTURE_QUEUE, paused: 1 }) };
+        for (const [answer, lead] of [
+            [status, " "],
+            [DAEMON_STATUS, "\n\n**Memory:** "],
+        ] as const) {
+            const today = await textWith(() => answer, {});
+            expect(await textWith(() => answer, rests)).toBe(`${today}${lead}${ONE_RESTS}`);
+            const late = { captureQueue: async () => undefined };
+            expect(await textWith(() => answer, late)).toBe(today);
+        }
+
+        const counts = [1, 2, 0, undefined];
+        const { drawn } = await toldWith(() => status, {
+            captureQueue: async () => {
+                const paused = counts.shift();
+                return paused === undefined ? undefined : { ...CAPTURE_QUEUE, paused };
+            },
         });
-        expect(bounds).toEqual([undefined, undefined, 500, 500]);
-        expect(resting.text).toBe(`${today.text} ${rests}`);
-        const said = ` ${rests.replace(/\s+/g, " ")}`;
-        expect(resting.drawn.map((drawn) => drawn.includes(said))).toEqual([true, false, false]);
-        expect(resting.drawn.map((drawn) => drawn.replace(said, ""))).toEqual(today.drawn);
-        // The transport answers so behind a read that failed or was late.
-        expect(await told(async () => undefined)).toEqual(today);
+        const plain = (await toldWith(() => status, {})).drawn;
+        const said = [oneLine(ONE_RESTS), oneLine(severalRest(2)), "", ""];
+        expect(drawn.map((text, n) => text.includes(said[n] as string))).toEqual(
+            Array(4).fill(true),
+        );
+        expect(drawn.map((text, n) => text.replace(said[n] as string, ""))).toEqual(plain);
+    });
+
+    it("asks for no queue where the session's status could not be read", async () => {
+        const { pi, run } = harness();
+        const { client } = fakeModuleClient(() => {
+            throw new Error("the daemon is gone");
+        });
+        let asked = 0;
+        const captureQueue = async () => {
+            asked += 1;
+            return { ...CAPTURE_QUEUE, paused: 1 };
+        };
+        registerCtxStatusCommand(pi, statusDeps({ ...client, captureQueue }));
+        const [entry] = await run("eidnara-status");
+        expect(entry?.text).toContain("Session status is unavailable: the daemon is gone");
+        expect(entry?.text).not.toContain("after failed tries");
+        expect(asked).toBe(0);
+    });
+
+    it("draws no pause behind a refresh that could not read the session's status, and keeps the counts", async () => {
+        const waiting_messages = { count: 1, oldest_at_ms: Date.now() - 60_000 };
+        let answers = 0;
+        const respond = () => {
+            answers += 1;
+            if (answers === 2) throw new Error("the daemon is gone");
+            return { ...DAEMON_STATUS, waiting_messages };
+        };
+        const captureQueue = async () => ({ ...CAPTURE_QUEUE, paused: 1 });
+        const { drawn } = await toldWith(respond, { captureQueue }, 2);
+        const says = (text: string) => drawn.map((one) => one.includes(text));
+        expect(says(oneLine(ONE_RESTS))).toEqual([true, false, true]);
+        expect(says("1 message waits to be read for memory")).toEqual([true, true, true]);
+    });
+
+    it("keeps no word on capture of a daemon that went while the queue was asked for", async () => {
+        let generation = 1;
+        const capture = ["on"];
+        const { drawn } = await toldWith(
+            () => ({ ...DAEMON_STATUS, capture: capture.shift() }),
+            {
+                generation: () => generation,
+                captureQueue: async () => {
+                    generation = 2;
+                    return undefined;
+                },
+            },
+            1,
+        );
+        expect(drawn.map((text) => text.includes("Capture is on"))).toEqual([true, false]);
     });
 
     it("says in the text that capture is on, ahead of what waits", async () => {

@@ -575,9 +575,7 @@ export async function runSetup(
         return 1;
     }
 
-    const { host } = user.document;
-    const connectionFile = isRecord(host) ? host.connection_file : undefined;
-    const store = storeFromBeforeText(connectionFile);
+    const store = storeFromBeforeText(loadUserTierConfigText(eidnaraConfig, user.text ?? "{}"));
     if (store !== undefined) log.info(store);
 
     const s = io.spinner();
@@ -607,11 +605,14 @@ export async function runSetup(
                 ? "OpenCode detected (its version could not be read)"
                 : `OpenCode ${version} detected`,
         );
+        const host = user.document.host;
         const isOtherRelease =
             version !== null &&
             version !== QUALIFIED_OPENCODE_VERSION &&
             compareVersionStrings(version, OPENCODE_MINIMUM_VERSION) >= 0;
-        const copied = isOtherRelease ? copiedRelease("opencode", connectionFile) : undefined;
+        const copied = isOtherRelease
+            ? copiedRelease("opencode", isRecord(host) ? host.connection_file : undefined)
+            : undefined;
         if (version !== null && copied !== undefined) log.info(goesOnWithCopy(version, copied));
         const versionWarning =
             version === null

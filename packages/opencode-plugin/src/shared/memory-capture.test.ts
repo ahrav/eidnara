@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { emptyChainCause } from "../config/fold-authority";
 import { loadedOffSources, type MemoryOptOutTier } from "../config/project-security";
 import { shownFilePath } from "../config/schema/eidnara";
-import { CAPTURE_QUEUE, PAUSE_END } from "../testing/capture-queue-block";
+import { CAPTURE_QUEUE, severalRest } from "../testing/capture-queue-block";
 import {
     CAPTURE_MAX_AGE_MS,
     type CaptureMessage,
@@ -644,7 +644,7 @@ describe("what a status says of memory", () => {
 
     it("says what rests behind failed tries ahead of a notice, also where nothing of this session waits, and not while capture is off", () => {
         const resting = { ...CAPTURE_QUEUE, paused: 2 };
-        const rests = `Of the messages of all projects on this data root, 2 rest after failed tries, the first until ${PAUSE_END}. Only a session of a message's own project and harness tries it again, while capture is on.`;
+        const rests = severalRest(2);
         const waits = { waiting_messages: { count: 1, oldest_at_ms: Date.UTC(2026, 11, 23) } };
         const today = memoryStatusText(waits, undefined);
         expect(memoryStatusText(waits, "A notice.", undefined, resting)).toBe(

@@ -400,7 +400,7 @@ describe("Pi doctor", () => {
         const failing = { memory_capture: { ...CAPTURE_QUEUE, retrying: 2, paused: 1 } };
         expect(await run(failing)).toEqual([
             expect.stringMatching(
-                /WARN Calls for 3 messages that wait to be read for memory failed/,
+                /WARN 3 messages on this data root were tried and still wait to be read for memory;/,
             ),
             "outro:Nothing failed, but 1 warning stands above. Look for WARN.",
         ]);
@@ -440,6 +440,9 @@ describe("Pi doctor", () => {
             JSON.stringify({ host: { connection_file: "/srv/x/connection.json" } }),
         );
         expect(await run()).toEqual([]);
+        writeFileSync(user, JSON.stringify({ no_such_key: 1 }));
+        expect(await run()).toEqual([]);
+        expect(output).toContain('Unknown Eidnara configuration key "no_such_key"');
     });
 
     it("warns that the daemon may open too few files", async () => {

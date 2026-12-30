@@ -2120,46 +2120,51 @@ describe("the connection of one process", () => {
     });
 
     test("reads the capture queue over the connection that stands, and says nothing where that fails or is late", async () => {
-        await overOneFile(async ({ transport, bring, dials }) => {
-            const shared = transport(startCheck().demandStart);
-            // No status dials, or starts a daemon, for the queue alone.
-            expect(await shared.captureQueue()).toBeUndefined();
-            expect(dials()).toEqual([]);
-            const { client } = servingClient();
-            bring(asClient(client));
-            await status(shared);
-            let boundMs = 2_000;
-            const answers = (memory_capture: unknown) => async (options?: unknown) => {
-                // Two seconds, and the daemon that the session's status came from.
-                expect(options).toEqual({ timeoutMs: boundMs, expectedDaemonId: daemonId });
-                const context = { status: "ok", metrics: { memory_capture } };
-                return { ...(await ownBuildStatus()), metrics: { components: { context } } };
-            };
-            client.hostStatus = answers(CAPTURE_QUEUE);
-            expect(await shared.captureQueue()).toEqual(CAPTURE_QUEUE);
-            expect(await shared.captureQueue(3_000)).toEqual(CAPTURE_QUEUE);
-            boundMs = 500;
-            expect(await shared.captureQueue(500)).toEqual(CAPTURE_QUEUE);
-            const made = createHostModuleClient(shared.connectionFile);
-            const read = spyOn(HostModuleTransport.prototype, "captureQueue");
-            try {
-                read.mockResolvedValue(CAPTURE_QUEUE);
-                expect(await made.captureQueue?.(500)).toEqual(CAPTURE_QUEUE);
-                expect(read.mock.calls).toEqual([[500]]);
-            } finally {
-                read.mockRestore();
-                made.end();
-            }
-            boundMs = 2_000;
-            for (const block of [undefined, { ...CAPTURE_QUEUE, paused: -1 }]) {
-                client.hostStatus = answers(block);
+        for (const isManaged of [true, false]) {
+            await overOneFile(async ({ transport, bring, dials }) => {
+                const { demandStart, asked } = startCheck();
+                const shared = transport(isManaged ? demandStart : undefined);
                 expect(await shared.captureQueue()).toBeUndefined();
-            }
-            client.hostStatus = async () => {
-                throw new HostCallError("not_sent", "no answer in time", "deadline_expired");
-            };
-            expect(await shared.captureQueue()).toBeUndefined();
-        });
+                expect([dials().length, asked()]).toEqual([0, 0]);
+                const { client } = servingClient();
+                bring(asClient(client));
+                await status(shared);
+                const questions: unknown[] = [];
+                const answer = async (memory_capture: unknown) => {
+                    client.hostStatus = async (options?: unknown) => {
+                        questions.push(options);
+                        const context = { status: "ok", metrics: { memory_capture } };
+                        return {
+                            ...(await ownBuildStatus()),
+                            metrics: { components: { context } },
+                        };
+                    };
+                    return shared.captureQueue();
+                };
+                expect(await answer(CAPTURE_QUEUE)).toEqual(CAPTURE_QUEUE);
+                expect(await answer(undefined)).toBeUndefined();
+                expect(await answer({ ...CAPTURE_QUEUE, paused: -1 })).toBeUndefined();
+                const question = { timeoutMs: 500, expectedDaemonId: daemonId };
+                expect(questions).toEqual([question, question, question]);
+                client.authenticated = null;
+                expect(await answer(CAPTURE_QUEUE)).toBeUndefined();
+                expect(questions).toHaveLength(3);
+                client.authenticated = { daemonId };
+                client.hostStatus = async () => {
+                    throw new HostCallError("not_sent", "no answer in time", "deadline_expired");
+                };
+                expect(await shared.captureQueue()).toBeUndefined();
+            });
+        }
+        const made = createHostModuleClient("/tmp/unused-eidnara-host.json");
+        const read = spyOn(HostModuleTransport.prototype, "captureQueue");
+        try {
+            read.mockResolvedValue(CAPTURE_QUEUE);
+            expect(await made.captureQueue?.()).toEqual(CAPTURE_QUEUE);
+        } finally {
+            read.mockRestore();
+            made.end();
+        }
     });
 
     test("opens no route for a session that closed while the daemon was asked for its build", async () => {

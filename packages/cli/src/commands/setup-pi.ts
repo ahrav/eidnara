@@ -291,8 +291,7 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
         return 1;
     }
 
-    const { host } = user.document;
-    const store = storeFromBeforeText(isRecord(host) ? host.connection_file : undefined);
+    const store = storeFromBeforeText(loadUserTierConfigText(configPath, user.text ?? "{}"));
     if (store !== undefined) prompts.log.info(store);
 
     const versionTooOld =

@@ -97,7 +97,7 @@ export interface StatusDialogDeps {
     /** The settings of the project of now, whose root can change under an open dialog. Each refresh asks for them. */
     projectSettings?: () => Partial<StatusDialogDeps>;
     memoryNotice?: string;
-    /** The daemon's capture queue behind the last answer of `daemon`. */
+    /** The daemon's capture queue as read behind the last answer of `daemon`, and none behind a read that failed. */
     queue?: () => CaptureQueue | undefined;
     /** Why the session's requests are refused for as long as it stands so. */
     standingNotice?: string | undefined;

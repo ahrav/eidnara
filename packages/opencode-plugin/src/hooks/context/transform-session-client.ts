@@ -96,10 +96,10 @@ export interface RustModeModuleClient {
     /** A number for the connection that the next call uses. Behind another number the daemon can be another one. */
     generation?(): number;
     /**
-     * What the daemon last sampled of its capture queue, within `timeoutMs` or two seconds. It never rejects, and answers
-     * `undefined` behind a failed or late read.
+     * What the daemon that this client has met last sampled of its capture queue. It waits half a second, never rejects, and
+     * answers `undefined` without a live connection and behind a failed or late read.
      */
-    captureQueue?(timeoutMs?: number): Promise<CaptureQueue | undefined>;
+    captureQueue?(): Promise<CaptureQueue | undefined>;
     /** Lets the next call ask for a daemon that did not answer without waiting out the time between two tries. */
     endBackoff?(): void;
 }

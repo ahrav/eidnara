@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { CAPTURE_QUEUE, PAUSE_END } from "../testing/capture-queue-block";
+import { join } from "node:path";
+import { CAPTURE_QUEUE, ONE_RESTS, PAUSE_END, severalRest } from "../testing/capture-queue-block";
 import { captureQueueLines, parseCaptureQueue, triedMessagesText } from "./capture-queue";
 
 const QUEUE = {
@@ -43,48 +44,46 @@ describe("parseCaptureQueue", () => {
 });
 
 describe("triedMessagesText", () => {
-    const again =
-        "Only a session of a message's own project and harness tries it again, while capture is on.";
-    const doctor = (messages: string, pause: string) =>
-        `Calls for ${messages} to be read for memory failed or got no answer.${pause} ${again} The oldest message that waits has waited for 2 h. /eidnara-status in the harness says how many wait.`;
-    const status = (rest: string) =>
-        `Of the messages of all projects on this data root, ${rest} until ${PAUSE_END}. ${again}`;
+    const doctor = (tried: string, rest: string) =>
+        `${tried} to be read for memory; a long one counts as several.${rest} Only a session of a message's own project and harness tries it again, while capture is on. The oldest message that waits has waited for 2 h. eidnara daemon status shows the whole queue; /eidnara-status in the harness says how many of a session's project wait.`;
     const untried = { waiting: 4, leased: 3, prepared: 2 };
+    const one = "1 message on this data root was tried and still waits";
+    const three = "3 messages on this data root were tried and still wait";
 
     it("names what was tried and the end of the first pause, and says nothing where nothing was", () => {
-        for (const [retrying, paused, messages, pause, rest] of [
-            [
-                2,
-                1,
-                "3 messages that wait",
-                ` 1 rests until ${PAUSE_END}.`,
-                "1 rests after failed tries",
-            ],
+        for (const [retrying, paused, tried, rest, status] of [
+            [2, 1, three, ` 1 rests after failed tries until ${PAUSE_END}.`, ONE_RESTS],
             [
                 0,
                 3,
-                "3 messages that wait",
-                ` 3 rest, the first until ${PAUSE_END}.`,
-                "3 rest after failed tries, the first",
+                three,
+                ` 3 rest after failed tries, the first until ${PAUSE_END}.`,
+                severalRest(3),
             ],
-            [
-                0,
-                1,
-                "1 message that waits",
-                ` 1 rests until ${PAUSE_END}.`,
-                "1 rests after failed tries",
-            ],
-            [1, 0, "1 message that waits", "", undefined],
+            [0, 1, one, ` 1 rests after failed tries until ${PAUSE_END}.`, ONE_RESTS],
+            [1, 0, one, "", undefined],
         ] as const)
             for (const others of [{}, untried])
                 expect(
                     triedMessagesText({ ...CAPTURE_QUEUE, ...others, retrying, paused }),
-                ).toEqual({
-                    doctor: doctor(messages, pause),
-                    status: rest && status(rest),
-                });
+                ).toEqual({ doctor: doctor(tried, rest), status });
         expect(triedMessagesText({ ...CAPTURE_QUEUE, ...untried })).toBeUndefined();
         expect(triedMessagesText(undefined)).toBeUndefined();
+    });
+
+    it("shows the hour of the reader's own zone", () => {
+        const shown = new Date(Date.UTC(2026, 11, 27, 2, 36)).toLocaleString(undefined, {
+            dateStyle: "medium",
+            timeStyle: "short",
+            timeZone: "America/New_York",
+        });
+        expect(shown).not.toBe(PAUSE_END);
+        const block = JSON.stringify({ ...CAPTURE_QUEUE, paused: 1 });
+        const script = `import { triedMessagesText } from "${join(import.meta.dir, "capture-queue.ts")}";
+            console.log(triedMessagesText(${block}).status);`;
+        const env = { ...process.env, TZ: "America/New_York" };
+        const { stdout } = Bun.spawnSync([process.execPath, "-e", script], { env });
+        expect(stdout.toString()).toContain(` until ${shown}; `);
     });
 });
 

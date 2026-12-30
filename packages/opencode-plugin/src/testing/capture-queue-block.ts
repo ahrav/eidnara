@@ -18,8 +18,16 @@ export const CAPTURE_QUEUE: CaptureQueue = {
     sampled_at_ms: 1_798_337_218_984,
 };
 
-/** The end of the block's pause as each surface shows it. */
+/** The end of the block's pause as the doctors and the status show it. */
 export const PAUSE_END = new Date(Date.UTC(2026, 11, 27, 2, 36)).toLocaleString(undefined, {
     dateStyle: "medium",
     timeStyle: "short",
 });
+
+const AGAIN =
+    "Only a session of a message's own project and harness tries it again, while capture is on.";
+
+/** What a status says where one message rests, and where `count` do. Written by hand, and not taken from the code. */
+export const ONE_RESTS = `Of the messages of all projects on this data root, 1 rests after failed tries until ${PAUSE_END}; a long one counts as several. ${AGAIN}`;
+export const severalRest = (count: number) =>
+    `Of the messages of all projects on this data root, ${count} rest after failed tries, the first until ${PAUSE_END}; a long one counts as several. ${AGAIN}`;
