@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 pub const POLICY_REVISION: i64 = 1;
 #[cfg(test)]
 const REVISION_1_SOURCE_DIGEST: &str =
-    "66627c7cc2797e3de5e937c1b55e4b71de3b97c36f5a5933bf8b926c478f869e";
+    "c52dbedf73f5d46d69045b113b7ffbdb3916988e80057db4a11d79714c237a83";
 
 macro_rules! string_enum {
     ($name:ident { $($variant:ident => $value:literal),+ $(,)? }) => {
@@ -3019,13 +3019,11 @@ fn validate_trigger(
             match classes {
                 Some([Some(observed), backing, digest, project]) => {
                     let mut sensitivity = sensitivity_from_ledger(&observed)?;
-                    if let (Some(digest), Some(Ok(project))) = (
-                        digest,
-                        project.map(|project| crate::ProjectScope::new(&project)),
-                    ) {
-                        let class = (sensitivity, crate::ProviderEgress::LocalOnly);
+                    if let (Some(digest), Some(project)) = (digest, project) {
+                        let (tx, class) =
+                            (envelope.tx, (sensitivity, crate::ProviderEgress::LocalOnly));
                         (sensitivity, _) =
-                            super::cas::class_given_by(envelope.tx, &project, &digest, class)?;
+                            crate::cas::class_given_by(tx, &project, &digest, class)?;
                     }
                     if let Some(backing) = backing {
                         sensitivity = sensitivity.restrictive(sensitivity_from_ledger(&backing)?);
@@ -5463,7 +5461,8 @@ fn fold_given(tx: &Transaction<'_>, at: i64, drafts: &mut [Draft]) -> Result<(),
              CROSS JOIN evidence_meta e ON e.evidence_id IN ({shared} UNION ALL {own})
              LEFT JOIN commit_log c ON c.commit_seq=e.created_commit_seq
              LEFT JOIN object_registry r
-                ON r.object_id=e.object_id AND r.created_commit_seq=e.created_commit_seq"
+                ON r.object_id=e.object_id AND r.created_commit_seq=e.created_commit_seq
+             WHERE r.object_id IS NULL OR substr(c.operation_key,1,65) IS NOT p.exact_value||':'"
         )
     });
     // One entry for each draft, empty where it rests on nothing or is served nowhere.
@@ -5484,13 +5483,14 @@ fn fold_given(tx: &Transaction<'_>, at: i64, drafts: &mut [Draft]) -> Result<(),
         let Ok(holder) = crate::ProjectScope::new(&project) else {
             continue;
         };
+        // The statement has passed over the rows of a route of the project, and this does over the reviewer's.
         if key.is_some_and(|key| crate::evidence_holder::key_names(&key, &holder) == Some(true)) {
             continue;
         }
         let bytes = (project, digest);
         if !given.contains_key(&bytes) {
             let open = (Sensitivity::Normal, crate::ProviderEgress::LocalOnly);
-            let (class, _) = super::cas::class_given_by(tx, &holder, &bytes.1, open)?;
+            let (class, _) = super::cas::class_given_by(tx, &bytes.0, &bytes.1, open)?;
             given.insert(bytes.clone(), class);
         }
         let latest = &mut drafts[draft as usize].latest;

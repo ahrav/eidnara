@@ -1885,15 +1885,20 @@ fn fold_classes(
     })
 }
 
-/// `class` folded with every class that `project` has given the bytes of `digest`, by references live and ended, and with
-/// those of the rows whose holder cannot be told. An axis that starts at its strictest reads no row.
+/// `class` folded with every class that the project of the digest `project` has given the bytes of `digest`, by references
+/// live and ended, and with those of the rows whose holder cannot be told. An axis that starts at its strictest reads no
+/// row.
 pub(crate) fn class_given_by(
     tx: &rusqlite::Transaction<'_>,
-    project: &ProjectScope,
+    project: &str,
     digest: &str,
     class: Class,
 ) -> Result<Class, KernelError> {
-    let given = fold_classes(tx, digest, class, Some(project), &Ahead::new(), None)?;
+    // A scope can name what is no project's digest, which gives nothing.
+    let Ok(project) = ProjectScope::new(project) else {
+        return Ok(class);
+    };
+    let given = fold_classes(tx, digest, class, Some(&project), &Ahead::new(), None)?;
     Ok((given.sensitivity, given.egress))
 }
 

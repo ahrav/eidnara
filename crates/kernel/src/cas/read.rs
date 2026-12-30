@@ -305,7 +305,7 @@ fn egress_facts_tx(
     }
     // A live row of the project's own has the class of its ended references too. One of no readable holder has not.
     if rests_on_nobodys && let (Some(asker), Some(class)) = (asker, stored_class) {
-        stored_class = Some(class_given_by(tx, asker, digest, class)?);
+        stored_class = Some(class_given_by(tx, asker.digest(), digest, class)?);
     }
     Ok(ArtifactEgressFacts {
         eligibility: eligibility_for(stored_class, destination),

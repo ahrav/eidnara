@@ -166,6 +166,28 @@ fn project_term(project: &ProjectScope) -> ScopeTermSpec {
     }
 }
 
+/// The decision `id` in the scope of the record `of`, as the revision `revision` of that record's source.
+fn decision_of(id: &str, of: &str, revision: i64, evidence_id: Option<String>) -> DecisionSpec {
+    DecisionSpec {
+        decision_id: format!("decision-{id}"),
+        object_id: id.to_string(),
+        domain_id: "domain".to_string(),
+        proposition_id: None,
+        scope_id: Some(format!("scope-{of}")),
+        anchor_id: None,
+        evidence_id,
+        decision_kind: "memory".to_string(),
+        payload: DecisionPayload {
+            summary: format!("made-up record {id}"),
+            rationale: String::new(),
+        },
+        source_kind: "repo".to_string(),
+        source_id: format!("source-{of}"),
+        source_revision: revision,
+        sensitivity: Sensitivity::Normal,
+    }
+}
+
 /// The decision `id` in a scope of `term`, which cites `evidence_id`, and the observation `observation-{id}` of its source.
 fn insert_record(
     envelope: &mut kernel::Envelope<'_>,
@@ -183,24 +205,7 @@ fn insert_record(
         sensitivity: Sensitivity::Normal,
         terms: vec![term],
     })?;
-    envelope.insert_decision(DecisionSpec {
-        decision_id: format!("decision-{id}"),
-        object_id: id.to_string(),
-        domain_id: "domain".to_string(),
-        proposition_id: None,
-        scope_id: Some(format!("scope-{id}")),
-        anchor_id: None,
-        evidence_id,
-        decision_kind: "memory".to_string(),
-        payload: DecisionPayload {
-            summary: format!("made-up record {id}"),
-            rationale: String::new(),
-        },
-        source_kind: "repo".to_string(),
-        source_id: format!("source-{id}"),
-        source_revision: 1,
-        sensitivity: Sensitivity::Normal,
-    })?;
+    envelope.insert_decision(decision_of(id, id, 1, evidence_id))?;
     envelope.insert_admission_observation_for_test(
         &format!("observation-{id}"),
         "code_present",
@@ -6730,6 +6735,73 @@ fn an_admission_records_the_class_that_its_project_gave_the_observed_bytes() {
                 !declared_by_its_own,
                 "{key}"
             );
+        }
+    }
+}
+
+/// A decision and an observation that cite evidence of no readable holder are stored at the class that their scope's
+/// project has given the bytes, at an insert and at a correction, and another project's class is no part of it. It
+/// rejects a row that is stored at the class of the cited row alone.
+#[test]
+fn a_new_row_is_stored_at_the_class_that_its_project_gave_the_cited_bytes() {
+    let observation = |id: &str, source: &str, revision| kernel::ObservationSpec {
+        observation_id: format!("observation-of-{id}"),
+        object_id: id.to_string(),
+        domain_id: "domain".to_string(),
+        proposition_id: None,
+        scope_id: Some("scope-ours".to_string()),
+        anchor_id: None,
+        evidence_id: Some("backing-evidence".to_string()),
+        observation_kind: "note".to_string(),
+        payload: kernel::ObservationPayload {
+            summary: "made-up".to_string(),
+            classification: "note".to_string(),
+            detail: None,
+        },
+        observed_at: 1,
+        dependencies: Vec::new(),
+        source_kind: "repo".to_string(),
+        source_id: source.to_string(),
+        source_revision: revision,
+        sensitivity: Sensitivity::Normal,
+    };
+    let cited = || Some("backing-evidence".to_string());
+    for (declared_by, stored) in [("1", "secret"), ("2", "normal")] {
+        let directory = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(directory.path()).unwrap();
+        let [ours, holder] =
+            ["1", declared_by].map(|of| ProjectScope::new(&of.repeat(64)).unwrap());
+        seed_record_domain(&store);
+        ingest_evidence(&store, "backing", "domain", Sensitivity::Normal);
+        let ahead = store.commit(intent("ahead"), |envelope| {
+            insert_record(envelope, "ours", project_term(&ours), cited())?;
+            envelope.insert_observation(observation("seen", "seen", 1))?;
+            Ok(String::new())
+        });
+        ahead.unwrap();
+        let key = format!("{}:artifact_ingest:strict", holder.digest());
+        let secret = Sensitivity::Secret;
+        ingest_evidence_of(&store, &key, "strict", "evidence backing", &holder, secret);
+        let behind = store.commit(intent("behind"), |envelope| {
+            envelope.insert_decision(decision_of("next", "ours", 1, cited()))?;
+            envelope.insert_observation(observation("next-seen", "next-seen", 1))?;
+            envelope.correct_decision("ours", decision_of("corrected", "ours", 2, cited()))?;
+            envelope.correct_observation("seen", observation("corrected-seen", "seen", 2))?;
+            Ok(String::new())
+        });
+        behind.unwrap();
+        for (object_id, class) in [
+            ("ours", "normal"),
+            ("seen", "normal"),
+            ("next", stored),
+            ("next-seen", stored),
+            ("corrected", stored),
+            ("corrected-seen", stored),
+        ] {
+            let sql = format!(
+                "SELECT sensitivity_class FROM object_registry WHERE object_id='{object_id}'"
+            );
+            assert_eq!(inspect_text(directory.path(), &sql), class, "{object_id}");
         }
     }
 }
