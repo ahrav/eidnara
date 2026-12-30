@@ -2865,10 +2865,7 @@ impl HandlerCore {
             return Some("off");
         }
         let project = capture_project(binding);
-        if store
-            .refuses_capture_of(&binding.session, &project)
-            .unwrap_or(false)
-        {
+        if store.refuses_capture_of(&binding.session, &project).ok()? {
             return Some("refused");
         }
         match looked? {

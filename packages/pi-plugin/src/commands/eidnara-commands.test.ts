@@ -761,7 +761,7 @@ describe("Pi /eidnara-status", () => {
             ["on", [undefined, undefined], [on, on, on]],
             ["on", ["off", undefined], [on, off, undefined]],
             ["off", ["off", undefined], [off, off, undefined]],
-            ["refused", ["refused", undefined], [refused, refused, undefined]],
+            ["refused", [undefined], [refused, undefined]],
             ["on", ["refused", undefined], [on, refused, undefined]],
             ["on", ["another connection", undefined], [on, undefined, undefined]],
             ["on", ["no answer"], [on, undefined]],

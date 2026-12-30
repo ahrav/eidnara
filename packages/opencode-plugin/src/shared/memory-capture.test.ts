@@ -871,10 +871,11 @@ describe("what a status says of memory", () => {
             expect(memoryStatusText({ ...waits, capture }, "A notice.", undefined, false)).toBe(
                 `${CAPTURE_IS_OFF} ${counted}`,
             );
-        // A daemon that says nothing of capture leaves the text as it is.
-        expect(memoryStatusText(waits, "A notice.", undefined, false)).toBe(
-            memoryStatusText(waits, "A notice."),
-        );
+        // A daemon that says nothing of capture, or a word that this text does not know, leaves the text as it is.
+        for (const capture of [undefined, "a later word"])
+            expect(memoryStatusText({ ...waits, capture }, "A notice.", undefined, false)).toBe(
+                memoryStatusText(waits, "A notice."),
+            );
     });
 });
 
