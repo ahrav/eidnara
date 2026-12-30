@@ -1,0 +1,69 @@
+{
+ "abstain": "UNKNOWN",
+ "tasks": [
+  {
+   "prompt": "Quick question about this project: what did we settle on for the pilot radio channel? Answer with just the value (or UNKNOWN if we never settled it).",
+   "query": "pilot radio channel",
+   "required": "amber-otter-31",
+   "replaced": []
+  },
+  {
+   "prompt": "What is the locker for unclaimed crates on the north quay? Answer with just the value (or UNKNOWN if we never settled it).",
+   "query": "locker for unclaimed crates on the north quay",
+   "required": "zebra-finch-88",
+   "replaced": []
+  },
+  {
+   "prompt": "Quick question about this project: what did we settle on for the harbor dredge depth? Answer with just the value (or UNKNOWN if we never settled it).",
+   "query": "harbor dredge depth",
+   "required": "41877",
+   "replaced": [
+    "52913"
+   ]
+  },
+  {
+   "prompt": "Quick question about this project: what did we settle on for the ferry berth limit? Answer with just the value (or UNKNOWN if we never settled it).",
+   "query": "ferry berth limit",
+   "required": "48213",
+   "replaced": [
+    "30111"
+   ]
+  },
+  {
+   "prompt": "Quick question about this project: what did we settle on for the mooring fee tier? Answer with just the value (or UNKNOWN if we never settled it).",
+   "query": "mooring fee tier",
+   "required": null,
+   "replaced": []
+  }
+ ],
+ "captures": [
+  {
+   "category": "PROJECT_RULES",
+   "quote": "Decision for the record: the harbor dredge depth is 52913."
+  },
+  {
+   "category": "PROJECT_RULES",
+   "quote": "After the review we agreed the harbor dredge depth will be 41877."
+  },
+  {
+   "category": "PROJECT_RULES",
+   "quote": "Decision for the record: the ferry berth limit is 30111."
+  },
+  {
+   "category": "PROJECT_RULES",
+   "quote": "Change of plan: set the ferry berth limit to 48213; 30111 turned out to be wrong."
+  },
+  {
+   "category": "PROJECT_RULES",
+   "quote": "Let's lock it in: pilot radio channel = amber-otter-31."
+  },
+  {
+   "category": "PROJECT_RULES",
+   "quote": "Decision for the record: the crane inspection interval is 63127."
+  },
+  {
+   "category": "PROJECT_RULES",
+   "quote": "Note for later: the locker for unclaimed crates on the north quay is zebra-finch-88."
+  }
+ ]
+}

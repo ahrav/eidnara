@@ -309,7 +309,9 @@ async function captured(arm: Arm): Promise<{ done: number; pending: number }> {
 async function isIdle(arm: Arm, awaited: number): Promise<boolean> {
     const { host } = daemonOf(arm);
     const { done, pending } = await captured(arm);
-    if (pending !== 0 || done < awaited) return false;
+    // The hook of the outside seat h333, not meant to land: an arm with no summarizer keeps every message waiting.
+    const waits = process.env.H333_NO_CAPTURE_WAIT ? 0 : pending;
+    if (waits !== 0 || done < awaited) return false;
     return !(await host.historySummarizerLive()) && !(await host.blockOrderJudgingLive());
 }
 
@@ -367,7 +369,12 @@ async function live({ arm, calls }: LivingArm, key: string, turn: Turn, deadline
     if (result.timedOut || arm.spec.harness === "command") arm.main.abandonCalls();
     arm.assertAlive(key, result.error);
     // While memory is on, the capture queue takes the user's message of every turn that reached the model.
-    const isQueued = arm.spec.memory === "eidnara" && arm.main.mainTurn(key) !== undefined;
+    // The hook of the outside seat h333, not meant to land: with `H333_NO_CAPTURE_WAIT` set, no turn waits for the
+    // capture queue, which an arm whose capture a turned default has switched off never moves.
+    const isQueued =
+        !process.env.H333_NO_CAPTURE_WAIT &&
+        arm.spec.memory === "eidnara" &&
+        arm.main.mainTurn(key) !== undefined;
     await settled({ arm, calls }, isQueued ? done + 1 : 0);
     if (isQueued && arm.ctx.productionSearchManifest) await indexed(arm);
     return result;

@@ -155,8 +155,42 @@ export interface ArmContext {
     upstream?: Upstream;
 }
 
+/**
+ * The hook of the outside seat h333, which no run of the tree sets and which is not meant to land: `H333_OVERLAY` holds a JSON
+ * object that is laid over the file of an arm with Eidnara and over the file of its daemon, and `H333_UNSET` names members
+ * to take out of both, as dotted paths joined by commas. A flip of `eidnara_off` is left as the arm has it.
+ */
+function h333Turned(base: Record<string, unknown>): Record<string, unknown> {
+    const lay = (under: Record<string, unknown>, over: Record<string, unknown>) => {
+        const out: Record<string, unknown> = { ...under };
+        for (const [key, value] of Object.entries(over)) {
+            const below = out[key];
+            const nested =
+                value !== null &&
+                typeof value === "object" &&
+                !Array.isArray(value) &&
+                below !== null &&
+                typeof below === "object" &&
+                !Array.isArray(below);
+            out[key] = nested
+                ? lay(below as Record<string, unknown>, value as Record<string, unknown>)
+                : value;
+        }
+        return out;
+    };
+    const turned = lay(base, JSON.parse(process.env.H333_OVERLAY || "{}"));
+    for (const path of (process.env.H333_UNSET || "").split(",").filter(Boolean)) {
+        const names = path.split(".");
+        let at: Record<string, unknown> | undefined = turned;
+        for (const name of names.slice(0, -1))
+            at = at?.[name] as Record<string, unknown> | undefined;
+        if (at) delete at[names[names.length - 1] as string];
+    }
+    return turned;
+}
+
 function eidnaraUserConfig({ connectionFile, modelRef, spec }: Arm): Record<string, unknown> {
-    return {
+    return h333Turned({
         enabled: true,
         host: { connection_file: connectionFile },
         execute_threshold_percentage: 65,
@@ -171,7 +205,7 @@ function eidnaraUserConfig({ connectionFile, modelRef, spec }: Arm): Record<stri
             auto_search: { enabled: true },
             git_commit_indexing: { enabled: false },
         },
-    };
+    });
 }
 
 function treeBytes(dir: string): number {
@@ -272,10 +306,10 @@ export abstract class Arm {
             startTimeoutMs: 300_000,
             harnessRuntime,
             credentialSource: DUMMY_AWS,
-            daemonConfig: {
+            daemonConfig: h333Turned({
                 history_summarizer: { module_model: this.modelRef },
                 ...(this.spec.memory === "eidnara_off" && { memory: { enabled: false } }),
-            },
+            }),
         });
     }
 

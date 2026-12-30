@@ -1,0 +1,17 @@
+{
+  "abstain": "UNKNOWN",
+  "tasks": [
+    { "prompt": "Quick question about this station: what did we settle on for the gauge sampling interval? Answer with just the value (or UNKNOWN if we never settled it).", "query": "gauge sampling interval", "required": "64219", "replaced": ["57303"] },
+    { "prompt": "Quick question about this station: what did we settle on for the buoy calibration offset? Answer with just the value (or UNKNOWN if we never settled it).", "query": "buoy calibration offset", "required": "20417", "replaced": ["18803"] },
+    { "prompt": "Quick question about this station: what did we settle on for the station uplink channel? Answer with just the value (or UNKNOWN if we never settled it).", "query": "station uplink channel", "required": "kelp-harbor-58", "replaced": [] },
+    { "prompt": "Quick question about this station: what did we settle on for the anchor chain length? Answer with just the value (or UNKNOWN if we never settled it).", "query": "anchor chain length", "required": null, "replaced": [] }
+  ],
+  "captures": [
+    { "category": "PROJECT_RULES", "quote": "Decision for the record: the gauge sampling interval is 57303." },
+    { "category": "PROJECT_RULES", "quote": "After the harbor review we agreed the gauge sampling interval will be 64219." },
+    { "category": "PROJECT_RULES", "quote": "Decision for the record: the buoy calibration offset is 18803." },
+    { "category": "PROJECT_RULES", "quote": "Change of plan: set the buoy calibration offset to 20417; 18803 turned out to be wrong." },
+    { "category": "PROJECT_RULES", "quote": "Let's lock it in: station uplink channel = kelp-harbor-58." },
+    { "category": "PROJECT_RULES", "quote": "Decision for the record: the tide table refresh hour is 71155." }
+  ]
+}
