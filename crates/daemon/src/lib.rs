@@ -42396,7 +42396,7 @@ mod tests {
     /// Behind alice's accepted pass each request of bob's that asks the lineage rule is answered its one refusal, in the
     /// process that ran her pass and behind a restart, and her rows stand as they were, her history segments among them. It
     /// rejects a guard at the status and the delete alone, one that a window with her stored messages lifts, and one that
-    /// a descent from her session passes by.
+    /// a descent from her session passes by, whether the edge names it as its prior or in a constituent alone.
     #[tokio::test(flavor = "current_thread")]
     async fn a_second_person_on_a_root_is_refused_the_first_persons_session() {
         for restart in [false, true] {
@@ -42418,8 +42418,15 @@ mod tests {
             {
                 assert_refused_to(&handler, &store, HIS, request).await;
             }
-            assert_refused_to(&handler, &store, HIS_FORK, descent.clone()).await;
-            assert_eq!(rows_of(&store, "fork"), (None, 0, Vec::new()));
+            let by_a_constituent = json!([["unmarked", "ses", 2], ["ses", "fork", 3]]);
+            for descent in [
+                descent.clone(),
+                fork_of("ses", json!([])),
+                fork_of("unmarked", by_a_constituent),
+            ] {
+                assert_refused_to(&handler, &store, HIS_FORK, descent).await;
+                assert_eq!(rows_of(&store, "fork"), (None, 0, Vec::new()));
+            }
             assert_eq!(rows_of(&store, "ses"), rows);
             assert_served_both_segments(&handler, HERS).await;
             let descended = accepted_pass(&handler, HER_FORK, descent).await;
@@ -42592,6 +42599,30 @@ mod tests {
             root_values(&root, &[ALICES_TERM])
         );
         assert_refused_to(&handler, &store, HIS_FORK, status).await;
+    }
+
+    /// A session that an earlier build made holds its cache row and its root's row and no mark, as one of a route that names
+    /// nobody: a person's descent from it is served and leaves it without a mark. Behind another person's accepted pass on
+    /// it, a descent onto a fresh session is refused and copies nothing.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_descent_from_a_session_without_a_mark_is_served_until_another_person_marks_it() {
+        let (_, store, _dir, root) = session_made_by(NOBODYS, default_test_config()).await;
+        let handler = restarted_with_persons(&store, &root);
+        let descent = fork_of("ses", json!([["ses", "fork", 3]]));
+        let descended = accepted_pass(&handler, HIS_FORK, descent.clone()).await;
+        assert_eq!(descended["lineage_descent_disposition"], "descended");
+        assert_eq!(rows_of(&store, "fork").1, 3);
+        assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[]));
+
+        accepted_pass(&handler, HERS, stored_window()).await;
+        assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[ALICES_TERM]));
+        let mut fresh = binding_with_harness(root.to_str().unwrap(), OPENCODE_HARNESS, "fresh");
+        fresh.principal = Some("bob".to_owned());
+        handler.bind_route(test_route(19), fresh);
+        let mut onto_the_fresh = fork_of("ses", json!([["ses", "fresh", 3]]));
+        onto_the_fresh["session_id"] = json!("fresh");
+        assert_refused_to(&handler, &store, 19, onto_the_fresh).await;
+        assert_eq!(rows_of(&store, "fresh"), (None, 0, Vec::new()));
     }
 
     /// The guard goes by the root. At a second root bob's pass that shows the stored messages joins the session, whoever
