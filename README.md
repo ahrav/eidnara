@@ -1459,8 +1459,8 @@ installed, Pi moves its file to the trash: remove that one file there too if you
 - What stays: the memories made of what you typed in the session, also where other sessions were shown them, the text
   of the agent's notes, and your backups. With source capture turned on, the records of commands that failed stay too,
   as memories of the project, and can quote what a command printed. The session's id stays with these memories, with
-  the paths of files that the session used, and in a record without text of which memories it was shown, and, for 30
-  days, in a note of the delete that holds no text. [Erasing one
+  the paths of files that the session used, and in a record without text of which memories it was shown, and, for at
+  least 30 days, in a note of the delete that holds no text. [Erasing one
   memory](#erasing-one-memory) says how one of these memories goes. A session that you made of this one by `/fork` or
   `/clone` has the messages up to that point as its own: delete it in the same way.
 - What it leaves out: a session that you used in two projects, and it says how many those are; one whose folder is
@@ -1472,8 +1472,8 @@ installed, Pi moves its file to the trash: remove that one file there too if you
 - What it answers: deleted, not confirmed, or left alone, as where the file is back by then. Nothing is sent again by
   itself. Run the command again to see whether it still shows the session.
 - A Pi that still has the session open stores it anew with its next request, and Eidnara takes no memory from what you
-  typed there ahead of the delete, and takes what you type behind it as new. It knows the delete for 30 days: what
-  the agent said in a file that you put back later can be read again. That Pi also writes a file at the
+  typed there ahead of the delete, and takes what you type behind it as new. It knows the delete for at least 30 days:
+  what the agent said in a file that you put back later than that can be read again. That Pi also writes a file at the
   old place, which Pi itself does not list. The command shows the session again once you have closed that Pi and
   removed that file by hand.
 
