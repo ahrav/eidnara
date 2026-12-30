@@ -9396,9 +9396,14 @@ impl HandlerCore {
             }
         };
         // The prototype of outside seat h298: what a pass has withheld stays withheld.
-        if let Err(error) =
-            transform::hold_withheld(&store, &parsed.session_id, &mut projection, false)
-        {
+        let held = transform::hold_withheld(
+            &store,
+            &parsed.session_id,
+            transient_tools,
+            &mut projection,
+            false,
+        );
+        if let Err(error) = held {
             return Self::retryable_wrapup_response(
                 RetryableWrapupReason::SnapshotUnavailable,
                 format!("wrapup boundary assembly failed: {error}"),

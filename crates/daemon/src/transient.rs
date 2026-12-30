@@ -50,6 +50,11 @@ impl TransientTools {
         Self::of(["*".to_owned()])
     }
 
+    /// Whether this is the list of a file that cannot be read. A file cannot hold the empty beginning itself.
+    pub(crate) fn is_every(&self) -> bool {
+        matches!(&*self.names, [name] if name == "*")
+    }
+
     /// No tool, for a projection whose blocks reach no row.
     pub(crate) fn none() -> &'static Self {
         static NONE: LazyLock<TransientTools> = LazyLock::new(TransientTools::default);
@@ -227,4 +232,29 @@ pub(crate) fn note_withheld_before(session_id: &str, calls: Vec<String>) {
 pub(crate) fn was_withheld_before(session_id: &str, call_id: Option<&str>) -> bool {
     let held = (WITHHELD_BEFORE.lock()).unwrap_or_else(PoisonError::into_inner);
     call_id.is_some_and(|call| (held.get(session_id)).is_some_and(|calls| calls.contains(call)))
+}
+
+/// The same prototype's second part, the cause of a word: the results that a session's pass first withheld under a
+/// list that could not be read, and that no readable list has named since, by the store's number in the process
+/// (`MemoryStore::tag_cache_namespace`), the session and the block. The word of such a result does not hold behind the
+/// repair. It stands in a map of the process, so a daemon that ended between takes the word for one that holds.
+static UNREAD_ONLY: LazyLock<Mutex<BTreeSet<(u64, String, String)>>> =
+    LazyLock::new(Default::default);
+
+/// Takes down, or with `is_only` unset takes back, that `block_id` of `session_id` in `store` is withheld for no cause
+/// but a list that could not be read.
+pub(crate) fn note_unread_only(store: u64, session_id: &str, block_id: &str, is_only: bool) {
+    let mut unread = (UNREAD_ONLY.lock()).unwrap_or_else(PoisonError::into_inner);
+    let key = (store, session_id.to_owned(), block_id.to_owned());
+    if is_only {
+        unread.insert(key);
+    } else {
+        unread.remove(&key);
+    }
+}
+
+/// Whether `block_id` of `session_id` in `store` was withheld for no cause but a list that could not be read.
+pub(crate) fn was_unread_only(store: u64, session_id: &str, block_id: &str) -> bool {
+    let unread = (UNREAD_ONLY.lock()).unwrap_or_else(PoisonError::into_inner);
+    unread.contains(&(store, session_id.to_owned(), block_id.to_owned()))
 }

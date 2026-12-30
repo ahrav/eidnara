@@ -3838,7 +3838,13 @@ fn apply_additive_only(
     let projection_started_at = Instant::now();
     let ingress = normalize_synthetic_todo_ingress(req);
     let mut projection = ingress.projection.project(ctx.transient_tools)?;
-    hold_withheld(store, &req.session_id, &mut projection, false)?;
+    hold_withheld(
+        store,
+        &req.session_id,
+        ctx.transient_tools,
+        &mut projection,
+        false,
+    )?;
     let live = projection
         .blocks
         .iter()
@@ -4566,7 +4572,13 @@ fn apply_once(
     } else {
         initial_projection
     };
-    hold_withheld(store, &req.session_id, &mut projection, true)?;
+    hold_withheld(
+        store,
+        &req.session_id,
+        ctx.transient_tools,
+        &mut projection,
+        true,
+    )?;
     let projection = projection;
     timings.projection_blocks = projection.blocks.len();
     check_window_form(req, &projection)?;
@@ -7206,22 +7218,41 @@ fn relisted(stored: &[BlockIdentity], vector: &[BlockIdentity]) -> Option<Vec<Bl
 
 /// A prototype of outside seat h298, for one rule: what a pass has withheld stays withheld. A tool result whose `stored`
 /// identity holds the fixed word is a transient result of this pass too, whatever the route's list says of its tool
-/// now. Answers the call ids of the results that it marks.
+/// now. The word has a cause: one that came from nothing but a list that could not be read
+/// ([`crate::transient::was_unread_only`]) does not hold, so a repaired list that does not name the tool lets the result
+/// go as it does without the rule. Answers the call ids of the results that it marks.
 fn keep_withheld(
+    store: u64,
+    session_id: &str,
+    tools: &TransientTools,
     projection: &mut FlatProjection,
     stored: &BTreeMap<String, Vec<BlockIdentity>>,
 ) -> Vec<String> {
     let mut calls = Vec::new();
     for block in &mut projection.blocks {
-        if block.transient || block.synthetic || block.kind_tag != "tool_result" {
+        if block.synthetic || block.kind_tag != "tool_result" {
             continue;
         }
-        let was_withheld = (stored.get(&block.mid))
+        let holds_word = (stored.get(&block.mid))
             .and_then(|identities| identities.get(block.block_index))
             .is_some_and(|identity| {
                 identity.kind_tag == "tool_result" && identity.byte_fingerprint == TRANSIENT_DIGEST
             });
-        if !was_withheld {
+        if block.transient {
+            // A list that cannot be read is the cause only of a word that no pass stored ahead of it, and a list that
+            // names the tool is a cause that stays.
+            if !tools.is_every() {
+                crate::transient::note_unread_only(store, session_id, &block.id, false);
+            } else if !holds_word {
+                crate::transient::note_unread_only(store, session_id, &block.id, true);
+            }
+            continue;
+        }
+        if !holds_word {
+            continue;
+        }
+        if crate::transient::was_unread_only(store, session_id, &block.id) {
+            crate::transient::note_unread_only(store, session_id, &block.id, false);
             continue;
         }
         block.transient = true;
@@ -7235,11 +7266,12 @@ fn keep_withheld(
     calls
 }
 
-/// [`keep_withheld`] over the identities that the store holds of the projection's messages. With `notes`, source
-/// capture is told the calls ([`crate::transient::was_withheld_before`]).
+/// [`keep_withheld`] over the identities that the store holds of the projection's messages, under the route's `tools`.
+/// With `notes`, source capture is told the calls ([`crate::transient::was_withheld_before`]).
 pub(crate) fn hold_withheld(
     store: &MemoryStore,
     session_id: &str,
+    tools: &TransientTools,
     projection: &mut FlatProjection,
     notes: bool,
 ) -> Result<(), MemoryStoreError> {
@@ -7247,7 +7279,13 @@ pub(crate) fn hold_withheld(
         .map(String::as_str)
         .collect();
     let stored = store.load_block_identities(session_id, &mids)?;
-    let calls = keep_withheld(projection, &stored);
+    let calls = keep_withheld(
+        store.tag_cache_namespace(),
+        session_id,
+        tools,
+        projection,
+        &stored,
+    );
     if notes {
         crate::transient::note_withheld_before(session_id, calls);
     }
@@ -25430,12 +25468,15 @@ pub(crate) mod tests {
             let core = s.load("ses").unwrap().core;
             let strip = frozen_trailing_blank_decision(&core, "a1");
             assert_eq!(strip, Some(FrozenTrailingBlankDecision::Strip), "{step}");
-            // The identity takes no blank in. It followed the list, so that a run which read the message under the other
-            // list found another one at its commit; under the prototype of outside seat h298 it keeps the word of the
-            // pass that withheld the result, whatever the list says since, and the result stays what the run was shown.
+            // The identity follows the list and takes no blank in, so a run that read the message under the other list
+            // finds another one at its commit.
             let identity = &s.all_block_identities_for_test("ses")["a1"];
             let is_word = identity[2].byte_fingerprint == TRANSIENT_DIGEST;
-            assert_eq!((identity.len(), is_word), (3, true), "{step}");
+            assert_eq!(
+                (identity.len(), is_word),
+                (3, tools.matches("vault")),
+                "{step}"
+            );
         }
     }
 
