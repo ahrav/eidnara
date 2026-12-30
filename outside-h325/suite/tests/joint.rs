@@ -1,0 +1,191 @@
+// The harness of the second repository: one run of a directory of case files against one provider,
+// at the interface or through this host's program, written out as the suite's own report.
+// Each choice comes from the environment so that one built test serves every run of the table.
+use portable_conformance::{
+    BuildProvider, Provider, Report, ScriptedProvider, ThroughProgram, Variation, fixtures_dir,
+    fixtures_version_2_dir, run_dir,
+};
+#[path = "support/through_host.rs"]
+mod through_host;
+
+use std::ffi::OsString;
+use std::os::unix::fs::DirBuilderExt;
+use std::path::{Path, PathBuf};
+
+fn var(name: &str) -> String {
+    std::env::var(name).unwrap_or_else(|_| panic!("{name} is not set"))
+}
+
+/// Runs `dir` on `provider`, through the program where one is named, and hands the provider back for its stop.
+fn one_run<P: Provider + Send + 'static>(
+    provider: P,
+    dir: &Path,
+    revision: &str,
+    pipes: &Path,
+) -> (Result<Report, String>, P) {
+    match std::env::var("H325_PROGRAM") {
+        Ok(program) if !program.is_empty() => {
+            let program: Vec<OsString> = program.split('\n').map(OsString::from).collect();
+            if std::env::var("H325_FORM").as_deref() == Ok("host") {
+                // The seat's own form, which carries version 2: see tests/support/through_host.rs.
+                let mut through = through_host::ThroughHost::new(provider, program, pipes.to_path_buf());
+                let report = run_dir(&mut through, dir, revision).map_err(|e| format!("{e:?}"));
+                return (report, through.into_inner());
+            }
+            let mut through = ThroughProgram::new(provider, program, Vec::new(), pipes.to_path_buf())
+                .varied(&variations());
+            let report = run_dir(&mut through, dir, revision).map_err(|e| format!("{e:?}"));
+            let provider = through.into_inner().expect("the program ends as a gateway ends");
+            (report, provider)
+        }
+        _ => {
+            let mut provider = provider;
+            let report = run_dir(&mut provider, dir, revision).map_err(|e| format!("{e:?}"));
+            (report, provider)
+        }
+    }
+}
+
+#[test]
+fn joint_run() {
+    let fixtures = match var("H325_FIXTURES").as_str() {
+        "v1" => fixtures_dir(),
+        "v2" => fixtures_version_2_dir(),
+        other => PathBuf::from(other),
+    };
+    let revision = var("H325_HOST_REVISION");
+    let out = var("H325_OUT");
+    let scratch = PathBuf::from(var("H325_SCRATCH"));
+    let report = match var("H325_PROVIDER").as_str() {
+        "build" => {
+            let data = (0..1000)
+                .map(|n| scratch.join(format!("d{}-{n}", std::process::id())))
+                .find(|name| std::fs::DirBuilder::new().mode(0o700).create(name).is_ok())
+                .expect("a data root in the scratch directory");
+            let repository = fixtures_dir().ancestors().nth(3).unwrap().to_path_buf();
+            let config = OsString::from(var("H325_CONFIG"));
+            let provider = BuildProvider::from_build_file(
+                &repository.join("release/contract-build-linux-x64-gnu.tar.xz.b32"),
+                Path::new("build/payload/bin/eidnara-host"),
+                Path::new("build"),
+                vec![(OsString::from("XDG_CONFIG_HOME"), config)],
+                &data,
+            )
+            .unwrap();
+            let (report, mut provider) = one_run(provider, &fixtures, &revision, &data);
+            provider.stop().unwrap();
+            std::fs::remove_dir_all(&data).unwrap();
+            report
+        }
+        "launcher" => {
+            // This host in the gateway place of the pinned build, behind a launcher of its own.
+            let data = (0..1000)
+                .map(|n| scratch.join(format!("d{}-{n}", std::process::id())))
+                .find(|name| std::fs::DirBuilder::new().mode(0o700).create(name).is_ok())
+                .expect("a data root in the scratch directory");
+            let env = ["XDG_CONFIG_HOME", "PATH", "HOME", "H325_BUILD", "H325_HOST", "H325_ANSWER_LOG", "H325_DISCARD_LOG", "EIDNARA_HOST_TEST_PHASE_CAP_MS", "EIDNARA_HOST_TEST_ALLOW_SELF_EXEC"]
+                .iter()
+                .filter_map(|name| Some((OsString::from(name), OsString::from(std::env::var(name).ok()?))))
+                .collect();
+            let launch = portable_conformance::Launch {
+                launcher: PathBuf::from(var("H325_LAUNCHER")),
+                start_args: var("H325_START_ARGS").split('\n').map(OsString::from).collect(),
+                env,
+            };
+            let provider = BuildProvider::new(launch, &data).unwrap();
+            let (report, mut provider) = one_run(provider, &fixtures, &revision, &data);
+            provider.stop().unwrap();
+            std::fs::remove_dir_all(&data).unwrap();
+            report
+        }
+        scripted => {
+            let provider = match scripted {
+                "scripted" => ScriptedProvider::new(),
+                "scripted-both" => ScriptedProvider::both_versions(),
+                "scripted-write" => ScriptedProvider::optional_operations().with_write(),
+                other => panic!("unknown provider {other}"),
+            };
+            let pipes = scratch.join(format!("p{}", std::process::id()));
+            std::fs::DirBuilder::new().mode(0o700).create(&pipes).unwrap();
+            let (report, _provider) = one_run(provider, &fixtures, &revision, &pipes);
+            std::fs::remove_dir_all(&pipes).unwrap();
+            report
+        }
+    };
+    let text = match &report {
+        Ok(report) => serde_json::to_string_pretty(report).unwrap(),
+        Err(refused) => format!("{{\"refused\":{}}}", serde_json::to_string(refused).unwrap()),
+    };
+    std::fs::write(&out, text + "\n").unwrap();
+}
+
+/// The variations that `H325_VARIED` names, words apart, `all` for every one: how a far end writes each answer line.
+fn variations() -> Vec<Variation> {
+    let named = std::env::var("H325_VARIED").unwrap_or_default();
+    named
+        .split_whitespace()
+        .flat_map(|name| match name {
+            "all" => Variation::ALL.to_vec(),
+            "order" => vec![Variation::Order],
+            "space" => vec![Variation::Space],
+            "escapes" => vec![Variation::Escapes],
+            "members" => vec![Variation::Members],
+            "words" => vec![Variation::Words],
+            "entries" => vec![Variation::Entries],
+            "discarded" => vec![Variation::Discarded],
+            "unreadable" => vec![Variation::Unreadable],
+            "out_of_bounds" => vec![Variation::OutOfBounds],
+            "unfit" => vec![Variation::Unfit],
+            other => panic!("unknown variation {other}"),
+        })
+        .collect()
+}
+
+/// The host's own walk on the scripted provider: one workspace with one memory, the far end of the seat's form at a
+/// pair of named pipes, and the program that `H325_WALK` names, started with the relay as its gateway command.
+#[test]
+fn walk_on_scripted() {
+    use portable_conformance::{Memory, Statement};
+    use std::sync::{Arc, Mutex};
+    let Ok(walk) = std::env::var("H325_WALK") else { return };
+    let scratch = PathBuf::from(var("H325_SCRATCH"));
+    let dir = scratch.join(format!("k{}", std::process::id()));
+    std::fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+    let mut provider = ScriptedProvider::optional_operations().with_write();
+    provider.open(None).unwrap();
+    let workspace = Statement::Workspace {
+        workspace: "ws-1".into(),
+        directory: None,
+        existing_project: false,
+        resolves: true,
+    };
+    provider.seed(&workspace).unwrap();
+    let content = portable_contract::MemoryContent {
+        category: "FACT".into(),
+        summary: "the harbor opens at six".into(),
+        rationale: String::new(),
+    };
+    let memory = Memory { content, writer: "assistant".into(), lineage: "eidnara_memory".into(), author: None, own: false };
+    provider.seed(&Statement::Put { workspace: "ws-1".into(), memory }).unwrap();
+    let build = provider.build_identity();
+    let (requests, answers) = (dir.join("requests"), dir.join("answers"));
+    for pipe in [&requests, &answers] {
+        assert!(std::process::Command::new("mkfifo").arg(pipe).status().unwrap().success());
+    }
+    let (inner, failure) = (Arc::new(Mutex::new(provider)), Arc::new(Mutex::new(None)));
+    let far = {
+        let (inner, failure, requests, answers) = (inner.clone(), failure.clone(), requests.clone(), answers.clone());
+        std::thread::spawn(move || through_host::serve(&*inner, "walk", requests, answers, &failure))
+    };
+    let words: Vec<&str> = walk.split('\n').collect();
+    let status = std::process::Command::new(words[0])
+        .args(&words[1..])
+        .args(["sh", "-c", through_host::RELAY, "sh"])
+        .args([&answers, &requests])
+        .env("H325_BUILD_NAME", build)
+        .status()
+        .unwrap();
+    far.join().unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(status.success(), "{status:?} {:?}", failure.lock().unwrap());
+}

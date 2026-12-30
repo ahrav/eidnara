@@ -1,0 +1,37 @@
+# A stranger's host, from the release alone (outside seat h325, lens use, word usability)
+
+This directory is the prototype of one outside seat of the campaign eid-1. It opens no pull request and belongs to
+no ticket. The branch is cut from where the seat's checkout stood (ec3143933c), which is older than the portable
+contract; nothing here builds against this tree. It builds against a clone of the release's tag.
+
+What it holds:
+
+- `src/`: a host of the portable contract in TypeScript for Bun 1.3.14, written from `docs/portable-contract.md`
+  of the tag `eidnara-2026.12.29` and not from the reference client's source. `host.ts` binds, finds, reads and
+  writes (`put`, `correct`, `retire`), reaches and ends; `gateway.ts` keeps the client rules (pairing by request id,
+  discards, the host's own `unavailable` at the deadline plus 250 ms, the end of the output); `answers.ts` and
+  `requests.ts` are the document's tables and its section Evolution as code; `filter.ts` is the host as a program
+  between a caller's lines and its gateway; `walk.ts` is the host's own walk with a joint record of its own.
+- `suite/`: the harness of a second repository, as the README's section "The contract release's pinned build"
+  gives it. `tests/joint.rs` runs one directory of case files on one provider, at the interface, through the host's
+  program behind `ThroughProgram`, or with the program in the gateway's place behind `launch.sh`, and writes the
+  suite's report as JSON. `tests/support/through_host.rs` is the seat's own form: what `ThroughProgram` is, in
+  small, with a far end that carries version 2 (`reach`, `end`, `write`).
+- `replay-c.ts`, `replay-d.ts`: two replays by hand against a real gateway whose daemon is stopped.
+- `joint/`: the joint result of each run, as the suite serialized it, and the host's own records of its walks.
+
+To run it again: make a scratch root `R` with this directory copied as `R/host`, the tag cloned as `R/rel`
+(`git clone --depth 1 --branch eidnara-2026.12.29 <repository> R/rel`), and the directories `R/runs`, `R/dr` (mode
+700) and `R/config`. Then, with `H325_ROOT=R`:
+
+```
+./run.sh iface-scripted-v1 scripted v1                          # the suite alone on the scripted provider
+./run.sh prog-build-v1 build v1 bun run R/host/src/filter.ts    # the pinned build, through the host's program
+H325_FORM=host ./run.sh form-scriptedwrite-v2 scripted-write v2 bun run R/host/src/filter.ts   # version 2, the seat's form
+./walk.sh R/runs/walk-scripted.json                             # the host's own walk on the scripted provider
+```
+
+`provider` is `scripted`, `scripted-both`, `scripted-write`, `build` (the pinned build, by
+`BuildProvider::from_build_file`) or `launcher` (`BuildProvider::new` over `H325_LAUNCHER` and `H325_START_ARGS`).
+`H325_VARIED` names the suite's variations for a run behind `ThroughProgram`. The findings and the table stand in
+the seat's requests to the lead (`OUTSIDE-use-*.md`), not here.
