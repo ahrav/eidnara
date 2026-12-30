@@ -1264,7 +1264,8 @@ A client keeps these rules whatever the provider does:
   That answer leaves open whether an `offer` or a `result` took effect. Either is sent again as the caller's action for
   `unavailable` gives, with its form unchanged, under a new request id and the handle of the binding it is sent on, which
   is this one or another of the same store, workspace, principal and host session. A `denied` to an `offer` or a `result`
-  sent again says that this send took no effect and leaves open whether an earlier one did. For a `work` it leaves open
+  sent again says that this send took no effect, but for the end of a lease where capture is off, and leaves open
+  whether an earlier one did. For a `work` it leaves open
   whether a lease was given out: the client cannot learn its `work_id`, and `work` may answer `idle` until that lease
   ends.
 - It may end its gateway by closing the gateway's input, behind which the gateway finishes a line it had taken
