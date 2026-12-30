@@ -1,0 +1,8 @@
+{"request_id":"bind","version":1,"handle":"<handle>","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"host_records","operations":["find"],"candidates":true}],"scope":{"workspace":"acme","principal":"pat"}}
+{"query":"kesha keshb keshc keshd","request_id":"q1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"query":"keshe keshf keshg keshh","request_id":"q2","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"query":"keshua keshub","request_id":"q3","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"query":"vlama vlamb vlamc vlamd","request_id":"q4","results":[{"source":"memory","key":"mem_60861955d81e4df36f27e3b4307f6612","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"q4.r1","outcome":"content","revision":1,"content":{"category":"FACT","summary":"The vlama09 gate opens at dawn.","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"query":"vlame vlamf vlamg vlamh","request_id":"q5","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"query":"vlamua vlamub","request_id":"q6","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}

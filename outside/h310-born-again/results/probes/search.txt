@@ -1,0 +1,6 @@
+$ eidnara-host search status
+{"admission":{"reason":"no_manifest","state":"refused"},"kind":"status","progress":{"blocked":"admission closed: runtime-manifest.json is absent","checkpoint":null,"lag_commits":null,"rebuilds":{"completed":0,"recorded":0,"renewed":0},"tip":198},"record":{"state":"absent"}}
+exit=0
+$ eidnara-host search rebuild
+{"kind":"terminal","terminal":"not_current"}
+exit=1

@@ -1,0 +1,81 @@
+[
+ {
+  "tool": "eidnara_memory",
+  "args": {
+   "action": "create",
+   "category": "CONSTRAINTS",
+   "content": "Never touch the vlamc01 ledger."
+  },
+  "result": "Error: The operation key was already used."
+ },
+ {
+  "tool": "eidnara_memory",
+  "args": {
+   "action": "create",
+   "category": "CONSTRAINTS",
+   "content": "Never touch the keshc02 ledger."
+  },
+  "result": "Error: The operation key was already used."
+ },
+ {
+  "tool": "eidnara_memory",
+  "args": {
+   "action": "create",
+   "category": "CONSTRAINTS",
+   "content": "Never touch the vlamc03 ledger."
+  },
+  "result": "Error: The operation key was already used."
+ },
+ {
+  "tool": "eidnara_memory",
+  "args": {
+   "action": "create",
+   "category": "CONSTRAINTS",
+   "content": "Never touch the vlamc04 ledger."
+  },
+  "result": "Error: The operation key was already used."
+ },
+ {
+  "tool": "eidnara_memory",
+  "args": {
+   "action": "create",
+   "category": "CONSTRAINTS",
+   "content": "Never touch the vlamc05 ledger."
+  },
+  "result": "Error: The operation key was already used."
+ },
+ {
+  "tool": "eidnara_note",
+  "args": {
+   "action": "write",
+   "content": "Note vlame01: ask about the tide."
+  },
+  "result": "Saved session note #1."
+ },
+ {
+  "tool": "eidnara_note",
+  "args": {
+   "action": "write",
+   "content": "Note keshe02: ask about the tide."
+  },
+  "result": "Saved session note #2."
+ },
+ {
+  "tool": "eidnara_note",
+  "args": {
+   "action": "read"
+  },
+  "result": "## Session Notes\n\n- **#5**: Note keshe05: ask about the tide.\n  The user has taken back the turn in which this note was written, so it may not hold any more.\n- **#4**: Note keshe04: ask about the tide.\n  The user has taken back the turn in which this note was written, so it may not hold any more.\n- **#3**: Note keshe03: ask about the tide.\n  The user has taken back the turn in which this note was written, so it may not hold any more.\n- **#2**: Note keshe02: ask about the tide.\n  The user has taken back the turn in which this note was written, so it may not hold any more.\n- **#1**: Note keshe01: ask about the tide.\n  The user has taken back the turn in which this note was written, so it may not hold any more.\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)"
+ },
+ {
+  "requests": 30,
+  "last_system_prompt_bytes": 2809,
+  "notices": [
+   "warning: For its model calls, Eidnara's daemon runs Pi 1.10.0, 1.11.0 or 1.12.0 under Node.js 24.24.0 alone and has no copy, so it cannot fold history or sort memories for this session. Take `host.connection_file` out of your settings, so that Pi starts its own daemon. Then start again. Or let Pi compact by itself: set `compaction.enabled` to `false` in eidnara.jsonc, and start again."
+  ],
+  "prompts": [
+   "You are a coding assistant running inside pi, a coding agent",
+   "Extract durable project memory from conversation text. You h"
+  ]
+ }
+]

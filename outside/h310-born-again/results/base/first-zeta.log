@@ -1,0 +1,22 @@
+put a01 mapped: {"object_id":"mem_09ffc1cdd965ea51cd9ca862ce402a67","revision":1}
+put b01 mapped: {"object_id":"mem_4424e720800a0605c4c834b7cabc254f","revision":1}
+put a01 unmapped: {"object_id":"mem_e8b566061a24dee2dde3abdeab84cdd3","revision":1}
+put b01 unmapped: {"object_id":"mem_5e6f6b96bae286a4cc05c49f4efb8c08","revision":1}
+put a02 mapped: {"object_id":"mem_9943d6dfe0560d8297c8d3fcb0938003","revision":1}
+put b02 mapped: {"object_id":"mem_35400aeeafcd5fcced56fa1dde62a93f","revision":1}
+put a02 unmapped: {"object_id":"mem_c5996d4b8dc28632166a6b5640bb8eb0","revision":1}
+put b02 unmapped: {"object_id":"mem_c6676036f2ee530d151ff1c5c850ee24","revision":1}
+put a03 mapped: {"object_id":"mem_61cca89f5894c3fd350bef3e9deea9bb","revision":1}
+put b03 mapped: {"object_id":"mem_f912b7b9179ad6872eb68eed56c4d73b","revision":1}
+put a03 unmapped: {"object_id":"mem_ed6a2b934e6014b611a76822069ab31a","revision":1}
+put b03 unmapped: {"object_id":"mem_e8c4b084eecf731b7883abfaac7f9159","revision":1}
+put a04 mapped: {"object_id":"mem_8c38ef2eb9cddde2d61065b927596cd4","revision":1}
+put b04 mapped: {"object_id":"mem_8a5b38a298c87136ea7d333cb82b8d47","revision":1}
+put a04 unmapped: {"object_id":"mem_24fdda08ce9681ad269fded80176e359","revision":1}
+put b04 unmapped: {"object_id":"mem_5c95053927f6a85a106322b8794f2390","revision":1}
+put a05 mapped: {"object_id":"mem_e5a5bcc8413d2a62dc34ec8e9a73c248","revision":1}
+put b05 mapped: {"object_id":"mem_f88e8ff2e67b834da02ad49fbf3d28ed","revision":1}
+put a05 unmapped: {"object_id":"mem_99d156a13f53eefb3af0334b0bab37b0","revision":1}
+put b05 unmapped: {"object_id":"mem_64c76121dbb40ec5358400b2c60f3a2a","revision":1}
+main1: {"session":"zmain1","steps":18,"requests":55,"notices":1}
+late1: {"session":"zlate1","steps":5,"requests":6,"notices":1}

@@ -1,0 +1,30 @@
+retire a01 mapped: {"object_id":"mem_9dde21679ad3618317e2853abd4df32a","revision":1}
+retire b01 mapped: {"object_id":"mem_a385d5b5795161625d6dbcae88194d7d","revision":1}
+retire a01 unmapped: {"object_id":"mem_c6c93f505b4e847bb87e25929d76608f","revision":1}
+retire b01 unmapped: {"object_id":"mem_d5dfbaaedf4a7f1bcca86e782bba4697","revision":1}
+retire a02 mapped: {"object_id":"mem_74810289bebf6a613f3848d8444b718e","revision":1}
+retire b02 mapped: {"object_id":"mem_29b3cab5eb6ab2a4ca40679aa1c60c37","revision":1}
+retire a02 unmapped: {"object_id":"mem_708914a1bc0cbac329c10891c5bd4b25","revision":1}
+retire b02 unmapped: {"object_id":"mem_20270f4a080490c3b730f1d5ef8951a5","revision":1}
+retire a03 mapped: {"object_id":"mem_0d79a1778663d49b21999935fb821b1a","revision":1}
+retire b03 mapped: {"object_id":"mem_4f993e3af2c14d196ccae2953edcb6bc","revision":1}
+retire a03 unmapped: {"object_id":"mem_80fb32b2c42c4785733db9ca7f8235b9","revision":1}
+retire b03 unmapped: {"object_id":"mem_3fa58d275d2525d27ee66b4154bb5bb9","revision":1}
+retire a04 mapped: {"object_id":"mem_f107514ef455440b5b7594a8e776712e","revision":1}
+retire b04 mapped: {"object_id":"mem_6102566c40defa8f97be4ebd29cfc1ad","revision":1}
+retire a04 unmapped: {"object_id":"mem_75ff978893527ebd78ec40576ff87aee","revision":1}
+retire b04 unmapped: {"object_id":"mem_307a4fb44faa88f3b19cd59106aadbd3","revision":1}
+retire a05 mapped: {"object_id":"mem_0513675b89857086da21f48358037f10","revision":1}
+retire b05 mapped: {"object_id":"mem_086fab9817e05f8fc7565f9bccd0134d","revision":1}
+retire a05 unmapped: {"object_id":"mem_4f983d742ecb851342fa2eeca561b408","revision":1}
+retire b05 unmapped: {"object_id":"mem_9c21a9b20d3bd97a13d066739e8596fe","revision":1}
+retire c01 mapped: {"object_id":"mem_2a6d1bb298bef0be291672c34947226e","revision":1}
+retire c02 mapped: {"object_id":"mem_be99284c30e716caf4ae83eccc075c25","revision":1}
+retire c03 mapped: {"object_id":"mem_944e12b31e5cfc5d3342916194a9f1e9","revision":1}
+retire c04 mapped: {"object_id":"mem_6bcf88adee61b2634ff4d3541a6b2dcc","revision":1}
+retire c05 mapped: {"object_id":"mem_e2734f8ac86e654a987ab7d5f920eb21","revision":1}
+retire d01 mapped: eidnara-host gateway: seeding rejected (invalid: admission_policy); nothing was written
+retire d05 mapped: eidnara-host gateway: seeding rejected (invalid: admission_policy); nothing was written
+retire d04 mapped: eidnara-host gateway: seeding rejected (invalid: admission_policy); nothing was written
+retire d03 mapped: eidnara-host gateway: seeding rejected (invalid: admission_policy); nothing was written
+retire d02 mapped: eidnara-host gateway: seeding rejected (invalid: admission_policy); nothing was written

@@ -1,0 +1,4 @@
+gateway session ids in the stores: 0
+sessions of the lineage table: fresh-d2 late1 main1 zlate1 zmain1
+command ledger rows by session: main1:5 zmain1:5
+notes rows by session: main1:5 zmain1:5

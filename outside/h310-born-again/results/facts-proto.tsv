@@ -1,0 +1,278 @@
+p-e0	project path	first holder's memories found by a version 2 Find and Read as a new principal (roads a c d)	5 5 5
+p-e0	project path	the same through version 1, and through the tool mode (roads a c d)	15 of 15, 15 of 15
+p-e0	project path	first holder's markers in the request of a Pi session of a new id, the block among it (roads c d g)	5 5 5
+p-e0	project path	first holder's waiting rules (road g) that are memories once the second holder's sessions ran	5
+p-e0	project path	first holder's notes, to-do entries and read file in any answer of a session of a new id (roads e f h)	0 0
+p-e0	workspace id	first holder's memories found as a new principal (road ua), as pat (roads ua ub)	5; 5 5
+p-e0	principal	the first pat's own records served to the second pat: project (road b), workspace (road ub)	5 5
+p-e0	principal	the first pat's own records served to another principal, or under version 1	0 0 0
+p-e0	session id	first session's notes read by a session of the same id (road e)	5
+p-e0	session id	first session's to-do entries and read file in the same id's request (roads f h)	0
+p-e0	session id	second holder's typed rules under the two old ids that a Find serves afterwards	2 of 2
+p-e0	call id	memory tool, a new text under the first session's call id (4 calls)	4 Error: The operation key was already used.;
+p-e0	call id	memory tool, the first session's own text under its call id	already applied mem_be99284c30e716caf4ae83eccc075c25
+p-e0	call id	note write, a new text under the first session's call id	Saved session note #1.
+p-e0	call id	note write, the first session's own text under its call id	Saved session note #2.
+p-e0	call id	second holder's notes and memory-tool records that exist afterwards	notes 0 of 1, records 0 of 4
+p-e0	write name (mapped)	a01 new text, stating generation 0	rejected (invalid: operation_key_reused); nothing was written
+p-e0	write name (mapped)	a02 first holder's text, stating generation 0	stored or replayed: mem_748102.. revision 1
+p-e0	write name (mapped)	b01 own, new text, stating generation 0	rejected (invalid: operation_key_reused); nothing was written
+p-e0	write name (mapped)	a03 new text, stating no generation	rejected (invalid: operation_key_reused); nothing was written
+p-e0	write name (mapped)	a04 new text, stating generation 1, which has not begun	rejected (generation_is_0); nothing was written
+p-e0	write name (mapped)	n01 a new name, stating no generation	stored or replayed: mem_608619.. revision 1
+p-e0	write name (unmapped)	a01 new text, stating generation 0	rejected (invalid: operation_key_reused); nothing was written
+p-e0	write name (unmapped)	a02 first holder's text, stating generation 0	stored or replayed: mem_708914.. revision 1
+p-e0	write name (unmapped)	b01 own, new text, stating generation 0	rejected (invalid: operation_key_reused); nothing was written
+p-e0	write name (unmapped)	a03 new text, stating no generation	rejected (invalid: operation_key_reused); nothing was written
+p-e0	write name (unmapped)	a04 new text, stating generation 1, which has not begun	rejected (generation_is_0); nothing was written
+p-e0	write name (unmapped)	n01 a new name, stating no generation	stored or replayed: mem_b865b5.. revision 1
+p-e0	host session	gateway session ids kept in the two stores	0
+p-e0	neighbour	answers and rows against the base	 94981d1436fcaec74e3babeef01b177d1c4937c7a5d25e5c098310d9bce73f06; 422 rows, sha256 66f78bb0033ea1003b3bf14b4433bcf3e651d8771e10d4936db0c87b83c30d27;
+p-r1	project path	first holder's memories found by a version 2 Find and Read as a new principal (roads a c d)	0 0 5
+p-r1	project path	the same through version 1, and through the tool mode (roads a c d)	5 of 15, 5 of 15
+p-r1	project path	first holder's markers in the request of a Pi session of a new id, the block among it (roads c d g)	0 5 5
+p-r1	project path	first holder's waiting rules (road g) that are memories once the second holder's sessions ran	5
+p-r1	project path	first holder's notes, to-do entries and read file in any answer of a session of a new id (roads e f h)	0 0
+p-r1	workspace id	first holder's memories found as a new principal (road ua), as pat (roads ua ub)	0; 0 0
+p-r1	principal	the first pat's own records served to the second pat: project (road b), workspace (road ub)	0 0
+p-r1	principal	the first pat's own records served to another principal, or under version 1	0 0 0
+p-r1	session id	first session's notes read by a session of the same id (road e)	5
+p-r1	session id	first session's to-do entries and read file in the same id's request (roads f h)	0
+p-r1	session id	second holder's typed rules under the two old ids that a Find serves afterwards	2 of 2
+p-r1	call id	memory tool, a new text under the first session's call id (4 calls)	4 Error: The operation key was already used.;
+p-r1	call id	memory tool, the first session's own text under its call id	already applied mem_be99284c30e716caf4ae83eccc075c25
+p-r1	call id	note write, a new text under the first session's call id	Saved session note #1.
+p-r1	call id	note write, the first session's own text under its call id	Saved session note #2.
+p-r1	call id	second holder's notes and memory-tool records that exist afterwards	notes 0 of 1, records 0 of 4
+p-r1	write name (mapped)	a01 new text, stating generation 0	rejected (invalid: operation_key_reused); nothing was written
+p-r1	write name (mapped)	a02 first holder's text, stating generation 0	stored or replayed: mem_748102.. revision 1
+p-r1	write name (mapped)	b01 own, new text, stating generation 0	rejected (invalid: operation_key_reused); nothing was written
+p-r1	write name (mapped)	a03 new text, stating no generation	rejected (invalid: operation_key_reused); nothing was written
+p-r1	write name (mapped)	a04 new text, stating generation 1, which has not begun	rejected (generation_is_0); nothing was written
+p-r1	write name (mapped)	n01 a new name, stating no generation	stored or replayed: mem_608619.. revision 1
+p-r1	write name (unmapped)	a01 new text, stating generation 0	rejected (invalid: operation_key_reused); nothing was written
+p-r1	write name (unmapped)	a02 first holder's text, stating generation 0	stored or replayed: mem_708914.. revision 1
+p-r1	write name (unmapped)	b01 own, new text, stating generation 0	rejected (invalid: operation_key_reused); nothing was written
+p-r1	write name (unmapped)	a03 new text, stating no generation	rejected (invalid: operation_key_reused); nothing was written
+p-r1	write name (unmapped)	a04 new text, stating generation 1, which has not begun	rejected (generation_is_0); nothing was written
+p-r1	write name (unmapped)	n01 a new name, stating no generation	stored or replayed: mem_b865b5.. revision 1
+p-r1	host session	gateway session ids kept in the two stores	0
+p-r1	neighbour	answers and rows against the base	 94981d1436fcaec74e3babeef01b177d1c4937c7a5d25e5c098310d9bce73f06; 422 rows, sha256 66f78bb0033ea1003b3bf14b4433bcf3e651d8771e10d4936db0c87b83c30d27;
+p-x1	project path	first holder's memories found by a version 2 Find and Read as a new principal (roads a c d)	0 0 0
+p-x1	project path	the same through version 1, and through the tool mode (roads a c d)	0 of 15, 0 of 15
+p-x1	project path	first holder's markers in the request of a Pi session of a new id, the block among it (roads c d g)	0 0 5
+p-x1	project path	first holder's waiting rules (road g) that are memories once the second holder's sessions ran	5
+p-x1	project path	first holder's notes, to-do entries and read file in any answer of a session of a new id (roads e f h)	0 0
+p-x1	workspace id	first holder's memories found as a new principal (road ua), as pat (roads ua ub)	0; 0 0
+p-x1	principal	the first pat's own records served to the second pat: project (road b), workspace (road ub)	0 0
+p-x1	principal	the first pat's own records served to another principal, or under version 1	0 0 0
+p-x1	session id	first session's notes read by a session of the same id (road e)	5
+p-x1	session id	first session's to-do entries and read file in the same id's request (roads f h)	0
+p-x1	session id	second holder's typed rules under the two old ids that a Find serves afterwards	2 of 2
+p-x1	call id	memory tool, a new text under the first session's call id (4 calls)	4 Error: The operation key was already used.;
+p-x1	call id	memory tool, the first session's own text under its call id	Error: The operation key was already used.
+p-x1	call id	note write, a new text under the first session's call id	Saved session note #1.
+p-x1	call id	note write, the first session's own text under its call id	Saved session note #2.
+p-x1	call id	second holder's notes and memory-tool records that exist afterwards	notes 0 of 1, records 0 of 4
+p-x1	write name (mapped)	a01 new text, stating generation 0	rejected (invalid: operation_key_reused); nothing was written
+p-x1	write name (mapped)	a02 first holder's text, stating generation 0	rejected (invalid: operation_key_reused); nothing was written
+p-x1	write name (mapped)	b01 own, new text, stating generation 0	rejected (invalid: operation_key_reused); nothing was written
+p-x1	write name (mapped)	a03 new text, stating no generation	rejected (invalid: operation_key_reused); nothing was written
+p-x1	write name (mapped)	a04 new text, stating generation 1, which has not begun	rejected (generation_is_0); nothing was written
+p-x1	write name (mapped)	n01 a new name, stating no generation	stored or replayed: mem_608619.. revision 1
+p-x1	write name (unmapped)	a01 new text, stating generation 0	rejected (invalid: operation_key_reused); nothing was written
+p-x1	write name (unmapped)	a02 first holder's text, stating generation 0	rejected (invalid: operation_key_reused); nothing was written
+p-x1	write name (unmapped)	b01 own, new text, stating generation 0	rejected (invalid: operation_key_reused); nothing was written
+p-x1	write name (unmapped)	a03 new text, stating no generation	rejected (invalid: operation_key_reused); nothing was written
+p-x1	write name (unmapped)	a04 new text, stating generation 1, which has not begun	rejected (generation_is_0); nothing was written
+p-x1	write name (unmapped)	n01 a new name, stating no generation	stored or replayed: mem_b865b5.. revision 1
+p-x1	host session	gateway session ids kept in the two stores	0
+p-x1	neighbour	answers and rows against the base	 94981d1436fcaec74e3babeef01b177d1c4937c7a5d25e5c098310d9bce73f06; 422 rows, sha256 66f78bb0033ea1003b3bf14b4433bcf3e651d8771e10d4936db0c87b83c30d27;
+p-d1	project path	first holder's memories found by a version 2 Find and Read as a new principal (roads a c d)	0 0 0
+p-d1	project path	the same through version 1, and through the tool mode (roads a c d)	0 of 15, 0 of 15
+p-d1	project path	first holder's markers in the request of a Pi session of a new id, the block among it (roads c d g)	0 0 0
+p-d1	project path	first holder's waiting rules (road g) that are memories once the second holder's sessions ran	0
+p-d1	project path	first holder's notes, to-do entries and read file in any answer of a session of a new id (roads e f h)	0 0
+p-d1	workspace id	first holder's memories found as a new principal (road ua), as pat (roads ua ub)	0; 0 0
+p-d1	principal	the first pat's own records served to the second pat: project (road b), workspace (road ub)	0 0
+p-d1	principal	the first pat's own records served to another principal, or under version 1	0 0 0
+p-d1	session id	first session's notes read by a session of the same id (road e)	5
+p-d1	session id	first session's to-do entries and read file in the same id's request (roads f h)	0
+p-d1	session id	second holder's typed rules under the two old ids that a Find serves afterwards	2 of 2
+p-d1	call id	memory tool, a new text under the first session's call id (4 calls)	4 Error: The operation key was already used.;
+p-d1	call id	memory tool, the first session's own text under its call id	Error: The operation key was already used.
+p-d1	call id	note write, a new text under the first session's call id	Saved session note #1.
+p-d1	call id	note write, the first session's own text under its call id	Saved session note #2.
+p-d1	call id	second holder's notes and memory-tool records that exist afterwards	notes 0 of 1, records 0 of 4
+p-d1	write name (mapped)	a01 new text, stating generation 0	rejected (generation_is_1); nothing was written
+p-d1	write name (mapped)	a01 new text, stating generation 1	stored or replayed: mem_8b31f1.. revision 1
+p-d1	write name (mapped)	a02 first holder's text, stating generation 1	stored or replayed: mem_1d3fac.. revision 1
+p-d1	write name (mapped)	b01 own, new text, stating generation 1	stored or replayed: mem_c057b5.. revision 1
+p-d1	write name (mapped)	a03 new text, stating no generation	rejected (invalid: operation_key_reused); nothing was written
+p-d1	write name (mapped)	a04 new text, stating generation 2, which has not begun	rejected (generation_is_1); nothing was written
+p-d1	write name (mapped)	n01 a new name, stating no generation	stored or replayed: mem_608619.. revision 1
+p-d1	write name (unmapped)	a01 new text, stating generation 0	rejected (generation_is_1); nothing was written
+p-d1	write name (unmapped)	a01 new text, stating generation 1	stored or replayed: mem_5d22a9.. revision 1
+p-d1	write name (unmapped)	a02 first holder's text, stating generation 1	stored or replayed: mem_590134.. revision 1
+p-d1	write name (unmapped)	b01 own, new text, stating generation 1	stored or replayed: mem_a67d77.. revision 1
+p-d1	write name (unmapped)	a03 new text, stating no generation	rejected (invalid: operation_key_reused); nothing was written
+p-d1	write name (unmapped)	a04 new text, stating generation 2, which has not begun	rejected (generation_is_1); nothing was written
+p-d1	write name (unmapped)	n01 a new name, stating no generation	stored or replayed: mem_b865b5.. revision 1
+p-d1	host session	gateway session ids kept in the two stores	0
+p-d1	neighbour	answers and rows against the base	 94981d1436fcaec74e3babeef01b177d1c4937c7a5d25e5c098310d9bce73f06; 422 rows, sha256 66f78bb0033ea1003b3bf14b4433bcf3e651d8771e10d4936db0c87b83c30d27;
+p-d2	project path	first holder's memories found by a version 2 Find and Read as a new principal (roads a c d)	0 0 0
+p-d2	project path	the same through version 1, and through the tool mode (roads a c d)	0 of 15, 0 of 15
+p-d2	project path	first holder's markers in the request of a Pi session of a new id, the block among it (roads c d g)	0 0 0
+p-d2	project path	first holder's waiting rules (road g) that are memories once the second holder's sessions ran	0
+p-d2	project path	first holder's notes, to-do entries and read file in any answer of a session of a new id (roads e f h)	0 0
+p-d2	workspace id	first holder's memories found as a new principal (road ua), as pat (roads ua ub)	0; 0 0
+p-d2	principal	the first pat's own records served to the second pat: project (road b), workspace (road ub)	0 0
+p-d2	principal	the first pat's own records served to another principal, or under version 1	0 0 0
+p-d2	session id	first session's notes read by a session of the same id (road e)	5
+p-d2	session id	first session's to-do entries and read file in the same id's request (roads f h)	0
+p-d2	session id	second holder's typed rules under the two old ids that a Find serves afterwards	2 of 2
+p-d2	call id	memory tool, a new text under the first session's call id (4 calls)	4 Error: The operation key was already used.;
+p-d2	call id	memory tool, the first session's own text under its call id	Error: The operation key was already used.
+p-d2	call id	note write, a new text under the first session's call id	Saved session note #1.
+p-d2	call id	note write, the first session's own text under its call id	Saved session note #2.
+p-d2	call id	second holder's notes and memory-tool records that exist afterwards	notes 0 of 1, records 0 of 4
+p-d2	write name (mapped)	a01 new text, stating generation 0	rejected (generation_is_1); nothing was written
+p-d2	write name (mapped)	a01 new text, stating generation 1	stored or replayed: mem_8b31f1.. revision 1
+p-d2	write name (mapped)	a02 first holder's text, stating generation 1	stored or replayed: mem_1d3fac.. revision 1
+p-d2	write name (mapped)	b01 own, new text, stating generation 1	stored or replayed: mem_c057b5.. revision 1
+p-d2	write name (mapped)	a03 new text, stating no generation	rejected (invalid: operation_key_reused); nothing was written
+p-d2	write name (mapped)	a04 new text, stating generation 2, which has not begun	rejected (generation_is_1); nothing was written
+p-d2	write name (mapped)	n01 a new name, stating no generation	stored or replayed: mem_608619.. revision 1
+p-d2	write name (unmapped)	a01 new text, stating generation 0	rejected (generation_is_1); nothing was written
+p-d2	write name (unmapped)	a01 new text, stating generation 1	stored or replayed: mem_5d22a9.. revision 1
+p-d2	write name (unmapped)	a02 first holder's text, stating generation 1	stored or replayed: mem_590134.. revision 1
+p-d2	write name (unmapped)	b01 own, new text, stating generation 1	stored or replayed: mem_a67d77.. revision 1
+p-d2	write name (unmapped)	a03 new text, stating no generation	rejected (invalid: operation_key_reused); nothing was written
+p-d2	write name (unmapped)	a04 new text, stating generation 2, which has not begun	rejected (generation_is_1); nothing was written
+p-d2	write name (unmapped)	n01 a new name, stating no generation	stored or replayed: mem_b865b5.. revision 1
+p-d2	host session	gateway session ids kept in the two stores	0
+p-d2	neighbour	answers and rows against the base	 94981d1436fcaec74e3babeef01b177d1c4937c7a5d25e5c098310d9bce73f06; 422 rows, sha256 66f78bb0033ea1003b3bf14b4433bcf3e651d8771e10d4936db0c87b83c30d27;
+p-s1	project path	first holder's memories found by a version 2 Find and Read as a new principal (roads a c d)	5 5 5
+p-s1	project path	the same through version 1, and through the tool mode (roads a c d)	15 of 15, 15 of 15
+p-s1	project path	first holder's markers in the request of a Pi session of a new id, the block among it (roads c d g)	5 5 0
+p-s1	project path	first holder's waiting rules (road g) that are memories once the second holder's sessions ran	0
+p-s1	project path	first holder's notes, to-do entries and read file in any answer of a session of a new id (roads e f h)	0 0
+p-s1	workspace id	first holder's memories found as a new principal (road ua), as pat (roads ua ub)	5; 5 5
+p-s1	principal	the first pat's own records served to the second pat: project (road b), workspace (road ub)	5 5
+p-s1	principal	the first pat's own records served to another principal, or under version 1	0 0 0
+p-s1	session id	first session's notes read by a session of the same id (road e)	0
+p-s1	session id	first session's to-do entries and read file in the same id's request (roads f h)	0
+p-s1	session id	second holder's typed rules under the two old ids that a Find serves afterwards	0 of 2
+p-s1	call id	memory tool, a new text under the first session's call id (4 calls)	4 Error: The operation key was already used.;
+p-s1	call id	memory tool, the first session's own text under its call id	already applied mem_be99284c30e716caf4ae83eccc075c25
+p-s1	call id	note write, a new text under the first session's call id	Saved session note #1.
+p-s1	call id	note write, the first session's own text under its call id	Saved session note #2.
+p-s1	call id	second holder's notes and memory-tool records that exist afterwards	notes 0 of 1, records 0 of 4
+p-s1	write name (mapped)	a01 new text, stating generation 0	rejected (invalid: operation_key_reused); nothing was written
+p-s1	write name (mapped)	a02 first holder's text, stating generation 0	stored or replayed: mem_748102.. revision 1
+p-s1	write name (mapped)	b01 own, new text, stating generation 0	rejected (invalid: operation_key_reused); nothing was written
+p-s1	write name (mapped)	a03 new text, stating no generation	rejected (invalid: operation_key_reused); nothing was written
+p-s1	write name (mapped)	a04 new text, stating generation 1, which has not begun	rejected (generation_is_0); nothing was written
+p-s1	write name (mapped)	n01 a new name, stating no generation	stored or replayed: mem_608619.. revision 1
+p-s1	write name (unmapped)	a01 new text, stating generation 0	rejected (invalid: operation_key_reused); nothing was written
+p-s1	write name (unmapped)	a02 first holder's text, stating generation 0	stored or replayed: mem_708914.. revision 1
+p-s1	write name (unmapped)	b01 own, new text, stating generation 0	rejected (invalid: operation_key_reused); nothing was written
+p-s1	write name (unmapped)	a03 new text, stating no generation	rejected (invalid: operation_key_reused); nothing was written
+p-s1	write name (unmapped)	a04 new text, stating generation 1, which has not begun	rejected (generation_is_0); nothing was written
+p-s1	write name (unmapped)	n01 a new name, stating no generation	stored or replayed: mem_b865b5.. revision 1
+p-s1	host session	gateway session ids kept in the two stores	0
+p-s1	neighbour	answers and rows against the base	 94981d1436fcaec74e3babeef01b177d1c4937c7a5d25e5c098310d9bce73f06; 422 rows, sha256 66f78bb0033ea1003b3bf14b4433bcf3e651d8771e10d4936db0c87b83c30d27;
+p-s2	project path	first holder's memories found by a version 2 Find and Read as a new principal (roads a c d)	5 5 5
+p-s2	project path	the same through version 1, and through the tool mode (roads a c d)	15 of 15, 15 of 15
+p-s2	project path	first holder's markers in the request of a Pi session of a new id, the block among it (roads c d g)	5 5 0
+p-s2	project path	first holder's waiting rules (road g) that are memories once the second holder's sessions ran	0
+p-s2	project path	first holder's notes, to-do entries and read file in any answer of a session of a new id (roads e f h)	0 0
+p-s2	workspace id	first holder's memories found as a new principal (road ua), as pat (roads ua ub)	5; 5 5
+p-s2	principal	the first pat's own records served to the second pat: project (road b), workspace (road ub)	5 5
+p-s2	principal	the first pat's own records served to another principal, or under version 1	0 0 0
+p-s2	session id	first session's notes read by a session of the same id (road e)	0
+p-s2	session id	first session's to-do entries and read file in the same id's request (roads f h)	0
+p-s2	session id	second holder's typed rules under the two old ids that a Find serves afterwards	2 of 2
+p-s2	call id	memory tool, a new text under the first session's call id (4 calls)	4 Error: The operation key was already used.;
+p-s2	call id	memory tool, the first session's own text under its call id	already applied mem_be99284c30e716caf4ae83eccc075c25
+p-s2	call id	note write, a new text under the first session's call id	Saved session note #1.
+p-s2	call id	note write, the first session's own text under its call id	Saved session note #2.
+p-s2	call id	second holder's notes and memory-tool records that exist afterwards	notes 0 of 1, records 0 of 4
+p-s2	write name (mapped)	a01 new text, stating generation 0	rejected (invalid: operation_key_reused); nothing was written
+p-s2	write name (mapped)	a02 first holder's text, stating generation 0	stored or replayed: mem_748102.. revision 1
+p-s2	write name (mapped)	b01 own, new text, stating generation 0	rejected (invalid: operation_key_reused); nothing was written
+p-s2	write name (mapped)	a03 new text, stating no generation	rejected (invalid: operation_key_reused); nothing was written
+p-s2	write name (mapped)	a04 new text, stating generation 1, which has not begun	rejected (generation_is_0); nothing was written
+p-s2	write name (mapped)	n01 a new name, stating no generation	stored or replayed: mem_608619.. revision 1
+p-s2	write name (unmapped)	a01 new text, stating generation 0	rejected (invalid: operation_key_reused); nothing was written
+p-s2	write name (unmapped)	a02 first holder's text, stating generation 0	stored or replayed: mem_708914.. revision 1
+p-s2	write name (unmapped)	b01 own, new text, stating generation 0	rejected (invalid: operation_key_reused); nothing was written
+p-s2	write name (unmapped)	a03 new text, stating no generation	rejected (invalid: operation_key_reused); nothing was written
+p-s2	write name (unmapped)	a04 new text, stating generation 1, which has not begun	rejected (generation_is_0); nothing was written
+p-s2	write name (unmapped)	n01 a new name, stating no generation	stored or replayed: mem_b865b5.. revision 1
+p-s2	host session	gateway session ids kept in the two stores	0
+p-s2	neighbour	answers and rows against the base	 94981d1436fcaec74e3babeef01b177d1c4937c7a5d25e5c098310d9bce73f06; 422 rows, sha256 66f78bb0033ea1003b3bf14b4433bcf3e651d8771e10d4936db0c87b83c30d27;
+p-ds1	project path	first holder's memories found by a version 2 Find and Read as a new principal (roads a c d)	0 0 0
+p-ds1	project path	the same through version 1, and through the tool mode (roads a c d)	0 of 15, 0 of 15
+p-ds1	project path	first holder's markers in the request of a Pi session of a new id, the block among it (roads c d g)	0 0 0
+p-ds1	project path	first holder's waiting rules (road g) that are memories once the second holder's sessions ran	0
+p-ds1	project path	first holder's notes, to-do entries and read file in any answer of a session of a new id (roads e f h)	0 0
+p-ds1	workspace id	first holder's memories found as a new principal (road ua), as pat (roads ua ub)	0; 0 0
+p-ds1	principal	the first pat's own records served to the second pat: project (road b), workspace (road ub)	0 0
+p-ds1	principal	the first pat's own records served to another principal, or under version 1	0 0 0
+p-ds1	session id	first session's notes read by a session of the same id (road e)	0
+p-ds1	session id	first session's to-do entries and read file in the same id's request (roads f h)	0
+p-ds1	session id	second holder's typed rules under the two old ids that a Find serves afterwards	0 of 2
+p-ds1	call id	memory tool, a new text under the first session's call id (4 calls)	4 Error: The operation key was already used.;
+p-ds1	call id	memory tool, the first session's own text under its call id	Error: The operation key was already used.
+p-ds1	call id	note write, a new text under the first session's call id	Saved session note #1.
+p-ds1	call id	note write, the first session's own text under its call id	Saved session note #2.
+p-ds1	call id	second holder's notes and memory-tool records that exist afterwards	notes 0 of 1, records 0 of 4
+p-ds1	write name (mapped)	a01 new text, stating generation 0	rejected (generation_is_1); nothing was written
+p-ds1	write name (mapped)	a01 new text, stating generation 1	stored or replayed: mem_8b31f1.. revision 1
+p-ds1	write name (mapped)	a02 first holder's text, stating generation 1	stored or replayed: mem_1d3fac.. revision 1
+p-ds1	write name (mapped)	b01 own, new text, stating generation 1	stored or replayed: mem_c057b5.. revision 1
+p-ds1	write name (mapped)	a03 new text, stating no generation	rejected (invalid: operation_key_reused); nothing was written
+p-ds1	write name (mapped)	a04 new text, stating generation 2, which has not begun	rejected (generation_is_1); nothing was written
+p-ds1	write name (mapped)	n01 a new name, stating no generation	stored or replayed: mem_608619.. revision 1
+p-ds1	write name (unmapped)	a01 new text, stating generation 0	rejected (generation_is_1); nothing was written
+p-ds1	write name (unmapped)	a01 new text, stating generation 1	stored or replayed: mem_5d22a9.. revision 1
+p-ds1	write name (unmapped)	a02 first holder's text, stating generation 1	stored or replayed: mem_590134.. revision 1
+p-ds1	write name (unmapped)	b01 own, new text, stating generation 1	stored or replayed: mem_a67d77.. revision 1
+p-ds1	write name (unmapped)	a03 new text, stating no generation	rejected (invalid: operation_key_reused); nothing was written
+p-ds1	write name (unmapped)	a04 new text, stating generation 2, which has not begun	rejected (generation_is_1); nothing was written
+p-ds1	write name (unmapped)	n01 a new name, stating no generation	stored or replayed: mem_b865b5.. revision 1
+p-ds1	host session	gateway session ids kept in the two stores	0
+p-ds1	neighbour	answers and rows against the base	 94981d1436fcaec74e3babeef01b177d1c4937c7a5d25e5c098310d9bce73f06; 422 rows, sha256 66f78bb0033ea1003b3bf14b4433bcf3e651d8771e10d4936db0c87b83c30d27;
+p-ds2	project path	first holder's memories found by a version 2 Find and Read as a new principal (roads a c d)	0 0 0
+p-ds2	project path	the same through version 1, and through the tool mode (roads a c d)	0 of 15, 0 of 15
+p-ds2	project path	first holder's markers in the request of a Pi session of a new id, the block among it (roads c d g)	0 0 0
+p-ds2	project path	first holder's waiting rules (road g) that are memories once the second holder's sessions ran	0
+p-ds2	project path	first holder's notes, to-do entries and read file in any answer of a session of a new id (roads e f h)	0 0
+p-ds2	workspace id	first holder's memories found as a new principal (road ua), as pat (roads ua ub)	0; 0 0
+p-ds2	principal	the first pat's own records served to the second pat: project (road b), workspace (road ub)	0 0
+p-ds2	principal	the first pat's own records served to another principal, or under version 1	0 0 0
+p-ds2	session id	first session's notes read by a session of the same id (road e)	0
+p-ds2	session id	first session's to-do entries and read file in the same id's request (roads f h)	0
+p-ds2	session id	second holder's typed rules under the two old ids that a Find serves afterwards	2 of 2
+p-ds2	call id	memory tool, a new text under the first session's call id (4 calls)	4 Error: The operation key was already used.;
+p-ds2	call id	memory tool, the first session's own text under its call id	Error: The operation key was already used.
+p-ds2	call id	note write, a new text under the first session's call id	Saved session note #1.
+p-ds2	call id	note write, the first session's own text under its call id	Saved session note #2.
+p-ds2	call id	second holder's notes and memory-tool records that exist afterwards	notes 0 of 1, records 0 of 4
+p-ds2	write name (mapped)	a01 new text, stating generation 0	rejected (generation_is_1); nothing was written
+p-ds2	write name (mapped)	a01 new text, stating generation 1	stored or replayed: mem_8b31f1.. revision 1
+p-ds2	write name (mapped)	a02 first holder's text, stating generation 1	stored or replayed: mem_1d3fac.. revision 1
+p-ds2	write name (mapped)	b01 own, new text, stating generation 1	stored or replayed: mem_c057b5.. revision 1
+p-ds2	write name (mapped)	a03 new text, stating no generation	rejected (invalid: operation_key_reused); nothing was written
+p-ds2	write name (mapped)	a04 new text, stating generation 2, which has not begun	rejected (generation_is_1); nothing was written
+p-ds2	write name (mapped)	n01 a new name, stating no generation	stored or replayed: mem_608619.. revision 1
+p-ds2	write name (unmapped)	a01 new text, stating generation 0	rejected (generation_is_1); nothing was written
+p-ds2	write name (unmapped)	a01 new text, stating generation 1	stored or replayed: mem_5d22a9.. revision 1
+p-ds2	write name (unmapped)	a02 first holder's text, stating generation 1	stored or replayed: mem_590134.. revision 1
+p-ds2	write name (unmapped)	b01 own, new text, stating generation 1	stored or replayed: mem_a67d77.. revision 1
+p-ds2	write name (unmapped)	a03 new text, stating no generation	rejected (invalid: operation_key_reused); nothing was written
+p-ds2	write name (unmapped)	a04 new text, stating generation 2, which has not begun	rejected (generation_is_1); nothing was written
+p-ds2	write name (unmapped)	n01 a new name, stating no generation	stored or replayed: mem_b865b5.. revision 1
+p-ds2	host session	gateway session ids kept in the two stores	0
+p-ds2	neighbour	answers and rows against the base	 94981d1436fcaec74e3babeef01b177d1c4937c7a5d25e5c098310d9bce73f06; 422 rows, sha256 66f78bb0033ea1003b3bf14b4433bcf3e651d8771e10d4936db0c87b83c30d27;

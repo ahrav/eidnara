@@ -1,0 +1,5 @@
+file	distinct markers by road (a b c d e f g h | ua ub)	hits
+eidnara/context/kernel/artifacts/objects/b2/bdfa89879b045de2feb9f2dced7fbb5bf1698bf2d3d13b72cb9154dbcdb629	 0 0 0 0 0 0 0 0 | 1 0	1
+eidnara/context/kernel/artifacts/objects/bb/34a5078540a53d14ca629849719bba2990298ab3ac65ccecc142e110982342	 1 0 0 0 0 0 0 0 | 0 0	1
+eidnara/context/kernel/kernel.sqlite	 1 0 0 0 0 0 0 0 | 1 0	2
+eidnara/context/store.db	 0 0 0 0 5 0 0 0 | 0 0	10

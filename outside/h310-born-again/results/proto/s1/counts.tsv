@@ -1,0 +1,24 @@
+file	first holder: distinct markers by road (a b c d e f g h | ua ub)	second holder: distinct markers
+gw-v1-pat.out	 5 0 5 5 0 0 0 0 | 0 0	
+gw-v2-newt.out	 5 0 5 5 0 0 0 0 | 0 0	
+gw-v2-pat.out	 5 5 5 5 0 0 0 0 | 0 0	
+gw-v2-un-newt.out	 0 0 0 0 0 0 0 0 | 5 0	
+gw-v2-un-pat.out	 0 0 0 0 0 0 0 0 | 5 5	
+tools.out	 5 0 5 5 0 0 0 0 | 0 0	
+pi-fresh.out.json	 0 0 5 5 0 0 0 0 | 0 0	
+pi-fresh.last-request.json	 0 0 5 5 0 0 0 0 | 0 0	
+pi-same.out.json	 0 0 5 5 0 0 0 0 | 0 0	vlamd01 
+pi-same.last-request.json	 0 0 5 5 0 0 0 0 | 0 0	vlamd01 
+pi-same.extract-requests.json	 0 0 0 0 0 0 0 0 | 0 0	
+pi-same-calls.out.json	 0 0 1 0 1 0 0 0 | 0 0	vlamc01 vlamc03 vlamc04 vlamc05 vlame01 
+pi-same-calls.last-request.json	 0 0 5 5 1 0 0 0 | 0 0	vlamc01 vlamc03 vlamc04 vlamc05 vlamd01 vlame01 
+pi-late.out.json	 0 0 0 0 0 0 0 0 | 0 0	vlamg01 
+pi-late.last-request.json	 0 0 0 5 0 0 0 0 | 0 0	vlamg01 
+pi-late.extract-requests.json	 0 0 0 0 0 0 0 0 | 0 0	
+seed-mapped.out	 0 0 0 0 0 0 0 0 | 0 0	
+seed-unmapped.out	 0 0 0 0 0 0 0 0 | 0 0	
+gw2-v1-pat.out	 5 0 5 5 0 0 0 0 | 0 0	vlama09 
+gw2-v2-newt.out	 5 0 5 5 0 0 0 0 | 0 0	vlama09 
+gw2-v2-pat.out	 5 5 5 5 0 0 0 0 | 0 0	vlama09 
+gw2-v2-un-newt.out	 0 0 0 0 0 0 0 0 | 5 0	vlamua09 
+gw2-v2-un-pat.out	 0 0 0 0 0 0 0 0 | 5 5	vlamua09 

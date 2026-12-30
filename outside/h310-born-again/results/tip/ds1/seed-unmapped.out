@@ -1,0 +1,5 @@
+a01 new text: eidnara-host gateway: seeding rejected (invalid: operation_key_reused); nothing was written
+a02 first holder's text: eidnara-host gateway: seeding rejected (invalid: operation_key_reused); nothing was written
+b01 own, new text: eidnara-host gateway: seeding rejected (invalid: operation_key_reused); nothing was written
+b02 own, first holder's text: eidnara-host gateway: seeding rejected (invalid: operation_key_reused); nothing was written
+n01 a new name: {"object_id":"mem_b865b59b411edb475be8fd1ea491e396","revision":1}

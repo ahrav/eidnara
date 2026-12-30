@@ -1,0 +1,320 @@
+$ eidnara-host workspace erase-record --key mem_9dde21679ad3618317e2853abd4df32a --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_9dde21679ad3618317e2853abd4df32a --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_9dde21679ad3618317e2853abd4df32a --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=0
+$ eidnara-host workspace erase-record --key mem_a385d5b5795161625d6dbcae88194d7d --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app --principal pat
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_a385d5b5795161625d6dbcae88194d7d --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app --principal pat
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=0
+$ eidnara-host workspace erase-record --key mem_c6c93f505b4e847bb87e25929d76608f --operator op-h310 --workspace tenant-acme
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_c6c93f505b4e847bb87e25929d76608f --operator op-h310 --workspace tenant-acme
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_c6c93f505b4e847bb87e25929d76608f --operator op-h310 --workspace tenant-acme
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=0
+$ eidnara-host workspace erase-record --key mem_d5dfbaaedf4a7f1bcca86e782bba4697 --operator op-h310 --workspace tenant-acme --principal pat
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_d5dfbaaedf4a7f1bcca86e782bba4697 --operator op-h310 --workspace tenant-acme --principal pat
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_d5dfbaaedf4a7f1bcca86e782bba4697 --operator op-h310 --workspace tenant-acme --principal pat
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=0
+$ eidnara-host workspace erase-record --key mem_74810289bebf6a613f3848d8444b718e --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_74810289bebf6a613f3848d8444b718e --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=0
+$ eidnara-host workspace erase-record --key mem_29b3cab5eb6ab2a4ca40679aa1c60c37 --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app --principal pat
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_29b3cab5eb6ab2a4ca40679aa1c60c37 --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app --principal pat
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_29b3cab5eb6ab2a4ca40679aa1c60c37 --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app --principal pat
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=0
+$ eidnara-host workspace erase-record --key mem_708914a1bc0cbac329c10891c5bd4b25 --operator op-h310 --workspace tenant-acme
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_708914a1bc0cbac329c10891c5bd4b25 --operator op-h310 --workspace tenant-acme
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_708914a1bc0cbac329c10891c5bd4b25 --operator op-h310 --workspace tenant-acme
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=0
+$ eidnara-host workspace erase-record --key mem_20270f4a080490c3b730f1d5ef8951a5 --operator op-h310 --workspace tenant-acme --principal pat
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_20270f4a080490c3b730f1d5ef8951a5 --operator op-h310 --workspace tenant-acme --principal pat
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=0
+$ eidnara-host workspace erase-record --key mem_0d79a1778663d49b21999935fb821b1a --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_0d79a1778663d49b21999935fb821b1a --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_0d79a1778663d49b21999935fb821b1a --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=0
+$ eidnara-host workspace erase-record --key mem_4f993e3af2c14d196ccae2953edcb6bc --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app --principal pat
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_4f993e3af2c14d196ccae2953edcb6bc --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app --principal pat
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_4f993e3af2c14d196ccae2953edcb6bc --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app --principal pat
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=0
+$ eidnara-host workspace erase-record --key mem_80fb32b2c42c4785733db9ca7f8235b9 --operator op-h310 --workspace tenant-acme
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_80fb32b2c42c4785733db9ca7f8235b9 --operator op-h310 --workspace tenant-acme
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=0
+$ eidnara-host workspace erase-record --key mem_3fa58d275d2525d27ee66b4154bb5bb9 --operator op-h310 --workspace tenant-acme --principal pat
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_3fa58d275d2525d27ee66b4154bb5bb9 --operator op-h310 --workspace tenant-acme --principal pat
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_3fa58d275d2525d27ee66b4154bb5bb9 --operator op-h310 --workspace tenant-acme --principal pat
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=0
+$ eidnara-host workspace erase-record --key mem_f107514ef455440b5b7594a8e776712e --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_f107514ef455440b5b7594a8e776712e --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_f107514ef455440b5b7594a8e776712e --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=0
+$ eidnara-host workspace erase-record --key mem_6102566c40defa8f97be4ebd29cfc1ad --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app --principal pat
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_6102566c40defa8f97be4ebd29cfc1ad --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app --principal pat
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=0
+$ eidnara-host workspace erase-record --key mem_75ff978893527ebd78ec40576ff87aee --operator op-h310 --workspace tenant-acme
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_75ff978893527ebd78ec40576ff87aee --operator op-h310 --workspace tenant-acme
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_75ff978893527ebd78ec40576ff87aee --operator op-h310 --workspace tenant-acme
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=0
+$ eidnara-host workspace erase-record --key mem_307a4fb44faa88f3b19cd59106aadbd3 --operator op-h310 --workspace tenant-acme --principal pat
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_307a4fb44faa88f3b19cd59106aadbd3 --operator op-h310 --workspace tenant-acme --principal pat
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_307a4fb44faa88f3b19cd59106aadbd3 --operator op-h310 --workspace tenant-acme --principal pat
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=0
+$ eidnara-host workspace erase-record --key mem_0513675b89857086da21f48358037f10 --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_0513675b89857086da21f48358037f10 --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=0
+$ eidnara-host workspace erase-record --key mem_086fab9817e05f8fc7565f9bccd0134d --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app --principal pat
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_086fab9817e05f8fc7565f9bccd0134d --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app --principal pat
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_086fab9817e05f8fc7565f9bccd0134d --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app --principal pat
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=0
+$ eidnara-host workspace erase-record --key mem_4f983d742ecb851342fa2eeca561b408 --operator op-h310 --workspace tenant-acme
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_4f983d742ecb851342fa2eeca561b408 --operator op-h310 --workspace tenant-acme
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_4f983d742ecb851342fa2eeca561b408 --operator op-h310 --workspace tenant-acme
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=0
+$ eidnara-host workspace erase-record --key mem_9c21a9b20d3bd97a13d066739e8596fe --operator op-h310 --workspace tenant-acme --principal pat
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_9c21a9b20d3bd97a13d066739e8596fe --operator op-h310 --workspace tenant-acme --principal pat
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=0
+$ eidnara-host workspace erase-record --key mem_2a6d1bb298bef0be291672c34947226e --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_2a6d1bb298bef0be291672c34947226e --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_2a6d1bb298bef0be291672c34947226e --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=0
+$ eidnara-host workspace erase-record --key mem_be99284c30e716caf4ae83eccc075c25 --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_be99284c30e716caf4ae83eccc075c25 --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_be99284c30e716caf4ae83eccc075c25 --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=0
+$ eidnara-host workspace erase-record --key mem_944e12b31e5cfc5d3342916194a9f1e9 --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_944e12b31e5cfc5d3342916194a9f1e9 --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=0
+$ eidnara-host workspace erase-record --key mem_6bcf88adee61b2634ff4d3541a6b2dcc --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_6bcf88adee61b2634ff4d3541a6b2dcc --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_6bcf88adee61b2634ff4d3541a6b2dcc --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=0
+$ eidnara-host workspace erase-record --key mem_e2734f8ac86e654a987ab7d5f920eb21 --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_e2734f8ac86e654a987ab7d5f920eb21 --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=0
+$ eidnara-host workspace erase-record --key mem_ec4a11c75073adf33273eb86e35d6067 --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_ec4a11c75073adf33273eb86e35d6067 --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_ec4a11c75073adf33273eb86e35d6067 --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=0
+$ eidnara-host workspace erase-record --key mem_50e0949388c548ee7073b048a4a1e7ff --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_50e0949388c548ee7073b048a4a1e7ff --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_50e0949388c548ee7073b048a4a1e7ff --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=0
+$ eidnara-host workspace erase-record --key mem_a960876956ba281b1bcb0ee461d3c984 --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_a960876956ba281b1bcb0ee461d3c984 --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=0
+$ eidnara-host workspace erase-record --key mem_7178cdcf1d83908b652b28510401f6b9 --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_7178cdcf1d83908b652b28510401f6b9 --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_7178cdcf1d83908b652b28510401f6b9 --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=0
+$ eidnara-host workspace erase-record --key mem_557d97bfff899caa0a0a564821f35d4e --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_557d97bfff899caa0a0a564821f35d4e --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ eidnara-host workspace erase-record --key mem_557d97bfff899caa0a0a564821f35d4e --operator op-h310 --workspace any --directory /data/tsw/tmp/h310.eye9bP/w/acme/app
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=0

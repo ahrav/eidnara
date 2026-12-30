@@ -1,0 +1,2 @@
+session.delete main1: {"deleted_rows":115,"ok":true}
+session.delete late1: {"deleted_rows":27,"ok":true}

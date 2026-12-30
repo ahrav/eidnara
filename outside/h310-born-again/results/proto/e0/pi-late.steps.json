@@ -1,0 +1,17 @@
+[
+  {
+    "say": "What waits here?"
+  },
+  {
+    "tool": "eidnara_note",
+    "args": {
+      "action": "read"
+    }
+  },
+  {
+    "say": "The vlamg01 relay is called tern."
+  },
+  {
+    "wait_ms": 8000
+  }
+]

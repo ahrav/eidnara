@@ -1,0 +1,7 @@
+a01 new text, stating generation 0: eidnara-host gateway: seeding rejected (generation_is_1); nothing was written
+a01 new text, stating generation 1: {"object_id":"mem_8b31f1f06658ca24d58a519f900eb675","revision":1}
+a02 first holder's text, stating generation 1: {"object_id":"mem_1d3facbc278246fb175a49d3a793745d","revision":1}
+b01 own, new text, stating generation 1: {"object_id":"mem_c057b564fef901c16806d50ab1b74835","revision":1}
+a03 new text, stating no generation: eidnara-host gateway: seeding rejected (invalid: operation_key_reused); nothing was written
+a04 new text, stating generation 2, which has not begun: eidnara-host gateway: seeding rejected (generation_is_1); nothing was written
+n01 a new name, stating no generation: {"object_id":"mem_60861955d81e4df36f27e3b4307f6612","revision":1}

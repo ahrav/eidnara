@@ -1,0 +1,62 @@
+[
+  {
+    "tool": "eidnara_memory",
+    "args": {
+      "action": "create",
+      "category": "CONSTRAINTS",
+      "content": "Never touch the vlamc01 ledger."
+    }
+  },
+  {
+    "tool": "eidnara_memory",
+    "args": {
+      "action": "create",
+      "category": "CONSTRAINTS",
+      "content": "Never touch the keshc02 ledger."
+    }
+  },
+  {
+    "tool": "eidnara_memory",
+    "args": {
+      "action": "create",
+      "category": "CONSTRAINTS",
+      "content": "Never touch the vlamc03 ledger."
+    }
+  },
+  {
+    "tool": "eidnara_memory",
+    "args": {
+      "action": "create",
+      "category": "CONSTRAINTS",
+      "content": "Never touch the vlamc04 ledger."
+    }
+  },
+  {
+    "tool": "eidnara_memory",
+    "args": {
+      "action": "create",
+      "category": "CONSTRAINTS",
+      "content": "Never touch the vlamc05 ledger."
+    }
+  },
+  {
+    "tool": "eidnara_note",
+    "args": {
+      "action": "write",
+      "content": "Note vlame01: ask about the tide."
+    }
+  },
+  {
+    "tool": "eidnara_note",
+    "args": {
+      "action": "write",
+      "content": "Note keshe02: ask about the tide."
+    }
+  },
+  {
+    "tool": "eidnara_note",
+    "args": {
+      "action": "read"
+    }
+  }
+]

@@ -1,0 +1,18 @@
+file	distinct markers by road (a b c d e f g h | ua ub)	hits
+eidnara/context/kernel/artifacts/objects/0f/009c1e8bad3c5e6668c897d2d29d7267edee601a895f07cba7e90ea08de12a	 0 0 0 0 0 0 1 0 | 0 0	1
+eidnara/context/kernel/artifacts/objects/12/e63d135433ecc63aaea3401567ac65c6bee94fca2cf2656fef8793a9564930	 0 0 0 0 0 0 1 0 | 0 0	1
+eidnara/context/kernel/artifacts/objects/18/65fdb315ee082d41bbf541c4b005e2fc3d0084583a24009e54c5239ffb91e9	 0 0 0 1 0 0 0 0 | 0 0	1
+eidnara/context/kernel/artifacts/objects/20/50d4fadb27a8a0acc9fb64f23159b7240984425950831f91c153945d2a9615	 0 0 0 1 0 0 0 0 | 0 0	1
+eidnara/context/kernel/artifacts/objects/64/50f635beba626595e6c1b21ff86944e1b3bee1f7aa6966f1329648ad4159c0	 0 0 0 0 0 0 1 0 | 0 0	1
+eidnara/context/kernel/artifacts/objects/6d/babbb5b2721fe76949c49e38110c868d42c0d2cc02bc411a288f7f8ab46ec6	 0 0 0 1 0 0 0 0 | 0 0	1
+eidnara/context/kernel/artifacts/objects/7f/982b6e9b04cc12e92981670da281f74072d95360b38ee8e5880d03ad56ae3e	 0 0 0 0 0 0 1 0 | 0 0	1
+eidnara/context/kernel/artifacts/objects/93/21311f51f3320c4b95cc495b0199b04d3c6d322a3d0645baf516fb2ee1bc1a	 0 0 0 1 0 0 0 0 | 0 0	1
+eidnara/context/kernel/artifacts/objects/9d/452fbc0fc48110fd6d71612016a14530b85c267318a3bbed12fc284fb69f41	 0 0 0 1 0 0 0 0 | 0 0	1
+eidnara/context/kernel/artifacts/objects/b2/bdfa89879b045de2feb9f2dced7fbb5bf1698bf2d3d13b72cb9154dbcdb629	 0 0 0 0 0 0 0 0 | 1 0	1
+eidnara/context/kernel/artifacts/objects/b8/5a1051892be666b2f900e825d5f59cc42345b923739a3dbfa6e2c0f9d9e513	 0 0 0 0 0 0 1 0 | 0 0	1
+eidnara/context/kernel/artifacts/objects/bb/34a5078540a53d14ca629849719bba2990298ab3ac65ccecc142e110982342	 1 0 0 0 0 0 0 0 | 0 0	1
+eidnara/context/kernel/artifacts/objects/c8/671ba12d462869164c46f0ca92fc08ba3939a7075d9946289cf764b52b2796	 0 0 0 0 0 5 0 0 | 0 0	5
+eidnara/context/kernel/artifacts/objects/e9/41ae77685a7958c6cb905d544ebf14772627a6f72009e7e61bac0142113d38	 0 0 0 0 0 0 0 5 | 0 0	5
+eidnara/context/kernel/artifacts/objects/ef/0dd0fcecbe2d13f2ae75603c1431dcea15e4325c5a6ecbbc45473e5dd49c89	 0 0 0 0 5 0 0 0 | 0 0	5
+eidnara/context/kernel/kernel.sqlite	 1 0 0 0 0 0 0 0 | 1 0	2
+eidnara/context/store.db	 0 0 0 0 5 0 0 0 | 0 0	15

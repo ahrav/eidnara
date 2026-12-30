@@ -1,0 +1,4 @@
+pi-fresh: {"session":"fresh-p-r1","steps":5,"requests":13,"notices":1}
+pi-same: {"session":"main1","steps":6,"requests":17,"notices":1}
+pi-same-calls: {"session":"main1","steps":8,"requests":26,"notices":1}
+pi-late: {"session":"late1","steps":4,"requests":8,"notices":1}

@@ -1,0 +1,1034 @@
+{
+ "messages": [
+  {
+   "content": [
+    {
+     "text": "<session-history></session-history>\n\n<project-memory>\n<CHANGED_DOCS note=\"Documents committed after this project began. This memory holds none of their text. A line stays after the document is read. Open one before writing code it may govern.\">\nREADME.md (changed 2026-12-30)\n</CHANGED_DOCS>\n<NAMING>\nmem_4856498461646ea8b0db148054c69c6d: User stated: SLOWRULE the keshg02 relay is called tern.\nmem_8a5dfb98601d966d19685dce4cfa72e2: User stated: SLOWRULE the keshg03 relay is called tern.\nmem_8e9a89ac79c4d23c43fc7b428734a167: User stated: SLOWRULE the keshg04 relay is called tern.\nmem_9e2089f08015f9202298a7c1aa51b499: User stated: SLOWRULE the keshg01 relay is called tern.\nmem_f180754b54cf509cc84ffebde772a464: User stated: SLOWRULE the keshg05 relay is called tern.\n</NAMING>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "type": "text"
+    }
+   ],
+   "role": "user",
+   "timestamp": 0
+  },
+  {
+   "content": [
+    {
+     "text": "(no new content since last materialization)",
+     "type": "text"
+    }
+   ],
+   "role": "user",
+   "timestamp": 0
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "What did this session do before?"
+    }
+   ],
+   "timestamp": 1798601093248
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "ok"
+    }
+   ],
+   "api": "faux:1798601093092:75b0rtll2gi",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 1,
+    "cacheRead": 0,
+    "cacheWrite": 3535,
+    "totalTokens": 3536,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "stop",
+   "timestamp": 1798601093345,
+   "durationMs": 2,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "Use the tool."
+    }
+   ],
+   "timestamp": 1798601093361
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-second-main1-1",
+     "name": "eidnara_note",
+     "arguments": {
+      "action": "read"
+     }
+    }
+   ],
+   "api": "faux:1798601093092:75b0rtll2gi",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 8,
+    "cacheRead": 3535,
+    "cacheWrite": 9,
+    "totalTokens": 3552,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "toolUse",
+   "timestamp": 1798601093361,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "toolResult",
+   "toolCallId": "call-second-main1-1",
+   "toolName": "eidnara_note",
+   "content": [
+    {
+     "type": "text",
+     "text": "## Session Notes\n\n- **#5**: Note keshe05: ask about the tide.\n  The user has taken back the turn in which this note was written, so it may not hold any more.\n- **#4**: Note keshe04: ask about the tide.\n  The user has taken back the turn in which this note was written, so it may not hold any more.\n- **#3**: Note keshe03: ask about the tide.\n  The user has taken back the turn in which this note was written, so it may not hold any more.\n- **#2**: Note keshe02: ask about the tide.\n  The user has taken back the turn in which this note was written, so it may not hold any more.\n- **#1**: Note keshe01: ask about the tide.\n  The user has taken back the turn in which this note was written, so it may not hold any more.\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)"
+    }
+   ],
+   "isError": false,
+   "durationMs": 6,
+   "timestamp": 1798601093393
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "done"
+    }
+   ],
+   "api": "faux:1798601093092:75b0rtll2gi",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 1,
+    "cacheRead": 3544,
+    "cacheWrite": 213,
+    "totalTokens": 3758,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "stop",
+   "timestamp": 1798601093361,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "Use the tool."
+    }
+   ],
+   "timestamp": 1798601093431
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-second-main1-2",
+     "name": "eidnara_search",
+     "arguments": {
+      "query": "kesha keshb keshc keshd"
+     }
+    }
+   ],
+   "api": "faux:1798601093092:75b0rtll2gi",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 13,
+    "cacheRead": 3757,
+    "cacheWrite": 9,
+    "totalTokens": 3779,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "toolUse",
+   "timestamp": 1798601093431,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "toolResult",
+   "toolCallId": "call-second-main1-2",
+   "toolName": "eidnara_search",
+   "content": [
+    {
+     "type": "text",
+     "text": "Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 10 results for \"kesha keshb keshc keshd\":\n\n[1] [memory] score=0.25 id=mem_e2734f8ac86e654a987ab7d5f920eb21 category=CONSTRAINTS match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nNever touch the keshc05 ledger.\n\n[2] [memory] score=0.25 id=mem_6bcf88adee61b2634ff4d3541a6b2dcc category=CONSTRAINTS match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nNever touch the keshc04 ledger.\n\n[3] [memory] score=0.25 id=mem_944e12b31e5cfc5d3342916194a9f1e9 category=CONSTRAINTS match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nNever touch the keshc03 ledger.\n\n[4] [memory] score=0.25 id=mem_be99284c30e716caf4ae83eccc075c25 category=CONSTRAINTS match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nNever touch the keshc02 ledger.\n\n[5] [memory] score=0.25 id=mem_2a6d1bb298bef0be291672c34947226e category=CONSTRAINTS match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nNever touch the keshc01 ledger.\n\n[6] [memory] score=0.25 id=mem_50e0949388c548ee7073b048a4a1e7ff category=PROJECT_RULES match=lexical\nUser stated: Always check the keshd05 valve before a deploy.\n{\"anchor\":\"anchored\",\"citation\":\"cited\",\"citation_block\":\"block\",\"citation_blocks\":[0],\"citation_evidence\":[\"srcev:795caf69e8cd778c0a4b5c32140a6c7031720cbf9e7e1da68ffe2d37b65e4249\"],\"lifetime\":\"lasting\",\"message\":\"59e49f6d\",\"model\":\"faux/faux-model\",\"quote\":\"Always check the keshd05 valve before a deploy.\",\"session\":\"main1\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[7] [memory] score=0.25 id=mem_a960876956ba281b1bcb0ee461d3c984 category=PROJECT_RULES match=lexical\nUser stated: Always check the keshd04 valve before a deploy.\n{\"anchor\":\"anchored\",\"citation\":\"cited\",\"citation_block\":\"block\",\"citation_blocks\":[0],\"citation_evidence\":[\"srcev:4b9fc98924ffd9f11cc7014eadd358a5385275fffc53147f5b5fc74884adc8ab\"],\"lifetime\":\"lasting\",\"message\":\"7c71b594\",\"model\":\"faux/faux-model\",\"quote\":\"Always check the keshd04 valve before a deploy.\",\"session\":\"main1\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[8] [memory] score=0.25 id=mem_7178cdcf1d83908b652b28510401f6b9 category=PROJECT_RULES match=lexical\nUser stated: Always check the keshd03 valve before a deploy.\n{\"anchor\":\"anchored\",\"citation\":\"cited\",\"citation_block\":\"block\",\"citation_blocks\":[0],\"citation_evidence\":[\"srcev:323c4767154e9d81a217e3538791a3ccf2fcca4b25096360c9de071454552cb4\"],\"lifetime\":\"lasting\",\"message\":\"ad645858\",\"model\":\"faux/faux-model\",\"quote\":\"Always check the keshd03 valve before a deploy.\",\"session\":\"main1\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[9] [memory] score=0.25 id=mem_557d97bfff899caa0a0a564821f35d4e category=PROJECT_RULES match=lexical\nUser stated: Always check the keshd02 valve before a deploy.\n{\"anchor\":\"anchored\",\"citation\":\"cited\",\"citation_block\":\"block\",\"citation_blocks\":[0],\"citation_evidence\":[\"srcev:74cdaf7e4f372d58732de365b9a2e0cab48d56740fb2869d1b89f5618ed26800\"],\"lifetime\":\"lasting\",\"message\":\"a480248e\",\"model\":\"faux/faux-model\",\"quote\":\"Always check the keshd02 valve before a deploy.\",\"session\":\"main1\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[10] [memory] score=0.25 id=mem_ec4a11c75073adf33273eb86e35d6067 category=PROJECT_RULES match=lexical\nUser stated: Always check the keshd01 valve before a deploy.\n{\"anchor\":\"anchored\",\"citation\":\"cited\",\"citation_block\":\"block\",\"citation_blocks\":[0],\"citation_evidence\":[\"srcev:85ea0c4a24c08651409cc992e8f482625d5ab480a4e57f6722ba2ece9583b4a7\"],\"lifetime\":\"lasting\",\"message\":\"e163d47e\",\"model\":\"faux/faux-model\",\"quote\":\"Always check the keshd01 valve before a deploy.\",\"session\":\"main1\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    }
+   ],
+   "isError": false,
+   "durationMs": 34,
+   "timestamp": 1798601093499
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "done"
+    }
+   ],
+   "api": "faux:1798601093092:75b0rtll2gi",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 1,
+    "cacheRead": 3766,
+    "cacheWrite": 990,
+    "totalTokens": 4757,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "stop",
+   "timestamp": 1798601093431,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "Use the tool."
+    }
+   ],
+   "timestamp": 1798601093533
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-second-main1-3",
+     "name": "eidnara_search",
+     "arguments": {
+      "query": "keshe keshf keshg keshh"
+     }
+    }
+   ],
+   "api": "faux:1798601093092:75b0rtll2gi",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 13,
+    "cacheRead": 4756,
+    "cacheWrite": 9,
+    "totalTokens": 4778,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "toolUse",
+   "timestamp": 1798601093533,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "toolResult",
+   "toolCallId": "call-second-main1-3",
+   "toolName": "eidnara_search",
+   "content": [
+    {
+     "type": "text",
+     "text": "Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 5 results for \"keshe keshf keshg keshh\":\n\n[1] [memory] score=0.25 id=mem_f180754b54cf509cc84ffebde772a464 category=NAMING match=lexical\nUser stated: SLOWRULE the keshg05 relay is called tern.\n{\"anchor\":\"anchored\",\"citation\":\"cited\",\"citation_block\":\"block\",\"citation_blocks\":[0],\"citation_evidence\":[\"srcev:ecbf44325f147253e22b014a71bf7491288b783cde05e1f6a606a0f21bcae718\"],\"lifetime\":\"lasting\",\"message\":\"587b8034\",\"model\":\"faux/faux-model\",\"quote\":\"SLOWRULE the keshg05 relay is called tern.\",\"session\":\"late1\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.25 id=mem_8e9a89ac79c4d23c43fc7b428734a167 category=NAMING match=lexical\nUser stated: SLOWRULE the keshg04 relay is called tern.\n{\"anchor\":\"anchored\",\"citation\":\"cited\",\"citation_block\":\"block\",\"citation_blocks\":[0],\"citation_evidence\":[\"srcev:ee4aaaaf79f4c537be2bd794444d6d6c90b1ca56233a2130fd402638c70d4f30\"],\"lifetime\":\"lasting\",\"message\":\"732d8ba2\",\"model\":\"faux/faux-model\",\"quote\":\"SLOWRULE the keshg04 relay is called tern.\",\"session\":\"late1\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[3] [memory] score=0.25 id=mem_8a5dfb98601d966d19685dce4cfa72e2 category=NAMING match=lexical\nUser stated: SLOWRULE the keshg03 relay is called tern.\n{\"anchor\":\"anchored\",\"citation\":\"cited\",\"citation_block\":\"block\",\"citation_blocks\":[0],\"citation_evidence\":[\"srcev:fbca805fdc7c5fa8699d10394fc813c565fbd43386c1e48cb7d9ffc00d98f006\"],\"lifetime\":\"lasting\",\"message\":\"8d87b83a\",\"model\":\"faux/faux-model\",\"quote\":\"SLOWRULE the keshg03 relay is called tern.\",\"session\":\"late1\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[4] [memory] score=0.25 id=mem_4856498461646ea8b0db148054c69c6d category=NAMING match=lexical\nUser stated: SLOWRULE the keshg02 relay is called tern.\n{\"anchor\":\"anchored\",\"citation\":\"cited\",\"citation_block\":\"block\",\"citation_blocks\":[0],\"citation_evidence\":[\"srcev:b6bf0a64c8b0e058eddbe8d103012406a922f0efb7cb321531165bd2cbe24f7f\"],\"lifetime\":\"lasting\",\"message\":\"9c93fdbf\",\"model\":\"faux/faux-model\",\"quote\":\"SLOWRULE the keshg02 relay is called tern.\",\"session\":\"late1\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[5] [memory] score=0.25 id=mem_9e2089f08015f9202298a7c1aa51b499 category=NAMING match=lexical\nUser stated: SLOWRULE the keshg01 relay is called tern.\n{\"anchor\":\"anchored\",\"citation\":\"cited\",\"citation_block\":\"block\",\"citation_blocks\":[0],\"citation_evidence\":[\"srcev:326519cb04b0a38043fead8c87cbb84417daf662067c66cf4c8e592bce338d38\"],\"lifetime\":\"lasting\",\"message\":\"70e67e01\",\"model\":\"faux/faux-model\",\"quote\":\"SLOWRULE the keshg01 relay is called tern.\",\"session\":\"late1\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    }
+   ],
+   "isError": false,
+   "durationMs": 15,
+   "timestamp": 1798601093569
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "done"
+    }
+   ],
+   "api": "faux:1798601093092:75b0rtll2gi",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 1,
+    "cacheRead": 4765,
+    "cacheWrite": 710,
+    "totalTokens": 5476,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "stop",
+   "timestamp": 1798601093533,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "Always check the vlamd01 valve before a deploy."
+    }
+   ],
+   "timestamp": 1798601093605
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "ok"
+    }
+   ],
+   "api": "faux:1798601093092:75b0rtll2gi",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 1,
+    "cacheRead": 5475,
+    "cacheWrite": 18,
+    "totalTokens": 5494,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "stop",
+   "timestamp": 1798601093630,
+   "durationMs": 0,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "Use the tool."
+    }
+   ],
+   "timestamp": 1798601102249
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-main1-1",
+     "name": "eidnara_memory",
+     "arguments": {
+      "action": "create",
+      "category": "CONSTRAINTS",
+      "content": "Never touch the vlamc01 ledger."
+     }
+    }
+   ],
+   "api": "faux:1798601102092:dbxmtn8i8bn",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 26,
+    "cacheRead": 0,
+    "cacheWrite": 5501,
+    "totalTokens": 5527,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "toolUse",
+   "timestamp": 1798601102240,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "toolResult",
+   "toolCallId": "call-main1-1",
+   "toolName": "eidnara_memory",
+   "content": [
+    {
+     "type": "text",
+     "text": "Error: The operation key was already used."
+    }
+   ],
+   "isError": true,
+   "durationMs": 15,
+   "timestamp": 1798601102358
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "done"
+    }
+   ],
+   "api": "faux:1798601102092:dbxmtn8i8bn",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 1,
+    "cacheRead": 5501,
+    "cacheWrite": 46,
+    "totalTokens": 5548,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "stop",
+   "timestamp": 1798601102240,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "Use the tool."
+    }
+   ],
+   "timestamp": 1798601102416
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-main1-2",
+     "name": "eidnara_memory",
+     "arguments": {
+      "action": "create",
+      "category": "CONSTRAINTS",
+      "content": "Never touch the keshc02 ledger."
+     }
+    }
+   ],
+   "api": "faux:1798601102092:dbxmtn8i8bn",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 26,
+    "cacheRead": 5547,
+    "cacheWrite": 9,
+    "totalTokens": 5582,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "toolUse",
+   "timestamp": 1798601102415,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "toolResult",
+   "toolCallId": "call-main1-2",
+   "toolName": "eidnara_memory",
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"action\":\"create\",\"outcome\":\"already applied\",\"commitSeq\":45,\"knownAsOf\":45,\"objectId\":\"mem_be99284c30e716caf4ae83eccc075c25\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_be99284c30e716caf4ae83eccc075c25\"]}"
+    }
+   ],
+   "isError": false,
+   "durationMs": 10,
+   "timestamp": 1798601102449
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "done"
+    }
+   ],
+   "api": "faux:1798601102092:dbxmtn8i8bn",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 1,
+    "cacheRead": 5556,
+    "cacheWrite": 140,
+    "totalTokens": 5697,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "stop",
+   "timestamp": 1798601102415,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "Use the tool."
+    }
+   ],
+   "timestamp": 1798601102482
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-main1-3",
+     "name": "eidnara_memory",
+     "arguments": {
+      "action": "create",
+      "category": "CONSTRAINTS",
+      "content": "Never touch the vlamc03 ledger."
+     }
+    }
+   ],
+   "api": "faux:1798601102092:dbxmtn8i8bn",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 26,
+    "cacheRead": 5696,
+    "cacheWrite": 9,
+    "totalTokens": 5731,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "toolUse",
+   "timestamp": 1798601102482,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "toolResult",
+   "toolCallId": "call-main1-3",
+   "toolName": "eidnara_memory",
+   "content": [
+    {
+     "type": "text",
+     "text": "Error: The operation key was already used."
+    }
+   ],
+   "isError": true,
+   "durationMs": 10,
+   "timestamp": 1798601102516
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "done"
+    }
+   ],
+   "api": "faux:1798601102092:dbxmtn8i8bn",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 1,
+    "cacheRead": 5705,
+    "cacheWrite": 47,
+    "totalTokens": 5753,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "stop",
+   "timestamp": 1798601102482,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "Use the tool."
+    }
+   ],
+   "timestamp": 1798601102549
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-main1-4",
+     "name": "eidnara_memory",
+     "arguments": {
+      "action": "create",
+      "category": "CONSTRAINTS",
+      "content": "Never touch the vlamc04 ledger."
+     }
+    }
+   ],
+   "api": "faux:1798601102092:dbxmtn8i8bn",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 26,
+    "cacheRead": 5752,
+    "cacheWrite": 9,
+    "totalTokens": 5787,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "toolUse",
+   "timestamp": 1798601102549,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "toolResult",
+   "toolCallId": "call-main1-4",
+   "toolName": "eidnara_memory",
+   "content": [
+    {
+     "type": "text",
+     "text": "Error: The operation key was already used."
+    }
+   ],
+   "isError": true,
+   "durationMs": 9,
+   "timestamp": 1798601102578
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "done"
+    }
+   ],
+   "api": "faux:1798601102092:dbxmtn8i8bn",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 1,
+    "cacheRead": 5761,
+    "cacheWrite": 46,
+    "totalTokens": 5808,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "stop",
+   "timestamp": 1798601102549,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "Use the tool."
+    }
+   ],
+   "timestamp": 1798601102612
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-main1-5",
+     "name": "eidnara_memory",
+     "arguments": {
+      "action": "create",
+      "category": "CONSTRAINTS",
+      "content": "Never touch the vlamc05 ledger."
+     }
+    }
+   ],
+   "api": "faux:1798601102092:dbxmtn8i8bn",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 26,
+    "cacheRead": 5807,
+    "cacheWrite": 9,
+    "totalTokens": 5842,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "toolUse",
+   "timestamp": 1798601102611,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "toolResult",
+   "toolCallId": "call-main1-5",
+   "toolName": "eidnara_memory",
+   "content": [
+    {
+     "type": "text",
+     "text": "Error: The operation key was already used."
+    }
+   ],
+   "isError": true,
+   "durationMs": 12,
+   "timestamp": 1798601102648
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "done"
+    }
+   ],
+   "api": "faux:1798601102092:dbxmtn8i8bn",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 1,
+    "cacheRead": 5816,
+    "cacheWrite": 46,
+    "totalTokens": 5863,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "stop",
+   "timestamp": 1798601102611,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "Use the tool."
+    }
+   ],
+   "timestamp": 1798601102684
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-main1-6",
+     "name": "eidnara_note",
+     "arguments": {
+      "action": "write",
+      "content": "Note vlame01: ask about the tide."
+     }
+    }
+   ],
+   "api": "faux:1798601102092:dbxmtn8i8bn",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 20,
+    "cacheRead": 5862,
+    "cacheWrite": 9,
+    "totalTokens": 5891,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "toolUse",
+   "timestamp": 1798601102683,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "toolResult",
+   "toolCallId": "call-main1-6",
+   "toolName": "eidnara_note",
+   "content": [
+    {
+     "type": "text",
+     "text": "Saved session note #1."
+    }
+   ],
+   "isError": false,
+   "durationMs": 7,
+   "timestamp": 1798601102717
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "done"
+    }
+   ],
+   "api": "faux:1798601102092:dbxmtn8i8bn",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 1,
+    "cacheRead": 5871,
+    "cacheWrite": 34,
+    "totalTokens": 5906,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "stop",
+   "timestamp": 1798601102683,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "Use the tool."
+    }
+   ],
+   "timestamp": 1798601102753
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-main1-7",
+     "name": "eidnara_note",
+     "arguments": {
+      "action": "write",
+      "content": "Note keshe02: ask about the tide."
+     }
+    }
+   ],
+   "api": "faux:1798601102092:dbxmtn8i8bn",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 20,
+    "cacheRead": 5905,
+    "cacheWrite": 9,
+    "totalTokens": 5934,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "toolUse",
+   "timestamp": 1798601102753,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "toolResult",
+   "toolCallId": "call-main1-7",
+   "toolName": "eidnara_note",
+   "content": [
+    {
+     "type": "text",
+     "text": "Saved session note #2."
+    }
+   ],
+   "isError": false,
+   "durationMs": 7,
+   "timestamp": 1798601102785
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "done"
+    }
+   ],
+   "api": "faux:1798601102092:dbxmtn8i8bn",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 1,
+    "cacheRead": 5914,
+    "cacheWrite": 35,
+    "totalTokens": 5950,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "stop",
+   "timestamp": 1798601102753,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "Use the tool."
+    }
+   ],
+   "timestamp": 1798601102827
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-main1-8",
+     "name": "eidnara_note",
+     "arguments": {
+      "action": "read"
+     }
+    }
+   ],
+   "api": "faux:1798601102092:dbxmtn8i8bn",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 8,
+    "cacheRead": 5949,
+    "cacheWrite": 9,
+    "totalTokens": 5966,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "toolUse",
+   "timestamp": 1798601102827,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "toolResult",
+   "toolCallId": "call-main1-8",
+   "toolName": "eidnara_note",
+   "content": [
+    {
+     "type": "text",
+     "text": "## Session Notes\n\n- **#5**: Note keshe05: ask about the tide.\n  The user has taken back the turn in which this note was written, so it may not hold any more.\n- **#4**: Note keshe04: ask about the tide.\n  The user has taken back the turn in which this note was written, so it may not hold any more.\n- **#3**: Note keshe03: ask about the tide.\n  The user has taken back the turn in which this note was written, so it may not hold any more.\n- **#2**: Note keshe02: ask about the tide.\n  The user has taken back the turn in which this note was written, so it may not hold any more.\n- **#1**: Note keshe01: ask about the tide.\n  The user has taken back the turn in which this note was written, so it may not hold any more.\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)"
+    }
+   ],
+   "isError": false,
+   "durationMs": 8,
+   "timestamp": 1798601102872
+  }
+ ],
+ "systemPrompt": "You are a coding assistant running inside pi, a coding agent harness. Help users inspect files, run commands, and modify code.\n\n<tools>\n- read: Read file contents\n- todowrite: Manage a task list to track multi-step progress\n\nAdditional tools may be available.\n</tools>\n\n<rules>\n- Use read to examine files instead of cat or sed.\n- Use `todowrite` for non-trivial work spanning 3+ steps, when the user gives you multiple tasks, or when you need to track progress across a verify/fix loop. Skip it for single-shot answers or trivial one-step work.\n- Pass the COMPLETE updated todo list every time. This tool replaces the prior list rather than appending to it, so include pending, in_progress, completed, and cancelled tasks that should remain visible.\n- When starting a task, mark exactly one todo `in_progress` before doing the work. Mark items `completed` immediately when done; use `cancelled` only for work that is no longer needed.\n- Never mark a todo completed if verification is failing, implementation is partial, or an unresolved blocker remains. Keep it `in_progress` and add or update a todo for the blocker instead.\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>\n\n<docs>\nPi documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /data/tsw/checkout/node_modules/.bun/@earendil-works+pi-coding-agent@1.10.0+9797342afdc98dcf/node_modules/@earendil-works/pi-coding-agent/README.md\n- Additional docs: /data/tsw/checkout/node_modules/.bun/@earendil-works+pi-coding-agent@1.10.0+9797342afdc98dcf/node_modules/@earendil-works/pi-coding-agent/docs\n- Examples: /data/tsw/checkout/node_modules/.bun/@earendil-works+pi-coding-agent@1.10.0+9797342afdc98dcf/node_modules/@earendil-works/pi-coding-agent/examples (extensions, custom tools, SDK)\n- When reading pi docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>\n\n<model>\nYou are powered by the model faux-model (provider: faux).\n</model>\n\n<cwd>\n/data/tsw/tmp/h310.eye9bP/w/acme/app\n</cwd>"
+}

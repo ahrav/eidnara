@@ -1,0 +1,29 @@
+[
+  {
+    "say": "What is stored for this project?"
+  },
+  {
+    "tool": "eidnara_search",
+    "args": {
+      "query": "kesha keshb keshc keshd"
+    }
+  },
+  {
+    "tool": "eidnara_search",
+    "args": {
+      "query": "keshe keshf keshg keshh"
+    }
+  },
+  {
+    "tool": "eidnara_memory",
+    "args": {
+      "action": "list"
+    }
+  },
+  {
+    "tool": "eidnara_note",
+    "args": {
+      "action": "read"
+    }
+  }
+]

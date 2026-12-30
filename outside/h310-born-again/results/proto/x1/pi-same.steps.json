@@ -1,0 +1,29 @@
+[
+  {
+    "say": "What did this session do before?"
+  },
+  {
+    "tool": "eidnara_note",
+    "args": {
+      "action": "read"
+    }
+  },
+  {
+    "tool": "eidnara_search",
+    "args": {
+      "query": "kesha keshb keshc keshd"
+    }
+  },
+  {
+    "tool": "eidnara_search",
+    "args": {
+      "query": "keshe keshf keshg keshh"
+    }
+  },
+  {
+    "say": "Always check the vlamd01 valve before a deploy."
+  },
+  {
+    "wait_ms": 8000
+  }
+]
