@@ -272,7 +272,8 @@ sessions, and a long session keeps working inside its context window where the h
   command, as [Deleting one project's memory](#deleting-one-projects-memory) says. A mark can take a memory out of the
   block and of search and leaves its text in the store. Deleting an OpenCode
   session where Eidnara's plugin is on removes its session rows from Eidnara's Memory Store but leaves saved project
-  statements. Deleting a Pi session does not notify Eidnara, so its stored messages and prompt text, including memory it
+  statements. The session's id stays with these statements, and, for at least 30 days, in a note of the delete that
+  holds no text. Deleting a Pi session does not notify Eidnara, so its stored messages and prompt text, including memory it
   was shown, stay in that store until you run `/eidnara-forget`, as
   [Deleting what is stored of one Pi session](#deleting-what-is-stored-of-one-pi-session) says. A note that the agent
   wrote with `eidnara_note` and dismissed stays in the Memory Store and can still be read with the `dismissed` or `all`
@@ -535,7 +536,9 @@ directory you start in, or in your own. Where the daemon, shared or named by `ho
 [another user file](#configuration), set all of these in that one as well. A secret that an earlier release stored in
 the clear, and that only the newer one
 masks, can show again. A session that you deleted in OpenCode while the daemon could not answer stays in the store until
-you use the newer release again.
+you use the newer release again. A release from before this one does not read the note of a delete: a session that you
+deleted and brought back can have its earlier messages read for memory again, or its new ones refused. Begin a new
+session in its place.
 
 For Pi, register the installed package by its path and let `doctor` write the user configuration. The file it writes
 names no setting, and it does not ask for a summarizer. `eidnara setup --harness pi` does: answer `Choose a summarizer
