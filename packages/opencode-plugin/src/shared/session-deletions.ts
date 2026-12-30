@@ -10,7 +10,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync, utimesSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync, statSync, utimesSync } from "node:fs";
 import { basename, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { physicalIdentityPath } from "../features/context/project-identity";
@@ -59,6 +59,17 @@ function noteName(sessionId: string): string {
     return `${createHash("sha256").update(sessionId).digest("hex")}.json`;
 }
 
+/** When `path` was last touched, and `undefined` where nothing stands there. A lookup that is refused gives 0, since
+ * something may. */
+function touchedAt(path: string): number | undefined {
+    try {
+        return statSync(path, { throwIfNoEntry: false })?.mtimeMs;
+    } catch (error) {
+        // Below a file nothing stands. Bun throws there where Node gives none.
+        return isRecord(error) && error.code === "ENOTDIR" ? undefined : 0;
+    }
+}
+
 /** The files of the notes, the one untouched for longest first. A directory that cannot be read stands for itself, as a
  * note that cannot be read. */
 function noteFiles(): string[] {
@@ -66,14 +77,23 @@ function noteFiles(): string[] {
     try {
         names = readdirSync(notesDirectory());
     } catch {
-        return existsSync(notesDirectory()) ? [notesDirectory()] : [];
+        return [notesDirectory()];
     }
     return names
         .filter((name) => name.endsWith(".json"))
         .map((name) => join(notesDirectory(), name))
-        .map((file) => ({ file, at: statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0 }))
+        .map((file) => ({ file, at: touchedAt(file) ?? 0 }))
         .sort((a, b) => a.at - b.at)
         .map(({ file }) => file);
+}
+
+/** Removes the file of a note. One that cannot be removed stays, as a note that may wait. */
+function removeNote(file: string): void {
+    try {
+        rmSync(file, { force: true });
+    } catch (error) {
+        log.warn("the note of a session's deletion cannot be removed:", error);
+    }
 }
 
 /** The deletion noted in `file`. A file that is gone or cannot be read now gives none, and one that holds no deletion, or
@@ -102,7 +122,7 @@ function readNote(file: string): Deletion | undefined {
         // The line below says so.
     }
     log.warn("a noted deletion of a session is damaged and dropped");
-    rmSync(file, { force: true });
+    removeNote(file);
     return undefined;
 }
 
@@ -117,14 +137,14 @@ export function isDeletionOpen(client: DeletingClient, projectRoot: string): boo
     const own = physical(projectRoot);
     return noteFiles().some((file) => {
         const note = readNote(file);
-        if (!note) return existsSync(file);
+        if (!note) return touchedAt(file) !== undefined;
         return isForStoreOf(client, note) && physical(note.projectRoot) === own;
     });
 }
 
 /** Drops the note of a deletion that is over. A newer one of the same session stands in the same file, and stays. */
 function dropNote(file: string, deletion: Deletion): void {
-    if (isDeepStrictEqual(readNote(file), deletion)) rmSync(file, { force: true });
+    if (isDeepStrictEqual(readNote(file), deletion)) removeNote(file);
 }
 
 /** Sends a deletion and drops its note once the daemon has answered that the session is gone. */

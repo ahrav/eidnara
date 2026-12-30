@@ -437,8 +437,15 @@ describe("deletions the daemon has not confirmed", () => {
             const deletion = deleteDaemonSession(off("/a.json"), "gone", project);
             await expect(deletion).rejects.toThrow("off");
             const other = daemon(undefined, "/b.json");
-            for (const path of [...noteFiles(), join(getEidnaraStorageDir(), "deletions")]) {
-                chmodSync(path, 0);
+            const directory = join(getEidnaraStorageDir(), "deletions");
+            for (const [path, mode] of [
+                ...noteFiles().map((file) => [file, 0] as const),
+                [directory, 0],
+                // It can be listed, and none of its files looked up.
+                [directory, 0o400],
+                [getEidnaraStorageDir(), 0],
+            ] as const) {
+                chmodSync(path, mode);
                 try {
                     expect(open()).toEqual([true, true]);
                     expect(isDeletionOpen(other, "/elsewhere")).toBe(true);
@@ -448,6 +455,32 @@ describe("deletions the daemon has not confirmed", () => {
             }
         },
     );
+
+    it.if(process.getuid?.() !== 0)(
+        "stays where it cannot be removed, and holds up neither the round nor the answer to an opening",
+        async () => {
+            await deleteWhileOff("first", "second");
+            const directory = join(getEidnaraStorageDir(), "deletions");
+            writeFileSync(join(directory, "damaged.json"), "{");
+            chmodSync(directory, 0o500);
+            try {
+                const client = daemon();
+                await resendDeletions(client);
+                expect(client.deleted()).toEqual(["first", "second"]);
+                expect(open()).toEqual([true, true]);
+            } finally {
+                chmodSync(directory, 0o700);
+            }
+            expect(noteFiles()).toHaveLength(3);
+        },
+    );
+
+    it("is open for no project where a file stands in the way of the notes", () => {
+        const storage = getEidnaraStorageDir();
+        mkdirSync(join(storage, ".."), { recursive: true });
+        writeFileSync(storage, "");
+        expect(open()).toEqual([false, false]);
+    });
 
     it("is open while the round that sends it is still out", async () => {
         await deleteWhileOff("gone");

@@ -1,7 +1,15 @@
 /// <reference types="bun-types" />
 
 import { afterEach, beforeEach, describe, expect, it, jest, mock, spyOn } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+    chmodSync,
+    mkdirSync,
+    mkdtempSync,
+    readdirSync,
+    readFileSync,
+    rmSync,
+    writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inspectPluginConfig } from "../../config";
@@ -5124,6 +5132,42 @@ describe("eidnara hook", () => {
                 await hook.event({ event: { type: "session.deleted", properties: { info } } });
                 expect(stores().sort()).toEqual(["/a.json", store]);
             });
+
+            // A mode stops no lookup of root's.
+            it.if(process.getuid?.() !== 0)(
+                "asks nothing while the noted deletions cannot be looked up, also behind a drain, and asks at the next hello",
+                async () => {
+                    const { hook, fake, created, claims, answer } = openingHook();
+                    await created("capture-first");
+                    await created("capture-queued");
+                    expect(await claims()).toHaveLength(1);
+                    const deleteSession = async () => {
+                        throw new Error("storage_unavailable");
+                    };
+                    await expect(
+                        deleteDaemonSession({ deleteSession }, "ses-gone", "/project"),
+                    ).rejects.toThrow("storage_unavailable");
+                    const notes = join(getEidnaraStorageDir(), "deletions");
+                    chmodSync(notes, 0o400);
+                    try {
+                        answer();
+                        await hook.memoryCaptureDrain.settle();
+                        await created();
+                        await Bun.sleep(0);
+                        expect(await claims()).toHaveLength(1);
+                    } finally {
+                        chmodSync(notes, 0o700);
+                    }
+                    for (const id of [SESSION, "capture-queued"]) {
+                        hook.drainForOpening(id);
+                        await Bun.sleep(0);
+                        await hook.memoryCaptureDrain.settle();
+                        expect((await claims()).at(-1)).toMatchObject({ sessionId: id });
+                    }
+                    expect(await claims()).toHaveLength(3);
+                    expect(fake.deleteSession.mock.calls).toEqual([["ses-gone", "/project"]]);
+                },
+            );
 
             it("drops an opening behind a drain where a deletion of the project is noted while it waits, and asks at the next hello", async () => {
                 const { hook, fake, created, claims, answer } = openingHook();
