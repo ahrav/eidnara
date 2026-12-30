@@ -104,7 +104,7 @@ pub(crate) fn holds_alike(one: &[Unsupported], other: &[Unsupported]) -> bool {
 }
 
 /// The source whose Find a case needs where it states a caution or hides a memory: a provider that lists it serves
-/// both statements.
+/// both statements. Under [`run_with_marks`](crate::run_with_marks) neither statement needs it.
 pub const CAUTIONED_SOURCE: &str = "cautioned";
 
 /// The refusal of a prefix whose answer cannot hold the first results and the reports of its longer Find's, where a
@@ -193,6 +193,7 @@ pub struct Case {
     /// that a `reach` mapped: a
     /// call on one needs its operation on `memory`. A Bind of version 2 lists `memory` and `host_records` alone, so
     /// a case that needs another source binds version 1 first.
+    /// Under [`run_with_marks`](crate::run_with_marks) a caution and a hide add no need.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capability: Option<Needed>,
     /// The most rows of a binding's memory one Find counts, or under version 2 of the memory of each source it asks, set
@@ -1068,8 +1069,10 @@ struct Declared {
     /// The capabilities the case needs, which serve it once a Bind classes the case: the one it names, then, in the
     /// order of its steps, those that a Bind expects under `unsupported`, Find on `CAUTIONED_SOURCE` for a caution or a
     /// hide, `write` or `capture` on `memory` for one that its binding allows and Read on `memory` for `user_stated`, then
-    /// those of its Finds and Reads.
+    /// those of its Finds and Reads. With `marks_are_filed` a caution and a hide add none.
     needed: Vec<Needed>,
+    /// Whether the provider files each caution and each hide itself.
+    marks_are_filed: bool,
 }
 
 /// What a later `write` that names this one is held to.
@@ -1128,6 +1131,9 @@ impl Declared {
         }
         self.seeded(memory)?;
         self.writes.push((self.step, memory.to_owned(), write));
+        if self.marks_are_filed {
+            return Ok(());
+        }
         let cautioned = Needed {
             source: CAUTIONED_SOURCE.into(),
             operation: Operation::Find,
@@ -2161,11 +2167,18 @@ impl Case {
         {
             return Err(format!("{:?} is no source name", needed.source));
         }
-        self.walk()
+        self.walk(false)
     }
 
-    fn walk(&self) -> Result<Vec<Needed>, String> {
+    /// The needs of a case that [`Case::check`] takes, of a provider that files each caution and each hide itself.
+    pub(crate) fn needs_beside_marks(&self) -> Result<Vec<Needed>, String> {
+        self.check()?;
+        self.walk(true)
+    }
+
+    fn walk(&self, marks_are_filed: bool) -> Result<Vec<Needed>, String> {
         let mut declared = Declared {
+            marks_are_filed,
             needed: self.capability.iter().cloned().collect(),
             scan_bound: self.scan_bound.map(|bound| bound as usize),
             ..Declared::default()

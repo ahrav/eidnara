@@ -88,7 +88,8 @@ pub trait Provider {
     /// memory, a key within `KEY_BYTES` and a revision at most `MAX_REVISION`; a workspace, a retirement, an erase,
     /// a delete, a caution and a hide return `None`, and the suite fails a case whose put or correction returns `None`
     /// or a pair out of those bounds (`a_failed_case_names_the_rule_or_the_bound_its_provider_broke`). The suite sends a
-    /// caution or a hide only once a Bind answer has listed Find on `CAUTIONED_SOURCE`. An error of a statement that
+    /// caution or a hide only once a Bind answer has listed Find on `CAUTIONED_SOURCE`, or, under
+    /// [`run_with_marks`](crate::run_with_marks), once a Bind is accepted. An error of a statement that
     /// writes does not say that the store stands as it did: the write can have been applied, and a delete in part.
     fn seed(&mut self, statement: &Statement) -> Result<Option<Stored>, ProviderError>;
 

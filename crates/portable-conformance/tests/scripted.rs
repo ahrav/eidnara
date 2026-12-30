@@ -13,7 +13,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use portable_conformance::{
     BindExpect, CAUTIONED_SOURCE, Case, CaseResult, Caution, DERIVED_SOURCE, FindExpect, Memory,
     Needed, NotServed, Opened, Provider, ProviderError, ReadWord, Report, ScriptedProvider, Sent,
-    Statement, Step, StoreState, Stored, fixtures_dir, load_cases, run, run_dir,
+    Statement, Step, StoreState, Stored, fixtures_dir, load_cases, run, run_dir, run_with_marks,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, Candidate, Capability, Coverage, DEADLINE_MS, EndBody,
@@ -2448,6 +2448,26 @@ fn a_provider_that_ranks_matching_records_latest_write_first_passes_the_stale_sc
     let result = on(&mut Broken::new(Rule::NewestFirst), &ordered);
     assert!(
         matches!(&result, CaseResult::Fail { step: Some(14), reason } if reason.contains("differs from the answer of")),
+        "{result:?}"
+    );
+}
+
+/// A provider that is said to file a hide and files none, whose Bind lists `memory` alone: `run` leaves shared case 3's
+/// file behind a hide unserved, and `run_with_marks` fails it at its first Find behind the hide. Rejects a suite that takes
+/// the caller's word.
+#[test]
+fn a_provider_said_to_file_a_hide_that_files_none_fails_at_the_first_find_behind_it() {
+    let mut provider = Broken::new(Rule::FindsHidden);
+    provider.inner = ScriptedProvider::memory_only();
+    let name = named_in("shared-case-3-fresh-run-behind-a-hide.json");
+    let case = fixtures().into_iter().find(|case| case.name == name);
+    let cases = [case.expect("the case file loads")];
+    let capability = cautioned_find();
+    let report = run(&mut provider, &cases, HOST_REVISION);
+    assert_eq!(report.cases[0].result, CaseResult::NotServed { capability });
+    let result = &run_with_marks(&mut provider, &cases, HOST_REVISION).cases[0].result;
+    assert!(
+        matches!(result, CaseResult::Fail { step: Some(8), reason } if reason.contains("a result is hidden")),
         "{result:?}"
     );
 }
