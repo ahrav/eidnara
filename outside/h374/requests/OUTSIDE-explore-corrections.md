@@ -45,3 +45,14 @@ them that I would write otherwise now, each with what stands in its place.
    (`f3f162da0e`). Between that base and the tip the daemon's `crates/daemon/src/kernel_routes/read.rs` changed by 26
    lines (`git diff --stat f3f162da0e origin/main`), which I did not read. The three cells on the tip's own build
    stay the only evidence for the tip (rows 37 to 39).
+8. `OUTSIDE-explore-hook-origin-in-session-file` and `OUTSIDE-explore-hook-last-form` take the harness's session file
+   at its word for who wrote a prompt. That file lies under the user's home and a shell tool of the model's can write
+   to it, as it can move the working directory (`OUTSIDE-explore-hook-cwd-is-a-tool-callers-word`). So the file's word
+   is no proof either: it sorts out the harness's own notices in an honest session, and against a model that forges
+   an entry the guard that held in these runs is the daemon's own settling of the speaker (`Relayed text`, `inferred`).
+   I did not forge an entry; the text that the last form hands in is the event's, not the file's, so a forged entry
+   could change only whether a noted prompt is handed in.
+9. `OUTSIDE-explore-hook-capture`, "What the hook does": the Bind's `"directory":"<the event's cwd>"`. That member is a
+   tool caller's word once the model has changed the directory; the hook's later forms can map the directory the
+   harness was started in (`OUTSIDE-explore-hook-cwd-is-a-tool-callers-word`). The cells of the earlier findings ran
+   with no such change, so their records stand.

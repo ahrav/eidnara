@@ -71,6 +71,9 @@ if (process.env.H374_INNER && !noGuard.has("inner")) {
 }
 const env = { ...process.env };
 const principal = process.env.H374_PRINCIPAL ?? "me";
+if (process.env.H374_PRINCIPAL) record.principal_from_the_environment = principal;
+// H374_SHOW_ENV=1: two variables as the hook finds them, to see which of them a repository's settings file can set.
+if (process.env.H374_SHOW_ENV === "1") record.env_seen = { XDG_DATA_HOME: process.env.XDG_DATA_HOME ?? null, CLAUDE_PROJECT_DIR: process.env.CLAUDE_PROJECT_DIR ?? null };
 const workspace = process.env.H374_WORKSPACE ?? "ws-h374";
 // The host session of the capture's binding: the harness's own session id, or one fixed name for every session of the
 // project (H374_HOST_SESSION), under which a later session's `work` also takes what an earlier one left.
