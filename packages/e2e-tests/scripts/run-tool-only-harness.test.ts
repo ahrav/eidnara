@@ -268,10 +268,10 @@ describe("the event stream of the harness's run", () => {
     });
 });
 
-it("reads the revision a client opened with, and throws where the log has none", () => {
+it("reads the revision a client opened with, and none where the log has none", () => {
     expect(offeredRevision(logged('"2025-06-18"'))).toBe("2025-06-18");
-    expect(() => offeredRevision(logged("null"))).toThrow("no revision");
-    expect(() => offeredRevision("")).toThrow("no revision");
+    expect(offeredRevision(logged("null"))).toBeUndefined();
+    expect(offeredRevision("")).toBeUndefined();
 });
 
 describe("the README's lines", () => {
@@ -366,6 +366,7 @@ describe("the script, run whole in a scripted world", () => {
         servers: [server] as unknown,
         harness: { find: FOUND, read: CONTENT },
         reference: { find: FOUND.replace("call-1", "c2"), read: CONTENT.replace("call-2", "c3") },
+        log: logged('"2025-06-18"'),
     };
     const LAUNCHER = "<world>/payload/payload/bin/eidnara-host";
     /** Every start of a program in a sound world, in order; `<run>` is the one directory the script made. */
@@ -390,7 +391,7 @@ describe("the script, run whole in a scripted world", () => {
      * and what the script left in its temporary directory.
      */
     const run = (changes: Partial<typeof sound> = {}) => {
-        const { npm, version, turn, seed, stop, servers, harness, reference } = {
+        const { npm, version, turn, seed, stop, servers, harness, reference, log } = {
             ...sound,
             ...changes,
         };
@@ -414,7 +415,7 @@ describe("the script, run whole in a scripted world", () => {
             file("payload/payload/model/gte-modernbert-base-f32/manifest.json", "{}\n");
             file("receipt", `{"object_id":"${KEY}","revision":7}\n`);
             file("stream", `${streamOf(servers, messages)}\n`);
-            file("log", logged('"2025-06-18"'));
+            file("log", log);
             file("answers", `${bound}\n${reference.find}\n${reference.read}\n`);
             // The harness's first request to the model, which the scripted endpoint must answer with the Find's call.
             file(
@@ -486,7 +487,22 @@ esac`,
             "yes: the harness's results are the case's\nyes: the reference client gave the same answers\n",
         );
         expect(said).toContain(KEY);
+        expect(said).toContain("protocol revision the harness opened with: 2025-06-18\n");
         expect(said).not.toContain(HANDLE);
+    });
+
+    it.each([
+        ["holds nothing of the handshake", ""],
+        ["names no revision", logged("null")],
+    ])("ends by the two answers where the harness's log %s, and says so", (_name, log) => {
+        const { exit, said } = run({ log });
+        expect(exit).toBe(0);
+        expect(said).toContain(
+            "the harness's log holds no `initialize` line of the tool mode that names a revision\n",
+        );
+        expect(said).toEndWith(
+            "yes: the harness's results are the case's\nyes: the reference client gave the same answers\n",
+        );
     });
 
     it("sends the seeding again while the store starts, and no more", () => {

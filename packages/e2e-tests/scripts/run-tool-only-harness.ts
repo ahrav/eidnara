@@ -290,12 +290,12 @@ export function readRun(stream: string, find: Call, read: Call) {
     return { servers: first.mcp_servers, calls: calls ?? [], answers, problems };
 }
 
-/** The revision a client opened with, from the tool mode's log in the files where the harness keeps standard error. */
-export function offeredRevision(log: string): string {
-    const offered = /\\"event\\":\\"initialize\\",\\"offered\\":\\"([\d-]+)\\"/.exec(log)?.[1];
-    if (offered === undefined)
-        throw new Error("the tool server logged no revision of the client's");
-    return offered;
+/**
+ * The revision a client opened with, from the tool mode's log in the files where the harness keeps standard error;
+ * `undefined` where they hold no `initialize` line, or one that names no revision.
+ */
+export function offeredRevision(log: string): string | undefined {
+    return /\\"event\\":\\"initialize\\",\\"offered\\":\\"([\d-]+)\\"/.exec(log)?.[1];
 }
 
 /** What fills each place of the README's registration line, in the line's order. */
@@ -454,7 +454,12 @@ async function harnessAnswers(
     const glob = new Bun.Glob(".cache/**/mcp-logs-eidnara/*.jsonl");
     const files = [...glob.scanSync({ cwd: env.HOME, dot: true, absolute: true })];
     const log = files.map((file) => readFileSync(file, "utf8")).join("");
-    console.log(`protocol revision the harness opened with: ${offeredRevision(log)}`);
+    const revision = offeredRevision(log);
+    console.log(
+        revision === undefined
+            ? "the harness's log holds no `initialize` line of the tool mode that names a revision"
+            : `protocol revision the harness opened with: ${revision}`,
+    );
     return answers;
 }
 
