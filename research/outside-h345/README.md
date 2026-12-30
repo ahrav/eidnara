@@ -20,6 +20,7 @@ direct_host_fixture --features direct-host-fixture`, the addon of `packages/shm-
 | `talk-ways.ts` | each way in Pi: a rule typed, read for memory by the scripted peer, a new session's first request (`raw/ways-talk-pi*.json`) |
 | `talk-ways-oc.ts` | the same in OpenCode (`raw/ways-talk-opencode-*.json`) |
 | `witness.sh`, `reuse.sh` | what the file system says in each way, on 7 controls and 3 restores; reuse of inode numbers (`raw/witness-*.txt`) |
+| `witness2.sh` | the same with a mark written on the first place, an extended attribute of its root, and six restores (`raw/witness2-*.txt`) |
 | `young.ts` | the young-checkout notice as a function of age and of the block's count |
 | `controls.ts` | controls and restores on the product, tip against prototype (`raw/controls-*.json`) |
 | `bindtime.ts` | the time of a Bind, tip against prototype, side by side (`raw/bindtime.txt`) |
@@ -32,3 +33,7 @@ In `raw/`, `tip` is the default branch, `proto` the first form of the prototype 
 
 `H345_BIN_DIR` names a directory with `eidnara-host` and `direct_host_fixture` of one build; `H345_OUT` the file a run
 writes; `H345_WAIT_MS` how long a typed rule is waited for.
+
+`raw/*-tip2.json` are the tip's second runs, with the two steps that the second form's runs have. `raw/isolation-*.txt`
+and `raw/nextest-lib-branch.txt` are the lines of the isolation target's and the crate's lib tests' runs that the
+findings quote. The two probes of the isolation target stand in `crates/daemon/tests/portable_isolation/one_path.rs`.

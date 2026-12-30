@@ -1,0 +1,4 @@
+        PASS [  36.311s] (1/2) daemon::portable_isolation one_path::a_plugins_route_in_a_second_checkout_at_the_path_is_served_nothing_of_the_first
+        PASS [  36.466s] (2/2) daemon::portable_isolation one_path::a_second_checkout_at_a_mapped_path_finds_nothing_of_the_first
+     Summary [  36.466s] 2 tests run: 2 passed, 35 skipped
+exit=0

@@ -1,0 +1,18 @@
+# Bind of a project that is bound already: 3 rounds of tip, prototype, prototype, tip; 60 Binds a block; microseconds
+round 1 tip   median 7606 p90 7970 min 7180 max 8728
+round 1 proto median 7553 p90 8098 min 6988 max 8770
+round 1 proto median 7645 p90 8048 min 7185 max 8218
+round 1 tip   median 7348 p90 7705 min 6907 max 8618
+round 2 tip   median 7335 p90 7802 min 6949 max 7958
+round 2 proto median 7497 p90 8122 min 6974 max 8844
+round 2 proto median 7683 p90 8062 min 7083 max 8239
+round 2 tip   median 7490 p90 7866 min 6991 max 8649
+round 3 tip   median 7378 p90 7833 min 6838 max 8113
+round 3 proto median 7425 p90 7911 min 7016 max 8895
+round 3 proto median 7536 p90 7989 min 7118 max 8228
+round 3 tip   median 7265 p90 7578 min 6856 max 8303
+tip:   n=360 median 7394 p90 7834; block medians 7265..7606
+proto: n=360 median 7526 p90 8018; block medians 7425..7683
+# First Bind of a folder that was never bound (the prototype writes the pin here): 40 folders a build, alternating; microseconds
+tip   first Bind: n=40 median 8392 p90 8544 min 7778 max 8621
+proto first Bind: n=40 median 10471 p90 11033 min 9313 max 11972

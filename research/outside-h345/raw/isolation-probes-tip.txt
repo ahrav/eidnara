@@ -1,0 +1,18 @@
+        FAIL [  36.077s] (1/2) daemon::portable_isolation one_path::a_plugins_route_in_a_second_checkout_at_the_path_is_served_nothing_of_the_first
+    test one_path::a_plugins_route_in_a_second_checkout_at_the_path_is_served_nothing_of_the_first ... FAILED
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 36 filtered out; finished in 36.07s
+    thread 'one_path::a_plugins_route_in_a_second_checkout_at_the_path_is_served_nothing_of_the_first' (323279) panicked at crates/daemon/tests/portable_isolation/one_path.rs:61:5:
+    assertion `left == right` failed: a route in globex's checkout at the path of acme's is served acme's rule
+      left: ["acme's app keeps its falcon keys in the vault"]
+     right: []
+        FAIL [  36.094s] (2/2) daemon::portable_isolation one_path::a_second_checkout_at_a_mapped_path_finds_nothing_of_the_first
+    test one_path::a_second_checkout_at_a_mapped_path_finds_nothing_of_the_first ... FAILED
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 36 filtered out; finished in 36.09s
+    thread 'one_path::a_second_checkout_at_a_mapped_path_finds_nothing_of_the_first' (323278) panicked at crates/daemon/tests/portable_isolation/one_path.rs:30:5:
+    assertion `left == right` failed: globex's checkout at the path of acme's finds acme's note
+      left: {"mem_f4761bbabd0ff9651da4bbd5c0228b7c"}
+     right: {}
+     Summary [  36.095s] 2 tests run: 0 passed, 2 failed, 35 skipped
+        FAIL [  36.077s] (1/2) daemon::portable_isolation one_path::a_plugins_route_in_a_second_checkout_at_the_path_is_served_nothing_of_the_first
+        FAIL [  36.094s] (2/2) daemon::portable_isolation one_path::a_second_checkout_at_a_mapped_path_finds_nothing_of_the_first
+exit=100

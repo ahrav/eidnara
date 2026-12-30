@@ -9,7 +9,7 @@ const BLOCK = Number(process.env.H345_BLOCK ?? 60);
 const ROUNDS = Number(process.env.H345_ROUNDS ?? 3);
 const sides = {
     tip: { bin: `${S}/bin-tip`, data: `${S}/bt` },
-    proto: { bin: `${S}/bin-proto`, data: `${S}/bp` },
+    proto: { bin: process.env.H345_PROTO_BIN ?? `${S}/bin-proto`, data: `${S}/bp` },
 } as const;
 type Side = keyof typeof sides;
 
@@ -75,7 +75,7 @@ try {
     for (const side of ["tip", "proto"] as const)
         say(`${side.padEnd(5)} first Bind: n=${fresh[side].length} median ${median(fresh[side])} p90 ${p90(fresh[side])} min ${Math.min(...fresh[side])} max ${Math.max(...fresh[side])}`);
 } finally {
-    writeFileSync(`${S}/bindtime.txt`, `${out.join("\n")}\n`);
+    writeFileSync(process.env.H345_OUT ?? `${S}/bindtime.txt`, `${out.join("\n")}\n`);
     await hosts.tip.stop().catch(() => undefined);
     await hosts.proto.stop().catch(() => undefined);
 }
