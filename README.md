@@ -287,11 +287,15 @@ sessions, and a long session keeps working inside its context window.
 
 ## Supported harnesses and platform
 
-| Harness | Package | State |
-|---|---|---|
-| Pi 1.8.0 or a later 1.x (`@earendil-works/pi-coding-agent`); CI tests 1.10.0 | `@eidnara/pi` | supported |
-| OpenCode 1.19.6 | `@eidnara/opencode` | supported |
-| Claude Code (`@anthropic-ai/claude-code`); run once, headless, on `2.1.358` | none: the [tool mode](#the-gateways-tool-mode) of `eidnara-host` | tool access alone: Find and Read |
+| Harness | Package | Tool access (Eidnara's tools in the harness) | Memory writes (the agent stores or corrects a memory) | Automatic capture | History editing |
+|---|---|---|---|---|---|
+| Pi 1.8.0 or a later 1.x (`@earendil-works/pi-coding-agent`); CI tests 1.10.0 | `@eidnara/pi` | yes | yes: through the plugin's own tool; this build serves no write through the contract, and a later session is given such a memory by a search alone, never in the block | yes: once a summarizer model is named at `eidnara setup`; on by default (`memory.auto_capture`) | yes: once a summarizer model is named at `eidnara setup`; on by default (`compaction.enabled`) |
+| OpenCode 1.19.6 | `@eidnara/opencode` | yes | yes: through the plugin's own tool; this build serves no write through the contract, and a later session is given such a memory by a search alone, never in the block | yes: once a summarizer model is named at `eidnara setup`; on by default (`memory.auto_capture`) | yes: once a summarizer model is named at `eidnara setup`; on by default (`compaction.enabled`) |
+| Claude Code (`@anthropic-ai/claude-code`); run once, headless, on `2.1.358` | none: the [tool mode](#the-gateways-tool-mode) of `eidnara-host` | yes: Find and Read through the tool mode; release 2.1.358 names the two tools to its model and loads their listing on the model's own search | no: no tool of the tool mode writes; the harness keeps a memory of its own, which Eidnara neither reads nor writes | no: the tool mode serves tool access alone | no: the tool mode serves tool access alone |
+
+Each cell says what this build serves.
+
+Whether a capability earns its place by a measured benefit is not measured by the repository's standing comparison yet.
 
 With tool access alone the agent searches and reads the memory of the one workspace that the server's launch names,
 which is a project's memory only where the launch maps it to the project's directory, when the agent calls the two tools,
@@ -1493,6 +1497,8 @@ command again; every other cause is one of an erase, and that section says what 
 script that runs again by itself. What that section says of a memory that an earlier release erased holds for a delete
 too.
 
+To put a deleted workspace's memory back from your own records, send each memory's text in a seeding `put` under a new `name`, with the `author` and the `own` that it had, and with its `directory`, and `existing_project` as `true`, where the memory stood in a project, as [the seeding statement](#the-contract-releases-pinned-build) states them.
+
 A delete does not reach what an erase does not reach, but for four things that it takes: every statement of the
 workspace, whoever it is kept for; the list of files that your messages named; the text of each message that waited; and
 the Memory Store's log, where it truncated it. Of a message that waited it can leave a copy of the text in the
@@ -1537,10 +1543,11 @@ OpenCode is started anew. OpenCode's terminal and Pi say so at the start, unless
 To keep the statements captured from your sessions apart, name yourself in the user configuration before you start a
 session: `"principal": "alice"`, 1 to 256 bytes. Eidnara saves captured statements under that name and delivers them
 only to sessions of the same project that name the same principal. The name is no password: whoever sets the same name is
-served the same statements. What was captured before you set it, and what the agent writes with `eidnara_memory`, still
-belongs to the project. A project's `.eidnara/eidnara.jsonc` cannot set it. With no name set, new captures belong to the
-project as before. In the memory block the line of a statement that is kept for you says `(for this user alone)` behind
-its id or its number.
+served the same statements. The same name means the same bytes: `José` typed with a combining mark, or `alice` with a
+space behind it, is another person. What was captured before you set it, and what the agent writes with
+`eidnara_memory`, still belongs to the project. A project's `.eidnara/eidnara.jsonc` cannot set it. With no name set,
+new captures belong to the project as before. In the memory block the line of a statement that is kept for you says
+`(for this user alone)` behind its id or its number.
 
 OpenCode reads the name when its server starts: restart the server after you add, change or remove it. Statements
 captured before keep the name, or none, that they were captured under. A name that cannot be read turns Eidnara off in
@@ -1833,6 +1840,11 @@ again.
 
 ## What the measurements say
 
+To compare a harness alone with the same harness and Eidnara on your own machine, run the comparison that
+`packages/e2e-tests/README.md` describes under "Eidnara on/off evaluation":
+`bun run --cwd packages/e2e-tests eval:ab --help` says what it needs and `--plan` how large a run is. The figures below
+are of an earlier evaluator and were not measured by that comparison.
+
 Measured on public coding-agent histories, replayed through the real Pi agent loop, with a build of 2 December 2026 and
 Pi 0.80.2. Eidnara has changed since, and the figures were not measured again on this release:
 
@@ -1880,7 +1892,7 @@ tool call: a `permission` rule in OpenCode's configuration, or an extension that
 | `crates/host-runtime`, `crates/shm-transport`, `packages/shm-native` | the host process and the shared-memory channel between plugin and daemon |
 | `packages/pi-plugin`, `packages/opencode-plugin` | the harness plugins |
 | `packages/cli` | `eidnara setup`, `doctor`, `daemon`, `review` |
-| `packages/e2e-tests` | end-to-end suites against real harness processes |
+| `packages/e2e-tests` | end-to-end suites against real harness processes, and the comparison of memory means |
 | `docs/host-wire-protocol.md` | the wire contract between plugin and daemon |
 | `docs/properties/` | property catalogs with their evidence |
 
