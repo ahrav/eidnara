@@ -243,10 +243,10 @@ pub(super) fn settle(
     let behind = consumer_behind(store, commit_seq, budget);
     // The erase stands, so its steps ask nothing of a cancel; it ended the wait alone.
     let until: Until = (budget.deadline(), &|| false);
-    // With no store open, nothing is asked of its log. The wait holds the store's one connection against its other
-    // callers, so it ends behind `READ_WAIT` where the request's deadline is later.
+    // With no store open, nothing emptied its log. The wait holds the store's one connection against its other callers,
+    // so it ends behind `READ_WAIT` where the request's deadline is later.
     let memory_log_is_empty = || {
-        waiting.store.as_ref().is_none_or(|memory| {
+        waiting.store.as_ref().is_some_and(|memory| {
             let deadline = budget.deadline().min(Instant::now() + READ_WAIT);
             memory.truncate_log(Some(deadline)).is_ok()
         })
@@ -1223,6 +1223,49 @@ mod tests {
             let place = answered.map(|read| read.database_incarnation_id);
             assert_eq!(place, answer.map(|place: usize| place.to_string()), "{row}");
         }
+    }
+
+    /// With no Memory Store open nothing emptied its log, so an erase of which all else holds is `pending` for it, as a
+    /// delete is; with the store open the same erase is `done`. It rejects a store that is not there taken for an empty
+    /// log.
+    #[test]
+    fn an_erase_with_no_memory_store_open_is_pending_with_its_log() {
+        let dir = tempfile::tempdir().unwrap();
+        let kernel = KernelStore::open(dir.path().join("kernel")).unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let noted = kernel.commit(intent("note"), |envelope| {
+            ensure_domain(envelope, "memory")?;
+            let scope = ensure_route_scope(envelope, dir.path())?.1;
+            envelope.insert_decision(memory_decision_spec("note", &scope, "DECISION", "noted"))?;
+            Ok(String::new())
+        });
+        noted.unwrap();
+        let erased = kernel.commit(intent("erase"), |envelope| {
+            erase(
+                envelope,
+                &mut ScopeFilter::new(&project),
+                "note",
+                "operator",
+            )?;
+            Ok(String::new())
+        });
+        let erased_at = erased.unwrap().commit_seq;
+        let settled = |store| {
+            let waiting = WaitingMessages {
+                store,
+                gate: Arc::default(),
+                held: Arc::default(),
+                routes: Arc::default(),
+            };
+            let idle = CancelSignal::observing(CancellationToken::new());
+            let budget = RequestBudget::derive(idle, Some(5_000), Some(READ_WAIT)).unwrap();
+            let (of, home) = (("note", erased_at), Some(dir.path()));
+            settle(&kernel, &project, of, &waiting, home, budget.shared()).unwrap()
+        };
+        let log = json!({"state": "pending", "cause": "write_ahead_log", "joined": []});
+        assert_eq!(settled(None), log);
+        let open = Arc::new(MemoryStore::open_for_test(dir.path(), "sessions"));
+        assert_eq!(settled(Some(open)), json!({"state": "done", "joined": []}));
     }
 
     /// Where the record behind a commit cannot be read, no start of the project says whether it was erased, so each goes.
