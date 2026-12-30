@@ -189,3 +189,55 @@ fn walk_on_scripted() {
     std::fs::remove_dir_all(&dir).unwrap();
     assert!(status.success(), "{status:?} {:?}", failure.lock().unwrap());
 }
+
+/// The contract crate's verdict on each request line of the corpus that `H325_CORPUS` names (a line, a tab, a label):
+/// `ok`, or `malformed` with the request id that the line yields. The seat lays it beside its host's own verdicts.
+#[test]
+fn verdicts() {
+    let Ok(corpus) = std::env::var("H325_CORPUS") else { return };
+    let text = std::fs::read_to_string(corpus).unwrap();
+    let mut out = String::new();
+    for row in text.lines() {
+        let Some((line, label)) = row.split_once('\t') else { continue };
+        let verdict = match portable_contract::decode_request(line.as_bytes()) {
+            Ok(_) => "ok".to_owned(),
+            Err(refused) => format!("malformed:{}", refused.request_id.as_deref().unwrap_or("-")),
+        };
+        out += &format!("{verdict}\t{label}\n");
+    }
+    std::fs::write(var("H325_VERDICTS"), out).unwrap();
+}
+
+/// The contract crate's reading of each answer line of the corpus that `H325_ANSWERS` names (a kind, a tab, a line, a
+/// tab, a label): `undecodable`, or the answer as the crate serializes it again, its keys sorted.
+#[test]
+fn answer_verdicts() {
+    use portable_contract::{BindAnswer, EndAnswer, FindAnswer, ReachAnswer, ReadAnswer, WriteAnswer, decode_answer};
+    fn read<T: portable_contract::Answer + serde::Serialize>(line: &str) -> String {
+        match decode_answer::<T>(line.as_bytes()) {
+            None => "undecodable".to_owned(),
+            Some(answer) => match serde_json::to_value(&answer) {
+                Ok(value) => value.to_string(),
+                Err(_) => "decodes, and the crate does not serialize it".to_owned(),
+            },
+        }
+    }
+    let Ok(corpus) = std::env::var("H325_ANSWERS") else { return };
+    let text = std::fs::read_to_string(corpus).unwrap();
+    let mut out = String::new();
+    for row in text.lines() {
+        let mut parts = row.splitn(3, '\t');
+        let (Some(kind), Some(line), Some(label)) = (parts.next(), parts.next(), parts.next()) else { continue };
+        let verdict = match kind {
+            "bind" => read::<BindAnswer>(line),
+            "find" => read::<FindAnswer>(line),
+            "read" => read::<ReadAnswer>(line),
+            "write" => read::<WriteAnswer>(line),
+            "reach" => read::<ReachAnswer>(line),
+            "end" => read::<EndAnswer>(line),
+            other => panic!("unknown kind {other}"),
+        };
+        out += &format!("{verdict}\t{kind}\t{label}\n");
+    }
+    std::fs::write(var("H325_VERDICTS"), out).unwrap();
+}

@@ -35,3 +35,9 @@ H325_FORM=host ./run.sh form-scriptedwrite-v2 scripted-write v2 bun run R/host/s
 `BuildProvider::from_build_file`) or `launcher` (`BuildProvider::new` over `H325_LAUNCHER` and `H325_START_ARGS`).
 `H325_VARIED` names the suite's variations for a run behind `ThroughProgram`. The findings and the table stand in
 the seat's requests to the lead (`OUTSIDE-use-*.md`), not here.
+
+`diff/` lays this host's reading beside the contract crate's on generated lines: `gen.ts` and `gen-answers.ts` write
+the request lines and the answer lines, `mine.ts` and `mine-answers.ts` give this host's verdicts, and the tests
+`verdicts` and `answer_verdicts` of `suite/tests/joint.rs` give the crate's (`H325_CORPUS` or `H325_ANSWERS` names the
+generated file, `H325_VERDICTS` the file to write). `decodability-before.tsv` holds the 305 answer rows on which the
+two readers parted at the host's first pass: this host's reading, the crate's, and the row's label.
