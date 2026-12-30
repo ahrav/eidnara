@@ -498,6 +498,7 @@ async fn deleted_session(table: &mut Table) {
     assert_eq!(site.captured_memories(), Vec::<String>::new());
     assert_eq!(site.capture(&gone, CITED.1), ended);
     let [file, ..] = captured_at(CITED.1);
+    site.hook("1d-erased");
     let left = words(site.scan(CITED.1, &[]));
     assert!(left.iter().all(|place| *place == file), "{left:?}");
     site.hook("1d-after-erase");
