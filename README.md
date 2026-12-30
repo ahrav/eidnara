@@ -747,8 +747,8 @@ What a fresh install does:
   that session can offer the messages again, and so can the session itself where you delete it and bring it back. Where
   you turned `memory_reviewer.enabled` on, turn it off first and leave it off for 30 days: its reviews read what you
   said from the store of sources, which keeps it that long and which a drop leaves as it is, so they can send what you
-  dropped and change a memory by it. The review of one memory that is under way at that moment goes on. What a model has
-  read already stays. What is at a model at that moment has been sent, and capture makes no memory of it either. The
+  dropped and change a memory by it. The review of one memory that is under way at that moment goes on. What is saved as
+  a memory already stays. What is at a model at that moment has been sent, and capture makes no memory of it either. The
   harness still has its sessions: one that you open again sends its history to whatever model you then use. The daemon
   compares the keys when a session opens, for the models that your configuration names at that time. So before you name
   a model of another provider or turn the review on, know that what was kept until then can be sent to it under the key
