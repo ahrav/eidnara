@@ -1703,6 +1703,83 @@ async fn a_route_bound_ahead_of_an_archive_answers_as_one_whose_memory_is_off() 
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// Under an archive a plugin's route refuses each of the user's marks as every other commit, a preview and a commit
+/// alike, with nothing written, on a route that a file turns off and on one whose file leaves memory on. A mark that was
+/// applied ahead of the archive is refused there too and is answered from its receipt behind the restore, where each
+/// refused mark applies. The operator's three operations are refused on such a route, and more marks than a commit
+/// carries are `invalid_params` as anywhere. The read that carries `user_list` gives the rows there and a read without it
+/// the empty page. Rejects a daemon whose exception for the marks passes the archive.
+#[tokio::test]
+async fn the_users_marks_are_refused_under_an_archive() {
+    const REFUSED: &str = r#"{"state":{"kind":"invalid","reason":"admission_policy"}}"#;
+    for harness in ["pi", "opencode"] {
+        let records = Records::off_beside_on(harness, Some(OFF)).await;
+        let memories = USERS_MARKS.map(|(event, _)| (event, "Rule."));
+        seed_memories(&records.kernel, &records.project, &memories);
+        let ahead = records.commit("ahead", vec![mark("mem-a", "mark_stale")]);
+        let applied = records.ask(MAIN, ahead.clone()).await;
+        assert_eq!(
+            applied["receipt"]["replayed"], false,
+            "{harness}: {applied}"
+        );
+        let asked = records.read(json!({"user_list": true}));
+        let stored = listed(&records.bytes(OTHER, &records.read(json!({}))).await);
+        assert!(
+            stored.contains(&"quarantine".to_owned()),
+            "{harness}: {stored:?}"
+        );
+
+        let archived = set_archive(&records.handler, &records.project, true).await;
+        assert_eq!(archived["archive"]["state"], "archived", "{archived}");
+        let tip = records.kernel.tip().unwrap();
+        let orders = [
+            json!({"op": "erase_decision", "object_id": "mem-a", "operator_id": "operator"}),
+            json!({"op": "erase_project", "operator_id": "operator"}),
+            json!({"op": "archive_project", "operator_id": "operator", "archived": false}),
+        ];
+        for route in [MAIN, OTHER] {
+            let case = format!("{harness}, route {route}");
+            let mut refused = vec![ahead.clone()];
+            for (event, _) in USERS_MARKS {
+                refused.push(records.preview(event, vec![mark(event, event)]));
+                refused.push(records.commit(event, vec![mark(event, event)]));
+            }
+            let order = |operation: &Value| records.commit("order", vec![operation.clone()]);
+            refused.extend(orders.iter().map(order));
+            for request in &refused {
+                let answer = records.bytes(route, request).await;
+                assert_eq!(answer, REFUSED, "{case}: {request}");
+            }
+            let many = vec![mark("mem-a", "mark_stale"); 257];
+            let many = records.bytes(route, &records.commit("many", many)).await;
+            assert_eq!(many, "invalid_params", "{case}");
+            let rows = listed(&records.bytes(route, &asked).await);
+            assert_eq!(rows, stored, "{case}");
+            let plain = records.bytes(route, &records.read(json!({}))).await;
+            assert_eq!(plain, EMPTY_PAGE, "{case}");
+        }
+        assert_eq!(records.kernel.tip().unwrap(), tip, "{harness}");
+
+        let restored = set_archive(&records.handler, &records.project, false).await;
+        assert_eq!(restored["archive"], json!({"state": "open"}), "{restored}");
+        let replayed = records.ask(MAIN, ahead).await;
+        assert_eq!(
+            replayed["receipt"]["replayed"], true,
+            "{harness}: {replayed}"
+        );
+        assert_eq!(
+            replayed["dispositions"], applied["dispositions"],
+            "{harness}"
+        );
+        for (event, disposition) in USERS_MARKS {
+            let request = records.commit(event, vec![mark(event, event)]);
+            let applied = records.ask(MAIN, request).await;
+            let verdict = &applied["dispositions"][0];
+            assert_eq!(verdict["disposition"], disposition, "{harness}: {applied}");
+        }
+    }
+}
+
 /// A session's notes stay served under an archive while the memory of its project is not, and the status that the user
 /// asks for calls capture off for as long as the archive stands and no longer. Rejects an archive that withholds the
 /// notes, and a status that goes by the user's file alone.

@@ -678,7 +678,7 @@ async fn a_write_admitted_ahead_of_the_archive_is_refused_inside_its_commit() {
     assert_eq!(shown().await, "archived");
     let tip = daemon.tip();
     let mark = json!({"op": "disposition", "object_id": "note", "event": "mark_stale"});
-    let mut preview = commit_request(daemon.project(), "mark", "mark", vec![mark]);
+    let mut preview = commit_request(daemon.project(), "mark", "mark", vec![mark.clone()]);
     preview["preview"] = json!(true);
     let refused = daemon.call(preview).await;
     assert_eq!(
@@ -689,6 +689,7 @@ async fn a_write_admitted_ahead_of_the_archive_is_refused_inside_its_commit() {
     for (key, operation) in [
         ("late", insert("late", "late")),
         ("retire", retire_decision("note")),
+        ("stale", mark),
     ] {
         let refused = daemon.commit(key, vec![operation]).await;
         assert_eq!(state_reason(&refused), Some("admission_policy"), "{key}");
