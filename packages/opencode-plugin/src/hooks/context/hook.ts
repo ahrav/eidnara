@@ -1958,7 +1958,6 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         moduleClient,
         kernelClient: kernelClientResolver(deps.config, deps.lifetime),
         memoryOffSources: deps.config.memoryOffSources,
-        isMemoryOff: deps.config.memory?.enabled === false,
         compactionOff: compactionOffText(deps.foldAuthority.startup),
         servesEditor,
         foldAuthority: deps.foldAuthority,

@@ -694,7 +694,6 @@ interface CommandHandlerDeps extends ReplyDeps {
     resolveProjectRoot?: (sessionId: string) => Promise<string> | string;
     /** The root for a call. It throws where the session has none yet, so that a command fails as its call would. */
     answeredRoot?: (sessionId: string) => string;
-    isMemoryOff?: boolean;
     /** The same root, where OpenCode itself named the session's directory and it is no fallback. */
     namedProjectRoot?: (sessionId: string) => Promise<string | undefined>;
     /** The session's directory, once one of the two has resolved. It can lie below that root. */
@@ -795,7 +794,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     // The kernel's connection can answer where the question had none, and a guess lists or marks another memory.
                     await deps.namedProjectRoot?.(sessionId);
                     try {
-                        if (!deps.isMemoryOff) deps.answeredRoot?.(sessionId);
+                        deps.answeredRoot?.(sessionId);
                     } catch (error) {
                         const isStarting = answersLater(error) === "starting";
                         const state = isStarting ? "store_starting" : "daemon_absent";

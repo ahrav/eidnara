@@ -12142,11 +12142,15 @@ describe("eidnara hook", () => {
                 sessionID: "ses-off",
                 arguments: "list",
             };
-            expect(await answerOf(run(asked, { parts: [{ type: "text", text: "" }] }))).toContain(
-                "Memory is off for this project: memory.enabled = false.",
-            );
-            // Where the folder has a memory of its own the list goes by that, and the status names both roots.
+            const listed = () => answerOf(run(asked, { parts: [{ type: "text", text: "" }] }));
+            // With memory off too, nothing of the checkout is listed while the question has no answer, and behind it the
+            // list is that of the folder, which keeps a memory of its own.
+            expect(await listed()).toContain("daemon_unconfirmed");
             fake.folders.holds = () => ({ memories: 1 });
+            const own = await listed();
+            expect(own).toContain("Memory is off for this project: memory.enabled = false.");
+            expect(own).toContain(`${ownFolderSentence(tree.first)}\n${tree.below} has no memory`);
+            // Where the folder has a memory of its own the list goes by that, and the status names both roots.
             expect(await said("eidnara-memory-mark", "list")).toStartWith(
                 `Eidnara Memory\n\n${ownFolderSentence(tree.first)}\n`,
             );
