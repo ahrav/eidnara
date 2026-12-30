@@ -879,69 +879,78 @@ export const StatusDialog = props => {
           t: undefined
         });
         return _el$10;
-      })(), _$memo(() => _$memo(() => !!s().checkoutNotice)() && (() => {
+      })(), _$memo(() => _$memo(() => !!s().personLine)() && (() => {
         var _el$70 = _$createElement("box"),
           _el$71 = _$createElement("text");
         _$insertNode(_el$70, _el$71);
         _$setProp(_el$70, "marginTop", 1);
         _$setProp(_el$70, "width", "100%");
-        _$insert(_el$71, () => s().checkoutNotice);
+        _$insert(_el$71, () => s().personLine);
         _$effect(_$p => _$setProp(_el$71, "fg", t().textMuted, _$p));
         return _el$70;
-      })()), _$memo(() => _$memo(() => (s().compactionTiming?.length ?? 0) > 0)() && (() => {
+      })()), _$memo(() => _$memo(() => !!s().checkoutNotice)() && (() => {
         var _el$72 = _$createElement("box"),
-          _el$73 = _$createElement("text"),
-          _el$74 = _$createElement("b");
+          _el$73 = _$createElement("text");
         _$insertNode(_el$72, _el$73);
         _$setProp(_el$72, "marginTop", 1);
         _$setProp(_el$72, "width", "100%");
-        _$setProp(_el$72, "flexDirection", "column");
-        _$insertNode(_el$73, _el$74);
-        _$insertNode(_el$74, _$createTextNode(`Compaction Timing`));
-        _$insert(_el$72, () => s().compactionTiming?.slice(1).map(line => (() => {
-          var _el$76 = _$createElement("text");
-          _$insert(_el$76, () => line.replace(/^- /, ""));
-          _$effect(_$p => _$setProp(_el$76, "fg", t().textMuted, _$p));
-          return _el$76;
-        })()), null);
-        _$effect(_$p => _$setProp(_el$73, "fg", t().text, _$p));
+        _$insert(_el$73, () => s().checkoutNotice);
+        _$effect(_$p => _$setProp(_el$73, "fg", t().textMuted, _$p));
         return _el$72;
+      })()), _$memo(() => _$memo(() => (s().compactionTiming?.length ?? 0) > 0)() && (() => {
+        var _el$74 = _$createElement("box"),
+          _el$75 = _$createElement("text"),
+          _el$76 = _$createElement("b");
+        _$insertNode(_el$74, _el$75);
+        _$setProp(_el$74, "marginTop", 1);
+        _$setProp(_el$74, "width", "100%");
+        _$setProp(_el$74, "flexDirection", "column");
+        _$insertNode(_el$75, _el$76);
+        _$insertNode(_el$76, _$createTextNode(`Compaction Timing`));
+        _$insert(_el$74, () => s().compactionTiming?.slice(1).map(line => (() => {
+          var _el$78 = _$createElement("text");
+          _$insert(_el$78, () => line.replace(/^- /, ""));
+          _$effect(_$p => _$setProp(_el$78, "fg", t().textMuted, _$p));
+          return _el$78;
+        })()), null);
+        _$effect(_$p => _$setProp(_el$75, "fg", t().text, _$p));
+        return _el$74;
       })()), _$memo(() => _$memo(() => (s().modelUsage?.length ?? 0) > 0)() && (() => {
-        var _el$77 = _$createElement("box"),
-          _el$78 = _$createElement("text"),
-          _el$79 = _$createElement("b");
-        _$insertNode(_el$77, _el$78);
-        _$setProp(_el$77, "marginTop", 1);
-        _$setProp(_el$77, "width", "100%");
-        _$setProp(_el$77, "flexDirection", "column");
-        _$insertNode(_el$78, _el$79);
-        _$insert(_el$79, () => s().modelUsage?.[0]?.replace(/^#+ /, ""));
-        _$insert(_el$77, () => s().modelUsage?.slice(1).map(line => (() => {
-          var _el$80 = _$createElement("text");
-          _$insert(_el$80, () => line.replace(/^( *)- /, "$1"));
-          _$effect(_$p => _$setProp(_el$80, "fg", t().textMuted, _$p));
-          return _el$80;
+        var _el$79 = _$createElement("box"),
+          _el$80 = _$createElement("text"),
+          _el$81 = _$createElement("b");
+        _$insertNode(_el$79, _el$80);
+        _$setProp(_el$79, "marginTop", 1);
+        _$setProp(_el$79, "width", "100%");
+        _$setProp(_el$79, "flexDirection", "column");
+        _$insertNode(_el$80, _el$81);
+        _$insert(_el$81, () => s().modelUsage?.[0]?.replace(/^#+ /, ""));
+        _$insert(_el$79, () => s().modelUsage?.slice(1).map(line => (() => {
+          var _el$82 = _$createElement("text");
+          _$insert(_el$82, () => line.replace(/^( *)- /, "$1"));
+          _$effect(_$p => _$setProp(_el$82, "fg", t().textMuted, _$p));
+          return _el$82;
         })()), null);
-        _$effect(_$p => _$setProp(_el$78, "fg", t().text, _$p));
-        return _el$77;
+        _$effect(_$p => _$setProp(_el$80, "fg", t().text, _$p));
+        return _el$79;
       })()), _$memo(() => _$memo(() => authorityLines().length > 0)() && (() => {
-        var _el$81 = _$createElement("box"),
-          _el$82 = _$createElement("text"),
-          _el$83 = _$createElement("b");
-        _$insertNode(_el$81, _el$82);
-        _$setProp(_el$81, "marginTop", 1);
-        _$setProp(_el$81, "width", "100%");
-        _$setProp(_el$81, "flexDirection", "column");
-        _$insertNode(_el$82, _el$83);
-        _$insertNode(_el$83, _$createTextNode(`Fold Authority`));
-        _$insert(_el$81, () => authorityLines().filter(line => !isWarning(line)).map(line => (() => {
-          var _el$85 = _$createElement("text");
-          _$insert(_el$85, () => line.replace(/^- /, ""));
-          _$effect(_$p => _$setProp(_el$85, "fg", t().textMuted, _$p));
-          return _el$85;
+        var _el$83 = _$createElement("box"),
+          _el$84 = _$createElement("text"),
+          _el$85 = _$createElement("b");
+        _$insertNode(_el$83, _el$84);
+        _$setProp(_el$83, "marginTop", 1);
+        _$setProp(_el$83, "width", "100%");
+        _$setProp(_el$83, "flexDirection", "column");
+        _$insertNode(_el$84, _el$85);
+        _$insertNode(_el$85, _$createTextNode(`Fold Authority`));
+        _$insert(_el$83, () => authorityLines().filter(line => !isWarning(line)).map(line => (() => {
+          var _el$87 = _$createElement("text");
+          _$insert(_el$87, () => line.replace(/^- /, ""));
+          _$effect(_$p => _$setProp(_el$87, "fg", t().textMuted, _$p));
+          return _el$87;
         })()), null);
-        _$effect(_$p => _$setProp(_el$82, "fg", t().text, _$p));
-        return _el$81;
+        _$effect(_$p => _$setProp(_el$84, "fg", t().text, _$p));
+        return _el$83;
       })()), (() => {
         var _el$11 = _$createElement("box"),
           _el$12 = _$createElement("text"),
@@ -1139,11 +1148,11 @@ function renderTuiProbeCustomArm(api, result) {
     api.ui.dialog.replace(() => {
       try {
         return (() => {
-          var _el$86 = _$createElement("box"),
-            _el$87 = _$createElement("text");
-          _$insertNode(_el$86, _el$87);
-          _$insertNode(_el$87, _$createTextNode(`probe`));
-          return _el$86;
+          var _el$88 = _$createElement("box"),
+            _el$89 = _$createElement("text");
+          _$insertNode(_el$88, _el$89);
+          _$insertNode(_el$89, _$createTextNode(`probe`));
+          return _el$88;
         })();
       } catch (error) {
         result.customThrew = probeErrorMessage(error);
@@ -1217,11 +1226,11 @@ function reportTuiProbe(api, result) {
   if (result.customThrew === null) {
     try {
       api.ui.dialog.replace(() => (() => {
-        var _el$89 = _$createElement("box"),
-          _el$90 = _$createElement("text");
-        _$insertNode(_el$89, _el$90);
-        _$insert(_el$90, summary);
-        return _el$89;
+        var _el$91 = _$createElement("box"),
+          _el$92 = _$createElement("text");
+        _$insertNode(_el$91, _el$92);
+        _$insert(_el$92, summary);
+        return _el$91;
       })());
       return;
     } catch (error) {

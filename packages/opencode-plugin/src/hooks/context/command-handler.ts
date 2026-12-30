@@ -35,6 +35,7 @@ import {
     type MemoryListRequest,
     memoryMarkAnswer,
     parseMemoryListArgs,
+    projectMemoryReach,
     renderMemoryList,
 } from "../../shared/memory-list";
 import {
@@ -53,6 +54,7 @@ import { renderMemoryShow } from "../../shared/memory-show";
 import { modelUsageLines } from "../../shared/model-usage";
 import { getSdkWindowUnderFloor, type ModelLimits } from "../../shared/models-dev-cache";
 import type { UnservedAddresses } from "../../shared/moved-address";
+import { personLine } from "../../shared/named-person";
 import { RECOMP_OFF } from "../../shared/recomp-command";
 import { answerSession, dropGivenBackPrompt, notifySession } from "../../shared/rpc-notifications";
 import { shellQuote } from "../../shared/shell-quote";
@@ -562,6 +564,7 @@ async function executeMemoryMark(
         actor: MEMORY_MARK_ACTOR,
         args: parsed.args,
         readListed: () => listedMemory(client, parsed.args.objectId, signal),
+        readReach: () => projectMemoryReach(client, parsed.args.objectId, signal),
         isCancelled: isSessionDeleted,
         signal,
     });
@@ -936,6 +939,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                         "- Reasoning is excluded from both terms.",
                     );
                 }
+                lines.push("", personLine(deps.moduleClient.personOf?.(sessionId, projectRoot)));
                 lines.push("", ...statusProjectLines(projectRoot));
                 const isSubagent = await deps.isSubagentSession(sessionId);
                 const offers = deps.offersCapture?.() === true && !isSubagent;

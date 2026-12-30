@@ -78,6 +78,7 @@ import { beginsWithMemories, blockMemoryCount, countMemories } from "../shared/m
 import { memoryRoots, shownRootEnd, youngCheckoutNotice } from "../shared/memory-project";
 import { modelUsageLines } from "../shared/model-usage";
 import { getSdkWindowUnderFloor } from "../shared/models-dev-cache";
+import { type NamedPerson, personLine } from "../shared/named-person";
 import type { EidnaraRpcServer } from "../shared/rpc-server";
 import type { SidebarSnapshot, StatusDetail } from "../shared/rpc-types";
 import { awsCredentialsHealth, formatAwsCredentialsHealth } from "../shared/source-health";
@@ -126,6 +127,8 @@ let registrations = 0;
 interface DaemonAnswers {
     moduleStatus?: RustSessionStatus;
     memory: KernelMemorySnapshot;
+    /** The person whose name the session's route was opened with, for a user who asks. */
+    person: NamedPerson | undefined;
 }
 
 /**
@@ -930,7 +933,9 @@ export function registerRpcHandlers(
                 loadRustSessionStatus(rustModeModuleClient, sessionId, dir, registration, looks),
                 readMemory(),
             ]);
-            return { moduleStatus, memory: { ...memory, projectRoot } };
+            // The sidebar shows no name.
+            const person = looks ? rustModeModuleClient?.personOf?.(sessionId, dir) : undefined;
+            return { moduleStatus, memory: { ...memory, projectRoot }, person };
         };
     // RPC results serialize to JSON, so handler-map values use the JSON-object envelope.
     // SAFETY: the loaded config is a plain data object; the RPC layer reads it by key for the sidebar.
@@ -1105,6 +1110,7 @@ export function registerRpcHandlers(
         const offers = owner?.offersCapture === true && !detail.isSubagent;
         const capture = captureStatusText(inputs.moduleStatus, offers);
         if (capture !== undefined) detail.captureStatus = capture;
+        detail.personLine = personLine(inputs.person);
         // SAFETY: same JSON-serializable status-detail record as the snapshot above.
         return detail as unknown as Record<string, unknown>;
     });
