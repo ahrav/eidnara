@@ -1,0 +1,12 @@
+pi-long-clean  turns=30 over1s=0 median=42ms longest=55ms together=1.3s
+pi-long-silent turns=30 over1s=16 median=3041ms longest=88045ms together=134.3s
+pi-long-silent-w turns=30 over1s=3 median=39ms longest=88044ms together=95.2s
+pi-long-cut    turns=30 over1s=2 median=40ms longest=3049ms together=7.2s
+pi-long-cut-w  turns=30 over1s=2 median=40ms longest=3050ms together=7.2s
+pi-long-noroute turns=30 over1s=2 median=43ms longest=3055ms together=7.3s
+oc-long-clean  turns=30 over1s=3 median=52ms longest=2315ms together=8.4s
+oc-long-silent turns=30 over1s=24 median=3060ms longest=88070ms together=158.9s
+oc-long-silent-w turns=30 over1s=3 median=57ms longest=88073ms together=95.8s
+oc-long-cut    turns=30 over1s=10 median=58ms longest=51191ms together=79.9s
+oc-long-cut-w  turns=30 over1s=3 median=56ms longest=52198ms together=59.9s
+oc-long-noroute turns=30 over1s=2 median=57ms longest=2286ms together=6.2s

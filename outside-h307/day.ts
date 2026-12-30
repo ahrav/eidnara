@@ -361,7 +361,33 @@ function trainDay(): Step[] {
     steps.push({ op: "read", label: "recovered" });
     return steps;
 }
-const plan: Step[] = process.argv.includes("--train")
+/**
+ * Seat h307's long session (`--long <turns>`, with `--natural`): four rules at home, then the state, then one session
+ * that grows by a turn of ballast every `--think-ms` with a rule in every fifth, past the window's usable part and past
+ * the model's limit; then the network back and three turns.
+ */
+function longSession(): Step[] {
+    const think = Number(arg("think-ms", "0"));
+    const count = Number(arg("long"));
+    const steps: Step[] = [{ op: "open", session: "A1", project: "A" }];
+    const turn = (text: string) => {
+        steps.push({ op: "turn", session: "A1", text, stated: 3_000 });
+        if (think > 0) steps.push({ op: "sleep", ms: think });
+    };
+    for (let n = 1; n <= 4; n += 1) turn(rule(n, `Keep the home rule ${n}`));
+    steps.push({ op: "waitCapture", session: "A1", ms: 30_000 }, { op: "sleep", ms: 3_000 });
+    steps.push({ op: "read", label: "home" }, { op: "state", on: true }, { op: "mark", label: "outage-begins" });
+    for (let k = 1; k <= count; k += 1) turn(k % 5 === 0 ? `${rule(4 + k / 5, `Keep the long session's rule ${k / 5}`)} ${BALLAST}` : `long turn ${k}: ${BALLAST}`);
+    steps.push({ op: "mark", label: "day-end" }, { op: "read", label: "outage-end" });
+    steps.push({ op: "state", on: false }, { op: "mark", label: "network-back" }, { op: "sleep", ms: 2_000 });
+    for (let k = 1; k <= 3; k += 1) turn(`behind the outage, turn ${k}: go on.`);
+    steps.push({ op: "waitCapture", session: "A1", ms: Number(arg("recover-ms", "120000")) }, { op: "sleep", ms: 10_000 });
+    steps.push({ op: "read", label: "recovered" });
+    return steps;
+}
+const plan: Step[] = process.argv.includes("--long")
+    ? longSession()
+    : process.argv.includes("--train")
     ? trainDay()
     : process.argv.includes("--day100")
     ? day100()
@@ -375,8 +401,10 @@ let controlExtra: Record<string, unknown> = {
     run: runName,
     ...(JSON.parse(arg("control-extra", "{}")) as Record<string, unknown>),
 };
+/** `--natural`: the meter states each request's own size (its bytes by four) and not the plan's figure, so the window fills as the session grows. */
+const natural = process.argv.includes("--natural");
 const setControl = (stated: number) =>
-    writeFileSync(controlFile, JSON.stringify({ harnessTurnInputTokens: stated, ...controlExtra }));
+    writeFileSync(controlFile, JSON.stringify({ ...(natural ? {} : { harnessTurnInputTokens: stated }), ...controlExtra }));
 const note = (line: string) => {
     const text = `[${runName}] ${new Date().toISOString()} ${line}`;
     console.log(text);

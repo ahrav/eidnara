@@ -36,7 +36,9 @@ environment is set.
   the day with the second prototype. Wave 4: OpenCode's day under the portal and "no route" with the third. Wave 5
   (`--cross`): typed in Pi inside the outage, a fresh OpenCode session of the same project asked behind the return.
   Wave 6: wave 1's table with the three prototypes on together, and the quiet return's prototype cells once more.
-  Wave 7: wave 1's twelve state cells a second time, for the spread. `compare.sh`: one line a day for the table with
+  Wave 7: wave 1's twelve state cells a second time, for the spread. Wave 8 (`--long 30 --natural`): one session
+  whose window fills by its own size (the meter states a request's bytes by four), clean and under three states,
+  and with the second prototype (`records/turns-wave8.txt`). `compare.sh`: one line a day for the table with
   and without the prototypes.
 
 The paths in these files are the seat's scratch paths and have to be changed to run them. Base ports above 32767
