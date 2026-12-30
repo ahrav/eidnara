@@ -56,11 +56,15 @@ pub struct MemoryInventory {
     #[serde(default)]
     pub oversized: bool,
     pub lines: Vec<u64>,
-    /// The ids of those lines that stand for statements of the block's own session. Behind them those of statements that
-    /// had a line there and have none now: they stand behind the newest ones, or the store serves them no more.
+    /// The ids of those lines that stand for statements of the block's own session. Behind them and [`LINELESS`], where
+    /// there are any, those of statements that had a line there and have none now: they stand behind the newest ones, or
+    /// the store serves them no more.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub own: Vec<String>,
 }
+
+/// What stands in [`MemoryInventory::own`] ahead of the ids without a line: no object has this id.
+const LINELESS: &str = "";
 
 impl MemoryInventory {
     /// The inventory of `project` that records a block too large to list.
@@ -785,9 +789,9 @@ const MAX_CHANGES_TOLD: usize = 8;
 
 /// What the stored block of a session has of the statements that the session recorded itself.
 pub(crate) struct Stood {
-    /// The ids beside it: of those that have a line, and behind them of those that had one and changed since.
+    /// The ids beside it, as [`MemoryInventory::own`] has them.
     pub(crate) ids: Vec<String>,
-    /// The lines that tell what became of the latter.
+    /// The lines that tell what became of the ones that changed.
     pub(crate) lines: Vec<String>,
 }
 
@@ -808,10 +812,16 @@ pub(crate) fn with_own_statements(
 ) -> Result<CanonicalMemorySnapshot, KernelOutcome> {
     let store = kernel.kernel_store()?;
     let as_of = common.known_as_of;
+    let mut parts = stood.splitn(2, |id| id == LINELESS);
+    let lined = parts.next().unwrap_or_default();
+    let stood = [lined, parts.next().unwrap_or_default()].concat();
     let is_standing = |id: &str| stood.iter().any(|own| own == id);
     let admits = |id: &str, rationale: &str| {
-        own_message(rationale, session_id)
-            .is_some_and(|message| joins.is_none_or(|joins| joins(is_standing(id), &message)))
+        own_message(rationale, session_id).is_some_and(|message| match joins {
+            Some(joins) => joins(is_standing(id), &message),
+            // One without a line waits for the next fold.
+            None => lined.iter().any(|own| own == id),
+        })
     };
     let limit =
         || EvalBudget::unbounded().bounded_by(std::time::Instant::now() + OWN_STATEMENTS_TIME);
@@ -892,18 +902,15 @@ pub(crate) fn with_own_statements(
         });
         for row in read.rows {
             let id = &row.object.object_id;
-            // Behind the newest ones, one that stood takes what they leave of their share, here as in the later passes,
-            // which ask for those that stood alone.
-            if own.rows.len() >= MAX_READ_OBJECT_IDS {
-                if !is_standing(id) {
-                    continue;
-                }
+            if own.rows.len() == MAX_READ_OBJECT_IDS {
                 behind.insert(id.clone());
+                continue;
             }
             own.decisions.extend(read.decisions.remove_entry(id));
             own.rows.push(row);
         }
-        if own.rows.len() >= MAX_READ_OBJECT_IDS {
+        if own.rows.len() == MAX_READ_OBJECT_IDS {
+            // Behind the newest ones, those that stood are asked for alone, to tell one that is old from one that is gone.
             ids.retain(|id| is_standing(id));
         }
     }
@@ -911,34 +918,22 @@ pub(crate) fn with_own_statements(
     #[cfg(test)]
     run_read_cut("own rows");
     show_contests(&store, project, &mut own, time.as_ref())?;
-    let mut own = injectable_snapshot_with(
+    let own = injectable_snapshot_with(
         own,
         Vec::new(),
         Vec::new(),
         &std::collections::HashMap::new(),
-        f64::MAX,
-        common.row_handle,
-    );
-    // One trim to the whole share, also where it leaves rows out. A second one that keeps room for the notice, which
-    // the block tells of in its own way, would fit fewer rows here than the later passes fit of what is kept.
-    own.rows = trim_block_charging(
-        &[],
-        &[],
-        &own.rows,
-        &[],
         budget * OWN_STATEMENTS_SHARE,
-        crate::token_cache::cached_estimate_tokens,
         common.row_handle,
     );
-    own.rows.truncate(MAX_READ_OBJECT_IDS);
-    let mut block = if own.rows.is_empty() {
+    let mut block = if own.inventory.lines.is_empty() {
         common.clone()
     } else {
         common.with_own(own, budget)
     };
     let (mut kept, mut gone) = (Vec::new(), Vec::new());
     for id in stood.iter().filter(|id| !block.inventory.own.contains(id)) {
-        if behind.contains(id) {
+        if behind.contains(id) || joins.is_none() && returned.contains(id) {
             kept.push(id.clone());
         } else if !returned.contains(id) {
             gone.push(id.clone());
@@ -956,7 +951,10 @@ pub(crate) fn with_own_statements(
             block = block.telling(told);
         }
     }
-    block.inventory.own.extend(kept);
+    if !kept.is_empty() {
+        block.inventory.own.push(LINELESS.to_owned());
+        block.inventory.own.extend(kept);
+    }
     if let Some(incarnation) = common.incarnation {
         store.require_incarnation(incarnation)?;
     }
@@ -1120,7 +1118,7 @@ impl Became {
                 let end = match live_successor(preview, project, &change.memory)? {
                     Successor::Live(end) => preview.decisions_for_objects(&[end])?,
                     Successor::Absent => return Ok(Self::TakenOut),
-                    Successor::Exhausted => return Ok(Self::Unknown),
+                    Successor::Exhausted => Vec::new(),
                 };
                 let later = end.first().and_then(recorded_change);
                 if later.is_some_and(|change| change.effect != "replaced") {

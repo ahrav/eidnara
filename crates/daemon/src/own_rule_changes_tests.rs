@@ -209,7 +209,8 @@ impl OwnSession {
         })
     }
 
-    /// The ids beside the stored block: those of the session's statements that have a line, and those that changed.
+    /// The ids beside the stored block: those of the session's statements that have a line, and behind a blank one those
+    /// that have none.
     fn kept(&self) -> Vec<String> {
         let inventory: Value = serde_json::from_str(&self.0.inventory_payload()).unwrap();
         serde_json::from_value(inventory["own"].clone()).unwrap()
@@ -398,7 +399,7 @@ async fn a_reviews_finding_names_the_later_sentence_and_not_the_copy() {
     let (s, _) = OwnSession::summarized().await;
     s.state(9, elsewhere());
     s.review(1, "replaced", 9);
-    assert_eq!(changes(&s.pass().await), [quoted]);
+    assert_eq!(changes(&s.pass().await), [quoted.as_str()]);
     s.erase(9).await;
     assert_eq!(changes(&s.pass().await), [gone.as_str()]);
 
@@ -417,12 +418,21 @@ async fn a_reviews_finding_names_the_later_sentence_and_not_the_copy() {
     s.review(1, "replaced", 9);
     let again = s.contest(&OwnSession::id(9), 20);
     s.contest(&again, 2);
-    assert_eq!(
-        changes(&s.pass().await),
-        ["mem-own-1: replaced by mem-own-9"]
-    );
+    let named = ["mem-own-1: replaced by mem-own-9"];
+    assert_eq!(changes(&s.pass().await), named);
     s.erase(9).await;
     assert_eq!(changes(&s.pass().await), [gone.as_str()]);
+
+    // It was written again more often than the walk follows, which says no more than that it was.
+    let (s, _) = OwnSession::summarized().await;
+    s.approved(9, &elsewhere(), None);
+    s.review(1, "replaced", 9);
+    assert_eq!(changes(&s.pass().await), [quoted.as_str()]);
+    let mut again = OwnSession::id(9);
+    for times in 0..18 {
+        again = s.contest(&again, [20, 2][times % 2]);
+    }
+    assert_eq!(changes(&s.pass().await), named);
 
     // A later review finds the later sentence moot, and leaves a copy of that one.
     let (s, _) = OwnSession::summarized().await;
@@ -494,7 +504,7 @@ async fn a_session_under_another_name_is_told_nothing() {
             "{lead}"
         );
     }
-    assert_eq!(s.kept(), ["mem-own-1"]);
+    assert_eq!(s.kept(), ["", "mem-own-1"]);
     bind(&mut s, "alice");
     assert_eq!(changes(&s.pass().await), stale);
 }
@@ -521,8 +531,9 @@ async fn the_newest_eight_changes_are_told() {
         assert_eq!(changes(&next), lines);
         assert!(told(&next).0.contains(&line(10)));
         let kept = s.kept();
-        assert_eq!(kept.len(), 10 - changed + ids.len());
-        assert_eq!(kept[10 - changed..], ids);
+        assert_eq!(kept.len(), 10 - changed + 1 + ids.len());
+        assert_eq!(kept[10 - changed], "");
+        assert_eq!(kept[10 - changed + 1..], ids);
     }
     assert!(!s.kept().contains(&OwnSession::id(4)));
 }
@@ -571,7 +582,12 @@ async fn sixty_four_own_rules_have_a_line_at_most() {
     let ids: Vec<String> = (1..=66).rev().map(id).collect();
     let read = look(&s, &ids, &[]);
     assert_eq!(read.served_ids().len(), 64);
-    assert_eq!(read.inventory().own, ids);
+    let own = [&ids[..64], &[String::new()], &ids[64..]].concat();
+    assert_eq!(read.inventory().own, own);
+    // The passes behind it ask for the last two as well, and they get no line for that.
+    let again = look(&s, &own, &[]);
+    assert_eq!(again.revision(), read.revision());
+    assert_eq!(again.inventory().own, own);
     assert_eq!(lines_of(&read), Vec::<&str>::new());
 }
 
@@ -641,7 +657,7 @@ async fn the_line_goes_through_a_composition_for_length() {
         "{refolded}"
     );
     assert_eq!(changes(&refolded), ["taken out: mem-own-1"]);
-    assert_eq!(s.kept(), ["mem-own-1"]);
+    assert_eq!(s.kept(), ["", "mem-own-1"]);
     assert_stands(&s, &refolded).await;
 }
 
@@ -708,6 +724,7 @@ async fn a_look_at_the_chains_that_fails_leaves_the_lines_that_stood() {
     canonical_memory::cut_read_for_test("changes", move || {
         held.send(hold_readers(&kernel)).unwrap();
     });
+    let ids = [&ids[..1], &[String::new()], &ids[1..]].concat();
     let read = look(&s, &ids, &stood);
     is_held.recv().unwrap()();
     assert_eq!(lines_of(&read), stood);
@@ -748,11 +765,11 @@ async fn a_rule_behind_the_newest_sixty_four_is_no_changed_one() {
     assert_stands(&s, &next).await;
 }
 
-/// The newest 64 rules pass their share of the block and leave room in it for a short one alone. An older rule that had a
-/// line and is that short has it in the fold too, since the passes behind the fold would give it one: they ask for the
-/// rules that had a line and for no newer one.
+/// The newest 64 rules pass their share of the block and leave room in it for a short one alone. An older rule that is that
+/// short and had a line has none behind them, and the passes behind the fold, which ask for it and for no newer one that
+/// found no room, give it none either.
 #[tokio::test(flavor = "current_thread")]
-async fn an_old_rule_that_the_newest_leave_room_for_keeps_its_line() {
+async fn an_old_rule_waits_for_a_fold_also_where_there_is_room_for_it() {
     let mut s = OwnSession::new().await;
     for turn in 1..=6 {
         s.turn(turn, false).await;
@@ -779,10 +796,11 @@ async fn an_old_rule_that_the_newest_leave_room_for_keeps_its_line() {
     let folded = s.flushed().await;
     let (lines, changes, _) = told(&folded);
     assert!(
-        lines.contains(&short) && !lines.contains(&line(107)),
+        lines.contains(&line(170)) && !lines.contains(&short),
         "{lines:?}"
     );
     assert_eq!(changes, Vec::<String>::new());
+    assert!(s.kept().contains(&"mem-s".to_owned()));
     assert_stands(&s, &folded).await;
 }
 

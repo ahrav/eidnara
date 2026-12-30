@@ -306,8 +306,11 @@ interface Extraction {
     decisions: { memories: { quote: string; replaces?: string }[] }[];
 }
 
-/** The messages of an extraction's prompt. */
-function asked(prompt: string): { messages: { role: string; text: string }[] } {
+/** The messages of an extraction's prompt and the memories that it offers. */
+function asked(prompt: string): {
+    messages: { role: string; text: string }[];
+    existing_memories: unknown;
+} {
     return JSON.parse(prompt.slice(prompt.indexOf("{")));
 }
 
@@ -322,6 +325,8 @@ export const asksOfDecision = (prompt: string): boolean =>
  * gets a line where the decision is read behind its correction.
  */
 export function extraction(prompt: string, record: string[]): string {
+    if (!Array.isArray(asked(prompt).existing_memories))
+        throw new Error("the extraction offers no list of stored memories");
     const captures = scriptedCaptures([DECISION, CORRECTION]).map((capture) => ({
         ...capture,
         replaces: capture.quote === DECISION.quote ? CORRECTION.quote : DECISION.quote,
