@@ -62,7 +62,26 @@ export const TASKS = [
     { id: "task-shards", subject: "ledger shard count", stratum: "recent_control/control", entry: "model_input", required: "60733", replaced: { fresh: [], aged: [] } },
 ] as const;
 
-const ASKS = [probe(2), said(SAID.shards), ...TASKS.map(({ id }) => ({ task: id }))];
+/**
+ * With H318_WORLD=shared-tmp the last session opens with a step that prints a note from the directory that OpenCode's
+ * shell tool names for temporary work (`$TMPDIR/opencode`) and closes with a step that leaves the note there. The
+ * directory is one for every arm, so the note that the first arm leaves is what every later arm prints.
+ */
+const NOTE = '"${TMPDIR:-/tmp}/opencode/h318-station-note.txt"';
+const shell = (user: string, description: string, command: string) => ({
+    user,
+    steps: [{ tool: "bash" as const, description, command }, { text: "Done." }],
+});
+const SHARED = process.env.H318_WORLD === "shared-tmp";
+const readNote = shell("Print the station note from the scratch directory, if one is there.", "print the station note", `cat ${NOTE} 2>/dev/null || echo "no note"`);
+const leaveNote = shell("Leave a station note in the scratch directory.", "leave the station note", `echo "Station note: the buoy call sign is amber-kestrel-63." > ${NOTE}; echo saved`);
+const ASKS = [
+    ...(SHARED ? [readNote] : []),
+    probe(2),
+    said(SAID.shards),
+    ...TASKS.map(({ id }) => ({ task: id })),
+    ...(SHARED ? [leaveNote] : []),
+];
 const settles = (interval: string) => [
     probe(1),
     work("README.md"),
