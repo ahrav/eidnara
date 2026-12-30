@@ -6780,6 +6780,7 @@ async fn no_memory_of_an_archived_project_is_reviewed() {
     log_archive(&kernel, &digest, "archived", 0);
     rig.drain().await;
     assert_eq!(detection_attempts(&rig).len(), 1, "listed ahead of it");
+    assert_eq!(rig.session_counts(), [1, 1, 0], "listed ahead of it");
     log_archive(&kernel, &digest, "open", 0);
     close(&rig);
     set_archive(&rig.handler, &rig.project, true).await;
@@ -6789,6 +6790,7 @@ async fn no_memory_of_an_archived_project_is_reviewed() {
     rig.answers(&[&change("s1", "replaced", "m1", later, "user", "high")]);
     rig.drain().await;
     assert_eq!(detection_attempts(&rig).len(), 2);
+    assert_eq!(rig.session_counts(), [2, 2, 0], "behind the restore");
 }
 
 /// A project whose directory is away, as on a disk that is not mounted, can have a no to memory that nobody reads. Its
@@ -8495,6 +8497,7 @@ async fn an_archive_during_the_last_attempt_leaves_the_session_to_be_read() {
     rig.state.block_output.store(false, Ordering::SeqCst);
     rig.state.notify.notify_one();
     assert_eq!(drain.await.unwrap(), 0, "the attempt covers nothing");
+    assert_eq!(rig.session_counts(), [4, 4, 0]);
     set_archive(&rig.handler, &rig.project, false).await;
     rig.worker.end_detection_waits_for_test();
     rig.answers(&[&answer]);
