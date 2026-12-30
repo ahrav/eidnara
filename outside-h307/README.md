@@ -27,12 +27,15 @@ environment is set.
   `noroute`, `noname`, `silent`, `portal`, `cut`, `delay90`. The daemon's Pi child reads its provider's address from
   a file at each start (`closure-url.txt`), so the route and the name can be taken away and given back while the
   daemon runs. A session whose window was filled stays at 27,000 stated tokens until a fold is published.
-- `table.ts`, `matrix.sh`: one row a run from its records, and the rows side by side.
+- `table.ts`, `matrix.sh`: one row a run from its records, and the rows side by side. `quiet.sh`, `turns.sh`,
+  `cross.sh`: the quiet return's readings, the typed turns inside the outage, and what the other harness was given.
 - `run-one.sh`, `launch.sh`, `kill-run.sh`: one run with a meter, a temporary directory and a data root of its own;
   its start in the background; its end.
-- `wave1.sh` to `wave4.sh`: the sets of runs. Wave 1: the day, clean twice and under six states, Pi and OpenCode.
+- `wave1.sh` to `wave6.sh`: the sets of runs. Wave 1: the day, clean twice and under six states, Pi and OpenCode.
   Wave 2: the quiet return on the default branch's daemon and with the first prototype, and days of control. Wave 3:
-  the day with the second prototype. Wave 4: OpenCode's day under the portal and "no route" with the third.
+  the day with the second prototype. Wave 4: OpenCode's day under the portal and "no route" with the third. Wave 5
+  (`--cross`): typed in Pi inside the outage, a fresh OpenCode session of the same project asked behind the return.
+  Wave 6: wave 1's table with the three prototypes on together, and the quiet return's prototype cells once more.
 
 The paths in these files are the seat's scratch paths and have to be changed to run them. Base ports above 32767
 can meet an outbound connection's port of the host (two runs of wave 3 lost their meter that way and were run again

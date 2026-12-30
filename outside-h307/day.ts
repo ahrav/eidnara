@@ -92,6 +92,7 @@ type Step =
     | { op: "state"; on: boolean }
     | { op: "mark"; label: string }
     | { op: "watch"; session: string; ms: number; everyMs: number; label: string }
+    | { op: "askOther"; label: string }
     | { op: "read"; label: string };
 
 const BALLAST = "ballast words ".repeat(400);
@@ -309,6 +310,25 @@ function trainDay(): Step[] {
         }
         if (hour === 3 || hour === 6) steps.push({ op: "restartHost" }, { op: "sleep", ms: 2_000 });
     }
+    // `--cross` (with `--quiet`, Pi alone): a fresh OpenCode session of the same project is asked at home, behind the
+    // network's return while nobody has typed in Pi, and behind Pi's one message.
+    if (quiet && process.argv.includes("--cross")) {
+        steps.splice(steps.findIndex((step) => step.op === "state"), 0, { op: "askOther", label: "home" });
+        steps.push({ op: "mark", label: "typing-stops" });
+        steps.push({ op: "watch", session: "A1", ms: Number(arg("quiet-outage-ms", "60000")), everyMs: 15_000, label: "outage-quiet" });
+        steps.push({ op: "read", label: "outage-end" });
+        steps.push({ op: "state", on: false }, { op: "mark", label: "network-back" });
+        steps.push({ op: "watch", session: "A1", ms: Number(arg("quiet-ms", "120000")), everyMs: 15_000, label: "back-quiet" });
+        steps.push({ op: "askOther", label: "back-quiet" });
+        steps.push({ op: "watch", session: "A1", ms: 60_000, everyMs: 15_000, label: "behind-the-other-harness" });
+        steps.push({ op: "askOther", label: "back-quiet-again" });
+        steps.push({ op: "read", label: "quiet-end" }, { op: "mark", label: "one-message" });
+        turn("A1", "behind the outage, one message: go on.", 500);
+        steps.push({ op: "watch", session: "A1", ms: 60_000, everyMs: 5_000, label: "behind-one-message" });
+        steps.push({ op: "askOther", label: "behind-one-message" });
+        steps.push({ op: "read", label: "recovered" });
+        return steps;
+    }
     if (quiet) {
         steps.push({ op: "mark", label: "typing-stops" });
         steps.push({ op: "watch", session: "A1", ms: Number(arg("quiet-outage-ms", "120000")), everyMs: 15_000, label: "outage-quiet" });
@@ -455,6 +475,9 @@ let host: HermeticHostStack;
 let dataRoot = "";
 let openSession: (project: "A" | "B") => Promise<Session>;
 let closeHarness: () => Promise<void> = async () => undefined;
+/** Seat h307, `--cross`: one typed turn in a fresh session of the other harness, in project A's directory. */
+let askOther: (label: string) => Promise<string> = async () => "no other harness";
+let closeOther: () => Promise<void> = async () => undefined;
 const startHost = (dataDir: string) =>
     HermeticHostStack.start({
         dataDir,
@@ -536,6 +559,36 @@ if (harness === "pi") {
     closeHarness = async () => {
         for (const rpc of clients) await rpc.shutdown().catch(() => undefined);
     };
+    if (process.argv.includes("--cross")) {
+        const otherEnv = createIsolatedEnv();
+        const opencode = await spawnOpencode({
+            mockProviderURL: DOOR.sentinel,
+            existingEnv: otherEnv,
+            userHostConnectionFile: host.connectionFile,
+            modelContextLimit: contextLimit,
+            bedrock: { baseURL: DOOR.mainH1, region: CREDENTIALS.region, model: MODEL, anthropicSentinelURL: DOOR.sentinel },
+            eidnaraConfig: { ...eidnaraConfig, protected_tags: 1 },
+            extraEnv: { ...AWS_ENV, ...HARNESS_EXTRA },
+        });
+        const { createOpencodeClient } = await import("../packages/e2e-tests/node_modules/@opencode-ai/sdk/dist/index.js");
+        // biome-ignore lint/suspicious/noExplicitAny: the SDK's types are not needed for a handful of calls.
+        const client = createOpencodeClient({ baseUrl: opencode.url }) as any;
+        const directory = env.workdir;
+        askOther = async (label) => {
+            const id = String((await client.session.create({ query: { directory } })).data?.id);
+            const { error } = await client.session.prompt({
+                path: { id },
+                query: { directory },
+                body: { model: { providerID: "amazon-bedrock", modelID: MODEL }, parts: [{ type: "text", text: `fresh session in OpenCode (${label}): which rules hold here?` }] },
+            });
+            return error ? `${id} ERROR ${JSON.stringify(error).slice(0, 300)}` : id;
+        };
+        closeOther = async () => {
+            save("other-harness-stderr.txt", opencode.stderr());
+            await opencode.kill();
+        };
+        note(`the other harness is up: OpenCode at ${opencode.url}, project ${directory}`);
+    }
 } else {
     const env = createIsolatedEnv();
     const workB = join(env.workdir, "..", "work-b");
@@ -835,6 +888,12 @@ try {
                 note(`watch ${step.label} ${step.ms} ms`);
                 break;
             }
+            case "askOther": {
+                appendFileSync(join(out, "marks.jsonl"), `${JSON.stringify({ at: new Date().toISOString(), mark: `ask-other-${step.label}` })}\n`);
+                const answer = await askOther(step.label).catch((error) => `failed: ${String(error).slice(0, 300)}`);
+                note(`askOther ${step.label}: ${answer}, ${Date.now() - started} ms`);
+                break;
+            }
             case "mark":
                 appendFileSync(join(out, "marks.jsonl"), `${JSON.stringify({ at: new Date().toISOString(), mark: step.label })}\n`);
                 note(`mark ${step.label}`);
@@ -949,6 +1008,7 @@ try {
     save("where.json", { dataRoot, connectionFile: host.connectionFile, sessions: Object.fromEntries([...sessions].map(([n, s]) => [n, { id: s.id, workdir: s.workdir }])) });
     save("meter-records.json", meterRecords());
     await closeHarness().catch(() => undefined);
+    await closeOther().catch(() => undefined);
     await host.stop().catch(() => undefined);
     note("done");
 }
