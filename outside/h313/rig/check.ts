@@ -355,7 +355,7 @@ export function cut(given: Recorded, ids: Map<string, string>): { bad: Event; ke
     const wide = (event: Event): boolean => event.op === "find" || event.op === "get";
     const names = (event: Event): string[] => {
         const a = event.args;
-        const made = event.op === "create" ? [typeof event.ans.id === "string" ? event.ans.id : (event.makes as string)] : event.op === "put" && event.ans.k === "printed" ? [event.ans.id as string] : [];
+        const made = event.op === "create" ? [typeof event.ans.id === "string" ? event.ans.id : (event.makes as string)] : event.op === "put" ? [event.ans.k === "printed" ? (event.ans.id as string) : ids.get(`${event.key}|${event.args.text as string}`)].filter((id): id is string => id !== undefined) : [];
         const named = [a.objectId, a.id, a.key].filter((id): id is string => typeof id === "string");
         return [...made, ...named].map(root);
     };
@@ -393,7 +393,12 @@ export function cut(given: Recorded, ids: Map<string, string>): { bad: Event; ke
     for (const event of inCut()) {
         if (event.i === bad.i || drop.has(event.i)) continue;
         const idle = event.t1 !== null && ["refused", "key_reused", "unchanged", "replayed"].includes(event.ans.k);
-        if (!READS.has(event.op) && !idle) continue;
+        // A put or a create that was never answered and whose memory no other call or answer of the cut names stands alone.
+        const named = (id: string): boolean => inCut().some((other) => other.i !== event.i && !drop.has(other.i) && JSON.stringify([other.args, other.ans]).includes(id));
+        const alone =
+            event.t1 === null &&
+            ((event.op === "put" && !ids.has(`${event.key}|${event.args.text as string}`)) || (event.op === "create" && !named(event.makes as string)));
+        if (!READS.has(event.op) && !idle && !alone) continue;
         drop.add(event.i);
         if (!fails()) drop.delete(event.i);
     }
@@ -477,7 +482,7 @@ if (import.meta.main) {
                 const named = classOf(recorded, found.bad, found.kept);
                 classes.set(`${recorded.kind}\t${named}`, (classes.get(`${recorded.kind}\t${named}`) ?? 0) + 1);
                 if (lines) {
-                    const answered = found.kept.filter((event) => event.i !== found.bad.i && event.t1 !== null && event.t1 <= (found.bad.t1 as number) && (EFFECTS.has(event.ans.k) || event.op === "get"));
+                    const answered = found.kept.filter((event) => event.i !== found.bad.i && event.t1 !== null && event.t1 <= (found.bad.t1 as number) && ((EFFECTS.has(event.ans.k) && event.op !== "mark" && event.op !== "erase") || event.op === "get"));
                     const other = answered.filter((event) => event.op === "get").pop() ?? answered.pop();
                     console.log(`CUT\t${recorded.kind} ${recorded.seed}\t${codeOf(named)}\t${found.kept.map((event) => brief(event, origin)).join("; ")}\tno order behind #${found.bad.i}; the two answers: #${other?.i ?? "?"} and #${found.bad.i}`);
                     continue;

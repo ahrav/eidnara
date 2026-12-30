@@ -6,51 +6,43 @@ kill3 seed=210039 calls=79 tried=189 -> NO ORDER
   #35 OC1 get {"call":"OC1-5","objectIds":["mem_72bb8e"]} from 37.77 ms to 42.08 ms -> {"k":"got","map":{"mem_72bb8e":{"head":"mem_7ebdf7","text":"[redacted:operator]"}},"asOf":638}
   #38 PI1 archive {"call":"PI1-9","objectId":"mem_7ebdf7","reason":"h313"} from 40.28 ms to no answer -> {"k":"unknown"}
 kill3 seed=210048 calls=80 tried=108 -> NO ORDER
- shortest cut found (5 calls); the answer behind which no order is left is #27 (get: a live memory answered as missing under an earlier id):
+ shortest cut found (4 calls); the answer behind which no order is left is #27 (get: a live memory answered as missing under an earlier id):
   #1 OC1 create {"call":"OC1-1","content":"zqlysu tbc","category":"PROJECT_RULES"} from 0.00 ms to 10.69 ms -> {"k":"applied","id":"mem_860afd","seq":787}
-  #5 OP2 put {"name":"OP2-1","text":"zqlysu tfc"} from 0.45 ms to no answer -> {"k":"unknown","err":"eidnara-host gateway: seeding outcome unknown (eof); sending the statement again replays it, unless its memory was erased"}
   #18 PI1 revise {"call":"PI1-3","objectId":"mem_860afd","content":"zqlysu tae","category":"PROJECT_RULES"} from 14.34 ms to 22.74 ms -> {"k":"applied","id":"mem_c27073","seq":790}
   #22 OC1 revise {"call":"OC1-6","objectId":"mem_860afd","content":"zqlysu tbh","category":"PROJECT_RULES"} from 17.04 ms to no answer -> {"k":"unknown"}
   #27 PI1 get {"call":"PI1-5","objectIds":["mem_860afd"]} from 22.77 ms to 37.23 ms -> {"k":"got","map":{"mem_860afd":null},"asOf":790}
 kill3 seed=210058 calls=82 tried=1411 -> NO ORDER
- shortest cut found (7 calls); the answer behind which no order is left is #67 (get: an erased memory answered as live, with the marker of the erase as its text):
-  #4 OP1 put {"name":"OP1-1","text":"zqlyte tec"} from 0.00 ms to no answer -> {"k":"unknown","err":"eidnara-host gateway: seeding outcome unknown (eof); sending the statement again replays it, unless its memory was erased"}
-  #5 OP2 put {"name":"OP2-1","text":"zqlyte tfc"} from 0.35 ms to no answer -> {"k":"unknown","err":"eidnara-host gateway: seeding outcome unknown (eof); sending the statement again replays it, unless its memory was erased"}
-  #17 OP2 put (sent again) {"name":"OP2-1","text":"zqlyte tfc"} from 423.19 ms to 432.52 ms -> {"k":"printed","id":"mem_d40cec","rev":1}
-  #29 OP1 correct {"id":"mem_d40cec","rev":1,"text":"zqlyte ted"} from 437.28 ms to 458.35 ms -> {"k":"printed","id":"mem_a2bb62","rev":2}
-  #46 OP1 correct {"id":"mem_a2bb62","rev":2,"text":"zqlyte tee"} from 458.36 ms to 469.39 ms -> {"k":"printed","id":"mem_7b4673","rev":3}
-  #58 OP1 erase {"key":"mem_7b4673"} from 469.40 ms to 491.68 ms -> {"k":"erased","state":"done","cause":null}
-  #67 OC1 get {"call":"OC1-7","objectIds":["mem_d40cec"]} from 479.05 ms to 482.15 ms -> {"k":"got","map":{"mem_d40cec":{"head":"mem_7b4673","text":"[redacted:operator]"}},"asOf":945}
+ shortest cut found (6 calls); the answer behind which no order is left is #67 (get: an erased memory answered as live, with the marker of the erase as its text):
+  #5 OP2 put {"name":"OP2-1","text":"zqlyte tfc"} from 0.00 ms to no answer -> {"k":"unknown","err":"eidnara-host gateway: seeding outcome unknown (eof); sending the statement again replays it, unless its memory was erased"}
+  #17 OP2 put (sent again) {"name":"OP2-1","text":"zqlyte tfc"} from 422.84 ms to 432.17 ms -> {"k":"printed","id":"mem_d40cec","rev":1}
+  #29 OP1 correct {"id":"mem_d40cec","rev":1,"text":"zqlyte ted"} from 436.93 ms to 458.01 ms -> {"k":"printed","id":"mem_a2bb62","rev":2}
+  #46 OP1 correct {"id":"mem_a2bb62","rev":2,"text":"zqlyte tee"} from 458.02 ms to 469.04 ms -> {"k":"printed","id":"mem_7b4673","rev":3}
+  #58 OP1 erase {"key":"mem_7b4673"} from 469.05 ms to 491.33 ms -> {"k":"erased","state":"done","cause":null}
+  #67 OC1 get {"call":"OC1-7","objectIds":["mem_d40cec"]} from 478.70 ms to 481.80 ms -> {"k":"got","map":{"mem_d40cec":{"head":"mem_7b4673","text":"[redacted:operator]"}},"asOf":945}
 kill3 seed=210075 calls=83 tried=959 -> NO ORDER
- shortest cut found (8 calls); the answer behind which no order is left is #64 (get: a live memory answered as missing under an earlier id):
+ shortest cut found (6 calls); the answer behind which no order is left is #64 (get: a live memory answered as missing under an earlier id):
   #0 PI1 create {"call":"PI1-1","content":"zqlytv tac","category":"PROJECT_RULES"} from 0.00 ms to no answer -> {"k":"unknown"}
-  #4 OP1 put {"name":"OP1-1","text":"zqlytv tec"} from 0.10 ms to no answer -> {"k":"unknown","err":"eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written"}
-  #5 OP2 put {"name":"OP2-1","text":"zqlytv tfc"} from 0.52 ms to no answer -> {"k":"unknown","err":"eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written"}
   #12 PI1 create (sent again) {"call":"PI1-1","content":"zqlytv tac","category":"PROJECT_RULES"} from 420.22 ms to 430.12 ms -> {"k":"applied","id":"mem_9e74d8","seq":1198}
   #26 OC1 revise {"call":"OC1-4","objectId":"mem_9e74d8","content":"zqlytv tbf","category":"PROJECT_RULES"} from 436.36 ms to 446.12 ms -> {"k":"applied","id":"mem_4ad308","seq":1202}
   #51 PI1 mark {"objectId":"mem_4ad308"} from 461.43 ms to 470.37 ms -> {"k":"applied","prev":"active","now":"stale","seq":1207,"replayed":false}
   #53 OP2 erase {"key":"mem_4ad308"} from 461.65 ms to 493.19 ms -> {"k":"erased","state":"done","cause":null}
   #64 OC1 get {"call":"OC1-10","objectIds":["mem_4ad308","mem_9e74d8"]} from 477.07 ms to 479.55 ms -> {"k":"got","map":{"mem_4ad308":{"head":"mem_4ad308","text":"zqlytv tbf"},"mem_9e74d8":null},"asOf":1208}
 kill3 seed=210076 calls=81 tried=749 -> NO ORDER
- shortest cut found (7 calls); the answer behind which no order is left is #45 (get: a live memory answered as missing under an earlier id):
+ shortest cut found (5 calls); the answer behind which no order is left is #45 (get: a live memory answered as missing under an earlier id):
   #1 OC1 create {"call":"OC1-1","content":"zqlytw tbc","category":"PROJECT_RULES"} from 0.00 ms to 10.34 ms -> {"k":"applied","id":"mem_4455a1","seq":1214}
-  #4 OP1 put {"name":"OP1-1","text":"zqlytw tec"} from 0.05 ms to no answer -> {"k":"unknown","err":"eidnara-host gateway: seeding outcome unknown (eof); sending the statement again replays it, unless its memory was erased"}
-  #5 OP2 put {"name":"OP2-1","text":"zqlytw tfc"} from 0.43 ms to no answer -> {"k":"unknown","err":"eidnara-host gateway: seeding outcome unknown (eof); sending the statement again replays it, unless its memory was erased"}
   #13 OC1 revise {"call":"OC1-3","objectId":"mem_4455a1","content":"zqlytw tbe","category":"PROJECT_RULES"} from 420.90 ms to 435.75 ms -> {"k":"applied","id":"mem_07becf","seq":1216}
   #27 OC1 mark {"objectId":"mem_07becf"} from 435.77 ms to 443.93 ms -> {"k":"applied","prev":"active","now":"stale","seq":1218,"replayed":false}
   #37 OC1 revise {"call":"OC1-6","objectId":"mem_07becf","content":"zqlytw tbh","category":"PROJECT_RULES"} from 446.98 ms to 456.82 ms -> {"k":"applied","id":"mem_bf2516","seq":1221}
   #45 PI1 get {"call":"PI1-10","objectIds":["mem_4455a1"]} from 454.41 ms to 457.96 ms -> {"k":"got","map":{"mem_4455a1":null},"asOf":1220}
 kill3 seed=210078 calls=81 tried=700 -> NO ORDER
- shortest cut found (4 calls); the answer behind which no order is left is #54 (read: an erased memory answered as live, with the marker of the erase as its text):
-  #4 OP1 put {"name":"OP1-1","text":"zqlyty tec"} from 0.00 ms to no answer -> {"k":"unknown","err":"eidnara-host gateway: seeding outcome unknown (eof); sending the statement again replays it, unless its memory was erased"}
-  #35 OP2 put {"name":"OP2-4","text":"zqlyty tff"} from 448.38 ms to 459.77 ms -> {"k":"printed","id":"mem_0a2ada","rev":1}
-  #44 OP2 erase {"key":"mem_0a2ada"} from 459.80 ms to 483.95 ms -> {"k":"erased","state":"done","cause":null}
-  #54 G1 read {"key":"mem_0a2ada","rev":1} from 468.85 ms to 469.74 ms -> {"k":"content","text":"[redacted:operator]","label":"inferred","rev":1}
+ shortest cut found (3 calls); the answer behind which no order is left is #54 (read: an erased memory answered as live, with the marker of the erase as its text):
+  #35 OP2 put {"name":"OP2-4","text":"zqlyty tff"} from 0.00 ms to 11.39 ms -> {"k":"printed","id":"mem_0a2ada","rev":1}
+  #44 OP2 erase {"key":"mem_0a2ada"} from 11.42 ms to 35.56 ms -> {"k":"erased","state":"done","cause":null}
+  #54 G1 read {"key":"mem_0a2ada","rev":1} from 20.46 ms to 21.36 ms -> {"k":"content","text":"[redacted:operator]","label":"inferred","rev":1}
 kill3 seed=210098 calls=78 tried=438 -> NO ORDER
- shortest cut found (5 calls); the answer behind which no order is left is #57 (get: a live memory answered as missing under an earlier id):
+ shortest cut found (4 calls); the answer behind which no order is left is #57 (get: a live memory answered as missing under an earlier id):
   #1 OC1 create {"call":"OC1-1","content":"zqlyus tbc","category":"PROJECT_RULES"} from 0.00 ms to 10.18 ms -> {"k":"applied","id":"mem_8f111f","seq":1560}
   #18 OP1 correct {"id":"mem_8f111f","rev":1,"text":"zqlyus ted"} from 16.45 ms to 28.64 ms -> {"k":"printed","id":"mem_2899c1","rev":2}
-  #33 OP2 put {"name":"OP2-1","text":"zqlyus tfc"} from 29.79 ms to no answer -> {"k":"unknown","err":"eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written"}
   #46 PI1 revise {"call":"PI1-6","objectId":"mem_2899c1","content":"zqlyus tah","category":"PROJECT_RULES"} from 439.28 ms to 451.63 ms -> {"k":"applied","id":"mem_8936cc","seq":1568}
   #57 OC1 get {"call":"OC1-5","objectIds":["mem_2899c1","mem_8f111f"]} from 448.77 ms to 453.73 ms -> {"k":"got","map":{"mem_2899c1":{"head":"mem_2899c1","text":"zqlyus ted"},"mem_8f111f":null},"asOf":1567}
 nokill3 seed=110006 calls=79 tried=171 -> NO ORDER

@@ -11,6 +11,8 @@ const SRC = process.env.H313_PLUGIN_SRC ?? resolve(import.meta.dir, "../../../pa
 const { kernelClientResolver, disconnectKernelTransports } = await import(`${SRC}/hooks/context/kernel-transport.ts`);
 const { executeEidnaraMemory, EIDNARA_MEMORY_ACTOR } = await import(`${SRC}/tools/eidnara-memory/execute.ts`);
 const mark = await import(`${SRC}/shared/memory-mark-command.ts`);
+const list = await import(`${SRC}/shared/memory-list.ts`);
+const search = await import(`${SRC}/tools/eidnara-search/execute.ts`);
 
 const [connectionFile, projectRoot, sessionId, actor] = process.argv.slice(2);
 const client = kernelClientResolver({ host: { connection_file: connectionFile } })({ sessionId, projectRoot });
@@ -39,6 +41,20 @@ async function one(request: Record<string, unknown>): Promise<Record<string, unk
                 args: parsed.args,
             });
             return { mark: outcome };
+        }
+        if (request.kind === "list") {
+            // The list of `/eidnara-memory-mark list <words>`, as the command renders it.
+            const page = await list.renderMemoryList({ client, projectRoot, request: { page: 1, words: request.words } });
+            return { list: page?.text ?? null };
+        }
+        if (request.kind === "search") {
+            // The `eidnara_search` tool's body over the same client.
+            const found = await search.executeEidnaraSearch(
+                { kernelClient: () => client, resolveProjectPath: (directory: string) => directory },
+                { query: request.query, sources: ["memory"] },
+                { sessionID: sessionId, directory: projectRoot, hasOneRoot: true },
+            );
+            return { search: found.text ?? null, status: found.status };
         }
         if (request.kind === "warm") {
             const read = await client.read({ surface: "explicit_search", gated: false });

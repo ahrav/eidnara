@@ -17,10 +17,15 @@ await daemon.start();
 const lines = await GatewayCaller.open(root, "lines", project, "lines-e");
 const tools = await GatewayCaller.open(root, "tools", project, "tools-e");
 const plugin = new PluginCaller(root, daemon.connectionFile, project, "plugin-e", "user:pi");
+// With a third argument `more`, two more readers of the plugins ask meanwhile: the list of `/eidnara-memory-mark list` and `eidnara_search` for the memory's id.
+const more = process.argv[4] === "more";
+const lister = more ? new PluginCaller(root, daemon.connectionFile, project, "plugin-l", "user:pi") : undefined;
+const searcher = more ? new PluginCaller(root, daemon.connectionFile, project, "plugin-s", "user:opencode") : undefined;
+await Promise.all([lister, searcher].map((caller) => caller?.call({ kind: "warm" }, 30_000)));
 await plugin.call({ kind: "warm" }, 30_000);
 
 const MARKER = "[redacted:operator]";
-const counts: Record<string, Record<string, number>> = { lines: {}, tools: {}, get: {} };
+const counts: Record<string, Record<string, number>> = { lines: {}, tools: {}, get: {}, list: {}, search: {} };
 const samples: Record<string, string> = {};
 const bump = (road: string, word: string, raw: unknown): void => {
     (counts[road] as Record<string, number>)[word] = ((counts[road] as Record<string, number>)[word] ?? 0) + 1;
@@ -52,7 +57,17 @@ for (let round = 0; round < rounds; round += 1) {
             bump("get", word, body);
         }
     };
-    const readers = [reading("lines"), reading("tools"), getting()];
+    const asking = async (road: "list" | "search"): Promise<void> => {
+        const caller = road === "list" ? lister : searcher;
+        while (!stop && caller !== undefined) {
+            const answer = await caller.call(road === "list" ? { kind: "list", words: [] } : { kind: "search", query: `id:${JSON.stringify(key)}` });
+            const body = String(answer?.[road] ?? "");
+            const word = body.includes(MARKER) ? "shown, the marker as its text" : body.includes(text) ? "shown, the seeded text" : "not shown";
+            if (word.includes("marker")) marked = true;
+            bump(road, word, body);
+        }
+    };
+    const readers = [reading("lines"), reading("tools"), getting(), asking("list"), asking("search")];
     await sleep(3);
     const erased = await command(root, ["workspace", "erase-record", "--workspace", "any", "--directory", project, "--key", key, "--operator", "h313"]);
     if (!erased.out.includes('"state"')) throw new Error(`round ${round}: the erase was not applied: ${erased.err}`);
@@ -63,6 +78,6 @@ for (let round = 0; round < rounds; round += 1) {
 }
 console.log(JSON.stringify({ rounds, roundsWithMarker, counts }, null, 1));
 for (const [road, sample] of Object.entries(samples)) console.log(`${road}: ${sample.slice(0, 400)}`);
-await Promise.all([lines.close(), tools.close(), plugin.close()]);
+await Promise.all([lines.close(), tools.close(), plugin.close(), lister?.close(), searcher?.close()]);
 await daemon.kill();
 process.exit(0);

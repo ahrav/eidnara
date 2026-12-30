@@ -1,0 +1,20 @@
+{
+ "rounds": 200,
+ "roundsWithMarker": 0,
+ "counts": {
+  "lines": {
+   "content, the seeded text": 4022,
+   "missing": 5898
+  },
+  "tools": {
+   "content, the seeded text": 4104,
+   "missing": 5941
+  },
+  "get": {
+   "listed, the seeded text": 3219,
+   "missing": 1879
+  },
+  "list": {},
+  "search": {}
+ }
+}

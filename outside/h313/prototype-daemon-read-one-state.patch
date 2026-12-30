@@ -1,0 +1,51 @@
+diff --git a/crates/daemon/src/kernel_routes/read.rs b/crates/daemon/src/kernel_routes/read.rs
+index 83e583aa3..b0d646113 100644
+--- a/crates/daemon/src/kernel_routes/read.rs
++++ b/crates/daemon/src/kernel_routes/read.rs
+@@ -1363,6 +1363,46 @@ fn selected_rows(
+ /// under a `budget` takes the scopes it reads by from `lists`, its route's slot.
+ #[allow(clippy::too_many_arguments)] // The page's position and caps travel with the read's budget.
+ pub(crate) fn read_visible_page(
++    store: &KernelStore,
++    project: &ProjectBinding,
++    surface: Surface,
++    as_of: Option<i64>,
++    selection: RowSelection<'_>,
++    before: Option<&ReadCursor>,
++    caps: (usize, usize),
++    keeps_first_row: bool,
++    budget: Option<&EvalBudget>,
++    lists: Option<&ScopeListSlot>,
++) -> Result<ReadResponse, KernelError> {
++    // PROTOTYPE of seat h313: a read at the tip is one state. The page takes the tip, the visible rows and their
++    // payloads in statements of their own, and an erase overwrites text in place, so a commit that lands between
++    // two of them leaves a row of the state ahead of it with a payload of the state behind it. Where the tip has
++    // moved by the end of a read that named no `as_of`, the read is made again, four times at most; a read at an
++    // `as_of` is left as Section 7.16 of the wire document states it.
++    let once = || {
++        read_visible_page_once(
++            store, project, surface, as_of, selection, before, caps, keeps_first_row, budget, lists,
++        )
++    };
++    if as_of.is_some() {
++        return once();
++    }
++    let mut attempt = 0;
++    loop {
++        let response = once()?;
++        let tip = match budget {
++            Some(budget) => store.snapshot_tip_within_budget(budget)?,
++            None => store.tip()?,
++        };
++        attempt += 1;
++        if tip == response.known_as_of || attempt == 4 {
++            return Ok(response);
++        }
++    }
++}
++
++#[allow(clippy::too_many_arguments)] // The page's position and caps travel with the read's budget.
++fn read_visible_page_once(
+     store: &KernelStore,
+     project: &ProjectBinding,
+     surface: Surface,

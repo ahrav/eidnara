@@ -1,0 +1,57 @@
+kill3 seed=295005 calls=81 tried=195 -> NO ORDER
+ shortest cut found (8 calls); the answer behind which no order is left is #43 (get: a live memory answered as missing under an earlier id, the daemon lost during the call, shown by the later answer of a find):
+  #4 OP1 put {"name":"OP1-1","text":"zqqukj tec"} from 0.00 ms to 12.23 ms -> {"k":"printed","id":"mem_14030e","rev":1}
+  #24 OP1 correct {"id":"mem_14030e","rev":1,"text":"zqqukj ted"} from 21.39 ms to 34.68 ms -> {"k":"printed","id":"mem_c092ea","rev":2}
+  #29 OP2 erase {"key":"mem_14030e"} from 27.11 ms to no answer -> {"k":"unknown","err":"eidnara-host workspace: erase outcome unknown (eof: reason_withheld); the erase may be applied, so run the same command again"}
+  #34 PI1 get {"call":"PI1-7","objectIds":["mem_14030e"]} from 34.58 ms to 51.27 ms -> {"k":"got","map":{"mem_14030e":null},"asOf":90}
+  #35 OP1 put {"name":"OP1-1","text":"zqqukj tec"} from 34.70 ms to no answer -> {"k":"unknown","err":"eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written"}
+  #40 OP2 erase (sent again) {"key":"mem_14030e"} from 464.87 ms to 485.86 ms -> {"k":"erased","state":"done","cause":null}
+  #41 OP1 put (sent again) {"name":"OP1-1","text":"zqqukj tec"} from 465.25 ms to 472.76 ms -> {"k":"printed","id":"mem_14030e","rev":1}
+  #43 T1 find {} from 465.54 ms to 469.11 ms -> {"k":"found","results":[["mem_14030e",2,"inferred"]],"outcome":"complete","freshness":"current","gap":""}
+kill3 seed=295030 calls=83 tried=831 -> NO ORDER
+ shortest cut found (5 calls); the answer behind which no order is left is #56 (get: a live memory answered as missing under an earlier id):
+  #5 OP2 put {"name":"OP2-1","text":"zqquli tfc"} from 0.00 ms to no answer -> {"k":"unknown","err":"eidnara-host gateway: seeding outcome unknown (eof); sending the statement again replays it, unless its memory was erased"}
+  #25 OP2 put (sent again) {"name":"OP2-1","text":"zqquli tfc"} from 448.41 ms to 461.30 ms -> {"k":"printed","id":"mem_2d1729","rev":1}
+  #38 OP2 correct {"id":"mem_2d1729","rev":1,"text":"zqquli tfd"} from 461.31 ms to 475.54 ms -> {"k":"printed","id":"mem_e9c9f1","rev":2}
+  #49 OP1 erase {"key":"mem_2d1729"} from 470.81 ms to 495.80 ms -> {"k":"erased","state":"done","cause":null}
+  #56 PI1 get {"call":"PI1-8","objectIds":["mem_e9c9f1","mem_2d1729"]} from 481.45 ms to 486.96 ms -> {"k":"got","map":{"mem_e9c9f1":{"head":"mem_e9c9f1","text":"zqquli tfd"},"mem_2d1729":null},"asOf":478}
+kill3 seed=295111 calls=81 tried=112 -> NO ORDER
+ shortest cut found (3 calls); the answer behind which no order is left is #22 (get: a live memory answered as missing under an earlier id, the daemon lost during the call):
+  #0 PI1 create {"call":"PI1-1","content":"zqquol tac","category":"PROJECT_RULES"} from 0.00 ms to 8.50 ms -> {"k":"applied","id":"mem_4adf17","seq":1777}
+  #10 PI1 revise {"call":"PI1-3","objectId":"mem_4adf17","content":"zqquol tae","category":"PROJECT_RULES"} from 8.52 ms to 17.23 ms -> {"k":"applied","id":"mem_b952ca","seq":1779}
+  #22 PI1 get {"call":"PI1-6","objectIds":["mem_4adf17"]} from 19.06 ms to 33.16 ms -> {"k":"got","map":{"mem_4adf17":null},"asOf":1779}
+kill3 seed=295174 calls=82 tried=86 -> NO ORDER
+ shortest cut found (3 calls); the answer behind which no order is left is #24 (get: a live memory answered as missing under an earlier id, the daemon lost during the call):
+  #1 OC1 create {"call":"OC1-1","content":"zqquqw tbc","category":"PROJECT_RULES"} from 0.00 ms to 8.50 ms -> {"k":"applied","id":"mem_f801fd","seq":2745}
+  #10 OC1 revise {"call":"OC1-3","objectId":"mem_f801fd","content":"zqquqw tbe","category":"PROJECT_RULES"} from 8.54 ms to 22.55 ms -> {"k":"applied","id":"mem_4b195a","seq":2748}
+  #24 OC1 get {"call":"OC1-5","objectIds":["mem_f801fd"]} from 22.57 ms to 34.28 ms -> {"k":"got","map":{"mem_f801fd":null},"asOf":2748}
+nokill3 seed=195056 calls=76 tried=177 -> NO ORDER
+ shortest cut found (5 calls); the answer behind which no order is left is #49 (get: a live memory answered as missing under an earlier id):
+  #4 OP1 put {"name":"OP1-1","text":"zqlcoe tec"} from 0.00 ms to 16.57 ms -> {"k":"printed","id":"mem_2b981f","rev":1}
+  #19 OP1 correct {"id":"mem_2b981f","rev":1,"text":"zqlcoe ted"} from 16.60 ms to 34.48 ms -> {"k":"printed","id":"mem_5f8379","rev":2}
+  #34 OP1 retire {"id":"mem_5f8379","rev":2} from 34.49 ms to 52.61 ms -> {"k":"printed","id":"mem_5f8379","rev":2}
+  #49 PI1 get {"call":"PI1-9","objectIds":["mem_5f8379","mem_2b981f"]} from 49.39 ms to 54.26 ms -> {"k":"got","map":{"mem_5f8379":{"head":"mem_5f8379","text":"zqlcoe ted"},"mem_2b981f":null},"asOf":862}
+  #52 OP1 retire {"id":"mem_5f8379","rev":2} from 52.62 ms to 59.87 ms -> {"k":"printed","id":"mem_5f8379","rev":2}
+repeat3 seed=395087 calls=76 tried=187 -> NO ORDER
+ shortest cut found (4 calls); the answer behind which no order is left is #57 (get: a live memory answered as missing under an earlier id):
+  #1 OC1 create {"call":"OC1-1","content":"zqwmlr tbc","category":"PROJECT_RULES"} from 0.00 ms to 11.69 ms -> {"k":"applied","id":"mem_5f6729","seq":1026}
+  #14 OC1 revise {"call":"OC1-3","objectId":"mem_5f6729","content":"zqwmlr tbe","category":"PROJECT_RULES"} from 11.72 ms to 23.06 ms -> {"k":"applied","id":"mem_20a403","seq":1028}
+  #37 OP1 erase {"key":"mem_20a403"} from 34.51 ms to 72.85 ms -> {"k":"erased","state":"done","cause":null}
+  #57 OC1 get {"call":"OC1-7","objectIds":["mem_20a403","mem_5f6729"]} from 55.77 ms to 60.35 ms -> {"k":"got","map":{"mem_20a403":{"head":"mem_20a403","text":"zqwmlr tbe"},"mem_5f6729":null},"asOf":1033}
+repeat3 seed=395148 calls=77 tried=157 -> NO ORDER
+ shortest cut found (4 calls); the answer behind which no order is left is #54 (get: an erased memory answered as live, with the marker of the erase as its text):
+  #0 PI1 create {"call":"PI1-1","content":"zqwmoa tac","category":"PROJECT_RULES"} from 0.00 ms to 17.70 ms -> {"k":"applied","id":"mem_f27ad6","seq":1789}
+  #42 OC1 revise {"call":"OC1-5","objectId":"mem_f27ad6","content":"zqwmoa tbg","category":"PROJECT_RULES"} from 43.31 ms to 53.21 ms -> {"k":"applied","id":"mem_cfa0b1","seq":1795}
+  #44 OP1 erase {"key":"mem_f27ad6"} from 43.79 ms to 66.28 ms -> {"k":"erased","state":"done","cause":null}
+  #54 PI1 get {"call":"PI1-7","objectIds":["mem_f27ad6"]} from 53.37 ms to 58.07 ms -> {"k":"got","map":{"mem_f27ad6":{"head":"mem_cfa0b1","text":"[redacted:operator]"}},"asOf":1795}
+kind	histories	one order	no order	gave up	calls	finds that vouch for less
+kill3	200	196	4	0	16294	218
+nokill3	200	199	1	0	15560	230
+repeat3	200	198	2	0	15451	181
+kind	what the first answer without an order was	histories
+kill3	get: a live memory answered as missing under an earlier id, the daemon lost during the call, shown by the later answer of a find	1
+kill3	get: a live memory answered as missing under an earlier id, the daemon lost during the call	2
+kill3	get: a live memory answered as missing under an earlier id	1
+nokill3	get: a live memory answered as missing under an earlier id	1
+repeat3	get: a live memory answered as missing under an earlier id	1
+repeat3	get: an erased memory answered as live, with the marker of the erase as its text	1
