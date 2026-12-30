@@ -8,12 +8,13 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
+use std::time::Instant;
 
 use portable_contract::{
     Attribution, BindBody, BindRequest, BindingScope, CONTRACT_VERSION, CONTRACT_VERSION_2,
-    Capability, CaptureBody, CaptureOutcome, Coverage, EndBody, EndOutcome, EndRequest, FindBody,
-    FindRequest, FindResult, Freshness, HANDLE_BYTES, KEY_BYTES, LeasedWork, MAX_LINEAGE_BYTES,
-    MAX_LIST_ENTRIES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES,
+    Capability, CaptureBody, CaptureOutcome, Coverage, DEADLINE_MS, EndBody, EndOutcome,
+    EndRequest, FindBody, FindRequest, FindResult, Freshness, HANDLE_BYTES, KEY_BYTES, LeasedWork,
+    MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES,
     MAX_WORK_OUTPUT_BYTES, Malformed, MemoryContent, NAME_BYTES, Operation, PutForm, ReachBody,
     ReachOutcome, ReachRequest, ReachSource, ReadBody, ReadOutcome, ReadRequest, Refusal,
     ResultForm, Retention, Scope, WriteBody, WriteForm, WriteOutcome, WriteRequest, choose_version,
@@ -90,6 +91,11 @@ pub struct Report {
     /// nothing of the build's answers: a failed run whose failures all stand here is inconclusive, and the same host
     /// revision, build and contract version can pass where the run can be made. A prototype of the outside seat h368.
     pub inconclusive: Vec<Inconclusive>,
+    /// The answered call that took the largest share of the deadline it stated, of the calls whose deadline lies in the
+    /// contract's range, by the time from the call's hand-over to the provider's return: its case, its step, and the
+    /// share as a class and no time, so that two runs of one build on one host write the same report. `None` where the run
+    /// answered no such call. A prototype of the outside seat h368.
+    pub tightest: Option<Tightest>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -112,6 +118,29 @@ pub enum CaseResult {
     NotServed {
         capability: Needed,
     },
+}
+
+/// The call of a run that came nearest to its deadline.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Tightest {
+    pub case: String,
+    pub step: usize,
+    pub deadline_ms: u32,
+    pub used: Used,
+}
+
+/// How much of its deadline a call took.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Used {
+    /// Less than a tenth.
+    UnderATenth,
+    /// A tenth or more, and less than a half.
+    UnderAHalf,
+    /// A half or more, and no more than the whole.
+    OverAHalf,
+    /// More than the whole: the answer came behind the deadline.
+    OverTheDeadline,
 }
 
 /// A case that failed where the provider could not make the run: the case's name, the step, `None` for the opening of
@@ -173,6 +202,8 @@ fn report(
         listed: HashSet::new(),
         lacking: Vec::new(),
         unmade: Vec::new(),
+        at: (0, 0),
+        tightest: None,
         issued_handles: HashSet::new(),
         issued_work: HashSet::from([unleased().work_id]),
         classes: HashMap::new(),
@@ -217,6 +248,24 @@ fn report(
             _ => None,
         })
         .collect();
+    let tightest = run.tightest.map(|(elapsed_us, deadline_ms, case, step)| {
+        let whole = u128::from(deadline_ms) * 1000;
+        let used = if elapsed_us > whole {
+            Used::OverTheDeadline
+        } else if elapsed_us * 2 >= whole {
+            Used::OverAHalf
+        } else if elapsed_us * 10 >= whole {
+            Used::UnderAHalf
+        } else {
+            Used::UnderATenth
+        };
+        Tightest {
+            case: cases[case].name.clone(),
+            step,
+            deadline_ms,
+            used,
+        }
+    });
     Report {
         contract_version: CONTRACT_VERSION,
         bound_versions: run.bound,
@@ -228,6 +277,7 @@ fn report(
         passed,
         passed_over: run.provider.passed_over(),
         inconclusive,
+        tightest,
     }
 }
 
@@ -245,6 +295,11 @@ struct Run<'p> {
     lacking: Vec<Vec<(u32, Needed)>>,
     /// The number of each case that failed where the provider could not make the run, in the run's order.
     unmade: Vec<usize>,
+    /// The case and the step in hand.
+    at: (usize, usize),
+    /// The time in microseconds, the deadline, the case and the step of the answered call that took the largest share of
+    /// its deadline so far.
+    tightest: Option<(u128, u32, usize, usize)>,
     /// Every handle an accepted Bind answer of the run issued, which no later one, of any case, issues again.
     issued_handles: HashSet<String>,
     /// Every `work_id` that a `work` of the run was answered, which no later one, of any case, is answered again, and that
@@ -497,6 +552,7 @@ impl Run<'_> {
             quoted: Vec::new(),
         };
         for (index, step) in case.steps.iter().enumerate() {
+            self.at = (number, index);
             match self.step(&mut state, step) {
                 Ok(None) => {}
                 Ok(Some(capability)) => return CaseResult::NotServed { capability },
@@ -532,6 +588,22 @@ impl Run<'_> {
     fn request_id(&mut self) -> String {
         self.sent += 1;
         format!("{REQUEST_IDS}{}", self.sent)
+    }
+
+    /// Keeps the call in hand where, of the run's answered calls with a deadline of the contract's range, it took the
+    /// largest share of its deadline so far, by the time from `began` to now.
+    fn clocked(&mut self, deadline_ms: u32, began: Instant, answered: bool) {
+        let elapsed_us = began.elapsed().as_micros();
+        if !answered || !(DEADLINE_MS.0..=DEADLINE_MS.1).contains(&deadline_ms) {
+            return;
+        }
+        let is_larger = self.tightest.is_none_or(|(held_us, held_ms, ..)| {
+            elapsed_us * u128::from(held_ms) > held_us * u128::from(deadline_ms)
+        });
+        if is_larger {
+            let (case, step) = self.at;
+            self.tightest = Some((elapsed_us, deadline_ms, case, step));
+        }
     }
 
     /// Runs one step; `Some` names the capability that leaves the case not served.
@@ -1038,7 +1110,10 @@ impl Run<'_> {
         };
         let extra = Map::new();
         let sent = Sent { request, extra };
-        let answer = self.provider.write(gateway, &sent).map_err(failed)?;
+        let began = Instant::now();
+        let answer = self.provider.write(gateway, &sent);
+        self.clocked(sent.request.deadline_ms, began, answer.is_ok());
+        let answer = answer.map_err(failed)?;
         let (id, malformed) = judged(&sent.line());
         echoed(id.as_deref(), answer.request_id.as_deref())?;
         encodes(&answer.body)?;
@@ -1123,7 +1198,10 @@ impl Run<'_> {
             _ => unleased(),
         };
         let sent = capture.sent(self.request_id(), handle, &result);
-        let answer = self.provider.capture(gateway, &sent).map_err(failed)?;
+        let began = Instant::now();
+        let answer = self.provider.capture(gateway, &sent);
+        self.clocked(sent.deadline_ms, began, answer.is_ok());
+        let answer = answer.map_err(failed)?;
         let (id, malformed) = judged(&sent.line());
         echoed(id.as_deref(), answer.request_id.as_deref())?;
         encodes(&answer.body)?;
@@ -1514,7 +1592,10 @@ impl Run<'_> {
             request,
             extra: find.extra.clone(),
         };
-        let answer = self.provider.find(&find.gateway, &sent).map_err(failed)?;
+        let began = Instant::now();
+        let answer = self.provider.find(&find.gateway, &sent);
+        self.clocked(sent.request.deadline_ms, began, answer.is_ok());
+        let answer = answer.map_err(failed)?;
         let (id, malformed) = judged(&sent.line());
         echoed(id.as_deref(), answer.request_id.as_deref())?;
         encodes(&answer.body)?;
@@ -1718,7 +1799,10 @@ impl Run<'_> {
             };
             let extra = Map::new();
             let sent = Sent { request, extra };
-            let read = self.provider.read(gateway, &sent).map_err(failed)?;
+            let began = Instant::now();
+            let read = self.provider.read(gateway, &sent);
+            self.clocked(sent.request.deadline_ms, began, read.is_ok());
+            let read = read.map_err(failed)?;
             echoed(Some(&sent.request.request_id), read.request_id.as_deref())?;
             match read.body {
                 ReadBody::Answered(ReadOutcome::Content {
@@ -1915,7 +1999,10 @@ impl Run<'_> {
             request,
             extra: read.extra.clone(),
         };
-        let answer = self.provider.read(&read.gateway, &sent).map_err(failed)?;
+        let began = Instant::now();
+        let answer = self.provider.read(&read.gateway, &sent);
+        self.clocked(sent.request.deadline_ms, began, answer.is_ok());
+        let answer = answer.map_err(failed)?;
         let (id, malformed) = judged(&sent.line());
         echoed(id.as_deref(), answer.request_id.as_deref())?;
         encodes(&answer.body)?;

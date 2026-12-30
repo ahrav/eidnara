@@ -343,9 +343,15 @@ pub fn measured<P: Provider>(
     };
     let pretty = serde_json::to_string_pretty(&report).expect("a report that serializes");
     // The member `inconclusive` is the seat's prototype in the suite: a report of the tip holds none, and reads `-`.
-    let inconclusive = serde_json::to_value(&report).expect("a report that serializes");
-    let inconclusive = (inconclusive.get("inconclusive").and_then(Value::as_array))
+    let members = serde_json::to_value(&report).expect("a report that serializes");
+    let inconclusive = (members.get("inconclusive").and_then(Value::as_array))
         .map_or("-".to_owned(), |listed| listed.len().to_string());
+    // The member `tightest` is the seat's third prototype: the class of the largest share of a deadline, and its step.
+    let tightest = members.get("tightest").filter(|held| !held.is_null());
+    let tightest = tightest.map_or("-".to_owned(), |held| {
+        let used = held["used"].as_str().unwrap_or("-");
+        format!("{used}@{}", held["step"])
+    });
     write("report.json", pretty + "\n");
 
     let mut verdicts = Vec::new();
@@ -437,7 +443,7 @@ pub fn measured<P: Provider>(
         )
     });
     let line = format!(
-        "h368 contract_version={} bound_versions={:?} build={} host_revision={} passed={} cases={} pass={pass} fail={fail} not_served={not_served} inconclusive={inconclusive} calls={} verdicts_sha256={verdicts_sha256} answers_sha256={answers_sha256} wall_ms={} {least}",
+        "h368 contract_version={} bound_versions={:?} build={} host_revision={} passed={} cases={} pass={pass} fail={fail} not_served={not_served} inconclusive={inconclusive} tightest={tightest} calls={} verdicts_sha256={verdicts_sha256} answers_sha256={answers_sha256} wall_ms={} {least}",
         report.contract_version,
         report.bound_versions,
         report.build,

@@ -909,6 +909,7 @@ fn report(cases: &[(&str, CaseResult)]) -> Report {
         passed: true,
         passed_over: Vec::new(),
         inconclusive: Vec::new(),
+        tightest: None,
     }
 }
 

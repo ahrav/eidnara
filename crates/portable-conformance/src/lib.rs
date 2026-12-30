@@ -125,8 +125,8 @@ pub use provider::{
 };
 pub use scripted::{DERIVED_SOURCE, ScriptedProvider};
 pub use suite::{
-    CaseReport, CaseResult, Inconclusive, NO_BINDING, NotServed, Report, UNWRITTEN_KEY,
-    ahead_revision, run, run_dir,
+    CaseReport, CaseResult, Inconclusive, NO_BINDING, NotServed, Report, Tightest, UNWRITTEN_KEY,
+    Used, ahead_revision, run, run_dir,
 };
 pub use through_client::{
     Answers, CaseClient, Requests, Route, Routed, Routes, ThroughClient, Variation, comparison,
