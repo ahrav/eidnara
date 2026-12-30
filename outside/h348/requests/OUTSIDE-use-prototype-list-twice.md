@@ -2,11 +2,11 @@ OUTSIDE use: a prototype, a list that stands twice is taken for one that cannot 
 
 ## What I need
 
-Nothing. This is an outside seat's finding for the lead: the prototype behind `OUTSIDE-use-key-twice-list-dropped.md`.
+Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
 
-Seat h348 (use, usability), 30 December, for the source's statement O3.3. Branch `eid-outside/eid-1/outside-h348-usability`, cut from origin/main `3f3e86067`, no pull request.
+Seat h348 (use, usability), 30 December, for the source's statement O3.3: the prototype behind `OUTSIDE-use-key-twice-list-dropped.md`. Branch `eid-outside/eid-1/outside-h348-usability`, cut from origin/main `3f3e86067`, no pull request.
 
 **Commit `32da91175`, the test alone.** Three rows in the table that the daemon and both plugins already share, `packages/opencode-plugin/src/config/__fixtures__/transient-tools.json`: the block twice with a list each (`{"retention":{"transient_tools":["vault"]},"retention":{"transient_tools":["ledger"]}}`), the block twice with the list in the first, and the list twice in one block, each with a `cause`, which by the table's contract means that every tool's result is transient and that the one line on the list names the cause. On `3f3e86067` all three readers fail them:
 
