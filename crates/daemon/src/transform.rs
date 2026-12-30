@@ -621,7 +621,8 @@ pub struct ProducerContext<'a> {
     pub memory_reader: Option<String>,
     /// Route binding freezes the smart-drop selector gate.
     pub smart_drops: bool,
-    /// [`crate::config::DaemonConfig::edits_alone`]: a pass takes out what the agent named and makes no cut of its own.
+    /// [`crate::config::DaemonConfig::edits_alone`]: a pass takes out what the agent named and makes no cut of its own. The
+    /// handler leaves the synthetic list of tasks out by the request.
     pub agent_drops_alone: bool,
     /// `FOLDING_EPOCH_HOLD`, and a field so that a test can set it.
     pub folding_epoch_hold: bool,
@@ -10257,7 +10258,7 @@ fn compute_active_overlay_decisions(
         lineage_anchor_mid,
     } = input;
     let tag_mint_started_at = Instant::now();
-    let tag_mint_work = if !tag_mint_enabled {
+    let mut tag_mint_work = if !tag_mint_enabled {
         TagMintWork::default()
     } else {
         let existing_tag_ids = mint_tagged_ids(projection, tag_rows);
@@ -10281,6 +10282,10 @@ fn compute_active_overlay_decisions(
             .replace(&req.session_id, memo);
         work
     };
+    // A session that Eidnara does not summarize stores no text beside the agent's drops. The numbers name the blocks alone.
+    for input in (tag_mint_work.inputs.iter_mut()).filter(|_| ctx.agent_drops_alone) {
+        input.source_bytes.clear();
+    }
     let tag_mint_candidates = tag_mint_work.candidate_count;
     let tag_mint_tokenized_bytes = tag_mint_work.tokenized_bytes;
     let tag_mints = tag_mint_rows(tag_rows, tag_mint_work.inputs, ctx.now_ms);
@@ -13393,7 +13398,11 @@ fn assert_no_orphaned_tool_arcs(messages: &[ServedMessage]) {
             .content()
             .iter()
             .filter_map(|block| match block.kind() {
-                wire::BlockKind::ToolResult { id, .. } => Some(id.clone()),
+                wire::BlockKind::ToolResult {
+                    id,
+                    provider_executed: false,
+                    ..
+                } => Some(id.clone()),
                 _ => None,
             })
             .collect::<Vec<_>>()
@@ -13578,13 +13587,13 @@ fn new_merged_reasoning_strip_units(
     let Some(profile) = SerializerProfile::parse(&req.serializer_profile) else {
         return Vec::new();
     };
-    let is_output = |block: &WireBlock| matches!(block.kind(), wire::BlockKind::ToolResult { .. });
+    let is_output = |block: &WireBlock| matches!(block.kind(), wire::BlockKind::ToolResult { provider_executed, .. } if !provider_executed);
     let live: Vec<_> = req.projection.live_messages().collect();
     // A pass without cuts of its own strips only what a drop of the agent's made adjacent: the output between the two
-    // steps is gone, and the provider would refuse the turn that they make together.
+    // steps is gone, and the provider would refuse the turn that they make together. A step of text alone keeps them joined.
     let came_behind_output: HashSet<&str> = live
         .windows(2)
-        .filter(|pair| pair[0].ck.content().iter().any(is_output))
+        .filter(|pair| !makes_own_cuts && pair[0].ck.content().iter().any(is_output))
         .map(|pair| pair[1].mid.as_str())
         .collect();
     let existing_keys = core
@@ -13594,14 +13603,14 @@ fn new_merged_reasoning_strip_units(
         .collect::<HashSet<_>>();
     let mutation_exempt_mid = latest_assistant_reasoning_mutation_exempt_mid(&req.projection);
     let mut prev_assistant = false;
+    let mut is_joined = false;
     let mut units = Vec::new();
     for rendered in rendered_messages {
         let first_assistant_in_run = rendered.role == "assistant" && !prev_assistant;
         if let Some(mid) = rendered.meta.harness_id.as_deref() {
             let key = format!("strip:merged_reasoning:{mid}");
-            let may_strip =
-                makes_own_cuts || (!first_assistant_in_run && came_behind_output.contains(mid));
-            if may_strip && !existing_keys.contains(key.as_str()) {
+            is_joined = !first_assistant_in_run && (is_joined || came_behind_output.contains(mid));
+            if (makes_own_cuts || is_joined) && !existing_keys.contains(key.as_str()) {
                 let mut candidate = rendered.clone().into_message();
                 let mutation_exempt = mutation_exempt_mid == Some(mid);
                 if apply_serializer_residual_to_message(

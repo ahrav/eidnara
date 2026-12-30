@@ -387,10 +387,10 @@ project-raise-only and privileged, and `terse_text_compression.enabled` and
 
 | Reader classification | Keys at the snapshot | Evidence at the snapshot | Keys in the current tree |
 | --- | --- | --- | --- |
-| User-only | 14 | `config.rs:659-672` | 26 (`crates/daemon/src/config.rs#tier_class`) |
+| User-only | 14 | `config.rs:659-672` | 27 (`crates/daemon/src/config.rs#tier_class`) |
 | Project-allowed | 9 | `config.rs:673-681` | 5 (`crates/daemon/src/config.rs#tier_class`) |
 | Project-raise-only | 2 | `config.rs:682-692` | 6 (`crates/daemon/src/config.rs#tier_class`) |
-| Total registered | 25 | `config.rs:560-586`, `config.rs:588-618` | 37 (`crates/daemon/src/config.rs#pointer`) |
+| Total registered | 25 | `config.rs:560-586`, `config.rs:588-618` | 38 (`crates/daemon/src/config.rs#pointer`) |
 | Privileged subset | 12 | `config.rs:627-640`; overlaps the tier classes above | 26 (`crates/daemon/src/config.rs#privileged`) |
 
 The source-catalog nine/thirteen-defect debate and 24-key route matrix are

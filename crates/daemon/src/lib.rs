@@ -10302,6 +10302,7 @@ impl HandlerCore {
             Ok(selection) => selection,
             Err(error) => return error,
         };
+        let has_no_summaries = binding.config.edits_alone();
         if requested_selection.guidance_override.is_none() {
             requested_selection.guidance_override = binding.config.prompt_surface_guidance_override;
         }
@@ -10335,9 +10336,11 @@ impl HandlerCore {
             prompt_surface::GuidanceVariant::NoReduce
         };
         let asset = prompt_surface::guidance_asset(selection.preset, variant);
+        let cut = has_no_summaries.then(|| prompt_surface::without_summaries(asset.bytes));
         let base_text = selection
             .guidance_override
             .as_deref()
+            .or(cut.as_deref())
             .unwrap_or(asset.bytes);
         let language_text = request
             .get("language")
@@ -10731,6 +10734,7 @@ impl HandlerCore {
             };
         }
         if let Ok(binding) = self.resolve_binding(channel, &parsed.session_id) {
+            // The harness has the tool, and a list that the daemon adds by itself is no drop of the agent's.
             if binding.config.edits_alone() {
                 parsed.todo_tool_present = Some(false);
             }

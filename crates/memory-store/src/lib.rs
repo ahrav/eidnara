@@ -2710,8 +2710,9 @@ pub struct ModuleMeta {
     #[serde(default)]
     pub shadow_acked_watermarks: Value,
     /// The session's fold authority: `None` until the first accepted committing pass adopts
-    /// one, `Some(true)` when Eidnara's summarizer folds, `Some(false)` when the harness's
-    /// native compaction does. Only the epoch-fenced authority reset changes an adopted value.
+    /// one, `Some(true)` when Eidnara's fold engine serves the session (its summarizer folds, or with
+    /// `compaction.edits` it carries out the agent's drops while the harness summarizes), `Some(false)`
+    /// when the harness's native compaction does. Only the epoch-fenced authority reset changes an adopted value.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub eidnara_folds: Option<bool>,
     /// The user's switch of capture, in the one row that is no session's ([`MemoryStore::capture_mark`]).

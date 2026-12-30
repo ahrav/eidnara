@@ -30,10 +30,10 @@ export const outputOf = (request: CapturedRequest | undefined, text: string): st
         .map(({ content }) => JSON.stringify(content))
         .find((content) => content.includes(text));
 
-/** Whether a request offers the model the tool, or shows it a tag. */
+/** Whether a request offers the model the tool, or shows it a tag in a message. */
 export const holdsAnEdit = ({ body }: CapturedRequest) => ({
-    tool: JSON.stringify(body.tools ?? []).includes("eidnara_reduce"),
-    tag: /§\d+§/.test(JSON.stringify([body.system, body.messages])),
+    tool: publishedToolName(body, "eidnara_reduce") !== null,
+    tag: /§\d+§/.test(JSON.stringify(body.messages)),
 });
 
 /** Runs one turn in which the model calls `tool` once, and returns the requests of that turn. */
@@ -73,6 +73,7 @@ export function readFile(session: EditedSession, text: string, pathKey: string, 
 export const SPENT = "spent-output";
 export const KEPT = "kept-output";
 export const LATE = "late-output";
+const REMINDER = "<system-reminder>of-the-host</system-reminder>";
 
 const EDITS = { compaction: { edits: true } };
 const SUMMARIZER = { model: "fixture/deterministic" };
@@ -100,6 +101,7 @@ export const WITHOUT_A_SUMMARY: [string, Record<string, unknown>][] = [
 export async function markSpentOutput(session: EditedSession, pathKey: string) {
     const held = (request: CapturedRequest | undefined) =>
         [SPENT, KEPT, LATE].filter((text) => outputOf(request, text) !== undefined);
+    await session.prompt(`Look at the files. ${REMINDER}`);
     await readFile(session, SPENT, pathKey);
     const ahead = (await readFile(session, KEPT, pathKey)).at(-1);
     const tag = /§(\d+)§/.exec(outputOf(ahead, SPENT) ?? "")?.[1];
@@ -108,5 +110,7 @@ export async function markSpentOutput(session: EditedSession, pathKey: string) {
     await session.prompt("Go on.");
     const behind = session.mock.requests().at(-1);
     const full = (await readFile(session, LATE, pathKey, 27_000)).at(-1);
+    if (!JSON.stringify(full?.body.messages).includes(REMINDER))
+        throw new Error("the reminder is gone");
     return { ahead: held(ahead), behind: held(behind), full: held(full) };
 }

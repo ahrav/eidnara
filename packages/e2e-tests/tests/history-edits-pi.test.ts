@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -17,6 +17,7 @@ import {
 import { PiTestHarness } from "../src/pi-harness";
 import { awaitStore } from "../src/pi-runner/rust-fixture";
 import { createPiIsolatedEnv, detectPiPrereqs } from "../src/pi-runner/spawn";
+import { noteFixtureRoot, removeFixtureRoot } from "../src/rust-runner/fixture-root";
 import {
     buildDirectHostFixture,
     detectRustModePrereqs,
@@ -35,14 +36,24 @@ describe.skipIf(!prereqs.ok)("history edits in a Pi session without a summary", 
     const cleanups: (() => unknown)[] = [];
 
     afterEach(async () => {
-        for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+        const failed: unknown[] = [];
+        for (const cleanup of cleanups.splice(0).reverse()) {
+            try {
+                await cleanup();
+            } catch (error) {
+                failed.push(error);
+            }
+        }
+        if (failed.length > 0) throw new AggregateError(failed, "a cleanup failed");
     });
 
     /** Both the extension and the daemon go by `config`, as in an install, where they read one file. */
     async function open(config: Record<string, unknown>) {
         const eidnaraConfig = { protected_tags: 1, ...config };
-        const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-edits-")));
-        cleanups.push(() => rmSync(root, { recursive: true, force: true }));
+        const root = noteFixtureRoot(
+            realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-edits-"))),
+        );
+        cleanups.push(() => removeFixtureRoot(root));
         const dataDir = join(root, "data");
         mkdirSync(dataDir);
         const stack = await HermeticHostStack.start({
@@ -53,7 +64,8 @@ describe.skipIf(!prereqs.ok)("history edits in a Pi session without a summary", 
         });
         cleanups.push(() => stack.stop());
         const env = createPiIsolatedEnv();
-        cleanups.push(() => rmSync(env.baseDir, { recursive: true, force: true }));
+        noteFixtureRoot(env.baseDir);
+        cleanups.push(() => removeFixtureRoot(env.baseDir));
         await awaitStore(stack, env.workdir);
         const h = await PiTestHarness.create({
             env,
@@ -110,8 +122,9 @@ describe.skipIf(!prereqs.ok)("history edits in a Pi session without a summary", 
 
     it("with compaction.edits, keeps what the agent marked while no pause brings a rewrite", async () => {
         const { session } = await open({ compaction: { edits: true }, cache_ttl: "1h" });
-        const { behind } = await markSpentOutput(session, "path");
+        const { behind, full } = await markSpentOutput(session, "path");
         expect(behind).toEqual([SPENT, KEPT]);
+        expect(full).toEqual([SPENT, KEPT, LATE]);
     }, 600_000);
 });
 

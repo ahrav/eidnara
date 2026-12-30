@@ -256,7 +256,9 @@ Confidence: high -
 `crates/daemon/src/transform.rs#apply_once` at the fold, the pressure refold,
 and the separate folding-subagent block creation and rebuild site.
 Only the additive site is
-reachable without `eidnara_folds` or, since #2431, `serves_edits`.
+reachable while the session's applied fold authority is native. A session adopts
+Eidnara's by `eidnara_folds` or, since #2431, `serves_edits`, and keeps it behind
+a refused or blocked bind.
 Existing check:
 `crates/daemon/src/transform.rs#canonical_memory_composes_the_project_memory_block_and_pins_the_snapshot`;
 `transform_composes_project_memory_from_canonical_rows_and_observes_absence`

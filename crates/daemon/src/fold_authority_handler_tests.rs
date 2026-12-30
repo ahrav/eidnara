@@ -1156,6 +1156,94 @@ async fn a_folded_session_keeps_its_summaries_with_the_key_until_a_window_withou
     }
 }
 
+/// Beside the agent's drops nothing new is stored: the numbers name blocks, and no row holds a text of one.
+#[tokio::test(flavor = "current_thread")]
+async fn a_session_with_the_agents_drops_alone_stores_the_text_of_no_block() {
+    for (config, has_numbers) in [
+        (with_edits(native_config()), true),
+        (native_config(), false),
+    ] {
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        bind_with(&handler, &project, 7, config);
+        let mut step = assistant_tool_call("call-1", 2);
+        let hangs = tool_result("result-1", 3, "It hangs.");
+        step.ck
+            .content_mut()
+            .extend(hangs.ck.content().iter().cloned());
+        let window = vec![
+            ck("m1", 1, "Hang the door."),
+            step,
+            wire_with_role("m3", 3, "assistant", "Done."),
+        ];
+        let mut request = request_with_usage(window, 1_000, 50_000);
+        request["tool_present"] = json!(true);
+        request["serializer_profile"] = json!("opencode-aisdk");
+        for _ in 0..2 {
+            let response = call_transform_request(&handler, request.clone()).await;
+            assert_eq!(response["status"], "ok", "{response}");
+        }
+        let rows = store.load_tags_for_session("ses").unwrap();
+        assert_eq!(!rows.is_empty(), has_numbers);
+        assert!(
+            rows.iter().all(|row| row.source_bytes.is_empty()),
+            "{rows:?}"
+        );
+        assert!(rows.iter().all(|row| row.token_count > 0), "{rows:?}");
+    }
+}
+
+/// Nothing promises the model a summary where none is made, and what a user wrote as guidance stays as written.
+#[tokio::test(flavor = "current_thread")]
+async fn the_guidance_promises_no_summary_where_the_agent_has_its_drops_alone() {
+    let (handler, _store, _dir, project) =
+        handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+    let own = DaemonConfig {
+        prompt_surface_guidance_override: Some("Nothing is lost either way.".to_string()),
+        ..with_edits(native_config())
+    };
+    let guidance = async |config: DaemonConfig, session: &str, preset: &str| {
+        let mut bound = binding(project.to_str().unwrap(), session);
+        bound.config = config;
+        handler.bind_route(test_route(7), bound);
+        let request = json!({
+            "kind": "guidance.get",
+            "session_id": session,
+            "tool_present": true,
+            "prompt_surface_preset": preset,
+        });
+        let answer = call_dispatch_request(&handler, request).await;
+        answer["bytes"].as_str().unwrap().to_string()
+    };
+    for preset in ["full", "light"] {
+        let folding = guidance(default_test_config(), &format!("folds-{preset}"), preset).await;
+        let unset = guidance(native_config(), &format!("unset-{preset}"), preset).await;
+        assert_eq!(folding, unset, "{preset}");
+        let alone = guidance(
+            with_edits(native_config()),
+            &format!("alone-{preset}"),
+            preset,
+        )
+        .await;
+        for promise in ["automatically", "full context", "either way"] {
+            assert!(folding.contains(promise), "{preset}: {promise}");
+            assert!(!alone.contains(promise), "{preset}: {promise}");
+        }
+        // Sentences are gone, and none is added.
+        let mut rest = folding.chars();
+        assert!(alone.chars().all(|sign| rest.any(|said| said == sign)));
+        for kept in [
+            "The last 20 tags",
+            "\"1-5,8,12-15\"",
+            "NEVER drop assistant",
+        ] {
+            assert!(alone.contains(kept), "{preset}: {kept}");
+        }
+    }
+    let own = guidance(own, "own", "full").await;
+    assert!(own.contains("Nothing is lost either way."), "{own}");
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn a_session_with_the_agents_drops_alone_gets_no_list_of_tasks_that_nobody_made() {
     let compaction_off = DaemonConfig {

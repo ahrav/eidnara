@@ -223,6 +223,19 @@ pub fn guidance_asset(preset: PromptSurfacePreset, variant: GuidanceVariant) -> 
     }
 }
 
+/// What the guidance on `eidnara_reduce` says of summaries, in both presets. A model that believes it without them drops
+/// output that nothing keeps.
+const SUMMARY_PROMISES: [&str; 3] = [
+    " As the session grows, earlier turns are automatically compacted into `<session-history>`.",
+    " Eidnara preserves your full context across both compaction and restarts, so an upcoming restart or \"let's come back to this later\" is never a reason to take a note — nothing is lost either way.",
+    "- ALL user messages and assistant conversation text — these are cheap and history_segmentalized automatically.\n",
+];
+
+/// `guidance` for a session that Eidnara does not summarize.
+pub(crate) fn without_summaries(guidance: &str) -> String {
+    (SUMMARY_PROMISES.iter()).fold(guidance.to_owned(), |text, said| text.replace(said, ""))
+}
+
 pub fn is_known_tool_id(tool_id: &str) -> bool {
     PROMPT_SURFACE_TOOL_IDS.contains(&tool_id)
 }

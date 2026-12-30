@@ -124,7 +124,9 @@ obligations to those records. WP-E10 shares FA-E03's durable-text guard.
 - `default-production` - reached by a default install. An empty summarizer
   chain is the default, so native authority is the default path.
 - `explicit-config-only` - reached only with an admitted, non-empty
-  summarizer chain, so the session's stored authority is Eidnara folding.
+  summarizer chain or, since #2431, an admitted `compaction.edits`
+  (`crates/daemon/src/config.rs#serves_edits`), so the session's stored
+  authority is Eidnara's.
 - `test-only` - reached only by a test seam.
 
 Each record states the evidence for its label.
@@ -294,10 +296,12 @@ Guarantee: At `265df096`, TypeScript compaction mode depended only on the raw
 registered.
 Check: `always` - the predicate equals `compaction?.enabled !== false` and a
 non-empty normalized chain; when it is false the registry omits exactly
-`eidnara_reduce`, the commands stay registered with the "Unavailable"
+`eidnara_reduce` (since #2431 only where
+`packages/opencode-plugin/src/config/agent-disable.ts#isReduceOffered` is false
+too), the commands stay registered with the "Unavailable"
 description, and flush, recomp, and wrapup refuse without a daemon call; on
-Pi the registration set omits `eidnara_reduce` and the fold commands refuse
-without a daemon call. `always` because the boot latch is resolved once per
+Pi the registration set omits `eidnara_reduce` under the same condition and the
+fold commands refuse without a daemon call. `always` because the boot latch is resolved once per
 startup on every configuration. Pi's off-mode eviction, tag-strip, and
 compaction-answer clauses are KD-P04's check.
 Fault/timing angle: An empty chain with an absent or true compaction
@@ -592,7 +596,8 @@ Reachability: explicit-config-only - corrected from `default-production`.
 At `265df096` the folding path ran whenever `compaction_enabled` held
 (default true). Since `8b1e04944` (#903) it runs only when the stored
 authority folds (`crates/daemon/src/transform.rs:3217-3218`), which needs a
-non-empty user-tier chain (`crates/daemon/src/config.rs:181-185` at `0ff62b29a`).
+non-empty user-tier chain (`crates/daemon/src/config.rs:181-185` at `0ff62b29a`)
+or, since #2431, `compaction.edits` (`crates/daemon/src/config.rs#serves_edits`).
 Status: active
 Exercised: yes - #906's recorded workspace gate runs
 `durable_scalars_join_retained_parts_by_generation`, which evaluates
@@ -2492,8 +2497,8 @@ request once. A changed `todo_tool_present` starts no rebuild.
 Check: `always` - captured `tool_present` equals whether `eidnara_reduce` is
 registered in the process (`!compactionOff`,
 `packages/pi-plugin/src/index.ts:527`, `:867`; since #2431 `!reduceOff` in
-`packages/pi-plugin/src/index.ts#startPiEidnaraRuntime`, which `compaction.edits`
-set to `true` turns off as well) and in Pi's registry
+`packages/pi-plugin/src/index.ts#startPiEidnaraRuntime`: `compaction.edits`
+set to `true` keeps the tool registered) and in Pi's registry
 (`hostKeepsTool`, `packages/pi-plugin/src/tools/index.ts:117-123`), and
 `todo_tool_present` equals the same of todowrite
 (`packages/pi-plugin/src/index.ts:868`), compared with the registration set,

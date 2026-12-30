@@ -359,6 +359,11 @@ describe("Pi context handler in compaction-off mode", () => {
         const home = await firstPass();
         expect(home.serializer_profile).toBe("pi");
         expect("working_directory" in home).toBe(false);
+        // So does one that has the tool without summaries.
+        writeUserConfig(EDITS);
+        const edits = await firstPass();
+        expect(edits.tool_present).toBe(true);
+        expect("working_directory" in edits).toBe(false);
     });
 
     it("carries the same pass fields for sessions the daemon binds differently", async () => {

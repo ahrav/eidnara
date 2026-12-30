@@ -1656,6 +1656,7 @@ impl ConfigCache {
                     _ => (None, tier.value.as_ref()),
                 };
                 let (own, _) = merge_tiers_with_warnings(user, project);
+                // Not the key alone: a refused file that names a summarizer keeps the cuts of a session that it folds.
                 effective.compaction_edits |= own.edits_alone();
                 for (key, is_on, switch, follows) in [
                     (
@@ -4419,6 +4420,16 @@ mod tests {
                 (false, holds)
             );
         }
+
+        // An admitted document stands in for the refused one, with its key.
+        let mut cache = ConfigCache::default();
+        let mut load = |tier: Value| {
+            std::fs::write(&file, tier.to_string()).unwrap();
+            let config = cache.effective_for_env(home.path().to_str(), None, project.path());
+            config.0.edits_alone()
+        };
+        assert!(load(serde_json::json!({ "compaction": { "edits": true } })));
+        assert!(load(serde_json::json!({ "compaction": { "mistyped": 1 } })));
     }
 
     #[test]
@@ -6739,7 +6750,8 @@ mod fold_authority_parity {
                 .expect("admission")
                 .to_string(),
             row["expected_eidnara_folds"].as_bool(),
-            row["expected_edits_alone"].as_bool().unwrap_or(false),
+            (row.get("expected_edits_alone"))
+                .is_some_and(|alone| alone.as_bool().expect("a boolean")),
         )
     }
 

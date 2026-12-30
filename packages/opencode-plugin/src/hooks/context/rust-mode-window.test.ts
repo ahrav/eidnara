@@ -54,6 +54,7 @@ function makeDeps(): RustModeTransformDeps {
         sessionDirectoryBySession: new Map(),
         isSubagentSession: () => false,
         systemPromptHashFor: () => "",
+        reduceOff: false,
     };
 }
 

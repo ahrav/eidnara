@@ -92,4 +92,11 @@ describe.skipIf(!rustPrereqs.ok)("history edits in an OpenCode session without a
         },
         600_000,
     );
+
+    it("with compaction.edits, keeps what the agent marked while no pause brings a rewrite", async () => {
+        const { session } = await open({ compaction: { edits: true }, cache_ttl: "1h" });
+        const { behind, full } = await markSpentOutput(session, "filePath");
+        expect(behind).toEqual([SPENT, KEPT]);
+        expect(full).toEqual([SPENT, KEPT, LATE]);
+    }, 600_000);
 });

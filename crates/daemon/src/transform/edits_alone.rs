@@ -92,8 +92,8 @@ fn window() -> Vec<IngressMessage> {
             "bash",
             &"compiled one more file\n".repeat(600),
         ),
-        call("polled", 11, "bash_status", json!({ "id": "1" })),
-        output("state", 12, "polled", "bash_status", "running"),
+        call("listed", 11, "eidnara_note", json!({ "action": "read" })),
+        output("notes", 12, "listed", "eidnara_note", "None."),
         message("emptied", 13, "assistant", vec![text("[dropped]")]),
         message(
             "merged",
@@ -109,21 +109,38 @@ fn window() -> Vec<IngressMessage> {
 
 /// The messages that the pass serves otherwise than they came, their tags apart.
 fn changed(response: &TransformResponse, came: &[IngressMessage]) -> BTreeSet<String> {
-    let tag = regex::Regex::new("§[0-9]+§ ").unwrap();
-    let content = |message: &WireMessage| {
-        let json = serde_json::to_string(message.content()).unwrap();
-        tag.replace_all(&json, "").into_owned()
+    let known = |served: &WireMessage| {
+        let mid = served.meta.harness_id.as_deref();
+        came.iter().position(|came| Some(came.mid.as_str()) == mid)
     };
-    let is_whole = |came: &&IngressMessage| {
-        response.messages().iter().any(|served| {
-            served.meta.harness_id.as_deref() == Some(came.mid.as_str())
-                && content(served) == content(&came.ck)
-        })
-    };
+    let places: Vec<usize> = response
+        .messages()
+        .iter()
+        .filter_map(|served| known(served))
+        .collect();
+    assert!(
+        places.is_sorted_by(|before, behind| before < behind),
+        "{places:?}"
+    );
     came.iter()
-        .filter(|came| !is_whole(came))
+        .filter(|came| content_of(response, &came.mid).as_ref() != Some(&content(&came.ck)))
         .map(|came| came.mid.clone())
         .collect()
+}
+
+/// The role and the blocks of a message, without the tag that opens a block.
+fn content(message: &WireMessage) -> String {
+    let tag = regex::Regex::new("\"§[0-9]+§ ").unwrap();
+    let json = serde_json::to_string(&(&message.role, message.content())).unwrap();
+    tag.replace_all(&json, "\"").into_owned()
+}
+
+fn content_of(response: &TransformResponse, mid: &str) -> Option<String> {
+    let served = response.messages().iter();
+    served
+        .filter(|served| served.meta.harness_id.as_deref() == Some(mid))
+        .map(|served| content(served))
+        .next()
 }
 
 /// Serves `messages` at their start and twice in a full window behind a pause, with each switch on that lets a pass cut more.
@@ -132,6 +149,17 @@ fn serve(
     messages: &[IngressMessage],
     agent_drops_alone: bool,
 ) -> Vec<BTreeSet<String>> {
+    served(store, messages, agent_drops_alone)
+        .iter()
+        .map(|response| changed(response, messages))
+        .collect()
+}
+
+fn served(
+    store: &MemoryStore,
+    messages: &[IngressMessage],
+    agent_drops_alone: bool,
+) -> [TransformResponse; 3] {
     let mut request = req("ses", "cfg0", messages.to_vec());
     request.serializer_profile = SerializerProfile::OpencodeAiSdk.wire_id().to_string();
     request.provider_id = Some("anthropic".to_string());
@@ -153,9 +181,8 @@ fn serve(
         ctx.now_ms = now_ms;
         ctx.observed_last_response_at_ms = Some(1);
         let request = with_usage(request.clone(), tokens, 100_000);
-        changed(&transform(store, &request, &ctx).unwrap(), messages)
+        transform(store, &request, &ctx).unwrap()
     })
-    .into()
 }
 
 fn named(mids: &[&str]) -> BTreeSet<String> {
@@ -167,14 +194,14 @@ fn a_pass_with_the_agents_drops_alone_takes_out_what_the_agent_named_and_nothing
     let folds = tempfile::tempdir().unwrap();
     let cuts = serve(&store(folds.path()), &window(), false);
     // The window holds something for each of a folding pass's own cuts, and the three passes each reach another rule for
-    // old outputs: a poll that nobody needs, the largest one of a full window, and what an earlier full window held.
+    // old outputs: a look at the notes that nobody needs, the largest one of a full window, and what an earlier full window held.
     let texts = [
         "long", "reminded", "thought", "pictured", "reduce", "ack", "emptied", "merged",
     ];
     let mut own_cuts = named(&texts);
     for (cut, outputs) in cuts
         .iter()
-        .zip([["polled", "state"], ["built", "log"], ["call", "out"]])
+        .zip([["listed", "notes"], ["built", "log"], ["call", "out"]])
     {
         own_cuts.extend(named(&outputs));
         assert_eq!(cut, &own_cuts);
@@ -195,36 +222,33 @@ fn a_pass_with_the_agents_drops_alone_takes_out_what_the_agent_named_and_nothing
 /// keeps the output of a call in the message of its step, so two steps are neighbors of the provider's once it is gone.
 #[test]
 fn a_drop_between_two_steps_takes_the_later_ones_reasoning_and_no_other_steps_lose_theirs() {
-    let call = |mid: &str| wire::BlockKind::ToolCall {
-        id: format!("c-{mid}"),
-        name: "read".to_string(),
-        input: json!({ "path": "notes.txt" }),
-        provider_executed: false,
-    };
-    let output = |mid: &str| wire::BlockKind::ToolResult {
-        id: format!("c-{mid}"),
-        tool_name: "read".to_string(),
-        output: wire::ToolOutput::bare(wire::OutputKind::Text {
-            text: "an output".to_string(),
-        }),
-        provider_executed: false,
-    };
     let said = |mid: &str| vec![text(mid), thought(&format!("why {mid}"))];
     let step = |mid: &str, ordinal| {
-        let blocks = [said(mid), vec![call(mid), output(mid)]].concat();
+        let blocks = [said(mid), read(mid, false)].concat();
         message(mid, ordinal, "assistant", blocks)
     };
+    // The provider ran a search of its own in the marked step, whose result is no message between the two.
+    let searched = [said("marked"), read("marked", false), read("own", true)].concat();
     let messages = vec![
         item("prompt", 1, "Look."),
-        step("marked", 2),
-        step("behind", 3),
-        step("later", 4),
-        item("more", 5, "Go on."),
-        message("neighbor", 6, "assistant", said("neighbor")),
-        message("its neighbor", 7, "assistant", said("its neighbor")),
-        item("still more", 8, "And on."),
-        step("newest", 9),
-        item("last", 10, "Thanks."),
+        message("marked", 2, "assistant", searched),
+        message("between", 3, "assistant", vec![text("between")]),
+        step("behind", 4),
+        step("later", 5),
+        item("more", 6, "Go on."),
+        message("neighbor", 7, "assistant", said("neighbor")),
+        message("its neighbor", 8, "assistant", said("its neighbor")),
+        item("still more", 9, "And on."),
+        message(
+            "ran",
+            10,
+            "assistant",
+            [said("ran"), read("ran", true)].concat(),
+        ),
+        message("behind it", 11, "assistant", said("behind it")),
+        item("even more", 12, "And on."),
+        step("newest", 13),
+        item("last", 14, "Thanks."),
     ];
     let dir = tempfile::tempdir().unwrap();
     let store = store(dir.path());
@@ -232,6 +256,68 @@ fn a_drop_between_two_steps_takes_the_later_ones_reasoning_and_no_other_steps_lo
 
     let drops = ["marked#2", "marked#3"].map(str::to_string);
     store.append_pending_agent_drops("ses", &drops, 1).unwrap();
+    let passes = served(&store, &messages, true);
+    let both = named(&["marked", "behind"]);
+    let each = passes.each_ref().map(|pass| changed(pass, &messages));
+    assert!(
+        each.iter().all(|pass| *pass == both || pass.is_empty()),
+        "{each:?}"
+    );
+    assert_eq!(each[2], both);
+    let left =
+        |blocks: Vec<wire::BlockKind>| Some(content(&message("left", 1, "assistant", blocks).ck));
+    let marked = [said("marked"), read("own", true)].concat();
+    assert_eq!(content_of(&passes[2], "marked"), left(marked));
+    let behind = [vec![text("behind"), text("")], read("behind", false)].concat();
+    assert_eq!(content_of(&passes[2], "behind"), left(behind));
+}
+
+/// A call and its output in the message of one step, as OpenCode keeps them.
+fn read(mid: &str, provider_executed: bool) -> Vec<wire::BlockKind> {
+    vec![
+        wire::BlockKind::ToolCall {
+            id: format!("c-{mid}"),
+            name: "read".to_string(),
+            input: json!({ "path": "notes.txt" }),
+            provider_executed,
+        },
+        wire::BlockKind::ToolResult {
+            id: format!("c-{mid}"),
+            tool_name: "read".to_string(),
+            output: wire::ToolOutput::bare(wire::OutputKind::Text {
+                text: "an output".to_string(),
+            }),
+            provider_executed,
+        },
+    ]
+}
+
+/// A provider can refuse reasoning that stands alone, so the output of a step without a text waits.
+#[test]
+fn a_marked_output_of_a_step_of_reasoning_and_calls_alone_stays() {
+    let messages = vec![
+        item("prompt", 1, "Look."),
+        message(
+            "silent",
+            2,
+            "assistant",
+            [vec![thought("why")], read("silent", false)].concat(),
+        ),
+        item("more", 3, "Go on."),
+        message(
+            "said",
+            4,
+            "assistant",
+            [vec![text("I look.")], read("said", false)].concat(),
+        ),
+        item("still more", 5, "And on."),
+        message("newest", 6, "assistant", vec![text("done")]),
+        item("last", 7, "Thanks."),
+    ];
+    let dir = tempfile::tempdir().unwrap();
+    let store = store(dir.path());
+    let drops = ["silent#1", "silent#2", "said#1", "said#2"].map(str::to_string);
+    store.append_pending_agent_drops("ses", &drops, 1).unwrap();
     let served = serve(&store, &messages, true);
-    assert_eq!(served.last(), Some(&named(&["marked", "behind"])));
+    assert_eq!(served.last(), Some(&named(&["said"])));
 }
