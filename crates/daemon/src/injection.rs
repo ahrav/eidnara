@@ -293,7 +293,7 @@ pub(crate) fn id_digest(mid: &str) -> String {
     digest
 }
 
-fn is_prompt(message: &IngressMessage) -> bool {
+pub(crate) fn is_prompt(message: &IngressMessage) -> bool {
     let is_result = |block: &WireBlock| matches!(block.kind(), BlockKind::ToolResult { .. });
     message.ck.role == "user" && !message.ck.content().iter().all(is_result)
 }
