@@ -3277,6 +3277,8 @@ pub struct HandlerCore {
     memory_reviewer_host: Mutex<Option<Arc<memory_reviewer::worker::MemoryReviewerHost>>>,
     /// The data home the owner's MemoryReviewer records live under, known once the SQLite store opens; `review.accept` reads the acceptance record there.
     memory_reviewer_home: Arc<std::sync::OnceLock<std::path::PathBuf>>,
+    /// The directory that each project was first bound in, known once the SQLite store opens; an open ahead of that binds as it did before there were pins.
+    place_pins: Arc<std::sync::OnceLock<kernel_routes::place::Pins>>,
     /// The MemoryReviewer worker, once the store-open task has spawned it, so a caller that holds the core can run its passes to completion.
     memory_reviewer_worker: Arc<std::sync::OnceLock<Arc<memory_reviewer::worker::Worker>>>,
     /// The owner's acceptance record, held open between `review.accept` requests while its path still names it unchanged.
@@ -4422,6 +4424,7 @@ impl Handler {
             verifier_counters: Arc::default(),
             memory_reviewer_host: Mutex::new(None),
             memory_reviewer_home: Arc::default(),
+            place_pins: Arc::default(),
             memory_reviewer_worker: Arc::default(),
             memory_reviewer_acceptance_record: Arc::default(),
             source_health: Mutex::new(None),
@@ -4651,6 +4654,7 @@ impl HandlerCore {
         let contradiction_candidates = Arc::clone(&self.contradiction_candidates);
         let candidates_enabled = self.candidates_enabled();
         let memory_reviewer_home = Arc::clone(&self.memory_reviewer_home);
+        let place_pins = Arc::clone(&self.place_pins);
         let memory_reviewer_worker = Arc::clone(&self.memory_reviewer_worker);
         let review_producers = Arc::clone(&self.producer_factory);
         let review_usage = Arc::clone(&self.model_usage);
@@ -4744,18 +4748,15 @@ impl HandlerCore {
                             // One store opens per handler, so the home is set once.
                             let _ = memory_reviewer_home.set(home);
                         }
+                        let kernel_root = kernel_routes::kernel_root_for(path);
+                        let _ = place_pins.set(kernel_routes::place::Pins::beside(&kernel_root));
                         kernel
-                            .open_with(
-                                kernel_routes::kernel_root_for(path),
-                                policy,
-                                cancel.clone(),
-                                |archives| {
-                                    let mut bindings = bindings.lock().expect("bindings mutex");
-                                    for (digest, archive) in archives {
-                                        bindings.set_archive(&digest, archive);
-                                    }
-                                },
-                            )
+                            .open_with(kernel_root, policy, cancel.clone(), |archives| {
+                                let mut bindings = bindings.lock().expect("bindings mutex");
+                                for (digest, archive) in archives {
+                                    bindings.set_archive(&digest, archive);
+                                }
+                            })
                             .await;
                         // `kernel.open` returns on cancellation too; an owner bound then would read records during shutdown for a gate nothing can consult.
                         if !cancel.is_cancelled()
@@ -5103,6 +5104,7 @@ impl Handler {
             verifier_counters: Arc::default(),
             memory_reviewer_host: Mutex::new(None),
             memory_reviewer_home: Arc::default(),
+            place_pins: Arc::default(),
             memory_reviewer_worker: Arc::default(),
             memory_reviewer_acceptance_record: Arc::default(),
             source_health: Mutex::new(None),
@@ -6179,6 +6181,7 @@ impl HandlerCore {
         let running = RunningLoad { began, answer };
         loads.insert(project_root.into(), running.clone());
         let (load_config, root) = (self.config_loader(), project_root.to_owned());
+        let place_pins = Arc::clone(&self.place_pins);
         let open_loads = Arc::clone(&self.open_loads);
         tokio::task::spawn_blocking(move || {
             // The map holds one receiver, and each open that waits another. With none left, nobody asks for these reads.
@@ -6192,10 +6195,21 @@ impl HandlerCore {
             let load = || {
                 // Resolved once for the load, so that the configuration and the pin are of one project also where a link moves meanwhile.
                 let root = memory_store::canonical_root(&root);
-                (
-                    load_config(&root),
-                    kernel_routes::ProjectBinding::new(&root),
-                )
+                let mut config = load_config(&root);
+                let project = kernel_routes::ProjectBinding::new(&root);
+                // A root that has come to name another directory than the one its memory was first bound in is served as with memory off: what was stated in that one is not given to this one, and nothing typed here is filed under it.
+                let place_pins = place_pins.get();
+                if place_pins.is_some_and(|pins| pins.names_another(project.digest(), &root)) {
+                    // No directory: the log keeps a line past the binding.
+                    reportln!(
+                        "daemon: the root of project {:.12} names another directory than the one its memory was first bound in; this route is served as with memory off",
+                        project.digest()
+                    );
+                    let held = Arc::make_mut(&mut config);
+                    held.memory_enabled = false;
+                    held.other_directory = true;
+                }
+                (config, project)
             };
             let loaded = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 host_runtime::redact_panics(load)
@@ -33062,6 +33076,7 @@ mod tests {
             memory_auto_capture: false,
             capture_keeps_to_session: false,
             memory_before_archive: None,
+            other_directory: false,
             session_keys: config::SessionKeys::default(),
             memory_pasted_text: false,
             source_capture_enabled: false,
