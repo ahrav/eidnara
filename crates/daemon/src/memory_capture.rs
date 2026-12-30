@@ -16372,6 +16372,18 @@ mod tests {
         );
     }
 
+    /// A project's name and a session's id stand apart in the key of the checkpoints' memo, whatever white space either
+    /// holds: a deletion for a project whose name begins another's leaves the checkpoint that the other's session has
+    /// admitted. Fails for a key that joins the two by a space.
+    #[test]
+    fn a_deletion_takes_no_memo_of_a_project_whose_name_begins_with_its_own() {
+        let mut memo = CaptureCheckpointMemo::default();
+        let [own, theirs] = [("p", "q s"), ("p q", "s")].map(|(queue, id)| session_in(queue, id));
+        let [of_own, of_theirs] = [&own, &theirs].map(|session| memo.epoch(session));
+        memo.remove_session("q s", &["p".to_owned()].into());
+        assert!(!memo.matches(&own, of_own) && memo.matches(&theirs, of_theirs));
+    }
+
     #[test]
     fn an_outstanding_checkpoint_pins_its_session_memo_against_capacity_eviction() {
         let mut memo = CaptureCheckpointMemo::default();

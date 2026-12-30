@@ -6775,30 +6775,52 @@ mod tests {
         }
     }
 
-    /// A root whose stored bytes are no UTF-8 is one root in its own row and in a mark on it. Fails for a mark that is
-    /// decoded ahead of its hash: bob's mark is then of another root, and alice's deletion takes his session.
+    /// A root whose stored bytes are no UTF-8 is one root in its own row and in a mark on it, stored as text or as a BLOB,
+    /// and the refused deletion leaves both rows and the message. Fails for a mark that is decoded ahead of its hash: bob's
+    /// mark is then of another root, and alice's deletion takes his session.
     #[test]
     fn a_mark_on_a_root_that_is_no_utf8_refuses_as_on_any_other() {
         let root = b"/ac\xffme";
-        let (_dir, store) = session_of(&[], &[]);
-        for value in [root.to_vec(), [&root[..], b"\0principal:bob"].concat()] {
-            let hex: String = value.iter().map(|byte| format!("{byte:02x}")).collect();
-            let row = format!(
-                "INSERT INTO transform_session_roots(session_id,project_root,observed_at)
-                 VALUES ('session',CAST(x'{hex}' AS TEXT),0);"
-            );
-            store.execute_tag_sql_for_test(&row).unwrap();
-        }
+        let digest = format!("{:x}", Sha256::digest(root));
         let asked = AskedLineage {
             is_proven: false,
             is_marked: false,
         };
-        for (name, is_refused) in [("alice", true), ("bob", false)] {
-            let own = [format!("{:x}:principal:{name}", Sha256::digest(root))];
-            let refuses = store.refuses_session_deletion("session", &own, asked);
-            assert_eq!(refuses.unwrap(), is_refused, "{name}");
-            let deleted = store.delete_session_of("session", "/notes", &own, asked);
-            assert_eq!(deleted.unwrap().is_none(), is_refused, "{name}");
+        for is_a_blob in [false, true] {
+            let (_dir, store) = session_of(&[], &[(&digest, true)]);
+            for value in [root.to_vec(), [&root[..], b"\0principal:bob"].concat()] {
+                let hex: String = value.iter().map(|byte| format!("{byte:02x}")).collect();
+                let value = match is_a_blob {
+                    true => format!("x'{hex}'"),
+                    false => format!("CAST(x'{hex}' AS TEXT)"),
+                };
+                let row = format!(
+                    "INSERT INTO transform_session_roots(session_id,project_root,observed_at)
+                     VALUES ('session',{value},0);"
+                );
+                store.execute_tag_sql_for_test(&row).unwrap();
+            }
+            let left = || {
+                let rows = "SELECT (SELECT COUNT(*) FROM transform_session_roots WHERE session_id='session'),
+                                   (SELECT COUNT(*) FROM memory_capture_jobs WHERE text<>'')";
+                let read = |row: &rusqlite::Row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?));
+                store
+                    .with_conn_for_test(|conn| conn.query_row(rows, [], read))
+                    .unwrap()
+            };
+            for (name, is_refused) in [("alice", true), ("bob", false)] {
+                let own = [format!("{digest}:principal:{name}")];
+                let refuses = store.refuses_session_deletion("session", &own, asked);
+                assert_eq!(refuses.unwrap(), is_refused, "{name}, {is_a_blob}");
+                let deleted = store.delete_session_of("session", "/notes", &own, asked);
+                assert_eq!(
+                    deleted.unwrap().is_none(),
+                    is_refused,
+                    "{name}, {is_a_blob}"
+                );
+                let stands = if is_refused { (2, 1) } else { (0, 0) };
+                assert_eq!(left(), stands, "{name}, {is_a_blob}");
+            }
         }
     }
 

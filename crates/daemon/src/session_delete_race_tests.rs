@@ -233,8 +233,10 @@ fn a_delete_refused_behind_the_kernel_step_has_marked_the_use_outcome_records() 
 
 /// A delete is let in by its live route alone: of a session whose rows have gone from the store, and of one whose last
 /// pass a delete overtook, which put the root back behind that delete. The route closes, and another project's first pass
-/// commits: the delete is refused, and that session stands. A first pass of its own project refuses it nothing. Fails for
-/// a proof that settles the root with no row behind it, at either read.
+/// commits: the delete is refused, and that session stands with its waiting message. A first pass of its own project
+/// refuses it nothing, and the delete then takes the messages of its own route and leaves the other project's. Fails for
+/// a proof that settles the root with no row behind it, at either read, and for one that lets the write ahead of the
+/// Kernel's step, or the sweep, take every queue.
 #[test]
 fn a_proof_with_nothing_stored_behind_it_takes_nothing_of_another_projects_session() {
     for place in PLACES {
@@ -247,8 +249,8 @@ fn a_proof_with_nothing_stored_behind_it_takes_nothing_of_another_projects_sessi
             let case = format!("{place:?}, overtaken: {is_overtaken}, beside {passing}");
             let runtime = a_runtime();
             let producer = Arc::new(ProducerState::default());
-            let (handler, store, _dir, project) =
-                handler_with_store(producer, default_test_config());
+            let opened = handler_with_store_and_kernel(producer, default_test_config());
+            let (handler, store, _dir, project) = runtime.block_on(opened);
             let other = beside_the_project(&project);
             bind_ses(&handler, DELETING, &project);
             let window = || request(vec![ck("m1", 1, "a")]);
@@ -271,6 +273,16 @@ fn a_proof_with_nothing_stored_behind_it_takes_nothing_of_another_projects_sessi
             assert_eq!(rows_of(&store, "ses"), (None, 0, Vec::new()), "{case}");
             let own = canonical_root(&project);
             assert!(handler.process_proves_session("ses", &own, false), "{case}");
+            let queue = capture_key(&other);
+            let theirs = memory_store::memory_capture::CaptureSource {
+                project: &queue,
+                harness: OPENCODE_HARNESS,
+                session_id: "ses",
+                message_id: "u1",
+                role: "user",
+                text: TUESDAY,
+            };
+            store.enqueue_memory_capture(theirs, now_ms()).unwrap();
 
             let mut rows = None;
             let answer = deleted_beside(&runtime, &handler, (DELETING, place), |_| {
@@ -291,6 +303,9 @@ fn a_proof_with_nothing_stored_behind_it_takes_nothing_of_another_projects_sessi
                 assert_eq!(answer["ok"], json!(true), "{case}: {answer}");
                 assert_eq!(rows_of(&store, "ses"), (None, 0, Vec::new()), "{case}");
             }
+            let waits = store.pending_memory_captures(&queue, OPENCODE_HARNESS, now_ms());
+            let waits: Vec<_> = waits.unwrap().into_iter().map(|job| job.text).collect();
+            assert_eq!(waits, [TUESDAY], "{case}");
         }
     }
 }
