@@ -529,7 +529,7 @@ const server: Plugin = async (ctx) => {
             await (eidnara?.closeMemoryCapture() ?? Promise.resolve()).catch((error) => {
                 log(`[eidnara] native capture drain stop failed: ${error}`);
             });
-            await deletionsSettled;
+            const areDeletionsOver = await deletionsSettled;
             // Behind the capture, or its drain would take the connection again. The connection stays open
             // for the instances of other directories, and closes with its last holder. The waits end before
             // the transport does, so a pass that is paused places no call on a client that has ended.
@@ -550,8 +550,9 @@ const server: Plugin = async (ctx) => {
             }
             await projectsEnded;
             // The next instance can need the place that this process has at the daemon, so it begins behind the close,
-            // which has bounds of its own and does not fail.
-            await closed;
+            // which has bounds of its own and does not fail. A daemon that left a deletion unanswered can use these up
+            // as well, so that close goes on by itself.
+            if (areDeletionsOver) await closed;
             // OpenCode can end the process as soon as this settles, ahead of the log's own timer.
             flushLogger();
         })();

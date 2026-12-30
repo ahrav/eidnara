@@ -14,6 +14,7 @@ import * as owner from "./shared/host-client/owner";
 import { FrameType } from "./shared/host-client/protocol";
 import * as logger from "./shared/logger";
 import * as rpcServer from "./shared/rpc-server";
+import * as deletions from "./shared/session-deletions";
 import {
     disposeInstance,
     freshPluginServer,
@@ -84,8 +85,9 @@ describe("daemon transport teardown on instance disposal", () => {
         }
     });
 
-    test("disposing the instance lets its transport ask for no start of the daemon, ahead of the transport's end", async () => {
+    test("disposing the instance lets its transport ask for no start of the daemon, behind the start of the wait for its deletions and ahead of the transport's end", async () => {
         const startsSpy = spyOn(HostModuleTransport.prototype, "endStarts");
+        const waitSpy = spyOn(deletions, "settleDeletions");
         try {
             const server = await freshPluginServer();
             const hooks = await server({ directory, client: fakeClient() });
@@ -95,8 +97,12 @@ describe("daemon transport teardown on instance disposal", () => {
             expect(startsSpy).toHaveBeenCalledTimes(1);
             expect(endSpy).toHaveBeenCalledTimes(1);
             const [ended = Number.NaN] = endSpy.mock.invocationCallOrder;
+            // The capture's close ends the starts. Begun behind that close, the wait would add its time to the close's.
+            const [waited = Number.NaN] = waitSpy.mock.invocationCallOrder;
+            expect(waited).toBeLessThan(startsSpy.mock.invocationCallOrder[0] ?? Number.NaN);
             expect(startsSpy.mock.invocationCallOrder[0]).toBeLessThan(ended);
         } finally {
+            waitSpy.mockRestore();
             startsSpy.mockRestore();
         }
     });
@@ -311,8 +317,18 @@ describe("daemon transport teardown on instance disposal", () => {
             // As at a shell, OpenCode has not said its providers yet, for which the first call of an instance waits.
             const { ending, staying } = await twoInstances(() => new Promise(() => undefined));
             const notes = () => readdirSync(join(getEidnaraStorageDir(), "deletions"));
+            const off = async () => {
+                throw new Error("the daemon is off");
+            };
+            const earlier = deletions.deleteDaemonSession(
+                { deleteSession: off },
+                "ses_old",
+                directory,
+            );
+            await expect(earlier).rejects.toThrow("off");
+            const [old = ""] = notes();
             await ending.deleteSession("ses_gone");
-            expect(notes()).toHaveLength(1);
+            expect(notes()).toHaveLength(2);
 
             const end = ending.dispose();
             await harness.acceptRoute();
@@ -322,9 +338,34 @@ describe("daemon transport teardown on instance disposal", () => {
 
             harness.daemon.respond(request.header, { ok: true, deleted_rows: 5 });
             await end;
-            expect(notes()).toEqual([]);
+            // What an earlier process noted waits for the next opening, and the end sends nothing of it.
+            expect(notes()).toEqual([old]);
+            expect(harness.takeRequest()).toBeNull();
             expect(endSpy).toHaveBeenCalledTimes(1);
             await staying.dispose();
+        });
+
+        test("the end of the last one waits for no close of the connection behind a deletion that has no answer", async () => {
+            const { settleDeletions } = deletions;
+            const waitSpy = spyOn(deletions, "settleDeletions").mockImplementation((client) =>
+                settleDeletions(client, 20),
+            );
+            const held = Promise.withResolvers<void>();
+            const sweep = spyOn(owner, "closeProcessHostClients").mockReturnValue(held.promise);
+            try {
+                const { ending, staying } = await twoInstances();
+                await ending.dispose();
+                await staying.deleteSession("ses_gone");
+                // The daemon has the opening of the route, whose answer the close waits for.
+                const open = await harness.nextRequest();
+                await staying.dispose();
+                expect(sweep).toHaveBeenCalledTimes(1);
+                harness.openRoute(open);
+            } finally {
+                held.resolve();
+                sweep.mockRestore();
+                waitSpy.mockRestore();
+            }
         });
 
         test("the end of one leaves the request that the other has open its answer", async () => {
