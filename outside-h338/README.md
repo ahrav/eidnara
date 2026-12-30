@@ -23,7 +23,9 @@ directory; change `SCR` in `lib.ts`, `host.sh` and the shell scripts to run them
 - `slow.ts <root> <build|keep> <rows> <tag> <deadline>...`: the alias `team` with many near matches, and the Find asked
   20 times at each deadline; appends to `out/slow.jsonl`.
 - `table.ts`, `slowtable.ts <tag>...`: the two files as tables.
-- `f1.sh`: a person's own record served to another person once its scope has lost its entity term (plain shell).
+- `f1.sh`, `f1b.sh`: a person's own record served to another person once its scope has lost its entity term (plain
+  shell), and the same run on a build that `H338_BUILD` names.
+- `inflight.ts`: a Find in flight when the `end` of its slow alias is written.
 - `del.sh`: what `workspace delete-memory` answered on this build.
 - `chain1.sh`: the measuring runs of the slowed shelf, one behind another.
 

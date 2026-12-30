@@ -1,0 +1,26 @@
+{"state":"running","reason":"started"}
+## seed: one record of the project, one of aun's own
+{"object_id":"mem_60c6b85827fa82bc1827cd8c2a5e3a58","revision":1}
+{"object_id":"mem_466575db81e6790cf623861150637f13","revision":1}
+## before: bex's Find and her Read of aun's key
+{"request_id":"call-1","results":[{"key":"mem_60c6b85827fa82bc1827cd8c2a5e3a58","label":"inferred","provenance":{"scope":"workspace"},"revision":1,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+{"outcome":"missing","request_id":"call-1"}
+## before: workspace show
+{"memories":2,"kept_for_one_person":1,"state":"open"}
+eidnara-host workspace: read; nothing was written
+{"state":"stopped"}
+## the damage: the scope of aun's own records loses the row of its entity term
+project:c81c43e2f7865ad9684a49daaa65da487410f6d006bb13944e7e2f280c518e4c|0|project|exact|c81c43e2f7865ad9684a49daaa65
+project:c81c43e2f7865ad9684a49daaa65da487410f6d006bb13944e7e2f280c518e4c:principal:fa95584c0926d95b0481ded71ef33bcaaeca4e03c14e97d5d7da1df88900172b|0|project|exact|c81c43e2f7865ad9684a49daaa65
+project:c81c43e2f7865ad9684a49daaa65da487410f6d006bb13944e7e2f280c518e4c:principal:fa95584c0926d95b0481ded71ef33bcaaeca4e03c14e97d5d7da1df88900172b|1|entity|exact|principal:fa95584c0926d95b04
+rows deleted: 1
+{"state":"running","reason":"started"}
+## after: bex's Find and her Read of aun's key
+{"request_id":"call-1","results":[{"key":"mem_60c6b85827fa82bc1827cd8c2a5e3a58","label":"inferred","provenance":{"scope":"workspace"},"revision":1,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+{"outcome":"missing","request_id":"call-1"}
+## after: aun's Find
+{"request_id":"call-1","results":[{"key":"mem_466575db81e6790cf623861150637f13","label":"inferred","provenance":{"applies_to":"aun","author":"aun","scope":"principal"},"revision":1,"source":"memory"},{"key":"mem_60c6b85827fa82bc1827cd8c2a5e3a58","label":"inferred","provenance":{"scope":"workspace"},"revision":1,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+## after: workspace show
+{"memories":2,"kept_for_one_person":0,"state":"open"}
+eidnara-host workspace: read; nothing was written
+{"state":"stopped"}

@@ -1,0 +1,11 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3m 03s
+     Running unittests src/lib.rs (target/debug/deps/daemon-ddfe3a6d250cf463)
+
+running 2 tests
+test kernel_routes::project::tests::a_principals_scope_that_lost_its_entity_term_is_read_on_her_routes_alone ... ok
+test kernel_routes::project::tests::background_work_on_a_principals_route_reads_the_project_alone ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 4657 filtered out; finished in 0.12s
+
+exit=0
