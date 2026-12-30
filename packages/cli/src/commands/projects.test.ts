@@ -144,6 +144,9 @@ describe("eidnara projects", () => {
             const cut = await run([], lists({ state: "available", projects: [project], more }));
             expect(cut.out[0].split("\n").at(-1)).toBe(said as string);
         }
+        // The first object alone can pass the answer's bound.
+        const none = await run([], lists({ state: "available", projects: [], more: 3 }));
+        expect(none.out).toEqual(["3 more projects are not shown."]);
         const empty = await run([], lists({ state: "available", projects: [], more: 0 }));
         expect(empty).toEqual({
             status: 0,

@@ -1020,6 +1020,8 @@ pub enum StubProjects {
     Panic,
     /// Panics ahead of the future, where the handler makes it itself.
     PanicAtOnce,
+    /// Never answers, and panics where the host drops it.
+    HangAndPanicInDrop,
 }
 
 impl StubProjects {
@@ -1029,6 +1031,16 @@ impl StubProjects {
             Self::List(list) => Some(list.clone()),
             Self::Hang => std::future::pending().await,
             Self::Panic | Self::PanicAtOnce => panic!("the stub's list panics"),
+            Self::HangAndPanicInDrop => {
+                struct PanicInDrop;
+                impl Drop for PanicInDrop {
+                    fn drop(&mut self) {
+                        panic!("the stub's list panics in its drop");
+                    }
+                }
+                let _panics = PanicInDrop;
+                std::future::pending().await
+            }
         }
     }
 }

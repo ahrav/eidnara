@@ -1061,6 +1061,36 @@ async fn v57_projects_ask_nothing_of_a_handler_without_a_list_or_for_a_peer_with
     host.shutdown().await.expect("graceful shutdown");
 }
 
+/// V57: a path counts with the bytes that it takes in the answer. Each escape character takes six of them there.
+#[tokio::test]
+async fn v57_a_path_counts_with_its_escapes() {
+    // With "/" and two letters, as many bytes as the longest path that fits.
+    let escapes = "\u{1b}".repeat((65_536 - 65 - 134 - 3) / 6);
+    for (path, held) in [(format!("/pp{escapes}"), 1), (format!("/ppp{escapes}"), 0)] {
+        let project = StoredProject {
+            path: Some(path.clone()),
+            ..stored(0, 1)
+        };
+        let list = ProjectList {
+            projects: vec![project],
+            more: 0,
+        };
+        let (host, _stubs) = projects_host(StubProjects::List(list), None).await;
+        let body = projects_answer(&mut host.client().await).await;
+        let answer: serde_json::Value = serde_json::from_slice(&body).expect("JSON");
+        let projects = answer["projects"].as_array().expect("projects");
+        assert_eq!(
+            (projects.len(), &answer["more"]),
+            (held, &(1 - held).into())
+        );
+        if held == 1 {
+            assert_eq!(body.len(), 65_536);
+            assert_eq!(projects[0]["path"], path);
+        }
+        host.shutdown().await.expect("graceful shutdown");
+    }
+}
+
 /// A handler that is no composite, whose projects are `answer`.
 struct Direct {
     inner: TestHandler,
@@ -1111,13 +1141,20 @@ impl HostHandler for Direct {
     }
 }
 
-/// V57: the host itself takes the panic of a handler, in its future and ahead of it, and the connection serves on. Rejects
-/// a host that leaves it to a composite, whose request then ends with no answer.
+/// V57: the host itself takes the panic of a handler, in its future, ahead of it and where the bound drops it, and the
+/// connection serves on. Rejects a host that leaves it to a composite, whose request then ends with no answer.
 #[tokio::test]
 async fn v57_projects_are_unavailable_where_a_handler_that_is_no_composite_panics() {
-    for answer in [StubProjects::Panic, StubProjects::PanicAtOnce] {
+    for answer in [
+        StubProjects::Panic,
+        StubProjects::PanicAtOnce,
+        StubProjects::HangAndPanicInDrop,
+    ] {
         let inner = TestHandler::new();
-        let host = CompositeTestHost::start(Direct { inner, answer }, |_config| {}).await;
+        let host = CompositeTestHost::start(Direct { inner, answer }, |config| {
+            config.timing.projects_bound = Duration::from_millis(50);
+        })
+        .await;
         let mut client = host.client().await;
         for _ in 0..2 {
             let body = projects_answer(&mut client).await;

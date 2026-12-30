@@ -257,8 +257,11 @@ async fn a_store_from_another_machine_lists_its_projects_with_every_directory_go
 }
 
 /// A root whose session row the store pruned at its next open, one that only a tool's route wrote to, which never had a
-/// row, one that holds one principal's memory alone, and one of which nothing but messages that wait is stored. A root whose one memory was retired and which holds a row of
-/// another domain is no project of the list.
+/// row, one that holds one principal's memory alone, and one of which nothing but messages that wait is stored. A root
+/// whose one memory was retired and which holds a row of another domain is no project of the list.
+///
+/// No session is open behind the restart. What was typed in OpenCode beside the stored memories, a correction of one as it
+/// can be, is still counted for its harness.
 ///
 /// Rejects a join from the session roots, which loses the first four, and a list of the scopes, which shows the last.
 #[tokio::test]
@@ -270,7 +273,7 @@ async fn a_project_without_a_path_is_named_by_its_digest() {
     for root in [&pruned, &tool, &kept, &ended, &recent, &queued] {
         std::fs::create_dir(root).unwrap();
     }
-    open(&daemon, &pruned, "old", "pi", None).await;
+    open(&daemon, &pruned, "old", "opencode", None).await;
     pass(&daemon, "old").await;
     commit(&daemon, &pruned, "old", "old", memories("old", 2)).await;
     wait(&daemon, "old", 1).await;
@@ -317,7 +320,7 @@ async fn a_project_without_a_path_is_named_by_its_digest() {
     let daemon = KernelDaemon::start_in(daemon.shutdown_keeping_data().await, None).await;
     let without_path = |root: &Path, memories: usize, waiting: Value| json!({"digest": digest(root), "memories": memories, "waiting": waiting});
     let expected = vec![
-        without_path(&pruned, 2, json!({"pi": 1})),
+        without_path(&pruned, 2, json!({"opencode": 1})),
         without_path(&tool, 3, json!({})),
         without_path(&kept, 1, json!({})),
         without_path(&queued, 0, json!({"opencode": 2})),
@@ -479,6 +482,65 @@ async fn a_read_whose_caller_is_gone_keeps_its_turn_until_it_ends() {
     });
     assert_eq!(listed(&daemon).await, Some((Vec::new(), 0)));
     daemon.shutdown().await;
+}
+
+fn is_pending<F: Future>(future: std::pin::Pin<&mut F>) -> bool {
+    let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+    future.poll(&mut context).is_pending()
+}
+
+/// The look at the directories has the read's deadline and its turn. The runtime has one thread for the look and for the
+/// stores' jobs, and a job of this test takes it between the two, so the look starts behind the deadline.
+///
+/// Rejects a look that goes on where nobody waits for it any more, and one without the turn, of which each request that
+/// asks again would start a further one.
+#[test]
+fn a_look_that_starts_late_ends_and_one_without_a_caller_keeps_the_turn() {
+    let mut runtime = tokio::runtime::Builder::new_multi_thread();
+    let runtime = runtime
+        .enable_all()
+        .worker_threads(2)
+        .max_blocking_threads(1);
+    runtime.build().unwrap().block_on(async {
+        let daemon = KernelDaemon::start().await;
+        let root = home(&daemon).join("one");
+        open(&daemon, &root, SESSION, "pi", None).await;
+        commit(&daemon, &root, SESSION, "one", memories("one", 1)).await;
+        assert!(listed(&daemon).await.is_some());
+
+        for is_caller_gone in [false, true] {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            let mut list = Box::pin(daemon.handler().projects(deadline));
+            // The first poll queues the job of the stores, and the job of the test stands behind it.
+            assert!(is_pending(list.as_mut()));
+            let (started, is_started) = tokio::sync::oneshot::channel();
+            let (release, is_released) = std::sync::mpsc::channel::<()>();
+            let job = tokio::task::spawn_blocking(move || {
+                started.send(()).unwrap();
+                is_released.recv().unwrap();
+            });
+            is_started.await.unwrap();
+            // The second poll takes what the stores gave and queues the look.
+            assert!(is_pending(list.as_mut()));
+            if is_caller_gone {
+                drop(list);
+                let mut next = Box::pin(daemon.handler().projects(deadline));
+                assert!(is_pending(next.as_mut()));
+                // The next read waits for the turn: it has started no job of the stores.
+                let jobs = daemon::kernel_routes::store_jobs_ended();
+                let jobs = tokio::time::timeout(Duration::from_secs(1), jobs).await;
+                release.send(()).unwrap();
+                assert!(jobs.is_ok());
+                assert!(next.await.is_some());
+            } else {
+                tokio::time::sleep_until(deadline.into()).await;
+                release.send(()).unwrap();
+                assert!(list.await.is_none());
+            }
+            job.await.unwrap();
+        }
+        daemon.shutdown().await;
+    });
 }
 
 /// A read that fails gives no list, and the daemon's log says why, where the command sends its user. The daemon runs in a
