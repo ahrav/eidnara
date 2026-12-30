@@ -8058,9 +8058,10 @@ fn write_captured_memories(
     // replaces, retires, or settles, and those the route's capture may not change.
     let mut passed_over = fixed.clone();
     // The statements this plan's replacements remove that were recorded
-    // beside a note, and the contested statements the user states again.
+    // beside a note, and the statements the user states again, each with
+    // whether the repeat outlives its task.
     let mut restated_notes: Vec<(&kernel::DecisionRow, String)> = Vec::new();
-    let mut reaffirmed: Vec<(&String, &str)> = Vec::new();
+    let mut reaffirmed: Vec<(&String, &str, bool)> = Vec::new();
     let user_source = is_user_source(job);
     for row in &output.beside {
         checked_capture_target(envelope, project, output, row, false)?;
@@ -8154,9 +8155,10 @@ fn write_captured_memories(
                     });
                 }
                 // `reaffirmed` queues a standing statement to settle a
-                // contest of the fact it repeats.
-                if standing {
-                    reaffirmed.push((target, &memory.content));
+                // contest of the fact it repeats, and a standing statement
+                // or a plan to be recorded as that fact's newest.
+                if standing || states_plan {
+                    reaffirmed.push((target, &memory.content, standing));
                 }
                 continue;
             }
@@ -8445,7 +8447,7 @@ fn write_captured_memories(
         }
     }
     let mut renamed = HashMap::new();
-    for (target, text) in reaffirmed {
+    for (target, text, standing) in reaffirmed {
         if passed_over.contains(target) {
             continue;
         }
@@ -8461,9 +8463,11 @@ fn write_captured_memories(
         // contested, its text equals the repeat's under `statement_text`,
         // and the rewrite succeeds, which needs the target live and served
         // as approved at normal sensitivity. The same rewrite records the
-        // statement's newest repeat.
+        // statement's newest repeat. A repeated plan settles no contest, so
+        // it is recorded only on live work in progress that holds none.
         if let Some(statement) = earlier.get(target)
-            && (again.is_some() || capture_rationale(statement).contested_by.is_some())
+            && (again.is_some() || is_contested(statement))
+            && (standing || (!is_contested(statement) && states_current_work(statement)))
             && statement_text(&statement.payload.summary) == statement_text(text)
             && let Some(revision) =
                 checked_capture_target(envelope, project, output, target, false)?

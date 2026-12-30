@@ -1165,7 +1165,8 @@ fn class_earlier_repeats(memories: &mut [CapturedMemory], plan: &NativePlan, ind
 /// of the message that read as statements ([`super::states_whole_sentences`]): the stored quotation as it stands,
 /// and otherwise as [`super::statement_text`] compares a repeat, without its closing
 /// marks. The statement is served as
-/// approved, is neither contested nor work in progress, and is one that the route's capture may change. The memory
+/// approved, is not contested, and is one that the route's capture may change; work in progress counts where the message
+/// holds its words alone. The memory
 /// quotes the words and names the statement as its copy, so the commit judges it as a repeat that an answer names: it
 /// writes no fact for it while the statement is served as approved, judges whether the message states the words and
 /// whether the repeat is recorded as the statement's newest, and meets a conflict where a commit of the pass moved the
@@ -1186,7 +1187,9 @@ fn held_repeats(
         let quote = forms
             .into_iter()
             .find(|form| super::states_whole_sentences(text, form))?;
-        let stands = row.automatic && row.can_replace && !row.contested && !row.current_work;
+        let alone = super::statement_text(text) == super::statement_text(stored);
+        let stands =
+            row.automatic && row.can_replace && !row.contested && (alone || !row.current_work);
         let users = !relayed.iter().any(|relayed| relayed.quoted_by(quote));
         (stands && users && !quote.is_empty()).then(|| CapturedMemory {
             category: row.category.clone(),

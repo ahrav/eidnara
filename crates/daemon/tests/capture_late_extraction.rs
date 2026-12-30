@@ -2426,9 +2426,9 @@ async fn a_repeat_read_late_leaves_the_rule_the_message_that_stated_it_last() {
 /// statement and that message, where a repeat would be recorded. A
 /// contested rule keeps its contest, which only a repeat that the answer names settles. A statement kept for search
 /// alone gets no second row. Words on a quoted line are not the user's statement. The message that the rule was stored
-/// from, edited behind the rule's sentence, is no later message. Work in progress is no rule that a lasting repeat
-/// states again. The rule's words under a question mark are a question. A daemon that takes each message that holds
-/// the words for a later repeat settles the contest, writes a second row, or writes the row anew.
+/// from, edited behind the rule's sentence, is no later message. Work in progress is stated again only by a message
+/// that holds its words alone. The rule's words under a question mark are a question. A daemon that takes each message
+/// that holds the words for a later repeat settles the contest, writes a second row, or writes the row anew.
 #[tokio::test]
 async fn a_message_that_states_no_standing_rule_again_leaves_its_row() {
     if ran_in_a_child("a_message_that_states_no_standing_rule_again_leaves_its_row") {
@@ -2457,10 +2457,10 @@ async fn a_message_that_states_no_standing_rule_again_leaves_its_row() {
             ("typed-1", &edited),
         ),
         (
-            "the statement is work in progress",
+            "the statement is work in progress beside other words",
             json!({"lifetime": "current_work"}),
             false,
-            ("typed-2", RULE),
+            ("typed-2", PASTED),
         ),
         (
             "the words are asked as a question",
@@ -2796,6 +2796,199 @@ async fn a_statement_whose_call_failed_replaces_no_rule_stated_again_meanwhile()
     daemon.shutdown().await;
 }
 
+/// The plan that the user states twice in the tests below.
+const PLAN: &str = "Next, move the retry budget into the client config.";
+/// A plan of the same work, typed ahead of the repeat of [`PLAN`].
+const OTHER_PLAN: &str = "Put the retry budget in the server config instead.";
+
+/// An answer that classes the message's whole statement as work in progress.
+fn a_plan(_: &Value) -> Value {
+    json!({"lifetime": "current_work"})
+}
+
+/// The answer that names the offered [`PLAN`] as the copy of a message that states it.
+fn a_copy_of_the_plan(offered: &Value) -> Value {
+    json!({"lifetime": "current_work", "duplicate_of": offered_id(offered, PLAN)})
+}
+
+/// The user states a plan, another plan of the same work in the other harness, where it waits, and the first plan again.
+/// The repeat writes no second row, and the plan's record names it, whether its answer names the plan as its copy or
+/// holds no memory. The plan that waited is read last and names the first under `replaces`. The user's last word is the
+/// first plan, so it stays, and the other is kept for search as typed before it. A daemon that records a repeat of a
+/// lasting rule alone reads the waiting plan as the newer one: it is delivered, and the first plan is on no surface.
+#[tokio::test]
+async fn a_plan_stated_again_outlives_the_late_extraction_of_another_plan() {
+    if ran_in_a_child("a_plan_stated_again_outlives_the_late_extraction_of_another_plan") {
+        return;
+    }
+    for in_pi in [true, false] {
+        for repeat in [&a_copy_of_the_plan as Answer<'_>, &none] {
+            let daemon = start().await;
+            let opencode = (bind_opencode(&daemon).await, SECOND);
+            let (first, other) = if in_pi {
+                (PI_SESSION, opencode)
+            } else {
+                (opencode, PI_SESSION)
+            };
+            offer_on(&daemon, first, ("typed-1", "user", PLAN)).await;
+            extract_on(&daemon, first, a_plan).await;
+            offer_on(&daemon, other, ("typed-2", "user", OTHER_PLAN)).await;
+            offer_on(&daemon, first, ("typed-3", "user", PLAN)).await;
+            extract_on(&daemon, first, repeat).await;
+            let kept = record_of(&daemon, PLAN).await;
+            let again = json!({"session": first.1, "message": "typed-3"});
+            assert_eq!(kept.1["stated_again"], again, "{kept:?}");
+
+            let prompt = extract_on(
+                &daemon,
+                other,
+                |offered| json!({"lifetime": "current_work", "replaces": offered_id(offered, PLAN)}),
+            )
+            .await;
+            assert_eq!(prompt["messages"][0]["text"], OTHER_PLAN, "{prompt}");
+            assert_eq!(record_of(&daemon, PLAN).await, kept);
+            let (_, record) = record_of(&daemon, OTHER_PLAN).await;
+            assert_eq!(
+                (&record["typed_before"], &record["lifetime"]),
+                (&kept.0, &json!("request")),
+                "{record}"
+            );
+            assert_eq!(
+                (
+                    delivered_of(&daemon, PLAN).await,
+                    delivered_of(&daemon, OTHER_PLAN).await
+                ),
+                (1, 0),
+                "in Pi: {in_pi}"
+            );
+            let block = next_block(&daemon).await;
+            assert!(
+                block.contains(PLAN) && !block.contains(OTHER_PLAN),
+                "{block}"
+            );
+            daemon.shutdown().await;
+        }
+    }
+}
+
+/// The plan that waited replaces an older plan of its own and names the repeated one as a further target. It takes the
+/// older plan's place, and the repeated plan stays beside it. A daemon that asks the order of the first target alone
+/// retires the repeated plan.
+#[tokio::test]
+async fn a_plan_stated_again_is_retired_by_no_plan_that_waited() {
+    if ran_in_a_child("a_plan_stated_again_is_retired_by_no_plan_that_waited") {
+        return;
+    }
+    const OLDEST: &str = "Then move the retry budget into the client config for the importer.";
+    let daemon = start().await;
+    let opencode = (bind_opencode(&daemon).await, SECOND);
+    for (id, plan) in [("typed-0", OLDEST), ("typed-1", PLAN)] {
+        offer_on(&daemon, PI_SESSION, (id, "user", plan)).await;
+        extract_on(&daemon, PI_SESSION, a_plan).await;
+    }
+    offer_on(&daemon, opencode, ("typed-2", "user", OTHER_PLAN)).await;
+    offer_on(&daemon, PI_SESSION, ("typed-3", "user", PLAN)).await;
+    extract_on(&daemon, PI_SESSION, a_copy_of_the_plan).await;
+    let kept = record_of(&daemon, PLAN).await;
+    extract_on(&daemon, opencode, |offered| {
+        json!({"lifetime": "current_work", "replaces": offered_id(offered, OLDEST),
+            "also_replaces": [offered_id(offered, PLAN)]})
+    })
+    .await;
+    assert_eq!(record_of(&daemon, PLAN).await, kept);
+    assert_eq!(
+        (
+            delivered_of(&daemon, PLAN).await,
+            delivered_of(&daemon, OTHER_PLAN).await,
+            stored_of(&daemon, OLDEST).await
+        ),
+        (1, 1, 0)
+    );
+    daemon.shutdown().await;
+}
+
+/// A repeat leaves a plan's row as it is, under its id, in two cases, whatever its answer says of it. Where no message
+/// waits ahead of the repeat, none can be read late behind it. A contested plan stays contested, since a statement of
+/// work in progress settles no contest. A daemon that writes the row anew for each repeat changes the id, and one that
+/// takes the plan's repeat for a rule's lifts the contest.
+#[tokio::test]
+async fn a_repeat_leaves_a_plan_that_nothing_waits_behind_or_that_is_contested() {
+    if ran_in_a_child("a_repeat_leaves_a_plan_that_nothing_waits_behind_or_that_is_contested") {
+        return;
+    }
+    const OBSERVED: &str = "The client config holds no retry budget.";
+    for contested in [false, true] {
+        for repeat in [&a_copy_of_the_plan as Answer<'_>, &none] {
+            let daemon = start().await;
+            let opencode = (bind_opencode(&daemon).await, SECOND);
+            offer_on(&daemon, PI_SESSION, ("typed-1", "user", PLAN)).await;
+            extract_on(&daemon, PI_SESSION, a_plan).await;
+            if contested {
+                offer_on(&daemon, PI_SESSION, ("observed", "assistant", OBSERVED)).await;
+                extract_on(
+                    &daemon,
+                    PI_SESSION,
+                    |offered| json!({"contests": [offered_id(offered, PLAN)]}),
+                )
+                .await;
+                offer_on(&daemon, opencode, ("typed-2", "user", OTHER_PLAN)).await;
+            }
+            let row = record_of(&daemon, PLAN).await;
+            assert_eq!(row.1.get("contested_by").is_some(), contested, "{row:?}");
+            offer_on(&daemon, PI_SESSION, ("typed-3", "user", PLAN)).await;
+            extract_on(&daemon, PI_SESSION, repeat).await;
+            assert_eq!(record_of(&daemon, PLAN).await, row, "{contested}");
+            assert_eq!(delivered_of(&daemon, PLAN).await, 1, "{contested}");
+            daemon.shutdown().await;
+        }
+    }
+}
+
+/// The user reports a plan finished and later states it again while another message waits. The ended row stays ended,
+/// with no record of the repeat, and the repeat is a plan of its own, stored under its own message and delivered. A
+/// daemon that records the repeat on the ended row delivers no plan, or lifts the end.
+#[tokio::test]
+async fn a_plan_stated_again_behind_its_end_is_a_plan_of_its_own() {
+    if ran_in_a_child("a_plan_stated_again_behind_its_end_is_a_plan_of_its_own") {
+        return;
+    }
+    const DONE: &str = "The retry budget is in the client config now.";
+    let daemon = start().await;
+    let opencode = (bind_opencode(&daemon).await, SECOND);
+    offer_on(&daemon, PI_SESSION, ("typed-1", "user", PLAN)).await;
+    extract_on(&daemon, PI_SESSION, a_plan).await;
+    offer_on(&daemon, PI_SESSION, ("typed-2", "user", DONE)).await;
+    extract_on(
+        &daemon,
+        PI_SESSION,
+        |offered| json!({"lifetime": "status", "replaces": offered_id(offered, PLAN)}),
+    )
+    .await;
+    let ended = record_of(&daemon, PLAN).await;
+    assert!(ended.1["ended_by"].is_object(), "{ended:?}");
+    offer_on(&daemon, opencode, ("waits", "user", OTHER)).await;
+    offer_on(&daemon, PI_SESSION, ("typed-3", "user", PLAN)).await;
+    extract_on(&daemon, PI_SESSION, a_copy_of_the_plan).await;
+    let rows = memories_of(&daemon, "explicit_search", PLAN).await;
+    let (old, new): (Vec<_>, Vec<_>) = rows
+        .iter()
+        .partition(|row| row["object"]["object_id"] == ended.0);
+    let ([old], [new]) = (old.as_slice(), new.as_slice()) else {
+        panic!("the ended plan and the new one: {rows:?}");
+    };
+    let record = |row: &Value| -> Value {
+        serde_json::from_str(row["decision"]["payload"]["rationale"].as_str().unwrap()).unwrap()
+    };
+    assert_eq!(record(old), ended.1);
+    let stated = record(new);
+    assert_eq!(
+        (&stated["message"], stated.get("stated_again")),
+        (&json!("typed-3"), None)
+    );
+    assert_eq!(delivered_of(&daemon, PLAN).await, 1);
+    daemon.shutdown().await;
+}
+
 /// A plan typed in Pi waits there while its newer plan, typed in OpenCode, is extracted. The answer for the older plan
 /// then names the newer one under `replaces`. The message read last is not the newer plan: a rule that supersedes by the
 /// order of extraction serves the older plan and leaves the newer one on no surface.
@@ -2804,14 +2997,11 @@ async fn a_newer_plan_outlives_the_late_extraction_of_the_plan_it_replaces() {
     if ran_in_a_child("a_newer_plan_outlives_the_late_extraction_of_the_plan_it_replaces") {
         return;
     }
-    const OLDER: &str = "Next, move the retry budget into the client config.";
-    const NEWER: &str = "Put the retry budget in the server config instead.";
     let daemon = start().await;
     let opencode = (bind_opencode(&daemon).await, SECOND);
-    offer_on(&daemon, PI_SESSION, ("typed-1", "user", OLDER)).await;
-    offer_on(&daemon, opencode, ("typed-2", "user", NEWER)).await;
-    let plan = |_: &Value| json!({"lifetime": "current_work"});
-    extract_on(&daemon, opencode, plan).await;
+    offer_on(&daemon, PI_SESSION, ("typed-1", "user", PLAN)).await;
+    offer_on(&daemon, opencode, ("typed-2", "user", OTHER_PLAN)).await;
+    extract_on(&daemon, opencode, a_plan).await;
     // What the row holds, its record and how it is served. Its read token names the commit that the read saw, so it is
     // left out.
     let served = |rows: Vec<Value>| {
@@ -2820,34 +3010,34 @@ async fn a_newer_plan_outlives_the_late_extraction_of_the_plan_it_replaces() {
         };
         ["object", "decision", "visibility"].map(|part| row[part].clone())
     };
-    let newer = served(memories_of(&daemon, "explicit_search", NEWER).await);
-    let (id, _) = record_of(&daemon, NEWER).await;
+    let newer = served(memories_of(&daemon, "explicit_search", OTHER_PLAN).await);
+    let (id, _) = record_of(&daemon, OTHER_PLAN).await;
     extract_on(&daemon, PI_SESSION, |offered| {
         assert_eq!(offered[0]["current_work"], true, "{offered}");
         json!({"lifetime": "current_work", "replaces": offered[0]["id"]})
     })
     .await;
     assert_eq!(
-        served(memories_of(&daemon, "explicit_search", NEWER).await),
+        served(memories_of(&daemon, "explicit_search", OTHER_PLAN).await),
         newer,
         "the newer plan keeps its id, its revision, its approval and its record"
     );
-    let older = memories_of(&daemon, "explicit_search", OLDER).await;
+    let older = memories_of(&daemon, "explicit_search", PLAN).await;
     assert_eq!(
         (
             &older[0]["visibility"],
             &older[0]["decision"]["payload"]["summary"]
         ),
-        (&json!("labeled"), &json!(format!("User stated: {OLDER}"))),
+        (&json!("labeled"), &json!(format!("User stated: {PLAN}"))),
         "{older:?}"
     );
-    let (_, record) = record_of(&daemon, OLDER).await;
+    let (_, record) = record_of(&daemon, PLAN).await;
     assert_eq!(
         (&record["typed_before"], &record["lifetime"]),
         (&id, &json!("request")),
         "{record}"
     );
-    for statement in [NEWER, OLDER] {
+    for statement in [OTHER_PLAN, PLAN] {
         let (_, record) = record_of(&daemon, statement).await;
         for link in ["ended_by", "contested_by", "contests"] {
             assert_eq!(record.get(link), None, "{statement}: {record}");
@@ -2855,15 +3045,15 @@ async fn a_newer_plan_outlives_the_late_extraction_of_the_plan_it_replaces() {
     }
     assert_eq!(
         (
-            delivered_of(&daemon, NEWER).await,
-            delivered_of(&daemon, OLDER).await
+            delivered_of(&daemon, OTHER_PLAN).await,
+            delivered_of(&daemon, PLAN).await
         ),
         (1, 0)
     );
     let block = next_block(&daemon).await;
-    let line = format!(r"\n{}: User stated: {NEWER}\n", id.as_str().unwrap());
+    let line = format!(r"\n{}: User stated: {OTHER_PLAN}\n", id.as_str().unwrap());
     assert!(block.contains(&line), "{block}");
-    assert!(!block.contains(OLDER), "{block}");
+    assert!(!block.contains(PLAN), "{block}");
     assert_drained(&daemon, 2).await;
     daemon.shutdown().await;
 }
