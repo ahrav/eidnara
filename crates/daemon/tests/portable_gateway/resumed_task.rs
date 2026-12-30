@@ -18,7 +18,6 @@ pub fn said(phrases: &[&str]) -> Vec<String> {
 }
 
 /// One task, as both of its starts state it.
-#[derive(Clone, Copy)]
 pub struct Task<'a> {
     pub program: &'a Path,
     pub principal: Option<&'a str>,
@@ -79,12 +78,14 @@ impl Task<'_> {
     /// Runs the task to its end with no input: its status, the JSON lines it printed, and what it said on standard error
     /// beside its gateway's log.
     pub fn ended(&self) -> (i32, Vec<Value>, Vec<String>) {
-        ended(self.command())
+        let (code, printed, mut said) = ended(self.command());
+        said.retain(|line| !is_of_the_log(line));
+        (code, printed, said)
     }
 }
 
 /// Whether a line on standard error is one of the gateway's log. An answer or a state that is said there is none.
-fn is_of_the_log(line: &str) -> bool {
+pub fn is_of_the_log(line: &str) -> bool {
     line.starts_with("{\"event\":")
 }
 
@@ -97,10 +98,7 @@ pub fn ended(mut command: Command) -> (i32, Vec<Value>, Vec<String>) {
     let printed = (printed.lines())
         .map(|line| serde_json::from_str(line).expect("each line is JSON"))
         .collect();
-    let said = (said.lines())
-        .filter(|line| !is_of_the_log(line))
-        .map(str::to_owned)
-        .collect();
+    let said = said.lines().map(str::to_owned).collect();
     let code = output.status.code().expect("an exit code");
     (code, printed, said)
 }

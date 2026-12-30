@@ -1,6 +1,8 @@
-//! A host's task that is stopped and started again, on a real build: what the reference client finds of a project that a
-//! directory maps, and what the example `resumed_task` finds there.
+//! A host's task that is stopped and started again, on a real build and behind a scripted gateway: what the reference
+//! client finds of a project that a directory maps, and what the example `resumed_task` finds there.
 
+use std::ffi::OsString;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -226,63 +228,90 @@ fn content(id: usize, revision: u64, label: Option<&str>) -> String {
     answer(id, content)
 }
 
-/// The shell's part of a gateway that gives each request line the next of `answers`, and writes the line to the file that
-/// its first argument names.
-fn scripted(answers: &[String]) -> String {
-    let reads = "read -r l; printf '%s\\n' \"$l\" >> \"$0\"";
-    let answered = answers
-        .iter()
-        .map(|line| format!("{reads}; echo '{line}'\n"));
-    answered.collect::<String>() + "read -r l"
+/// The command of a scripted gateway, which writes each request line to `log` and gives it the next of `answers`. It ends
+/// at a line that none is left for, and at the end of its input.
+fn scripted(log: &Path, answers: &[String]) -> Vec<OsString> {
+    let serve = r#"while read -r l; do printf '%s\n' "$l" >> "$0"; [ $# -gt 0 ] || exit 0; printf '%s\n' "$1"; shift; done"#;
+    let shell = ["sh", "-c", serve].map(OsString::from).into_iter();
+    let answers = answers.iter().map(OsString::from);
+    shell.chain([log.into()]).chain(answers).collect()
 }
 
 /// The record that the Find names has changed by its Read, so the pair that the task saves is the one that it read, and not
-/// the Find's. On its next binding, under another handle, the task sends a Read of exactly that pair ahead of anything
-/// else, and behind `changed` one of the pair that the answer names, under an id of its own.
+/// the Find's. Under an open umask the state file is its owner's alone, and a file of another's beside it stays. On its next
+/// binding, under another handle, the task sends a Read of exactly that pair ahead of anything else, and behind `changed`
+/// one of the pair that the answer names, under an id of its own. The whole Binds hold what each start offers: version 1
+/// alone, so that the task's own name reaches no record kept for a person of that name, and version 2 beside it under a name.
 #[test]
 fn a_task_saves_the_pair_that_it_read_and_reads_it_first_on_its_next_binding() {
     let scratch = tempfile::tempdir().expect("a scratch directory");
     let program = example("resumed_task");
     let [state_file, first, second] =
         ["state", "first", "second"].map(|it| scratch.path().join(it));
-    let start = |log: &Path, answers: &[String]| {
-        let mut command = Command::new(&program);
-        command.arg(&state_file).args(["/project", QUERY]);
-        command.args(["sh", "-c", &scripted(answers)]).arg(log);
+    let another = scratch.path().join("state.new");
+    std::fs::write(&another, "another file").expect("a file beside the state");
+    let start = |principal: &[&str], log: &Path, answers: &[String]| {
+        let mut command = Command::new("sh");
+        command
+            .args(["-c", r#"umask 000; exec "$0" "$@""#])
+            .arg(&program);
+        command.args(principal).arg(&state_file);
+        command
+            .args(["/project", QUERY])
+            .args(scripted(log, answers));
         let (code, printed, _) = ended(command);
         assert_eq!(code, 0, "{answers:?}");
-        printed
+        let sent = std::fs::read_to_string(log).expect("the request lines");
+        let sent: Vec<Value> = (sent.lines())
+            .map(|line| serde_json::from_str(line).expect("a request line is JSON"))
+            .collect();
+        (printed, sent)
+    };
+    let bind = |versions: &[u32], principal: &str| {
+        json!({"bind": {"request_id": "c1", "versions": versions, "workspace": "resumed-task",
+            "principal": principal, "host_session": "resumed-task", "sources": ["memory"],
+            "operations": ["find", "read"], "directory": "/project", "existing_project": true}})
+    };
+    let read = |id: &str, handle: &str, key: &str, revision: u64| {
+        json!({"read": {"request_id": id, "handle": handle.repeat(64), "source": "memory", "key": key,
+            "revision": revision, "deadline_ms": 5000}})
     };
     let answers = [
         bound("a"),
-        found(2, &["k"]),
+        found(2, &["k"]).replace("\"revision\":1", "\"revision\":7"),
         changed(3, "other", 2),
         content(4, 2, None),
     ];
-    assert_eq!(start(&first, &answers), Vec::<Value>::new());
+    let (printed, sent) = start(&[], &first, &answers);
+    assert_eq!(printed, Vec::<Value>::new());
+    let find = json!({"find": {"request_id": "c2", "handle": "a".repeat(64), "query": QUERY,
+        "sources": ["memory"], "limit": 1, "deadline_ms": 5000}});
+    let reads = [read("c3", "a", "k", 7), read("c4", "a", "other", 2)];
+    assert_eq!(sent[..2], [bind(&[1], "resumed-task"), find]);
+    assert_eq!(sent[2..], reads);
     let saved = std::fs::read(&state_file).expect("the state file");
     let saved: Value = serde_json::from_slice(&saved).expect("the state is JSON");
     let pair = json!({"source": "memory", "key": "other", "revision": 2, "query": QUERY});
     assert_eq!(saved, pair);
+    let mode = std::fs::metadata(&state_file).expect("the state file");
+    assert_eq!(mode.permissions().mode() & 0o777, 0o600);
+    let beside = std::fs::read_to_string(&another).expect("the file beside the state");
+    let entries = std::fs::read_dir(scratch.path()).expect("the directory");
+    assert_eq!((beside.as_str(), entries.count()), ("another file", 3));
 
     let answers = [bound("b"), changed(2, "last", 3), content(3, 3, None)];
     let used = json!({"told": "changed", "source": "memory", "key": "last", "revision": 3, "content": text()});
-    assert_eq!(start(&second, &answers), [used]);
-    let sent = std::fs::read_to_string(&second).expect("the request lines");
-    let sent: Vec<Value> = (sent.lines())
-        .map(|line| serde_json::from_str(line).expect("a request line is JSON"))
-        .collect();
-    let read = |id: &str, key: &str, revision: u64| {
-        json!({"read": {"request_id": id, "handle": "b".repeat(64), "source": "memory", "key": key,
-            "revision": revision, "deadline_ms": 5000}})
-    };
-    assert_eq!(sent[0]["bind"]["request_id"], "c1", "{sent:?}");
-    assert_eq!(sent[1..], [read("c2", "other", 2), read("c3", "last", 3)]);
+    let (printed, sent) = start(&["--principal", "alice"], &second, &answers);
+    assert_eq!(printed, [used]);
+    let reads = [read("c2", "b", "other", 2), read("c3", "b", "last", 3)];
+    assert_eq!(sent[0], bind(&[1, 2], "alice"));
+    assert_eq!(sent[1..], reads);
 }
 
 /// Behind a scripted gateway each end with 1 says one fixed line for its cause and prints nothing: no text of an answer, of
 /// the query or of the state file. A task that says one phrase for two causes fails at one of them, and one that follows
-/// `changed` with no bound, or at the first key, fails at that row. The first half ends with 0 at the end of its input. A
+/// `changed` with no bound, stops short of the bound or goes by the first key fails at a row. A state file that came to
+/// stand since the task looked for one stays as it is. The first half ends with 0 at the end of its input. A
 /// record that is gone or marked `outdated`, also behind a `changed`, gives way to the first one with no label, and one that
 /// is `disputed` is printed with that label. A usage error exits with 2 behind the call's form alone.
 #[test]
@@ -296,36 +325,36 @@ fn behind_a_scripted_gateway_each_end_says_its_line() {
     let state = json!({"source": "memory", "key": "k", "revision": 1, "query": QUERY}).to_string();
     let kept = scratch.path().join("kept");
     std::fs::write(&kept, &state).expect("the state file");
-    let with = |path: &Path, directory: &str, gateway: &[&str]| {
+    let with = |path: &Path, gateway: Vec<OsString>| {
         let mut command = Command::new(&program);
-        command.arg(path).args([directory, QUERY]).args(gateway);
+        command.arg(path).args(["/project", QUERY]).args(gateway);
         command
     };
+    let null = Path::new("/dev/null");
     // Runs the task on the state file at `path` behind a gateway that binds it and gives each further request line the next
     // of `answers`.
     let task = |path: &Path, answers: &[String]| {
-        let gateway = scripted(&[&[bound("a")], answers].concat());
-        with(path, "/project", &["sh", "-c", &gateway, "/dev/null"])
+        with(path, scripted(null, &[&[bound("a")], answers].concat()))
     };
     let failed = |phrases: &[&str]| (1, vec![], said(phrases));
-
     let fresh = scratch.path().join("fresh");
-    let no_state = "the state file holds no state of this task";
     let find = "the Find was not served; see the gateway's log";
     let read_not_served = "the Read was not served; see the gateway's log";
     let gone = "the record that the Find named is gone";
     #[rustfmt::skip]
-    let rows: [(&Path, Vec<String>, &[&str]); 15] = [
+    let rows: [(&Path, Vec<String>, &[&str]); 17] = [
         (&fresh, vec![], &[find]),
         (&fresh, vec![refused(2)], &[find]),
         (&fresh, vec![unsearched(2, json!({"source": "memory", "outcome": "unavailable"}))], &[find]),
         (&fresh, vec![unsearched(2, json!({"source": "memory", "outcome": "partial", "gap": "deadline", "freshness": "current"}))], &[find]),
+        (&fresh, vec![found(2, &["k"]).replace("complete", "sampled"), content(3, 1, None)], &[find]),
         (&fresh, vec![found(2, &[])], &["the Find named no result"]),
         (&fresh, vec![found(2, &["k"])], &[read_not_served]),
         (&fresh, vec![found(2, &["k"]), read(3, "missing")], &[gone]),
         (&kept, vec![], &[read_not_served]),
         (&kept, vec![read(2, "denied")], &[read_not_served]),
         (&kept, vec![read(2, "missing"), found(3, &["l"]), read(4, "missing")], &[FINDING_AGAIN, gone]),
+        (&kept, vec![read(2, "missing"), found(3, &["l"]).replace("complete", "sampled"), content(4, 1, None)], &[FINDING_AGAIN, find]),
         (&kept, vec![read(2, "missing"), found(3, &["l"]), content(4, 1, Some("outdated"))], &[FINDING_AGAIN, "only a record marked `outdated` is left; no result"]),
         (&kept, vec![read(2, "missing"), found(3, &["l", "marked k"]), read(4, "missing")], &[FINDING_AGAIN, "only a record marked `disputed` is left; no result"]),
         (&kept, (2..=6).map(moved).collect(), &[CHANGED, CHANGED, CHANGED, "the record changed at every Read"]),
@@ -336,21 +365,29 @@ fn behind_a_scripted_gateway_each_end_says_its_line() {
         assert_eq!(ended(task(path, &answers)), failed(phrases), "{answers:?}");
         assert!(!fresh.exists(), "{answers:?}");
     }
-    for text in [r#"{"heliotrope": 1}"#, &state[..20]] {
+    let padded = state.clone() + &" ".repeat(1 << 16);
+    for text in [r#"{"heliotrope": 1}"#, &state[..20], &padded] {
         let path = scratch.path().join("unread");
         std::fs::write(&path, text).expect("the state file");
-        assert_eq!(ended(task(&path, &[])), failed(&[no_state]));
+        let no_state = failed(&["the state file holds no state of this task"]);
+        assert_eq!(ended(task(&path, &[])), no_state);
     }
-    let refusing = format!("read -r l; echo '{}'", refused(1));
     #[rustfmt::skip]
-    let gateways: [(&[&str], &str); 3] = [
-        (&["/dev/null/no-gateway"], "the gateway did not start"),
-        (&["sh", "-c", "read -r l"], "the Bind got no usable answer"),
-        (&["sh", "-c", &refusing], "the Bind was refused; see the gateway's log"),
+    let gateways = [
+        (vec!["/dev/null/no-gateway".into()], "the gateway did not start"),
+        (scripted(null, &[]), "the Bind got no usable answer"),
+        (scripted(null, &[refused(1)]), "the Bind was refused; see the gateway's log"),
     ];
     for (gateway, phrase) in gateways {
-        assert_eq!(ended(with(&kept, "/project", gateway)), failed(&[phrase]));
+        assert_eq!(ended(with(&kept, gateway)), failed(&[phrase]));
     }
+    // This gateway writes its request lines to the state file, so the file comes to stand once the task has found none.
+    let taken = scratch.path().join("taken");
+    let gateway = scripted(&taken, &[bound("a"), found(2, &["k"]), content(3, 1, None)]);
+    let not_written = failed(&["the state file was not written"]);
+    assert_eq!(ended(with(&taken, gateway)), not_written);
+    let kept_lines = std::fs::read_to_string(&taken).expect("the file that came first");
+    assert_eq!(kept_lines.lines().count(), 3, "{kept_lines}");
     let mut unprinted = task(&kept, &[content(2, 1, None)]);
     let full = std::fs::File::options().write(true).open("/dev/full");
     unprinted.stdout(full.expect("the full device"));
@@ -359,17 +396,19 @@ fn behind_a_scripted_gateway_each_end_says_its_line() {
     let half_way = format!("half way; the state is in `{}`", fresh.display());
     let first = [found(2, &["k"]), content(3, 1, None)];
     assert_eq!(ended(task(&fresh, &first)), (0, vec![], said(&[&half_way])));
+    type Row<'a> = (Vec<String>, &'a str, &'a str, u64, &'a [&'a str]);
     let outdated = |id, revision| content(id, revision, Some("outdated"));
     #[rustfmt::skip]
-    let used: [(Vec<String>, &str, &str, &[&str]); 4] = [
-        (vec![read(2, "missing"), found(3, &["marked k", "l", "m"]), outdated(4, 1), content(5, 1, None)], "missing", "m", &[FINDING_AGAIN]),
-        (vec![changed(2, "other", 2), read(3, "missing"), found(4, &["l"]), content(5, 1, None)], "changed", "l", &[CHANGED, FINDING_AGAIN]),
-        (vec![changed(2, "other", 2), outdated(3, 2), found(4, &["l"]), content(5, 1, None)], "changed", "l", &[CHANGED, FINDING_AGAIN]),
-        (vec![content(2, 1, Some("disputed"))], "content", "k", &[]),
+    let used: [Row; 6] = [
+        (vec![read(2, "missing"), found(3, &["marked k", "l", "m"]), outdated(4, 1), content(5, 1, None)], "missing", "m", 1, &[FINDING_AGAIN]),
+        (vec![changed(2, "other", 2), read(3, "missing"), found(4, &["l"]), content(5, 1, None)], "changed", "l", 1, &[CHANGED, FINDING_AGAIN]),
+        (vec![changed(2, "other", 2), outdated(3, 2), found(4, &["l"]), content(5, 1, None)], "changed", "l", 1, &[CHANGED, FINDING_AGAIN]),
+        (vec![read(2, "missing"), found(3, &["l"]).replace("\"complete\"", "\"partial\",\"gap\":\"deadline\""), content(4, 1, None)], "missing", "l", 1, &[FINDING_AGAIN]),
+        (vec![changed(2, "other", 2), changed(3, "k", 3), changed(4, "other", 4), content(5, 4, None)], "changed", "other", 4, &[CHANGED, CHANGED, CHANGED]),
+        (vec![content(2, 1, Some("disputed"))], "content", "k", 1, &[]),
     ];
-    for (answers, told, key, phrases) in used {
-        let mut used =
-            json!({"told": told, "source": "memory", "key": key, "revision": 1, "content": text()});
+    for (answers, told, key, revision, phrases) in used {
+        let mut used = json!({"told": told, "source": "memory", "key": key, "revision": revision, "content": text()});
         if phrases.is_empty() {
             used["label"] = "disputed".into();
         }
@@ -378,8 +417,27 @@ fn behind_a_scripted_gateway_each_end_says_its_line() {
     }
 
     let usage = "usage: resumed_task [--principal <name>] <state file> <directory> <query> <gateway program> [<gateway argument>...]";
-    for (directory, gateway) in [("/project", &[][..]), ("project", &["sh"])] {
-        let expected = (2, vec![], vec![usage.to_owned()]);
-        assert_eq!(ended(with(&kept, directory, gateway)), expected);
+    let kept = kept.to_str().expect("a UTF-8 path");
+    for arguments in [
+        &[kept, "/project", QUERY][..],
+        &[kept, "project", QUERY, "sh"],
+        &["--principal=alice", kept, "/project", QUERY, "sh"],
+        &[
+            "--principal",
+            "alice",
+            "--other",
+            kept,
+            "/project",
+            QUERY,
+            "sh",
+        ],
+    ] {
+        let mut command = Command::new(&program);
+        command.args(arguments);
+        assert_eq!(
+            ended(command),
+            (2, vec![], vec![usage.to_owned()]),
+            "{arguments:?}"
+        );
     }
 }

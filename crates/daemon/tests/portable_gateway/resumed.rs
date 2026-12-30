@@ -8,7 +8,7 @@ use std::process::Command;
 use serde_json::{Value, json};
 
 use super::label::put;
-use super::resumed_task::{FINDING_AGAIN, Task, ended, said};
+use super::resumed_task::{FINDING_AGAIN, Task, ended, is_of_the_log, said};
 use super::{ALPHA_ROOT, Daemon, insert_decision};
 use crate::support::cargo_build::example_of;
 
@@ -40,7 +40,8 @@ async fn the_reference_client_prints_a_stale_record_as_current() {
         .env("XDG_DATA_HOME", daemon.fixture.root());
     daemon.await_live_connections(1).await;
     let (code, printed, said) = ended(command);
-    assert_eq!((code, said), (0, vec![]));
+    assert_eq!(code, 0, "{said:?}");
+    assert!(said.iter().all(|line| is_of_the_log(line)), "{said:?}");
     let read = printed.last().expect("the Read's line");
     assert_eq!(read["outcome"], "content", "{read}");
     assert_eq!(read["content"]["summary"], "release caution, now stale");
@@ -56,19 +57,10 @@ async fn the_reference_client_prints_a_stale_record_as_current() {
 async fn behind_outdated_and_missing_the_task_finds_again_and_takes_an_unmarked_record() {
     let daemon = Daemon::start().await;
     let program = example("resumed_task");
+    #[rustfmt::skip]
     let rows = [
-        (
-            "mark_stale",
-            "stale",
-            "content",
-            "only a record marked `outdated` is left; no result",
-        ),
-        (
-            "explicit_reject",
-            "rejected",
-            "missing",
-            "the Find named no result",
-        ),
+        ("mark_stale", "stale", "content", "only a record marked `outdated` is left; no result"),
+        ("explicit_reject", "rejected", "missing", "the Find named no result"),
     ];
     for (at, (event, disposition, told, left)) in rows.into_iter().enumerate() {
         let directory = daemon.scratch.path().join(event);

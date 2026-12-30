@@ -4,11 +4,14 @@
 //! `resumed_task [--principal <name>] <state file> <directory> <query> <gateway program> [<gateway argument>...]` starts
 //! the gateway and binds the existing project that the absolute path `directory` maps to. With `--principal` it binds
 //! under that name and offers version 2 as well, so that a record kept for that person alone is reached under the name.
+//! Both starts of one task have to name the same store, the same project behind the directory and the same principal. The
+//! task does not check that: under another binding the saved pair can read `missing` though its record stands.
 //!
 //! Where the state file does not stand, the task finds with the query, reads the first result, whatever its label, closes
 //! its gateway, and writes the record's source, key and revision and the query to the state file, and no text of the
 //! record. It says on standard error that it is half way and reads its standard input to the end, so a kill there leaves
-//! no process behind. The file takes its name once it is whole, so a kill ahead of that leaves the task at its start.
+//! no process behind. The file takes its name once it is whole, so a kill ahead of that leaves the task at its start. It
+//! is its owner's alone, and it takes the place of no file that came to stand there meanwhile.
 //!
 //! Where the state file stands, the task sends a Read of the saved pair and follows `changed` within the client rules'
 //! bound. Behind `missing`, and behind content that is marked `outdated`, it finds again by the saved query, not by the
@@ -22,7 +25,8 @@
 //!
 //! - `the state file was not read`, `the state file holds no state of this task`, `the state file was not written`;
 //! - `the gateway did not start`, `the Bind got no usable answer`, `the Bind was refused; see the gateway's log`;
-//! - `the Find named no result`, `the Find was not served; see the gateway's log`, where it named none and was not complete;
+//! - `the Find named no result`, `the Find was not served; see the gateway's log`, where its source was not searched, or
+//!   not whole and no result was named;
 //! - `the Read was not served; see the gateway's log`, where it answered neither `content`, `changed` nor `missing`;
 //! - `the record changed at every Read`, `the record that the Find named is gone`;
 //! - `only a record marked `, the label and ` is left; no result`, of the results that the Find named;
@@ -32,7 +36,9 @@
 //! error too. It names no refusal of a value outside the contract's bounds, which the client refuses itself.
 
 use std::ffi::{OsStr, OsString};
-use std::io::{ErrorKind, Write};
+use std::hash::{BuildHasher, RandomState};
+use std::io::{ErrorKind, Read, Write};
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 use std::process::{Command, ExitCode};
 use std::time::Duration;
@@ -49,6 +55,9 @@ const NAME: &str = "resumed-task";
 
 /// How long the task waits for its gateway to exit behind the end of the gateway's input, past which it kills it.
 const EXIT_WAIT: Duration = Duration::from_secs(10);
+
+/// More than the longest state that the task writes: a key and a query at the contract's bounds, each byte escaped.
+const MAX_STATE_BYTES: u64 = 32 * 1024;
 
 /// What the first half leaves for the second.
 #[derive(Serialize, Deserialize)]
@@ -71,13 +80,15 @@ struct Used {
     content: MemoryContent,
 }
 
+/// The word that the first Read of a pair answered, and the record behind its follows, or none where it is gone.
+type Answered = (&'static str, Option<Used>);
+
 /// Why the task ends with 1: one of the phrases that the module documentation lists.
 type Fault = String;
 
 /// Writes the line in one piece, since the gateway writes its log to the same place.
 fn say(line: &str) {
-    let line = format!("resumed_task: {line}\n");
-    let _ = std::io::stderr().write_all(line.as_bytes());
+    let _ = std::io::stderr().write_all(format!("resumed_task: {line}\n").as_bytes());
 }
 
 fn main() -> ExitCode {
@@ -108,8 +119,9 @@ struct Task<'a> {
 }
 
 impl<'a> Task<'a> {
-    /// `None` for a usage error: an argument is missing, the directory is no absolute path, or it, the name or the query is
-    /// not UTF-8.
+    /// `None` for a usage error: an option other than a leading `--principal <name>`, an argument that is missing, a
+    /// directory that is no absolute path, or one, a name or a query that is not UTF-8. A state file whose own name opens
+    /// with `--` is named by a path, as in `./--state`.
     fn of(args: &'a [OsString]) -> Option<Self> {
         let (principal, args) = match args {
             [flag, name, args @ ..] if flag == "--principal" => (Some(name.to_str()?), args),
@@ -118,6 +130,9 @@ impl<'a> Task<'a> {
         let [state_file, directory, query, program, gateway_args @ ..] = args else {
             return None;
         };
+        if state_file.as_encoded_bytes().starts_with(b"--") {
+            return None;
+        }
         Some(Self {
             principal,
             state_file: Path::new(state_file),
@@ -130,10 +145,14 @@ impl<'a> Task<'a> {
 
     /// Runs the half that the state file calls for.
     fn run(&self) -> Result<(), Fault> {
-        let saved = match std::fs::read(self.state_file) {
-            Ok(text) => {
-                let saved = serde_json::from_slice::<Saved>(&text);
-                Some(saved.map_err(|_| "the state file holds no state of this task")?)
+        let mut text = Vec::new();
+        let read = std::fs::File::open(self.state_file)
+            .and_then(|file| file.take(MAX_STATE_BYTES).read_to_end(&mut text));
+        let saved = match read {
+            Ok(_) => {
+                let saved = serde_json::from_slice::<Saved>(&text).ok();
+                let whole = saved.filter(|_| (text.len() as u64) < MAX_STATE_BYTES);
+                Some(whole.ok_or("the state file holds no state of this task")?)
             }
             Err(error) if error.kind() == ErrorKind::NotFound => None,
             Err(_) => return Err("the state file was not read".into()),
@@ -142,7 +161,8 @@ impl<'a> Task<'a> {
         let Some(saved) = saved else {
             let first = gateway.first(self.query);
             let _ = gateway.client.close(EXIT_WAIT);
-            self.save(&first?)?;
+            self.save(&first?)
+                .map_err(|_| "the state file was not written")?;
             let state_file = self.state_file.display();
             say(&format!("half way; the state is in `{state_file}`"));
             let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
@@ -150,8 +170,8 @@ impl<'a> Task<'a> {
         };
         let used = gateway.resumed(&saved);
         let _ = gateway.client.close(EXIT_WAIT);
-        let used = serde_json::json!(used?);
-        writeln!(std::io::stdout(), "{used}").map_err(|_| "the result was not written".into())
+        writeln!(std::io::stdout(), "{}", serde_json::json!(used?))
+            .map_err(|_| "the result was not written".into())
     }
 
     /// Starts the gateway and binds the existing project at the task's directory for Find and Read of its memory.
@@ -185,13 +205,17 @@ impl<'a> Task<'a> {
         Err(fault.into())
     }
 
-    /// Writes the state beside its place and moves it there whole.
-    fn save(&self, saved: &Saved) -> Result<(), Fault> {
+    /// Writes the state whole under a name of this start's own beside its place, and gives it the state file's name where
+    /// that is still free.
+    fn save(&self, saved: &Saved) -> std::io::Result<()> {
         let mut unfinished = self.state_file.as_os_str().to_owned();
-        unfinished.push(".new");
-        std::fs::write(&unfinished, serde_json::json!(saved).to_string())
-            .and_then(|()| std::fs::rename(&unfinished, self.state_file))
-            .map_err(|_| "the state file was not written".into())
+        unfinished.push(format!(".{:x}.new", RandomState::new().hash_one(())));
+        let mut options = std::fs::File::options();
+        let mut file = (options.write(true).create_new(true).mode(0o600)).open(&unfinished)?;
+        let saved = write!(file, "{}", serde_json::json!(saved))
+            .and_then(|()| std::fs::hard_link(&unfinished, self.state_file));
+        let _ = std::fs::remove_file(&unfinished);
+        saved
     }
 }
 
@@ -235,8 +259,7 @@ impl Gateway {
                 label = used.label;
             }
         }
-        let label = serde_json::json!(label);
-        Err(match label.as_str() {
+        Err(match serde_json::json!(label).as_str() {
             Some(label) => format!("only a record marked `{label}` is left; no result"),
             None if results.is_empty() => "the Find named no result".into(),
             None => "the record that the Find named is gone".into(),
@@ -255,20 +278,19 @@ impl Gateway {
         };
         if let Reply::Answer(answer) = self.client.find(find)
             && let FindBody::Found { results, sources } = answer.body
-            && (!results.is_empty() || matches!(sources[0].coverage, Coverage::Complete { .. }))
+            && match sources[0].coverage {
+                Coverage::Complete { .. } => true,
+                Coverage::Partial { .. } => !results.is_empty(),
+                _ => false,
+            }
         {
             return Ok(results);
         }
         Err("the Find was not served; see the gateway's log".into())
     }
 
-    /// Reads the pair and follows `changed`: the word of the first answer and the record, or none where it is gone.
-    fn read(
-        &mut self,
-        source: &str,
-        key: &str,
-        revision: u64,
-    ) -> Result<(&'static str, Option<Used>), Fault> {
+    /// Reads the pair and follows `changed`.
+    fn read(&mut self, source: &str, key: &str, revision: u64) -> Result<Answered, Fault> {
         let mut read = ReadRequest {
             request_id: String::new(),
             handle: self.handle.clone(),
