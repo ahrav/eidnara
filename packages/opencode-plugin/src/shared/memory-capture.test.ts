@@ -37,6 +37,7 @@ import {
     SETTINGS_REFUSED_STATUS,
     tellingOfTheSwitch,
 } from "./memory-capture";
+import { FAILURE_CAUSES } from "./summarizer-failure";
 
 const message: CaptureMessage = {
     id: "native-1",
@@ -879,15 +880,34 @@ describe("what a status says of memory", () => {
             refused_models: { ...refused_models, summarizer_stopped: false },
         };
         expect(memoryStatusText(going, undefined)).toBe(`${off} ${still}`);
-        // The provider refused the key at the last try, which the same status says. One that gave no answer is asked again.
-        for (const [cause, said] of [
-            ["credential_refused", off],
-            ["unavailable", `${off} ${still}`],
-        ] as const) {
-            const history_summarizer = { model_failures: [{ model: "openai/gpt-6", cause }] };
+        // By the causes of the last failed run, which the same status says: what waits for the user, and what is tried again.
+        const lasts: Record<string, boolean> = {
+            credential_missing: true,
+            credential_refused: true,
+            aws_login: true,
+            provider_unsupported: true,
+            refused: true,
+            aws_credentials: false,
+            unavailable: false,
+            harness_unavailable: false,
+            too_long: false,
+            unusable_answer: false,
+            unknown: false,
+        };
+        // A further cause has to be judged here as well.
+        expect(Object.keys(lasts).sort()).toEqual([...FAILURE_CAUSES].sort());
+        const saidOf = (...causes: string[]) => {
+            const model_failures = causes.map((cause) => ({ model: "openai/gpt-6", cause }));
+            const history_summarizer = { model_failures };
             const failed = { capture: "off", summary: folded, history_summarizer };
-            expect([cause, memoryStatusText(failed, undefined)]).toEqual([cause, said]);
-        }
+            return memoryStatusText(failed, undefined);
+        };
+        for (const [cause, isLasting] of Object.entries(lasts))
+            expect([cause, saidOf(cause)]).toEqual([cause, isLasting ? off : `${off} ${still}`]);
+        // One of the chain is enough: to leave the word out does no harm, and to say it wrongly does.
+        expect(saidOf("unavailable", "refused")).toBe(off);
+        expect(saidOf("a cause of a later daemon")).toBe(`${off} ${still}`);
+        expect(saidOf()).toBe(`${off} ${still}`);
         // The daemon summarizes no session of a subagent.
         expect(
             memoryStatusText({ capture: "off", summary: folded }, undefined, undefined, true),
