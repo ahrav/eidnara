@@ -714,7 +714,7 @@ mod tests {
         let wrong: Vec<_> = named.symmetric_difference(&by_session).collect();
         assert!(
             wrong.is_empty(),
-            "a table names `session.delete` exactly where it holds a session's id: {wrong:?}"
+            "the tables that name `session.delete` are those with a `session_id`, and the command ledger: {wrong:?}"
         );
         let spared: BTreeSet<(&str, Option<&str>)> = declared()
             .filter(|(_, rows)| by_session.contains(rows.table) && !is_swept(rows))

@@ -8193,16 +8193,13 @@ impl<'a> FacadeMutationTxn<'a> {
     }
 
     /// Inserts a session's note, unless one of the session holds these words already: then nothing is inserted, and the
-    /// answer is that note with `false` beside it. A note of the type `session` stands so where it is active, of the same
-    /// project and session, holds no condition, is not of a turn that the user took back
+    /// answer is that note's id with `false` beside it. A note of the type `session` stands so where it is active, of the
+    /// same project and session, holds no condition, is not of a turn that the user took back
     /// ([`StoredNote::is_undone`]), and its stored text equals, byte for byte, the text this write would store. Of
-    /// several the one with the lowest id is the answer. The write's scan entries take the id of the note in the answer
-    /// as their owner. A write with a condition always inserts. An answer that names a standing note has written none, so
-    /// no trigger of the notes authority has checked it.
-    pub fn insert_note_once(
-        &self,
-        input: NoteInput<'_>,
-    ) -> Result<(StoredNote, bool), MemoryStoreError> {
+    /// several the one with the lowest id is the answer. The write's scan entries take the id in the answer as their
+    /// owner. A write with a condition always inserts. A caller of another project, or one whose notes authority has
+    /// moved, is refused as an insert is.
+    pub fn insert_note_once(&self, input: NoteInput<'_>) -> Result<(i64, bool), MemoryStoreError> {
         let content = input.content.trim();
         if content.is_empty() {
             return Err(MemoryStoreError::Serde(
@@ -8217,37 +8214,44 @@ impl<'a> FacadeMutationTxn<'a> {
             input.anchor_block_id,
         )
         .map_err(|error| self.note_redaction(error))?;
-        let standing = if input.surface_condition.is_none() {
+        let standing: Option<i64> = if input.surface_condition.is_none() {
             self.tx
                 .query_row(
-                    &format!(
-                        "SELECT {NOTE_SELECT_COLUMNS} FROM notes
-                          WHERE project_path = ?1 AND session_id = ?2 AND type = 'session'
-                            AND status = 'active' AND surface_condition IS NULL AND content = ?3
-                            AND anchor_block_id IS NOT '{UNDONE_NOTE_ANCHOR}'
-                          ORDER BY id LIMIT 1"
-                    ),
-                    params![input.project_path, input.session_id, prepared.content],
-                    stored_note_from_row,
+                    "SELECT id FROM notes
+                      WHERE project_path = ?1 AND (SELECT note_caller_project()) = ?1
+                        AND session_id = ?2 AND type = 'session' AND status = 'active'
+                        AND surface_condition IS NULL AND content = ?3
+                        AND anchor_block_id IS NOT ?4
+                      ORDER BY id LIMIT 1",
+                    params![
+                        input.project_path,
+                        input.session_id,
+                        prepared.content,
+                        UNDONE_NOTE_ANCHOR
+                    ],
+                    |row| row.get(0),
                 )
                 .optional()
                 .map_err(|error| self.note_sqlite_error(error))?
         } else {
             None
         };
-        let inserted = standing.is_none();
-        let note = match standing {
-            Some(note) => note,
-            None => insert_note_tx(self.tx, &input, &prepared)
-                .map_err(|error| self.note_sqlite_error(error))?,
-        };
+        let (note_id, inserted) = match standing {
+            // It changes nothing, and `notes_facade_authority_update` judges this answer by it.
+            Some(id) => self
+                .tx
+                .execute("UPDATE notes SET id = id WHERE id = ?1", params![id])
+                .map(|_| (id, false)),
+            None => insert_note_tx(self.tx, &input, &prepared).map(|note| (note.id, true)),
+        }
+        .map_err(|error| self.note_sqlite_error(error))?;
         self.audit.borrow_mut().domain_owner_for_scans_since(
             first_scan,
             "project",
             input.project_path,
-            note.id.to_string(),
+            note_id.to_string(),
         );
-        Ok((note, inserted))
+        Ok((note_id, inserted))
     }
 
     pub fn insert_project_note(
@@ -9013,7 +9017,8 @@ impl MemoryStore {
     /// Execute a command-aware facade mutation in one fenced transaction. The operation callback
     /// must return the exact response bytes that the caller would receive; those bytes are stored
     /// before the transaction commits. A duplicate command returns the stored bytes without
-    /// invoking the callback.
+    /// invoking the callback. `identity_scope` is the session's id: [`Self::delete_session`] ends the
+    /// stored answers of exactly that scope, of which the newest 512 are kept until then.
     #[allow(clippy::too_many_arguments)]
     pub fn with_facade_command(
         &self,
@@ -9702,11 +9707,12 @@ impl MemoryStore {
             .map_err(Into::into)
     }
 
-    /// Delete every row whose ownership is expressed by an exact `session_id` column, and the session's rows of
-    /// `facade_mutation_ledger`, so a command sent again behind the delete is run anew. The ledger names no project: its
-    /// rows go for every project that the session id was used in.
-    /// Project memories and conditional notes survive because their ownership is project-scoped;
-    /// session notes and every cache/overlay/producer ledger row are removed atomically.
+    /// Delete the session's rows: those of each table with a column `session_id`, and those of
+    /// `facade_mutation_ledger` whose `identity_scope` is exactly this id. Of `notes` it takes the type `session` under
+    /// `project_path`, with a condition or without; a note of the type `smart` stays, also one that names the session,
+    /// and so does a session note under another project. Project memories stay. The ledger names no project, so its rows
+    /// go for every project that used the id: their commands are run again when they are sent again, also where the note
+    /// of one outlives the delete. All rows go in one transaction.
     /// The rows' text stands in the write-ahead log until [`Self::truncate_write_ahead_log`], and
     /// a note's text also in rows of `changefeed` and, for a note that an
     /// authority seed carried, `authority_seed_rows`, which stay.
@@ -23865,16 +23871,15 @@ mod tests {
                     "write",
                     Some(command_id),
                     |tx| {
-                        let (note, inserted) = tx.insert_note_once(NoteInput {
+                        written = Some(tx.insert_note_once(NoteInput {
                             project_path: "/project",
                             route_project_root: None,
                             session_id: "ses",
                             content,
                             surface_condition,
-                            anchor_block_id: None,
+                            anchor_block_id: Some(command_id),
                             now_ms: 1,
-                        })?;
-                        written = Some((note.id, inserted));
+                        })?);
                         Ok(b"{}".to_vec())
                     },
                 )
@@ -23912,13 +23917,67 @@ mod tests {
                 )
             })
             .unwrap();
-        assert_eq!(scans, 1, "a write scans its text once");
+        assert_eq!(scans, 1, "a write records one scan of its text");
         let with_edges = format!(" \n{words}\t ");
         assert_eq!(write("call-2", &with_edges, None), (1, false));
+        let standing = store.get_note_by_id("/project", "ses", 1).unwrap();
+        assert_eq!(standing.unwrap().anchor_block_id.as_deref(), Some("call-1"));
         assert_eq!(content_scans_of_note("1"), 2);
         assert_eq!(write("call-3", words, Some("a condition")), (2, true));
         assert_eq!(write("call-4", words, Some("a condition")), (3, true));
         assert_eq!(content_scans_of_note("1"), 2);
+    }
+
+    /// A command of one project that states another in its note is refused, also where a note of that other project holds
+    /// the words, and leaves no answer and no scan. It fails a look that goes by the note's project alone.
+    #[test]
+    fn a_note_inserted_once_is_of_the_callers_own_project() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let write = |caller: &str, command_id: &str, content: &str| {
+            store.with_facade_command(
+                "route",
+                caller,
+                "notes",
+                "ses",
+                "eidnara_note",
+                "write",
+                Some(command_id),
+                |tx| {
+                    tx.insert_note_once(NoteInput {
+                        project_path: "/project",
+                        route_project_root: None,
+                        session_id: "ses",
+                        content,
+                        surface_condition: None,
+                        anchor_block_id: None,
+                        now_ms: 1,
+                    })
+                    .map(|written| format!("{written:?}").into_bytes())
+                },
+            )
+        };
+        let applied = |answer: &str| FacadeMutationOutcome::Applied(answer.as_bytes().to_vec());
+        assert_eq!(
+            write("/project", "call-1", "a note").unwrap(),
+            applied("(1, true)")
+        );
+        let audit = scan_audit_rows(&store);
+        let notes = store.read_notes("/project", "ses", 10, 0).unwrap();
+        for content in ["a note", "another note"] {
+            let refused = write("/other", "call-2", content).unwrap_err().to_string();
+            assert!(
+                refused.contains("outside the caller project"),
+                "{content}: {refused}"
+            );
+        }
+        assert_eq!(scan_audit_rows(&store), audit);
+        assert_eq!(store.read_notes("/project", "ses", 10, 0).unwrap(), notes);
+        // The refused command left no answer, so its id runs.
+        assert_eq!(
+            write("/project", "call-2", "a note").unwrap(),
+            applied("(1, false)")
+        );
     }
 
     /// A command that a deleted session ran is no repeat: behind `delete_session` the same scope, tool, action and id is
