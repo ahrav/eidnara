@@ -820,7 +820,8 @@ enum Door {
     Lineage,
     /// `ask_lineage_of_pass`: the lineage rule, which a window that shows the session lifts for another root.
     Window,
-    /// `management_binding` alone: the route's own session id, on whatever root and for whatever person.
+    /// `management_binding`, and the person's part of the rule (`ask_lineage_of_person`): the route's own session id on
+    /// whatever root, refused to another person than the one whose mark the session holds there.
     Binding,
     /// The route's reader (`kernel_request` and its kin, `closed_binding`): the project's digest and the person's term
     /// key the rows, and no row of a session table is read by the session's id.
@@ -942,7 +943,17 @@ async fn the_doors_go_by_what_the_table_says() {
                     "{name} for another person: {person}"
                 );
             }
-            Door::Binding | Door::Reader | Door::Body | Door::Evaluator | Door::DataRoot => {
+            Door::Binding => {
+                assert_ne!(
+                    root, ANOTHER_ROOTS_SESSION,
+                    "{name} at another root asks the lineage rule"
+                );
+                assert!(
+                    refused(&person, &person_changes),
+                    "{name} for another person: {person} {person_changes:?}"
+                );
+            }
+            Door::Reader | Door::Body | Door::Evaluator | Door::DataRoot => {
                 assert_ne!(
                     root, ANOTHER_ROOTS_SESSION,
                     "{name} at another root asks the lineage rule"
@@ -1017,4 +1028,66 @@ async fn door_census_state_sync_writes_the_profile_that_every_session_is_sent() 
             around
         );
     }
+}
+
+/// `transform.boundary` gives the session's anchors to the session's own routes, to a route of another root, named or
+/// not, which discovers ahead of its first transform, and to a route with no name; a route of another person at the
+/// session's root is refused, as it is each call that asks the lineage rule. The wrong implementations that this
+/// rejects: the anchors answered to whoever binds the session's id, as the default branch does at `6bfd10abc`, and a
+/// refusal by the root.
+#[tokio::test(flavor = "current_thread")]
+async fn transform_boundary_is_refused_to_another_person_and_by_no_root() {
+    // Written out from Section 7.10.2 of the wire document for the site's two segments: newest first, each by the
+    // message that ends it.
+    const ANCHORS: &str = r#"{"anchors":[{"mid":"m4","sequence":2},{"mid":"m2","sequence":1}]}"#;
+    let boundary = || json!({ "method": "transform.boundary", "session_id": "ses" });
+    for maker in [Maker::NoName, Maker::Alice] {
+        let (handler, _store, _dir, roots) = census_site(maker).await;
+        let window = (1..=5).map(|ordinal| ck(&format!("m{ordinal}"), ordinal, "a"));
+        let folded = handler
+            .handle_transform_applied_for_test(test_route(7), request(window.collect()))
+            .await;
+        assert!(matches!(folded, PreparedOutcome::Response(_)), "{folded:?}");
+        bind_as(&handler, 13, &roots[1], Some("carol"));
+        for route in [7_u16, 8, 10, 11, 13] {
+            let answer = said(&handler, route, boundary()).await;
+            assert_eq!(answer, ANCHORS, "{maker:?} route {route}");
+        }
+        let bob = said(&handler, 9, boundary()).await;
+        match maker {
+            // The session holds no person's mark there, and the root is its own.
+            Maker::NoName => assert_eq!(bob, ANCHORS),
+            Maker::Alice => assert_eq!(bob, ANOTHER_ROOTS_SESSION),
+        }
+    }
+}
+
+/// A pass whose window shows the session, sent at a second root on a route that names another person than the one
+/// who made the session at the first.
+#[tokio::test(flavor = "current_thread")]
+async fn door_census_window_at_another_root_as_another_person() {
+    let (handler, store, _dir, roots) = census_site(Maker::Alice).await;
+    bind_as(&handler, 13, &roots[1], Some("bob"));
+    let (answer, changes) =
+        asked(&handler, &store, 13, "transform(window)", &stored_window()).await;
+    println!(
+        "{}",
+        line(
+            Maker::Alice,
+            "transform(window) as bob at the second root",
+            13,
+            &answer,
+            &changes
+        )
+    );
+    let status = said(&handler, 13, status_with_segments()).await;
+    println!(
+        "SEQ\tperson-root\tsession.status as bob at the second root, behind that pass\t{}",
+        shown(&status).chars().take(300).collect::<String>()
+    );
+    let own = said(&handler, 7, status_with_segments()).await;
+    println!(
+        "SEQ\tperson-root\tsession.status as alice at the first root, behind that pass\t{}",
+        shown(&own).chars().take(120).collect::<String>()
+    );
 }

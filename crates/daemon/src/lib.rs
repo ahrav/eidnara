@@ -8246,7 +8246,7 @@ impl HandlerCore {
     /// harness. The session's cache state is read on the blocking pool, where a held connection of the store holds no
     /// runtime thread. Behind deletes of other sessions the store is asked as often as for a facade call, and further behind
     /// each question that began within [`LINEAGE_WAIT`], so a burst of deletes that settles within it is served whole. `transform.boundary` asks
-    /// `management_binding` alone: the plugins discover through it ahead of a root's first transform, and a refusal there
+    /// `management_binding` and, of a route that names a person, the person's part of the rule (`ask_lineage_of_person`): the plugins discover through it ahead of a root's first transform, and a refusal for the root there
     /// would keep the root from ever gaining lineage. `memory_classifier.run_task` asks the two apart, since its answer for a
     /// project whose memory is off, which stands between them, reads no store. A transform asks through
     /// `ask_lineage_of_pass`, since it can give its root lineage. The answer holds as of the question, and `Ok` does not say that a
@@ -8330,7 +8330,7 @@ impl HandlerCore {
     }
 
     /// `transform.boundary` (Section 7.10.2 of the wire protocol): one read-only anchor page.
-    fn handle_transform_boundary_value(
+    async fn handle_transform_boundary_value(
         &self,
         channel: RouteHandle,
         request: &Value,
@@ -8339,7 +8339,15 @@ impl HandlerCore {
             Ok(parsed) => parsed,
             Err(message) => return invalid_params_error(message),
         };
-        if let Err(outcome) = self.management_binding(channel, request, "transform.boundary") {
+        let binding = match self.management_binding(channel, request, "transform.boundary") {
+            Ok((_, binding)) => binding,
+            Err(outcome) => return outcome,
+        };
+        // The root refuses nothing here, since a root discovers through this ahead of its first transform. A person
+        // whom the rule refuses whatever a window shows has no pass to discover for, and is given no anchor.
+        if binding.principal.is_some()
+            && let Err(outcome) = self.ask_lineage_of_person(session_id, &binding).await
+        {
             return outcome;
         }
         let Some(store) = self.store() else {
@@ -8352,6 +8360,26 @@ impl HandlerCore {
                 message: error.to_string(),
             },
         }
+    }
+
+    /// The person's part of the rule of `session_proven_on_root`, for a call that the root alone does not refuse: the
+    /// refusal where the session holds another person's mark on the route's root and none of the route's own, and
+    /// `store_unavailable` where the store has no answer. Lineage on another root refuses nothing here.
+    async fn ask_lineage_of_person(
+        &self,
+        session_id: &str,
+        binding: &SessionBinding,
+    ) -> Result<(), PreparedOutcome> {
+        let (store, session) = (self.store(), session_id.to_string());
+        let read = move || store.map_or(Ok(false), |store| store.has_cache_state(&session));
+        let Ok(Ok(cached)) = kernel_routes::blocking(read).await else {
+            return Err(store_unavailable_error());
+        };
+        let project = &binding.reader();
+        (self
+            .session_lineage(session_id, project, cached, LINEAGE_WAIT)
+            .await)
+            .map(drop)
     }
 
     /// Whether the step under way in the session of `channel` answers a transient result, by its newest committed window
@@ -16941,7 +16969,10 @@ impl HandlerCore {
                     self.handle_transform_dispatch(entry, request, inbound_bytes)
                         .await
                 }
-                "transform.boundary" => self.handle_transform_boundary_value(channel, &request),
+                "transform.boundary" => {
+                    self.handle_transform_boundary_value(channel, &request)
+                        .await
+                }
                 "state_sync" => self.handle_state_sync_value(channel, request).await,
                 "agent_drops.append" => self.handle_agent_drops_value(channel, request).await,
                 "note.evaluate" => note_evaluation_protocol_retired(),
