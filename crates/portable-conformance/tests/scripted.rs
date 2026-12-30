@@ -1446,6 +1446,8 @@ enum Rule {
     ChangedBetween,
     /// A gateway bound again that serves the workspace of its first binding.
     RebindsFirst,
+    /// A Bind's workspace id with this text in it folded to the other.
+    FoldsAWorkspace(&'static str, &'static str),
     /// Where nothing is clamped: a Find's limit past this end of its range served at that end.
     ClampsLimit(End),
     /// A Find's deadline past this end of its range served at that end.
@@ -1806,6 +1808,9 @@ impl Provider for Broken {
     ) -> Result<BindAnswer, ProviderError> {
         let mut sent = sent.clone();
         let asked = sent.request.workspace.clone();
+        if let Rule::FoldsAWorkspace(text, other) = self.rule {
+            sent.request.workspace = asked.replace(text, other);
+        }
         match self.first.get(gateway) {
             Some(first) if self.rule == Rule::RebindsFirst => {
                 sent.request.workspace.clone_from(&first.workspace);
@@ -2191,6 +2196,30 @@ fn a_provider_that_breaks_a_rule_fails_the_case_file_that_holds_it_at_the_step_t
             Rule::RebindsFirst,
             "rebind-to-another-workspace.json",
             8,
+            "the binding does not reach",
+        ),
+        (
+            Rule::FoldsAWorkspace("e\u{301}", "\u{e9}"),
+            "workspaces-that-read-alike.json",
+            6,
+            "the binding does not reach",
+        ),
+        (
+            Rule::FoldsAWorkspace("\u{20}", ""),
+            "workspaces-that-read-alike.json",
+            18,
+            "the binding does not reach",
+        ),
+        (
+            Rule::FoldsAWorkspace("C", "c"),
+            "workspaces-that-read-alike.json",
+            30,
+            "the binding does not reach",
+        ),
+        (
+            Rule::FoldsAWorkspace("\u{43e}", "o"),
+            "workspaces-that-read-alike.json",
+            42,
             "the binding does not reach",
         ),
         (

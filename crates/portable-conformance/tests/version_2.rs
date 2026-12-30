@@ -29,7 +29,7 @@ use serde_json::{Map, Value, json};
 fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
     let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
     let own = cases.len();
-    assert_eq!(own, 58);
+    assert_eq!(own, 59);
     cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
     let both = run(&mut serving_a_write(), &cases, "both");
     for case in &both.cases {
@@ -221,6 +221,8 @@ enum Fault {
     PassesOverTheLoss,
     /// Every binding is served as one of alice's.
     BindsAsAlice,
+    /// A Bind's principal with this text in it is folded to the other.
+    FoldsAPrincipal(&'static str, &'static str),
     /// A Find that its scan did not cut answers `partial` with `scan_bound` where another gateway's Find of the same words
     /// is cut behind the same results: the bound is asked of the records ahead of what the binding may see.
     BoundsAheadOfTheReader,
@@ -514,6 +516,26 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::BindsAsAlice, "own-note", 12),
         (Fault::MapsOnVersion1, "own-note", 17),
         (Fault::SendsNoProvenance, "own-note", 7),
+        (
+            Fault::FoldsAPrincipal("e\u{301}", "\u{e9}"),
+            "principals-that-read-alike",
+            5,
+        ),
+        (
+            Fault::FoldsAPrincipal("\u{20}", ""),
+            "principals-that-read-alike",
+            15,
+        ),
+        (
+            Fault::FoldsAPrincipal("C", "c"),
+            "principals-that-read-alike",
+            25,
+        ),
+        (
+            Fault::FoldsAPrincipal("\u{43e}", "o"),
+            "principals-that-read-alike",
+            35,
+        ),
         (Fault::CallsEachResultShared, "own-note", 7),
         (Fault::NamesNoAuthor, "own-note", 8),
         (Fault::SendsACandidatesProvenance, "author-of-a-note", 4),
@@ -2804,6 +2826,9 @@ impl Provider for Faulty {
         let operations = &mut altered.request.operations;
         if self.has(Fault::BindsAsAlice) {
             altered.request.principal = "alice".into();
+        }
+        if let Some(Fault::FoldsAPrincipal(text, other)) = self.fault {
+            altered.request.principal = sent.request.principal.replace(text, other);
         }
         if self.fault == Some(Fault::MapsWithoutTheWord) && !operations.contains(&"reach".into()) {
             operations.push("reach".into());
