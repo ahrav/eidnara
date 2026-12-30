@@ -2516,7 +2516,7 @@ describe("eidnara_memory on an install whose user file names a person", () => {
         expect(forProject.isOptional()).toBe(true);
         expect(forProject.unwrap().type).toBe("boolean");
         expect(forProject.description).toBe(
-            "true keeps a memory that create writes for every session of the project: set it for a fact about the project, never for this user's own preference; left out, the memory is kept for this user alone",
+            "true keeps a memory that create writes for every session of the project: set it for a fact about the project, never for this user's own preference; left out, the memory is kept for this user alone, in a session that has a name",
         );
     });
 

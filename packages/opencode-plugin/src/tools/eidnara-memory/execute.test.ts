@@ -1695,15 +1695,21 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         }
     });
 
-    // Rejects an answer that calls the store busy and hides that the first send, whose answer was lost, stored the note.
-    test("an own create that meets a busy store behind a lost answer names its id, which reads it back", async () => {
+    // Rejects an answer that says of memory alone that it is unavailable and hides that the first send, whose answer was lost, stored the note.
+    test.each([
+        "store_busy",
+        "store_starting",
+        "store_unavailable",
+        "store_unsupported",
+        "queue_full",
+    ])("an own create that meets %s behind a lost answer names its id, which reads it back", async (reason) => {
         const { client, kernel, transport, answer } = route({});
         const send = transport.call.bind(transport);
         let commits = 0;
         transport.call = async (call) => {
             if (call.method !== "kernel.commit") return send(call);
             commits += 1;
-            if (commits > 1) return { state: { kind: "unavailable", reason: "store_busy" } };
+            if (commits > 1) return { state: { kind: "unavailable", reason } };
             await send(call);
             throw new HostCallError("outcome_unknown", "dropped", "connection_dropped");
         };

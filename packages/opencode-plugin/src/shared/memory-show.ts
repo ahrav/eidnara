@@ -17,7 +17,6 @@ import {
     BLOCK_CATEGORIES,
     BLOCK_OFF,
     entersBlock,
-    KEPT_FOR_SEARCH,
     type ListedMemory,
     listedNewest,
     MEMORY_LIST_TITLE,
@@ -25,6 +24,7 @@ import {
     noMemoryText,
     readListedMemory,
     readMemoryRow,
+    toolNoteWords,
     unreadList,
 } from "./memory-list";
 import { markableId } from "./memory-mark-command";
@@ -113,7 +113,7 @@ async function blockSentence(
     }
     // The answer on the marks does not say who disputes it: a session review marks what it replaces so, and the row says that.
     if (isDisputed) return `${cannot} the daemon holds it as disputed.`;
-    if (keptForSearch) return `${cannot} ${KEPT_FOR_SEARCH}.`;
+    if (keptForSearch) return `${cannot} ${toolNoteWords(row)}.`;
     return 'It is not approved for the block; the row does not say why. See the bullet "What stays out of the block" in the README.';
 }
 

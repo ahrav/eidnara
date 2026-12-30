@@ -1169,9 +1169,10 @@ repository.
   that wait in the queue when the user changes their key go out under the new one. The keys are compared when a session
   opens, for the models named then. So what was kept until the configuration names a model of another provider, or turns
   the review on, can go to it under the key of any session of the project. A memory that such a session creates by its
-  tool is the project's, and a review may read it. The rule goes by the keys that a session has while it is open:
-  resumed with the daemon's keys, it offers its earlier messages again and they are learned from, as the harness then
-  sends the conversation under those keys itself.
+  tool is the project's, and a review may read it, unless the session names a person and the call leaves `forProject`
+  out, when it is that person's. The rule goes by the keys that a session has while it is open: resumed with the
+  daemon's keys, it offers its earlier messages again and they are learned from, as the harness then sends the
+  conversation under those keys itself.
 - Evidence: `a_session_with_other_keys_gives_no_text_to_a_model_and_takes_none` in
   `crates/daemon/src/memory_auto_delivery_tests.rs`, and there
   `a_session_with_other_keys_leaves_nothing_for_a_model_that_is_named_later` and

@@ -31,6 +31,7 @@ import {
     renderMemoryList,
 } from "./memory-list";
 import { parseMemoryMarkArgs } from "./memory-mark-command";
+import { renderMemoryShow } from "./memory-show";
 
 const PROJECT = "/repo/project";
 
@@ -1722,14 +1723,29 @@ describe("a rule marked stale", () => {
     });
 });
 
-// Rejects a list that leaves out what the memory tool wrote for one person: a ranked search shows it to nobody, so the
-// README sends the person here for it.
-test("the list shows a note that the agent wrote for one person as that person's", async () => {
+// Rejects a list that leaves out what the memory tool wrote for one person, to which the README sends her, and one that
+// says that a search finds it: a ranked search shows it to nobody.
+test("the list shows a note that the agent wrote for one person as hers, and says that a ranked search does not", async () => {
     const h = harness();
     h.transport.person = ALICE;
     h.byTool(1, "Made up: use tabs.");
+    h.byTool(2, "Made up: cut releases on Tuesdays.");
     h.kernel.scopeIds.set(id(1), aliceScopeId(PROJECT));
-    expect(await h.list()).toContain(
-        `\n- ${id(1)}\n  not in block (written with the memory tool; a search finds it), yours: Made up: use tabs.\n`,
+    const hers = "written with the memory tool; the list and get show it, a ranked search does not";
+    const everybodys = "written with the memory tool; a search finds it";
+    const page = await h.list();
+    expect(page).toContain(
+        [
+            "",
+            `- ${id(2)}`,
+            `  not in block (${everybodys}), the project's: Made up: cut releases on Tuesdays.`,
+            `- ${id(1)}`,
+            `  not in block (${hers}), yours: Made up: use tabs.`,
+            "",
+        ].join("\n"),
     );
+    expect(page).toContain("\nA memory written with the memory tool is not in the block. To have");
+    const shown = async (n: number) => (await renderMemoryShow(h.client, PROJECT, id(n))).text;
+    expect(await shown(1)).toContain(`It cannot enter the block: ${hers}.`);
+    expect(await shown(2)).toContain(`It cannot enter the block: ${everybodys}.`);
 });

@@ -49,7 +49,13 @@ export const MEMORY_LIST_UNAVAILABLE_TITLE = `${MEMORY_LIST_TITLE}: Unavailable`
 const DAEMON_MAY_READ_OFF =
     "The daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.";
 /** Why a row that the memory tool wrote for the search is not in the block. */
-export const KEPT_FOR_SEARCH = "written with the memory tool; a search finds it";
+const KEPT_FOR_SEARCH = "written with the memory tool; a search finds it";
+/** The same for one that is kept for a person: no ranked search returns it, and one that reads the stored rows can. */
+const KEPT_FOR_ONE =
+    "written with the memory tool; the list and get show it, a ranked search does not";
+/** Of a row that the memory tool wrote, why it is not in the block and what shows it. */
+export const toolNoteWords = (row: ReadRow): string =>
+    keptFor(row) === "person" ? KEPT_FOR_ONE : KEPT_FOR_SEARCH;
 /** What follows "it can enter the block" where the plugin loaded `memory.auto_inject.enabled` as off. */
 export const BLOCK_OFF =
     ", but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.";
@@ -107,10 +113,10 @@ export function entersBlock(row: ReadRow): boolean {
 }
 
 /**
- * Which of `rows` the memory tool wrote for the search alone. A captured memory that the tool revised keeps capture's
- * lineage, so it is none of them. A row in `stale` is left out, as the ranked search leaves it out. The set is empty where
- * `readStaleMarks` got no answer, and below a checkout's root, where a session of OpenCode searches the memories of
- * the checkout and not these.
+ * Which of `rows` the memory tool wrote and keeps out of the block, for the project's search or for one person. A
+ * captured memory that the tool revised keeps capture's lineage, so it is none of them. A row in `stale` is left out,
+ * as the ranked search leaves it out. The set is empty where `readStaleMarks` got no answer, and below a checkout's
+ * root, where a session of OpenCode searches the memories of the checkout and not these.
  */
 function keptForSearchByTool(
     client: KernelClient,
@@ -213,7 +219,7 @@ function listedRow(
     isNamed: boolean,
 ): string {
     const place = placeOf(row, withoutRoom);
-    const state = [keptForSearch.has(row) ? `${place} (${KEPT_FOR_SEARCH})` : place];
+    const state = [keptForSearch.has(row) ? `${place} (${toolNoteWords(row)})` : place];
     const owner = isNamed ? keptFor(row) : undefined;
     if (owner !== undefined) state.push(OWNER_WORDS[owner]);
     if (isStale) state.unshift("stale");
@@ -592,7 +598,7 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
         ...(stale === undefined ? ["Which of these are marked stale could not be read."] : []),
         ...(keptForSearch.size > 0
             ? [
-                  "A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).",
+                  `A memory written with the memory tool is ${name === undefined ? "kept for search" : "not in the block"}. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).`,
               ]
             : []),
         ...(contested
