@@ -123,6 +123,25 @@ limit serves again, and one past the limit stays refused as stale, as the list
 above states. The window is the build's duration, bounded by
 `supervisor_slice_ms`.
 
+### The live set of a window
+
+Schema version 9 adds the table `live_set`: for each source class the count of
+the family's live occurrences and a sum of their identifiers
+(`crates/retrieval/src/live_set.rs`). The two functions that write an occurrence
+and its tombstone move it in the transaction that writes the row. A catch-up
+episode holds each window against it: ahead of the local transaction it reads
+the family's set at its checkpoint and what the kernel states arrived and left
+between that checkpoint and the window's end
+(`crates/kernel/src/source_export.rs#live_source_changes_by_history`, a read of
+the commit history and the registry), and it applies the batch through
+`crates/retrieval/src/batch.rs#apply_batch_verified`. A batch that ends with
+another count or another sum than the two together state is rolled back whole,
+the episode ends `Blocked::WindowIncomplete`, and the window is not
+acknowledged. The comparison is between sets of identifiers: it says nothing of
+payload bytes, exact keys or queued embedding work, and a build still verifies
+those against a second export. By the rule under Source classes, a family of an
+earlier schema version fails `SchemaMismatch` and rebuilds from the Kernel.
+
 ## Rebuilds of a Current family
 
 A slice over a Current record reports `SliceOutcome::Rebuild(cause)` when the
