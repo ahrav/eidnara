@@ -24,7 +24,7 @@ use super::scene::*;
 use super::support::data_files::holding;
 use super::support::kernel_daemon::{
     KernelDaemon, SESSION, candidate, commit_request, object_ids, retire_decision, state_kind,
-    state_reason, verdicts,
+    state_reason,
 };
 
 /// A route that names a principal, or none.
@@ -701,7 +701,7 @@ async fn of_two_hand_ins_at_once_the_higher_order_stands() {
         let submitted = Arc::new(AtomicUsize::new(0));
         let ask = async |host: &Host<'_>, order: i64, gate: &Arc<Semaphore>| {
             let operation = refer(&key, order, order, &["larkmoss"]);
-            let name = format!("{key}@{order}");
+            let name = format!("race-{round}-{order}");
             let request = commit_request(daemon.project(), &name, &name, vec![operation]);
             let (gate, submitted) = (Arc::clone(gate), Arc::clone(&submitted));
             let unit = (daemon.handler())
@@ -729,11 +729,16 @@ async fn of_two_hand_ins_at_once_the_higher_order_stands() {
             }
             writer.execute_batch("ROLLBACK").unwrap();
         };
-        let (first, second, ()) = tokio::join!(
-            ask(&alice, orders[0], &gates[0]),
-            ask(&again, orders[1], &gates[1]),
-            hold
-        );
+        // A request that ended early would leave the hold waiting for good.
+        let race = async {
+            tokio::join!(
+                ask(&alice, orders[0], &gates[0]),
+                ask(&again, orders[1], &gates[1]),
+                hold
+            )
+        };
+        let race = tokio::time::timeout(Duration::from_secs(60), race).await;
+        let (first, second, ()) = race.expect("both requests end");
         let expected = if orders == [4, 5] {
             [written(4, 4), written(5, 5)]
         } else {
@@ -747,9 +752,9 @@ async fn of_two_hand_ins_at_once_the_higher_order_stands() {
 }
 
 /// A project's delete takes the words of each principal's references. Behind it the order stands: a hand-in at it is
-/// refused and one above it takes effect.
+/// refused and one above it takes effect. A reference of the same principal in another project stands as it was.
 ///
-/// Rejects a domain that the delete passes over, and an order that goes with the text.
+/// Rejects a domain that the delete passes over, an order that goes with the text, and a delete by principal.
 #[tokio::test]
 async fn a_projects_delete_takes_the_references_and_leaves_the_order() {
     let daemon = KernelDaemon::start().await;
@@ -762,12 +767,20 @@ async fn a_projects_delete_takes_the_references_and_leaves_the_order() {
         .await;
     bob.send(refer("cairnfold/7", 1, 9, &["juniperlode"])).await;
     assert_eq!(standing_words(root, &words), words);
+    let elsewhere = tempfile::tempdir().unwrap();
+    let elsewhere = std::fs::canonicalize(elsewhere.path()).unwrap();
+    let away = Host::open_at(&daemon, &elsewhere, 24, "test", Some("alice")).await;
+    away.send(refer("thistlecairn", 2, 7, &["quillmarsh"]))
+        .await;
+    let stands = [(r#"["thistlecairn",2,["quillmarsh"]]"#.to_owned(), 7)];
+    assert_eq!(references(&away.page("quillmarsh", DOMAIN).await), stands);
     let nobody = Host::open(&daemon, 23, None).await;
     let deleted = nobody.committed("delete", vec![delete()]).await;
     assert_eq!(
         (erased(&deleted), standing_words(root, &words)),
         (&done(), vec![])
     );
+    assert_eq!(references(&away.page("quillmarsh", DOMAIN).await), stands);
     let kept = alice
         .send(refer("vesselthorn/41", 3, 4, &["larkmoss"]))
         .await;
@@ -1128,25 +1141,29 @@ async fn no_verdict_tells_another_route_of_a_reference() {
             "destination": "local", "candidates": asked,
         });
         let answer = daemon.call_on(host.route, request).await;
-        let judged = verdicts(&answer).into_iter();
-        judged.map(|(_, verdict)| verdict).collect::<Vec<_>>()
+        answer["verdicts"].clone()
+    };
+    // The one that stands is the newest hand-in's, asked at its order.
+    let live = object_ids(&alice.page("larkmoss", DOMAIN).await).remove(0);
+    let expected = |own: bool| -> Value {
+        let verdicts = asked.iter().map(|asked| {
+            let (id, order) = (&asked["object_id"], &asked["source_revision"]);
+            let verdict = if id == "older" {
+                "stale"
+            } else if own && *id == *live && *order == 5 {
+                "ok"
+            } else {
+                "retracted"
+            };
+            json!({"object_id": id, "verdict": verdict})
+        });
+        verdicts.collect()
     };
     for other in [&bob, &nobody] {
-        let told = told(other).await;
-        assert_eq!(told[..9], ["retracted"; 9]);
-        assert_eq!(told[9..], ["stale"]);
+        assert_eq!(told(other).await, expected(false));
     }
-    let own = told(&alice).await;
-    assert_eq!(
-        own.iter().filter(|verdict| *verdict == "ok").count(),
-        1,
-        "{own:?}"
-    );
-    assert_eq!(
-        own.iter().filter(|verdict| *verdict == "retracted").count(),
-        8,
-        "{own:?}"
-    );
+    assert_eq!(told(&alice).await, expected(true));
+    assert!(expected(true) != expected(false), "{live} is asked for");
 }
 
 /// A key or a field in which the store's scanner finds a secret is refused, with nothing written, so that no page
