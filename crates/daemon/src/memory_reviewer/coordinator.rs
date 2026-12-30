@@ -32,7 +32,7 @@ use crate::kernel_routes::STORE_JOBS;
 use crate::model_usage::Call;
 
 use super::broker::{
-    Alias, EvidenceBroker, QuestionTemplate, ReferenceExpectation, Refusal, RefusalCode,
+    APART, Alias, EvidenceBroker, QuestionTemplate, ReferenceExpectation, Refusal, RefusalCode,
     RenderedBuffer, RunBinding, decision_derived, originating_decision, refuse,
 };
 use super::classifier::ClassifierRoute;
@@ -374,6 +374,7 @@ impl Coordinator {
             side_renewal: None,
             review: None,
             later_evidence: Vec::new(),
+            memory_apart: false,
             stage_one_by_review_model: false,
             withheld_later: None,
         };
@@ -552,6 +553,8 @@ struct Run<'a> {
     review: Option<ReviewState>,
     /// The evidence ids of the later references in `review` that count as evidence against the memory.
     later_evidence: Vec<String>,
+    /// The opening put a line of the host's behind the memory's text ([`APART`]). A revised text that ends in it was copied from the prompt, and loses it.
+    memory_apart: bool,
     /// Set once a request to an unproven default stage-1 model failed: the review model answers the run's remaining stage-1 attempts.
     stage_one_by_review_model: bool,
     /// The refusal of a later reference that counts as evidence, that the store still holds, and that the policy withheld from the model. A review with one records no keep.
@@ -730,7 +733,11 @@ impl Run<'_> {
                         return self.settle(&broker, result);
                     }
                 }
-                Step::Propose(outcome) => {
+                Step::Propose(mut outcome) => {
+                    if let Some(text) = outcome.new_text.as_mut().filter(|_| self.memory_apart) {
+                        let kept = text.trim_end().strip_suffix(APART.trim_end());
+                        *text = kept.unwrap_or(text).to_string();
+                    }
                     let bound = tokio::task::block_in_place(|| {
                         bind_proposal(
                             &self.coordinator.store,
@@ -774,7 +781,10 @@ impl Run<'_> {
                     }
                     _ => RelatedMemoryDiscovery::new(text),
                 };
-                self.push_labeled(broker, read.buffer);
+                // A stored memory can end in a key's name and `=`. The render check would take the closing marker for its value, and the memory would get no review. Behind every other reference that refusal stands: a value can open the next one.
+                self.memory_apart = text.trim_end().ends_with('=');
+                let close = if self.memory_apart { APART } else { "\n" };
+                self.push_labeled(broker, read.buffer, close);
             }
             Err(Refusal {
                 code:
@@ -850,7 +860,7 @@ impl Run<'_> {
                             }
                             Relation::Earlier => {}
                         }
-                        self.push_labeled(broker, read.buffer);
+                        self.push_labeled(broker, read.buffer, "\n");
                     }
                     Err(refusal) => {
                         if fact.relation == Relation::Later && review.takes(fact.writer) {
@@ -1470,8 +1480,8 @@ impl Run<'_> {
         }
     }
 
-    /// Appends a buffer to the transcript between host markers naming its alias and carrying the run's token, so the model can tell where each reference's bytes start and end, cite by alias, and never mistake marker-shaped evidence text for a boundary. Every other host text frames itself on its own line.
-    fn push_labeled(&mut self, broker: &EvidenceBroker, buffer: RenderedBuffer) {
+    /// Appends a buffer to the transcript between host markers naming its alias and carrying the run's token, so the model can tell where each reference's bytes start and end, cite by alias, and never mistake marker-shaped evidence text for a boundary. Every other host text frames itself on its own line. The closing marker stands behind `close`.
+    fn push_labeled(&mut self, broker: &EvidenceBroker, buffer: RenderedBuffer, close: &str) {
         let Some(alias) = buffer.tag().alias.clone() else {
             self.transcript.push(buffer);
             return;
@@ -1481,7 +1491,11 @@ impl Run<'_> {
             self.transcript.push(label);
         }
         self.transcript.push(buffer);
-        if let Some(end) = marker(format!("\n[/{} {}]\n", alias.as_str(), self.marker_token)) {
+        if let Some(end) = marker(format!(
+            "{close}[/{} {}]\n",
+            alias.as_str(),
+            self.marker_token
+        )) {
             self.transcript.push(end);
         }
     }
@@ -1537,7 +1551,7 @@ impl Run<'_> {
         match outcome {
             Ok(buffers) => {
                 for buffer in buffers {
-                    self.push_labeled(broker, buffer);
+                    self.push_labeled(broker, buffer, "\n");
                 }
             }
             Err(refusal) => refused(broker, &mut self.transcript, &refusal),

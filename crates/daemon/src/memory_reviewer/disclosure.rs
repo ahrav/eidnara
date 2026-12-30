@@ -267,7 +267,7 @@ pub fn prepare_body(
     let content = String::from_utf8(content).map_err(|_| DisclosureRefusal::PromptNotUtf8)?;
     // A tool's output can hold control characters, and the host refuses a prompt that holds a NUL. Each is a space from here on, ahead of the check, the digest and the size; one byte takes the place of one, so each tag's range holds.
     let content = blank_controls(&content).unwrap_or(content);
-    // Each buffer passed the render check alone; the assembled prompt is checked whole so a secret or marker split across two buffers cannot reach the provider.
+    // Each buffer passed the render check alone; the assembled prompt is checked whole so a secret or marker split across two buffers cannot reach the provider. One pair is not read: a memory that ends in a key's name and `=`, and a value that opens the text behind it.
     check_render(format!("{system_text}{content}").as_bytes(), None)
         .map_err(|_| DisclosureRefusal::RenderCheck)?;
     let request = MessagesRequest {
@@ -744,7 +744,7 @@ impl Disclosure<'_> {
         Ok(())
     }
 
-    /// The checks a stage-1 request passes before its marker: the broker judged its disclosures for the configured model, the hold names the live Memory Store, every alias the state quotes still stands, the hold covers their evidence, and `request` passes the size bound and the render check. Each quoted text passed the render check when the broker read it; the request is checked in both forms it takes, as the JSON text that leaves the host ([`check_json`]) and as the plain texts in order, which is what the decider reads once the JSON is parsed. A secret or marker formed where two fields meet stays with the host. Returns the digest of the policy union the request discloses under.
+    /// The checks a stage-1 request passes before its marker: the broker judged its disclosures for the configured model, the hold names the live Memory Store, every alias the state quotes still stands, the hold covers their evidence, and `request` passes the size bound and the render check. Each quoted text passed the render check when the broker read it; the request is checked in both forms it takes, as the JSON text that leaves the host ([`check_json`]) and as the plain texts in order, which is what the decider reads once the JSON is parsed. A secret or marker formed where two references meet stays with the host. Returns the digest of the policy union the request discloses under.
     fn admit_stage_one(
         &self,
         review: &ReviewState,
@@ -1134,6 +1134,36 @@ mod tests {
         assert!(check_render(block.plain_text().as_bytes(), None).is_err());
         assert_eq!(
             admits_request(&block, &block.state_json()),
+            Err(DisclosureRefusal::RenderCheck)
+        );
+
+        // One reference ends in a key's name and the next holds its value: the JSON's strings pass, and the plain texts read as one do not.
+        let value = ["Qd6Gj5", "Cc3Ly4"].concat();
+        let split = user_statement(vec![
+            reference("ref-3", Writer::User, "Set UPLOAD_PASSWORD="),
+            reference("ref-4", Writer::User, &value),
+        ]);
+        assert_eq!(check_json(&split.state_json()), Ok(()));
+        assert_eq!(
+            admits_request(&split, &split.state_json()),
+            Err(DisclosureRefusal::RenderCheck)
+        );
+
+        // A memory that ends in a key's name takes no text behind it for a value. One that holds a value is refused.
+        let of_memory = |memory: &str| ReviewState {
+            memory: memory.to_owned(),
+            ..user_statement(vec![reference("ref-3", Writer::User, "It is set now.")])
+        };
+        let empty = of_memory("User stated: End it with UPLOAD_PASSWORD=");
+        assert_eq!(admits_request(&empty, &empty.state_json()), Ok(()));
+        let held = of_memory(&format!("User stated: Set UPLOAD_PASSWORD={value}"));
+        assert_eq!(
+            admits_request(&held, &held.state_json()),
+            Err(DisclosureRefusal::RenderCheck)
+        );
+        // The bytes that leave are judged too, not the state alone.
+        assert_eq!(
+            admits_request(&empty, &held.state_json()),
             Err(DisclosureRefusal::RenderCheck)
         );
 
