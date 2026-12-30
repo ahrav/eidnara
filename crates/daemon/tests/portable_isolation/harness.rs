@@ -891,23 +891,28 @@ fn findings() -> Vec<Finding> {
     registry(include_str!("findings.tsv"))
 }
 
-/// The rows of a registry's `text`, in its order. A row fails that has not six fields, whose verdict is none of
+/// The rows of a registry's `text`, in its order. A line that opens with `#` and an empty line are no rows, as the
+/// evaluator's reader of the fault registry holds them. A row fails, by the number of its line counted from 1, that has
+/// not six fields, whose verdict is none of
 /// [`VERDICTS`], whose unit is no `U`, `T` or `#` and a number in digits with no zero ahead, or whose answer is empty.
 fn registry(text: &'static str) -> Vec<Finding> {
-    let lines = text.lines();
+    let lines = text.lines().enumerate();
     lines
-        .filter(|line| !line.starts_with('#'))
-        .map(|line| {
+        .filter(|(_, line)| !line.is_empty() && !line.starts_with('#'))
+        .map(|(place, line)| {
+            let at = format!("findings.tsv, line {}", place + 1);
             let fields: Vec<&str> = line.split('\t').collect();
             let [name, case, verdict, class, unit, answer] = fields[..] else {
-                panic!("a row of the registry has not six fields: {line:?}");
+                panic!(
+                    "{at}: a row of the registry has not six fields with a tab between: {line:?}"
+                );
             };
             let number = unit.strip_prefix(['U', 'T', '#']).unwrap_or_default();
             let numbered = number.starts_with(|first| matches!(first, '1'..='9'))
                 && number.bytes().all(|digit| digit.is_ascii_digit());
             assert!(
                 VERDICTS.contains(&verdict) && numbered && !answer.is_empty(),
-                "a row's verdict is none of {VERDICTS:?}, its unit no U, T or # and a number, or its answer empty: {line:?}"
+                "{at}: a row's verdict is none of {VERDICTS:?}, its unit no U, T or # and a number, or its answer empty: {line:?}"
             );
             Finding {
                 name,
@@ -1774,6 +1779,26 @@ fn a_row_with_a_verdict_of_neither_word_fails_the_reader() {
         registry("9.1\t9\thost alone\tnone\tU1\tan answer");
     });
     assert!(refused.contains("a row's verdict is none of"), "{refused}");
+}
+
+/// An empty line is no row, and a row that fails is named by its line. A reader that takes an empty line for a row
+/// fails every case's test for a line feed at the file's end, and one that names no line prints a row of spaces in
+/// which the engineer counts six fields.
+#[test]
+fn the_reader_passes_over_an_empty_line_and_names_a_failed_rows_line() {
+    let rows = registry("# a comment\n\n9.1\t9\tDIFFERS\tnone\tU1\tan answer\n\n");
+    let names: Vec<&str> = rows.iter().map(|row| row.name).collect();
+    assert_eq!(names, ["9.1"]);
+    let spaced = failure(|| {
+        registry("# a comment\n\n9.1 9 DIFFERS none U1 an answer\n");
+    });
+    let held =
+        "findings.tsv, line 3: a row of the registry has not six fields with a tab between: ";
+    assert!(spaced.starts_with(held), "{spaced}");
+    let worded = failure(|| {
+        registry("9.1\t9\tDIFFERS\tnone\tU1\tan answer\n9.2\t9\tdiffers\tnone\tU1\tan answer");
+    });
+    assert!(worded.starts_with("findings.tsv, line 2: "), "{worded}");
 }
 
 /// Prints the counts line: one for each row of the registry, in the row's class.
