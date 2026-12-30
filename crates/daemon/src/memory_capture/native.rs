@@ -2548,6 +2548,7 @@ impl CaptureWork {
                 if different.clone().next().is_some() {
                     if let Some(copy) = plan.selected_copy(states_whole, prose, joined) {
                         memory.duplicate_of = Some(copy);
+                        memory.lifetime = joined.lifetime;
                         return true;
                     }
                     let stands = outlives || super::outlives_its_task(joined);

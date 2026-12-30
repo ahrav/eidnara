@@ -6264,6 +6264,56 @@ async fn a_repeat_behind_two_failures_that_a_reading_leads_settles_the_contest_o
     }
 }
 
+/// The user repeats a contested rule. The extractor calls the words a request, and names
+/// another rule or none as what they repeat; a reading calls them lasting. At the stage of
+/// two the repeat is the rule's copy with the reading's class and settles the contest. At
+/// the other stages a request that names another rule keeps its class and settles none.
+#[tokio::test]
+async fn a_request_behind_two_failures_a_reading_calls_lasting_settles_its_contest() {
+    for (failures, named, settles) in [
+        (1, Some(RETRY_PLAN), false),
+        (2, Some(RETRY_PLAN), true),
+        (2, None, true),
+    ] {
+        let (handler, store, _dir, project, statement, _) = contested_limit_store().await;
+        approve_each(&handler, [RETRY_PLAN]).await;
+        let read = json!([lasting(LIMIT_300, None)]);
+        let no_change = ("words of no message", "retry");
+        let message = (LIMIT_300, failures);
+        let plan = plan_of_a_change(
+            &handler,
+            &store,
+            &project,
+            message,
+            read,
+            no_change,
+            |rows| {
+                let named = named.map(|text| offered_id(rows, &stated(text), None));
+                json!([{"category": "PROJECT_RULES", "content": "A limit.", "quote": LIMIT_300,
+                "speaker": "user", "lifetime": "request", "duplicate_of": named}])
+            },
+        )
+        .await;
+        let memory = &plan["memories"][0];
+        assert_eq!(
+            memory["duplicate_of"],
+            statement.as_str(),
+            "{failures}, {named:?}: {plan}"
+        );
+        let rows = memory_rows(&handler, &project);
+        let limits: Vec<_> = rows
+            .iter()
+            .filter(|row| row.1 == stated(LIMIT_300))
+            .collect();
+        let is_settled = limits[0].3.get("contested_by").is_none();
+        assert_eq!(
+            (limits.len(), is_settled),
+            (1, settles),
+            "{failures}, {named:?}: {rows:?}"
+        );
+    }
+}
+
 /// Two approved rows hold the same words, and the one selected first belongs to
 /// another writer. The request leaves it out, and the prompt's ceiling drops the
 /// other, which stays ahead of it for the repeat.
