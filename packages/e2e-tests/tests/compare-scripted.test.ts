@@ -404,9 +404,22 @@ async function scoresOf(dir: string, labels: string): Promise<any[]> {
 /** The limit of what can build the fixture or the scoring step through cargo first. */
 const BUILDING_MS = 1_500_000;
 
+/** Keeps a proxy of the environment from being asked for the loopback too, and returns what sets the names back. */
+function loopbackUnproxied(): () => void {
+    const before = ["NO_PROXY", "no_proxy"].map((name) => [name, process.env[name]] as const);
+    for (const [name, value] of before)
+        process.env[name] = [value, "127.0.0.1", "localhost"].filter(Boolean).join();
+    return () => {
+        for (const [name, value] of before) {
+            if (value === undefined) delete process.env[name];
+            else process.env[name] = value;
+        }
+    };
+}
+
 describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", () => {
     let root = "";
-    const proxied = new Map<string, string | undefined>();
+    let proxied = () => {};
     let main: Run;
     let off: Run;
     let short: Run;
@@ -493,13 +506,7 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
     }
 
     beforeAll(async () => {
-        // A proxy of the environment would else be asked for the loopback too.
-        for (const name of ["NO_PROXY", "no_proxy"]) {
-            proxied.set(name, process.env[name]);
-            process.env[name] = [process.env[name], "127.0.0.1", "localhost"]
-                .filter(Boolean)
-                .join();
-        }
+        proxied = loopbackUnproxied();
         root = realpathSync(mkdtempSync(join(tmpdir(), "compare-")));
         main = await run("main", { upstream: mainModel }, split.labels);
         off = await run("off", { means: ["none", "eidnara_off"] }, split.labels);
@@ -507,10 +514,7 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
     }, BUILDING_MS);
 
     afterAll(() => {
-        for (const [name, value] of proxied) {
-            if (value === undefined) delete process.env[name];
-            else process.env[name] = value;
-        }
+        proxied();
         rmSync(root, { recursive: true, force: true });
     });
 
@@ -1353,6 +1357,16 @@ describe.skipIf(!rustPrereqs.ok)("the misses of an arm, scored", () => {
 });
 
 describe.skipIf(!active)("the harness of an arm", () => {
+    let proxied = () => {};
+    let fixtureBin = "";
+
+    beforeAll(async () => {
+        proxied = loopbackUnproxied();
+        fixtureBin = await buildDirectHostFixture();
+    }, BUILDING_MS);
+
+    afterAll(() => proxied());
+
     /** What `npm_config_offline` is in the environment of the harness that the arm `name` starts for a session. */
     async function offlineOf(name: string): Promise<string | undefined> {
         const root = realpathSync(mkdtempSync(join(tmpdir(), "offline-")));
@@ -1360,7 +1374,7 @@ describe.skipIf(!active)("the harness of an arm", () => {
         mkdirSync(workdir);
         const refusing = () => Promise.reject(new Error("an arm with no prompt forwards no call"));
         const others = { sandboxDir: "", enforceWindow: false, onCall: () => undefined };
-        const places = { root, resultsDir: root, workdir, fixtureBin: "/nonexistent/fixture" };
+        const places = { root, resultsDir: root, workdir, fixtureBin };
         const arm = makeArm(armSpec(name), { ...places, ...others, upstream: refusing });
         try {
             await arm.start();
@@ -1374,10 +1388,20 @@ describe.skipIf(!active)("the harness of an arm", () => {
         }
     }
 
+    // An arm of each kind that a run starts, each within the 300 s of the tests that start one such arm.
     it("starts OpenCode with npm offline, and Pi with no word of its own on that", async () => {
-        expect(await offlineOf("oc-off")).toBe("true");
-        expect(await offlineOf("pi-off")).toBe(process.env.npm_config_offline);
-    }, 120_000);
+        // A harness inherits this process's word on npm, so for the test that word is another than the arm's.
+        const own = process.env.npm_config_offline;
+        process.env.npm_config_offline = "false";
+        try {
+            for (const name of ["oc-off", "oc-keyed", "oc-on"])
+                expect([name, await offlineOf(name)]).toEqual([name, "true"]);
+            expect(await offlineOf("pi-on")).toBe("false");
+        } finally {
+            if (own === undefined) delete process.env.npm_config_offline;
+            else process.env.npm_config_offline = own;
+        }
+    }, 1_200_000);
 });
 
 describe.skipIf(active || !REQUIRED)("a scripted comparison in OpenCode: prerequisites", () => {
