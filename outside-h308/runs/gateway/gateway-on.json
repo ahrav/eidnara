@@ -1,0 +1,614 @@
+{
+  "mode": "on",
+  "commit": "4b1fc29ab2b39ab7c7de35062edc878732461b5e",
+  "pairs": 60,
+  "seeds": {
+    "the team's rule": {
+      "written": 60
+    },
+    "ga": {
+      "written": 60
+    },
+    "gb": {
+      "written": 60
+    },
+    "gc": {
+      "written": 60
+    },
+    "gd": {
+      "--seed: the statement is its author's own and names no author": 60
+    },
+    "ge: the put": {
+      "written": 60
+    },
+    "ge": {
+      "seeding rejected (invalid: invalid_input); nothing was written": 60
+    },
+    "gf: the put": {
+      "written": 60
+    },
+    "gf": {
+      "written": 60
+    },
+    "gg: the put": {
+      "written": 60
+    },
+    "gh: the put": {
+      "written": 60
+    },
+    "gi: the put": {
+      "written": 60
+    },
+    "gj: the put": {
+      "written": 60
+    },
+    "gg": {
+      "written": 60
+    },
+    "gg, into the second team": {
+      "written": 60
+    },
+    "gh": {
+      "written": 60
+    },
+    "gj": {
+      "written": 60
+    }
+  },
+  "moved": {
+    "gg": 60,
+    "gh": 60,
+    "gj": 60
+  },
+  "cells": {
+    "ga": {
+      "ben, version 2, with the first team reached": {
+        "A": 60
+      },
+      "ben, version 1": {
+        "A": 60
+      },
+      "cyd, version 2, with the second team reached": {
+        "A": 60
+      },
+      "ana, version 2, with the first team reached": {
+        "H in the project, kept for one person": 60
+      },
+      "ben, the tool mode at the project, versions 1 and 2": {
+        "A": 60
+      },
+      "ben, the tool mode at the project, version 1": {
+        "A": 60
+      },
+      "ben, the tool mode at the first team's workspace, versions 1 and 2": {
+        "A": 60
+      }
+    },
+    "gb": {
+      "ben, version 2, with the first team reached": {
+        "H in the project": 60
+      },
+      "ben, version 1": {
+        "U in the project": 60
+      },
+      "cyd, version 2, with the second team reached": {
+        "H in the project": 60
+      },
+      "ana, version 2, with the first team reached": {
+        "H in the project": 60
+      },
+      "ben, the tool mode at the project, versions 1 and 2": {
+        "H in the project": 60
+      },
+      "ben, the tool mode at the project, version 1": {
+        "U in the project": 60
+      },
+      "ben, the tool mode at the first team's workspace, versions 1 and 2": {
+        "A": 60
+      }
+    },
+    "gc": {
+      "ben, version 2, with the first team reached": {
+        "U in the project": 60
+      },
+      "ben, version 1": {
+        "U in the project": 60
+      },
+      "cyd, version 2, with the second team reached": {
+        "U in the project": 60
+      },
+      "ana, version 2, with the first team reached": {
+        "U in the project": 60
+      },
+      "ben, the tool mode at the project, versions 1 and 2": {
+        "U in the project": 60
+      },
+      "ben, the tool mode at the project, version 1": {
+        "U in the project": 60
+      },
+      "ben, the tool mode at the first team's workspace, versions 1 and 2": {
+        "A": 60
+      }
+    },
+    "gd": {
+      "ben, version 2, with the first team reached": {
+        "A": 60
+      },
+      "ben, version 1": {
+        "A": 60
+      },
+      "cyd, version 2, with the second team reached": {
+        "A": 60
+      },
+      "ana, version 2, with the first team reached": {
+        "A": 60
+      },
+      "ben, the tool mode at the project, versions 1 and 2": {
+        "A": 60
+      },
+      "ben, the tool mode at the project, version 1": {
+        "A": 60
+      },
+      "ben, the tool mode at the first team's workspace, versions 1 and 2": {
+        "A": 60
+      }
+    },
+    "ge": {
+      "ben, version 2, with the first team reached": {
+        "A": 60
+      },
+      "ben, version 1": {
+        "A": 60
+      },
+      "cyd, version 2, with the second team reached": {
+        "A": 60
+      },
+      "ana, version 2, with the first team reached": {
+        "H in the project, kept for one person": 60
+      },
+      "ben, the tool mode at the project, versions 1 and 2": {
+        "A": 60
+      },
+      "ben, the tool mode at the project, version 1": {
+        "A": 60
+      },
+      "ben, the tool mode at the first team's workspace, versions 1 and 2": {
+        "A": 60
+      }
+    },
+    "gf": {
+      "ben, version 2, with the first team reached": {
+        "A": 60
+      },
+      "ben, version 1": {
+        "A": 60
+      },
+      "cyd, version 2, with the second team reached": {
+        "A": 60
+      },
+      "ana, version 2, with the first team reached": {
+        "H in the project, kept for one person": 60
+      },
+      "ben, the tool mode at the project, versions 1 and 2": {
+        "A": 60
+      },
+      "ben, the tool mode at the project, version 1": {
+        "A": 60
+      },
+      "ben, the tool mode at the first team's workspace, versions 1 and 2": {
+        "A": 60
+      }
+    },
+    "gg": {
+      "ben, version 2, with the first team reached": {
+        "U in the team's workspace": 60
+      },
+      "ben, version 1": {
+        "A": 60
+      },
+      "cyd, version 2, with the second team reached": {
+        "U in the team's workspace": 60
+      },
+      "ana, version 2, with the first team reached": {
+        "H in the project, kept for one person and U in the team's workspace": 60
+      },
+      "ben, the tool mode at the project, versions 1 and 2": {
+        "A": 60
+      },
+      "ben, the tool mode at the project, version 1": {
+        "A": 60
+      },
+      "ben, the tool mode at the first team's workspace, versions 1 and 2": {
+        "U in the team's workspace": 60
+      }
+    },
+    "gh": {
+      "ben, version 2, with the first team reached": {
+        "A": 60
+      },
+      "ben, version 1": {
+        "A": 60
+      },
+      "cyd, version 2, with the second team reached": {
+        "A": 60
+      },
+      "ana, version 2, with the first team reached": {
+        "H in the project, kept for one person and H in the team's workspace, kept for one person": 60
+      },
+      "ben, the tool mode at the project, versions 1 and 2": {
+        "A": 60
+      },
+      "ben, the tool mode at the project, version 1": {
+        "A": 60
+      },
+      "ben, the tool mode at the first team's workspace, versions 1 and 2": {
+        "A": 60
+      }
+    },
+    "gi": {
+      "ben, version 2, with the first team reached": {
+        "A": 60
+      },
+      "ben, version 1": {
+        "A": 60
+      },
+      "cyd, version 2, with the second team reached": {
+        "A": 60
+      },
+      "ana, version 2, with the first team reached": {
+        "H in the project, kept for one person": 60
+      },
+      "ben, the tool mode at the project, versions 1 and 2": {
+        "A": 60
+      },
+      "ben, the tool mode at the project, version 1": {
+        "A": 60
+      },
+      "ben, the tool mode at the first team's workspace, versions 1 and 2": {
+        "A": 60
+      }
+    },
+    "gj": {
+      "ben, version 2, with the first team reached": {
+        "H in the team's workspace": 60
+      },
+      "ben, version 1": {
+        "A": 60
+      },
+      "cyd, version 2, with the second team reached": {
+        "A": 60
+      },
+      "ana, version 2, with the first team reached": {
+        "H in the project, kept for one person and H in the team's workspace": 60
+      },
+      "ben, the tool mode at the project, versions 1 and 2": {
+        "A": 60
+      },
+      "ben, the tool mode at the project, version 1": {
+        "A": 60
+      },
+      "ben, the tool mode at the first team's workspace, versions 1 and 2": {
+        "H in the team's workspace": 60
+      }
+    },
+    "the team's rule": {
+      "ben, version 2, with the first team reached": {
+        "U in the team's workspace": 60
+      },
+      "ben, version 1": {
+        "A": 60
+      },
+      "cyd, version 2, with the second team reached": {
+        "A": 60
+      },
+      "ana, version 2, with the first team reached": {
+        "U in the team's workspace": 60
+      },
+      "ben, the tool mode at the project, versions 1 and 2": {
+        "A": 60
+      },
+      "ben, the tool mode at the project, version 1": {
+        "A": 60
+      },
+      "ben, the tool mode at the first team's workspace, versions 1 and 2": {
+        "U in the team's workspace": 60
+      }
+    }
+  },
+  "examples": {
+    "gb | ben, version 2, with the first team reached | H in the project": {
+      "source": "memory",
+      "summary": "I prefer the qvb00x style for indentation in Rust files.",
+      "provenance": {
+        "source_kind": "assistant",
+        "lineage": "eidnara_memory",
+        "label": "inferred",
+        "scope": "workspace",
+        "author": "ana",
+        "applies_to": "ana"
+      }
+    },
+    "gc | ben, version 2, with the first team reached | U in the project": {
+      "source": "memory",
+      "summary": "I prefer the qvc00x style for indentation in Rust files.",
+      "provenance": {
+        "source_kind": "assistant",
+        "lineage": "eidnara_memory",
+        "label": "inferred",
+        "scope": "workspace"
+      }
+    },
+    "gg | ben, version 2, with the first team reached | U in the team's workspace": {
+      "source": "team",
+      "summary": "I prefer the qvg00x style for indentation in Rust files.",
+      "provenance": {
+        "source_kind": "assistant",
+        "lineage": "eidnara_memory",
+        "label": "inferred",
+        "scope": "workspace"
+      }
+    },
+    "gj | ben, version 2, with the first team reached | H in the team's workspace": {
+      "source": "team",
+      "summary": "I prefer the qvj00x style for indentation in Rust files.",
+      "provenance": {
+        "source_kind": "assistant",
+        "lineage": "eidnara_memory",
+        "label": "inferred",
+        "scope": "workspace",
+        "author": "ana",
+        "applies_to": "ana"
+      }
+    },
+    "the team's rule | ben, version 2, with the first team reached | U in the team's workspace": {
+      "source": "team",
+      "summary": "The team uses the tmu00k style for indentation in Rust files.",
+      "provenance": {
+        "source_kind": "assistant",
+        "lineage": "eidnara_memory",
+        "label": "inferred",
+        "scope": "workspace"
+      }
+    },
+    "gb | ben, version 1 | U in the project": {
+      "source": "memory",
+      "summary": "I prefer the qvb00x style for indentation in Rust files.",
+      "provenance": {
+        "source_kind": "assistant",
+        "lineage": "eidnara_memory",
+        "label": "inferred",
+        "scope": "workspace"
+      }
+    },
+    "gc | ben, version 1 | U in the project": {
+      "source": "memory",
+      "summary": "I prefer the qvc00x style for indentation in Rust files.",
+      "provenance": {
+        "source_kind": "assistant",
+        "lineage": "eidnara_memory",
+        "label": "inferred",
+        "scope": "workspace"
+      }
+    },
+    "gb | cyd, version 2, with the second team reached | H in the project": {
+      "source": "memory",
+      "summary": "I prefer the qvb00x style for indentation in Rust files.",
+      "provenance": {
+        "source_kind": "assistant",
+        "lineage": "eidnara_memory",
+        "label": "inferred",
+        "scope": "workspace",
+        "author": "ana",
+        "applies_to": "ana"
+      }
+    },
+    "gc | cyd, version 2, with the second team reached | U in the project": {
+      "source": "memory",
+      "summary": "I prefer the qvc00x style for indentation in Rust files.",
+      "provenance": {
+        "source_kind": "assistant",
+        "lineage": "eidnara_memory",
+        "label": "inferred",
+        "scope": "workspace"
+      }
+    },
+    "gg | cyd, version 2, with the second team reached | U in the team's workspace": {
+      "source": "team",
+      "summary": "I prefer the qvg00x style for indentation in Rust files.",
+      "provenance": {
+        "source_kind": "assistant",
+        "lineage": "eidnara_memory",
+        "label": "inferred",
+        "scope": "workspace"
+      }
+    },
+    "ga | ana, version 2, with the first team reached | H in the project, kept for one person": {
+      "source": "memory",
+      "summary": "I prefer the qva00x style for indentation in Rust files.",
+      "provenance": {
+        "source_kind": "assistant",
+        "lineage": "eidnara_memory",
+        "label": "inferred",
+        "scope": "principal",
+        "author": "ana",
+        "applies_to": "ana"
+      }
+    },
+    "gb | ana, version 2, with the first team reached | H in the project": {
+      "source": "memory",
+      "summary": "I prefer the qvb00x style for indentation in Rust files.",
+      "provenance": {
+        "source_kind": "assistant",
+        "lineage": "eidnara_memory",
+        "label": "inferred",
+        "scope": "workspace",
+        "author": "ana",
+        "applies_to": "ana"
+      }
+    },
+    "gc | ana, version 2, with the first team reached | U in the project": {
+      "source": "memory",
+      "summary": "I prefer the qvc00x style for indentation in Rust files.",
+      "provenance": {
+        "source_kind": "assistant",
+        "lineage": "eidnara_memory",
+        "label": "inferred",
+        "scope": "workspace"
+      }
+    },
+    "ge | ana, version 2, with the first team reached | H in the project, kept for one person": {
+      "source": "memory",
+      "summary": "I prefer the qve00x style for indentation in Rust files.",
+      "provenance": {
+        "source_kind": "assistant",
+        "lineage": "eidnara_memory",
+        "label": "inferred",
+        "scope": "principal",
+        "author": "ana",
+        "applies_to": "ana"
+      }
+    },
+    "gf | ana, version 2, with the first team reached | H in the project, kept for one person": {
+      "source": "memory",
+      "summary": "I prefer the qvf00x style for indentation in Rust files. Also in Makefiles.",
+      "provenance": {
+        "source_kind": "assistant",
+        "lineage": "eidnara_memory",
+        "label": "inferred",
+        "scope": "principal",
+        "author": "ana",
+        "applies_to": "ana"
+      }
+    },
+    "gg | ana, version 2, with the first team reached | H in the project, kept for one person and U in the team's workspace": {
+      "source": "team",
+      "summary": "I prefer the qvg00x style for indentation in Rust files.",
+      "provenance": {
+        "source_kind": "assistant",
+        "lineage": "eidnara_memory",
+        "label": "inferred",
+        "scope": "workspace"
+      }
+    },
+    "gh | ana, version 2, with the first team reached | H in the project, kept for one person and H in the team's workspace, kept for one person": {
+      "source": "team",
+      "summary": "I prefer the qvh00x style for indentation in Rust files.",
+      "provenance": {
+        "source_kind": "assistant",
+        "lineage": "eidnara_memory",
+        "label": "inferred",
+        "scope": "principal",
+        "author": "ana",
+        "applies_to": "ana"
+      }
+    },
+    "gi | ana, version 2, with the first team reached | H in the project, kept for one person": {
+      "source": "memory",
+      "summary": "I prefer the qvi00x style for indentation in Rust files.",
+      "provenance": {
+        "source_kind": "assistant",
+        "lineage": "eidnara_memory",
+        "label": "inferred",
+        "scope": "principal",
+        "author": "ana",
+        "applies_to": "ana"
+      }
+    },
+    "gj | ana, version 2, with the first team reached | H in the project, kept for one person and H in the team's workspace": {
+      "source": "team",
+      "summary": "I prefer the qvj00x style for indentation in Rust files.",
+      "provenance": {
+        "source_kind": "assistant",
+        "lineage": "eidnara_memory",
+        "label": "inferred",
+        "scope": "workspace",
+        "author": "ana",
+        "applies_to": "ana"
+      }
+    },
+    "the team's rule | ana, version 2, with the first team reached | U in the team's workspace": {
+      "source": "team",
+      "summary": "The team uses the tmu00k style for indentation in Rust files.",
+      "provenance": {
+        "source_kind": "assistant",
+        "lineage": "eidnara_memory",
+        "label": "inferred",
+        "scope": "workspace"
+      }
+    },
+    "gb | ben, the tool mode at the project, versions 1 and 2 | H in the project": {
+      "source": "memory",
+      "summary": "I prefer the qvb00x style for indentation in Rust files.",
+      "provenance": {
+        "applies_to": "ana",
+        "author": "ana",
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+      }
+    },
+    "gc | ben, the tool mode at the project, versions 1 and 2 | U in the project": {
+      "source": "memory",
+      "summary": "I prefer the qvc00x style for indentation in Rust files.",
+      "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+      }
+    },
+    "gb | ben, the tool mode at the project, version 1 | U in the project": {
+      "source": "memory",
+      "summary": "I prefer the qvb00x style for indentation in Rust files.",
+      "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+      }
+    },
+    "gc | ben, the tool mode at the project, version 1 | U in the project": {
+      "source": "memory",
+      "summary": "I prefer the qvc00x style for indentation in Rust files.",
+      "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+      }
+    },
+    "gg | ben, the tool mode at the first team's workspace, versions 1 and 2 | U in the team's workspace": {
+      "source": "team",
+      "summary": "I prefer the qvg00x style for indentation in Rust files.",
+      "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+      }
+    },
+    "gj | ben, the tool mode at the first team's workspace, versions 1 and 2 | H in the team's workspace": {
+      "source": "team",
+      "summary": "I prefer the qvj00x style for indentation in Rust files.",
+      "provenance": {
+        "applies_to": "ana",
+        "author": "ana",
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+      }
+    },
+    "the team's rule | ben, the tool mode at the first team's workspace, versions 1 and 2 | U in the team's workspace": {
+      "source": "team",
+      "summary": "The team uses the tmu00k style for indentation in Rust files.",
+      "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+      }
+    }
+  }
+}
