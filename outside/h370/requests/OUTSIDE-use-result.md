@@ -47,7 +47,7 @@ The prototype:
 
 ### What a pass leaves unestablished
 
-One host. The lines of the default branch's build and the harness walk ran twice, the lines against #2304's head once but for the import under another id (twice). Workspaces of at most 207 memories but for the one of 8,193; the 8 MiB bound was not reached. Pi alone; a scripted model that follows the capture instructions to the letter; no principal in a harness's configuration; search not set up; source capture and memory review off, so of the six classes that an export leaves out three were made (`erased`, `stale`, `hidden`). No file system without hard links was reached. A row dump does not see a freed page or a file's unused bytes. The head of ticket #2304's branch is that of 18:42 UTC.
+One host. The lines of the default branch's build and the harness walk ran twice, the lines against #2304's head once but for the import under another id (twice). Workspaces of at most 207 memories but for the one of 8,193; the bound of 8 MiB was reached once, with 29 memories of 300,000 bytes. Pi alone; a scripted model that follows the capture instructions to the letter; no principal in a harness's configuration; search not set up; source capture and memory review off, so of the six classes that an export leaves out three were made (`erased`, `stale`, `hidden`). No file system without hard links was reached. A row dump does not see a freed page or a file's unused bytes. The head of ticket #2304's branch is that of 18:42 UTC.
 
 ### Slips of mine
 

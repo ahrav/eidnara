@@ -34,7 +34,7 @@ real	0m0.217s
 exit: 0
 ```
 
-The file is 2,585,496 bytes for 8,192 revisions of about 60 bytes of text each (about 316 bytes a line). At that weight a line, the second bound (8 MiB) is reached first by a workspace whose revisions average more than about 750 bytes of text.
+The file is 2,585,496 bytes for 8,192 revisions of about 60 bytes of text each (about 316 bytes a line). At that weight a line, the second bound (8 MiB) is reached first by a workspace whose revisions average more than about 750 bytes of text. The second bound by a run (`out/export-over-8-mib.log`): a workspace `wide` of 29 memories of 300,000 bytes of text each (29 of 29 seeding statements taken, each in parts behind a `--seed` of its own) reads `{"memories":29,...}`, is archived, and is refused with `the workspace holds more than one export can carry (8 MiB of revisions at most); nothing was written`, exit 1.
 
 Counts: 1 of 1 export of 8,193 revisions refused with nothing written; 1 of 1 export of 8,192 written; 0 sentences of the README or the contract name the bound; 0 documented ways to hand over the larger workspace whole, other than the whole data root moved with its daemon stopped, which takes every other workspace along (seat h342's finding "no move of one workspace").
 
@@ -60,4 +60,4 @@ Counts: 1 of 1 export of 8,193 revisions refused with nothing written; 1 of 1 ex
 
 ### Limits
 
-One host, one build; each line typed twice, the second time on a fresh data root with 8,193 new memories (`replay.log`: the same words, the same statuses, the same 2,585,496 bytes); memories of one size; the 8 MiB bound was not reached by a run (it is the code's and the wire document's). I did not time or size an export of a page in a second process that reads it.
+One host, one build; each line typed twice, the second time on a fresh data root with 8,193 new memories (`replay.log`: the same words, the same statuses, the same 2,585,496 bytes); the bound of rows with memories of one small size, the bound of bytes once with 29 large ones. I did not time or size an export of a page in a second process that reads it.

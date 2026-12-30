@@ -1,0 +1,9 @@
+# the second bound of an export by a run: 29 memories of 300,000 bytes of text each, one seeding statement each in parts of 100,000 bytes (root c, the default branch's build) [21:40:57]
+$ [c] host workspace show --workspace wide; host workspace archive --workspace wide --operator op-h370; host workspace export --workspace wide --operator op-h370 --to $S/carry/wide.mem
+stdout: {"memories":29,"kept_for_one_person":0,"state":"open"}
+{"state":"archived","at":"2026-12-30T21:40:57Z"}
+stderr: eidnara-host workspace: read; nothing was written
+eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+eidnara-host workspace: the workspace holds more than one export can carry (8 MiB of revisions at most); nothing was written
+exit: 1
+

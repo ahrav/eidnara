@@ -35,6 +35,8 @@ second data root, and ended on the first.
 - `rig/harness-replay.sh`, `rig/harness-replay-far.sh`: the harness walk a second time on fresh data roots, homes and
   projects. `rig/install-2304.sh`, `rig/setup-home-2304.sh`, `rig/stage-2304.ts`, `rig/harness-2304.sh`: the receiving
   side of the harness walk at the head of ticket #2304's branch, installed from its own five tarballs.
+- `rig/wideput.sh`: a memory of 300,000 bytes by a seeding statement in parts, for the bound of 8 MiB
+  (`out/export-over-8-mib.log`).
 - `rig/table.sh`: a walk log as the table of the requests. `rig/checks.sh`, `rig/checks2.sh`: the checks of the
   prototype commit. `rig/keep.sh`, `rig/tobranch.sh`: the records to `~/research/outside/` and to this directory.
 - `out/walk.log` (34 records), `out/harness-walk.log` (11), `out/replay.log` (23, the second pass),
