@@ -198,12 +198,14 @@ async function main(): Promise<void> {
             );
             await fromEnv.close();
         };
-        await sit(`${WHO}=aun`, "aun", P1);
-        await sit(`${WHO}=bex`, "bex", undefined);
-        await sit(`${WHO} unset`, undefined, P2);
-        await sit(`${WHO} set and empty`, "", P3);
-        await sit(`${WHO}=bex, behind the two`, "bex", undefined);
-        await sit(`${WHO}=aun, behind the two`, "aun", undefined);
+        if (process.env.H359_ONLY !== "alone") {
+            await sit(`${WHO}=aun`, "aun", P1);
+            await sit(`${WHO}=bex`, "bex", undefined);
+            await sit(`${WHO} unset`, undefined, P2);
+            await sit(`${WHO} set and empty`, "", P3);
+            await sit(`${WHO}=bex, behind the two`, "bex", undefined);
+            await sit(`${WHO}=aun, behind the two`, "aun", undefined);
+        }
         delete process.env[WHO];
 
         const alone = await projectAt("alone");
@@ -235,6 +237,28 @@ async function main(): Promise<void> {
         );
         verbatim("/eidnara-memory-mark list", await shown(named, "/eidnara-memory-mark list"));
         await named.close();
+
+        // The control: the same correction by a person who never set a name, where the statement can replace the rule.
+        const plain = await projectAt("plain");
+        const nobody: PiIsolatedEnv = { ...createPiIsolatedEnv(), workdir: plain };
+        noteFixtureRoot(nobody.baseDir);
+        const unnamed = talkOf(nobody);
+        section("control, 1: a person with no name set types Q1");
+        id = await unnamed.open();
+        verbatim(`typed: ${Q1.typed}`, await type(unnamed, id, [Q1.typed], undefined));
+        await unnamed.close();
+        section("control, 2: in a new session, still with no name, she corrects the rule with Q3");
+        id = await unnamed.open();
+        verbatim(`typed: ${Q3.typed}`, await type(unnamed, id, [Q3.typed], undefined));
+        verbatim("what the extraction was offered", offered.splice(0).join("\n") || "(nothing)");
+        await unnamed.close();
+        section("control, 3: her next session");
+        await unnamed.open();
+        verbatim(
+            "the block of the first request",
+            await firstBlock(unnamed, "What is left to do here? (control 3)"),
+        );
+        await unnamed.close();
         section("done");
     } catch (error) {
         out(`\nERROR: ${String(error instanceof Error ? error.stack : error).slice(0, 6_000)}\n`);
