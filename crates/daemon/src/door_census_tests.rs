@@ -526,8 +526,7 @@ async fn door_census_authority_prepare_points_a_second_root_at_the_first_roots_n
     let key = |phase: &str| json!({ "method": "authority.prepare", "context_store_uuid": "ctx-census", "project": first, "domain": "notes", "phase": phase });
     let begun = said(&handler, 12, key("begin")).await;
     println!("SEQ\tprepare\t2 begin\t{}", shown(&begun));
-    let generation =
-        serde_json::from_str::<Value>(&begun).unwrap()["authority"]["generation"].clone();
+    let generation = generation_of(&begun);
     let mut complete = key("complete");
     complete["generation"] = generation.clone();
     complete["checksum_expected"] = json!(format!("{:x}", Sha256::digest(b"[]")));
@@ -709,8 +708,7 @@ async fn door_census_authority_prepare_gives_a_second_root_the_first_roots_condi
     );
     let key = |phase: &str| json!({ "method": "authority.prepare", "context_store_uuid": "ctx-census", "project": first, "domain": "notes", "phase": phase });
     let begun = said(&handler, 12, key("begin")).await;
-    let generation =
-        serde_json::from_str::<Value>(&begun).unwrap()["authority"]["generation"].clone();
+    let generation = generation_of(&begun);
     let mut complete = key("complete");
     complete["generation"] = generation.clone();
     complete["checksum_expected"] = json!(format!("{:x}", Sha256::digest(b"[]")));
@@ -720,7 +718,7 @@ async fn door_census_authority_prepare_gives_a_second_root_the_first_roots_condi
     let acked = said(&handler, 12, ack).await;
     println!(
         "SEQ\tconditional\t2 state behind begin, complete and ack\t{}",
-        serde_json::from_str::<Value>(&acked).unwrap()["authority"]["state"]
+        state_of(&acked)
     );
     let after = said(&handler, 12, read).await;
     println!(
@@ -1177,4 +1175,64 @@ async fn door_census_capture_queue_of_another_person() {
     println!(
         "SEQ\tcapture-person\t8 rows of memory_capture_jobs (message|length of the reader's key|dropped)\t{rows:?}"
     );
+}
+
+/// The generation that an `authority.prepare` answered, or null where it was refused.
+fn generation_of(answer: &str) -> Value {
+    let answer = serde_json::from_str::<Value>(answer).ok();
+    answer.map_or(Value::Null, |answer| {
+        answer["authority"]["generation"].clone()
+    })
+}
+
+/// The state that an `authority.prepare` answered, or the refusal's words.
+fn state_of(answer: &str) -> String {
+    match serde_json::from_str::<Value>(answer) {
+        Ok(answer) => answer["authority"]["state"].to_string(),
+        Err(_) => answer.to_string(),
+    }
+}
+
+/// An authority method names the project of its own route alone: the route's root, where the authority holds no
+/// project for it. On a route of a second root that names the first root's project, `status`, `prepare`, `seed` and
+/// the drain are refused and change nothing; on the first root's own route `seed` and `prepare` are served. The wrong
+/// implementation that this rejects is the default branch's at `6bfd10abc`, where the body's project is taken as it
+/// stands and a route of another root writes a note under the first root.
+#[tokio::test(flavor = "current_thread")]
+async fn an_authority_method_names_the_project_of_its_own_route() {
+    const REFUSED: &str =
+        "authority_project_mismatch: the authority project is not the one of this route";
+    let names = [
+        "authority.status",
+        "authority.prepare",
+        "authority.seed",
+        "authority.drain.begin",
+    ];
+    for name in names {
+        let (handler, store, _dir, roots) = census_site(Maker::NoName).await;
+        let probe = |route_root: &Path| {
+            let all = probes(route_root, &roots[0]);
+            all.into_iter().find(|(probe, _)| *probe == name).unwrap().1
+        };
+        // Route 8 stands at the second root and names the first root's project.
+        let (answer, changes) = asked(&handler, &store, 8, name, &probe(&roots[1])).await;
+        assert_eq!(
+            (answer.as_str(), changes.len()),
+            (REFUSED, 0),
+            "{name} at another root"
+        );
+        // Route 7 stands at the first root and names it.
+        let (own, changes) = asked(&handler, &store, 7, name, &probe(&roots[0])).await;
+        assert_ne!(own, REFUSED, "{name} on its own route");
+        match name {
+            "authority.seed" => {
+                assert!(changes.iter().any(|table| table == "notes"), "{changes:?}")
+            }
+            "authority.prepare" => assert!(
+                changes.iter().any(|table| table == "authority"),
+                "{changes:?}"
+            ),
+            _ => {}
+        }
+    }
 }

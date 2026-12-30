@@ -6138,6 +6138,33 @@ impl HandlerCore {
         )
     }
 
+    /// Whether the route of `channel` may name `project` in an authority request of `domain`: it is the project that
+    /// the authority holds for the route's root, or the route's root itself where it holds none. A channel with no
+    /// binding names no project. The answer tells nothing of a project that is not the route's own.
+    fn authority_project_of_route(
+        &self,
+        store: &MemoryStore,
+        channel: RouteHandle,
+        project: &str,
+        domain: &str,
+    ) -> Result<(), PreparedOutcome> {
+        let refused = || PreparedOutcome::Error {
+            code: "authority_project_mismatch".to_string(),
+            message: "the authority project is not the one of this route".to_string(),
+        };
+        let binding = self.facade_binding(channel).map_err(|_| refused())?;
+        let root = binding.project_root.to_string_lossy();
+        match store.authority_project_state_for_route(&root, domain) {
+            Ok(Some((held, _))) if held == project => Ok(()),
+            Ok(None) if root == project => Ok(()),
+            Ok(_) => Err(refused()),
+            Err(error) => Err(PreparedOutcome::Error {
+                code: "authority_project_resolution_failed".to_string(),
+                message: error.to_string(),
+            }),
+        }
+    }
+
     /// The daemon-level `contradiction_candidates.enabled`, read again on each call so the sweep follows the user tier; bound routes keep the value frozen at bind.
     fn candidates_enabled(&self) -> Arc<dyn Fn() -> bool + Send + Sync> {
         #[cfg(test)]
@@ -10026,7 +10053,11 @@ impl HandlerCore {
         }
     }
 
-    fn handle_authority_status_value(&self, request: &Value) -> PreparedOutcome {
+    fn handle_authority_status_value(
+        &self,
+        channel: RouteHandle,
+        request: &Value,
+    ) -> PreparedOutcome {
         let Some(store) = self.store() else {
             return store_unavailable_error();
         };
@@ -10035,6 +10066,9 @@ impl HandlerCore {
                 "authority.status requires context_store_uuid, project, and domain",
             );
         };
+        if let Err(outcome) = self.authority_project_of_route(&store, channel, project, domain) {
+            return outcome;
+        }
         // A status read never rebinds the route: only the coordinator's prepare transition
         // and a facade write on an unbound route may set which project a route root serves.
         match store.authority_status(context_store_uuid, project, domain) {
@@ -10060,6 +10094,9 @@ impl HandlerCore {
                 "authority.prepare requires context_store_uuid, project, and domain",
             );
         };
+        if let Err(outcome) = self.authority_project_of_route(&store, channel, project, domain) {
+            return outcome;
+        }
         let phase = request
             .get("phase")
             .and_then(Value::as_str)
@@ -10144,7 +10181,11 @@ impl HandlerCore {
         }
     }
 
-    fn handle_authority_seed_value(&self, request: &Value) -> PreparedOutcome {
+    fn handle_authority_seed_value(
+        &self,
+        channel: RouteHandle,
+        request: &Value,
+    ) -> PreparedOutcome {
         let Some(store) = self.store() else {
             return store_unavailable_error();
         };
@@ -10153,6 +10194,9 @@ impl HandlerCore {
                 "authority.seed requires context_store_uuid, project, and domain",
             );
         };
+        if let Err(outcome) = self.authority_project_of_route(&store, channel, project, domain) {
+            return outcome;
+        }
         let Some(rows) = request.get("rows").and_then(Value::as_array) else {
             return invalid_params_error("authority.seed requires a rows array");
         };
@@ -10197,7 +10241,12 @@ impl HandlerCore {
         )
     }
 
-    fn handle_authority_drain_value(&self, request: &Value, method: &str) -> PreparedOutcome {
+    fn handle_authority_drain_value(
+        &self,
+        channel: RouteHandle,
+        request: &Value,
+        method: &str,
+    ) -> PreparedOutcome {
         let Some(store) = self.store() else {
             return store_unavailable_error();
         };
@@ -10206,6 +10255,9 @@ impl HandlerCore {
                 "authority drain requires context_store_uuid, project, and domain",
             );
         };
+        if let Err(outcome) = self.authority_project_of_route(&store, channel, project, domain) {
+            return outcome;
+        }
         let action = request
             .get("action")
             .and_then(Value::as_str)
@@ -16926,9 +16978,9 @@ impl HandlerCore {
                     }
                     self.handle_status_value(&request)
                 }
-                "authority.status" => self.handle_authority_status_value(&request),
+                "authority.status" => self.handle_authority_status_value(channel, &request),
                 "authority.prepare" => self.handle_authority_prepare_value(channel, &request),
-                "authority.seed" => self.handle_authority_seed_value(&request),
+                "authority.seed" => self.handle_authority_seed_value(channel, &request),
                 "authority.drain.begin"
                 | "authority.drain.step"
                 | "authority.drain.finish"
@@ -16939,7 +16991,9 @@ impl HandlerCore {
                 | "authority.drain_reconcile"
                 | "authority.drain_verify"
                 | "authority.drain_flip"
-                | "authority.drain_finish" => self.handle_authority_drain_value(&request, method),
+                | "authority.drain_finish" => {
+                    self.handle_authority_drain_value(channel, &request, method)
+                }
                 "guidance.get" => self.handle_guidance_value(channel, &request).await,
                 "manifest.get" => {
                     self.handle_prompt_surface_manifest_value(channel, &request)
@@ -44354,17 +44408,22 @@ mod tests {
             Some("git:notes-eval")
         );
 
-        let status = call_dispatch_request(
-            &handler,
-            json!({
-                "method": "authority.status",
-                "context_store_uuid": "ctx-other",
-                "project": "git:other",
-                "domain": "notes",
-            }),
-        )
-        .await;
-        assert_eq!(status["authority"]["state"], json!("MODULE"));
+        let status = handler
+            .dispatch_value(
+                test_route(7),
+                json!({
+                    "method": "authority.status",
+                    "context_store_uuid": "ctx-other",
+                    "project": "git:other",
+                    "domain": "notes",
+                }),
+            )
+            .await;
+        assert_eq!(
+            error_frame(status).0,
+            "authority_project_mismatch",
+            "a route reads the status of its own project alone"
+        );
         assert_eq!(
             store
                 .authority_project_for_route(&route_root, "notes")
@@ -46215,9 +46274,10 @@ mod tests {
     #[tokio::test(flavor = "current_thread")]
     async fn authority_seed_bad_middle_row_fails_loudly_without_partial_frame() {
         let producer = Arc::new(ProducerState::default());
-        let (handler, store, _dir, _project) = handler_with_store(producer, default_test_config());
+        let (handler, store, _dir, project) = handler_with_store(producer, default_test_config());
+        let repo = project.to_str().unwrap();
         let checksum_before = store
-            .authority_seed_checksum("store-uuid", "/repo", "memories")
+            .authority_seed_checksum("store-uuid", repo, "memories")
             .unwrap();
         let outcome = handler
             .dispatch_value(
@@ -46225,14 +46285,14 @@ mod tests {
                 json!({
                     "method": "authority.seed",
                     "context_store_uuid": "store-uuid",
-                    "project": "/repo",
+                    "project": repo,
                     "domain": "memories",
                     "rows": [
                         {
                             "source_row_id": 1,
                             "snapshot": {
                                 "id": 1,
-                                "project_path": "/repo",
+                                "project_path": repo,
                                 "content": "valid"
                             }
                         },
@@ -46253,7 +46313,7 @@ mod tests {
         assert!(message.contains("project_path"));
         assert_eq!(store.authority_seed_transaction_count_for_test(), 0);
         let checksum_after = store
-            .authority_seed_checksum("store-uuid", "/repo", "memories")
+            .authority_seed_checksum("store-uuid", repo, "memories")
             .unwrap();
         assert_eq!(
             checksum_after, checksum_before,
@@ -46264,9 +46324,9 @@ mod tests {
     #[tokio::test(flavor = "current_thread")]
     async fn underscored_authority_drain_routes_derive_their_step_from_the_method() {
         let producer = Arc::new(ProducerState::default());
-        let (handler, store, _dir, _project) = handler_with_store(producer, default_test_config());
+        let (handler, store, _dir, project) = handler_with_store(producer, default_test_config());
         store
-            .bind_authority_route("store-uuid", "project", "/repo")
+            .bind_authority_route("store-uuid", "project", project.to_str().unwrap())
             .unwrap();
         let preparing = store
             .authority_begin_prepare("store-uuid", "project", "memories")

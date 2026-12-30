@@ -15,19 +15,19 @@ CENSUS	Alice	diagnostics+session	8	refused:lineage	marks=[]	changed=[]	session_u
 CENSUS	Alice	diagnostics+session	9	refused:lineage	marks=[]	changed=[]	session_unresolved: this session is not open on this route; start a new session.
 CENSUS	Alice	diagnostics+session	10	served	marks=[]	changed=[]	{"epochs":{"history_segment_render_epoch":2,"memory_render_epoch":2,"profile_epoch":2,"state_sync_deltas":true,"state_sync_epoch":1,"tagger_epoch":3},
 CENSUS	Alice	authority.status	7	served	marks=[]	changed=[]	{"authority":null,"ok":true}
-CENSUS	Alice	authority.status	8	served	marks=[]	changed=[]	{"authority":null,"ok":true}
+CENSUS	Alice	authority.status	8	other	marks=[]	changed=[]	authority_project_mismatch: the authority project is not the one of this route
 CENSUS	Alice	authority.status	9	served	marks=[]	changed=[]	{"authority":null,"ok":true}
 CENSUS	Alice	authority.status	10	served	marks=[]	changed=[]	{"authority":null,"ok":true}
 CENSUS	Alice	authority.prepare	7	served	marks=[]	changed=["authority", "field_scans", "scan_batches", "scan_domain_owners", "scan_owner_copies"]	{"authority":{"captured_upper_bound":null,"checksum_actual":null,"checksum_expected":null,"checksum_ok":null,"context_store_uuid":"ctx-census","coordi
-CENSUS	Alice	authority.prepare	8	served	marks=[]	changed=["authority", "field_scans", "scan_batches", "scan_domain_owners", "scan_owner_copies"]	{"authority":{"captured_upper_bound":null,"checksum_actual":null,"checksum_expected":null,"checksum_ok":null,"context_store_uuid":"ctx-census","coordi
+CENSUS	Alice	authority.prepare	8	other	marks=[]	changed=[]	authority_project_mismatch: the authority project is not the one of this route
 CENSUS	Alice	authority.prepare	9	served	marks=[]	changed=["authority", "field_scans", "scan_batches", "scan_domain_owners", "scan_owner_copies"]	{"authority":{"captured_upper_bound":null,"checksum_actual":null,"checksum_expected":null,"checksum_ok":null,"context_store_uuid":"ctx-census","coordi
 CENSUS	Alice	authority.prepare	10	served	marks=[]	changed=["authority", "field_scans", "scan_batches", "scan_domain_owners", "scan_owner_copies"]	{"authority":{"captured_upper_bound":null,"checksum_actual":null,"checksum_expected":null,"checksum_ok":null,"context_store_uuid":"ctx-census","coordi
 CENSUS	Alice	authority.seed	7	served	marks=[]	changed=["authority_seed_rows", "changefeed", "field_scans", "notes", "scan_batches", "scan_domain_owners", "scan_owner_copies", "sqlite_sequence"]	{"module_row_ids":[2],"ok":true,"seeded":1}
-CENSUS	Alice	authority.seed	8	served	marks=[]	changed=["authority_seed_rows", "changefeed", "field_scans", "notes", "scan_batches", "scan_domain_owners", "scan_owner_copies", "sqlite_sequence"]	{"module_row_ids":[2],"ok":true,"seeded":1}
+CENSUS	Alice	authority.seed	8	other	marks=[]	changed=[]	authority_project_mismatch: the authority project is not the one of this route
 CENSUS	Alice	authority.seed	9	served	marks=[]	changed=["authority_seed_rows", "changefeed", "field_scans", "notes", "scan_batches", "scan_domain_owners", "scan_owner_copies", "sqlite_sequence"]	{"module_row_ids":[2],"ok":true,"seeded":1}
 CENSUS	Alice	authority.seed	10	served	marks=[]	changed=["authority_seed_rows", "changefeed", "field_scans", "notes", "scan_batches", "scan_domain_owners", "scan_owner_copies", "sqlite_sequence"]	{"module_row_ids":[2],"ok":true,"seeded":1}
 CENSUS	Alice	authority.drain.begin	7	other	marks=[]	changed=[]	authority_drain_failed: store: storage backend: Query returned no rows
-CENSUS	Alice	authority.drain.begin	8	other	marks=[]	changed=[]	authority_drain_failed: store: storage backend: Query returned no rows
+CENSUS	Alice	authority.drain.begin	8	other	marks=[]	changed=[]	authority_project_mismatch: the authority project is not the one of this route
 CENSUS	Alice	authority.drain.begin	9	other	marks=[]	changed=[]	authority_drain_failed: store: storage backend: Query returned no rows
 CENSUS	Alice	authority.drain.begin	10	other	marks=[]	changed=[]	authority_drain_failed: store: storage backend: Query returned no rows
 CENSUS	Alice	guidance.get	7	served	marks=[]	changed=["preset"]	{"bytes":"## Eidnara\n\n### You are the user's long-term partner on this project — not a one-off hire\n\nMost AI sessions are disposable: one session 
@@ -291,19 +291,19 @@ CENSUS	NoName	diagnostics+session	8	refused:lineage	marks=[]	changed=[]	session_
 CENSUS	NoName	diagnostics+session	9	served	marks=[]	changed=[]	{"epochs":{"history_segment_render_epoch":2,"memory_render_epoch":2,"profile_epoch":2,"state_sync_deltas":true,"state_sync_epoch":1,"tagger_epoch":3},
 CENSUS	NoName	diagnostics+session	10	served	marks=[]	changed=[]	{"epochs":{"history_segment_render_epoch":2,"memory_render_epoch":2,"profile_epoch":2,"state_sync_deltas":true,"state_sync_epoch":1,"tagger_epoch":3},
 CENSUS	NoName	authority.status	7	served	marks=[]	changed=[]	{"authority":null,"ok":true}
-CENSUS	NoName	authority.status	8	served	marks=[]	changed=[]	{"authority":null,"ok":true}
+CENSUS	NoName	authority.status	8	other	marks=[]	changed=[]	authority_project_mismatch: the authority project is not the one of this route
 CENSUS	NoName	authority.status	9	served	marks=[]	changed=[]	{"authority":null,"ok":true}
 CENSUS	NoName	authority.status	10	served	marks=[]	changed=[]	{"authority":null,"ok":true}
 CENSUS	NoName	authority.prepare	7	served	marks=[]	changed=["authority", "field_scans", "scan_batches", "scan_domain_owners", "scan_owner_copies"]	{"authority":{"captured_upper_bound":null,"checksum_actual":null,"checksum_expected":null,"checksum_ok":null,"context_store_uuid":"ctx-census","coordi
-CENSUS	NoName	authority.prepare	8	served	marks=[]	changed=["authority", "field_scans", "scan_batches", "scan_domain_owners", "scan_owner_copies"]	{"authority":{"captured_upper_bound":null,"checksum_actual":null,"checksum_expected":null,"checksum_ok":null,"context_store_uuid":"ctx-census","coordi
+CENSUS	NoName	authority.prepare	8	other	marks=[]	changed=[]	authority_project_mismatch: the authority project is not the one of this route
 CENSUS	NoName	authority.prepare	9	served	marks=[]	changed=["authority", "field_scans", "scan_batches", "scan_domain_owners", "scan_owner_copies"]	{"authority":{"captured_upper_bound":null,"checksum_actual":null,"checksum_expected":null,"checksum_ok":null,"context_store_uuid":"ctx-census","coordi
 CENSUS	NoName	authority.prepare	10	served	marks=[]	changed=["authority", "field_scans", "scan_batches", "scan_domain_owners", "scan_owner_copies"]	{"authority":{"captured_upper_bound":null,"checksum_actual":null,"checksum_expected":null,"checksum_ok":null,"context_store_uuid":"ctx-census","coordi
 CENSUS	NoName	authority.seed	7	served	marks=[]	changed=["authority_seed_rows", "changefeed", "field_scans", "notes", "scan_batches", "scan_domain_owners", "scan_owner_copies", "sqlite_sequence"]	{"module_row_ids":[2],"ok":true,"seeded":1}
-CENSUS	NoName	authority.seed	8	served	marks=[]	changed=["authority_seed_rows", "changefeed", "field_scans", "notes", "scan_batches", "scan_domain_owners", "scan_owner_copies", "sqlite_sequence"]	{"module_row_ids":[2],"ok":true,"seeded":1}
+CENSUS	NoName	authority.seed	8	other	marks=[]	changed=[]	authority_project_mismatch: the authority project is not the one of this route
 CENSUS	NoName	authority.seed	9	served	marks=[]	changed=["authority_seed_rows", "changefeed", "field_scans", "notes", "scan_batches", "scan_domain_owners", "scan_owner_copies", "sqlite_sequence"]	{"module_row_ids":[2],"ok":true,"seeded":1}
 CENSUS	NoName	authority.seed	10	served	marks=[]	changed=["authority_seed_rows", "changefeed", "field_scans", "notes", "scan_batches", "scan_domain_owners", "scan_owner_copies", "sqlite_sequence"]	{"module_row_ids":[2],"ok":true,"seeded":1}
 CENSUS	NoName	authority.drain.begin	7	other	marks=[]	changed=[]	authority_drain_failed: store: storage backend: Query returned no rows
-CENSUS	NoName	authority.drain.begin	8	other	marks=[]	changed=[]	authority_drain_failed: store: storage backend: Query returned no rows
+CENSUS	NoName	authority.drain.begin	8	other	marks=[]	changed=[]	authority_project_mismatch: the authority project is not the one of this route
 CENSUS	NoName	authority.drain.begin	9	other	marks=[]	changed=[]	authority_drain_failed: store: storage backend: Query returned no rows
 CENSUS	NoName	authority.drain.begin	10	other	marks=[]	changed=[]	authority_drain_failed: store: storage backend: Query returned no rows
 CENSUS	NoName	guidance.get	7	served	marks=[]	changed=["preset"]	{"bytes":"## Eidnara\n\n### You are the user's long-term partner on this project — not a one-off hire\n\nMost AI sessions are disposable: one session 

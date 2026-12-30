@@ -1,16 +1,16 @@
 WIRE	profile	pi, another project	state_sync on the other route	{"auto_search_hint_skipped":0,"drop_seeds_skipped":0,"emergency_latches_seeded":false,"note_nudge_anchors_seeded":0,"ok":true,"pending_agent_drops_seeded":0,"pending_agent_drops_skipped":0,"row_version":1,"shadow_generation":0,"shadow_seq":1,"strip_seeds_skipp
 WIRE	profile	pi, another project	the first session's next pass holds the line	false	action "SOFT+"	None
 WIRE	profile	pi, another project	a new session of the first's project holds the line	true	action "HARD"	Some(":{\"content\":[{\"text\":\"<user-profile>\\n- heron line of another project, pi\\n</user-profile>\\n\\")
-WIRE	seed	pi, another project	authority.seed on the other route	{"module_row_ids":[1],"ok":true,"seeded":1}
-WIRE	seed	pi, another project	the first session's notes hold it	true	{"content":[{"text":"## Conditional Notes\n\n- **#1**: planted by the census\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)","type":"text"}],"isError":false}
+WIRE	seed	pi, another project	authority.seed on the other route	host.authority_project_mismatch: terminal: host returned a terminal error (message redacted) (host.authority_project_mismatch)
+WIRE	seed	pi, another project	the first session's notes hold it	false	{"content":[{"text":"## Notes\n\nNo session notes or conditional notes.","type":"text"}],"isError":false}
 WIRE	profile	pi, another person	state_sync on the other route	{"auto_search_hint_skipped":0,"drop_seeds_skipped":0,"emergency_latches_seeded":false,"note_nudge_anchors_seeded":0,"ok":true,"pending_agent_drops_seeded":0,"pending_agent_drops_skipped":0,"row_version":1,"shadow_generation":0,"shadow_seq":1,"strip_seeds_skipp
 WIRE	profile	pi, another person	the first session's next pass holds the line	false	action "SOFT+"	None
 WIRE	profile	pi, another person	a new session of the first's project holds the line	true	action "HARD"	Some(":{\"content\":[{\"text\":\"<user-profile>\\n- heron line of bob, pi\\n</user-profile>\\n\\")
 WIRE	profile	opencode, another project	state_sync on the other route	{"auto_search_hint_skipped":0,"drop_seeds_skipped":0,"emergency_latches_seeded":false,"note_nudge_anchors_seeded":0,"ok":true,"pending_agent_drops_seeded":0,"pending_agent_drops_skipped":0,"row_version":1,"shadow_generation":0,"shadow_seq":1,"strip_seeds_skipp
 WIRE	profile	opencode, another project	the first session's next pass holds the line	false	action "SOFT+"	None
 WIRE	profile	opencode, another project	a new session of the first's project holds the line	true	action "HARD"	Some("nthetic\":true,\"text\":\"<user-profile>\\n- heron line of another project, opencode\\n</user-profile>\\n\\")
-WIRE	seed	opencode, another project	authority.seed on the other route	{"module_row_ids":[1],"ok":true,"seeded":1}
-WIRE	seed	opencode, another project	the first session's notes hold it	true	{"content":[{"text":"## Conditional Notes\n\n- **#1**: planted by the census\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)","type":"text"}],"isError":false}
+WIRE	seed	opencode, another project	authority.seed on the other route	host.authority_project_mismatch: terminal: host returned a terminal error (message redacted) (host.authority_project_mismatch)
+WIRE	seed	opencode, another project	the first session's notes hold it	false	{"content":[{"text":"## Notes\n\nNo session notes or conditional notes.","type":"text"}],"isError":false}
 WIRE	profile	opencode, another person	state_sync on the other route	{"auto_search_hint_skipped":0,"drop_seeds_skipped":0,"emergency_latches_seeded":false,"note_nudge_anchors_seeded":0,"ok":true,"pending_agent_drops_seeded":0,"pending_agent_drops_skipped":0,"row_version":1,"shadow_generation":0,"shadow_seq":1,"strip_seeds_skipp
 WIRE	profile	opencode, another person	the first session's next pass holds the line	false	action "SOFT+"	None
 WIRE	profile	opencode, another person	a new session of the first's project holds the line	true	action "HARD"	Some("nthetic\":true,\"text\":\"<user-profile>\\n- heron line of bob, opencode\\n</user-profile>\\n\\")

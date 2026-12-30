@@ -47,3 +47,7 @@ Over the wire, to a daemon process:
   `wire.tsv`; with `PORTABLE_ISOLATION_DAEMON=build`, on this workspace's own `eidnara-host`, those of
   `wire-real-build.tsv`. The whole target with it: `35 tests run: 35 passed`, and the counts line reads zero four
   times.
+
+At the branch's head the authority methods take the project of their own route alone (a second prototype). The files
+`census.tsv`, `sequences.tsv`, `wire.tsv` and `wire-real-build.tsv` are of the head; those of the default branch's
+doors stand at `c6c03b095` (the wire files) and at `1c1a755e3` (the census and the sequences).
