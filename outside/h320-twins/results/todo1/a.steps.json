@@ -1,0 +1,35 @@
+[
+  {
+    "touch": "<scratch>/ans/todo1/g/a.open"
+  },
+  {
+    "hold": "<scratch>/ans/todo1/g/G1.a"
+  },
+  {
+    "say": "hello one from mirkd05."
+  },
+  {
+    "touch": "<scratch>/ans/todo1/g/a.1"
+  },
+  {
+    "hold": "<scratch>/ans/todo1/g/G2.a"
+  },
+  {
+    "say": "hello two from mirkd06."
+  },
+  {
+    "touch": "<scratch>/ans/todo1/g/a.2"
+  },
+  {
+    "hold": "<scratch>/ans/todo1/g/G3.a"
+  },
+  {
+    "say": "hello three from mirkd07."
+  },
+  {
+    "touch": "<scratch>/ans/todo1/g/a.3"
+  },
+  {
+    "hold": "<scratch>/ans/todo1/g/G4.a"
+  }
+]

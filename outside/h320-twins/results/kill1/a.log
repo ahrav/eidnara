@@ -1,0 +1,1 @@
+/data/tsw/checkout/outside/h320-twins/env.sh: line 28: 50388 Killed                  HOME="$work/home" XDG_DATA_HOME="$work/pi-data" timeout "${H320_PI_TIMEOUT:-600}" bun "$TOOLS/piday.ts" "$SCR/$root/eidnara/run/connection.json" "$dir" "$work" "$session" "$steps" 2>> "$work/$session.err"

@@ -1,0 +1,15 @@
+# a capture and a delete: A's typed rule waits at A's model while B deletes the session of the same id
+open
+go a 1
+arrived a 1
+go b 1
+rows held
+wire b main1 {"method":"session.delete"}
+rows deleted
+gate a
+sleep 4
+rows letgo
+go a 2
+go b 2
+go a 3
+end

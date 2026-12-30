@@ -1,0 +1,21 @@
+file	mirk (A)	dovo (B)
+a/main1.all-requests.json	mirkd01 	-
+a/main1.extract-requests.json	mirkd01 	-
+a/main1.last-request.json	mirkd01 	-
+a/main1.out.json	mirkd01 	-
+a/prep-a.all-requests.json	mirkd01 	-
+a/prep-a.extract-requests.json	mirkd01 	-
+a/prep-a.last-request.json	mirkd01 	-
+a/prep-a.out.json	mirkd01 	-
+a/sessions/main1.jsonl	mirkd01 	-
+a/sessions/prep-a.jsonl	mirkd01 	-
+b/main1.all-requests.json	-	dovod01 
+b/main1.extract-requests.json	-	-
+b/main1.last-request.json	-	dovod01 
+b/main1.out.json	-	dovod01 
+b/prep-b.all-requests.json	-	dovod01 
+b/prep-b.extract-requests.json	-	dovod01 
+b/prep-b.last-request.json	-	dovod01 
+b/prep-b.out.json	-	dovod01 
+b/sessions/main1.jsonl	-	dovod01 
+b/sessions/prep-b.jsonl	-	dovod01 

@@ -1,0 +1,41 @@
+[
+  {
+    "touch": "<scratch>/ans/m2/g/a.open"
+  },
+  {
+    "hold": "<scratch>/ans/m2/g/G1.a"
+  },
+  {
+    "say": "hello one."
+  },
+  {
+    "touch": "<scratch>/ans/m2/g/a.one"
+  },
+  {
+    "hold": "<scratch>/ans/m2/g/G2.a"
+  },
+  {
+    "say": "hello two."
+  },
+  {
+    "touch": "<scratch>/ans/m2/g/a.two"
+  },
+  {
+    "hold": "<scratch>/ans/m2/g/G3.a"
+  },
+  {
+    "tool": "eidnara_search",
+    "args": {
+      "query": "mirk dovo"
+    }
+  },
+  {
+    "say": "hello three."
+  },
+  {
+    "touch": "<scratch>/ans/m2/g/a.three"
+  },
+  {
+    "hold": "<scratch>/ans/m2/g/G4"
+  }
+]

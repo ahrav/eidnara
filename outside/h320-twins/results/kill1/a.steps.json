@@ -1,0 +1,26 @@
+[
+  {
+    "touch": "<scratch>/ans/kill1/g/a.open"
+  },
+  {
+    "hold": "<scratch>/ans/kill1/g/G1.a"
+  },
+  {
+    "say": "Always check the mirkd01 valve before a deploy."
+  },
+  {
+    "touch": "<scratch>/ans/kill1/g/a.1"
+  },
+  {
+    "hold": "<scratch>/ans/kill1/g/G2.a"
+  },
+  {
+    "say": "never reached mirkd02."
+  },
+  {
+    "touch": "<scratch>/ans/kill1/g/a.2"
+  },
+  {
+    "hold": "<scratch>/ans/kill1/g/G3.a"
+  }
+]

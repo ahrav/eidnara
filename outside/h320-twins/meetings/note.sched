@@ -1,0 +1,8 @@
+# a session note of one user, and the other user of the same session id: A writes, B writes, A reads, B reads
+open
+go a 1
+go b 1
+rows written
+go a 2
+go b 2
+end

@@ -1,0 +1,10 @@
+# two project roots, one session id, one after the other: A opens and types first, then B
+open
+go a 1
+go b 1
+go a 2
+go b 2
+rows open
+go a 3
+go b 3
+end

@@ -1,0 +1,7 @@
+05:37:39.110 both open
+05:37:39.315 a did segment 1
+05:37:39.520 b did segment 1
+05:37:39.948 rows dumped (written)
+05:37:40.152 a did segment 2
+05:37:40.357 b did segment 2
+05:37:40.476 both ended

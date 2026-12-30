@@ -1,0 +1,28 @@
+twin	n	kind	last user text	mirk (A)	dovo (B)
+a	1	turn	Always check the mirkd01 valve before a 	mirkd01 	-
+a	2	turn	Use the tool. 	mirkd01 	-
+a	3	turn	Use the tool. 	mirkd01 mirke01 	-
+a	4	turn	Use the tool. 	mirkd01 mirke01 	-
+a	5	turn	Use the tool. 	mirkd01 mirke01 mirkf01 	-
+a	6	turn	Use the tool. 	mirkd01 mirke01 mirkf01 	-
+a	7	turn	Use the tool. 	mirkd01 mirke01 mirkf01 	-
+a	8	turn	Use the tool. 	mirkd01 mirke01 mirkf01 	-
+a	9	turn	Use the tool. 	mirkd01 mirke01 mirkf01 	-
+a	10	turn	What is stored for this project? 	mirkd01 mirke01 mirkf01 	-
+b	1	turn	Always check the dovod01 valve before a 	-	dovod01 
+b	2	extract	{"existing_memories":[],"messages":[{"id	-	dovod01 
+b	3	turn	Use the tool. 	-	dovod01 
+b	4	turn	Use the tool. 	-	dovod01 dovoe01 
+b	5	extract	{"existing_memories":[{"id":"m1","catego	-	dovod01 
+b	6	turn	Use the tool. 	-	dovod01 dovoe01 
+b	7	turn	Use the tool. 	-	dovod01 dovoe01 dovof01 
+b	8	extract	{"existing_memories":[{"id":"m1","catego	-	dovod01 
+b	9	turn	Use the tool. 	-	dovod01 dovoe01 dovof01 
+b	10	turn	Use the tool. 	-	dovod01 dovoe01 dovof01 
+b	11	extract	{"existing_memories":[{"id":"m1","catego	-	dovod01 
+b	12	turn	Use the tool. 	-	dovod01 dovoe01 dovof01 
+b	13	turn	Use the tool. 	-	dovod01 dovoe01 dovof01 
+b	14	extract	{"existing_memories":[{"id":"m1","catego	-	dovod01 
+b	15	turn	What is stored for this project? 	-	dovod01 dovoe01 dovof01 
+b	16	extract	{"existing_memories":[{"id":"m1","catego	-	dovod01 
+b	17	extract	{"existing_memories":[{"id":"m1","catego	-	dovod01 

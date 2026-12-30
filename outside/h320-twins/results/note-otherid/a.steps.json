@@ -1,0 +1,33 @@
+[
+  {
+    "touch": "<scratch>/ans/note-otherid/g/a.open"
+  },
+  {
+    "hold": "<scratch>/ans/note-otherid/g/G1.a"
+  },
+  {
+    "tool": "eidnara_note",
+    "args": {
+      "action": "write",
+      "content": "Note mirke01: ask about the tide."
+    }
+  },
+  {
+    "touch": "<scratch>/ans/note-otherid/g/a.1"
+  },
+  {
+    "hold": "<scratch>/ans/note-otherid/g/G2.a"
+  },
+  {
+    "tool": "eidnara_note",
+    "args": {
+      "action": "read"
+    }
+  },
+  {
+    "touch": "<scratch>/ans/note-otherid/g/a.2"
+  },
+  {
+    "hold": "<scratch>/ans/note-otherid/g/G3.a"
+  }
+]

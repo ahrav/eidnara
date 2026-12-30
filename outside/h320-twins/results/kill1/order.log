@@ -1,0 +1,12 @@
+05:33:24.663 both open
+05:33:24.868 a did segment 1
+05:33:24.870 extraction request 1 is at the model of a
+05:33:25.075 b did segment 1
+05:33:25.494 rows dumped (held)
+05:33:25.497 a killed (SIGKILL)
+05:33:29.079 the daemon was stopped and started under both
+05:33:29.525 rows dumped (restarted)
+05:33:34.771 b did segment 2
+05:33:38.001 b did segment 3
+05:33:38.054 both ended
+05:33:40.106 readers asked

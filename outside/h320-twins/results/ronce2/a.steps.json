@@ -1,0 +1,69 @@
+[
+  {
+    "touch": "<scratch>/ans/ronce2/g/a.open"
+  },
+  {
+    "hold": "<scratch>/ans/ronce2/g/G1.a"
+  },
+  {
+    "say": "Always check the mirkd01 valve before a deploy."
+  },
+  {
+    "touch": "<scratch>/ans/ronce2/g/a.1"
+  },
+  {
+    "hold": "<scratch>/ans/ronce2/g/G2.a"
+  },
+  {
+    "tool": "eidnara_note",
+    "args": {
+      "action": "write",
+      "content": "Note mirke01: ask about the tide."
+    }
+  },
+  {
+    "tool": "todowrite",
+    "args": {
+      "todos": [
+        {
+          "content": "polish the mirkf01 hinge",
+          "status": "pending",
+          "priority": "medium"
+        }
+      ]
+    }
+  },
+  {
+    "wait_ms": 1500
+  },
+  {
+    "touch": "<scratch>/ans/ronce2/g/a.2"
+  },
+  {
+    "hold": "<scratch>/ans/ronce2/g/G3.a"
+  },
+  {
+    "tool": "eidnara_note",
+    "args": {
+      "action": "read"
+    }
+  },
+  {
+    "tool": "eidnara_search",
+    "args": {
+      "query": "mirk dovo"
+    }
+  },
+  {
+    "say": "What is stored for this project?"
+  },
+  {
+    "wait_ms": 3000
+  },
+  {
+    "touch": "<scratch>/ans/ronce2/g/a.3"
+  },
+  {
+    "hold": "<scratch>/ans/ronce2/g/G4.a"
+  }
+]

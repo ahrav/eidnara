@@ -1,0 +1,14 @@
+# one twin killed between two of its durable writes (its typed rule is queued and leased, its extraction's answer is
+# held), then the daemon stopped and started under the other twin, who types on
+open
+go a 1
+arrived a 1
+go b 1
+rows held
+kill a
+sleep 1
+restart
+rows restarted
+go b 2
+go b 3
+end

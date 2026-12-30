@@ -1,0 +1,7 @@
+# two project roots, one session id, in the same instant: both pass each gate together
+open
+both 1
+both 2
+rows open
+both 3
+end

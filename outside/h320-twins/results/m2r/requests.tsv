@@ -1,0 +1,15 @@
+twin	n	kind	last user text	mirk (A)	dovo (B)
+a	1	turn	hello one. 	mirkd01 	-
+a	2	extract	{"existing_memories":[{"id":"m1","catego	mirkd01 	-
+a	3	turn	hello two. 	mirkd01 	-
+a	4	extract	{"existing_memories":[{"id":"m1","catego	mirkd01 	-
+a	5	turn	Use the tool. 	mirkd01 	-
+a	6	turn	Use the tool. 	mirkd01 	-
+a	7	extract	{"existing_memories":[{"id":"m1","catego	mirkd01 	-
+a	8	turn	hello three. 	mirkd01 	-
+a	9	extract	{"existing_memories":[{"id":"m1","catego	mirkd01 	-
+b	1	turn	hello one. 	-	dovod01 
+b	2	turn	hello two. 	-	dovod01 
+b	3	turn	Use the tool. 	-	dovod01 
+b	4	turn	Use the tool. 	-	dovod01 
+b	5	turn	hello three. 	-	dovod01 

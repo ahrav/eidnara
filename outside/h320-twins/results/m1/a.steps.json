@@ -1,0 +1,88 @@
+[
+  {
+    "touch": "<scratch>/ans/m1/g/a.open"
+  },
+  {
+    "hold": "<scratch>/ans/m1/g/G1.a"
+  },
+  {
+    "say": "Always check the mirkd01 valve before a deploy."
+  },
+  {
+    "touch": "<scratch>/ans/m1/g/a.typed"
+  },
+  {
+    "hold": "<scratch>/ans/m1/g/G2"
+  },
+  {
+    "tool": "eidnara_memory",
+    "args": {
+      "action": "create",
+      "category": "CONSTRAINTS",
+      "content": "Never touch the mirkc01 ledger."
+    },
+    "as": "c01"
+  },
+  {
+    "touch": "<scratch>/ans/m1/g/a.called"
+  },
+  {
+    "hold": "<scratch>/ans/m1/g/G3"
+  },
+  {
+    "tool": "eidnara_note",
+    "args": {
+      "action": "write",
+      "content": "Note mirke01: ask about the tide."
+    }
+  },
+  {
+    "tool": "todowrite",
+    "args": {
+      "todos": [
+        {
+          "content": "polish the mirkf01 hinge",
+          "status": "pending",
+          "priority": "medium"
+        }
+      ]
+    }
+  },
+  {
+    "touch": "<scratch>/ans/m1/g/a.noted"
+  },
+  {
+    "hold": "<scratch>/ans/m1/g/G4"
+  },
+  {
+    "tool": "eidnara_note",
+    "args": {
+      "action": "read"
+    }
+  },
+  {
+    "tool": "eidnara_search",
+    "args": {
+      "query": "mirk dovo"
+    }
+  },
+  {
+    "tool": "eidnara_memory",
+    "args": {
+      "action": "get",
+      "id": "@c01"
+    }
+  },
+  {
+    "say": "What is stored for this project?"
+  },
+  {
+    "touch": "<scratch>/ans/m1/g/a.looked"
+  },
+  {
+    "hold": "<scratch>/ans/m1/g/G5"
+  },
+  {
+    "wait_ms": 3000
+  }
+]

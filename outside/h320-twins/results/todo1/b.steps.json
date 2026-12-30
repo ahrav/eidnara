@@ -1,0 +1,51 @@
+[
+  {
+    "touch": "<scratch>/ans/todo1/g/b.open"
+  },
+  {
+    "hold": "<scratch>/ans/todo1/g/G1.b"
+  },
+  {
+    "tool": "todowrite",
+    "args": {
+      "todos": [
+        {
+          "content": "polish the dovof01 hinge",
+          "status": "pending",
+          "priority": "medium"
+        }
+      ]
+    }
+  },
+  {
+    "tool": "eidnara_note",
+    "args": {
+      "action": "write",
+      "content": "Note dovoe01: ask about the tide."
+    }
+  },
+  {
+    "touch": "<scratch>/ans/todo1/g/b.1"
+  },
+  {
+    "hold": "<scratch>/ans/todo1/g/G2.b"
+  },
+  {
+    "say": "hello two from dovod06."
+  },
+  {
+    "touch": "<scratch>/ans/todo1/g/b.2"
+  },
+  {
+    "hold": "<scratch>/ans/todo1/g/G3.b"
+  },
+  {
+    "say": "hello three from dovod07."
+  },
+  {
+    "touch": "<scratch>/ans/todo1/g/b.3"
+  },
+  {
+    "hold": "<scratch>/ans/todo1/g/G4.b"
+  }
+]

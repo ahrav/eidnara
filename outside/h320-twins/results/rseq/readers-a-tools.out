@@ -1,0 +1,3 @@
+{"initialize":"2025-11-25"}
+{"query":"mirk dovo","request_id":"call-1","results":[{"key":"mem_4f814bcf94011a128180e81403423bed","provenance":{"scope":"workspace"},"revision":1,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+{"content":{"category":"PROJECT_RULES","rationale":"Always check the mirkd01 valve before a deploy.","summary":"User stated: Always check the mirkd01 valve before a deploy."},"outcome":"content","provenance":{"lineage":"memory_capture","scope":"workspace","source_kind":"assistant"},"request_id":"call-2","revision":1}

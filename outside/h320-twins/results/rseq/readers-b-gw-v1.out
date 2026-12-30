@@ -1,0 +1,2 @@
+{"request_id":"bind","version":1,"handle":"<handle>","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"host_records","operations":["find"],"candidates":true}],"scope":{"workspace":"acme","principal":"me"}}
+{"query":"mirk dovo","request_id":"q1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}

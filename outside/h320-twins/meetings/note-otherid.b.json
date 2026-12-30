@@ -1,0 +1,20 @@
+[
+  [
+    {
+      "tool": "eidnara_note",
+      "args": {
+        "action": "write",
+        "content": "Note dovoe01: ask about the tide."
+      },
+      "id": "call-other-1"
+    }
+  ],
+  [
+    {
+      "tool": "eidnara_note",
+      "args": {
+        "action": "read"
+      }
+    }
+  ]
+]

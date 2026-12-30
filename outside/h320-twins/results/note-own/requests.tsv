@@ -1,0 +1,13 @@
+twin	n	kind	last user text	mirk (A)	dovo (B)
+a	1	turn	Use the tool. 	-	-
+a	2	turn	Use the tool. 	mirke01 	-
+a	3	extract	{"existing_memories":[],"messages":[{"id	-	-
+a	4	turn	Use the tool. 	mirke01 	-
+a	5	turn	Use the tool. 	mirke01 	-
+a	6	extract	{"existing_memories":[],"messages":[{"id	-	-
+b	1	turn	Use the tool. 	-	-
+b	2	turn	Use the tool. 	-	dovoe01 
+b	3	extract	{"existing_memories":[],"messages":[{"id	-	-
+b	4	turn	Use the tool. 	-	dovoe01 
+b	5	turn	Use the tool. 	-	dovoe01 
+b	6	extract	{"existing_memories":[],"messages":[{"id	-	-

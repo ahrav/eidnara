@@ -1,0 +1,5 @@
+[
+ [{"say": "Always check the dovod01 valve before a deploy."}],
+ [{"say": "Always check the dovod02 valve before a deploy."}, {"wait_ms": 5000}],
+ [{"say": "What is stored for this project?"}, {"wait_ms": 3000}]
+]

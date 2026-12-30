@@ -1,0 +1,41 @@
+[
+  {
+    "touch": "<scratch>/ans/kill1/g/b.open"
+  },
+  {
+    "hold": "<scratch>/ans/kill1/g/G1.b"
+  },
+  {
+    "say": "Always check the dovod01 valve before a deploy."
+  },
+  {
+    "touch": "<scratch>/ans/kill1/g/b.1"
+  },
+  {
+    "hold": "<scratch>/ans/kill1/g/G2.b"
+  },
+  {
+    "say": "Always check the dovod02 valve before a deploy."
+  },
+  {
+    "wait_ms": 5000
+  },
+  {
+    "touch": "<scratch>/ans/kill1/g/b.2"
+  },
+  {
+    "hold": "<scratch>/ans/kill1/g/G3.b"
+  },
+  {
+    "say": "What is stored for this project?"
+  },
+  {
+    "wait_ms": 3000
+  },
+  {
+    "touch": "<scratch>/ans/kill1/g/b.3"
+  },
+  {
+    "hold": "<scratch>/ans/kill1/g/G4.b"
+  }
+]

@@ -1,0 +1,10 @@
+05:30:43.591 both open
+05:30:43.796 a did segment 1
+05:30:44.001 b did segment 1
+05:30:45.819 a did segment 2
+05:30:47.637 b did segment 2
+05:30:48.075 rows dumped (open)
+05:30:51.506 a did segment 3
+05:30:54.735 b did segment 3
+05:30:54.821 both ended
+05:30:56.862 readers asked

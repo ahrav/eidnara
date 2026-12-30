@@ -1,0 +1,11 @@
+05:33:03.713 both open
+05:33:03.918 a did segment 1
+05:33:04.123 b did segment 1
+05:33:04.328 a did segment 2
+05:33:04.755 rows dumped (open)
+05:33:07.334 the daemon was stopped and started under both
+05:33:07.539 a did segment 3
+05:33:07.744 b did segment 2
+05:33:07.949 b did segment 3
+05:33:08.050 both ended
+05:33:10.103 readers asked

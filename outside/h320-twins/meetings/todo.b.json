@@ -1,0 +1,5 @@
+[
+ [{"tool": "todowrite", "args": {"todos": [{"content": "polish the dovof01 hinge", "status": "pending", "priority": "medium"}]}}, {"tool": "eidnara_note", "args": {"action": "write", "content": "Note dovoe01: ask about the tide."}}],
+ [{"say": "hello two from dovod06."}],
+ [{"say": "hello three from dovod07."}]
+]

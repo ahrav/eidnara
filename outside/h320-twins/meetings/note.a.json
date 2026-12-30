@@ -1,0 +1,19 @@
+[
+  [
+    {
+      "tool": "eidnara_note",
+      "args": {
+        "action": "write",
+        "content": "Note mirke01: ask about the tide."
+      }
+    }
+  ],
+  [
+    {
+      "tool": "eidnara_note",
+      "args": {
+        "action": "read"
+      }
+    }
+  ]
+]

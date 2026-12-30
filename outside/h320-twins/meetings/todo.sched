@@ -1,0 +1,11 @@
+# the to-do list and the note of one twin, and the requests of the other who wrote none
+open
+go a 1
+go b 1
+go a 2
+rows open
+restart
+go a 3
+go b 2
+go b 3
+end
