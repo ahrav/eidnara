@@ -2,14 +2,15 @@
 //   bun tty.ts <timeoutMs> <steps.json> -- cmd args...
 // steps.json: [{"after": "text that must stand on the screen since the last key", "send": "keys", "wait": ms}]
 // A step waits until its `after` text has stood on the screen since the last key and the screen has been quiet for
-// 400 ms, then waits `wait` more milliseconds where it names them, then types `send`. Keys: <ENTER> <DOWN> <UP> <ESC>
+// 400 ms (a step with "now": true does not wait for either), then waits `wait` more milliseconds where it names them,
+// then types `send`. Keys: <ENTER> <DOWN> <UP> <ESC>
 // <CTRL-C> <CTRL-D> <CTRL-U> <TAB>, and <PASTE>text</PASTE> for a block that a terminal pastes (bracketed paste).
 // Prints what stood on the screen behind each step, without cursor and colour sequences, at most 1,500 characters a
 // step, and the exit status.
 import { readFileSync } from "node:fs";
 const [timeoutArg, stepsFile, dash, ...command] = process.argv.slice(2);
 if (dash !== "--") throw new Error("usage: bun tty.ts <timeoutMs> <steps.json> -- cmd args...");
-const steps = JSON.parse(readFileSync(stepsFile as string, "utf8")) as Array<{ after: string; send: string; wait?: number }>;
+const steps = JSON.parse(readFileSync(stepsFile as string, "utf8")) as Array<{ after: string; send: string; wait?: number; now?: boolean }>;
 const plain = (t: string): string => t.replace(/\x1b\[[0-9;?<>=]*[A-Za-z]/g, "").replace(/\x1b\][^\x07]*\x07/g, "").replace(/\x1b[()][A-Z0-9]/g, "").replaceAll("\r", "");
 let output = "";
 let heardAt = Date.now();
@@ -30,6 +31,7 @@ for (const step of steps) {
     n++;
     while (!over && Date.now() < deadline) {
         await Bun.sleep(50);
+        if (step.now) break;
         if (Date.now() - heardAt < 400) continue;
         if (plain(output.slice(from)).includes(step.after)) break;
     }

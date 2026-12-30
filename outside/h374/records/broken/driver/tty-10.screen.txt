@@ -1,0 +1,14 @@
+--- step 1: after "" 
+78 ▐▛███▛█Claude Codev2.1.358▝▜██████▀Opus 5.6 · API Usage Billing ▝▝   ▝▝ /data/tsw/tmp/h374.zWOxLu/proj◐ medium · /effort────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────❯  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────⏵⏵ auto mode onPtmux;\ (shift+tab to cycle) · ← for agents
+--- step 2: after "" 
+❯ The ledger of this project is called h374tty19.                                                                                                               ✽Determining… ❯ esc to interrupt · ← for agents(running UserPromptSubmit hook · 0s)in●Noted.Determining…(running Stop hook · 0s) · ↓2 tokens)✻Determining…✶*✢·Determining…1Determining…✢*✶✻✽Determining…2✻Determining…✶*✢·Determining…3Determining…✢*✶✻✽Determining…4✻Determining…✶*✢·Determining…5Determining…✻Baked for 5s · done 10:56 PM❯ ← for agents
+--- step 3: after "" 
+Thesecondline,typedwhiletheworkofthefirstruns,abouth374tty20.
+--- step 4: after "Noted" 
+❯ The second line, typed while the work of the first runs, about h374tty20.                                                                                     ✻Undulating… (running UserPromptSubmit hook · 0s)  ⎿  Tip: Name sessions with /rename to find them in /resume❯   · esc to interrupt●Noted.✻ Undulating… (runnng Stop hook · 0s)✽ · ↓2 tokens)Undulating…✻Undulating…✶*✢1·Undulating…✢Undulating…*✶✻2✽Undulating…✻Undulating…✶*✢3·Undulating…✢Undulating…*✶✻4✽Undulating…✻Undulating…✶*✢Undulating…5·✻Churned for 5s · done 10:56 PM❯
+--- the end
+❯ /exit                                                                                                                                                         *Crystallizing…   ⎿  Tip: Create skills by adding .md files to .claude/skills/ in your project or ~/.claude/skills/ for skills that work in any project❯  · esc to interrupt78
+Resume this session with:
+claude --resume a66229cf-7434-441a-9692-aecf08cc7f60
+
+--- exit 0

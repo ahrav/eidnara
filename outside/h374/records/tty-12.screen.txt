@@ -1,0 +1,14 @@
+--- step 1: after "" 
+78 ▐▛███▛█Claude Codev2.1.358▝▜██████▀Opus 5.6 · API Usage Billing ▝▝   ▝▝ /data/tsw/tmp/h374.zWOxLu/proj◐ medium · /effort────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────❯  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────⏵⏵ auto mode onPtmux;\ (shift+tab to cycle) · ← for agents
+--- step 2: after "" 
+❯ The ledger of this project is called h374tty23.                                                                                                               ✽Nesting… ❯ esc to interrupt · ← for agents(running UserPromptSubmit hook · 0s)
+--- step 3: after "" 
+Thesecondline,typedwhiletheworkofthefirstruns,abouth374tty24.
+--- step 4: after "Noted" 
+❯ The second line, typed while the work of the first runs, about h374tty24.                                                                                     ✽Boondoggling… (running UserPromptSubmit hook · 0s)  ⎿  Tip: Drag and drop images into your terminal❯   · esc to interrupt · ← for agents●Noted.✽ Boondoggling… (running Stop hook · 0s)✻Brewed for 0s · done 10:57 PM❯ ← for agents
+--- the end
+❯ /exit                                                                                                                                                         ✻Embellishing…   ⎿  Tip: esc twice to rewind the code, the conversation or both to an earlier point❯  · esc to interrupt78
+Resume this session with:
+claude --resume d4088bba-6911-4d76-977d-3c6f1135c5bd
+
+--- exit 0

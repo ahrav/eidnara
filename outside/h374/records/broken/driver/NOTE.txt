@@ -1,0 +1,7 @@
+Runs of the seat's key driver that settle nothing about the hook (seat h374).
+In tty-6, tty-7, tty-8 and tty-9 the driver typed a line and its Enter in one burst once the screen was quiet behind a
+turn's end, and the harness did not take that Enter as a submit; tty-9 is the control with no work at all and shows the
+same, so the cause is the driver's burst and not a hook. tty-10 typed the text and the Enter apart but waited for a
+quiet screen, which comes only when the Stop hook has ended, so it typed behind the hook and not during it. The runs
+that the requests cite for a line typed during the leased work are tty-11-work-wait and tty-12-detached, whose steps
+carry "now": true.

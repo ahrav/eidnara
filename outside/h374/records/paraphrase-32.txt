@@ -1,0 +1,25 @@
+place 1 of 13 results | what do I need running before the test suite works
+absent  of 9 results | how many calls can a client make before it gets throttled
+place 1 of 11 results | how do we get changes into the main branch
+place 1 of 8 results | how to trace a single request through the logs of several services
+absent  of 4 results | where are schema changes kept and how are they applied
+absent  of 12 results | how does the app get its credentials and API keys
+absent  of 3 results | what happens when an async task fails
+place 1 of 6 results | which time zone are dates saved in
+place 8 of 10 results | do we shrink pictures people upload
+place 3 of 3 results | the billing provider sends the same notification twice, is that handled
+absent  of 32 results | how long until an idle user gets logged out
+place 3 of 3 results | when does the full-text index get regenerated
+place 1 of 1 results | what shape should an error body have
+place 4 of 17 results | where do we run performance stress tests
+place 7 of 32 results | which package manager does the project use
+absent  of 4 results | what endpoint does the liveness probe call
+place 3 of 5 results | how do users get big spreadsheet downloads
+absent  of 14 results | how does code reach the live environment
+absent  of 32 results | how are user credentials stored securely
+place 2 of 10 results | why is the dashboard slow and how do we fix it
+place 2 of 7 results | what is the biggest file someone can upload
+place 1 of 26 results | are loose types allowed in the TS code
+place 1 of 6 results | how long are product pages cached
+place 1 of 32 results | what base image do the containers use
+ASKED limit=32 questions=24 answered_by_the_selection=16 mean_results=12.5

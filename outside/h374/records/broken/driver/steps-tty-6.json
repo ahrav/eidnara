@@ -1,0 +1,5 @@
+[
+  {"after": "", "wait": 2500, "send": "The ledger of this project is called h374tty11.<ENTER>"},
+  {"after": "", "wait": 1500, "send": "The second line, typed while the work of the first runs, about h374tty12.<ENTER>"},
+  {"after": "Noted", "wait": 9000, "send": "/exit<ENTER>"}
+]

@@ -6,6 +6,7 @@
 //                     select:  a Find for the typed text, a Read of each result, and the records on standard output,
 //                              which Claude Code adds to the model's context of that turn (H374_SELECT=1)
 //   Stop, SessionEnd  the leased work of the capture, run on the harness's own model (H374_WORK=stop or end;
+//                     H374_WORK=detach runs it at Stop in a process of its own, so that the hook ends at once;
 //                     H374_WORK=inline runs it inside UserPromptSubmit)
 //   SessionStart      with source `compact` (the harness folded its own history): the records that the session was
 //                     given before are read anew and given again (H374_SELECT=1)
@@ -17,7 +18,7 @@
 //   empty   a prompt of white space alone is not handed in
 // The Bind maps the event's `cwd` as an existing project, names the event's `session_id` as the host session, and
 // lists version 2 with `capture` and `infer`; the select's Bind lists `find` and `read` alone.
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -38,6 +39,7 @@ const cell = ((): string => {
 mkdirSync(join(S, "hooklog"), { recursive: true });
 mkdirSync(join(S, "hookstate"), { recursive: true });
 const record: Record<string, unknown> = { at: new Date().toISOString(), cell, pid: process.pid, inner: process.env.H374_INNER ?? null, bytes: raw.length, sha256: createHash("sha256").update(raw).digest("hex") };
+if (process.env.H374_DETACHED) record.detached_child = true;
 const done = (code = 0): never => {
     record.ms = Math.round(performance.now() - t0);
     appendFileSync(join(S, "hooklog", `${cell}.jsonl`), `${JSON.stringify(record)}\n`);
@@ -265,6 +267,13 @@ if (name === "UserPromptSubmit") {
     const out = await again();
     if (out) process.stdout.write(`${out}\n`);
     record.stdout_bytes = Buffer.byteLength(out);
+} else if (name === "Stop" && process.env.H374_WORK === "detach" && process.env.H374_CAPTURE === "1") {
+    // The leased work off the hook's own process: a child of its own takes the event and asks for the work, and the
+    // hook ends at once, so the harness's input is not held for the model's time.
+    const child = spawn("bun", [import.meta.path], { detached: true, stdio: ["pipe", "ignore", "ignore"], env: { ...process.env, H374_WORK: "stop", H374_DETACHED: "1" }, cwd });
+    await new Promise<void>((resolve) => child.stdin?.end(raw, () => resolve()));
+    child.unref();
+    record.detached = child.pid;
 } else if ((name === "Stop" && process.env.H374_WORK === "stop") || (name === "SessionEnd" && process.env.H374_WORK === "end")) {
     if (process.env.H374_CAPTURE === "1") {
         // H374_ASSISTANT=1: the model's last message of the turn is handed in too, as a part of `by: assistant`.

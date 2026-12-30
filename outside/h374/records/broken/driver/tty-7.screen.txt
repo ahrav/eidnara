@@ -1,0 +1,14 @@
+--- step 1: after "" 
+78 ▐▛███▛█Claude Codev2.1.358▝▜██████▀Opus 5.6 · API Usage Billing ▝▝   ▝▝ /data/tsw/tmp/h374.zWOxLu/proj◐ medium · /effort────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────❯  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────⏵⏵ auto mode onPtmux;\ (shift+tab to cycle) · ← for agents
+--- step 2: after "" 
+❯ The ledger of this project is called h374tty13.                                                                                                               ✽Spelunking… ❯ esc to interrupt · ← for agents(running UserPromptSubmit hook · 0s)nn●Noted.Spelunking…(running Stop hook · 0s) · ↓2 tokens)✻Spelunking…✶*✢·Spelunking…1Spelunking…✢*✶✻✽Spelunking…2✻Spelunking…✶*✢·Spelunking…3Spelunking…✢*✶✻✽Spelunking…4✻Spelunking…✶*✢·Spelunking…5Spelunking…✢✻Cogitated for 5s · done 10:52 PM❯ ← for agents
+--- step 3: after "" 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────❯ The second line, typed while the work of the first runs, about h374tty14.
+--- step 4: after "Noted" 
+ ▐▛███▛█Claude Codev2.1.358▝▜██████▀Opus 5.6 · API Usage Billing ▝▝   ▝▝ /data/tsw/tmp/h374.zWOxLu/proj❯ The ledger of this project is called h374tty13.                                                                                                               ●Noted.✻Cogitated for 5s · done 10:52 PM❯ The second line, typed while the work of the first runs, about h374tty14.                                                                                     ✶Fermenting… (running UserPromptSubmit hook · 0s)  ⎿  Tip: enter to queue messages while Claude worksRemoved 1 invisible character from your prompt────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────❯  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt✻●Noted.✻ Fermenting… (running Stop hook · 0s)✽ · ↓2 tokens)Fermenting…✻Fermenting…✶*✢1·Fermenting…Fermenting…✢*✶✻2✽Fermenting…✻Fermenting…✶*✢3·Fermenting…Fermenting…✢*✶✻4✽Fermenting…✻Fermenting…✶*✢5·Fermenting…✻Churned for 5s · done 10:52 PM❯
+--- the end
+❯ /exit                                                                                                                                                         ✻Sock-hopping…   ⎿  Tip: Say "fan out subagents" to run work in parallel❯  · esc to interrupt78
+Resume this session with:
+claude --resume dcf232d2-a4c8-4b83-bc90-7d5a052519b1
+
+--- exit 0
