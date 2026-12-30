@@ -1,0 +1,261 @@
+{
+  "host_revision": "eid-outside/eid-1/outside-h325-usability@a3dfb5be5174b0879a3e5cdd08ef08bfae5aa47b",
+  "build": "scripted-provider-0.1.0",
+  "contract_versions_offered": [
+    2,
+    1
+  ],
+  "contract_version_bound": 2,
+  "gateway_exit_status": 0,
+  "answer_lines_discarded": 0,
+  "steps": [
+    {
+      "step": "bind",
+      "answer": {
+        "request_id": "h325-1",
+        "version": 2,
+        "handle": "(left out)",
+        "capabilities": [
+          {
+            "source": "memory",
+            "operations": [
+              "find",
+              "read",
+              "capture",
+              "select",
+              "summarize",
+              "edit",
+              "write"
+            ],
+            "retention": "durable"
+          },
+          {
+            "source": "host_records",
+            "operations": [
+              "find"
+            ],
+            "candidates": true,
+            "retention": "transient"
+          }
+        ],
+        "scope": {
+          "workspace": "ws-1",
+          "principal": "h325"
+        }
+      }
+    },
+    {
+      "step": "find harbor",
+      "answer": {
+        "request_id": "h325-2",
+        "results": [
+          {
+            "source": "memory",
+            "key": "scripted/f78820eb56c3b7b52827bc6c4642af6a02b11cc1e258cb8f69b0283070b7e0a6",
+            "revision": 100003,
+            "label": "inferred",
+            "provenance": {
+              "scope": "workspace"
+            }
+          }
+        ],
+        "sources": [
+          {
+            "source": "memory",
+            "outcome": "complete",
+            "freshness": "current"
+          }
+        ]
+      }
+    },
+    {
+      "step": "read of the first result",
+      "answer": {
+        "request_id": "h325-3",
+        "outcome": "content",
+        "revision": 100003,
+        "content": {
+          "category": "FACT",
+          "summary": "the harbor opens at six",
+          "rationale": ""
+        },
+        "provenance": {
+          "source_kind": "assistant",
+          "lineage": "eidnara_memory",
+          "scope": "workspace",
+          "label": "inferred"
+        }
+      }
+    },
+    {
+      "step": "write put",
+      "answer": {
+        "request_id": "h325-4",
+        "outcome": "written",
+        "key": "scripted/1e02750dac19fa36d13a7cf24edfbe5e0258fb67546b7102ed4f40822ca2f8db",
+        "revision": 100003
+      }
+    },
+    {
+      "step": "write put, first send under one write_id",
+      "answer": {
+        "request_id": "h325-5",
+        "outcome": "written",
+        "key": "scripted/d0bed7abec51562c0a23465938590dd91d486d6eee5a77faea1d51e9e8cf41df",
+        "revision": 100003
+      }
+    },
+    {
+      "step": "write put, sent again under that write_id",
+      "answer": {
+        "request_id": "h325-6",
+        "outcome": "written",
+        "key": "scripted/31ab36a6f47c14bb2563b963b1e3dceab08c5a878e5be143b9ddc017b99620c1",
+        "revision": 100003
+      }
+    },
+    {
+      "step": "write put, other content under that write_id",
+      "answer": {
+        "request_id": "h325-7",
+        "outcome": "written",
+        "key": "scripted/373ba157edb7532f04648f829b67c0c09e71f53ab0a2577419b33b5fa617a705",
+        "revision": 100003
+      }
+    },
+    {
+      "step": "find tide",
+      "answer": {
+        "request_id": "h325-8",
+        "results": [
+          {
+            "source": "memory",
+            "key": "scripted/31ab36a6f47c14bb2563b963b1e3dceab08c5a878e5be143b9ddc017b99620c1",
+            "revision": 100003,
+            "label": "inferred",
+            "provenance": {
+              "scope": "workspace",
+              "author": "h325"
+            }
+          },
+          {
+            "source": "memory",
+            "key": "scripted/d0bed7abec51562c0a23465938590dd91d486d6eee5a77faea1d51e9e8cf41df",
+            "revision": 100003,
+            "label": "inferred",
+            "provenance": {
+              "scope": "workspace",
+              "author": "h325"
+            }
+          }
+        ],
+        "sources": [
+          {
+            "source": "memory",
+            "outcome": "complete",
+            "freshness": "current"
+          }
+        ]
+      }
+    },
+    {
+      "step": "read of the put",
+      "answer": {
+        "request_id": "h325-9",
+        "outcome": "content",
+        "revision": 100003,
+        "content": {
+          "category": "FACT",
+          "summary": "the ferry leaves at seven",
+          "rationale": "written by the walk of the outside seat h325"
+        },
+        "provenance": {
+          "source_kind": "assistant",
+          "lineage": "scripted_write",
+          "scope": "workspace",
+          "label": "inferred",
+          "author": "h325"
+        }
+      }
+    },
+    {
+      "step": "write correct",
+      "answer": {
+        "request_id": "h325-10",
+        "outcome": "written",
+        "key": "scripted/1e02750dac19fa36d13a7cf24edfbe5e0258fb67546b7102ed4f40822ca2f8db",
+        "revision": 100010
+      }
+    },
+    {
+      "step": "read of the pair ahead of the correct",
+      "answer": {
+        "request_id": "h325-11",
+        "outcome": "changed",
+        "key": "scripted/1e02750dac19fa36d13a7cf24edfbe5e0258fb67546b7102ed4f40822ca2f8db",
+        "revision": 100010
+      }
+    },
+    {
+      "step": "read that follows `changed`",
+      "answer": {
+        "request_id": "h325-13",
+        "outcome": "content",
+        "revision": 100010,
+        "content": {
+          "category": "FACT",
+          "summary": "the ferry leaves at eight",
+          "rationale": "written by the walk of the outside seat h325"
+        },
+        "provenance": {
+          "source_kind": "assistant",
+          "lineage": "scripted_write",
+          "scope": "workspace",
+          "label": "inferred",
+          "author": "h325"
+        }
+      }
+    },
+    {
+      "step": "find eight",
+      "answer": {
+        "request_id": "h325-14",
+        "results": [
+          {
+            "source": "memory",
+            "key": "scripted/1e02750dac19fa36d13a7cf24edfbe5e0258fb67546b7102ed4f40822ca2f8db",
+            "revision": 100010,
+            "label": "inferred",
+            "provenance": {
+              "scope": "workspace",
+              "author": "h325"
+            }
+          }
+        ],
+        "sources": [
+          {
+            "source": "memory",
+            "outcome": "complete",
+            "freshness": "current"
+          }
+        ]
+      }
+    },
+    {
+      "step": "write retire",
+      "answer": {
+        "request_id": "h325-15",
+        "outcome": "written",
+        "key": "scripted/1e02750dac19fa36d13a7cf24edfbe5e0258fb67546b7102ed4f40822ca2f8db",
+        "revision": 100010
+      }
+    },
+    {
+      "step": "read behind the retire",
+      "answer": {
+        "request_id": "h325-16",
+        "outcome": "missing"
+      }
+    }
+  ]
+}

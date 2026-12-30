@@ -1,0 +1,100 @@
+{
+  "host_revision": "eid-outside/eid-1/outside-h325-usability@a3dfb5be5174b0879a3e5cdd08ef08bfae5aa47b",
+  "build": "sha256: aec757c781991ae49adef6d77286a30b2f48c05ae7ad21f3de364091a395b281",
+  "contract_versions_offered": [
+    2,
+    1
+  ],
+  "contract_version_bound": 2,
+  "gateway_exit_status": 0,
+  "answer_lines_discarded": 0,
+  "steps": [
+    {
+      "step": "bind",
+      "answer": {
+        "request_id": "h325-1",
+        "version": 2,
+        "handle": "(left out)",
+        "capabilities": [
+          {
+            "source": "memory",
+            "operations": [
+              "find",
+              "read"
+            ],
+            "retention": "durable"
+          },
+          {
+            "source": "host_records",
+            "operations": [
+              "find"
+            ],
+            "candidates": true,
+            "retention": "transient"
+          }
+        ],
+        "scope": {
+          "workspace": "ws-1",
+          "principal": "h325"
+        }
+      }
+    },
+    {
+      "step": "find harbor",
+      "answer": {
+        "request_id": "h325-2",
+        "results": [
+          {
+            "source": "memory",
+            "key": "mem_0f636002085af83afb14462a82143fda",
+            "revision": 1,
+            "label": "inferred",
+            "provenance": {
+              "scope": "workspace"
+            }
+          }
+        ],
+        "sources": [
+          {
+            "source": "memory",
+            "outcome": "complete",
+            "freshness": "current"
+          }
+        ]
+      }
+    },
+    {
+      "step": "read of the first result",
+      "answer": {
+        "request_id": "h325-3",
+        "outcome": "content",
+        "revision": 1,
+        "content": {
+          "category": "FACT",
+          "summary": "the harbor opens at six",
+          "rationale": ""
+        },
+        "provenance": {
+          "source_kind": "assistant",
+          "lineage": "eidnara_memory",
+          "scope": "workspace",
+          "label": "inferred"
+        }
+      }
+    },
+    {
+      "step": "write",
+      "answer": {
+        "sent": false,
+        "why": "the client rules forbid it: version 2, memory lists [\"find\",\"read\"]"
+      }
+    },
+    {
+      "step": "probe: a write put sent all the same",
+      "answer": {
+        "request_id": "h325-4",
+        "outcome": "denied"
+      }
+    }
+  ]
+}

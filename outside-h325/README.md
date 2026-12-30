@@ -53,3 +53,7 @@ answer lines that the real gateway wrote to the host in the `place` runs. `walk-
 The host's last revision also hands on a `capture` (`offer`, and `work` with no member), and the seat's form carries
 an `offer`. `joint/final-d8e1b4dcf/` is the table at the revision before that, which the seat's first table cites;
 `joint/final/` is the table at the last revision.
+
+`diff/probe.ts` sends every generated request line to one real gateway and `diff/expect.ts` writes what the document
+has that build answer; `probe-pinned-diffs.tsv` (empty) and `probe-source-diffs.tsv` (one row, which the document
+names) are the lines on which a build answered otherwise.

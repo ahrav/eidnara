@@ -1,0 +1,96 @@
+   Compiling h325-host-suite v0.0.0 (/data/tsw/tmp/h325.1HGH/host/suite)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.46s
+     Running tests/joint.rs (/data/tsw/tmp/h325.1HGH/target/debug/deps/joint-a2403024f1c32168)
+
+running 4 tests
+test answer_verdicts ... ok
+test verdicts ... ok
+test walk_on_scripted ... ok
+
+thread 'joint_run' (193205) panicked at tests/joint.rs:82:17:
+assertion `left == right` failed: [
+    NotServed {
+        case: "a source served from derived state answers stale once one of the binding's own records it copied is corrected",
+        capability: Needed {
+            source: "derived",
+            operation: Find,
+        },
+    },
+    NotServed {
+        case: "a source served from derived state answers stale once one of the binding's own records it copied is retired, and never returns that record",
+        capability: Needed {
+            source: "derived",
+            operation: Find,
+        },
+    },
+    NotServed {
+        case: "a source served from derived state that the scan bound cuts answers partial coverage, and stale once the binding's own records move on",
+        capability: Needed {
+            source: "derived",
+            operation: Find,
+        },
+    },
+    NotServed {
+        case: "a source served from derived state answers stale while it is behind the binding's own records, and a find over it and the memory source cuts once",
+        capability: Needed {
+            source: "derived",
+            operation: Find,
+        },
+    },
+    NotServed {
+        case: "a hidden memory is no result and takes no place, and its key reads as an unwritten key at each pair it held and at one ahead",
+        capability: Needed {
+            source: "cautioned",
+            operation: Find,
+        },
+    },
+    NotServed {
+        case: "a find of the host's own records behind a restart of the store finds what its own request carries, and nothing of an earlier one",
+        capability: Needed {
+            source: "host_records",
+            operation: Find,
+        },
+    },
+    NotServed {
+        case: "a hidden memory takes no place among the host's own records, however many of the words it holds",
+        capability: Needed {
+            source: "host_records",
+            operation: Find,
+        },
+    },
+    NotServed {
+        case: "a find of memory and of the host's own records makes one ranked list with one limit, and a stronger memory of another workspace takes no place in it",
+        capability: Needed {
+            source: "host_records",
+            operation: Find,
+        },
+    },
+    NotServed {
+        case: "a find of the host's own records ranks the candidates it carries and nothing else, so a record the host withholds shapes no answer, in the binding that saw it and in one bound behind a close",
+        capability: Needed {
+            source: "host_records",
+            operation: Find,
+        },
+    },
+    NotServed {
+        case: "a memory under a stated caution is found and read with its word until a correction makes it a fresh record",
+        capability: Needed {
+            source: "cautioned",
+            operation: Find,
+        },
+    },
+]
+  left: 10
+ right: 6
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test joint_run ... FAILED
+
+failures:
+
+failures:
+    joint_run
+
+test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.53s
+
+error: test failed, to rerun pass `--test joint`
+exit=101
