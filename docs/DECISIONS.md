@@ -1541,8 +1541,9 @@ repository.
 - State: in force from 2026-12-25. It takes back the cold import of a long session from its newest messages.
 - Choice: the bound is "a message that the model had before is in the request behind it, or under a summary." The
   message that the user typed last is in the request as well where a summary covers it, unless it is a command or a
-  template, or in Pi the prompt of a run without a terminal, is longer than the part that the summarizer keeps, or
-  stands ahead of the window with no text of it stored with its tags. So the
+  template sent at a terminal, or in Pi the prompt of a run without a terminal, is longer than the part that the
+  summarizer keeps, or holds a tool's result, or is followed by a message of the user's that holds a file or a picture
+  and no text, or stands ahead of the window and its text, as it is now, is not stored whole with its tags. So the
   window of a session starts at its first message, or at the last summary's end, and never at a message that a plugin
   picks. It ends at the daemon's cap of 800 blocks, and what stands behind it goes out as the harness made it. Each
   fold moves the next window on, until one reaches the newest message. The message that a summary ends on does not count
@@ -1557,7 +1558,8 @@ repository.
   the messages stay, so the model reads the new text. It is the same with what an earlier pass had made of the part of a
   message that is edited, be it dropped, shortened or cleaned: that goes, and a later pass decides about the new text. A
   tool's output that was dropped with its call stays out with it, whatever it is edited to. Under a summary that is in
-  use an edit is not seen. It is in use from the first answer of the daemon that holds it, also where that answer was
+  use an edit is not seen. The message that the summary ends on is an exception where it is the one typed last. It is in
+  use from the first answer of the daemon that holds it, also where that answer was
   lost on its way and no request had it. The newest answer of a turn is compared once with what an earlier pass had
   taken as settled, and an edit behind that is not seen either. The plugin measures a window on from the size of the
   last one, and anew where a message of that one was edited. A run of the summarizer that fails takes nothing out of the
@@ -1642,6 +1644,7 @@ repository.
   `a_message_edited_under_a_fold_that_no_request_has_held_stays_in_the_request` in `crates/daemon/src/transform.rs`.
   For what an edit of the array does, the table of `crates/daemon/src/transform/fold_cells.rs`, which holds each state
   of the stored summaries against each kind of request.
+  `crates/daemon/src/transform/latest_words.rs` holds the rule on the message typed last.
 
 ### D79. A request that would pass the model's limit waits for a running summary
 
