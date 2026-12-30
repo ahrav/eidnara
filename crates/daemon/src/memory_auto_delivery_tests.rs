@@ -3739,6 +3739,12 @@ async fn a_correction_that_is_no_whole_statement_is_told_by_the_rule_it_did_not_
     }
 }
 
+/// The ids that wait to be told of as left standing.
+fn waiting(handler: &Handler) -> Vec<String> {
+    let held = handler.native_capture.lock().unwrap();
+    held.held_ids_for_test("not_replaced")
+}
+
 /// Commits `write` to the store as a writer beside capture does, a session review among them.
 fn commit_beside(
     handler: &Handler,
@@ -3768,8 +3774,8 @@ fn commit_beside(
 
 /// A rule that waits to be told of as left standing is told only where it stands as the answer is made, and by the row
 /// that holds it then. A session review that replaced or contested it, the user's marks and an erase write to the store
-/// without a word to capture. A notice that was dropped does not come back where the rule is approved again. A rule that
-/// was made sensitive still stands: the block leaves it out, and explicit search serves it as approved.
+/// without a word to capture. A notice that was dropped waits no more, and does not come back where the user states a
+/// stale rule again. A rule that was made sensitive still stands: the block leaves it out, and explicit search serves it as approved.
 #[tokio::test]
 async fn a_rule_that_went_while_its_notice_waited_is_not_told() {
     for behind in [
@@ -3850,6 +3856,7 @@ async fn a_rule_that_went_while_its_notice_waited_is_not_told() {
             _ => UNTOLD,
         };
         assert_eq!(corrected(&handler, 32, "says").await, expected, "{behind}");
+        assert!(waiting(&handler).is_empty(), "{behind}");
         if behind == "mark_stale" {
             // The user states it again, which is the one way back that a stale rule has.
             say_whole(&handler, (FIRST, "s1"), "again", THURSDAY).await;
@@ -3901,26 +3908,80 @@ async fn a_rule_left_standing_is_followed_over_sixteen_rewrites() {
             _ => UNTOLD,
         };
         assert_eq!(corrected(&handler, 32, "says").await, told, "{rewrites}");
-        assert_eq!(corrected(&handler, 32, "says").await, UNTOLD, "{rewrites}");
+        assert!(waiting(&handler).is_empty(), "{rewrites}");
     }
 }
 
 /// A correction that replaced the row which a waiting rule was written to took the rule: the session that corrected it is
-/// told of that row, and the one whose notice waited is not told that its rule stands under the new statement.
+/// told of that row, and the one whose notice waited is not told that its rule stands under the new statement, also where
+/// a further one says the words of the rule again.
 #[tokio::test]
 async fn a_rule_replaced_behind_a_review_is_not_told_as_left_standing() {
     let monday = "The release cut is on Monday now, no longer on Thursday.";
+    for is_said_again in [false, true] {
+        let (handler, _store, _dir, project) = two_sessions().await;
+        say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+        correct(&handler, "m2", LISTED, (TUESDAY, &[THURSDAY])).await;
+        let later = memory_id(&handler, &project, &stated(TUESDAY));
+        let contested = contest_by_review(&handler, &project, "review", THURSDAY, &later);
+        let messages = [("m3", "user", monday)];
+        enqueue(&handler, 33, "works", &messages).await;
+        extract_correction(&handler, &messages, (monday, &[&stated(THURSDAY)])).await;
+        let told = [json!([contested]), Value::Null];
+        assert_eq!(corrected(&handler, 33, "works").await, told);
+        if is_said_again {
+            let messages = [("m4", "user", THURSDAY)];
+            enqueue(&handler, 33, "works", &messages).await;
+            extract_correction(&handler, &messages, (THURSDAY, &[monday])).await;
+            assert_eq!(
+                live_statement_records(&handler, &project),
+                [stated(THURSDAY)]
+            );
+        }
+        assert_eq!(corrected(&handler, 32, "says").await, UNTOLD);
+    }
+}
+
+/// One rule that two corrections of a session named under two of its rows, with a review between them, is told once.
+#[tokio::test]
+async fn a_rule_left_standing_twice_under_two_rows_is_told_once() {
     let (handler, _store, _dir, project) = two_sessions().await;
     say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
     correct(&handler, "m2", LISTED, (TUESDAY, &[THURSDAY])).await;
     let later = memory_id(&handler, &project, &stated(TUESDAY));
     let contested = contest_by_review(&handler, &project, "review", THURSDAY, &later);
-    let messages = [("m3", "user", monday)];
-    enqueue(&handler, 33, "works", &messages).await;
-    extract_correction(&handler, &messages, (monday, &[&stated(THURSDAY)])).await;
-    let told = [json!([contested]), Value::Null];
-    assert_eq!(corrected(&handler, 33, "works").await, told);
+    let again = "- The cut moved from Thursday to Wednesday.";
+    correct(&handler, "m3", again, (&again[2..], &[&stated(THURSDAY)])).await;
+    assert_eq!(waiting(&handler).len(), 2);
+    let told = [Value::Null, json!([contested])];
+    let run = json!({ "unattended": true });
+    assert_eq!(corrected_by(&handler, 32, "says", run).await, told);
+    assert_eq!(corrected(&handler, 32, "says").await, told);
     assert_eq!(corrected(&handler, 32, "says").await, UNTOLD);
+}
+
+/// A caller that goes away while the store is asked about a waiting rule is told nothing, so both members wait on.
+#[tokio::test]
+async fn a_caller_that_leaves_during_the_look_takes_no_correction_along() {
+    let (handler, _store, _dir, _project) = two_sessions().await;
+    let pnpm = say_whole(&handler, (FIRST, "s1"), "m0", PNPM).await;
+    let thursday = say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+    let npm = "Use npm for installs in this repository.";
+    correct(&handler, "m2", npm, (npm, &[PNPM])).await;
+    correct(&handler, "m3", LISTED, (TUESDAY, &[THURSDAY])).await;
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let held = Arc::new(std::sync::Barrier::new(2));
+    let holder = {
+        let held = Arc::clone(&held);
+        std::thread::spawn(move || kernel.hold_readers_for_test(&held, Duration::from_secs(2)))
+    };
+    held.wait();
+    let call = end_of_drain(&handler, 32, "says", json!({}));
+    let left = tokio::time::timeout(Duration::from_millis(200), call).await;
+    assert!(left.is_err(), "the caller left ahead of the answer");
+    holder.join().unwrap();
+    let both = [json!([pnpm]), json!([thursday])];
+    assert_eq!(corrected(&handler, 32, "says").await, both);
 }
 
 /// The answer of the commit that replaced a waiting rule is lost, so nothing tells the daemon that the rule went. The
@@ -4031,6 +4092,7 @@ async fn a_turn_without_a_correction_is_told_nothing() {
     let wrapped = "Did we move the release cut from Thursday\nto Tuesday?";
     let wrapped_item = format!("- {}\n  to Tuesday?\n- Logs rotate.", &wrapped[..41]);
     let asks_at_five = format!("- {AT_FIVE}?");
+    let titled = "- Did we move the release cut from Thursday as Dr. Lee asked?";
     let numbered = "- Did we move the release cut from Thursday to No. 12 of the list?";
     let asked = format!("{}?", TUESDAY.trim_end_matches('.'));
     let asked_again = format!("{LISTED_ALONE}\n- {asked}");
@@ -4075,6 +4137,7 @@ async fn a_turn_without_a_correction_is_told_nothing() {
             2,
         ),
         (&asks_at_five, AT_FIVE, &[THURSDAY], 2),
+        (titled, "move the release cut from Thursday", &[THURSDAY], 2),
         (
             numbered,
             "move the release cut from Thursday",
@@ -4172,19 +4235,19 @@ async fn a_rule_left_standing_is_told_by_the_row_that_a_later_commit_gave_it() {
     .await;
     let done = "The retry budget is in the client config now.";
     correct(&handler, "m2", &format!("- {done}"), (done, &[RETRY_PLAN])).await;
-    let waits = |handler: &Handler| {
-        let held = handler.native_capture.lock().unwrap();
-        held.held_ids_for_test("not_replaced").len()
-    };
-    assert_eq!(waits(&handler), 1, "the item left the plan as it was");
+    assert_eq!(
+        waiting(&handler).len(),
+        1,
+        "the item left the plan as it was"
+    );
     let run = json!({ "unattended": true });
     let live = memory_id(&handler, &project, &stated(RETRY_PLAN));
     let told = corrected_by(&handler, 32, "says", run).await;
     assert_eq!(told, [Value::Null, json!([live])]);
     let ends = "Drop the move of the retry budget.";
     correct(&handler, "m3", ends, (ends, &[RETRY_PLAN])).await;
-    assert_eq!(waits(&handler), 0);
     assert_eq!(corrected(&handler, 32, "says").await, UNTOLD);
+    assert!(waiting(&handler).is_empty());
 
     // A question of a named person contests no rule of the workspace, so the rule stands as it did.
     let (handler, _store, _dir, project) = two_sessions().await;
@@ -4218,7 +4281,7 @@ async fn a_rule_left_standing_is_told_by_the_row_that_a_later_commit_gave_it() {
         let rule = stated(THURSDAY);
         let contested = memory_id(&handler, &project, &rule);
         if !is_committed {
-            self::waits(&handler, Duration::ZERO, Duration::ZERO);
+            waits(&handler, Duration::ZERO, Duration::ZERO);
         }
         let listed = correct(&handler, "listed", LISTED, (TUESDAY, &[&rule])).await;
         assert_eq!(job_outcome(&store, &listed).0, is_committed);
@@ -4355,9 +4418,9 @@ async fn a_rule_that_was_named_and_then_replaced_is_told_as_replaced_alone() {
                 assert_ne!(row, stands, "each contest writes the rule again");
                 stands = row;
             }
-            let held = handler.native_capture.lock().unwrap();
-            let waits = held.held_ids_for_test("not_replaced");
-            assert_eq!(waits, std::slice::from_ref(&stands), "{case}");
+            let run = json!({ "unattended": true });
+            let told = corrected_by(&handler, 32, "says", run).await;
+            assert_eq!(told, [Value::Null, json!([stands])], "{case}");
         }
         let replaced = [json!([stands]), Value::Null];
         if said_by != "one message" {

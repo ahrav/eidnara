@@ -623,7 +623,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         onCorrection: ({ sessionId }, { notice, elsewhere }, isAskedUnattended) => {
             sessionLog(sessionId, notice);
             const isHeld = () => !deletedSessions.has(sessionId);
-            // A later notice takes an unseen one's place, so none says that a rule stands behind the word that it went.
+            // A later notice of the session takes an unseen one's place, so none of its own says that a rule stands
+            // behind the word that it went.
             if (!isAskedUnattended)
                 tellSession(["correction", sessionId], notice, elsewhere, isHeld, 20_000);
         },

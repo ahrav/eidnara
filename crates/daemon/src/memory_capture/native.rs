@@ -119,31 +119,7 @@ impl NativeCaptureState {
     /// already waits for the session is held once, with the start of the sentence that was
     /// committed last. An erase that ran since `erases` was read can have overwritten that
     /// sentence, so its start is left out.
-    ///
-    /// A rule that any session is still to be told of as left standing goes by the row that it stands under behind the
-    /// commit, which an unattended caller has not heard of, and is told of no more where the commit `moved` it to none.
-    pub(super) fn hold(
-        &mut self,
-        job: &CaptureJob,
-        told: Vec<NamedMemory>,
-        moved: &Moves,
-        erases: u64,
-    ) {
-        self.unlinked.retain_mut(|(.., (_, target))| {
-            let row = moved.get(target);
-            if let Some(Some(row)) = row {
-                target.clone_from(row);
-            }
-            row != Some(&None)
-        });
-        self.held.retain_mut(|held| {
-            let row = (moved.get(&held.memory)).filter(|_| held.member == "not_replaced");
-            if let Some(Some(row)) = row {
-                held.memory.clone_from(row);
-                held.is_logged = false;
-            }
-            row != Some(&None)
-        });
+    pub(super) fn hold(&mut self, job: &CaptureJob, told: Vec<NamedMemory>, erases: u64) {
         for NamedMemory {
             member,
             memory,
@@ -159,7 +135,6 @@ impl NativeCaptureState {
                 row,
                 start: start.filter(|_| erases == self.erases),
                 is_logged: false,
-                stands: false,
             };
             let mut held = self.held.iter_mut();
             if let Some(held) = held.find(|held| held.is_of(&id)) {
@@ -179,28 +154,48 @@ impl NativeCaptureState {
     /// `answer`, which ends a drain of `session`, with the memories the session is
     /// to be told of. They are given once, and once before that to a
     /// caller that `is_unattended`: what its log has is still for the user's terminal.
+    ///
+    /// `looked` is what [`CaptureWork::look_at_left`] found. A rule left standing goes by the row that it stands under
+    /// now, which an unattended caller has not heard of, and one that stands under none is dropped. One that was not
+    /// looked at waits on.
     fn end_of_drain(
         &mut self,
         (key, session, is_unattended): (&LeaseKey, &str, bool),
+        looked: Option<Standing>,
         mut answer: Value,
     ) -> PreparedOutcome {
         let mut told: HashMap<&str, Vec<String>> = HashMap::new();
         let mut starts = serde_json::Map::new();
         self.held.retain_mut(|held| {
-            let theirs = held.key == *key && held.session == session;
-            // A rule that was not looked at just now waits on ([`CaptureWork::look_at_left`]).
-            let is_sure =
-                held.member != "not_replaced" || (theirs && std::mem::take(&mut held.stands));
-            let theirs = theirs && is_sure;
-            if theirs && !(is_unattended && held.is_logged) {
-                (told.entry(held.member).or_default()).push(held.memory.clone());
+            if held.key != *key || held.session != session {
+                return true;
+            }
+            if held.member == "not_replaced" {
+                match looked.as_ref().and_then(|looked| looked.get(&held.memory)) {
+                    None => return true,
+                    Some(None) => return false,
+                    Some(Some(row)) if *row == held.memory => {}
+                    Some(Some(row)) => {
+                        held.memory.clone_from(row);
+                        held.is_logged = false;
+                    }
+                }
+            }
+            let ids = told.entry(held.member).or_default();
+            // Two of its corrections can have named one rule under two of its rows.
+            if ids.contains(&held.memory) {
+                return false;
+            }
+            if !(is_unattended && held.is_logged) {
+                ids.push(held.memory.clone());
                 if let Some(start) = &held.start {
                     starts.insert(held.memory.clone(), json!(start));
                 }
                 held.is_logged = true;
             }
-            !theirs || is_unattended
+            is_unattended
         });
+        told.retain(|_, ids| !ids.is_empty());
         for (member, ids) in told {
             answer[member] = json!(ids);
         }
@@ -318,7 +313,6 @@ impl NativeCaptureState {
             row: "row".to_owned(),
             start: Some("Use port 4321".to_owned()),
             is_logged: false,
-            stands: false,
         });
     }
 
@@ -345,6 +339,9 @@ impl NativeCaptureState {
     }
 }
 
+/// Each memory that was looked at, with the row that it stands under, if any.
+type Standing = HashMap<String, Option<String>>;
+
 /// A memory that `session` is to be told of.
 struct HeldId {
     /// The member of the answer that names it.
@@ -358,8 +355,6 @@ struct HeldId {
     start: Option<String>,
     /// Whether an unattended caller was answered with it.
     is_logged: bool,
-    /// Whether a look for the answer at hand found a memory left standing to be an approved rule.
-    stands: bool,
 }
 
 impl HeldId {
@@ -664,6 +659,7 @@ impl HandlerCore {
             return respond(json!({"state":"disabled"}));
         }
         let key = (capture_project(&binding), binding.harness.clone());
+        let caller = (&key, session.as_str(), is_unattended);
         // The handler uses the request's `model` only for format validation.
         let _model = match request.get("model") {
             None => None,
@@ -683,7 +679,7 @@ impl HandlerCore {
                 .native_capture
                 .lock()
                 .expect("native capture leases mutex")
-                .end_of_drain((&key, &session, is_unattended), json!({"state":"pending"}));
+                .end_of_drain(caller, None, json!({"state":"pending"}));
         }
         let Some(store) = self.store() else {
             return store_unavailable_error();
@@ -717,8 +713,7 @@ impl HandlerCore {
                     decided: decided.clone(),
                 });
             if state.leases.contains_key(&key) || state.leases.len() >= MAX_CAPTURE_WORKERS {
-                return state
-                    .end_of_drain((&key, &session, is_unattended), json!({"state":"pending"}));
+                return state.end_of_drain(caller, None, json!({"state":"pending"}));
             }
             state.leases.insert(
                 key.clone(),
@@ -783,11 +778,14 @@ impl HandlerCore {
                     return respond(answer);
                 }
                 NextStep::Done(answer) => {
-                    work.look_at_left(&guard.key, &session);
-                    return state
-                        .lock()
-                        .expect("native capture leases mutex")
-                        .end_of_drain((&guard.key, &session, is_unattended), answer);
+                    let looked = work.look_at_left(&guard.key, &session);
+                    let mut state = state.lock().expect("native capture leases mutex");
+                    // It can have gone away while the store was asked.
+                    if !wanted.load(Ordering::Acquire) {
+                        return respond(answer);
+                    }
+                    let caller = (&guard.key, &*session, is_unattended);
+                    return state.end_of_drain(caller, looked, answer);
                 }
             };
             if !wanted.load(Ordering::Acquire) {
@@ -1533,63 +1531,44 @@ impl CaptureWork {
         }
     }
 
-    /// Looks at the memories that `session` is to be told of as left standing. One that was written again, as by the contest
-    /// of a session review, goes by the row that holds the same statement now. One that the store serves as no approved
-    /// rule any more, since a correction, a review, a mark or an erase took it, is dropped. Where the store does not answer
-    /// in time they wait on.
-    fn look_at_left(&self, key: &LeaseKey, session: &str) {
-        let native = || self.native.lock().expect("native capture leases mutex");
+    /// Each memory that `session` is to be told of as left standing, with the row that it stands under now, if any. A
+    /// contest and its settlement write a rule again on the approval that it has, and a statement that replaces a rule
+    /// has an approval of its own, so the live row behind a memory is that memory where the two rest on one approval.
+    /// None where the store does not answer in time.
+    fn look_at_left(&self, key: &LeaseKey, session: &str) -> Option<Standing> {
+        let native = self.native.lock().expect("native capture leases mutex");
         let is_left = |held: &&HeldId| {
             held.member == "not_replaced" && held.key == *key && held.session == session
         };
-        let left: Vec<String> = (native().held.iter().filter(is_left))
-            .map(|held| held.memory.clone())
-            .collect();
-        let kernel = self.kernel.kernel_store().ok().filter(|_| !left.is_empty());
-        let Some(kernel) = kernel else { return };
+        let left = native.held.iter().filter(is_left);
+        let left: Vec<String> = left.map(|held| held.memory.clone()).collect();
+        drop(native);
+        let kernel = (self.kernel.kernel_store().ok()).filter(|_| !left.is_empty())?;
         let deadline = Instant::now() + super::STATEMENT_SCAN;
         let budget = kernel::applicability::EvalBudget::new(Some(deadline), Arc::default());
-        let read = kernel.preview_within_budget(&budget, |preview| {
-            let mut rows = HashMap::new();
-            for id in &left {
-                if let super::Successor::Live(row) =
-                    super::live_successor(preview, &self.reader, id)?
-                    && super::approved(preview, &row)?
-                    && let Some(named) = preview.object_state(id)?
-                    && let Some(row) = preview.decisions_for_objects(&[row])?.pop()
-                {
-                    rows.insert(id.clone(), (named.object.created_commit_seq, row));
-                }
-            }
-            Ok(rows)
-        });
-        let Ok((_, mut rows)) = read else { return };
-        // A correction supersedes a row as a rewrite does, so the row that the walk ends at can hold another statement.
-        for id in &left {
-            let Some((created, row)) = rows.get(id).filter(|(_, row)| row.object_id != *id) else {
-                continue;
+        let looked = kernel.preview_within_budget(&budget, |preview| {
+            let approval = |id: &str| {
+                let own = preview.subject_admission(id)?;
+                Ok(own.and_then(|(_, record)| record))
             };
-            let ids = std::slice::from_ref(id);
-            let named = kernel.decisions_for_objects_as_of_within_budget(ids, *created, &budget);
-            let Ok(named) = named else { return };
-            let states =
-                |row: &kernel::DecisionRow| super::statement_text(&row.payload.summary).to_owned();
-            if named.first().map(states) != Some(states(row)) {
-                rows.remove(id);
+            let mut looked = HashMap::new();
+            for id in left {
+                let row = match super::live_successor(preview, &self.reader, &id)? {
+                    super::Successor::Live(row) if super::approved(preview, &row)? => Some(row),
+                    _ => None,
+                };
+                let stands = match row {
+                    Some(row) if row != id => {
+                        let own = approval(&row)?;
+                        (own.is_some() && own == approval(&id)?).then_some(row)
+                    }
+                    row => row,
+                };
+                looked.insert(id, stands);
             }
-        }
-        native().held.retain_mut(|held| {
-            if !is_left(&&*held) || !left.contains(&held.memory) {
-                return true;
-            }
-            let row = rows.get(&held.memory);
-            held.stands = row.is_some();
-            if let Some((_, row)) = row.filter(|(_, row)| row.object_id != held.memory) {
-                held.memory.clone_from(&row.object_id);
-                held.is_logged = false;
-            }
-            held.stands
+            Ok(looked)
         });
+        looked.ok().map(|(_, looked)| looked)
     }
 
     fn claim(&self, compact_references: bool) -> NextStep {
