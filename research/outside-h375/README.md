@@ -23,5 +23,7 @@ sentence on it (all landed with #2520), walked as a host's developer who takes f
 - `cases/` holds the request lines as sent, `state/` the state files as the example left them (`h1.json` and `h2.json`
   are the seat's own), `out/` the answers and the gateway's logs of the runs that a finding quotes, `logs/` the
   printed record of every run.
-- `requests/` holds the seat's requests to the lead as they stood at the seat's end: the bet, eight findings, the
+- `requests/` holds the seat's requests to the lead as they stood at the seat's end, with the answers that had arrived: the bet, eight findings, the
   result table in two parts and the result.
+- `bin/run2/` holds the same cases with their directories, state files and data roots named by the environment, for the
+  second run on fresh data roots (`logs/run2-pinned.log`, `logs/run2-tip.log`).

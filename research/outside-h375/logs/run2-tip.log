@@ -1,0 +1,202 @@
+=== t0
+[t0.put] seed exit=0 {"object_id":"mem_0d0d7eb7effb4ba23fa4ffa9d9bb8e01","revision":1} 
+[t0.first] exit=0
+[t0.first] stdout: 
+[t0.first] stderr: resumed_task: half way; the state is in `/data/tsw/tmp/h375.Hpt5ex/state2/t0.json`
+[t0.first] gateway log: ["c1","bound"] ["c2","complete"] ["c3","content"] [null,null] 
+{"key":"mem_0d0d7eb7effb4ba23fa4ffa9d9bb8e01","query":"t0alpha","revision":1,"source":"memory"}
+[t0.second] exit=0
+[t0.second] stdout: {"content":{"category":"FACT","rationale":"","summary":"the harbor t0alpha opens at six"},"key":"mem_0d0d7eb7effb4ba23fa4ffa9d9bb8e01","label":"inferred","revision":1,"source":"memory","told":"content"}
+[t0.second] gateway log: ["c1","bound"] ["c2","content"] [null,null] 
+=== t1b
+[t1b.put] seed exit=0 {"object_id":"mem_d92ff3653ba5b68958cd004e9b4306a0","revision":1} 
+[t1b.first] exit=0
+[t1b.first] stdout: 
+[t1b.first] stderr: resumed_task: half way; the state is in `/data/tsw/tmp/h375.Hpt5ex/state2/t1b.json`
+[t1b.first] gateway log: ["c1","bound"] ["c2","complete"] ["c3","content"] [null,null] 
+[t1b.correct] seed exit=0 {"object_id":"mem_83dae1fe59707f81b31da0001ea5459c","revision":2} 
+[t1b.second] exit=0
+[t1b.second] stdout: {"content":{"category":"FACT","rationale":"","summary":"the quay crane t1bnovember lifts sixty tons"},"key":"mem_d92ff3653ba5b68958cd004e9b4306a0","label":"inferred","revision":2,"source":"memory","told":"changed"}
+[t1b.second] stderr: resumed_task: the record changed; reading its current revision
+[t1b.second] gateway log: ["c1","bound"] ["c2","changed"] ["c3","content"] [null,null] 
+[t1b.put5] seed exit=0 {"object_id":"mem_31cefa4a5cef0359e20827a843be2b23","revision":1} 
+[t1b.first5] exit=0
+[t1b.first5] stdout: 
+[t1b.first5] stderr: resumed_task: half way; the state is in `/data/tsw/tmp/h375.Hpt5ex/state2/t1b5.json`
+[t1b.first5] gateway log: ["c1","bound"] ["c2","complete"] ["c3","content"] [null,null] 
+[t1b.correct5-1] seed exit=0 {"object_id":"mem_d46e27b628cb1a9f9ce9149b59efae7c","revision":2} 
+[t1b.correct5-2] seed exit=0 {"object_id":"mem_837ec2ad2926699236d93f0ae2086ca9","revision":3} 
+[t1b.correct5-3] seed exit=0 {"object_id":"mem_76a03073e2715feb096c233a9f501fe7","revision":4} 
+[t1b.correct5-4] seed exit=0 {"object_id":"mem_05170dfb3d4cbcf56b895a466dcc6423","revision":5} 
+[t1b.correct5-5] seed exit=0 {"object_id":"mem_cf286b518529a92c85b66ce37e2e9297","revision":6} 
+[t1b.second5] exit=0
+[t1b.second5] stdout: {"content":{"category":"FACT","rationale":"","summary":"the pilot boat t1boscar leaves at hour 5"},"key":"mem_31cefa4a5cef0359e20827a843be2b23","label":"inferred","revision":6,"source":"memory","told":"changed"}
+[t1b.second5] stderr: resumed_task: the record changed; reading its current revision
+[t1b.second5] gateway log: ["c1","bound"] ["c2","changed"] ["c3","content"] [null,null] 
+=== t4
+[t4.put] seed exit=0 {"object_id":"mem_2e90a76e58cb89c3cb37a00f2d5829cf","revision":1} 
+[t4.first] exit=0
+[t4.first] stdout: 
+[t4.first] stderr: resumed_task: half way; the state is in `/data/tsw/tmp/h375.Hpt5ex/state2/t4.json`
+[t4.first] gateway log: ["c1","bound"] ["c2","complete"] ["c3","content"] [null,null] 
+[t4.retire] seed exit=0 {"object_id":"mem_2e90a76e58cb89c3cb37a00f2d5829cf","revision":1} 
+[t4.put2] seed exit=0 {"object_id":"mem_b3d755430315c8335c0b0dd0cd8fc99e","revision":1} 
+[t4.second] exit=1
+[t4.second] stdout: 
+[t4.second] stderr: resumed_task: the record is gone or marked outdated; finding again
+[t4.second] stderr: resumed_task: only a record marked `inferred` is left; no result
+[t4.second] gateway log: ["c1","bound"] ["c2","missing"] ["c3","complete"] [null,null] 
+[t4.fresh-first] exit=0
+[t4.fresh-first] stdout: 
+[t4.fresh-first] stderr: resumed_task: half way; the state is in `/data/tsw/tmp/h375.Hpt5ex/state2/t4-fresh.json`
+[t4.fresh-first] gateway log: ["c1","bound"] ["c2","complete"] ["c3","content"] [null,null] 
+{"key":"mem_b3d755430315c8335c0b0dd0cd8fc99e","query":"t4charlie","revision":1,"source":"memory"}
+[t4.fresh-second] exit=0
+[t4.fresh-second] stdout: {"content":{"category":"FACT","rationale":"","summary":"the tide table t4charlie is printed on Friday"},"key":"mem_b3d755430315c8335c0b0dd0cd8fc99e","label":"inferred","revision":1,"source":"memory","told":"content"}
+[t4.fresh-second] gateway log: ["c1","bound"] ["c2","content"] [null,null] 
+=== t5a
+[t5a.put] seed exit=0 {"object_id":"mem_751b778b4d582ec2268ac19696e926b8","revision":1} 
+[t5a.first] exit=0
+[t5a.first] stdout: 
+[t5a.first] stderr: resumed_task: half way; the state is in `/data/tsw/tmp/h375.Hpt5ex/state2/t5a.json`
+[t5a.first] gateway log: ["c1","bound"] ["c2","complete"] ["c3","content"] [null,null] 
+[t5a.erase] workspace erase-record exit=1 stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} stderr: eidnara-host workspace: run the same command again in a few seconds; the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed
+[t5a.second] exit=1
+[t5a.second] stdout: 
+[t5a.second] stderr: resumed_task: the record is gone or marked outdated; finding again
+[t5a.second] stderr: resumed_task: the Find named no result
+[t5a.second] gateway log: ["c1","bound"] ["c2","missing"] ["c3","complete"] [null,null] 
+=== t5b
+[t5b.put] seed exit=0 {"object_id":"mem_6adde0f1c1eff2a41aa70de2a51af3f3","revision":1} 
+[t5b.first] exit=0
+[t5b.first] stdout: 
+[t5b.first] stderr: resumed_task: half way; the state is in `/data/tsw/tmp/h375.Hpt5ex/state2/t5b.json`
+[t5b.first] gateway log: ["c1","bound"] ["c2","complete"] ["c3","content"] [null,null] 
+[t5b.correct] seed exit=0 {"object_id":"mem_ea81c0c271052d9f4c6ce7486584021b","revision":2} 
+[t5b.erase] workspace erase-record exit=1 stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} stderr: eidnara-host workspace: run the same command again in a few seconds; the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed
+[t5b.second] exit=1
+[t5b.second] stdout: 
+[t5b.second] stderr: resumed_task: the record is gone or marked outdated; finding again
+[t5b.second] stderr: resumed_task: the Find named no result
+[t5b.second] gateway log: ["c1","bound"] ["c2","missing"] ["c3","complete"] [null,null] 
+=== t6
+[t6.put] seed exit=0 {"object_id":"mem_f60a010538a25e295e2b53eacea246da","revision":1} 
+[t6.first] exit=0
+[t6.first] stdout: 
+[t6.first] stderr: resumed_task: half way; the state is in `/data/tsw/tmp/h375.Hpt5ex/state2/t6.json`
+[t6.first] gateway log: ["c1","bound"] ["c2","complete"] ["c3","content"] [null,null] 
+[t6.show1] workspace show exit=0 stdout: {"memories":1,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h375.Hpt5ex/p2/t6"} stderr: eidnara-host workspace: read; nothing was written
+[t6.delete] workspace delete-memory exit=1 stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} stderr: eidnara-host workspace: run the same command again in a few seconds; the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+[t6.show2] workspace show exit=0 stdout: {"memories":0,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h375.Hpt5ex/p2/t6"} stderr: eidnara-host workspace: read; nothing was written
+[t6.second] exit=1
+[t6.second] stdout: 
+[t6.second] stderr: resumed_task: the record is gone or marked outdated; finding again
+[t6.second] stderr: resumed_task: the Find named no result
+[t6.second] gateway log: ["c1","bound"] ["c2","missing"] ["c3","complete"] [null,null] 
+=== t7
+[t7.put] seed exit=0 {"object_id":"mem_32b7bfd9dc326d756eea70c046ab5321","revision":1} 
+[t7.first] exit=0
+[t7.first] stdout: 
+[t7.first] stderr: resumed_task: half way; the state is in `/data/tsw/tmp/h375.Hpt5ex/state2/t7.json`
+[t7.first] gateway log: ["c1","bound"] ["c2","complete"] ["c3","content"] [null,null] 
+[t7.second-off] exit=1
+[t7.second-off] stdout: 
+[t7.second-off] stderr: resumed_task: the record is gone or marked outdated; finding again
+[t7.second-off] stderr: resumed_task: the Find named no result
+[t7.second-off] gateway log: ["c1","bound"] ["c2","missing"] ["c3","complete"] [null,null] 
+[t7.third-on] exit=0
+[t7.third-on] stdout: {"content":{"category":"FACT","rationale":"","summary":"the slipway t7golf is closed for repair"},"key":"mem_32b7bfd9dc326d756eea70c046ab5321","label":"inferred","revision":1,"source":"memory","told":"content"}
+[t7.third-on] gateway log: ["c1","bound"] ["c2","content"] [null,null] 
+=== t8a
+[t8a.put] seed exit=0 {"object_id":"mem_396d5bb23c5f6668542cc6d748b189b9","revision":1} 
+[t8a.first] exit=0
+[t8a.first] stdout: 
+[t8a.first] stderr: resumed_task: half way; the state is in `/data/tsw/tmp/h375.Hpt5ex/state2/t8a.json`
+[t8a.first] gateway log: ["c1","bound"] ["c2","complete"] ["c3","content"] [null,null] 
+[t8a.second-alice] exit=0
+[t8a.second-alice] stdout: {"content":{"category":"FACT","rationale":"","summary":"the chandler t8ahotel opens on Sunday"},"key":"mem_396d5bb23c5f6668542cc6d748b189b9","label":"inferred","revision":1,"source":"memory","told":"content"}
+[t8a.second-alice] gateway log: ["c1","bound"] ["c2","content"] [null,null] 
+=== t8b
+[t8b.put] seed exit=0 {"object_id":"mem_f9b817989bcf689c2a971abf06091377","revision":1} 
+[t8b.first-noname] exit=1
+[t8b.first-noname] stdout: 
+[t8b.first-noname] stderr: resumed_task: the Find named no result
+[t8b.first-noname] gateway log: ["c1","bound"] ["c2","complete"] [null,null] 
+[t8b.first-alice] exit=0
+[t8b.first-alice] stdout: 
+[t8b.first-alice] stderr: resumed_task: half way; the state is in `/data/tsw/tmp/h375.Hpt5ex/state2/t8b.json`
+[t8b.first-alice] gateway log: ["c1","bound"] ["c2","complete"] ["c3","content"] [null,null] 
+{"key":"mem_f9b817989bcf689c2a971abf06091377","query":"t8bindia","revision":1,"source":"memory"}
+[t8b.second-noname] exit=1
+[t8b.second-noname] stdout: 
+[t8b.second-noname] stderr: resumed_task: the record is gone or marked outdated; finding again
+[t8b.second-noname] stderr: resumed_task: the Find named no result
+[t8b.second-noname] gateway log: ["c1","bound"] ["c2","missing"] ["c3","complete"] [null,null] 
+[t8b.second-bob] exit=1
+[t8b.second-bob] stdout: 
+[t8b.second-bob] stderr: resumed_task: the record is gone or marked outdated; finding again
+[t8b.second-bob] stderr: resumed_task: the Find named no result
+[t8b.second-bob] gateway log: ["c1","bound"] ["c2","missing"] ["c3","complete"] [null,null] 
+[t8b.second-alice] exit=0
+[t8b.second-alice] stdout: {"content":{"category":"FACT","rationale":"","summary":"alice keeps the key of locker t8bindia"},"key":"mem_f9b817989bcf689c2a971abf06091377","label":"inferred","revision":1,"source":"memory","told":"content"}
+[t8b.second-alice] gateway log: ["c1","bound"] ["c2","content"] [null,null] 
+=== t8c
+[t8c.shared] seed exit=0 {"object_id":"mem_e33036baf4c7eceb3449bd6ce2509e68","revision":1} 
+[t8c.own] seed exit=0 {"object_id":"mem_7138396819189de2b2ccc0a3fa5f71fe","revision":1} 
+[t8c.first-alice] exit=0
+[t8c.first-alice] stdout: 
+[t8c.first-alice] stderr: resumed_task: half way; the state is in `/data/tsw/tmp/h375.Hpt5ex/state2/t8c.json`
+[t8c.first-alice] gateway log: ["c1","bound"] ["c2","complete"] ["c3","content"] [null,null] 
+{"key":"mem_7138396819189de2b2ccc0a3fa5f71fe","query":"t8cjuliet","revision":1,"source":"memory"}
+[t8c.second-noname] exit=1
+[t8c.second-noname] stdout: 
+[t8c.second-noname] stderr: resumed_task: the record is gone or marked outdated; finding again
+[t8c.second-noname] stderr: resumed_task: only a record marked `inferred` is left; no result
+[t8c.second-noname] gateway log: ["c1","bound"] ["c2","missing"] ["c3","complete"] [null,null] 
+[t8c.second-bob] exit=1
+[t8c.second-bob] stdout: 
+[t8c.second-bob] stderr: resumed_task: the record is gone or marked outdated; finding again
+[t8c.second-bob] stderr: resumed_task: only a record marked `inferred` is left; no result
+[t8c.second-bob] gateway log: ["c1","bound"] ["c2","missing"] ["c3","complete"] [null,null] 
+=== t9
+[t9.put] seed exit=0 {"object_id":"mem_7077cd68a7527382ca92077fd5f0f0bd","revision":1} 
+[t9.first] exit=0
+[t9.first] stdout: 
+[t9.first] stderr: resumed_task: half way; the state is in `/data/tsw/tmp/h375.Hpt5ex/state2/t9.json`
+[t9.first] gateway log: ["c1","bound"] ["c2","complete"] ["c3","content"] [null,null] 
+[t9] stop: {"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effect
+[t9] start: {"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effec
+[t9.second] exit=0
+[t9.second] stdout: {"content":{"category":"FACT","rationale":"","summary":"the buoy t9kilo marks the wreck"},"key":"mem_7077cd68a7527382ca92077fd5f0f0bd","label":"inferred","revision":1,"source":"memory","told":"content"}
+[t9.second] gateway log: ["c1","bound"] ["c2","content"] [null,null] 
+[t9.again] exit=0
+[t9.again] stdout: {"content":{"category":"FACT","rationale":"","summary":"the buoy t9kilo marks the wreck"},"key":"mem_7077cd68a7527382ca92077fd5f0f0bd","label":"inferred","revision":1,"source":"memory","told":"content"}
+[t9.again] gateway log: ["c1","bound"] ["c2","content"] [null,null] 
+=== t15
+[t15.put] seed exit=0 {"object_id":"mem_e900508db8ed4bff2bfbd828cf8c9368","revision":1} 
+[t15.first] exit=0
+[t15.first] stdout: 
+[t15.first] stderr: resumed_task: half way; the state is in `/data/tsw/tmp/h375.Hpt5ex/state2/t15.json`
+[t15.first] gateway log: ["c1","bound"] ["c2","complete"] ["c3","content"] [null,null] 
+[t15.archive] workspace archive exit=0 stdout: {"state":"archived","at":"2026-12-30T23:13:19Z"} stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it
+[t15.second-archived] exit=1
+[t15.second-archived] stdout: 
+[t15.second-archived] stderr: resumed_task: the record is gone or marked outdated; finding again
+[t15.second-archived] stderr: resumed_task: the Find named no result
+[t15.second-archived] gateway log: ["c1","bound"] ["c2","missing"] ["c3","complete"] [null,null] 
+[t15.restore] workspace restore exit=0 stdout: {"state":"open"} stderr: eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive
+[t15.third-restored] exit=0
+[t15.third-restored] stdout: {"content":{"category":"FACT","rationale":"","summary":"the ferry t15lima sails at nine"},"key":"mem_e900508db8ed4bff2bfbd828cf8c9368","label":"inferred","revision":1,"source":"memory","told":"content"}
+[t15.third-restored] gateway log: ["c1","bound"] ["c2","content"] [null,null] 
+=== t17
+[t17.put] seed exit=0 {"object_id":"mem_f623187e67325ab94accd2665fa35a68","revision":1} 
+[t17.first] exit=0
+[t17.first] stdout: 
+[t17.first] stderr: resumed_task: half way; the state is in `/data/tsw/tmp/h375.Hpt5ex/state2/t17.json`
+[t17.first] gateway log: ["c1","bound"] ["c2","complete"] ["c3","content"] [null,null] 
+[t17.second-pinned-gateway] exit=0
+[t17.second-pinned-gateway] stdout: {"content":{"category":"FACT","rationale":"","summary":"the crane t17mike is painted red"},"key":"mem_f623187e67325ab94accd2665fa35a68","label":"inferred","revision":1,"source":"memory","told":"content"}
+[t17.second-pinned-gateway] gateway log: ["c1","bound"] ["c2","content"] [null,null] 
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":1754,"wait_us":372}
+{"event":"answered","request_id":"c2","outcome":"content","duration_us":714,"wait_us":16}
+{"event":"input_ended"}

@@ -1,0 +1,10 @@
+$ cargo build -p portable-conformance --example reference_client --example resumed_task
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s
+$ host gateway --seed (the directory named)
+{"object_id":"mem_09a8d6e287c796b84b73ba7332c71c86","revision":1}
+$ resumed_task "$contract/state.json" "$contract/project" harbor "$contract/build/payload/bin/eidnara-host" gateway < /dev/null   (start 1)
+resumed_task: half way; the state is in `/data/tsw/tmp/h375.Hpt5ex/contract/state.json`
+status 0
+$ resumed_task "$contract/state.json" "$contract/project" harbor "$contract/build/payload/bin/eidnara-host" gateway < /dev/null   (start 2)
+{"content":{"category":"FACT","rationale":"","summary":"the harbor opens at six"},"key":"mem_09a8d6e287c796b84b73ba7332c71c86","label":"inferred","revision":1,"source":"memory","told":"content"}
+status 0
