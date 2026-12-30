@@ -37013,8 +37013,8 @@ mod tests {
         }
     }
 
-    /// A session whose window begins with one very large result goes on: the summary takes the call with its result,
-    /// and the model reads the result as its digest.
+    /// A session goes on where a call with a very large result is the first message behind its stored end: one summary
+    /// covers both, and the model reads the result as its digest.
     #[tokio::test(flavor = "current_thread")]
     async fn a_first_call_with_a_large_result_goes_into_a_summary() {
         for is_behind_a_system_line in [false, true] {
@@ -37024,7 +37024,7 @@ mod tests {
             store
                 .replace_history_segments("ses", &[stored_comp(1, 1, 1, "m1", "what came before")])
                 .unwrap();
-            // One run takes at most 16,250 tokens of a 50,000-token window; the result is twice that.
+            // The cap of one run is 16,250 tokens of a 50,000-token window; the result is about twice that.
             let rows = format!("first row\n{}\nlast row", "word ".repeat(32_500));
             let mut messages = vec![ck("m1", 1, "look at the rows")];
             if is_behind_a_system_line {
@@ -37048,6 +37048,13 @@ mod tests {
             );
             assert!(prompt.contains(&digest), "{prompt}");
             assert!(!prompt.contains("word word"), "{prompt}");
+            join_transform_firing(&handler).await;
+            let segments = store.load_history_segments("ses").unwrap();
+            let ranges: Vec<_> = segments
+                .iter()
+                .map(|segment| (segment.start_message, segment.end_message))
+                .collect();
+            assert_eq!(ranges, [(1, 1), (2, call as i64 + 1)]);
         }
     }
 
