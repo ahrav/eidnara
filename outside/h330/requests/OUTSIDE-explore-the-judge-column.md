@@ -8,7 +8,7 @@ Nothing. This is an outside seat's finding for the lead.
 
 **The idea, which the system itself suggests.** The memory store already holds, for each of its 24 families of durable writes, what the rows hold and what ends them: `DurableWriteFamily::rows` in `crates/memory-store/src/row_ends.rs` matches every family by name, so a family added later does not compile without an answer. That table is the second half of the source's statement O3.1 (corrections, expiry and deletion reach the data), as a thing the compiler holds. The first half (what a source permits is decided before content is accepted) has no such place. The judge of each door stands where the door is, in seven places of the daemon and the gateway that this seat had to find with strace and markers: `capture_enabled` and the look at the user's file (`crates/daemon/src/memory_capture.rs:2245`, `:3004`), `kernel_request_behind_switch` (`crates/daemon/src/kernel_routes/mod.rs:740`), the facade's `memory_on` (`crates/daemon/src/lib.rs:14407`), the consents of source capture, the folding switch of a pass, the session's lineage, the gateway's marker file, and for five doors nothing. A second column in the same table, "what admits a row of this family", would hold that in one place, and a door with no judge would be a line that a reviewer reads instead of a thing that a seat measures.
 
-**The measurement behind it.** The seat's final run (108 cells on `e35d9790b`, tables 1 to 3 of this seat) gives the column for the families that the doors reach:
+**The measurement behind it.** The seat's final run (112 cells on `e35d9790b`, tables 1 to 3 of this seat) gives the column for the families that the doors reach:
 
 | family | the judge in front of its write | from |
 | --- | --- | --- |

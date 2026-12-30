@@ -26,7 +26,7 @@ export function placeOf(path: string): string {
     if (/(^|\/)home\/\.(npm|bun|cache|rustup|config)\//.test(path)) return "config-or-cache";
     if (/direct-host(\.\d+)?\.log$/.test(path) || /(^|\/)host-logs\//.test(path)) return "daemon-log";
     if (/(^|\/)eidnara\.log(\.1)?$/.test(path) || /eidnara-e2e\.log$/.test(path)) return "plugin-log";
-    if (/\.pi\/agent\/sessions\//.test(path)) return "harness-store";
+    if (/\.pi\/agent\/sessions\//.test(path) || /\/opencode\/opencode\.db(-wal|-shm)?$/.test(path)) return "harness-store";
     if (/\.pi\//.test(path)) return "harness-other";
     if (/kernel\/artifacts\//.test(path)) return "eidnara-artifacts";
     if (/kernel\.sqlite(-wal|-shm|-journal)?$/.test(path)) return "eidnara-kernel-store";

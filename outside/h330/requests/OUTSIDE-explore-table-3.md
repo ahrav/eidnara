@@ -15,8 +15,9 @@ Nothing. This is an outside seat's result table for the lead.
 | `wire.ts` with `racews:<ms>` | `on` (5 to 100 ms), `plan`, `planyes` (15 to 30 ms) | 25 | the same for the hand-back of capture's work alone; then a no, a drop, a delete or a yes |
 | `pi.ts` | `all`, `default`, `capoff`, `memoff`, `projoff`, `quiet`, `split`, `splitquiet`, `splitoff`, `profile` | 20 (2 an arm) | 14 doors of one Pi session and a fold; searches behind the doors, at rest, behind SIGKILL, restart and stop |
 | `gw.ts` | `on`, `memoff`, `projoff` | 6 (2 an arm) | a seeding statement and one bound gateway of version 2: five requests |
+| `oc.ts` | `on`, `memoff` | 4 (2 an arm) | the profile line by `state_sync`, then two typed lines in a session of OpenCode 1.19.6 (`RustTestHarness`, not under strace) |
 
-108 cells; 1,386 searches; 54,472 files and 3.07 GB read; 4,018 write calls of the daemon carried a word. The two cells of each arm at rest agree line by line in every answer and in every place at every search (`rig/agree.ts`; the one difference is the opaque `through` of a drop's count).
+112 cells; 1,390 searches; 54,618 files and 3.17 GB read; 4,018 write calls of the daemon carried a word. Beside them `probe-notes.ts`, one cell run twice, which reads the notes table and the facade's answer and searches nothing. The two cells of each arm at rest agree line by line in every answer and in every place at every search (`rig/agree.ts`; the one difference is the opaque `through` of a drop's count).
 
 **The two instruments.** (1) The search: every file below the cell's directory as raw bytes and through every SQLite cell, for each word, for the SHA-256 of each text and for the word in UTF-16, hex and base64. (2) The record of write calls: the daemon (and, in `gw.ts`, the gateway) runs under `strace -f -xx -s 300000` on `write`, `pwrite64`, `writev`, `pwritev`, `pwritev2` and the renames, unlinks and syncs, and the rig reads every call whose bytes held a word. The second answers what the first cannot: whether a refused hand-in was written and taken back between two searches. It was not, at any door.
 
@@ -25,7 +26,7 @@ Nothing. This is an outside seat's result table for the lead.
 **What a pass leaves unestablished.**
 - Builds: debug profile, the fixture daemon in the place of an installed `eidnara-host` with its payload. The fixture's query route keeps no index file, so door 17 (a rebuild of the search index) is read and not run.
 - No model extracted a memory: the rig writes the hand-back of capture's work itself, as one memory that quotes the typed sentence. The plugins' own handling of work (Pi's and OpenCode's model calls, OpenCode's private project directory) is not in the run; seat h322 found that directory left behind.
-- Harness: Pi alone. OpenCode's road for a typed message (its own store, the offer at a session's opening) was not run.
+- Harness: Pi for the doors of a session; OpenCode for the profile line alone (4 cells). OpenCode's road for a typed message (its own store, the offer at a session's opening) was not run.
 - Faults: SIGKILL of the daemon alone, at times counted from the rig's send, on a host that ran up to about 60 cells at once; the edges of the windows (55 to 100 ms for a hand-in in a daemon just started, 15 to 40 ms for a frozen plan) are of this host under strace. No power cut, no full disk, no slow disk; the arm `slow` holds the user's file with a FIFO and nothing else.
 - Time: no clock was moved, so the 30 days and the seven of the queue are from the documents.
 - Doors read and not run: `kernel.artifact.ingest.*`, the `authority.drain*` steps, the other members of `state_sync`, a conditional note with an evaluator registered, a data root copied to another path, the gateway's tool mode.
@@ -40,6 +41,8 @@ outside/h330/rig/run-cell.sh "$S" "$S/out" wire rf0001 capoff race:25   # kills 
 outside/h330/rig/run-cell.sh "$S" "$S/out" wire rf0116 plan racews:20   # the frozen plan
 outside/h330/rig/run-cell.sh "$S" "$S/out" pi pf0019 profile            # the profile line
 outside/h330/rig/run-cell.sh "$S" "$S/out" gw gf0003 memoff             # the gateway
+outside/h330/rig/run-cell.sh "$S" "$S/out" oc of0001 on                 # the profile line in OpenCode
+outside/h330/rig/run-cell.sh "$S" "$S/out" probe-notes pn0001           # a seeded note in a session's list
 bun outside/h330/rig/table.ts "$S/out" on,capoff,gw-memoff
 bun outside/h330/rig/table-race.ts "$S/out"
 bun outside/h330/rig/table-plan.ts "$S/out"

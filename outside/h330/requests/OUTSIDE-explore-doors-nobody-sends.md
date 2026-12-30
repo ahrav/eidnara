@@ -8,7 +8,7 @@ Nothing. This is an outside seat's finding for the lead.
 
 **The idea.** The gate that the source asks for (what a source permits is decided before content is accepted) has to stand at every door. The daemon answers doors that no client of the product sends, and two of them store what they are handed with no judge in front. Closing a door costs less than guarding it: the measurement below says how much code stands behind the unsent ones.
 
-**The census.** The dispatch of the Context route (`crates/daemon/src/lib.rs:16652`, `dispatch_value_with_inbound_bytes`) writes out 54 method names. For each I searched the sources of everything that can send: the two plugins, the CLI, the addon, `fs-observer`, the gateway, the host command, the contract's client, the daemon's examples and the e2e package (`grep -rlF` over `packages/*/src`, `packages/e2e-tests`, `crates/portable-gateway/src`, `crates/portable-contract/src`, `crates/host-runtime/src`, `crates/daemon/src/bin`, `crates/daemon/examples`, test files left out). On the default branch at `e35d9790b`:
+**The census.** The dispatch of the Context route (`crates/daemon/src/lib.rs:16643`, `dispatch_value_with_inbound_bytes`) writes out 54 method names. For each I searched the sources of everything that can send: the two plugins, the CLI, the addon, `fs-observer`, the gateway, the host command, the contract's client, the daemon's examples and the e2e package (`grep -rlF` over `packages/*/src`, `packages/e2e-tests`, `crates/portable-gateway/src`, `crates/portable-contract/src`, `crates/host-runtime/src`, `crates/daemon/src/bin`, `crates/daemon/examples`, test files left out). On the default branch at `e35d9790b`:
 
 | names | sent by |
 | --- | --- |

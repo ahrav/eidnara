@@ -34,6 +34,9 @@ for the word.
 - `gw.ts`: `eidnara-host gateway` (debug build, under strace as well) over the same fixture: a seeding statement, a
   Bind of version 2, a Find over `host_records` with a candidate, a Find over `memory`, a `write`, a `capture`.
   Arms: `on`, `memoff`, `projoff`.
+- `oc.ts`: the profile line by `state_sync` and two typed lines in a session of OpenCode 1.19.6 (`RustTestHarness`).
+  Arms: `on`, `memoff`. `probe-notes.ts`: a note that `authority.seed` writes on a route of another project, and what
+  the first session's own `eidnara_note` then lists.
 - `table.ts`, `table-race.ts`, `table-plan.ts`, `table-pi.ts`: the tables over the reports. `agree.ts`: whether the
   two cells of an arm agree line by line. `deadspan.ts`: the functions that rustc reports as never used, with their
   lines (for `proto/`).
@@ -61,8 +64,8 @@ The tag (`wf0001`) is six characters of `[a-z0-9]` and goes into every word of t
 ## What stands here
 
 - `tables/`: `wire.md` (18 cells at rest), `race.md` (39 cells), `plan.md` (25 cells), `pi.md` (20 cells),
-  `gateway.md` (6 cells): the final run, 108 cells, 1,386 searches, 54,472 files and 3.07 GB read, 4,018 write calls
-  of the daemon that carried a word.
+  `gateway.md` (6 cells), `opencode.md` (4 cells) and `probe-notes.md` (the probe's own output): the final run, which with the 4 cells of `oc.ts` is 112 cells, 1,390 searches, 54,618 files
+  and 3.17 GB read, and 4,018 write calls of the daemon that carried a word.
 - `records/reports.tar.gz`: each cell's report and its log.
 - `proto/`: `close-the-unsent-doors.patch` (13 lines out of the daemon's dispatch), the `dead_code` warnings that
   `cargo check -p daemon --lib` gives behind it, and the functions among them with their lines. A measurement, not a
@@ -72,6 +75,6 @@ The tag (`wf0001`) is six characters of `[a-z0-9]` and goes into every word of t
 ## Limits
 
 Debug builds; the direct-host fixture in the daemon's place (its query route keeps no index file, so no search index
-was rebuilt, and no memory was extracted by a model: the hand-back of capture's work is written by the rig); Pi alone
-of the harnesses; kills by SIGKILL alone, no power cut; no clock was moved, so no age was run; two cells an arm, and
+was rebuilt, and no memory was extracted by a model: the hand-back of capture's work is written by the rig); Pi for the doors
+of a session and OpenCode for the profile line alone; kills by SIGKILL alone, no power cut; no clock was moved, so no age was run; two cells an arm, and
 one a delay in the race.

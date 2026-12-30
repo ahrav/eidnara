@@ -10,10 +10,10 @@ Nothing. This is an outside seat's finding for the lead.
 
 - it is stored whatever the switches say (memory off in the user's file, in the project's file, in the daemon's own file; capture off; a user's file that is no JSON object or a FIFO): 18 wire cells and 20 Pi cells, `user_memories.content` in each;
 - it is stored from a route of any project, session and harness name: in the arm `profile` the route was opened for another directory, under a harness name that no plugin has;
-- with memory on it stands in the stored session-start message (`cache_state.core_state`) and in every request of the model of a Pi session of another project (8 cells of the arms `all`, `default`, `capoff` and `profile`; 73 to 75 write calls of the daemon carried the line's word in such a cell);
+- with memory on it stands in the stored session-start message (`cache_state.core_state`) and in every request of the model of a Pi session of another project (8 cells of the arms `all`, `default`, `capoff` and `profile`; 73 to 75 write calls of the daemon carried the line's word in such a cell), and in 2 of the 3 requests of an OpenCode 1.19.6 session, at the head of the first user message (`outside/h330/rig/oc.ts`, 2 cells);
 - the row holds no project, no session, no author and no time (the insert at `crates/memory-store/src/lib.rs:19189` writes `source_candidate_ids` as `[]` and `created_at` and `updated_at` as 0): nothing says where the line came from;
 - `eidnara-host workspace delete-memory` of the project answers `done` and the next new session's first request still holds the line;
-- with memory off the line is stored and not sent (12 cells); by the code it is sent once memory is on again (not run).
+- with memory off the line is stored and not sent (12 Pi cells and 2 of OpenCode); by the code it is sent once memory is on again (not run).
 
 **The run.** Branch `eid-outside/eid-1/outside-h330-system`, from the repository's root, after the builds that `outside/h330/README.md` names:
 
@@ -49,4 +49,4 @@ The second cell (`pf0020`) reads the same. The door's row in each arm stands in 
 
 **What I would change.** One of two, and the first is the smaller: (1) take the member `user_profile` out of `state_sync` and the section out of the composition (`crates/daemon/src/m0_compose.rs:631`, `m1_compose.rs:309`, `transform.rs:3810`), since nothing writes it; or (2) if a profile is wanted, give it a writer that the gate knows: a route's memory switch in front of the write, a row that says who wrote it and for whom, and a delete that reaches it. The sibling finding `OUTSIDE-explore-doors-nobody-sends.md` has the measured cost of closing `state_sync` whole.
 
-**Limits.** Debug build, the direct-host fixture, Pi 1.10.0 with the scripted provider, two cells an arm; OpenCode and the gateway's block were not run (the gateway serves no session-start message). I did not run a store that an earlier release wrote, where the table may hold rows of that release's own writer.
+**Limits.** Debug build, the direct-host fixture, Pi 1.10.0 and OpenCode 1.19.6 with the scripted provider, two cells an arm; the gateway serves no session-start message and was not run for this. I did not run a store that an earlier release wrote, where the table may hold rows of that release's own writer.
