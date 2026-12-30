@@ -2724,8 +2724,8 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
             return file;
         }
 
-        /** The registered tool over the rules of `refusing`: every request of the process to a daemon goes to the harness's fake kernel. */
-        function registered(given: Partial<EidnaraPluginConfig> = {}) {
+        /** The registered tool over the rules of `refusing`: every request of the process to a daemon goes to the harness's fake kernel. The session is in `session` where it is given. */
+        function registered(given: Partial<EidnaraPluginConfig> = {}, session?: string) {
             const { kernel, tool } = refusing();
             const { transport } = tool;
             spyOn(HostModuleTransport.prototype, "canDemandStart").mockReturnValue(true);
@@ -2734,7 +2734,12 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
             );
             const directory = join(root, "project");
             const pluginConfig = { ...loadPluginConfig(directory), ...given };
-            const { eidnara_memory } = createToolRegistry({ pluginConfig, rustToolBackends: {} });
+            const { eidnara_memory } = createToolRegistry({
+                directory,
+                pluginConfig,
+                rustToolBackends: {},
+                ...(session && { resolveSessionDirectory: async () => session }),
+            });
             const refused = (args: Record<string, unknown>) => {
                 kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
                 return eidnara_memory?.execute(
@@ -2799,6 +2804,35 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
             expect(await refused(archive)).toBe(ARCHIVED_RULE("mem_a"));
             const written = `memory.auto_capture = false in your own file ${shownFilePath(writeCapture("user"))}`;
             expect(await registered().refused(revise)).toBe(ONE_RULE_CAPTURE_OFF("mem_a", written));
+        });
+
+        // Rejects a refusal that goes by the load alone where the hook's gate has lifted a project's no, one that lifts it for another project's session, and one that lifts the user's own.
+        test("a project's no is over once its file no longer says it, and the user's own stands", async () => {
+            const own = shownFilePath(writeCapture("project"));
+            const { refused } = registered();
+            const cause = `memory.auto_capture = false in the project's file ${own}`;
+            expect(await refused(revise)).toBe(ONE_RULE_CAPTURE_OFF("mem_a", cause));
+            writeCapture("project", { auto_capture: true });
+            expect(await refused(revise)).toBe(ONE_RULE("mem_a"));
+            writeCapture("project");
+            expect(await refused(revise)).toBe(ONE_RULE_CAPTURE_OFF("mem_a", cause));
+            // A folder of the same project goes by that file too, and one of another project does not.
+            mkdirSync(join(root, "elsewhere", ".git"), { recursive: true });
+            mkdirSync(join(root, "project", "sub"));
+            for (const [session, answer] of [
+                ["project/sub", ONE_RULE("mem_a")],
+                ["elsewhere", ONE_RULE_CAPTURE_OFF("mem_a", cause)],
+            ] as const) {
+                writeCapture("project");
+                const there = registered({}, join(root, session));
+                writeCapture("project", { auto_capture: true });
+                expect(await there.refused(revise)).toBe(answer);
+            }
+            const mine = `memory.auto_capture = false in your own file ${shownFilePath(writeCapture("user"))}`;
+            writeCapture("project", { auto_capture: true });
+            const users = registered();
+            writeCapture("user", { auto_capture: true });
+            expect(await users.refused(revise)).toBe(ONE_RULE_CAPTURE_OFF("mem_a", mine));
         });
 
         // Rejects a rule that one person alone reads, or a stricter one, handed to a `create`, which stores for the whole project at normal sensitivity.

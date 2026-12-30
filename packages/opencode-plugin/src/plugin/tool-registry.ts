@@ -5,7 +5,7 @@ import { resolveProjectIdentityForSession } from "../features/context/project-id
 import { kernelClientResolver } from "../hooks/context/kernel-transport";
 import type { SessionDirectoryResolver } from "../hooks/context/session-directory";
 import { projectConfigDisabled } from "../shared/conflict-detector";
-import { captureOffCause } from "../shared/memory-capture";
+import { captureNoStands, captureOffCause } from "../shared/memory-capture";
 import type { PromptSurfaceConfig } from "../shared/prompt-surface";
 import type { PromptSurfaceRuntime } from "../shared/prompt-surface-runtime";
 import { createPromptSurfaceRuntime } from "../shared/prompt-surface-runtime";
@@ -24,6 +24,8 @@ export function getCompactionOffRemovedToolIds(): readonly string[] {
 }
 
 export function createToolRegistry(args: {
+    /** The directory that `pluginConfig` is the load of. */
+    directory: string;
     pluginConfig: EidnaraPluginConfig;
     rustToolBackends: RustToolBackends;
     /** Aborted when the instance ends; the memory tools begin no daemon call behind that. */
@@ -59,9 +61,11 @@ export function createToolRegistry(args: {
             resolveProjectPath,
             resolveSessionDirectory: args.resolveSessionDirectory,
             allowedActions: eidnaraMemoryActions(pluginConfig),
-            // The hook offers nothing for capture under that flag either (`captureDisabled` in `hook.ts`).
-            captureOff: () =>
-                captureOffCause(pluginConfig) ??
+            // As the hook's gate has it (`captureDisabled` in `hook.ts`): a no that its file no longer says is lifted.
+            captureOff: (directory) =>
+                (captureNoStands(pluginConfig, args.directory, directory)
+                    ? captureOffCause(pluginConfig)
+                    : undefined) ??
                 (projectConfigDisabled() ? "OPENCODE_DISABLE_PROJECT_CONFIG is set" : undefined),
         }),
     };

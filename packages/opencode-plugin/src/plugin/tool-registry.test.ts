@@ -46,6 +46,7 @@ function buildRegistry(
     registrationPromptSurface?: EidnaraPluginConfig["prompt_surface"],
 ): Record<string, ToolDefinition> {
     return createToolRegistry({
+        directory: process.cwd(),
         pluginConfig: {
             enabled: true,
             history_summarizer: FOLDING_SUMMARIZER,
