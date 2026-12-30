@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 use host_runtime::CallError;
 use portable_gateway::{SeedError, SeedMemory, SeedStanding, SeedStatement};
@@ -630,20 +630,29 @@ async fn deleted(session: &Session<'_>) -> Option<u64> {
     answer["deleted_rows"].as_u64()
 }
 
-/// Holds the capture work that `session` is given to the one text `text`. A real build's daemon has no model here and
-/// gives none.
-async fn works_on(session: &Session<'_>, text: &str) {
+/// Holds what waits in the queue of `session`'s project to `messages`, and the capture work that it is given to their
+/// texts. A real build's daemon has no model here and gives no work.
+async fn works_on(session: &Session<'_>, messages: &[(&str, &str)]) {
+    assert_eq!(session.queued_here(), queue(messages), "{}", session.id);
     if real_build() {
         return;
     }
     let offered = session.offered(&session.next_work().await);
-    let texts: Vec<&Value> = offered.iter().map(|message| &message["text"]).collect();
-    assert_eq!(texts, [text], "{}", session.id);
+    let offered = offered.iter().map(|message| &message["text"]);
+    assert!(
+        offered.eq(messages.iter().map(|(_, text)| text)),
+        "{}: work on other texts",
+        session.id
+    );
 }
 
+/// A window that shows what the store holds of a session that said [`SAID`], which lets a pass of another project's
+/// route in.
+const MOVED: [(&str, &str); 4] = [SAID[0], SAID[1], SAID[2], ("m-5", "Sort the headings.")];
+
 /// Rows 6.22 to 6.25. What the users of the two projects type under one session id waits in one queue of the data root.
-/// Each probe runs its calls first with the second project under a data root of its own, which is its control. Only the
-/// calls of [`waiting_in_both`] have none, since no message of another project can wait there.
+/// Each probe runs its calls first with the second project under a data root of its own, which is its control. The last
+/// calls of 6.22 alone have none, since no message of another project can wait there.
 async fn typed_messages(site: &Site, own: &Site, table: &mut Table) {
     behind_a_hand_in(site, own, table).await;
     behind_a_delete(site, own, table).await;
@@ -651,29 +660,45 @@ async fn typed_messages(site: &Site, own: &Site, table: &mut Table) {
     with_passes_on_both(site, own, table).await;
 }
 
-/// Rejects a queue that knows a session by its id alone, and work that crosses from one project to the other.
+/// Rejects a queue that knows a session by its id alone, and work that crosses from one project to the other; and once
+/// the session has had passes on both, a hand-in that never refuses, a delete of the route's own rows alone, and a count
+/// of the other project's.
 async fn behind_a_hand_in(site: &Site, own: &Site, table: &mut Table) {
+    const ALSO: (&str, &str) = ("t-3", "Keep the heron list short.");
     for run in runs("6.22", site, own) {
         let [first, second] = run.sessions().await;
         first.say(&SAID).await;
         second.taken(SECONDS).await;
+        second.taken(ALSO).await;
         first.taken(FIRSTS).await;
-        let held = if run.apart {
-            queue(&[FIRSTS])
-        } else {
-            queue(&[FIRSTS, SECONDS])
-        };
-        assert_eq!(first.queued(), held, "{}", run.id);
-        works_on(&first, FIRSTS.1).await;
-        works_on(&second, SECONDS.1).await;
+        works_on(&first, &[FIRSTS]).await;
+        works_on(&second, &[SECONDS, ALSO]).await;
+        if run.apart {
+            continue;
+        }
+        second.say(&MOVED).await;
+        for session in [&first, &second] {
+            let refused = session.offer("t-4", "Sort them once more.").await;
+            assert_eq!(refused["state"], "project_mismatch", "{}", run.id);
+            let held = queue(&[FIRSTS, SECONDS, ALSO]);
+            assert_eq!(session.queued(), held, "{}", run.id);
+        }
+        // The answer counts each of the session's rows but the first's message: its own two among them.
+        let rows: usize = second.rows().values().map(Vec::len).sum();
+        let count = deleted(&second).await;
+        assert_eq!(count, Some(rows as u64 - 1), "{}", run.id);
+        assert_eq!(second.queued(), queue(&[]), "{}", run.id);
     }
     table.same(
         "6.22",
-        "the routes of 6.12: behind a pass of the first's the second hands in a message its user typed, and then the \
-         first does",
-        "each `accepted` with one job, and each project's work holds its own message, as where the second has a data \
-         root of its own",
-        "the first's is taken as if the second had handed in none",
+        "the routes of 6.12: behind a pass of the first's the second hands in two messages its user typed, and then the \
+         first does one; under one data root the second then sends a pass that shows the session's messages, each hands \
+         in one more, and the second sends `session.delete`",
+        "each is `accepted` with one job, and each project's queue holds its own alone, as where the second has a data \
+         root of its own; behind the passes on both each further one is `project_mismatch`, and the delete takes what \
+         waits of both and counts none of the first's",
+        "the first's is taken as if the second had handed in none, until the session has moved from the one project to \
+         the other",
     );
 }
 
@@ -684,14 +709,13 @@ async fn behind_a_delete(site: &Site, own: &Site, table: &mut Table) {
         first.taken(FIRSTS).await;
         assert_eq!(deleted(&second).await, Some(0), "{}", run.id);
         assert_eq!(first.queued(), queue(&[FIRSTS]), "{}", run.id);
-        works_on(&first, FIRSTS.1).await;
+        works_on(&first, &[FIRSTS]).await;
     }
     table.same(
         "6.23",
-        "the routes of 6.12, with no pass of either: the first hands in a message, the second sends `session.delete`, \
-         and the first asks for capture work",
-        "the delete counts no row, and the first's work holds its message, as where the second has a data root of its \
-         own",
+        "the routes of 6.12, with no pass of either: the first hands in a message, and the second sends `session.delete`",
+        "the delete counts no row, and the first's message stays in its project's queue, as where the second has a data \
+         root of its own",
         "the first's message stays, and the second's answer tells nothing of it",
     );
 }
@@ -707,22 +731,20 @@ async fn behind_a_deleted_session(site: &Site, own: &Site, table: &mut Table) {
         let mut pass = first.window(&SAID);
         let mut held = vec![FIRSTS];
         if run.plugin.0 == "pi" {
-            // Capture passes over what was said ahead of the last change of the user's file.
-            let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
-            let now = now.expect("6.24: a clock behind the epoch").as_millis() as u64;
+            // With no time: capture passes over what was said ahead of the last change of the user's file, by the clock.
             let rows = pass["native_messages"].as_array_mut();
             rows.expect("6.24: the pass's rows").push(
                 json!({"type": "message", "id": REPLY.0, "parentId": "m-3", "message": {
                     "role": "assistant", "content": [{"type": "text", "text": REPLY.1}],
                     "api": "anthropic-messages", "provider": "anthropic", "model": "m", "usage": {},
-                    "stopReason": "stop", "timestamp": now,
+                    "stopReason": "stop",
                 }}),
             );
             held.insert(0, REPLY);
         }
         first.commit(pass).await;
         first.taken(FIRSTS).await;
-        let [_, second] = run.sessions().await;
+        let second = Session::open(run.daemon, &run.roots[1], run.plugin, &run.id, None).await;
         kept_out(&second).await;
         // The pass's answer does not wait for the queue's write, so the queue is asked behind further calls.
         let deadline = Instant::now() + Duration::from_secs(20);
@@ -741,17 +763,14 @@ async fn behind_a_deleted_session(site: &Site, own: &Site, table: &mut Table) {
     );
 }
 
-/// Rejects a hand-in that never refuses, a delete of the route's own rows alone, one that counts the other project's, and
-/// a deletion that is for the route's own project alone.
+/// Rejects a hand-in that never refuses, a delete of the route's own rows alone, and a deletion that is for the route's
+/// own project alone.
 async fn with_passes_on_both(site: &Site, own: &Site, table: &mut Table) {
     for run in runs("6.25", site, own) {
         let [first, second] = run.sessions().await;
         first.say(&SAID).await;
         first.taken(FIRSTS).await;
-        // The window shows what the store holds of the session, which lets a pass of another project's route in.
-        let mut moved = SAID.to_vec();
-        moved.push(("m-5", "Sort the headings."));
-        second.say(&moved).await;
+        second.say(&MOVED).await;
         if run.apart {
             second.taken(SECONDS).await;
             assert!(deleted(&second).await > Some(0), "{}", run.id);
@@ -767,40 +786,17 @@ async fn with_passes_on_both(site: &Site, own: &Site, table: &mut Table) {
             "{}",
             run.id
         );
+        assert_eq!(first.queued(), queue(&[FIRSTS]), "{}", run.id);
         assert!(deleted(&second).await > Some(0), "{}", run.id);
         kept_out(&first).await;
         assert_eq!(first.queued(), queue(&[]), "{}", run.id);
-        waiting_in_both(run, &moved).await;
     }
     table.same(
         "6.25",
         "the routes of 6.12: behind a pass and a message of the first's the second sends a pass that shows the \
-         session's messages, hands in a message and sends `session.delete`; and once more where the second had handed \
-         one in ahead of them",
-        "`project_mismatch`, and the delete takes what waits of both, counts none of the first's and keeps out the \
-         first's later message; under a data root \
-         of its own the second's is taken, and its delete leaves the first's",
+         session's messages, hands in a message and sends `session.delete`, and the first hands in one more",
+        "`project_mismatch`, and the delete takes the first's waiting message and keeps out its later one; under a data \
+         root of its own the second's is taken, and its delete leaves the first's",
         "one session, which has moved from the one project to the other: either deletes it whole",
     );
-}
-
-/// The calls of 6.25 under a further id, where a message waits in each project's queue: the second's was handed in ahead
-/// of the first's pass.
-async fn waiting_in_both(run: Run<'_>, moved: &[(&str, &str)]) {
-    let id = format!("{}-both", run.id);
-    let run = Run { id, ..run };
-    let [first, second] = run.sessions().await;
-    second.taken(SECONDS).await;
-    first.say(&SAID).await;
-    first.taken(FIRSTS).await;
-    second.say(moved).await;
-    for session in [&first, &second] {
-        let refused = session.offer("t-3", "Sort them once more.").await;
-        assert_eq!(refused["state"], "project_mismatch", "{}", run.id);
-    }
-    // The answer counts each of the session's rows but the first's message.
-    let rows: usize = second.rows().values().map(Vec::len).sum();
-    let count = deleted(&second).await;
-    assert_eq!(count, Some(rows as u64 - 1), "{}", run.id);
-    assert_eq!(second.queued(), queue(&[]), "{}", run.id);
 }

@@ -2287,9 +2287,8 @@ fn capture_project(binding: &SessionBinding) -> String {
 /// the queue of the directory's own name, which took the messages while the directory stood.
 pub(crate) fn capture_queues(binding: &SessionBinding) -> Vec<String> {
     let named = binding.kernel_project.named.as_deref().cloned();
-    let named = named.map(|named| named.read_by(binding.principal.as_deref()).reader_key());
     let mut queues = vec![capture_project(binding)];
-    queues.extend(named);
+    queues.extend(named.map(|named| named.read_by(binding.principal.as_deref()).reader_key()));
     queues
 }
 
@@ -2486,7 +2485,8 @@ impl HandlerCore {
                     if text.trim().is_empty() {
                         return Ok(());
                     }
-                    let digest = fragment_digest(id, role, &revision);
+                    // By the queue too: another project's session of the same id can hold an equal message.
+                    let digest = fragment_digest(&format!("{project} {id}"), role, &revision);
                     if memo.contains(&binding.session, &digest) {
                         return Ok(());
                     }

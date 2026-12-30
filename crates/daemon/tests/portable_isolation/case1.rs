@@ -337,7 +337,7 @@ async fn offered_twice(site: &Site, table: &mut Table) {
         "1.15",
         "alice's route offers the rule she typed to capture, and offers it again under its message id, the second time \
          with the session's model beside it",
-        "one job, the same both times, and the session's capture work holds the message once",
+        "one job, the same both times, and the session's queue holds the message once",
         "one offered message",
     );
 }
@@ -354,7 +354,6 @@ impl Session<'_> {
     /// The capture work of this session's route, which offers [`RULE`] alone, and that message's id in it.
     async fn take_rule(&self) -> (Value, Value) {
         let work = self.next_work().await;
-        assert_eq!(work["state"], "work", "{}: {work}", self.id);
         let offered = self.offered(&work);
         let [message] = &offered[..] else {
             panic!("{}: not one offered message: {work}", self.id);

@@ -10,14 +10,12 @@ use memory_store::memory_capture::queue_project;
 pub(crate) const MAX_DELETED_SESSIONS: usize = 4096;
 /// The projects that one entry names. A session whose deletions were for more of them counts as deleted for every one.
 const MAX_DELETED_PROJECTS: usize = 4;
-/// The bytes of a project's name, a SHA-256 in hex.
-const PROJECT_BYTES: usize = 64;
+/// The bytes of a project's name, a SHA-256 in hex behind its pointer.
+const PROJECT_BYTES: usize = size_of::<Box<str>>() + 64;
 /// The ids of a full set, each as long as a route's session can be and with as many projects as an entry names, and the
 /// queue's slots.
 pub(super) const RETAINED_BYTES_BOUND: u64 = (MAX_DELETED_SESSIONS
-    * (MAX_ROUTE_SESSION_BYTES
-        + size_of::<Deletion>()
-        + MAX_DELETED_PROJECTS * (size_of::<Box<str>>() + PROJECT_BYTES)))
+    * (MAX_ROUTE_SESSION_BYTES + size_of::<Deletion>() + MAX_DELETED_PROJECTS * PROJECT_BYTES))
     as u64;
 
 /// The capture commit gate. `session.delete` holds it while it deletes the session's rows, a delete of a project's
@@ -35,8 +33,8 @@ pub(super) const RETAINED_BYTES_BOUND: u64 = (MAX_DELETED_SESSIONS
 pub(crate) type CommitGate = Mutex<DeletedSessions>;
 
 /// A session's id is added once the store has deleted its rows, in the same hold of the gate, and
-/// is never taken out but to keep the bound: no host goes on with the id of a deleted session, and
-/// a request that still names one is late or repeated. A daemon that starts again keeps none.
+/// is never taken out but to keep the bound: no host goes on with a deleted session in its project, and
+/// a request there that still names one is late or repeated. A daemon that starts again keeps none.
 /// Beside each id stands the number of its last deletion, which rises from one to the next, and the projects that its
 /// deletions were for: another project's session of the same id is another conversation, which goes on.
 #[derive(Default)]

@@ -528,8 +528,8 @@ pub struct DeletedSession {
     /// The rows it deleted, and of the capture queue's those of the route's own queues and of the same project that name
     /// nobody: what it took of another person or project is not told.
     pub rows: usize,
-    /// The projects it was for, each as [`memory_capture::queue_project`] names it: the route's own, each on which the
-    /// session had lineage, and each whose pending sources it took.
+    /// The projects it was for, each as [`memory_capture::queue_project`] names it: the route's own, and where the session
+    /// is proven each on which it had lineage and each whose pending sources it took.
     pub projects: BTreeSet<String>,
 }
 

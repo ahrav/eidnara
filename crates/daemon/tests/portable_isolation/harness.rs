@@ -7,6 +7,7 @@ use std::any::Any;
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::ErrorKind;
+use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::PermissionsExt as _;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
@@ -189,6 +190,7 @@ impl<'a> Session<'a> {
 
     /// The messages that `work`, an answer of [`Self::next_work`], offers a model.
     pub fn offered(&self, work: &Value) -> Vec<Value> {
+        assert_eq!(work["state"], "work", "{}: {work}", self.id);
         let prompt = work["prompt"].as_str().unwrap_or_default();
         let prompt: Value = serde_json::from_str(prompt)
             .unwrap_or_else(|error| panic!("{}: no work, {error}: {work}", self.id));
@@ -201,12 +203,23 @@ impl<'a> Session<'a> {
     /// The messages that capture's queue holds under the session's id, whichever project handed them in: the message id
     /// and the text of each, in their order.
     pub fn queued(&self) -> Vec<(String, String)> {
+        self.queued_under(None)
+    }
+
+    /// [`Self::queued`] of this session's project alone, on a route that names no person.
+    pub fn queued_here(&self) -> Vec<(String, String)> {
+        let root = self.project.as_os_str().as_bytes();
+        self.queued_under(Some(&sha256_hex(root)))
+    }
+
+    fn queued_under(&self, project: Option<&str>) -> Vec<(String, String)> {
         let store = self.site.store(MEMORY_STORE);
         let read = || {
-            let sql = "SELECT message_id, text FROM memory_capture_jobs WHERE session_id = ?1 \
-                       ORDER BY message_id, text";
+            let sql = "SELECT message_id, text FROM memory_capture_jobs \
+                       WHERE session_id = ?1 AND (?2 IS NULL OR project = ?2) ORDER BY message_id, text";
             let mut statement = store.prepare(sql)?;
-            let rows = statement.query_map([&self.id], |row| Ok((row.get(0)?, row.get(1)?)))?;
+            let rows =
+                statement.query_map((&self.id, project), |row| Ok((row.get(0)?, row.get(1)?)))?;
             rows.collect::<rusqlite::Result<_>>()
         };
         read().unwrap_or_else(|error| panic!("{}: the queue is not read: {error}", self.id))
@@ -269,42 +282,50 @@ impl<'a> Session<'a> {
 
     /// [`Self::rows`] of the store `file`.
     fn rows_in(&self, file: &str) -> SessionRows {
-        const SETTLED: [&str; 3] = [
-            "last_received_at_ms",
-            "last_completed_at_ms",
-            "receive_count",
-        ];
         let store = self.site.store(file);
-        let sql = "SELECT m.name FROM sqlite_master m JOIN pragma_table_info(m.name) c \
-                   ON c.name = 'session_id' WHERE m.type = 'table'";
-        let mut tables = store.prepare(sql).expect("a query of the schema");
-        let tables = tables.query_map([], |row| row.get::<_, String>(0));
-        let tables: rusqlite::Result<BTreeSet<_>> = tables.expect("the tables").collect();
-        let tables = tables.expect("the tables' names");
+        let (tables, held) = (self.read_rows(&store))
+            .unwrap_or_else(|error| panic!("{}: the rows are not read: {error}", self.id));
         assert!(
             tables.contains("cache_state"),
             "{}: no store of sessions: {tables:?}",
             self.id
         );
+        held
+    }
+
+    /// The tables of `store` that have a column `session_id`, and the session's rows of each that has some.
+    fn read_rows(
+        &self,
+        store: &rusqlite::Connection,
+    ) -> rusqlite::Result<(BTreeSet<String>, SessionRows)> {
+        const SETTLED: [&str; 3] = [
+            "last_received_at_ms",
+            "last_completed_at_ms",
+            "receive_count",
+        ];
+        let sql = "SELECT m.name FROM sqlite_master m JOIN pragma_table_info(m.name) c \
+                   ON c.name = 'session_id' WHERE m.type = 'table'";
+        let mut statement = store.prepare(sql)?;
+        let tables = statement.query_map([], |row| row.get::<_, String>(0))?;
+        let tables = tables.collect::<rusqlite::Result<BTreeSet<_>>>()?;
         let mut held = SessionRows::new();
-        for table in tables {
+        for table in &tables {
             let quoted = table.replace('"', "\"\"");
             let sql = format!("SELECT * FROM main.\"{quoted}\" WHERE session_id = ?1");
-            let mut statement = store.prepare(&sql).expect("a query of the session's rows");
+            let mut statement = store.prepare(&sql)?;
             let mut columns = statement.column_names();
             columns.retain(|column| table != "pass_trace" || !SETTLED.contains(column));
             let columns: Vec<String> = columns.into_iter().map(str::to_owned).collect();
             let rows = statement.query_map([&self.id], |row| {
                 let values = columns.iter().map(|column| row.get(column.as_str()));
                 values.collect::<rusqlite::Result<Vec<_>>>()
-            });
-            let rows: rusqlite::Result<Vec<_>> = rows.expect("the session's rows").collect();
-            let rows = rows.expect("the session's rows");
+            })?;
+            let rows = rows.collect::<rusqlite::Result<Vec<_>>>()?;
             if !rows.is_empty() {
-                held.insert(table, rows);
+                held.insert(table.clone(), rows);
             }
         }
-        held
+        Ok((tables, held))
     }
 }
 

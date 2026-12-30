@@ -60,11 +60,11 @@
 //! `start` answers `unsupported_platform`, and off Linux a case fails before it starts a daemon. Both daemons print
 //! the same rows but for 1.8, 1.9, 1.10, 1.11 and 1.13, which do not run on a real build's daemon: it gets no user
 //! configuration here, and capture issues no lease until one names a model; and but for 6.20, whose cell `answered
-//! today` says there that the wrap-up and the drop do not act. Six probes differ. With no model a real
+//! today` says there that the wrap-up and the drop do not act. Seven probes differ. With no model a real
 //! build's daemon folds no session: behind the switch the first's session of 6.13 holds no history segment and the
 //! second's pass leaves out the last message, and in the control 6.20 the
 //! daemon fails the wrap-up, answers `bad_request` to the drop of a message with no number, and changes no row for
-//! either. For the want of a model 1.15 and 6.23 look there at the queue's rows and ask for no capture work. A real
+//! either. For the want of a model 1.15, 6.22 and 6.23 look there at the queue's rows and ask for no capture work. A real
 //! build's daemon also publishes source descriptors of the memories it serves, with copies of their text,
 //! which the fixture daemon does
 //! not, and serves a plugin's route the descriptors. So behind the switch alone 5.6 waits for them and expects its own

@@ -1444,6 +1444,11 @@ async fn leave_a_frozen_plan(comes_back: bool) {
             .await;
         assert_eq!(body(deleted)["ok"], true);
         assert_eq!((counts(), unnamed()), (left, 0), "{route:?}");
+        // The list goes by the project, so what waits of hers is not named to her either.
+        rig.open(ALICE);
+        let again = rig.offer(ALICE, "m1", RULE).await;
+        assert_eq!(again, json!({"state": "accepted", "jobs": []}), "{route:?}");
+        assert_eq!((counts(), unnamed()), (left, 0), "{route:?}: offered again");
     }
     assert_eq!(rig.rows_of(RULE), []);
 }
