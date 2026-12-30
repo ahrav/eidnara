@@ -3223,8 +3223,9 @@ whole, the route treats every tool result as transient, with one warning naming 
 harness's doctor also reports. The daemon writes neither the content nor a digest of a transient result, does not
 summarize the output, and publishes neither a captured source nor a failed-command fact from it. It stores that the
 result stood in the session, its place, its kind and its token count. The History Summarizer is shown the call, the
-status and the size, `<call>; <status>; bytes=N`. Source capture counts each such skip and logs the path alone once
-per route. The call is kept with its arguments as any call is, unless the call is part of a transient answer.
+status, the size and the fixed words that the output was withheld, `<call>; <status>; bytes=N; output withheld`. Source
+capture counts each such skip and logs the path alone once per route. The call is kept with its arguments as any call
+is, unless the call is part of a transient answer.
 
 The first assistant answer to a request that carries a transient tool result is transient as a whole, including its
 text, reasoning and tool-call arguments. Several results carried in that request make one transient answer; where a
