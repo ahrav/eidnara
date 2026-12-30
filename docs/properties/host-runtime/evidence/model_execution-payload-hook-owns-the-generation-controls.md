@@ -197,7 +197,7 @@ array both assume. The cache-marker clause depends on the run staying
 single-turn, which the argv fixes. Pi's retry of a failed attempt, which the
 adapter turns off in its child, would send the
 same user message again (`auto_retry_start`, up to three retries by default); a
-marker on that message would be read only by such a retry, when the provider
+marker on that message would be read only by such a retry within the run, when the provider
 had processed the failed attempt, and would cost the write premium on every
 run.
 
