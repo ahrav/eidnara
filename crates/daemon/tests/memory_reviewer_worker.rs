@@ -2364,3 +2364,42 @@ async fn the_log_has_the_stores_failure_where_the_archive_is_not_read() {
     assert_eq!(rig.claims("terminal_kind IS NULL"), 0, "the slot is free");
     end_a_childs_log();
 }
+
+#[path = "../../kernel/tests/support/wal_recovery_lock.rs"]
+mod wal_recovery_lock;
+
+/// Where the question about the archive of a job's root meets a busy store, the log has the store's failure for that
+/// job and says nothing of an archive: the project has none. A second connection takes the locks of a recovery of the
+/// Kernel's log as the open routes are read ahead of the job, and holds them through the pass, past the wait of the
+/// reader that asks at the claim. The job stays unclaimed. Rejects a worker that takes a store which is busy at the
+/// question for an archive.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_log_has_the_busy_store_and_no_archive_where_the_question_meets_a_lock() {
+    if std::env::var_os(LOG_CHILD).is_none() {
+        let this =
+            stringify!(the_log_has_the_busy_store_and_no_archive_where_the_question_meets_a_lock);
+        let logged = log_of_a_child(this);
+        let of_a_job = |line: &&str| line.contains("daemon: memory_reviewer job git:proj/");
+        let lines: Vec<&str> = logged.lines().filter(of_a_job).collect();
+        let failure = format!(" waits: archive not read: {}", kernel::KernelError::Busy);
+        assert!(lines.len() == 1 && lines[0].ends_with(&failure), "{logged}");
+        assert!(!logged.contains("archived"), "{logged}");
+        return;
+    }
+    let mut rig = Rig::open().await;
+    let job = rig.ready_memory_job(now_ms(), "bun builds the workspace");
+    rig.write_activation();
+    let kernel_root = rig._dirs[1].path().to_path_buf();
+    let lock = Arc::new(std::sync::Mutex::new(None));
+    let laid = Arc::clone(&lock);
+    let worker = rig.worker_stating(rig.identified_host(), vec![rig.project()], move |_| {
+        let mut laid = laid.lock().unwrap();
+        laid.get_or_insert_with(|| wal_recovery_lock::WalRecoveryLock::hold(&kernel_root));
+        Some(vec![unmoved()])
+    });
+    assert_eq!(worker.pass(&CancellationToken::new()).await, 0);
+    lock.lock().unwrap().take().unwrap().release();
+    assert!(rig.is_unclaimed(PROJECT, &job));
+    assert_eq!(rig.peer.connection_count(), 0);
+    end_a_childs_log();
+}

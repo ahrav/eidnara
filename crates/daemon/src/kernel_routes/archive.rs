@@ -101,12 +101,20 @@ pub(super) fn state_in(envelope: &Envelope<'_>, digest: &str) -> Result<Value, K
     Ok(archives.remove(digest).unwrap_or_default().member())
 }
 
-/// [`refuse_write`] over a read of its own, for work that is about to begin. `Busy` says that the project is archived; a
-/// read that fails says so too, as nobody can tell then.
-pub(crate) fn refuse(store: &KernelStore, digest: &str) -> Result<(), KernelError> {
+/// [`refuse_write`] over a read of its own, for work that is about to begin. `Err(None)` says that the project is
+/// archived. A read that fails refuses too, as nobody can tell then, and `Err(Some(_))` has its failure, which can be
+/// that of a busy store.
+pub(crate) fn refuse(store: &KernelStore, digest: &str) -> Result<(), Option<KernelError>> {
     let deadline = Instant::now() + super::erase::READ_WAIT;
-    let read = |preview: &mut kernel::Preview<'_>| refuse_write(preview, digest, KernelError::Busy);
-    store.preview(deadline, read).map(|(_, ())| ())
+    let read = |preview: &mut kernel::Preview<'_>| is_archived_in(preview, digest);
+    let (_, archived) = store.preview(deadline, read).map_err(Some)?;
+    if archived { Err(None) } else { Ok(()) }
+}
+
+/// Whether the project `digest` is archived in the snapshot of `envelope`.
+fn is_archived_in(envelope: &Envelope<'_>, digest: &str) -> Result<bool, KernelError> {
+    let newest = |state| envelope.newest_commit_under(PRODUCER, &key(digest, state));
+    Ok(newest(ARCHIVED)? > newest(OPEN)?)
 }
 
 /// Refuses a write into the archived project `digest` with `error`, inside the write's own transaction: a request or a
@@ -116,8 +124,7 @@ pub(crate) fn refuse_write(
     digest: &str,
     error: KernelError,
 ) -> Result<(), KernelError> {
-    let newest = |state| envelope.newest_commit_under(PRODUCER, &key(digest, state));
-    if newest(ARCHIVED)? > newest(OPEN)? {
+    if is_archived_in(envelope, digest)? {
         return Err(error);
     }
     Ok(())
@@ -234,7 +241,7 @@ pub(crate) mod tests {
             cause: "test".to_owned(),
         };
         store.commit(short, |_| Ok(String::new())).unwrap();
-        assert_eq!(refuse(&store, "digest"), Err(KernelError::Busy));
+        assert_eq!(refuse(&store, "digest"), Err(None));
         assert!(load(&store, "digest").unwrap()["digest"].is_archived());
         drop(store);
 

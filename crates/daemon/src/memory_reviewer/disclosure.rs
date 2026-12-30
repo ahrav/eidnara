@@ -215,12 +215,12 @@ pub(crate) async fn admitted(admits: &Arc<Admits>, project: &str) -> bool {
     })
 }
 
-/// Says in the log what holds the job `job` of `project` where its own root was asked for its archive: the archive, which is `Busy`, or the store's failure.
-pub(crate) fn say_archive_holds(project: &str, job: &str, why: kernel::KernelError) {
-    if why == kernel::KernelError::Busy {
-        reportln!("daemon: memory_reviewer job {project}/{job} waits: its root is archived");
-    } else {
+/// Says in the log what holds the job `job` of `project` where its own root was asked for its archive: the archive, where `why` is `None`, or the failure of the read, a busy store's among them.
+pub(crate) fn say_archive_holds(project: &str, job: &str, why: Option<kernel::KernelError>) {
+    if let Some(why) = why {
         reportln!("daemon: memory_reviewer job {project}/{job} waits: archive not read: {why}");
+    } else {
+        reportln!("daemon: memory_reviewer job {project}/{job} waits: its root is archived");
     }
 }
 
