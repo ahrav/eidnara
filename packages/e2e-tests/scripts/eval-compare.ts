@@ -8,6 +8,7 @@ import {
     readFileSync,
     realpathSync,
     renameSync,
+    statSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual, parseArgs } from "node:util";
@@ -242,15 +243,23 @@ async function run(asked: Asked, given: Given): Promise<number> {
     const platform = (given.platform ?? checkPlatform)();
     if (!platform.ok)
         fail(`this host is not Linux x64 gnu (${platform.detail}). Nothing was started.`);
-    for (const path of [asked.labels, asked.thresholds, asked.releasePiPlugin])
+    const built = asked.releasePiPlugin && join(asked.releasePiPlugin, "dist/index.js");
+    for (const path of [asked.labels, asked.thresholds, built])
         if (path && !existsSync(path)) fail(`${path} is absent`);
-    // The scorer reads the files that are checked here, also where a link to one changes during the run.
-    const [labels = "", thresholds] = [asked.labels, asked.thresholds].map(
-        (path) => path && realpathSync(path),
-    );
+    // The scorer reads the files that are checked here, also where a link to one changes during the run. It opens them
+    // behind the last arm and this command never does, so each has to be a file that can be read.
+    const [labels = "", thresholds] = [asked.labels, asked.thresholds].map((path) => {
+        if (path && !statSync(path).isFile()) fail(`${path} is no file`);
+        if (path) accessSync(path, constants.R_OK);
+        return path && realpathSync(path);
+    });
     const checkout = checkoutOf(repo);
     if (isUsedRunDir(out))
         fail(`${out} already holds entries from an earlier run; pass a fresh --out`);
+    // The driver makes `--out` behind the builds, in the first directory above it that stands.
+    let stands = out;
+    while (!existsSync(stands)) stands = dirname(stands);
+    accessSync(`${stands}/.`, constants.W_OK | constants.X_OK);
     if (kind) checkRecord(asked, harnesses, checkout.clean, given);
     // The manifest states the fixture as the run's build, also where no arm starts it.
     if (!examples.isExecutableFile(fixtureBin))
@@ -282,7 +291,7 @@ async function run(asked: Asked, given: Given): Promise<number> {
     driver.taken(comparison);
     const named = Object.entries({
         direct_host_fixture: fixtureBin,
-        eval_runner: "the build below",
+        eval_runner: prebuilt.kind === "file" ? prebuilt.path : "the build below",
         bun: process.execPath,
         payload_manifest: payloadManifest,
         release_direct_host_fixture: releaseFixture,
@@ -293,9 +302,10 @@ async function run(asked: Asked, given: Given): Promise<number> {
     if (taken) fail(`two binaries of the run are named ${taken[0]}`);
     // Each is hashed behind the builds. What the build and the install of Pi make is not there yet.
     for (const [, path] of named) if (existsSync(path)) accessSync(path, constants.R_OK);
-    // Every check above runs ahead of the install, which can still refuse its cache, and of each build. Three things are
-    // told behind them, with nothing wrong in a record: a prebuilt scorer that cannot be read, an `--out` that cannot be
-    // made, and a release's plugin with no `dist/index.js`.
+    // Every check above runs ahead of the install, which can still refuse its cache, and of each build: what the
+    // arguments, the input files, the checkout and the host's tools decide, with a place for `--out`, a release's built
+    // plugin and a scorer to take that can be read. One thing is told behind the arms, with nothing wrong in a record:
+    // labels or thresholds that the scorer refuses for what they hold, which no step ahead of it opens.
     if (specs.some(sandbox.launchesNode)) runtime.ensurePiInstall();
     // Its override can be a path of the caller's directory, and each step starts in the checkout.
     const runner = resolve(

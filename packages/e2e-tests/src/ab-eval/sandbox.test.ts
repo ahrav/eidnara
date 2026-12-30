@@ -35,7 +35,10 @@ import {
 
 describe("sandbox masking plan", () => {
     it("masks a run root outside /tmp and the home directory, and both of them", () => {
-        const masked = ["/tmp", realpathSync(homedir()), "/dev/shm/ab-run"];
+        // A home at `/tmp` or below it lies under that mask, as in a container whose user has none of its own.
+        const home = realpathSync(homedir());
+        const own = home === "/tmp" || home.startsWith("/tmp/") ? [] : [home];
+        const masked = ["/tmp", ...own, "/dev/shm/ab-run"];
         expect(maskedPaths("/dev/shm/ab-run").sort()).toEqual(masked.sort());
     });
 

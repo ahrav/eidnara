@@ -19,6 +19,7 @@ import {
     writeFileSync,
 } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
+import { checkPlatform } from "@eidnara/opencode/shared/host-lifecycle/bootstrap";
 import type { ArmReport, Comparison, RecordHead } from "../src/ab-eval/compare";
 import type { Upstream } from "../src/ab-eval/gateway";
 import {
@@ -106,6 +107,13 @@ describe("eval:compare", () => {
         });
     /** The arguments of a run of record. */
     const ofRecord = () => ["--kind", "development", "--payload-manifest", given.files.payload];
+    /** The Pi plugin of an earlier release as its build leaves it, of which the command asks for the entry alone. */
+    const releasePlugin = () => {
+        const plugin = join(root, "release-plugin");
+        mkdirSync(join(plugin, "dist"), { recursive: true });
+        writeFileSync(join(plugin, "dist/index.js"), "An invented build of a release.");
+        return plugin;
+    };
 
     beforeEach(() => {
         // The sandbox hides this directory on every host, so a run of record takes the labels that stand in it.
@@ -224,15 +232,21 @@ describe("eval:compare", () => {
         );
     });
 
-    it("hands the thresholds on by path and opens neither them nor the labels", async () => {
+    it("hands the thresholds on by path, and takes no value of them or of the labels", async () => {
         const thresholds = join(root, "thresholds.json");
-        for (const path of [thresholds, given.files.labels]) {
-            writeFileSync(path, "no JSON");
-            chmodSync(path, 0o000);
-        }
+        // Neither is JSON, so a command that read one for its form would end here.
+        for (const path of [thresholds, given.files.labels])
+            writeFileSync(path, "An invented value, kept from the arms.");
         expect(await command(["--thresholds", thresholds])).toBe(0);
         const { argv = [] } = started[2] ?? {};
         expect(argv.slice(argv.indexOf("--thresholds"))[1]).toBe(thresholds);
+        // The command says nothing of them, and no file of the run holds what they hold.
+        expect(heard).toEqual([]);
+        const left = readdirSync(out, { recursive: true, withFileTypes: true })
+            .filter((entry) => entry.isFile())
+            .map((entry) => readFileSync(join(entry.parentPath, entry.name), "utf8"));
+        expect(left.length).toBeGreaterThan(0);
+        expect(left.filter((text) => text.includes("An invented value"))).toEqual([]);
     });
 
     it("refuses a run of record in one line ahead of its claim", async () => {
@@ -482,10 +496,9 @@ describe("eval:compare", () => {
 
     it("runs the older-store test over an earlier release, and names its digest and its failure", async () => {
         const release = join(root, "bin/release-fixture");
-        const plugin = join(root, "release-plugin");
+        const plugin = releasePlugin();
         writeFileSync(release, "An invented release.");
         chmodSync(release, 0o755);
-        mkdirSync(plugin);
         const more = ["--release-fixture", release, "--release-pi-plugin", plugin];
         const file = "tests/standing-rules-older-store.test.ts";
         const start = (of: Start) => planting(of) || (of.argv[2] === file ? 3 : 0);
@@ -567,7 +580,12 @@ describe("eval:compare", () => {
                 writeFileSync(join(out, "report/gate.json"), "{}");
             return status;
         };
-        const release = ["--release-fixture", given.fixture, "--release-pi-plugin", given.repo];
+        const release = [
+            "--release-fixture",
+            given.fixture,
+            "--release-pi-plugin",
+            releasePlugin(),
+        ];
         // The checkout ignores what a build leaves, as the real one does: scripts at any depth, and files that no arm runs.
         const scripts = ["opencode-plugin/dist/deep/entry.js", "pi-plugin/dist/chunk.js"];
         writeFileSync(join(given.repo, ".gitignore"), "dist/\n");
@@ -762,12 +780,17 @@ describe("eval:compare", () => {
         expect(started[1]?.argv.at(-1)).not.toContain("case3");
     });
 
-    /** Runs the command in a process of its own, with `more` in its environment and no credentials of the host's. */
+    /**
+     * Runs the command in a process of its own, with `more` in its environment and no credentials or profile of the
+     * host's. Bun colors what a process says under the caller's `FORCE_COLOR`, also into a pipe.
+     */
     const inProcess = (more: Record<string, string>) => {
         const own = Object.entries(process.env).filter(([name]) => !name.startsWith("AWS_"));
         const none = {
+            AWS_CONFIG_FILE: "/dev/null",
             AWS_SHARED_CREDENTIALS_FILE: "/dev/null",
             AWS_EC2_METADATA_DISABLED: "true",
+            FORCE_COLOR: "0",
         };
         const env = { ...Object.fromEntries(own), ...none, ...more };
         const words = [join(import.meta.dir, "eval-compare.ts"), ...given.argv, "--out", out];
@@ -775,27 +798,56 @@ describe("eval:compare", () => {
         return [run.status, run.stderr];
     };
 
-    it("builds the scorer that it runs, and ends where that build fails", () => {
-        writeFileSync(join(root, "bin/cargo"), "#!/bin/sh\necho $@ >&2\nexit 1\n", { mode: 0o755 });
-        const PATH = `${join(root, "bin")}:${process.env.PATH}`;
-        const [status, said] = inProcess({ PATH, EIDNARA_E2E_EVAL_RUNNER_BIN: "" });
-        expect(status).toBe(1);
-        expect(said).toMatch(/^eval:compare: eval_runner example build failed build .*eval_runner/);
-        expectUntouched();
-    }, 90_000);
+    // The script itself asks this host what it is, and starts nothing on another than Linux x64 gnu.
+    const here = it.skipIf(!checkPlatform().ok);
 
-    it("ends at the deadline of its request, also where the credentials never come", () => {
-        // The program that the profile names for them writes down who it is and does not end.
-        const [program, pid, config] = ["credentials", "pid", "config"].map((of) => join(root, of));
-        writeFileSync(program, `#!/bin/sh\necho $$ > ${pid}\nexec sleep 300\n`, { mode: 0o755 });
-        writeFileSync(config, `[default]\nregion = us-west-2\ncredential_process = ${program}\n`);
-        writeFileSync(given.files.inputs, JSON.stringify(inventedInputs(500)));
-        const asked = { AWS_CONFIG_FILE: config, EIDNARA_E2E_EVAL_RUNNER_BIN: given.program };
-        const ended = inProcess(asked);
-        process.kill(Number(readFileSync(pid, "utf8")), "SIGKILL");
-        expect(ended).toEqual([1, "eval:compare: the call timed out after 500 ms\n"]);
-        expectUntouched();
-    }, 90_000);
+    here(
+        "builds the scorer that it runs, and ends where that build fails",
+        () => {
+            writeFileSync(join(root, "bin/cargo"), "#!/bin/sh\necho $@ >&2\nexit 1\n", {
+                mode: 0o755,
+            });
+            const PATH = `${join(root, "bin")}:${process.env.PATH}`;
+            const [status, said] = inProcess({ PATH, EIDNARA_E2E_EVAL_RUNNER_BIN: "" });
+            expect(status).toBe(1);
+            expect(said).toMatch(
+                /^eval:compare: eval_runner example build failed build .*eval_runner/,
+            );
+            expectUntouched();
+        },
+        90_000,
+    );
+
+    here(
+        "ends at the deadline of its request, also where the credentials never come",
+        () => {
+            // The program that the profile names for them writes down who it is and does not end.
+            const [program, pid, config] = ["credentials", "pid", "config"].map((of) =>
+                join(root, of),
+            );
+            writeFileSync(program, `#!/bin/sh\necho $$ > ${pid}\nexec sleep 300\n`, {
+                mode: 0o755,
+            });
+            writeFileSync(
+                config,
+                `[default]\nregion = us-west-2\ncredential_process = ${program}\n`,
+            );
+            writeFileSync(given.files.inputs, JSON.stringify(inventedInputs(2000)));
+            const asked = { AWS_CONFIG_FILE: config, EIDNARA_E2E_EVAL_RUNNER_BIN: given.program };
+            const ended = inProcess(asked);
+            // The command may end ahead of the program's first line, and a file that is made holds no number yet.
+            let child = 0;
+            for (let waited = 0; !(child > 0) && waited < 30_000; waited += 50) {
+                child = existsSync(pid) ? Number(readFileSync(pid, "utf8")) : 0;
+                if (!(child > 0)) Bun.sleepSync(50);
+            }
+            expect(child).toBeGreaterThan(0);
+            process.kill(child, "SIGKILL");
+            expect(ended).toEqual([1, "eval:compare: the call timed out after 2000 ms\n"]);
+            expectUntouched();
+        },
+        90_000,
+    );
 
     it("answers --help with each flag, and --plan with the run's size, and starts nothing", async () => {
         expect(await main(["--help"])).toBe(0);
@@ -863,6 +915,19 @@ describe("eval:compare", () => {
         await refused("--kind needs a value", ["--kind", "--plan"]);
         await refused("--kind given twice", ["--kind", "held_out", "--kind", "held_out"]);
         await refused("is absent", ["--thresholds", join(root, "absent.json")]);
+        // The scorer opens both files behind the last arm, so one that is no file or is not read is refused here.
+        await refused(`${root} is no file`, ["--thresholds", root]);
+        chmodSync(given.files.labels, 0o000);
+        if (process.getuid?.() !== 0) await refused("permission denied", []);
+        chmodSync(given.files.labels, 0o644);
+        // The driver makes the run's directory behind the builds: a place that takes none is refused here.
+        const first = out;
+        out = join(given.files.labels, "run");
+        await refused("not a directory", []);
+        mkdirSync(join(root, "closed"), { mode: 0o500 });
+        out = join(root, "closed/deep/run");
+        if (process.getuid?.() !== 0) await refused("permission denied", []);
+        out = first;
         const { budget: _, ...short } = inputs;
         writeFileSync(given.files.inputs, "{");
         await refused(given.files.inputs, []);
@@ -880,16 +945,22 @@ describe("eval:compare", () => {
         const tools = { outside: { none: "bash" } };
         writeFileSync(given.files.inputs, JSON.stringify({ ...inputs, permissions: { tools } }));
         await refused("inputs file: $.permissions.tools.outside.none is not a list", []);
-        // So is what only a later step would open: a release that is no program or is not read, and a scorer to take.
+        // So is what only a later step would open: a release that is no program or is not read, a release's plugin that
+        // was not built, and a scorer to take.
         const release = join(root, "release");
         const ofRelease = ["--release-pi-plugin", root, "--release-fixture", release];
         writeFileSync(given.files.inputs, JSON.stringify(inputs));
+        await refused(`${root}/dist/index.js is absent`, ofRelease);
+        mkdirSync(join(root, "dist"));
+        writeFileSync(join(root, "dist/index.js"), "An invented build.");
         await refused("release is not an executable file", ofRelease);
         writeFileSync(release, "An invented release.", { mode: 0o300 });
         // Root reads it all the same.
         if (process.getuid?.() !== 0) await refused("permission denied", ofRelease);
         process.env.EIDNARA_E2E_EVAL_RUNNER_BIN = given.files.labels;
         await refused("EIDNARA_E2E_EVAL_RUNNER_BIN=", []);
+        process.env.EIDNARA_E2E_EVAL_RUNNER_BIN = release;
+        if (process.getuid?.() !== 0) await refused(`permission denied, access '${release}'`, []);
         delete process.env.EIDNARA_E2E_EVAL_RUNNER_BIN;
         // What the driver refuses is refused here too, ahead of the builds.
         writeFileSync(given.files.inputs, JSON.stringify(inputs));
