@@ -1909,10 +1909,13 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         },
         // Deletion prunes per-session state so entries do not outlive the session.
         onSessionDeleted: (sessionId: string, directory?: string) => {
+            // Unless this process has served the session, its daemon knows it in the project of its older note there.
+            const isServed = metSessions.has(sessionId) && !deletedSessions.has(sessionId);
+            const last = heldSessions.get(sessionId)?.deletion;
+            const older = isServed ? undefined : openDeletionOf(moduleClient, sessionId, last);
             addBoundedSession(deletedSessions, sessionId);
-            // The daemon knows a held session in the project of its older note, and nothing was stored of it since.
-            const older = heldSessions.get(sessionId)?.deletion;
-            if (older) sessionDirectoryBySession.set(sessionId, older.projectRoot);
+            if (older && older.store === moduleClient.store)
+                sessionDirectoryBySession.set(sessionId, older.projectRoot);
             heldSessions.delete(sessionId);
             // A thousand deletions end no hold.
             for (const held of heldSessions.keys()) addBoundedSession(deletedSessions, held);

@@ -13817,15 +13817,14 @@ describe("rust-mode guidance fetch", () => {
                         for (let turn = 0; turn < 50; turn++) await Promise.resolve();
                     };
                     void prompts(BACK).then(() => ended.push("prompt"));
+                    void requests(BACK).then(() => ended.push("request"));
                     await settle();
                     jest.advanceTimersByTime(1_999);
                     await settle();
-                    expect(ended).toEqual([]);
+                    expect(ended).toEqual(["request"]);
                     jest.advanceTimersByTime(1);
                     await settle();
-                    void requests(BACK).then(() => ended.push("request"));
-                    await settle();
-                    expect(ended).toEqual(["prompt", "request"]);
+                    expect(ended).toEqual(["request", "prompt"]);
                     // Another process has it confirmed, while this one's request can still arrive.
                     rmSync(join(getEidnaraStorageDir(), "deletions"), { recursive: true });
                     void turnEnds(BACK).then(() => ended.push("turn"));
@@ -13867,11 +13866,10 @@ describe("rust-mode guidance fetch", () => {
                 );
                 for (const command of ["eidnara-status", "eidnara-flush", "eidnara-wrapup"])
                     expect(await session.commands(BACK, command)).toEndWith(`\n\n${HELD}`);
-                expect(new Set([...before, ...sent()])).toEqual(
-                    new Set([`session.delete ${BACK}`]),
-                );
+                // Each opening, prompt and command tries once, and a turn's end by itself and in its round.
+                const tries = Array(3 * (1 + 1 + 2) + 3).fill(`session.delete ${BACK}`);
+                expect([...before, ...sent()]).toEqual(tries);
                 expect([noted(), saysSo()]).toEqual([1, 1]);
-                // Each directory has an instance of its own in one process.
                 const beside = laterProcess({ home: session.home });
                 beside.failing.set(BACK, failure);
                 await beside.prompts(BACK);
@@ -13942,7 +13940,6 @@ describe("rust-mode guidance fetch", () => {
                     failing.clear();
                     const notes = join(getEidnaraStorageDir(), "deletions");
                     const [name = ""] = readdirSync(notes);
-                    // The last one can be searched and not listed.
                     for (const [path, mode] of [
                         [join(notes, name), 0],
                         [notes, 0],
@@ -13980,6 +13977,7 @@ describe("rust-mode guidance fetch", () => {
             it.each([
                 "held",
                 "asked for",
+                "not opened",
             ])("lets go of no session that is deleted again while it is %s, and keeps its older deletion's project", async (state) => {
                 const { hook, daemon, failing, note, noted, roots, sent, ...session } =
                     laterProcess();
@@ -13988,10 +13986,9 @@ describe("rust-mode guidance fetch", () => {
                 const answer = Promise.withResolvers<void>();
                 if (state === "held") failing.set(BACK, off());
                 else daemon.answers = answer.promise;
-                const prompt = session.prompts(BACK);
+                const prompt = state === "not opened" ? undefined : session.prompts(BACK);
                 if (state === "held") await prompt;
-                const before = sent();
-                expect(before).toEqual([`session.delete ${BACK}`]);
+                expect(sent()).toHaveLength(prompt ? 1 : 0);
                 const properties = { info: { id: BACK, directory: join(session.home, "repo") } };
                 await hook.event({ event: { type: "session.deleted", properties } });
                 expect(roots()).toEqual([earlier]);
@@ -14003,7 +14000,8 @@ describe("rust-mode guidance fetch", () => {
                 expect(await session.writes(BACK)).toBe(
                     "Error: Session was deleted before eidnara_note could run; the note was not written.",
                 );
-                expect([new Set(sent()), noted()]).toEqual([new Set(before), 0]);
+                expect(new Set(sent())).toEqual(new Set([`session.delete ${BACK}`]));
+                expect(noted()).toBe(0);
             });
 
             // Rejects a held session that goes by the summary which Eidnara never makes for it, and is told nothing.

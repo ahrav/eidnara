@@ -37,8 +37,8 @@ const REFUSED = "source_retirement_failed";
 const ANOTHER_PROJECTS = "session_unresolved";
 /** A deletion that is refused once more behind this age is given up. */
 const NOTE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1_000;
-/** How long the end of a turn, or such a checkpoint, waits for the deletions noted earlier, and a request of a session
- * that came back for its own. */
+/** How long the end of a turn, or such a checkpoint, waits for the deletions noted earlier, and a prompt, a
+ * command or a tool call of a session that came back for its own. */
 export const ROUND_MS = 2_000;
 
 /** What a session is told that came back under an id whose deletion is noted, where the daemon has not confirmed that. */
