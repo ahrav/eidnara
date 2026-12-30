@@ -16,6 +16,10 @@ export const ownFolderSentence = (root: string) =>
 
 /** What the daemon counts under the key of a folder where `method` asks, with `held` over an empty folder's answer. */
 export function folderCounts(method: string, held: Record<string, unknown> = {}) {
+    if (method === "eidnara_note") {
+        const { note = "No session notes or conditional notes." } = held;
+        return { content: [{ type: "text", text: `## Notes\n\n${note}` }], isError: false };
+    }
     const queue = { pending: 0, prepared: 0, completed: 0, failed: 0 };
     const counts = method === "kernel.project.show" ? { memories: 0 } : queue;
     const known = Object.keys(held).filter((name) => name === "state" || name in counts);
@@ -23,9 +27,12 @@ export function folderCounts(method: string, held: Record<string, unknown> = {})
     return { state: { kind: "available" }, ...counts, ...own };
 }
 
-/** Whether `method` is one of the two questions whether a folder is used. */
-export const asksOfFolder = (method: string) =>
-    method === "kernel.project.show" || method === "memory.capture.status";
+/** Whether `method` with `body` is one of the three questions whether a folder is used. The note tool's own read names more. */
+export const asksOfFolder = (method: string, body: unknown) =>
+    method === "kernel.project.show" ||
+    method === "memory.capture.status" ||
+    (method === "eidnara_note" &&
+        Object.keys((body as { arguments: object }).arguments).join() === "action");
 
 /** What the memory surfaces say of a checkout made `age` whose project has a memory for the block, word for word. */
 export const youngCheckoutSentence = (age: string) =>

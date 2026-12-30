@@ -15,6 +15,15 @@ export interface SessionMetadataReadState {
     isForgotten?: boolean;
 }
 
+/** Stands for a session's root while the daemon has not answered whether its folder is in use. */
+interface UnansweredRoot {
+    /** What the question failed with, which each call of the session fails with as well. */
+    cause: unknown;
+    /** The next resolution asks again. */
+    isAskedAgain?: boolean;
+}
+export type SessionRoot = string | UnansweredRoot;
+
 export interface LiveSessionState {
     liveModelBySession: LiveModelBySession;
     variantBySession: VariantBySession;
@@ -29,7 +38,7 @@ export interface LiveSessionState {
     /** `sessionDirectoryBySession` caches `session.directory` values to avoid later SDK calls. */
     sessionDirectoryBySession: Map<string, string>;
     /** The root that each daemon call of the session names; see `knownSessionRoot`. */
-    projectRootBySession: Map<string, string>;
+    projectRootBySession: Map<string, SessionRoot>;
     /**
      * The directory that a record of OpenCode's named for the session, from a read or an event. `sessionDirectoryBySession`
      * can hold a fallback that a failed read pinned, and names no instance then.
@@ -179,7 +188,7 @@ export function createLiveSessionState(directory?: string): LiveSessionState {
         pendingMaterializationSessions: new Set<string>(),
         deferredMaterializationSessions: new Set<string>(),
         sessionDirectoryBySession: new Map<string, string>(),
-        projectRootBySession: new Map<string, string>(),
+        projectRootBySession: new Map(),
         namedDirectoryBySession: new Map<string, string>(),
         sessionMetadataReadStateBySession: new Map(),
         internalChildSessions: new Set<string>(),

@@ -19,7 +19,9 @@ import {
     type PluginFoldAuthority,
     withDiskAuthority,
 } from "../../shared/fold-authority-status";
+import { unconfirmedDaemonOf } from "../../shared/host-lifecycle/unconfirmed-daemon";
 import { type KernelClientResolver, renderToolStateText } from "../../shared/kernel-client";
+import { unavailable } from "../../shared/kernel-client/state";
 import {
     captureStatusText,
     editorPromptMark,
@@ -36,6 +38,7 @@ import {
     parseMemoryListArgs,
     projectMemoryReach,
     renderMemoryList,
+    unreadList,
 } from "../../shared/memory-list";
 import {
     formatMemoryMarkOutcome,
@@ -66,7 +69,7 @@ import {
 } from "../../shared/tail-hygiene-status";
 import { formatWindowDerivationLine, noWindowLine } from "../../shared/window-geometry";
 import { resolveContextWindowGeometry } from "./event-resolvers";
-import { MAX_WRAPUP_REQUEST_BUDGET_MS } from "./module-transport";
+import { answersLater, MAX_WRAPUP_REQUEST_BUDGET_MS } from "./module-transport";
 import { isStatusNotUp, NOT_UP_STATUS, STAYS_OFF_STATUS, statusTimeoutMs } from "./not-up";
 import type { NotificationParams, TuiToast } from "./send-session-notification";
 import { PromptRefusedError, sendUserPrompt, wholeToast } from "./send-session-notification";
@@ -613,7 +616,7 @@ async function executeMemoryList(
     const list = await renderMemoryList({
         client: deps.kernelClient({ sessionId, projectRoot }),
         projectRoot,
-        directory: deps.sessionDirectory?.(sessionId),
+        directory: deps.sessionDirectory?.(sessionId) || undefined,
         request,
         memoryNotice: offers === false ? undefined : deps.memoryNotice,
         readStatus: async () => {
@@ -686,10 +689,13 @@ interface CommandHandlerDeps extends ReplyDeps {
     memoryOffSources?: readonly MemoryOffSource[];
     /** The daemon keys session state by `(session, project_root)`; commands route by the same root as the transform of the session. */
     resolveProjectRoot?: (sessionId: string) => Promise<string> | string;
+    /** The root for a call. It throws where the session has none yet, so that a command fails as its call would. */
+    answeredRoot?: (sessionId: string) => string;
+    isMemoryOff?: boolean;
     /** The same root, where OpenCode itself named the session's directory and it is no fallback. */
     namedProjectRoot?: (sessionId: string) => Promise<string | undefined>;
     /** The session's directory, once one of the two has resolved. It can lie below that root. */
-    sessionDirectory?: (sessionId: string) => string | undefined;
+    sessionDirectory?: (sessionId: string) => string | false | undefined;
     /** What `/eidnara-aug` says where `context_researcher` is absent. */
     researcherOffText: string;
     context_researcher?: {
@@ -723,7 +729,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
         return moduleResponseValue(
             await deps.moduleClient.call({
                 sessionId,
-                projectRoot,
+                projectRoot: deps.answeredRoot?.(sessionId) ?? projectRoot,
                 method,
                 body,
                 ...(timeoutMs === undefined ? {} : { timeoutMs }),
@@ -783,6 +789,17 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 const listed = show?.ok ? show : parseMemoryListArgs(input.arguments);
                 const drops = parseDropWaitingArgs(input.arguments);
                 const answer = await lifetimes.run(sessionId, async (signal) => {
+                    // The kernel's connection can answer where the question had none, and a guess lists or marks another memory.
+                    await deps.namedProjectRoot?.(sessionId);
+                    try {
+                        if (!deps.isMemoryOff) deps.answeredRoot?.(sessionId);
+                    } catch (error) {
+                        const isStarting = answersLater(error) === "starting";
+                        const state = isStarting ? "store_starting" : "daemon_absent";
+                        const isRefused = unconfirmedDaemonOf(error) !== undefined;
+                        const reason = isRefused ? "daemon_unconfirmed" : state;
+                        return memoryListReply(unreadList(unavailable(reason)));
+                    }
                     if (listed) {
                         return memoryListReply(
                             await executeMemoryList(deps, sessionId, listed, signal),
@@ -943,7 +960,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     );
                 }
                 lines.push("", personLine(deps.moduleClient.personOf?.(sessionId, projectRoot)));
-                const folder = deps.sessionDirectory?.(sessionId);
+                const folder = deps.sessionDirectory?.(sessionId) || undefined;
                 lines.push("", ...statusProjectLines(projectRoot, undefined, folder));
                 const isSubagent = await deps.isSubagentSession(sessionId);
                 const offers = isSubagent ? undefined : deps.offersCapture?.(sessionId);

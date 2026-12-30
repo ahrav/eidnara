@@ -55,6 +55,8 @@ import { isRawCompactionSummaryInfo, readStoredPartFromDb } from "./read-session
 import { isLengthRefusal } from "./refusals";
 import type { SummaryWait } from "./request-ahead";
 import {
+    answeredSessionRoot,
+    askRootAgain,
     knownSessionDirectory,
     knownSessionRoot,
     resolveSessionDirectory,
@@ -713,6 +715,8 @@ export function createRustModeTransform(
         const asRead = () => (added && slots(0, target.length)) ?? target;
         let model: PassModel | undefined;
         let preflightError: unknown;
+        /** Whether an earlier try of this pass had its say: a request that waits for the daemon asks again at each try. */
+        let isAgain = false;
         let resolvedContextLimit: number | undefined;
         let resolvedWindowGeometry: WindowGeometryResult | undefined;
         /** Whose session it is, as far as OpenCode has said by now. `preflight` can be what learns of its parent. */
@@ -829,6 +833,8 @@ export function createRustModeTransform(
                         rootRejection.reason === "prototype_accessor" ? "warn" : "debug",
                     );
                 // The directory names the discovery route, reads no source, and records a host-reported `parentID` the subagent classification reads.
+                if (isAgain) askRootAgain(deps, sessionId);
+                isAgain = true;
                 const directory = await resolveSessionDirectory(deps, sessionId);
                 if (deps.isSessionDeleted?.(sessionId)) {
                     deps.onSessionDeletedDuringPreflight?.(sessionId);
@@ -842,7 +848,7 @@ export function createRustModeTransform(
                     throw new PassDeclined(sessionId, "subagent_summary");
                 beganAsSubagent ??= deps.isSubagentSession(sessionId);
                 assertRole();
-                return knownSessionRoot(deps, sessionId, directory);
+                return answeredSessionRoot(deps, sessionId, directory);
             },
             assertCurrent: assertRole,
             // What went out while the session was taken for the user's own is not for a subagent.

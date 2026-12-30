@@ -98,8 +98,8 @@ const DAEMON_STATUS: RustSessionStatus = {
 
 const ADMITTED = { status: "admitted" } as const;
 
-/** Whether the daemon holds anything under the key of a folder below a checkout's root. */
-const folder = { isUsed: false };
+/** Whether the daemon holds anything under the key of a folder below a checkout's root, and what its calls fail with. */
+const folder: { isUsed: boolean; fails?: Error } = { isUsed: false };
 
 /** Registers against a handler map: the fake server captures registrations without starting a transport. */
 function register(
@@ -127,7 +127,8 @@ function register(
     const rustModeModuleClient: RustModeModuleClient = {
         personOf,
         async call(args) {
-            if (asksOfFolder(args.method))
+            if (folder.fails) throw folder.fails;
+            if (asksOfFolder(args.method, args.body))
                 return folderCounts(args.method, folder.isUsed ? { memories: 1 } : {});
             calls.push(args.method);
             roots.push(args.projectRoot);
@@ -933,6 +934,7 @@ describe("registerRpcHandlers", () => {
         const sessionId = "ses-handler-two-roots";
         const rootA = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-root-a-")));
         const rootB = process.cwd();
+        mkdirSync(join(rootA, ".git"));
 
         await handlers.get("sidebar-snapshot")?.({ sessionId, directory: rootA });
         await handlers.get("sidebar-snapshot")?.({ sessionId, directory: rootB });
@@ -947,7 +949,8 @@ describe("registerRpcHandlers", () => {
     test("the host-reported session directory routes the poll, not the caller's directory", async () => {
         const sessionId = "ses-handler-host-root";
         const rootA = process.cwd();
-        const rootB = realpathSync(tmpdir());
+        const rootB = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-root-b-")));
+        mkdirSync(join(rootB, ".git"));
         // Root B keeps root A's history_segment count so a wrong route would be visible only through the token totals.
         const statusByRoot = new Map<string, RustSessionStatus>([
             [rootA, DAEMON_STATUS],
@@ -998,6 +1001,7 @@ describe("registerRpcHandlers", () => {
         expect(snapshot.usagePercentage).toBe(0);
         // The pin is shared with the hooks, so their daemon calls take the same route.
         expect(liveSessionState.sessionDirectoryBySession.get(sessionId)).toBe(rootB);
+        rmSync(rootB, { recursive: true });
     });
 
     test("a daemon that cannot answer fails the poll instead of returning a zero snapshot", async () => {
@@ -1143,8 +1147,8 @@ describe("registerRpcHandlers", () => {
             client: null,
             liveSessionState: createLiveSessionState(),
             rustModeModuleClient: {
-                async call({ method }) {
-                    if (asksOfFolder(method)) return folderCounts(method);
+                async call({ method, body }) {
+                    if (asksOfFolder(method, body)) return folderCounts(method);
                     calls += 1;
                     await gate;
                     return { ok: true, result: DAEMON_STATUS };
@@ -1229,8 +1233,8 @@ describe("registerRpcHandlers", () => {
             client: null,
             liveSessionState: createLiveSessionState(),
             rustModeModuleClient: {
-                async call({ method }) {
-                    if (asksOfFolder(method)) return folderCounts(method);
+                async call({ method, body }) {
+                    if (asksOfFolder(method, body)) return folderCounts(method);
                     calls += 1;
                     if (calls === 3) {
                         onThirdCall?.();
@@ -2006,6 +2010,17 @@ describe("buildSidebarSnapshot — kernel memory", () => {
                 folder.isUsed = false;
             }
             expect(new Set(roots)).toEqual(new Set([tree.below]));
+            // While the daemon is not up a poll fails and names no root, and the next one asks again.
+            const absent = Object.assign(new Error("absent"), { code: "ECONNREFUSED" });
+            folder.fails = absent;
+            const poll = () => handlers.get("sidebar-snapshot")?.({ sessionId: "ses-not-up" });
+            const asked = roots.length;
+            expect(await poll()).toHaveProperty("error");
+            expect(roots).toHaveLength(asked);
+            folder.fails = undefined;
+            folder.isUsed = true;
+            const answered = (await poll()) as unknown as SidebarSnapshot;
+            isEndOf(answered.blockRoot, tree.below);
             // Another instance asks for a session whose own instance has not run it yet.
             const elsewhere = [undefined, undefined, tree.first, () => tree.below] as const;
             const asks = register(CONFIG, DAEMON_STATUS, undefined, ...elsewhere);

@@ -129,6 +129,8 @@ import { createRefusals } from "./refusals";
 import { isInVain, SUMMARY_WAIT_NOTICES, type SummaryWait } from "./request-ahead";
 import { showHostToast, showKernelRefusal, type TuiToast } from "./send-session-notification";
 import {
+    answeredSessionRoot,
+    askRootAgain,
     folderUse,
     knownSessionRoot,
     resolveSessionDirectory,
@@ -335,7 +337,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const sessionDirectoryBySession =
         deps.liveSessionState?.sessionDirectoryBySession ?? new Map<string, string>();
     const projectRootBySession =
-        deps.liveSessionState?.projectRootBySession ?? new Map<string, string>();
+        deps.liveSessionState?.projectRootBySession ??
+        (new Map() as LiveSessionState["projectRootBySession"]);
     const namedDirectoryBySession =
         deps.liveSessionState?.namedDirectoryBySession ?? new Map<string, string>();
     const sessionMetadataReadStateBySession =
@@ -370,7 +373,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         resolveSessionDirectory(sessionDirectoryDeps, sessionId, fallbackDirectory);
     const sessionRootFor = async (sessionId: string, fallbackDirectory?: string) => {
         const directory = await sessionDirectoryFor(sessionId, fallbackDirectory);
-        return knownSessionRoot(sessionDirectoryDeps, sessionId, directory);
+        return answeredSessionRoot(sessionDirectoryDeps, sessionId, directory);
     };
     const commandLifetimes = createCommandLifetimes();
     const clearDeletedSessionRoutingState = (sessionId: string): void => {
@@ -404,10 +407,19 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         return projectRoot;
     };
     const projectRootForCommand = async (sessionId: string): Promise<string> => {
-        const projectRoot = await sessionRootFor(sessionId);
+        const directory = await sessionDirectoryFor(sessionId);
+        const projectRoot = knownSessionRoot(sessionDirectoryDeps, sessionId, directory);
         if (deletedSessions.has(sessionId)) clearDeletedSessionRoutingState(sessionId);
         return projectRoot;
     };
+    /** The search and the memory tool go by the checkout around the root, whatever the answer of its question is. */
+    const projectRootForMemoryTool = (sessionId: string, fallback?: string): Promise<string> =>
+        Promise.resolve(projectRootForLiveSession(sessionId, fallback)).catch((error) => {
+            if (error instanceof RustToolSessionDeletedError) throw error;
+            return projectRootForCommand(sessionId);
+        });
+    const hasRoot = (sessionId: string): boolean =>
+        typeof projectRootBySession.get(sessionId) === "string";
     // A read that failed pins the launch directory, and one that comes later names another: then neither is certain.
     const namedProjectRoot = async (sessionId: string): Promise<string | undefined> => {
         const projectRoot = await projectRootForCommand(sessionId);
@@ -846,6 +858,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             try {
                 if (guard.stop()) return guard.stoppedBy();
                 const directory = await sessionDirectoryFor(sessionId);
+                // Nothing offers a command's line again, so it waits for a slow start about as long as its own call would.
+                for (let n = offer ? 2 : 0; n > 0 && !hasRoot(sessionId) && !guard.stop(); n--) {
+                    askRootAgain(sessionDirectoryDeps, sessionId);
+                    await sessionDirectoryFor(sessionId);
+                }
                 const createdAt = offer ? 0 : await namedOwnSession(sessionId, until, guard.stop);
                 if (guard.stop()) return guard.stoppedBy();
                 if (createdAt === undefined) return "unnamed";
@@ -854,7 +871,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 const model = liveModelBySession.get(sessionId);
                 const outcome = await captureCheckpoint({
                     sessionId,
-                    projectRoot: knownSessionRoot(sessionDirectoryDeps, sessionId, directory),
+                    projectRoot: answeredSessionRoot(sessionDirectoryDeps, sessionId, directory),
                     model: model ? `${model.providerID}/${model.modelID}` : undefined,
                     messages,
                     stop: () => guard.stop() || captureDisabled(sessionId),
@@ -1072,10 +1089,14 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         try {
             const model = liveModelKey(sessionId);
             if (guard.stop()) return;
+            askRootAgain(sessionDirectoryDeps, sessionId);
             const directory = await sessionDirectoryFor(sessionId);
             // That read can say that this session is a subagent's; such a one never checkpoints or drains.
             if (guard.stop()) return;
-            const projectRoot = knownSessionRoot(sessionDirectoryDeps, sessionId, directory);
+            // A question that a daemon on its way up did not answer fails as its call would, so the session waits.
+            isOffering = true;
+            const projectRoot = answeredSessionRoot(sessionDirectoryDeps, sessionId, directory);
+            isOffering = false;
             // A command's line, or a prompt offered while the session had its name, may have queued a
             // source, so the drain runs whatever happens to the naming, the transcript read or this
             // checkpoint.
@@ -1257,6 +1278,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             const scope = { sessionId, projectRoot, isUnattended, isOpening: true, isOver };
             if (!guard.stop() && !isOver()) memoryCaptureDrain.schedule(scope);
         } finally {
+            if (!hasRoot(sessionId)) openedSessions.delete(sessionId);
             guard.release();
         }
     };
@@ -1264,6 +1286,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
      * comes once for each session. With no summarizer model no text is read, so it asks nothing and starts no daemon. The
      * sentence of the session's folder goes ahead of all that, also where capture is off. */
     const drainForOpening = (sessionId: string): void => {
+        askRootAgain(sessionDirectoryDeps, sessionId);
         void noticeFolder(sessionId);
         if (isCaptureClosing || openedSessions.has(sessionId)) return;
         // A session with no name yet gets it behind this, where the drain asks again.
@@ -1589,7 +1612,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         if (folderNoticed.get(sessionId) || isUnattended()) return;
         const isNoted = note(folderNoticed, sessionId);
         const root = namedDirectoryBySession.has(sessionId) && (await namedProjectRoot(sessionId));
-        if (!root) return void folderNoticed.delete(sessionId);
+        if (!root || !hasRoot(sessionId)) return void folderNoticed.delete(sessionId);
         const message = folderNotice(sessionDirectoryBySession.get(sessionId) ?? root, root);
         if (message === undefined || subagentSessions.has(sessionId)) return;
         const toast = { title: "Eidnara memory", message, variant: "info" } as const;
@@ -1876,6 +1899,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         moduleClient,
         kernelClient: kernelClientResolver(deps.config, deps.lifetime),
         memoryOffSources: deps.config.memoryOffSources,
+        isMemoryOff: deps.config.memory?.enabled === false,
         compactionOff: compactionOffText(deps.foldAuthority.startup),
         servesEditor,
         foldAuthority: deps.foldAuthority,
@@ -1902,9 +1926,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         },
         rejectedRepeats: (sessionId) => rejectedRepeats.get(sessionId),
         resolveProjectRoot: projectRootForCommand,
+        answeredRoot: (sessionId) => answeredSessionRoot(sessionDirectoryDeps, sessionId),
         namedProjectRoot,
         sessionDirectory: (id) =>
-            namedDirectoryBySession.get(id) && sessionDirectoryBySession.get(id),
+            hasRoot(id) && namedDirectoryBySession.has(id) && sessionDirectoryBySession.get(id),
         isSessionDeleted: (sessionId) => deletedSessions.has(sessionId),
         lifetimes: commandLifetimes,
         isSubagentSession,
@@ -1994,6 +2019,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             input: Parameters<typeof chatMessage>[0],
             output?: Parameters<typeof chatMessage>[1],
         ) => {
+            if (input.sessionID) askRootAgain(sessionDirectoryDeps, input.sessionID);
             // A run that goes on with a session creates none, and no terminal names it.
             if (untypedRun && input.sessionID) drainForOpening(input.sessionID);
             // The marks are written whether capture is on or not, so a client opened later on the
@@ -2009,6 +2035,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         "command.execute.before": (input: unknown, output: unknown) => {
             const name = (input as { command?: unknown } | null)?.command;
             if (typeof name === "string") knownCommands.add(name);
+            askRootAgain(sessionDirectoryDeps, String(Object(input).sessionID));
             return commandExecuteBefore(input, output);
         },
         "tool.execute.after": createToolExecuteAfterHook({
@@ -2043,7 +2070,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     };
     const hooksWithBackends = hooks as typeof hooks & {
         rustToolBackends: RustToolBackends;
-        resolveSessionDirectory: typeof sessionDirectoryFor;
+        resolveSessionDirectory: SessionDirectoryResolver;
         memoryCaptureDrain: MemoryCaptureDrain;
         closeMemoryCapture: () => Promise<void>;
         checkpointWaitingSessions: () => Promise<void>;
@@ -2054,7 +2081,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         enumerable: false,
     });
     Object.defineProperty(hooksWithBackends, "resolveSessionDirectory", {
-        value: projectRootForLiveSession,
+        value: projectRootForMemoryTool,
         enumerable: false,
     });
     Object.defineProperty(hooksWithBackends, "memoryCaptureDrain", {

@@ -931,6 +931,26 @@ describe("renderMemoryList", () => {
         expect(unread).not.toContain("memory tool");
     });
 
+    test("does not say in a folder with a memory of its own that a search finds a row of the memory tool", async () => {
+        const tree = checkoutTree();
+        try {
+            const found = " (written with the memory tool; a search finds it)";
+            for (const [root, reason] of [
+                [tree.first, found],
+                [tree.plain, found],
+                [tree.below, ""],
+            ] as const) {
+                const h = harness(true, root);
+                h.byTool(1, "Use tabs.");
+                const row = `- ${id(1)}\n  not in block${reason}: Use tabs.`;
+                expect(await listedMemory(h.client, id(1))).toBe(row);
+                expect(await h.list()).toContain(`${row}\n`);
+            }
+        } finally {
+            tree.remove();
+        }
+    });
+
     test("says ahead of all else in a folder of a checkout that it shares the memory, and at a root nothing", async () => {
         const tree = checkoutTree();
         try {

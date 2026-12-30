@@ -68,11 +68,18 @@ function storeOf(setting?: string): string | undefined {
 /** The connection file of a client with no setting. */
 const defaultFile = (home = join(project, "data")) => join(home, "eidnara/run/connection.json");
 
+/** A root with no checkout above it wherever the tests run, so that a refusal there is the last word on a deletion. */
+const TOP = "/no-such-eidnara-project";
+
 /** Notes the deletion of each session while the daemon is off, the first the oldest. */
 async function deleteWhileOff(...sessionIds: string[]): Promise<void> {
+    await deleteWhileOffIn(project, ...sessionIds);
+}
+
+async function deleteWhileOffIn(root: string, ...sessionIds: string[]): Promise<void> {
     for (const [index, sessionId] of sessionIds.entries()) {
         const before = noteFiles();
-        await expect(deleteDaemonSession(off(), sessionId, project)).rejects.toThrow("off");
+        await expect(deleteDaemonSession(off(), sessionId, root)).rejects.toThrow("off");
         const at = new Date(Date.now() - (sessionIds.length - index) * 60_000);
         for (const file of noteFiles()) if (!before.includes(file)) utimesSync(file, at, at);
     }
@@ -187,7 +194,7 @@ describe("deletions the daemon has not confirmed", () => {
             if (sessionId === "another")
                 throw new HostCallError("terminal", refused, "session_unresolved");
         });
-        await expect(deleteDaemonSession(client, "another", project)).rejects.toThrow(refused);
+        await expect(deleteDaemonSession(client, "another", TOP)).rejects.toThrow(refused);
         await deleteWhileOff("own");
         for (const file of noteFiles()) {
             const { sessionId } = JSON.parse(readFileSync(file, "utf8"));
@@ -312,7 +319,7 @@ describe("deletions the daemon has not confirmed", () => {
             if (code) throw new HostCallError("terminal", code, code);
         });
         const clock = spyOn(Date, "now").mockReturnValue(Date.now() - 31 * 24 * 60 * 60 * 1_000);
-        await deleteWhileOff("another", "old");
+        await deleteWhileOffIn(TOP, "another", "old");
         clock.mockRestore();
         await deleteWhileOff("own");
         await resendDeletions(client);
@@ -534,12 +541,12 @@ describe("deletions the daemon has not confirmed", () => {
         ["is given up behind thirty days", "source_retirement_failed"],
     ])("stays where it was noted anew while the older one %s", async (_end, code) => {
         const clock = spyOn(Date, "now").mockReturnValue(Date.now() - 31 * 24 * 60 * 60 * 1_000);
-        await deleteWhileOff("twice");
+        await deleteWhileOffIn(TOP, "twice");
         clock.mockRestore();
         const answer = Promise.withResolvers<void>();
         const client = daemon(() => answer.promise);
         const round = resendDeletions(client);
-        await deleteWhileOff("twice");
+        await deleteWhileOffIn(TOP, "twice");
         const newer = noteFiles().map((file) => readFileSync(file, "utf8"));
         if (code) answer.reject(new HostCallError("terminal", code, code));
         else answer.resolve();
@@ -582,7 +589,7 @@ describe("deletions the daemon has not confirmed", () => {
             project,
         );
         clock.mockRestore();
-        await deleteWhileOff("twice");
+        await deleteWhileOffIn(TOP, "twice");
         answer.resolve();
         await first;
         expect(noteFiles()).toHaveLength(1);

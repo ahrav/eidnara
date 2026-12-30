@@ -2,15 +2,17 @@ import { setTimeout as delay } from "node:timers/promises";
 import { inspectPluginConfig, sessionOwnFile } from "../../config";
 import { goesByHome, resolveProjectRootDirectory } from "../../features/context/project-identity";
 import type { PluginContext } from "../../plugin/types";
-import { isHostCallError } from "../../shared/host-client/errors";
+import { HostClientError, isHostCallError } from "../../shared/host-client/errors";
 import { physicalSpelling } from "../../shared/session-deletions";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../../shared/with-timeout";
 import {
     type LiveSessionState,
     recordSession,
     type SessionMetadataReadState,
+    type SessionRoot,
 } from "./live-session-state";
 import { answersLater } from "./module-transport";
+import type { ModuleMethod } from "./module-wire";
 import type { RustModeModuleClient } from "./transform-session-client";
 
 const MAX_SESSION_METADATA_READ_ATTEMPTS = 2;
@@ -19,6 +21,11 @@ const SESSION_METADATA_RETRY_DELAY_MS = 1_000;
 const FOLDER_ASK_MS = 5_000;
 const FOLDER_ASK_AGAIN_MS = 250;
 const STORE_OPENS = ["store_starting", "store_busy"];
+/** What the daemon answers for a session that keeps its history under another root alone, which so has no note here. */
+const ELSEWHERE = "session_unresolved";
+/** The note tool's answer where no note stands. */
+const NOTE_READ = { name: "eidnara_note", arguments: { action: "read" } };
+const NO_NOTES = "## Notes\n\nNo session notes or conditional notes.";
 /** The open question of each session, by the client that asks it: a session's hooks and a poll of its status share it. */
 const questions = new WeakMap<object, Map<string, Promise<boolean>>>();
 let sessionMetadataRetryDelayMs = SESSION_METADATA_RETRY_DELAY_MS;
@@ -39,7 +46,7 @@ export interface SessionDirectoryDeps {
     /** Caches each session's first resolved directory, by which OpenCode is asked. */
     sessionDirectoryBySession?: Map<string, string>;
     /** Caches the root of that directory, which every daemon call of the session names; see `knownSessionRoot`. */
-    projectRootBySession?: Map<string, string>;
+    projectRootBySession?: LiveSessionState["projectRootBySession"];
     /** Whether a home directory that is a checkout is a project. */
     withHome?: boolean;
     /** Whether `folder` is in use as a project of its own; see {@link folderUse}. */
@@ -72,14 +79,29 @@ export function knownSessionDirectory(deps: SessionDirectoryDeps, sessionId: str
  * The root under which the daemon keeps the session: that of the checkout which holds its directory, as Pi binds it, or the
  * directory itself where that is in use as a project of its own. The daemon keys session state by `(session, project_root)`,
  * so the first root of a pinned directory stays the session's, also where a `.git` comes to stand in the directory or a
- * worktree is removed under it. A session that is not pinned has the root that its directory gives now, unasked.
+ * worktree is removed under it. A session that is not pinned has the root that its directory gives now, unasked, and so has
+ * one whose question had no answer: that is for words on the screen and for the tools of the checkout's memory.
  */
 export function knownSessionRoot(
     deps: SessionDirectoryDeps,
     sessionId: string,
     directory = knownSessionDirectory(deps, sessionId),
 ): string {
-    return deps.projectRootBySession?.get(sessionId) ?? rootOf(deps, directory);
+    const root = deps.projectRootBySession?.get(sessionId);
+    return typeof root === "string" ? root : rootOf(deps, directory);
+}
+
+/** {@link knownSessionRoot} for what is sent to the daemon: it throws where the question of the folder had no answer yet. */
+export function answeredSessionRoot(...args: Parameters<typeof knownSessionRoot>): string {
+    const root = args[0].projectRootBySession?.get(args[1]);
+    if (typeof root === "object") throw root.cause;
+    return knownSessionRoot(...args);
+}
+
+/** Has the next resolution of the session ask a question again that had no answer. */
+export function askRootAgain(deps: SessionDirectoryDeps, sessionId: string): void {
+    const root = deps.projectRootBySession?.get(sessionId);
+    if (typeof root === "object") root.isAskedAgain = true;
 }
 
 /** The root of a directory, by which it goes itself in a home directory that is no project. */
@@ -91,37 +113,49 @@ export function rootOf({ withHome }: SessionDirectoryDeps, directory: string): s
 /**
  * The root that a session is held to from its first resolution on. A folder below a checkout's root goes on by its own key
  * where it is in use, since no session at the root is given what is kept there. A subagent in its parent's directory has the
- * parent's root.
+ * parent's root. Where the question has no answer the session has no root, and nothing of it goes to the daemon.
  */
 async function firstRootOf(
     deps: SessionDirectoryDeps,
     sessionId: string,
     directory: string,
     parent: unknown,
-): Promise<string> {
+): Promise<SessionRoot> {
     const { sessionDirectoryBySession: pinned, projectRootBySession: roots } = deps;
-    const from = String(parent ?? deps.sessionOrigins?.get(sessionId));
-    const settled = roots?.get(sessionId) ?? (pinned?.get(from) === directory && roots?.get(from));
-    if (settled) return settled;
+    const held = roots?.get(sessionId);
+    if (typeof held === "string" || (held && !held.isAskedAgain)) return held;
+    const from = parent ?? deps.sessionOrigins?.get(sessionId);
+    const isChild = typeof from === "string" && (pinned?.get(from) ?? directory) === directory;
+    const parents = isChild && roots?.get(from);
+    if (typeof parents === "string") return parents;
     const root = rootOf(deps, directory);
     const folder = physicalSpelling(directory);
     if (root === folder || !deps.isFolderUsed) return root;
-    return (await deps.isFolderUsed(sessionId, folder)) ? folder : root;
+    try {
+        // The parent's note is found by the parent's id alone.
+        const asks = isChild ? from : sessionId;
+        return (await deps.isFolderUsed(asks, folder)) ? folder : root;
+    } catch (cause) {
+        return { cause };
+    }
 }
 
 /**
- * Asks whether the daemon keeps a live memory under the key of a folder, for whomever and shown or not, or has a message
- * of its queue. Without an answer the folder counts as used, so a session loses nothing that it had. So does one whose own
- * settings file turns memory or capture off, or cannot be read, since the daemon reads that file on the folder's route
- * alone. The route of an unused folder is closed: the daemon changes who folds a session only where no other one stands.
+ * Asks whether the daemon keeps a live memory under the key of a folder, for whomever and shown or not, has a message of
+ * its queue, or keeps a note of the session there. A daemon that is not up, or whose store does not open in time, decides
+ * nothing, and the promise rejects with what its call would: what was typed under a guess would keep the folder apart for
+ * good. A refusal of another kind, as of an older daemon, counts as use, so a session loses nothing that it had. So does
+ * the folder's own settings file where it turns memory or capture off, or cannot be read, since the daemon reads that file
+ * on the folder's route alone. The route of an unused folder is closed: the daemon changes who folds a session only where
+ * no other one stands.
  */
 export function folderUse(client: Pick<RustModeModuleClient, "call" | "forgetRoute">) {
     const asked = questions.get(client) ?? new Map<string, Promise<boolean>>();
     questions.set(client, asked);
     const ask = async (sessionId: string, folder: string): Promise<boolean> => {
         const until = Date.now() + FOLDER_ASK_MS;
-        const read = async (method: "kernel.project.show" | "memory.capture.status") => {
-            const body = { method, session_id: sessionId, project_root: folder };
+        const read = async (method: ModuleMethod, own?: object) => {
+            const body = own ?? { method, session_id: sessionId, project_root: folder };
             const timeoutMs = Math.max(1, until - Date.now());
             const call = { sessionId, projectRoot: folder, method, body, timeoutMs };
             const answer = (await client.call(call)) as Record<string, unknown>;
@@ -132,33 +166,46 @@ export function folderUse(client: Pick<RustModeModuleClient, "call" | "forgetRou
                 inspectPluginConfig(folder).config;
             return [...memoryOffSources, ...captureOffSources].some((no) => no.tier === "project");
         };
+        try {
+            if (sessionOwnFile(folder, resolveProjectRootDirectory(folder)) && isOff()) return true;
+        } catch {
+            return true;
+        }
+        let failure: unknown = new HostClientError("the store is opening", "storage_starting");
         do {
             try {
-                if (sessionOwnFile(folder, resolveProjectRootDirectory(folder)) && isOff())
-                    return true;
-                const [memories, queue] = await Promise.all([
+                const [memories, queue, notes] = await Promise.all([
                     read("kernel.project.show"),
                     read("memory.capture.status"),
+                    read("eidnara_note", NOTE_READ).catch((error) => {
+                        if (error?.code !== ELSEWHERE) throw error;
+                        return { content: [{ text: NO_NOTES }] };
+                    }),
                 ]);
+                const [note] = (notes.content ?? []) as { text?: string }[];
                 const counts = [memories.memories, queue.pending, queue.completed, queue.failed];
                 const { reason } = Object(memories.state) as { reason?: string };
                 if (!STORE_OPENS.includes(String(reason))) {
-                    if (counts.some((count) => count !== 0)) return true;
+                    if (counts.some((count) => count !== 0) || note?.text !== NO_NOTES) return true;
                     await client.forgetRoute?.(sessionId, folder);
                     return false;
                 }
             } catch (error) {
-                const isOpening = isHostCallError(error) && error.code === "store_unavailable";
-                if (!isOpening && answersLater(error) !== "starting") return true;
+                const isAnswer = isHostCallError(error) && error.kind === "terminal";
+                const isOpening = isAnswer && error.code === "store_unavailable";
+                const later = isOpening ? "starting" : answersLater(error);
+                if (isAnswer && later === undefined) return true;
+                if (later !== "starting") throw error;
+                if (!isOpening) failure = error;
             }
             await delay(FOLDER_ASK_AGAIN_MS);
         } while (Date.now() < until);
-        return true;
+        throw failure;
     };
     return (sessionId: string, folder: string): Promise<boolean> => {
-        const answer =
-            asked.get(sessionId) ?? ask(sessionId, folder).finally(() => asked.delete(sessionId));
-        asked.set(sessionId, answer);
+        const key = `${sessionId}\n${folder}`;
+        const answer = asked.get(key) ?? ask(sessionId, folder).finally(() => asked.delete(key));
+        asked.set(key, answer);
         return answer;
     };
 }
@@ -188,8 +235,14 @@ export async function resolveSessionDirectory(
             (metadataState !== undefined &&
                 (metadataState.attempts >= MAX_SESSION_METADATA_READ_ATTEMPTS ||
                     Date.now() < metadataState.retryAfterMs)))
-    )
-        return pinned;
+    ) {
+        const held = deps.projectRootBySession?.get(sessionId);
+        if (typeof held !== "object" || !held.isAskedAgain) return pinned;
+        const root = await firstRootOf(deps, sessionId, pinned, null);
+        // A deletion has taken both away by now.
+        if (deps.sessionDirectoryBySession?.get(sessionId) !== pinned) return pinned;
+        return pin(deps, sessionId, pinned, root);
+    }
     const fallback =
         pinned ??
         (fallbackDirectory && fallbackDirectory.length > 0
@@ -261,18 +314,15 @@ function nonEmptyDirectory(value: unknown): string | undefined {
     return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
-/** The first resolution to reach `pin` wins; later resolutions return its cached directory. */
-function pin(
-    deps: SessionDirectoryDeps,
-    sessionId: string,
-    directory: string,
-    root: string,
-): string {
-    const cache = deps.sessionDirectoryBySession;
+/** The first resolution to reach `pin` wins; later resolutions return its cached directory. A later one brings the root
+ * alone, where the question was asked again. */
+function pin(deps: SessionDirectoryDeps, sessionId: string, directory: string, root: SessionRoot) {
+    const { sessionDirectoryBySession: cache, projectRootBySession: roots } = deps;
     if (!cache) return directory;
     const installed = cache.get(sessionId);
-    if (installed !== undefined) return installed;
-    cache.set(sessionId, directory);
-    deps.projectRootBySession?.set(sessionId, root);
-    return directory;
+    const held = roots?.get(sessionId);
+    if (installed === undefined) cache.set(sessionId, directory);
+    if (installed === undefined || (typeof held === "object" && held.isAskedAgain))
+        roots?.set(sessionId, root);
+    return installed ?? directory;
 }

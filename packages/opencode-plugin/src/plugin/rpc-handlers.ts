@@ -34,8 +34,9 @@ import {
     withReadOnlySessionDb,
 } from "../hooks/context/read-session-db";
 import {
+    answeredSessionRoot,
+    askRootAgain,
     folderUse,
-    knownSessionRoot,
     resolveSessionDirectory,
     type SessionDirectoryDeps,
 } from "../hooks/context/session-directory";
@@ -925,8 +926,9 @@ export function registerRpcHandlers(
             // The status surface reports what an explicit search would see, lag included,
             // so the sidebar shows `stale` when the projector is behind.
             // Another instance can ask ahead of the session's own hooks, and which root it has takes a question.
+            askRootAgain(sessionDirectoryDeps, sessionId);
             await resolveSessionDirectory(sessionDirectoryDeps, sessionId, dir);
-            const root = knownSessionRoot(sessionDirectoryDeps, sessionId, dir);
+            const root = answeredSessionRoot(sessionDirectoryDeps, sessionId, dir);
             const projectRoot = resolveProjectRootDirectory(root);
             const readMemory = async (): Promise<KernelMemorySnapshot> => {
                 if (memoryOff) return { state: disabled(), rows: [], knownAsOf: null };
