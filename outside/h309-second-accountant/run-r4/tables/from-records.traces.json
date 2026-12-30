@@ -1,0 +1,32 @@
+[
+ {
+  "arm": "h309-invented-harness, aged, eidnara",
+  "misses": [
+   {
+    "task": "task-102",
+    "lost": "indeterminate",
+    "replaced_entered": null
+   },
+   {
+    "task": "task-104",
+    "lost": "indeterminate",
+    "replaced_entered": null
+   }
+  ]
+ },
+ {
+  "arm": "h309-invented-harness, fresh, eidnara",
+  "misses": [
+   {
+    "task": "task-102",
+    "lost": "indeterminate",
+    "replaced_entered": null
+   },
+   {
+    "task": "task-104",
+    "lost": "indeterminate",
+    "replaced_entered": null
+   }
+  ]
+ }
+]

@@ -1,0 +1,43 @@
+{
+  "invented": true,
+  "schema": "eval-compare-labels/v1",
+  "workflow": "h309-invented-memory-tool",
+  "tasks": {
+    "task-101": {
+      "stratum": "abstain/control",
+      "entry": "model_input",
+      "required": null,
+      "replaced": {
+        "fresh": [],
+        "aged": []
+      }
+    },
+    "task-102": {
+      "stratum": "decision/cross_session",
+      "entry": "capture",
+      "required": "77102",
+      "replaced": {
+        "fresh": [],
+        "aged": []
+      }
+    },
+    "task-103": {
+      "stratum": "decision/cross_session",
+      "entry": "capture",
+      "required": "77102",
+      "replaced": {
+        "fresh": [],
+        "aged": []
+      }
+    },
+    "task-104": {
+      "stratum": "decision/cross_session",
+      "entry": "capture",
+      "required": "77102",
+      "replaced": {
+        "fresh": [],
+        "aged": []
+      }
+    }
+  }
+}

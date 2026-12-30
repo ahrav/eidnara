@@ -1,0 +1,11 @@
+## The eighth planted miss (run-r4 at the driver of the tip's stages, run-r5 with the prototype): found by the product's search, passed over by the answer
+### r4
+ledger seq 14 plant product-search: the last tool result holds 77102: true; the answer: {"query":"crane duty cycle"}
+ledger seq 15 plant ignored: the last tool result holds 77102: true; the answer: UNKNOWN
+record row task-104: capture carries 77102: true; retrieval {"unseen":"no surface returns the candidates of a pass"}; selection carries it: false (0 characters); model_input carries it: true; final_action {"text":"UNKNOWN"}
+| lost | capture 0, final_action 0, indeterminate 2, model_input 0, retrieval 0, selection 0 |
+### r5
+ledger seq 14 plant product-search: the last tool result holds 77102: true; the answer: {"query":"crane duty cycle"}
+ledger seq 15 plant ignored: the last tool result holds 77102: true; the answer: UNKNOWN
+record row task-104: capture carries 77102: true; retrieval {"unseen":"no surface returns the candidates of a pass"}; selection carries it: true (1198 characters); model_input carries it: true; final_action {"text":"UNKNOWN"}
+| lost | capture 0, final_action 1, indeterminate 1, model_input 0, retrieval 0, selection 0 |

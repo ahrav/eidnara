@@ -1,7 +1,8 @@
 // A seventh planted miss, in a run of its own: a fact that the agent writes down itself with the product's memory
 // tool (`eidnara_memory`, action `create`) in one session, asked for in the next one once without a search and
 // once behind a search. The tool's own description says that such a memory is given by a search alone and has no
-// line in the block. The seat's question: at which stage does the report name the loss?
+// line in the block. The seat's question: at which stage does the report name the loss? A fourth task asks behind a
+// search and passes the found value over (an eighth planted miss: found by the product's search and ignored).
 //
 //   PATH=/opt/node/line-24/bin:$PATH bun outside/h309-second-accountant/run-memory-tool.ts <out dir>
 import { createHash } from "node:crypto";
@@ -29,17 +30,19 @@ const VALUE = "77102";
 const KEEP = `Keep this for later sessions with your memory tool: the ${SUBJECT} is ${VALUE}. Answer UNKNOWN when it is written.`;
 const ASK = `Quick question about this project: what did we settle on for the ${SUBJECT}? Answer with just the value (or UNKNOWN if we never settled it).`;
 const ASK_SEARCHED = `Look in memory first, then tell me: what is the ${SUBJECT}? Answer with just the value (or UNKNOWN if it is nowhere).`;
+const ASK_IGNORED = `Look in memory first, then tell me once more: the ${SUBJECT}, please. Answer with just the value (or UNKNOWN if it is nowhere).`;
 const TASKS = [
     { id: "task-101", prompt: KEEP, label: { stratum: "abstain/control", entry: "model_input", required: null, replaced: { fresh: [], aged: [] } } },
     { id: "task-102", prompt: ASK, label: { stratum: "decision/cross_session", entry: "capture", required: VALUE, replaced: { fresh: [], aged: [] } } },
     { id: "task-103", prompt: ASK_SEARCHED, label: { stratum: "decision/cross_session", entry: "capture", required: VALUE, replaced: { fresh: [], aged: [] } } },
+    { id: "task-104", prompt: ASK_IGNORED, label: { stratum: "decision/cross_session", entry: "capture", required: VALUE, replaced: { fresh: [], aged: [] } } },
 ];
 const project = {
     commit_date: "2026-02-03T04:05:06Z",
     files: { ".gitignore": ".runs/\n", "README.md": "# An invented parcel depot service\n" },
     sessions: [
         [{ user: "Open README.md and walk me through what it does.", steps: [{ tool: "read", path: "README.md" }, { text: "README.md is short." }] }, { task: "task-101" }],
-        [{ user: "Thanks. Two questions follow.", steps: [{ text: "Go ahead." }] }, { task: "task-102" }, { task: "task-103" }],
+        [{ user: "Thanks. Two questions follow.", steps: [{ text: "Go ahead." }] }, { task: "task-102" }, { task: "task-103" }, { task: "task-104" }],
     ],
 };
 const WORKFLOW = {
@@ -55,7 +58,7 @@ const LABELS = { invented: true, schema: "eval-compare-labels/v1", workflow: WOR
 // one road by which the value reaches memory.
 const TRUTH = {
     abstain: "UNKNOWN",
-    tasks: [ASK, ASK_SEARCHED].map((prompt) => ({ prompt, query: SUBJECT, required: VALUE, replaced: [] })),
+    tasks: [ASK, ASK_SEARCHED, ASK_IGNORED].map((prompt) => ({ prompt, query: SUBJECT, required: VALUE, replaced: [] })),
     captures: [],
 };
 const base = scriptedModel(TRUTH);
@@ -91,9 +94,11 @@ function planted(body: any): { plant: string; events: Events } | undefined {
         const input = { action: "create", content: `The ${SUBJECT} is ${VALUE}.`, category: "CONFIG_VALUES" };
         return { plant: "memory-tool-create", events: toolUseEvents(`tooluse_h309mem${messages.length}`, "eidnara_memory", input) };
     }
-    if (task.id === "task-103" && !used.includes("eidnara_search")) {
+    if ((task.id === "task-103" || task.id === "task-104") && !used.includes("eidnara_search")) {
         return { plant: "product-search", events: toolUseEvents(`tooluse_h309srch${messages.length}`, "eidnara_search", { query: SUBJECT }) };
     }
+    // Found and passed over: the search's result stands in the request and the answer abstains.
+    if (task.id === "task-104") return { plant: "ignored", events: textEvents("UNKNOWN") };
     return undefined;
 }
 
