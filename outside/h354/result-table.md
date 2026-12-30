@@ -3,7 +3,7 @@
 What makes two sends of an explicit write one write, road by road, with one thing changed at a time. Host x86_64
 (`uname -m`), default branch at `e5bbd3833`, one release build (`cargo build --release -p daemon --bin eidnara-host
 --locked` and the example `direct_host_fixture` with the feature `direct-host-fixture`), the fixture daemon on a data
-root of the seat's own, Bun 1.3.14, Node 24.24.0, Pi 1.10.0. Run on 30 December 2026 between 17:55 and 18:25 UTC, each
+root of the seat's own, Bun 1.3.14, Node 24.24.0, Pi 1.10.0. Run on 30 December 2026 between 17:55 and 18:50 UTC, each
 cell once unless a count is given. "Count" is `memories` of `eidnara-host workspace show --workspace w --directory
 <project>` behind the cell. The tool rows drive the plugins' own tool body and mark command over the plugins' transport
 (`rig/tool.ts`, after the rigs of seats h249 and h313), one process a call; the rows marked "real Pi" drive Pi itself.
@@ -74,18 +74,22 @@ Base: Pi, `sess-3`, `call-20`, target `mem_ad23d25b...`, reason "the staging dat
 | Z9 | id `0`, create B | `Error: The operation key was already used.` | 7 |
 | Z10 | Z2 again behind a restart of the daemon | `Error: The operation key was already used.` | no change |
 
-## 5. The same in real Pi (`records/e2e-pi-repeat-fail-run1.txt` to `run3.txt`, `records/e2e-what-the-provider-is-sent.txt`)
+## 5. The same in real Pi (`records/e2e-pi-repeat-fail-run1.txt` to `run3.txt`, `records/e2e-pi-repeat-prototype-run1.txt` to `run3.txt`, `records/e2e-what-the-provider-is-sent.txt`, `records/e2e-note-repeat-id.txt`)
 
 `packages/e2e-tests/tests/repeated-tool-call-id-pi.test.ts`: one Pi session, the repository's mock provider, two turns,
-each with one tool call that the provider names `0`. Three runs of three, both tests fail.
+each with one tool call that the provider names `0`. "Tip": the plugins built from the source of `e5bbd3833`.
+"Prototype": the plugins built from `e91ca4b1d` (a call whose id already has a result on the session's branch is a
+later execution; Pi's wrappers alone). Three runs of three each.
 
-| Cell | What the turn does | Seen |
-| --- | --- | --- |
-| P1 | turn 1: `eidnara_memory` create A | `"outcome":"applied"` |
-| P2 | turn 2: `eidnara_memory` create B | `Error: The operation key was already used.`; `workspace show` behind it, in a run of an earlier form of the test (`records/e2e-pi-repeat-count.txt`): `"memories":1`; the request to the provider behind the call holds 1 `tool_result` under the id, the first turn's |
-| P3 | turns 1 and 2: Pi's own `bash`, `echo one` and `echo two` | both run (`one`, `two`); the provider is sent 1 `tool_result` of 2, and the daemon's log holds `duplicate_tool_use_id ... first_id=0 ... action=drop_later` |
-| P4 | P3 with Eidnara's `enabled` set to `false` | the provider is sent both pairs |
-| P5 | P3 under the ids `a1` and `a2` | the provider is sent both pairs |
+| Cell | What the turns do | Tip | Prototype |
+| --- | --- | --- | --- |
+| P1 | turn 1: `eidnara_memory` create A | `"outcome":"applied"` | the same |
+| P2 | turn 2: `eidnara_memory` create B | `Error: The operation key was already used.`; the store holds 1 memory of 2 (`records/e2e-pi-repeat-count.txt`, a run of an earlier form of the test); test fails 3 of 3 | `"outcome":"applied"`, an id of its own; test passes 3 of 3 |
+| P3 | turns 1 and 2: Pi's own `bash`, `echo one` and `echo two` | both run; the provider is sent 1 `tool_result` of 2, and the daemon's log holds `duplicate_tool_use_id ... first_id=0 ... action=drop_later`; test fails 3 of 3 | the same; test fails 3 of 3 |
+| P4 | P3 with Eidnara's `enabled` set to `false` | the provider is sent both pairs | not run |
+| P5 | P3 under the ids `a1` and `a2` | the provider is sent both pairs | not run |
+| P6 | turns 1 and 2: `eidnara_note` write of note one and of note two; turn 3: read | `Saved session note #1.` twice; the read lists note one alone; test fails 3 of 3 | `Saved session note #1.`, `Saved session note #2.`; the read lists both; test passes 3 of 3 |
+| P7 | P6 under the ids `n1` and `n2` | `Saved session note #1.`, `Saved session note #2.`; both listed | not run |
 
 ## 6. `/eidnara-memory-mark`, the person's own mark (`records/mark-1.txt`)
 
@@ -146,7 +150,7 @@ The store's commit log (`records/store-commit-log.txt`) holds three erase commit
 
 | Surface | What it holds of the sends that were absorbed or refused on the second data root (sections 1 to 4, 6 and 8) | Where |
 | --- | --- | --- |
-| the daemon's log | 0 lines on any write, replay or refusal: the log holds the two lines of each start | `records/restart-2.txt`, last lines |
+| the daemon's log | 0 lines on any write, replay or refusal: the log holds the two lines of each start. On a fresh root, one create, three replays and three refusals for a used key (cells O1 to O7) left those two lines and 1 row of the commit log | `records/operator-view-1.txt`; `records/restart-2.txt`, last lines |
 | the store's commit log | no row for an absorbed or a refused send; for an applied one the actor (`agent:pi`, `agent:opencode`, `user:pi`, `user:opencode`, `operator`), the cause (the tool-call id, the mark's line) and the second | `records/store-commit-log.txt`, read with `sqlite3` from a copy of the store; no command of the product prints it |
 | `/eidnara-memory-mark show <id>` | "No source is kept: the memory tool or a gateway wrote this memory." and "This answer says no time" | `records/show-list-1.txt` |
 | `eidnara-host workspace show` | the count of memories | every cell above |

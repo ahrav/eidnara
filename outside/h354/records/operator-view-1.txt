@@ -1,0 +1,37 @@
+## O1 create, first send
+call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-o toolCallId=call-1 action=create args={"category":"PROJECT_RULES","content":"Deploys go out on Tuesdays only."}
+{"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":2,\"knownAsOf\":2,\"objectId\":\"mem_9b0743002cf55b3297ccb29c4bffd2aa\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_9b0743002cf55b3297ccb29c4bffd2aa\"]}"}
+count: {"memories":1,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## O2 the same call again
+call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-o toolCallId=call-1 action=create args={"category":"PROJECT_RULES","content":"Deploys go out on Tuesdays only."}
+{"answer":"{\"action\":\"create\",\"outcome\":\"already applied\",\"commitSeq\":2,\"knownAsOf\":2,\"objectId\":\"mem_9b0743002cf55b3297ccb29c4bffd2aa\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_9b0743002cf55b3297ccb29c4bffd2aa\"]}"}
+count: {"memories":1,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## O3 the same call again
+call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-o toolCallId=call-1 action=create args={"category":"PROJECT_RULES","content":"Deploys go out on Tuesdays only."}
+{"answer":"{\"action\":\"create\",\"outcome\":\"already applied\",\"commitSeq\":2,\"knownAsOf\":2,\"objectId\":\"mem_9b0743002cf55b3297ccb29c4bffd2aa\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_9b0743002cf55b3297ccb29c4bffd2aa\"]}"}
+count: {"memories":1,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## O4 the same call again
+call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-o toolCallId=call-1 action=create args={"category":"PROJECT_RULES","content":"Deploys go out on Tuesdays only."}
+{"answer":"{\"action\":\"create\",\"outcome\":\"already applied\",\"commitSeq\":2,\"knownAsOf\":2,\"objectId\":\"mem_9b0743002cf55b3297ccb29c4bffd2aa\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_9b0743002cf55b3297ccb29c4bffd2aa\"]}"}
+count: {"memories":1,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## O5 the same call id, another text
+call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-o toolCallId=call-1 action=create args={"category":"PROJECT_RULES","content":"Deploys go out on Thursdays only."}
+{"answer":"Error: The operation key was already used."}
+count: {"memories":1,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## O6 the same call id, another text
+call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-o toolCallId=call-1 action=create args={"category":"PROJECT_RULES","content":"Deploys go out on Thursdays only."}
+{"answer":"Error: The operation key was already used."}
+count: {"memories":1,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## O7 the same call id, another text
+call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-o toolCallId=call-1 action=create args={"category":"PROJECT_RULES","content":"Deploys go out on Thursdays only."}
+{"answer":"Error: The operation key was already used."}
+count: {"memories":1,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## the daemon's log, whole (2 lines)
+2026-12-30T18:27:42Z daemon: the user's configuration file /data/tsw/tmp/h354.zNa8wu/cfg/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-30T18:27:42Z daemon: memory_reviewer activation gate closed: no activation record
+## the store's commit log, whole (commit_seq | producer | actor | cause | recorded at, UTC)
+1|plugin|portable-seeder|portable_seed|2026-12-30 18:27:42
+2|plugin|agent:pi|call-1|2026-12-30 18:27:42
+## receipts: 2
+## eidnara-host status
+{"schema":"eidnara.daemon/v1","command":"status","ok":false,"state":"running","reason":"incompatible_daemon","remediation":"align_versions","effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":"eidnara-host/dir

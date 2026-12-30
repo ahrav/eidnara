@@ -1,0 +1,4 @@
+## Z2 again on the prototype's plugin source: id 0, create B (the tool's body, which no wrapper stands ahead of here)
+call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-9 toolCallId=0 action=create args={"category":"CONSTRAINTS","content":"Never force-push to the release branch."}
+{"answer":"Error: The operation key was already used. This call wrote nothing: the store holds an earlier write of this session under the same tool-call id and does not take this request for that call sent again."}
+count: {"memories":8,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}

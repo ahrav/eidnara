@@ -1,7 +1,7 @@
 bun test v1.3.14 (0d9b296a)
 
 tests/repeated-tool-call-id-pi.test.ts:
-first: {"text":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1,\"knownAsOf\":1,\"objectId\":\"mem_cc324b4e380721dde4b04d58b708d2cb\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_cc324b4e380721dde4b04d58b708d2cb\"]}","isError":false,"resultsSentToProvider":1}
+first: {"text":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1,\"knownAsOf\":1,\"objectId\":\"mem_2b38eaad8fcfb02cf243004f4de357e1\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_2b38eaad8fcfb02cf243004f4de357e1\"]}","isError":false,"resultsSentToProvider":1}
 second: {"text":"Error: The operation key was already used.","isError":true,"resultsSentToProvider":1}
 116 |             });
 117 |             console.log(`first: ${JSON.stringify(first)}`);
@@ -18,10 +18,10 @@ Received: "Error: The operation key was already used."
       at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/repeated-tool-call-id-pi.test.ts:121:37)
       at async withPi (/data/tsw/checkout/packages/e2e-tests/tests/repeated-tool-call-id-pi.test.ts:89:15)
       at async <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/repeated-tool-call-id-pi.test.ts:106:15)
-(fail) Pi under a provider whose tool-call ids repeat > stores the second turn's memory though its call carries the first turn's id [1310.67ms]
+(fail) Pi under a provider whose tool-call ids repeat > stores the second turn's memory though its call carries the first turn's id [1313.03ms]
 first: {"text":"one\n","isError":false,"resultsSentToProvider":1}
 second: {"text":"two\n","isError":false,"resultsSentToProvider":1}
-daemon log: 2026-12-30T18:15:30Z daemon: duplicate_tool_use_id session=01a2c82a-1066-7596-a9f7-07fccbae8966 duplicates=1 ids=1 first_id=0 message_index=7 block_index=0 action=drop_later
+daemon log: 2026-12-30T18:43:47Z daemon: duplicate_tool_use_id session=01a2c843-f76b-7516-80d5-f8f6bf773e09 duplicates=1 ids=1 first_id=0 message_index=7 block_index=0 action=drop_later
 134 |                 if (line.includes("duplicate_tool_use_id")) console.log(`daemon log: ${line}`);
 135 |             }
 136 |             expect(first.text).toBe("one\n");
@@ -37,10 +37,29 @@ Received: 1
       at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/repeated-tool-call-id-pi.test.ts:139:50)
       at async withPi (/data/tsw/checkout/packages/e2e-tests/tests/repeated-tool-call-id-pi.test.ts:89:15)
       at async <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/repeated-tool-call-id-pi.test.ts:128:15)
-(fail) Pi under a provider whose tool-call ids repeat > sends the provider the result of the second turn's call of Pi's own bash [1300.36ms]
+(fail) Pi under a provider whose tool-call ids repeat > sends the provider the result of the second turn's call of Pi's own bash [1301.75ms]
+first: {"text":"Saved session note #1.","isError":false,"resultsSentToProvider":1}
+second: {"text":"Saved session note #1.","isError":false,"resultsSentToProvider":1}
+read: {"text":"## Session Notes\n\n- **#1**: Note one: the release is cut on Fridays.\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)","isError":false,"resultsSentToProvider":1}
+154 |             console.log(`first: ${JSON.stringify(first)}`);
+155 |             console.log(`second: ${JSON.stringify(second)}`);
+156 |             console.log(`read: ${JSON.stringify(read)}`);
+157 |             expect(first.text).toBe("Saved session note #1.");
+158 |             expect(read.text).toContain("Note one: the release is cut on Fridays.");
+159 |             expect(read.text).toContain("Note two: the staging database is read-only.");
+                                    ^
+error: expect(received).toContain(expected)
+
+Expected to contain: "Note two: the staging database is read-only."
+Received: "## Session Notes\n\n- **#1**: Note one: the release is cut on Fridays.\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)"
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/repeated-tool-call-id-pi.test.ts:159:31)
+      at async withPi (/data/tsw/checkout/packages/e2e-tests/tests/repeated-tool-call-id-pi.test.ts:89:15)
+      at async <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/repeated-tool-call-id-pi.test.ts:144:15)
+(fail) Pi under a provider whose tool-call ids repeat > saves the second turn's session note though its call carries the first turn's id [1382.94ms]
 
  0 pass
- 2 fail
- 7 expect() calls
-Ran 2 tests across 1 file. [3.02s]
+ 3 fail
+ 10 expect() calls
+Ran 3 tests across 1 file. [4.37s]
 exit 1

@@ -1,0 +1,12 @@
+=== eidnara_note, ids 0,0
+ids 0 0
+event 0: {"content":[{"type":"text","text":"Saved session note #1."}]} isError=false
+event 0: {"content":[{"type":"text","text":"Saved session note #1."}]} isError=false
+event read-1: {"content":[{"type":"text","text":"## Session Notes\n\n- **#1**: Note one: the release is cut on Fridays.\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)"}]} isError=false
+(pass) shows what two notes under one call id leave [1399.84ms]
+=== eidnara_note, ids n1,n2
+ids n1 n2
+event n1: {"content":[{"type":"text","text":"Saved session note #1."}]} isError=false
+event n2: {"content":[{"type":"text","text":"Saved session note #2."}]} isError=false
+event read-1: {"content":[{"type":"text","text":"## Session Notes\n\n- **#2**: Note two: the staging database is read-only.\n- **#1**: Note one: the release is cut on Fridays.\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)"}]} isError=false
+(pass) shows what two notes under one call id leave [1392.14ms]

@@ -1,0 +1,35 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/repeated-tool-call-id-pi.test.ts:
+first: {"text":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1,\"knownAsOf\":1,\"objectId\":\"mem_99fd1292f590ed05481247c9374e45a3\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_99fd1292f590ed05481247c9374e45a3\"]}","isError":false,"resultsSentToProvider":1}
+second: {"text":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":2,\"knownAsOf\":2,\"objectId\":\"mem_a367259f3d20ac857e19d95eff5b721b\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_a367259f3d20ac857e19d95eff5b721b\"]}","isError":false,"resultsSentToProvider":1}
+(pass) Pi under a provider whose tool-call ids repeat > stores the second turn's memory though its call carries the first turn's id [1336.39ms]
+first: {"text":"one\n","isError":false,"resultsSentToProvider":1}
+second: {"text":"two\n","isError":false,"resultsSentToProvider":1}
+daemon log: 2026-12-30T18:44:37Z daemon: duplicate_tool_use_id session=01a2c844-b911-7517-8f53-d4e2c44ac729 duplicates=1 ids=1 first_id=0 message_index=7 block_index=0 action=drop_later
+134 |                 if (line.includes("duplicate_tool_use_id")) console.log(`daemon log: ${line}`);
+135 |             }
+136 |             expect(first.text).toBe("one\n");
+137 |             expect(second.text).toBe("two\n");
+138 |             expect(first.resultsSentToProvider).toBe(1);
+139 |             expect(second.resultsSentToProvider).toBe(2);
+                                                       ^
+error: expect(received).toBe(expected)
+
+Expected: 2
+Received: 1
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/repeated-tool-call-id-pi.test.ts:139:50)
+      at async withPi (/data/tsw/checkout/packages/e2e-tests/tests/repeated-tool-call-id-pi.test.ts:89:15)
+      at async <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/repeated-tool-call-id-pi.test.ts:128:15)
+(fail) Pi under a provider whose tool-call ids repeat > sends the provider the result of the second turn's call of Pi's own bash [1299.98ms]
+first: {"text":"Saved session note #1.","isError":false,"resultsSentToProvider":1}
+second: {"text":"Saved session note #2.","isError":false,"resultsSentToProvider":1}
+read: {"text":"## Session Notes\n\n- **#2**: Note two: the staging database is read-only.\n- **#1**: Note one: the release is cut on Fridays.\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)","isError":false,"resultsSentToProvider":1}
+(pass) Pi under a provider whose tool-call ids repeat > saves the second turn's session note though its call carries the first turn's id [1382.39ms]
+
+ 2 pass
+ 1 fail
+ 13 expect() calls
+Ran 3 tests across 1 file. [4.39s]
+exit 1
