@@ -18,6 +18,8 @@ const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
 /// A data root, a development payload and the commands of this crate's binary over them; no daemon runs at first.
 pub struct Scene {
     pub scratch: tempfile::TempDir,
+    /// Where the daemon reads its user tier, for a test that gives it one; without it the daemon has none.
+    pub config_home: Option<PathBuf>,
 }
 
 impl Scene {
@@ -33,7 +35,10 @@ impl Scene {
         let mut data = std::fs::DirBuilder::new();
         let made = data.mode(0o700).create(scratch.path().join("data"));
         made.expect("the data root");
-        let scene = Self { scratch };
+        let scene = Self {
+            scratch,
+            config_home: None,
+        };
         host_runtime::data_dir_path(Some(&scene.data_root()))
             .unwrap_or_else(|error| panic!("{error}; set TMPDIR to a shorter directory"));
         scene
@@ -51,6 +56,9 @@ impl Scene {
             .env("XDG_DATA_HOME", self.data_root())
             .env("EIDNARA_HOST_TEST_PHASE_CAP_MS", "30000")
             .env("EIDNARA_HOST_TEST_ALLOW_SELF_EXEC", "1");
+        if let Some(config_home) = &self.config_home {
+            command.env("XDG_CONFIG_HOME", config_home);
+        }
         command
     }
 

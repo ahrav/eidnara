@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use super::cited::{DIRECTORY_IDENTIFIES_NOTHING, ONE_MEMORY};
 use super::harness::{
     ALIKE, BEACON, Session, Site, Table, Who, content, ended, found, real_build, set,
+    without_a_user_tier,
 };
 
 /// The ids that the plugins' memory tool gives a new record in two projects for one session id and one call id. The
@@ -517,12 +518,12 @@ async fn managed(site: &Site, own: &Site, (acme, globex): (&Path, &Path), table:
             // A real build's daemon has no model to fold with: it fails a wrap-up and numbers no message to drop. Each
             // arm takes its answer as served or as refused, so the other fails here, a served drop among them.
             match method {
-                "session.wrapup" if real_build() => {
+                "session.wrapup" if without_a_user_tier() => {
                     let answer = answer.expect("an answer to the wrap-up");
                     assert_eq!(answer["reason"], "native_authority", "{id}: {answer}");
                     assert_eq!(now, held, "probe 6.20: {id}");
                 }
-                "agent_drops.append" if real_build() => {
+                "agent_drops.append" if without_a_user_tier() => {
                     let error = answer.expect_err("a drop that a real build's daemon refuses");
                     assert_eq!(error.code(), "host.bad_request", "{id}: {error}");
                     assert_eq!(now, held, "probe 6.20: {id}");
@@ -566,7 +567,11 @@ async fn managed(site: &Site, own: &Site, (acme, globex): (&Path, &Path), table:
         "6.20",
         "a data root for each project: the second sends the calls of 6.15 to 6.19 and of 6.21 to its own daemon, \
          behind a pass there and on a session that has sent none",
-        if real_build() { on_a_build } else { acts },
+        if without_a_user_tier() {
+            on_a_build
+        } else {
+            acts
+        },
         "none refused as another project's, and no row of the first's changes",
     );
 }

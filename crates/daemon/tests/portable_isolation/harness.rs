@@ -51,7 +51,7 @@ type Fixture = (FixtureProcess, tempfile::TempDir);
 /// under the data root, as a real build's does.
 fn start_daemon(config_home: &Path) -> (Box<dyn Any>, PathBuf) {
     if real_build() {
-        return start_build();
+        return start_build(config_home);
     }
     let state = private_dir();
     // The fixture daemon closes its root at its start, so the mode it was made with shows ahead of that alone.
@@ -76,8 +76,11 @@ fn mode_of(directory: &Path) -> u32 {
 
 /// A daemon that `eidnara-host start` started with a development payload.
 #[cfg(target_os = "linux")]
-fn start_build() -> (Box<dyn Any>, PathBuf) {
-    let scene = super::support::held_calls::Scene::new();
+fn start_build(config_home: &Path) -> (Box<dyn Any>, PathBuf) {
+    let mut scene = super::support::held_calls::Scene::new();
+    if !without_a_user_tier() {
+        scene.config_home = Some(config_home.to_path_buf());
+    }
     let root = scene.data_root();
     let started = scene.start();
     assert_eq!(
@@ -89,7 +92,7 @@ fn start_build() -> (Box<dyn Any>, PathBuf) {
 }
 
 #[cfg(not(target_os = "linux"))]
-fn start_build() -> (Box<dyn Any>, PathBuf) {
+fn start_build(_config_home: &Path) -> (Box<dyn Any>, PathBuf) {
     panic!("{DAEMON_VARIABLE}=build serves Linux x64 gnu alone");
 }
 
@@ -367,8 +370,25 @@ impl Site {
     /// carries the message offers it again, so the pass is sent again here, as a harness sends its window with each pass.
     pub async fn await_capture(&self, session: &Session<'_>, said: &[(&str, &str)]) {
         let deadline = Instant::now() + Duration::from_secs(20);
-        let daemon = self.daemon.downcast_ref::<Fixture>();
-        let (daemon, _) = daemon.expect("the fixture daemon");
+        let Some((daemon, _)) = self.daemon.downcast_ref::<Fixture>() else {
+            // A real build's daemon gives no report of its capture: the rows alone say that a message is captured, and
+            // the pass is sent again until they do.
+            loop {
+                let captured = |(_, text): &(&str, &str)| self.capture(session, text).is_some();
+                if said.iter().all(captured) {
+                    return;
+                }
+                assert!(
+                    Instant::now() < deadline,
+                    "{}: {said:?} are not captured",
+                    session.id
+                );
+                tokio::time::sleep(Duration::from_millis(250)).await;
+                let again = session.send(session.window(said)).await;
+                let again = again.unwrap_or_else(|error| panic!("{}: {error}", session.id));
+                assert_eq!(again["status"], "ok", "{}: {again}", session.id);
+            }
+        };
         loop {
             // Read ahead of the rows, so that an idle daemon with a message uncaptured is one whose capture has ended.
             let report = daemon.control(1, "source-capture-report");
@@ -1755,6 +1775,15 @@ fn the_registry_counts_its_rows_by_class() {
 /// Whether [`DAEMON_VARIABLE`] chooses a real build.
 pub fn real_build() -> bool {
     std::env::var_os(DAEMON_VARIABLE).is_some_and(|kind| kind == "build")
+}
+
+/// The variable that hands a real build's daemon the site's user tier, as the fixture daemon has it. A prototype of
+/// the outside seat h339: with it the probes that need a model named or source capture turned on run on a real build.
+const USER_TIER_VARIABLE: &str = "PORTABLE_ISOLATION_USER_TIER";
+
+/// Whether the run's daemon is a real build's that reads no user tier, so that nothing names a model for it.
+pub fn without_a_user_tier() -> bool {
+    real_build() && std::env::var_os(USER_TIER_VARIABLE).is_none()
 }
 
 /// The daemon the run's data roots get.
