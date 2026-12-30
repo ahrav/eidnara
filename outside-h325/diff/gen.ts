@@ -14,6 +14,7 @@ const bases: Record<string, object> = {
   reach: { reach: { request_id: "h-1", handle: H, sources: [{ source: "team", workspace: "ws-9" }, { source: "shop", workspace: "ws-4", directory: "/srv/shop", existing_project: true }] } },
   end: { end: { request_id: "h-2", handle: H, source: "team" } },
   end_whole: { end: { request_id: "h-2", handle: H } },
+  offer: { capture: { request_id: "c-1", handle: H, deadline_ms: 1000, offer: { parts: [{ id: "1", by: "user", text: "t" }, { id: "2", by: "assistant", text: "u" }] } } },
 };
 const RAW = (text: string) => `@@RAW:${Buffer.from(text).toString("hex")}@@`;
 const emit = (v: unknown) => JSON.stringify(v).replace(/"@@RAW:([0-9a-f]*)@@"/g, (_, hex) => Buffer.from(hex, "hex").toString());
@@ -23,7 +24,7 @@ const values: [string, unknown][] = [
   ["null", null], ["true", true], ["false", false], ["0", 0], ["1", 1], ["-1", RAW("-1")], ["1.0", RAW("1.0")], ["1e0", RAW("1e0")], ["-0", RAW("-0")],
   ["01", RAW("01")], ["1.5", 1.5], ["16", 16], ["17", 17], ["32", 32], ["33", 33], ["5000", 5000], ["5001", 5001], ["2^32-1", 4294967295], ["2^32", 4294967296],
   ["2^53-1", RAW("9007199254740991")], ["2^53", RAW("9007199254740992")], ["2^64", RAW("18446744073709551616")], ["1e400", RAW("1e400")], ["big digits", RAW("1" + "0".repeat(40))],
-  ["empty string", ""], ["x", "x"], ["memory", "memory"], ["host_records", "host_records"], ["Upper", "Memory"], ["hyphen", "a-b"], ["space", "a b"], ["64 name", "a".repeat(64)], ["65 name", "a".repeat(65)],
+  ["empty string", ""], ["x", "x"], ["memory", "memory"], ["host_records", "host_records"], ["user", "user"], ["tool", "tool"], ["system", "system"], ["Upper", "Memory"], ["hyphen", "a-b"], ["space", "a b"], ["64 name", "a".repeat(64)], ["65 name", "a".repeat(65)],
   ["128 bytes", "a".repeat(128)], ["129 bytes", "a".repeat(129)], ["256 bytes", "a".repeat(256)], ["257 bytes", "a".repeat(257)], ["512 bytes", "a".repeat(512)], ["513 bytes", "a".repeat(513)],
   ["4096 bytes", "/" + "a".repeat(4095)], ["4097 bytes", "/" + "a".repeat(4096)], ["64 chars 128 bytes", "é".repeat(64)], ["65 chars 130 bytes", "é".repeat(65)], ["128 chars 256 bytes", "é".repeat(128)], ["129 chars 258 bytes", "é".repeat(129)],
   ["lone surrogate", RAW('"\\ud800"')], ["escaped pair", RAW('"\\ud83d\\ude00"')], ["low surrogate first", RAW('"\\udc00\\ud800"')], ["NUL", "a\u0000b"], ["relative path", "srv/x"], ["slash", "/"],
@@ -78,6 +79,15 @@ const frame: [string, string][] = [
   ["frame: unknown operation, request id no string", emit({ later: { request_id: 7 } })], ["frame: unknown operation, a name that is no text", `{"later":{"request_id":"x-1","\\ud800":1}}`],
   ["frame: operation name that is no text", `{"\\ud800":{"request_id":"x-1"}}`], ["frame: a lone surrogate in an unknown member's value", good.replace(/}}$/, ',"x":"\\ud800"}}')],
   ["frame: capture offer", emit({ capture: { request_id: "c-1", handle: H, deadline_ms: 1000, offer: { parts: [{ id: "1", by: "user", text: "t" }] } } })],
+  ["frame: capture work", emit({ capture: { request_id: "c-1", handle: H, deadline_ms: 1000, work: {} } })],
+  ["frame: capture result with output", emit({ capture: { request_id: "c-1", handle: H, deadline_ms: 1000, result: { work_id: "w", output: "o" } } })],
+  ["frame: capture offer and work", emit({ capture: { request_id: "c-1", handle: H, deadline_ms: 1000, offer: { parts: [{ id: "1", by: "user", text: "t" }] }, work: {} } })],
+  ["frame: capture with two parts of one id", emit({ capture: { request_id: "c-1", handle: H, deadline_ms: 1000, offer: { parts: [{ id: "1", by: "user", text: "t" }, { id: "1", by: "tool", text: "u" }] } } })],
+  ["frame: capture with texts of 65536 bytes together", emit({ capture: { request_id: "c-1", handle: H, deadline_ms: 1000, offer: { parts: [{ id: "1", by: "user", text: "t".repeat(65535) }, { id: "2", by: "tool", text: "u" }] } } })],
+  ["frame: capture with texts of 65537 bytes together", emit({ capture: { request_id: "c-1", handle: H, deadline_ms: 1000, offer: { parts: [{ id: "1", by: "user", text: "t".repeat(65536) }, { id: "2", by: "tool", text: "u" }] } } })],
+  ["frame: capture with 32 parts", emit({ capture: { request_id: "c-1", handle: H, deadline_ms: 1000, offer: { parts: Array.from({ length: 32 }, (_, n) => ({ id: String(n), by: "user", text: "t" })) } } })],
+  ["frame: capture with 33 parts", emit({ capture: { request_id: "c-1", handle: H, deadline_ms: 1000, offer: { parts: Array.from({ length: 33 }, (_, n) => ({ id: String(n), by: "user", text: "t" })) } } })],
+  ["frame: capture by a word the contract does not define", emit({ capture: { request_id: "c-1", handle: H, deadline_ms: 1000, offer: { parts: [{ id: "1", by: "system", text: "t" }] } } })],
   ["frame: a candidate under a source the Find does not name", emit(Object.assign(structuredClone(bases.find) as any, {})).replace('"source":"host_records","key"', '"source":"other","key"')],
   ["frame: two candidates of one source and key", emit({ find: { ...(bases.find as any).find, candidates: [{ source: "host_records", key: "k", revision: 1, fields: [] }, { source: "host_records", key: "k", revision: 2, fields: [] }] } })],
   ["frame: candidate fields of 4096 bytes together", emit({ find: { ...(bases.find as any).find, candidates: [{ source: "host_records", key: "k", revision: 1, fields: ["a".repeat(4000), "b".repeat(96)] }] } })],

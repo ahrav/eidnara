@@ -49,3 +49,7 @@ variations), the provider is `scripted`, `pinned` (the release's pinned build) o
 release's source), and the set is `v1` (`fixtures/`) or `v2` (`fixtures-version-2/`). `answers-place-*.jsonl` are the
 answer lines that the real gateway wrote to the host in the `place` runs. `walk-*.json` are the host's own records.
 `joint/dev/` holds the runs that the seat's findings cite by name, made while the host was written.
+
+The host's last revision also hands on a `capture` (`offer`, and `work` with no member), and the seat's form carries
+an `offer`. `joint/final-d8e1b4dcf/` is the table at the revision before that, which the seat's first table cites;
+`joint/final/` is the table at the last revision.

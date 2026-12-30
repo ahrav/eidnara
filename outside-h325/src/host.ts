@@ -1,6 +1,6 @@
 // The host: binds one gateway and finds, reads, writes, corrects and retires through it.
 // Every rule here is taken from docs/portable-contract.md of the release; none from the reference client's source.
-import { type Bound, type Found, type Outcome, type Peeked, type ReadAnswer, type Refused, bound, found, plain, readAnswer, written } from "./answers.ts";
+import { type Bound, type Found, type Outcome, type Peeked, type ReadAnswer, type Refused, bound, captured, found, plain, readAnswer, written } from "./answers.ts";
 import { GRACE_MS, Gateway, type Own } from "./gateway.ts";
 
 /// The host's own outcome where no line of the gateway answers: Bind, `reach` and `end` have no word for it.
@@ -56,6 +56,11 @@ export class Host {
         const of = body[form] as { key?: string; revision?: number };
         const fits = (p: Peeked) => (p.refused?.refusal === "record_protected" && form === "put" ? undefined : p.refused ?? written(p.root, id, { form, key: of.key, revision: of.revision }));
         return this.gateway.send<Outcome | Refused>(id, line, wait, fits, unavailable);
+      }
+      case "capture": {
+        // The host's own line: this host hands on an `offer` or a `work` and never one that a tool caller wrote.
+        const form = ["offer", "work", "result"].find((k) => k in body)!;
+        return this.gateway.send<Outcome | Refused>(id, line, wait, refusedOr((p) => captured(p.root, id, form)), unavailable);
       }
       case "reach":
         return this.gateway.send<Outcome | Refused | Silent>(id, line, BIND_WAIT_MS, refusedOr((p) => plain(p.root, id, ["reached", "denied"])), silent, "wait");

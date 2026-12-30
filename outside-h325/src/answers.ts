@@ -232,3 +232,15 @@ export function plain(root: Obj, id: string, words: string[]): Outcome | undefin
   const outcome = f && outcomeOf(f.get("outcome"), words, "unknown");
   return f && outcome !== undefined ? { request_id: id, outcome } : undefined;
 }
+
+const CAPTURE_WORDS: Record<string, string[]> = { offer: ["accepted"], work: ["idle", "work"], result: ["taken", "expired"] };
+
+/// The answer of a `capture`: a word that the section on Capture gives for the request's form, or one that reads as
+/// `unavailable`; a known word of another form does not fit and is discarded.
+export function captured(root: Obj, id: string, form: string): Outcome | undefined {
+  const f = members(root, ["request_id", "outcome"]);
+  const all = [...Object.values(CAPTURE_WORDS).flat(), "denied", "unavailable"];
+  const outcome = f && outcomeOf(f.get("outcome"), all, "unavailable");
+  if (!f || outcome === undefined) return undefined;
+  return [...(CAPTURE_WORDS[form] ?? []), "denied", "unavailable"].includes(outcome) ? { request_id: id, outcome } : undefined;
+}

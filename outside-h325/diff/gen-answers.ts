@@ -14,6 +14,7 @@ const bases: Record<string, object> = {
   "write refused": { request_id: "w-1", refusal: "write_id_reused" },
   "reach reached": { request_id: "h-1", outcome: "reached" },
   "end ended": { request_id: "h-2", outcome: "ended" },
+  "capture accepted": { request_id: "c-1", outcome: "accepted" },
 };
 const RAW = (text: string) => `@@RAW:${Buffer.from(text).toString("hex")}@@`;
 const emit = (v: unknown) => JSON.stringify(v).replace(/"@@RAW:([0-9a-f]*)@@"/g, (_, hex) => Buffer.from(hex, "hex").toString());
@@ -29,7 +30,7 @@ const values: [string, unknown][] = [
   ["4096 bytes", "/" + "a".repeat(4095)], ["4097 bytes", "/" + "a".repeat(4096)], ["64 chars 128 bytes", "é".repeat(64)], ["65 chars 130 bytes", "é".repeat(65)], ["128 chars 256 bytes", "é".repeat(128)], ["129 chars 258 bytes", "é".repeat(129)],
   ["lone surrogate", RAW('"\\ud800"')], ["escaped pair", RAW('"\\ud83d\\ude00"')], ["low surrogate first", RAW('"\\udc00\\ud800"')], ["NUL", "a\u0000b"], ["relative path", "srv/x"], ["slash", "/"],
   ["empty list", []], ["list of 1", [1]], ["list of name", ["memory"]], ["dup names", ["memory", "memory"]], ["17 names", Array.from({ length: 17 }, (_, n) => `s${n}`)], ["16 names", Array.from({ length: 16 }, (_, n) => `s${n}`)],
-  ["complete", "complete"], ["partial", "partial"], ["denied", "denied"], ["unavailable", "unavailable"], ["content", "content"], ["changed", "changed"], ["missing", "missing"], ["written", "written"], ["later word", "later_word"], ["current", "current"], ["stale", "stale"], ["inferred", "inferred"], ["disputed", "disputed"], ["workspace", "workspace"], ["principal", "principal"], ["durable", "durable"], ["reference", "reference"], ["find", "find"], ["write", "write"], ["malformed_request", "malformed_request"], ["list of words", ["find", "later_word", 7, "read"]], ["a capability", [{ source: "memory", operations: ["find"] }]], ["a report", [{ source: "memory", outcome: "complete", freshness: "current" }]], ["empty object", {}], ["object", { a: 1 }], ["nested null", [null]], ["list of lists", [[]]],
+  ["complete", "complete"], ["partial", "partial"], ["denied", "denied"], ["unavailable", "unavailable"], ["content", "content"], ["changed", "changed"], ["missing", "missing"], ["written", "written"], ["accepted", "accepted"], ["idle", "idle"], ["taken", "taken"], ["later word", "later_word"], ["current", "current"], ["stale", "stale"], ["inferred", "inferred"], ["disputed", "disputed"], ["workspace", "workspace"], ["principal", "principal"], ["durable", "durable"], ["reference", "reference"], ["find", "find"], ["write", "write"], ["malformed_request", "malformed_request"], ["list of words", ["find", "later_word", 7, "read"]], ["a capability", [{ source: "memory", operations: ["find"] }]], ["a report", [{ source: "memory", outcome: "complete", freshness: "current" }]], ["empty object", {}], ["object", { a: 1 }], ["nested null", [null]], ["list of lists", [[]]],
 ];
 type Path = (string | number)[];
 function paths(v: unknown, at: Path = []): Path[] {

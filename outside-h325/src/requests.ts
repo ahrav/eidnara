@@ -152,7 +152,34 @@ function end(o: Obj): boolean {
   return s === undefined || (NAME.test(text(s, 1, 64) ?? "") && !["memory", "host_records"].includes((s as { s: string }).s));
 }
 
-const OPS: Record<string, (o: Obj) => boolean> = { bind, find, read, write, reach, end };
+/// A `capture`: `offer` as the section on Capture gives it, and `work` with no member. The document of this release
+/// names `result` with `work_id` and `output` or `outcome` and gives none of them a type or a bound, so this host,
+/// which sends no line it cannot check, refuses a `result`.
+function capture(o: Obj): boolean {
+  const f = fields(o, ["request_id", "handle", "deadline_ms"], ["offer", "work", "result"]);
+  if (!f || !basics(f, true)) return false;
+  const forms = ["offer", "work", "result"].filter((k) => f.has(k));
+  if (forms.length !== 1) return false;
+  const form = f.get(forms[0]!)!;
+  if (form.t !== "obj") return false;
+  if (forms[0] === "work") return form.m.length === 0;
+  if (forms[0] === "result") return false;
+  const g = fields(form, ["parts"]);
+  const parts = g?.get("parts");
+  if (parts?.t !== "arr" || parts.a.length < 1 || parts.a.length > 32) return false;
+  const ids = new Set<string>();
+  let total = 0;
+  for (const e of parts.a) {
+    const h = e.t === "obj" ? fields(e, ["id", "by", "text"]) : undefined;
+    const id = h && text(h.get("id"), 1, 128), by = h && text(h.get("by"), 1, 64), said = h && text(h.get("text"), 1, 65536);
+    if (!h || id === undefined || said === undefined || !["user", "assistant", "tool"].includes(by ?? "") || ids.has(id)) return false;
+    ids.add(id);
+    total += bytes(said);
+  }
+  return total <= 65536;
+}
+
+const OPS: Record<string, (o: Obj) => boolean> = { bind, find, read, write, reach, end, capture };
 
 /// Reads one request line as this host understands the contract: an operation it knows, in shape and in range.
 export function check(line: string): Checked {

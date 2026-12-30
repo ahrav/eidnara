@@ -2,8 +2,8 @@
 // for version 2 as well. It is the README's `ThroughProgram` in small: the program gets as its gateway command a relay
 // of two `cat` over a pair of named pipes, and a thread at their far end decodes each request line with the contract
 // crate and hands it to the wrapped provider. Unlike the suite's far end it hands on a version 2 binding and the
-// requests `reach`, `end` and `write`. It has none of `ThroughProgram`'s guards, variations and bounds on waits; it
-// stands in a test of an outside seat and in no gate. A `capture` stays refused at the far end.
+// requests `reach`, `end`, `write` and `capture`. It has none of `ThroughProgram`'s guards, variations and bounds on
+// waits; it stands in a test of an outside seat and in no gate.
 use portable_conformance::{Opened, Provider, ProviderError, Sent, SentCapture, Statement, StoreState, Stored};
 use portable_contract::{
     Answer, BindAnswer, BindRequest, CaptureAnswer, EndAnswer, EndRequest, FindAnswer, FindRequest,
@@ -82,7 +82,17 @@ pub fn serve<P: Provider>(
             Ok(Request::Reach(r)) => encoded(provider.reach(gateway, &plain(r))),
             Ok(Request::End(r)) => encoded(provider.end(gateway, &plain(r))),
             Ok(Request::Write(r)) => encoded(provider.write(gateway, &plain(r))),
-            Ok(Request::Capture(r)) => refused(Some(r.request_id)),
+            Ok(Request::Capture(r)) => {
+                // The contract crate holds the form `offer` alone; each part goes on as the crate serializes it.
+                let portable_contract::CaptureForm::Offer(offer) = r.form;
+                let part = |part: &portable_contract::Part| match serde_json::to_value(part) {
+                    Ok(serde_json::Value::Object(part)) => part,
+                    _ => Map::new(),
+                };
+                let form = portable_conformance::CaptureCallForm::Offer { parts: offer.parts.iter().map(part).collect() };
+                let sent = SentCapture { request_id: r.request_id, handle: r.handle, deadline_ms: r.deadline_ms, form };
+                encoded(provider.capture(gateway, &sent))
+            }
             Err(malformed) => refused(malformed.request_id),
         };
         drop(provider);

@@ -75,6 +75,12 @@ fn joint_run() {
             let (report, mut provider) = one_run(provider, &fixtures, &revision, &data);
             provider.stop().unwrap();
             std::fs::remove_dir_all(&data).unwrap();
+            if std::env::var("H325_README_ASSERTS").is_ok() {
+                // The two last lines of the README block of the release, word for word, on this run of the pinned build.
+                let report = report.clone().unwrap();
+                assert!(report.passed, "{:#?}", report.cases);
+                assert_eq!(report.not_served.len(), 6, "{:#?}", report.not_served); // a passing report can leave more cases not served
+            }
             report
         }
         "launcher" => {
@@ -212,7 +218,7 @@ fn verdicts() {
 /// tab, a label): `undecodable`, or the answer as the crate serializes it again, its keys sorted.
 #[test]
 fn answer_verdicts() {
-    use portable_contract::{BindAnswer, EndAnswer, FindAnswer, ReachAnswer, ReadAnswer, WriteAnswer, decode_answer};
+    use portable_contract::{BindAnswer, CaptureAnswer, EndAnswer, FindAnswer, ReachAnswer, ReadAnswer, WriteAnswer, decode_answer};
     fn read<T: portable_contract::Answer + serde::Serialize>(line: &str) -> String {
         match decode_answer::<T>(line.as_bytes()) {
             None => "undecodable".to_owned(),
@@ -235,6 +241,7 @@ fn answer_verdicts() {
             "write" => read::<WriteAnswer>(line),
             "reach" => read::<ReachAnswer>(line),
             "end" => read::<EndAnswer>(line),
+            "capture" => read::<CaptureAnswer>(line),
             other => panic!("unknown kind {other}"),
         };
         out += &format!("{verdict}\t{kind}\t{label}\n");

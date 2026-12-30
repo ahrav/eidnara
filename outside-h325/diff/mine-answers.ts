@@ -1,5 +1,5 @@
 // This host's reading of each answer line of the corpus: `undecodable`, or what it read, as JSON with sorted keys.
-import { bound, found, peek, plain, readAnswer, written } from "../src/answers.ts";
+import { bound, captured, found, peek, plain, readAnswer, written } from "../src/answers.ts";
 const sorted = (v: unknown): unknown => Array.isArray(v) ? v.map(sorted) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted((v as any)[k])])) : v;
 const loose = (line: string): any => { try { return JSON.parse(line); } catch { return undefined; } };
 const rows = (await Bun.file(process.argv[2]!).text()).split("\n").filter((l) => l.includes("\t"));
@@ -20,6 +20,7 @@ const out = rows.map((row) => {
     if (kind === "write") read = written(p.root, p.id!, { form: "correct", key: "k", revision: 1 });
     if (kind === "reach") read = plain(p.root, p.id!, ["reached", "denied"]);
     if (kind === "end") read = plain(p.root, p.id!, ["ended", "denied"]);
+    if (kind === "capture") read = captured(p.root, p.id!, "offer");
   }
   return `${read === undefined ? "undecodable" : JSON.stringify(sorted(read))}\t${kind}\t${label}`;
 });
