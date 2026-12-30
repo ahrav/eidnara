@@ -1,0 +1,24 @@
+01:38:52 Pi open in 421 ms; told: [ "[setStatus] eidnara: 0 (0%)" ]
+01:38:52 > From now on always run clippy.
+ Noted.
+01:38:55 > /eidnara-memory-mark list clippy
+ [notify] ## Eidnara Memory
+
+1 of 2 memories of /data/tsw/tmp/h300.w8J3W5/w/c15/repo with "clippy".
+
+- mem_b943fe8c6bf8bf766b4ea4512725dfc5
+  block: User stated: From now on always run clippy.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+01:38:59 told: [ "[setStatus] eidnara: 0 (0%)", "[setStatus] eidnara: 0 (0%) · on",
+  "[setStatus] eidnara: 20 (0%) · on", "[notify] ## Eidnara Memory\n\n1 of 2 memories of /data/tsw/tmp/h300.w8J3W5/w/c15/repo with \"clippy\".\n\n- mem_b943fe8c6bf8bf766b4ea4512725dfc5\n  block: User stated: From now on always run clippy.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+]
+01:38:52 refused-host "pi.dev"
+01:38:52 refused-host "pi.dev"
+01:38:52 refused-host "pi.dev"
+01:38:53 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"From now on always run clippy.\",\"quote\":\"From now on always run clippy.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}

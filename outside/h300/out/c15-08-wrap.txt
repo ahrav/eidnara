@@ -1,0 +1,62 @@
+01:46:53 typed 14
+01:46:53 > /eidnara-wrapup
+[setStatus] eidnara: 20 (0%) · wrapup
+[setStatus] eidnara: 20 (0%) · on
+01:47:03 > /eidnara-status
+[notify] ## Eidnara Status
+
+### Module Cache
+- Usage: 10 / 150,000 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- AWS credentials: environment ready
+- ⚠ HistorySummarizer: The last try to summarize this session failed. `amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0` gave no summary that Eidnara could use: its answer did not pass the check, or the provider ended it, as a content filter does. Eidnara tries again by itself. Or choose another model with `eidnara setup`.
+- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]
+
+### Tail Hygiene
+- Reclaimable / eligible: 0.0% · 0 / 16 tok
+- Reasoning is excluded from both terms.
+
+### Memory Project
+- /data/tsw/tmp/h300.w8J3W5/w/c15/repo
+- Memories: 3
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+
+### Model calls of Eidnara's daemon since it started, Dec 30, 2026, 1:38 AM
+- Summaries of this session: 1 call, 10 tokens read, 10 output tokens, with the model's reasoning.
+  - Answers among them that Eidnara could not use: 1.
+- Not counted: what your harness calls itself, to read your messages for memory and for /eidnara-aug. A call or a report can be missing, so this is no bill.
+01:47:12 > /eidnara-wrapup
+[setStatus] eidnara: 20 (0%) · wrapup
+[setStatus] eidnara: 20 (0%) · on
+01:47:21 > /eidnara-flush
+
+01:47:30 > /eidnara-status
+[notify] ## Eidnara Status
+
+### Module Cache
+- Usage: 10 / 150,000 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- AWS credentials: environment ready
+- ⚠ HistorySummarizer: The last try to summarize this session failed. `amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0` gave no summary that Eidnara could use: its answer did not pass the check, or the provider ended it, as a content filter does. Eidnara tries again by itself. Or choose another model with `eidnara setup`.
+- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]
+
+### Tail Hygiene
+- Reclaimable / eligible: 0.0% · 0 / 16 tok
+- Reasoning is excluded from both terms.
+
+### Memory Project
+- /data/tsw/tmp/h300.w8J3W5/w/c15/repo
+- Memories: 3
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+
+### Model calls of Eidnara's daemon since it started, Dec 30, 2026, 1:38 AM
+- Summaries of this session: 1 call, 10 tokens read, 10 output tokens, with the model's reasoning.
+  - Answers among them that Eidnara could not use: 1.
+- Not counted: what your harness calls itself, to read your messages for memory and for /eidnara-aug. A call or a report can be missing, so this is no bill.
+01:47:39 told: ["[setStatus] eidnara: 0 (0%)","[setStatus] eidnara: 0 (0%) · on","[setStatus] eidnara: 20 (0%) · on","[setStatus] eidnara: 20 (0%) · wrapup","[setStatus] eidnara: 20 (0%) · on","[setStatus] eidnara: 20 (0%) · wrapup","[setStatus] eidnara: 20 (0%) · on"]

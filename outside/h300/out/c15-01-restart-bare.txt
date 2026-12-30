@@ -1,0 +1,3 @@
+Daemon restart: running (started)
+Effects: stop_committed=true start_committed=true
+The daemon had a proxy setting and certificates; this terminal sets none. Stop it with `eidnara daemon stop`, and start it from a terminal or a harness that does.

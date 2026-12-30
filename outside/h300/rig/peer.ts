@@ -79,7 +79,7 @@ const branchOf = (text: string): string | undefined => {
     return f ? f.value.exec(text)?.[1]?.toLowerCase() : undefined;
 };
 
-interface Existing { id: string; text?: string; content?: string; quote?: string; can_replace?: boolean; user_statement?: boolean; [k: string]: unknown }
+interface Existing { id: string; text?: string; content?: string; quote?: string; can_replace?: boolean; user_statement?: boolean; contested?: boolean; [k: string]: unknown }
 const existingText = (e: Existing): string => String(e.text ?? e.content ?? e.quote ?? JSON.stringify(e));
 
 function captureAnswer(lastUser: string): string {
@@ -95,13 +95,14 @@ function captureAnswer(lastUser: string): string {
         version: 1,
         decisions: (parsed.messages ?? []).map((source) => {
             const memories: Record<string, unknown>[] = [];
-            if (source.role === "user" && !/^\s*CALL /m.test(source.text)) {
+            if (source.role === "user" && !/^\s*(CALL|SAY) /m.test(source.text)) {
                 for (const quote of sentences(source.text)) {
                     if (!FACT.test(quote) || quote.includes("?")) continue;
                     const branch = branchOf(quote);
                     const about = existing.filter((e) => familyOf(existingText(e)) === familyOf(quote));
                     // The same value already held as the user's statement: nothing to emit.
-                    if (about.some((e) => e.user_statement === true && branchOf(existingText(e)) === branch)) continue;
+                    const held = about.find((e) => e.user_statement === true && branchOf(existingText(e)) === branch);
+                    if (held && held.contested !== true) continue;
                     const memory: Record<string, unknown> = {
                         category: "PROJECT_RULES",
                         content: /^no[:,]/i.test(quote) ? `The team deploys from the ${branch} branch, not from the release branch.` : quote,
@@ -109,6 +110,12 @@ function captureAnswer(lastUser: string): string {
                         lifetime: "lasting",
                         speaker: "user",
                     };
+                    if (held) {
+                        // A repeat of a contested statement settles the contest: duplicate_of that entry.
+                        memory.duplicate_of = held.id;
+                        memories.push(memory);
+                        continue;
+                    }
                     const old = about.filter((e) => e.can_replace === true && branchOf(existingText(e)) !== branch && !used.has(e.id));
                     const same = about.find((e) => branchOf(existingText(e)) === branch);
                     if (existsSync(join(DIR, "noreplace"))) {
@@ -119,6 +126,15 @@ function captureAnswer(lastUser: string): string {
                         for (const e of old) used.add(e.id);
                     } else if (same) memory.duplicate_of = same.id;
                     memories.push(memory);
+                }
+            }
+            if (source.role === "assistant" && /^OBSERVED: /.test(source.text)) {
+                // An assistant's report of what a file now shows: an attributed observation that contests the stored facts it contradicts.
+                for (const quote of sentences(source.text)) {
+                    if (!FACT.test(quote) || quote.includes("?")) continue;
+                    const against = existing.filter((e) => familyOf(existingText(e)) === familyOf(quote) && branchOf(existingText(e)) !== branchOf(quote)).slice(0, 4);
+                    if (against.length === 0) continue;
+                    memories.push({ category: "PROJECT_RULES", content: quote, quote, speaker: "assistant", contests: against.map((e) => e.id) });
                 }
             }
             return { message_id: source.id, memories };
@@ -135,7 +151,7 @@ function changeAnswer(lastUser: string): string {
     }
     const message = typeof parsed.message === "string" ? parsed.message : JSON.stringify(parsed.message ?? "");
     const changes: Record<string, unknown>[] = [];
-    if (/^\s*CALL /m.test(message)) return JSON.stringify({ changes });
+    if (/^\s*(CALL|SAY) /m.test(message)) return JSON.stringify({ changes });
     for (const quote of sentences(message)) {
         if (!FACT.test(quote) || quote.includes("?")) continue;
         const target = (parsed.delivered ?? []).find((d) => {
@@ -189,6 +205,8 @@ function decide(body: Body): { caller: string; reply: Reply } {
             return { caller: "conversation", reply: { kind: "text", text: "CALL line did not parse." } };
         }
     }
+    const say = /^SAY (.+)$/m.exec(plainTyped);
+    if (say) return { caller: "conversation", reply: { kind: "text", text: `OBSERVED: ${(say[1] as string).trim()}` } };
     const record = /Record this decision with the memory tool:\s*(.+)$/m.exec(plainTyped);
     if (record && tools.includes("eidnara_memory"))
         return { caller: "conversation", reply: { kind: "tool", name: "eidnara_memory", input: { action: "create", category: "ARCHITECTURE", content: (record[1] as string).trim() } } };

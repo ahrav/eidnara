@@ -6,7 +6,7 @@ This directory stands on the seat's own branch and is no part of any tree that l
 The bet (the lead's, of 23:43 UTC on 29 December 2026, for the source's statement O5.1): every sentence of advice that
 the product prints at a refusal or a notice, reached in Pi or OpenCode over a scripted model and then done to the
 letter. Walked on `origin/main` at `a611e993f0d3`, built and installed by the README's Install block, with Pi 1.10.0 and
-OpenCode 1.19.6, on an x86_64 host, between 00:11 and about 03:00 UTC on 30 December 2026.
+OpenCode 1.19.6, on an x86_64 host, between 00:11 and about 02:00 UTC on 30 December 2026.
 
 - `table-notes.md`: the table, one row a sentence: where it is printed, its words, what was typed, what was seen, the
   outcome (C cures, N cannot be followed as written, L costs something it does not name, O a second refusal, I names
@@ -16,7 +16,8 @@ OpenCode 1.19.6, on an x86_64 host, between 00:11 and about 03:00 UTC on 30 Dece
   helper of the seat; nothing in it was run by the helper.
 - `rig/`: the scripted model and the session tools of seats h225 and h288 (`eid-outside/eid-1/outside-h288-usability`,
   `outside/h288/rig/`) with this seat's paths. `peer.ts` adds a typed line `CALL <tool> <json>` that makes the scripted
-  agent call that tool with those arguments, and families of rules for the scripted extractor. `say.ts` types lines
+  agent call that tool with those arguments, a line `SAY <text>` that makes it report `OBSERVED: <text>`, and
+  families of rules for the scripted extractor. `say.ts` types lines
   into one Pi (RPC mode) or OpenCode (`opencode serve`) session; a line `!sh …` runs a shell command as the person and
   `!rpc …` sends a Pi RPC command. `pe.sh` is the person's shell, `mkcell.sh` and `endcell.sh` make and end a cell (a
   home copied from the base home, a data root of its own, a small repository), `told.sh` prints what Pi told the

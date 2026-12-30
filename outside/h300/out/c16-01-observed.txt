@@ -1,0 +1,27 @@
+01:54:17 Pi open in 419 ms; told: [ "[setStatus] eidnara: 0 (0%)" ]
+01:54:17 > SAY The deploy script in this repository deploys from the main branch.
+ OBSERVED: The deploy script in this repository deploys from the main branch.
+01:54:23 $ sleep 4
+ 
+01:54:23 > /eidnara-memory-mark list
+ [notify] ## Eidnara Memory
+
+1 memory of /data/tsw/tmp/h300.w8J3W5/w/c16/repo, page 1 of 1.
+
+- mem_1d6e310f3de3d75e319d34de18fd791f
+  block: User stated: We deploy from the release branch only.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+01:54:27 told: [ "[setStatus] eidnara: 0 (0%)", "[setStatus] eidnara: 0 (0%) · on",
+  "[setStatus] eidnara: 20 (0%) · on", "[setStatus] Memory capture: pending",
+  "[notify] ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h300.w8J3W5/w/c16/repo, page 1 of 1.\n\n- mem_1d6e310f3de3d75e319d34de18fd791f\n  block: User stated: We deploy from the release branch only.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+]
+01:54:17 refused-host "pi.dev"
+01:54:17 refused-host "pi.dev"
+01:54:17 refused-host "pi.dev"
+01:54:17 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"OBSERVED: The deploy script in this repository deploys from the main branch.\",\"quote\":\"OBSERVED: The deploy script in this repository deploys from the main branch.\",\"speaker\":\"assistant\",\"contests\":[\"m1\"]}]}]}"}

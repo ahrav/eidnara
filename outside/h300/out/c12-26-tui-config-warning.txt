@@ -1,0 +1,19 @@
+
+                                                                                                   ▄
+                                                                  █▀▀█ █▀▀█ █▀▀█ █▀▀▄ █▀▀▀ █▀▀█ █▀▀█ █▀▀█
+                                                                  █  █ █  █ █▀▀▀ █  █ █    █  █ █  █ █▀▀▀
+                                                                  ▀▀▀▀ █▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀
+
+                                                                    /update to upgrade to OpenCode 2.0
+
+                                                ┃
+                                                ┃  Ask anything… "Fix broken tests"
+                                                ┃
+                                                ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock
+                                                ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+                                                                                                tab agents  ctrl+p commands
+
+                                                       ● Tip Use opencode run --attach to connect to a running server
+
+  /data/tsw/tmp/h300.w8J3W5/w/c12/repo:main                                                                                                                       1.19.6
+

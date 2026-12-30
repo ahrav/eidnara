@@ -1,0 +1,42 @@
+01:38:08 Pi open in 422 ms; told: [ "[setStatus] eidnara: 0 (0%)" ]
+01:38:08 > We indent with tabs.
+ Noted.
+01:38:13 > /eidnara-status
+ [notify] ## Eidnara Status
+
+### Module Cache
+- Usage: 0 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- AWS credentials: environment ready
+- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]
+
+### Memory Project
+- /data/tsw/tmp/h300.w8J3W5/w/c15/repo
+- Memories: 1
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+01:38:17 > /eidnara-memory-mark list
+ [notify] ## Eidnara Memory
+
+1 memory of /data/tsw/tmp/h300.w8J3W5/w/c15/repo, page 1 of 1.
+
+- mem_b154c80610ce7d1944c6bd1096197322
+  block: User stated: We indent with tabs.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+01:38:21 told: [ "[setStatus] eidnara: 0 (0%)", "[setStatus] eidnara: 0 (0%) · off",
+  "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet.",
+  "[setStatus] eidnara: 20 (0%) · off", "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Memory Project\n- /data/tsw/tmp/h300.w8J3W5/w/c15/repo\n- Memories: 1\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+  "[notify] ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h300.w8J3W5/w/c15/repo, page 1 of 1.\n\n- mem_b154c80610ce7d1944c6bd1096197322\n  block: User stated: We indent with tabs.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+]
+01:38:08 refused-host "pi.dev"
+01:38:08 refused-host "pi.dev"
+01:38:08 refused-host "pi.dev"
+01:38:11 memory_capture {"kind":"text","text":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"We indent with tabs.\",\"quote\":\"We indent with tabs.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}

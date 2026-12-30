@@ -1,0 +1,48 @@
+
+ ▀▀█  v1.10.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+[Extensions]
+  dist                              ╭────────────────────────────────────────────────────────────────────────────╮
+                                    │ ⚡ Eidnara Status   v0.1.0                                                 │
+                                    │                                                                            │
+ Our tests run on vitest.           │ Context  0.0% · 20 / 150K tokens                                           │
+                                    │ Window 200k − 50k output reserve [shared_upfront]                          │
+                                    │ Hygiene 0.0% · 0 / 7 tok                                                   │
+ Noted.                             │ ██████████████████████████████████████████████████████████████████████████ │
+                                    │ System   3 (15.0%)                                                         │
+ Warning: Eidnara could not read you│ Tool Defs   17 (85.0%)                                                     │its is tried again.
+ `/eidnara-status` says how many.   │ * With reasoning and memory, not counted apart; hygiene excludes reasoning │
+                                    │                                                                            │
+                                    │ Counts: 0 history_segments · memories 2                                    │
+                                    │ Memory of /data/tsw/tmp/h300.w8J3W5/w/c15/repo                             │
+                                    │ This checkout was made today. Memory is kept by path: anything that was    │
+                                    │ stated at this path before then is listed by /eidnara-memory-mark list and │
+                                    │ can be given to the agent. /eidnara-memory-mark mark_stale ID takes one    │
+                                    │ out of the block.                                                          │
+                                    │ HistorySummarizer: idle                                                    │
+                                    │ Pending drops: 0                                                           │
+                                    │ AWS credentials: environment ready                                         │
+                                    │ Capture is on: Eidnara takes in what you say in this session for memory.   │
+                                    │ 2 messages wait to be read for memory, the oldest since Dec 30, 2026, 1:40 │
+                                    │ AM. A long one counts as several. One that has waited more than seven days │
+                                    │ can be dropped once you have worked in this project with this harness for  │
+                                    │ an hour.                                                                   │
+                                    │                                                                            │
+                                    │ Context                                                                    │
+                                    │ Execute threshold 65%                                                      │
+                                    │ Protected tags 20 · Subagent no · History block ~0 tok                     │
+                                    │ History compression budget ~14.6K tok (0% used)                            │
+                                    │                                                                            │
+                                    │ Press Escape to close                                                      │
+                                    ╰────────────────────────────────────────────────────────────────────────────╯
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h300.w8J3W5/w/c15/repo (main)
+↑10 ↓10 $0.000 0.0%/200k (auto)                                                                   us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 20 (0%) · on Memory capture: Pi has no model amazon-bedrock/haiku

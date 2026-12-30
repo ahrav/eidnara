@@ -1,0 +1,15 @@
+01:48:14 typed 14
+01:48:14 > /eidnara-wrapup
+[setStatus] eidnara: 20 (0%) · wrapup
+[setStatus] eidnara: 20 (0%) · on
+01:48:23 > /eidnara-wrapup
+[setStatus] eidnara: 20 (0%) · wrapup
+[setStatus] eidnara: 20 (0%) · on
+01:49:20 waited 48 s
+01:49:20 > /eidnara-wrapup
+[setStatus] eidnara: 20 (0%) · wrapup
+[setStatus] eidnara: 20 (0%) · on
+01:49:30 > /eidnara-wrapup
+[setStatus] eidnara: 20 (0%) · wrapup
+[setStatus] eidnara: 20 (0%) · on
+01:49:39 told: ["[setStatus] eidnara: 0 (0%)","[setStatus] eidnara: 0 (0%) · on","[setStatus] eidnara: 20 (0%) · on","[setStatus] eidnara: 20 (0%) · wrapup","[setStatus] eidnara: 20 (0%) · on","[setStatus] eidnara: 20 (0%) · wrapup","[setStatus] eidnara: 20 (0%) · on","[setStatus] eidnara: 20 (0%) · wrapup","[setStatus] eidnara: 20 (0%) · on","[setStatus] eidnara: 20 (0%) · wrapup","[setStatus] eidnara: 20 (0%) · on"]

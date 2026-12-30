@@ -1,0 +1,23 @@
+
+ ▀▀█  v1.10.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+[Extensions]
+  dist
+
+ Our tests run on vitest.
+
+ Noted.
+
+ Warning: Eidnara could not read your last messages for memory: the model's provider gave no answer. What still waits is tried again.
+ `/eidnara-status` says how many.
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h300.w8J3W5/w/c15/repo (main)
+↑10 ↓10 $0.000 0.0%/200k (auto)                                                                   us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 20 (0%) · on Memory capture: Pi has no model amazon-bedrock/haiku
