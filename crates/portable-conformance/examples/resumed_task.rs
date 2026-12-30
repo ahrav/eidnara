@@ -33,11 +33,15 @@
 //! - `the result was not written`.
 //!
 //! None holds a text of a record, the query, a handle or a value of the state file. The gateway's log stands on standard
-//! error too. It names no refusal of a value outside the contract's bounds, which the client refuses itself.
+//! error too. It names no refusal of a value outside the contract's bounds, which the client refuses itself. The example
+//! needs Unix, whose modes keep the state file its owner's alone; on another host it says so and ends with 1.
+
+#![cfg_attr(not(unix), allow(dead_code, unused_imports))]
 
 use std::ffi::{OsStr, OsString};
 use std::hash::{BuildHasher, RandomState};
 use std::io::{ErrorKind, Read, Write};
+#[cfg(unix)]
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 use std::process::{Command, ExitCode};
@@ -91,6 +95,13 @@ fn say(line: &str) {
     let _ = std::io::stderr().write_all(format!("resumed_task: {line}\n").as_bytes());
 }
 
+#[cfg(not(unix))]
+fn main() -> ExitCode {
+    say("this example needs Unix");
+    ExitCode::FAILURE
+}
+
+#[cfg(unix)]
 fn main() -> ExitCode {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     let Some(task) = Task::of(&args) else {
@@ -176,8 +187,7 @@ impl<'a> Task<'a> {
 
     /// Starts the gateway and binds the existing project at the task's directory for Find and Read of its memory.
     fn bound(&self) -> Result<Gateway, Fault> {
-        let mut command = Command::new(self.program);
-        let mut client = Client::spawn(command.args(self.gateway_args))
+        let mut client = Client::spawn(Command::new(self.program).args(self.gateway_args))
             .map_err(|_| "the gateway did not start")?;
         let mut versions = vec![CONTRACT_VERSION];
         if self.principal.is_some() {
@@ -211,7 +221,10 @@ impl<'a> Task<'a> {
         let mut unfinished = self.state_file.as_os_str().to_owned();
         unfinished.push(format!(".{:x}.new", RandomState::new().hash_one(())));
         let mut options = std::fs::File::options();
-        let mut file = (options.write(true).create_new(true).mode(0o600)).open(&unfinished)?;
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        options.mode(0o600);
+        let mut file = options.open(&unfinished)?;
         let saved = write!(file, "{}", serde_json::json!(saved))
             .and_then(|()| std::fs::hard_link(&unfinished, self.state_file));
         let _ = std::fs::remove_file(&unfinished);
