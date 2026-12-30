@@ -542,6 +542,10 @@ impl<P: Provider + Send + 'static> Provider for ThroughProgram<P> {
         held(&self.inner).build_identity()
     }
 
+    fn passed_over(&self) -> Vec<String> {
+        held(&self.inner).passed_over()
+    }
+
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
         self.end_case()?;
         held(&self.inner).open(scan_bound)
