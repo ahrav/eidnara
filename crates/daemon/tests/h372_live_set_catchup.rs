@@ -100,6 +100,11 @@ fn batch_bounds() -> BatchBounds {
 
 /// Two commits a window, so one target takes several windows.
 fn bounds() -> EpisodeBounds {
+    bounds_at(64, 8)
+}
+
+/// Two commits a window, at most `page_rows` source rows a page and `pages` pages a window.
+fn bounds_at(page_rows: usize, pages: usize) -> EpisodeBounds {
     EpisodeBounds {
         commits: CommitPageBounds {
             max_commits: NonZeroUsize::new(2).unwrap(),
@@ -107,8 +112,8 @@ fn bounds() -> EpisodeBounds {
             max_payload_bytes: NonZeroU64::new(1 << 20).unwrap(),
         },
         hold_admission: hold_admission(),
-        source_page: source_page_bounds(64),
-        max_source_pages: NonZeroUsize::new(8).unwrap(),
+        source_page: source_page_bounds(page_rows),
+        max_source_pages: NonZeroUsize::new(pages).unwrap(),
         max_source_encoded_bytes: NonZeroU64::new(1 << 20).unwrap(),
         batch: batch_bounds(),
     }
@@ -527,20 +532,18 @@ impl Lcg {
     }
 }
 
-/// Eight generated histories of 36 commits each beyond a build of six sources: new sources of the six classes by the
-/// generator's turns, corrections, retirements, empty commits and control commits, caught up by the daemon's episodes
-/// six commits at a time, two commits a window. At every acknowledged window the family's kept set is the scanned one
-/// and the one the kernel states for that commit; at the tip it is also the set of a family built from the kernel
-/// there.
-#[test]
-fn a_caught_up_family_holds_what_the_kernel_states_at_each_window_and_what_a_build_at_the_tip_holds()
- {
+/// The generated histories of `seeds`, 36 commits each beyond a build of six sources: new sources of the six classes
+/// by the generator's turns, corrections, retirements, empty commits and control commits, caught up by the daemon's
+/// episodes six commits at a time under `episode`. At every acknowledged window the family's kept set is the scanned
+/// one and the one the kernel states for that commit; at the tip it is also the set of a family built from the kernel
+/// there. Prints the table and returns the windows acknowledged and those whose kept set is the kernel's.
+fn histories(seeds: std::ops::RangeInclusive<u64>, episode: &EpisodeBounds) -> (usize, usize) {
     println!(
         "| seed | rows published | corrections | retirements | empty commits | control commits | windows acknowledged | windows whose kept set is the kernel's | live at the tip: messages/canonical_claims/promoted_memory/git_commits/raw_tool_spans/repository_documents | family built at the tip holds the same set |"
     );
     println!("|---|---|---|---|---|---|---|---|---|---|");
     let (mut all_windows, mut all_equal) = (0, 0);
-    for seed in 1..=8u64 {
+    for seed in seeds {
         let dir = tempfile::tempdir().unwrap();
         let corpus = Corpus::open(dir.path());
         let mut rng = Lcg(seed);
@@ -624,7 +627,7 @@ fn a_caught_up_family_holds_what_the_kernel_states_at_each_window_and_what_a_bui
             corpus.publish_outbox();
             let mut acknowledged = Vec::new();
             let report = driver
-                .run_episode(&consumer, &bounds(), 3 + step, &mut |event| {
+                .run_episode(&consumer, episode, 3 + step, &mut |event| {
                     if let EpisodeEvent::Acknowledged { through } = event {
                         acknowledged.push((through, kept_and_scanned(&projection)));
                     }
@@ -701,7 +704,22 @@ fn a_caught_up_family_holds_what_the_kernel_states_at_each_window_and_what_a_bui
     println!(
         "windows acknowledged {all_windows}; windows whose kept set is the kernel's {all_equal}"
     );
-    assert_eq!(all_windows, all_equal);
+    (all_windows, all_equal)
+}
+
+#[test]
+fn a_caught_up_family_holds_what_the_kernel_states_at_each_window_and_what_a_build_at_the_tip_holds()
+ {
+    let (windows, equal) = histories(1..=8, &bounds());
+    assert_eq!(windows, equal);
+}
+
+/// The first four histories again with the export cut into pages of one row, so a window walks as many pages as it
+/// has rows.
+#[test]
+fn the_same_holds_where_every_row_of_a_window_is_a_page_of_its_own() {
+    let (windows, equal) = histories(1..=4, &bounds_at(1, 64));
+    assert_eq!(windows, equal);
 }
 
 /// What a real window is handed to the writer without.
@@ -1000,4 +1018,113 @@ fn an_artifact_deletion_stops_the_family_and_a_build_at_the_tip_holds_the_kernel
     assert!(checkpoint < deletion && checkpoint >= before_deletion - 1);
     assert_ne!(kept, at_tip);
     assert_eq!(rebuilt_kept, at_tip);
+}
+
+/// A window that holds the kernel's artifact deletion, handed to the writer by a caller without the driver's refusal
+/// of such a window. The export carries no row for the deletion, so the batch is whole by the window's own row source
+/// and the family keeps the deleted text live. Held against the kernel's whole live set at the window's end the window
+/// is refused; held against the kernel's statement of the window's changes it passes, since that statement reads the
+/// row source of the export.
+#[test]
+fn a_deletion_in_a_window_is_refused_by_the_whole_set_and_passes_the_windows_changes() {
+    let dir = tempfile::tempdir().unwrap();
+    let corpus = Corpus::open(dir.path());
+    corpus.publish(
+        "first",
+        &[
+            Source::message("msg-a", 1, "first message"),
+            Source::message("msg-b", 1, "second message"),
+        ],
+    );
+    let (projection, consumer, hold) = corpus.build(dir.path(), "search");
+    let digest: String = inspect(&dir.path().join("kernel").join("kernel.sqlite"))
+        .query_row(
+            "SELECT artifact_digest FROM evidence_meta WHERE evidence_id='evidence-first-1'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    corpus
+        .kernel
+        .delete_artifact(kernel::ArtifactDeletionRequest {
+            intent: intent("delete-second"),
+            identity: kernel::ArtifactDeletionIdentity::Digest(digest),
+            kind: kernel::ArtifactDeletionKind::Delete,
+            operator_id: None,
+            target_locator: None,
+            reason: None,
+            deleted_at: 42,
+        })
+        .unwrap();
+    corpus.publish_outbox();
+    let through = corpus.tip();
+    corpus
+        .kernel
+        .extend_source_hold(
+            &consumer.binding,
+            &consumer.hold_id,
+            through,
+            hold_admission(),
+        )
+        .unwrap();
+    let rows = export_all(
+        &corpus.kernel,
+        &consumer.binding,
+        &consumer.hold_id,
+        hold.captured_at,
+        ExportWindow::Delta {
+            after: hold.snapshot,
+            through,
+        },
+        64,
+    );
+    let identities = row_identities(&rows);
+    let batch = batch_from_rows(
+        &rows,
+        &identities,
+        MutationIdentity {
+            kernel_incarnation_id: consumer.kernel_incarnation_id.clone(),
+            hold_id: consumer.hold_id.clone(),
+            snapshot_commit_seq: hold.snapshot,
+            through_commit_seq: through,
+        },
+        Some(GENERATION),
+    )
+    .unwrap();
+    let whole = stated(&corpus.kernel, through);
+    let changes = corpus
+        .kernel
+        .live_source_changes(hold.snapshot, through)
+        .unwrap();
+    let (mut moved, _) = kept_and_scanned(&projection);
+    for (class, id) in &changes.arrived {
+        moved
+            .insert(OccurrenceClass::from_code(class).unwrap(), id)
+            .unwrap();
+    }
+    for (class, id) in &changes.left {
+        moved
+            .remove(OccurrenceClass::from_code(class).unwrap(), id)
+            .unwrap();
+    }
+    let against_whole = verified(&projection, &batch, 3, &whole);
+    let against_changes = verified(&projection, &batch, 3, &moved);
+    println!(
+        "rows the window's export carries: {}; changes the kernel states for the window: {} arrived, {} left",
+        rows.len(),
+        changes.arrived.len(),
+        changes.left.len()
+    );
+    println!(
+        "live messages the kernel states at the window's end: {}; the family holds: {}",
+        whole.class(OccurrenceClass::Messages).live,
+        kept_and_scanned(&projection)
+            .0
+            .class(OccurrenceClass::Messages)
+            .live
+    );
+    println!("held against the whole live set: {against_whole:?}");
+    println!("held against the window's changes: {against_changes:?}");
+    assert!(against_whole.is_err());
+    assert_eq!(against_changes, Ok(()));
 }
