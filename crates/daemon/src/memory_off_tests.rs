@@ -1186,8 +1186,8 @@ async fn a_pass_whose_memory_switch_is_no_boolean_is_refused() {
     }
 }
 
-/// The operator's commit that archives the project, or ends its archive, over a `cli` route of its own.
-pub(super) async fn set_archive(handler: &Handler, project: &Path, archived: bool) -> Value {
+/// The operator's commit of one operation over a `cli` route of its own.
+async fn operator_commit(handler: &Handler, project: &Path, key: &str, operation: Value) -> Value {
     let route = test_route(90);
     let identity = kernel_route_fixtures::route_identity(project, "cli", "operator");
     assert!(matches!(
@@ -1195,14 +1195,19 @@ pub(super) async fn set_archive(handler: &Handler, project: &Path, archived: boo
         BindOutcome::Accept
     ));
     let root = memory_store::canonical_root(project);
-    let operation =
-        json!({"op": "archive_project", "operator_id": "operator-1", "archived": archived});
-    let key = if archived { "archive" } else { "restore" };
     let request =
         kernel_route_fixtures::commit_request(&root, "operator", key, vec![operation], Vec::new());
     let answer = answer_of(handler.dispatch_value(route, request).await);
     handler.unbind_route(route);
     answer
+}
+
+/// The operator's commit that archives the project, or ends its archive.
+pub(super) async fn set_archive(handler: &Handler, project: &Path, archived: bool) -> Value {
+    let operation =
+        json!({"op": "archive_project", "operator_id": "operator-1", "archived": archived});
+    let key = if archived { "archive" } else { "restore" };
+    operator_commit(handler, project, key, operation).await
 }
 
 /// Archives the project and restores it, and answers the time of the restore.
@@ -1779,6 +1784,41 @@ async fn what_is_typed_while_archived_is_not_read_into_memory_later() {
         let told = json!({"state": "accepted", "jobs": [], "came_on_ms": 1});
         assert_eq!(offer(4321, Some(meanwhile)).await, told);
     }
+}
+
+/// A delete of the project between the archive and the restore leaves the restore its time: what was typed under the
+/// archive is passed over where the harness offers it again behind the restore, by its own request and by a pass's
+/// checkpoint. Rejects a delete that takes the archive with the project's records, behind which a restore sets no time.
+#[tokio::test]
+async fn what_is_typed_while_archived_stays_unread_behind_a_delete_and_the_restore() {
+    let (handler, _producer, store, _dir, project) = session_over(Some(WHOLE)).await;
+    let offer = async |said_at_ms: i64| {
+        let text = "Use port 4321 for staging.";
+        let message =
+            json!({"id": "u1", "role": "user", "text": text, "created_at_ms": said_at_ms});
+        let typed = json!({"method": "memory.capture", "session_id": "ses", "messages": [message]});
+        let answer = tool_body(handler.dispatch_value(test_route(7), typed).await);
+        let reply = capture_ingress("m1", "assistant", "Staging uses port 4321.", 1);
+        let mut pass = serde_json::to_value(capture_transform_request(&[reply])).unwrap();
+        pass["native_messages"][0]["message"]["timestamp"] = json!(said_at_ms);
+        let served = call_transform_request(&handler, pass).await;
+        assert_eq!(served["status"], "ok", "{served}");
+        handler.tasks.close();
+        handler.tasks.wait().await;
+        answer
+    };
+    set_archive(&handler, &project, true).await;
+    let meanwhile = now_ms();
+    assert_eq!(offer(meanwhile).await["state"], "disabled");
+    let delete = json!({"op": "erase_project", "operator_id": "operator-1"});
+    let deleted = operator_commit(&handler, &project, "delete", delete).await;
+    // The delete has taken the project's records. This handler has no data home, so it cannot tell of a projection.
+    assert_eq!(deleted["erase"]["cause"], "search_projection", "{deleted}");
+    let restored = set_archive(&handler, &project, false).await;
+    assert_eq!(restored["archive"]["state"], "open", "{restored}");
+    let passed_over = json!({"state": "accepted", "jobs": []});
+    assert_eq!(offer(meanwhile).await, passed_over);
+    assert_eq!(queued_texts(&store, &capture_key(&project)), [""; 0]);
 }
 
 /// A message that waited at the archive is handed out behind the restore. One that was first queued while the project was
