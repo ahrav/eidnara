@@ -5,7 +5,7 @@
   {
    "n": 1,
    "label": "by the document 1",
-   "at": "2026-12-30T20:06:23.877Z",
+   "at": "2026-12-30T20:37:24.750Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-c08",
@@ -50,7 +50,7 @@
      "state": "idle"
     },
     "materialize_reason": "first_render",
-    "output_revision": "40be-18f620d11f3e7b99-1",
+    "output_revision": "5fb1-18f6228264071f53-1",
     "reconcile_pending": false,
     "row_version": 1,
     "served_from": "transform",
@@ -92,7 +92,7 @@
   {
    "n": 2,
    "label": "by the document 2",
-   "at": "2026-12-30T20:06:24.159Z",
+   "at": "2026-12-30T20:37:25.033Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-c08",
@@ -100,7 +100,7 @@
     "base_revision": "h365-h365-c08-2-4c349c6b764a025a",
     "serializer_profile": "pi",
     "render_config": "h365",
-    "previous_output_revision": "40be-18f620d11f3e7b99-1",
+    "previous_output_revision": "5fb1-18f6228264071f53-1",
     "usage": {
      "current_total_input_tokens": 60200,
      "context_limit_tokens": 70000
@@ -141,7 +141,7 @@
      "state": "idle"
     },
     "materialize_reason": "coverage_fold",
-    "output_revision": "40be-18f620d11f3e7b99-2",
+    "output_revision": "5fb1-18f6228264071f53-2",
     "reconcile_pending": false,
     "row_version": 7,
     "served_from": "transform",
@@ -185,7 +185,7 @@
   {
    "n": 3,
    "label": "by the document 3",
-   "at": "2026-12-30T20:06:24.346Z",
+   "at": "2026-12-30T20:37:25.219Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-c08",
@@ -196,7 +196,7 @@
     "base_revision": "h365-h365-c08-3-75033ff312cc3a68",
     "serializer_profile": "pi",
     "render_config": "h365",
-    "previous_output_revision": "40be-18f620d11f3e7b99-2",
+    "previous_output_revision": "5fb1-18f6228264071f53-2",
     "usage": {
      "current_total_input_tokens": 60200,
      "context_limit_tokens": 70000
@@ -237,7 +237,7 @@
      "state": "idle"
     },
     "materialize_reason": "coverage_fold",
-    "output_revision": "40be-18f620d11f3e7b99-3",
+    "output_revision": "5fb1-18f6228264071f53-3",
     "reconcile_pending": false,
     "row_version": 13,
     "served_from": "transform",
@@ -282,7 +282,7 @@
   {
    "n": 4,
    "label": "by the document 4",
-   "at": "2026-12-30T20:06:24.524Z",
+   "at": "2026-12-30T20:37:25.395Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-c08",
@@ -293,7 +293,7 @@
     "base_revision": "h365-h365-c08-4-fabbab0d6251d02b",
     "serializer_profile": "pi",
     "render_config": "h365",
-    "previous_output_revision": "40be-18f620d11f3e7b99-3",
+    "previous_output_revision": "5fb1-18f6228264071f53-3",
     "usage": {
      "current_total_input_tokens": 60200,
      "context_limit_tokens": 70000
@@ -334,7 +334,7 @@
      "state": "idle"
     },
     "materialize_reason": "coverage_fold",
-    "output_revision": "40be-18f620d11f3e7b99-4",
+    "output_revision": "5fb1-18f6228264071f53-4",
     "reconcile_pending": false,
     "row_version": 19,
     "served_from": "transform",
@@ -380,7 +380,7 @@
   {
    "n": 5,
    "label": "declares the oldest listed boundary",
-   "at": "2026-12-30T20:06:24.691Z",
+   "at": "2026-12-30T20:37:25.562Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-c08",
@@ -391,7 +391,7 @@
     "base_revision": "h365-h365-c08-5-de8ad90fc9dd1b8e",
     "serializer_profile": "pi",
     "render_config": "h365",
-    "previous_output_revision": "40be-18f620d11f3e7b99-4",
+    "previous_output_revision": "5fb1-18f6228264071f53-4",
     "usage": {
      "current_total_input_tokens": 60200,
      "context_limit_tokens": 70000
@@ -432,7 +432,7 @@
      "state": "idle"
     },
     "materialize_reason": "coverage_fold",
-    "output_revision": "40be-18f620d11f3e7b99-5",
+    "output_revision": "5fb1-18f6228264071f53-5",
     "reconcile_pending": false,
     "row_version": 25,
     "served_from": "transform",
@@ -479,7 +479,7 @@
   {
    "n": 6,
    "label": "the next pass by the document",
-   "at": "2026-12-30T20:06:24.853Z",
+   "at": "2026-12-30T20:37:25.724Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-c08",
@@ -490,7 +490,7 @@
     "base_revision": "h365-h365-c08-6-f18aba69049b1e2b",
     "serializer_profile": "pi",
     "render_config": "h365",
-    "previous_output_revision": "40be-18f620d11f3e7b99-5",
+    "previous_output_revision": "5fb1-18f6228264071f53-5",
     "usage": {
      "current_total_input_tokens": 60200,
      "context_limit_tokens": 70000
@@ -531,7 +531,7 @@
      "state": "idle"
     },
     "materialize_reason": "coverage_fold",
-    "output_revision": "40be-18f620d11f3e7b99-6",
+    "output_revision": "5fb1-18f6228264071f53-6",
     "reconcile_pending": false,
     "row_version": 31,
     "served_from": "transform",
@@ -579,7 +579,7 @@
  ],
  "looks": [
   {
-   "at": "2026-12-30T20:06:24.152Z",
+   "at": "2026-12-30T20:37:25.025Z",
    "label": "behind: by the document 1",
    "segments": [
     {
@@ -592,7 +592,7 @@
    "anchors": []
   },
   {
-   "at": "2026-12-30T20:06:24.337Z",
+   "at": "2026-12-30T20:37:25.212Z",
    "label": "behind: by the document 2",
    "segments": [
     {
@@ -615,7 +615,7 @@
    ]
   },
   {
-   "at": "2026-12-30T20:06:24.515Z",
+   "at": "2026-12-30T20:37:25.387Z",
    "label": "behind: by the document 3",
    "segments": [
     {
@@ -647,7 +647,7 @@
    ]
   },
   {
-   "at": "2026-12-30T20:06:24.679Z",
+   "at": "2026-12-30T20:37:25.549Z",
    "label": "behind: by the document 4",
    "segments": [
     {
@@ -688,7 +688,7 @@
    ]
   },
   {
-   "at": "2026-12-30T20:06:24.685Z",
+   "at": "2026-12-30T20:37:25.555Z",
    "label": "the anchors ahead of the stale declaration",
    "segments": [
     {
@@ -729,7 +729,7 @@
    ]
   },
   {
-   "at": "2026-12-30T20:06:24.846Z",
+   "at": "2026-12-30T20:37:25.718Z",
    "label": "behind: declares the oldest listed boundary",
    "segments": [
     {
@@ -779,7 +779,7 @@
    ]
   },
   {
-   "at": "2026-12-30T20:06:24.991Z",
+   "at": "2026-12-30T20:37:25.862Z",
    "label": "behind: the next pass by the document",
    "segments": [
     {

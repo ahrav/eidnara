@@ -5,7 +5,7 @@
   {
    "n": 1,
    "label": "396 short messages, 1,000 of 200,000 told",
-   "at": "2026-12-30T20:12:50.916Z",
+   "at": "2026-12-30T20:37:36.965Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-s10d",
@@ -44,7 +44,7 @@
      "state": "idle"
     },
     "materialize_reason": "first_render",
-    "output_revision": "458e-18f6212b3cb465ea-1",
+    "output_revision": "6235-18f622853c409bbe-1",
     "reconcile_pending": false,
     "row_version": 1,
     "served_from": "transform",
@@ -86,7 +86,7 @@
   {
    "n": 2,
    "label": "398 short messages, 1,000 of 200,000 told",
-   "at": "2026-12-30T20:12:51.071Z",
+   "at": "2026-12-30T20:37:37.117Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-s10d",
@@ -94,7 +94,7 @@
     "base_revision": "h365-h365-s10d-2-ba6ba0cff14877ca",
     "serializer_profile": "pi",
     "render_config": "h365",
-    "previous_output_revision": "458e-18f6212b3cb465ea-1",
+    "previous_output_revision": "6235-18f622853c409bbe-1",
     "usage": {
      "current_total_input_tokens": 1000,
      "context_limit_tokens": 200000
@@ -125,7 +125,7 @@
      "reason": null,
      "state": "idle"
     },
-    "output_revision": "458e-18f6212b3cb465ea-2",
+    "output_revision": "6235-18f622853c409bbe-2",
     "reconcile_pending": false,
     "row_version": 3,
     "served_from": "transform",
@@ -167,7 +167,7 @@
   {
    "n": 3,
    "label": "400 short messages, 1,000 of 200,000 told",
-   "at": "2026-12-30T20:12:51.129Z",
+   "at": "2026-12-30T20:37:37.174Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-s10d",
@@ -175,7 +175,7 @@
     "base_revision": "h365-h365-s10d-3-176c4f5b665922df",
     "serializer_profile": "pi",
     "render_config": "h365",
-    "previous_output_revision": "458e-18f6212b3cb465ea-2",
+    "previous_output_revision": "6235-18f622853c409bbe-2",
     "usage": {
      "current_total_input_tokens": 1000,
      "context_limit_tokens": 200000
@@ -212,7 +212,7 @@
      "reason": "cold_import",
      "state": "idle"
     },
-    "output_revision": "458e-18f6212b3cb465ea-3",
+    "output_revision": "6235-18f622853c409bbe-3",
     "reconcile_pending": false,
     "row_version": 4,
     "served_from": "transform",
@@ -254,7 +254,7 @@
   {
    "n": 4,
    "label": "402 short messages, 1,000 of 200,000 told",
-   "at": "2026-12-30T20:12:51.320Z",
+   "at": "2026-12-30T20:37:37.361Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-s10d",
@@ -262,7 +262,7 @@
     "base_revision": "h365-h365-s10d-4-7f906f8650eb5a90",
     "serializer_profile": "pi",
     "render_config": "h365",
-    "previous_output_revision": "458e-18f6212b3cb465ea-3",
+    "previous_output_revision": "6235-18f622853c409bbe-3",
     "usage": {
      "current_total_input_tokens": 1000,
      "context_limit_tokens": 200000
@@ -297,7 +297,7 @@
      "state": "idle"
     },
     "materialize_reason": "coverage_fold",
-    "output_revision": "458e-18f6212b3cb465ea-4",
+    "output_revision": "6235-18f622853c409bbe-4",
     "reconcile_pending": false,
     "row_version": 10,
     "served_from": "transform",
@@ -341,7 +341,7 @@
   {
    "n": 5,
    "label": "404 short messages, 1,000 of 200,000 told",
-   "at": "2026-12-30T20:12:51.387Z",
+   "at": "2026-12-30T20:37:37.428Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-s10d",
@@ -352,7 +352,7 @@
     "base_revision": "h365-h365-s10d-5-8ed4fab3785f91cb",
     "serializer_profile": "pi",
     "render_config": "h365",
-    "previous_output_revision": "458e-18f6212b3cb465ea-4",
+    "previous_output_revision": "6235-18f622853c409bbe-4",
     "usage": {
      "current_total_input_tokens": 1000,
      "context_limit_tokens": 200000
@@ -386,7 +386,7 @@
      "reason": null,
      "state": "idle"
     },
-    "output_revision": "458e-18f6212b3cb465ea-5",
+    "output_revision": "6235-18f622853c409bbe-5",
     "reconcile_pending": false,
     "row_version": 12,
     "served_from": "transform",
@@ -430,7 +430,7 @@
   {
    "n": 6,
    "label": "406 short messages, 1,000 of 200,000 told",
-   "at": "2026-12-30T20:12:51.427Z",
+   "at": "2026-12-30T20:37:37.468Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-s10d",
@@ -441,7 +441,7 @@
     "base_revision": "h365-h365-s10d-6-74349bae80654330",
     "serializer_profile": "pi",
     "render_config": "h365",
-    "previous_output_revision": "458e-18f6212b3cb465ea-5",
+    "previous_output_revision": "6235-18f622853c409bbe-5",
     "usage": {
      "current_total_input_tokens": 1000,
      "context_limit_tokens": 200000
@@ -475,7 +475,7 @@
      "reason": null,
      "state": "idle"
     },
-    "output_revision": "458e-18f6212b3cb465ea-6",
+    "output_revision": "6235-18f622853c409bbe-6",
     "reconcile_pending": false,
     "row_version": 13,
     "served_from": "transform",
@@ -519,21 +519,21 @@
  ],
  "looks": [
   {
-   "at": "2026-12-30T20:12:51.063Z",
+   "at": "2026-12-30T20:37:37.111Z",
    "label": "behind: pass 1",
    "segments": [],
    "run_alive": false,
    "anchors": []
   },
   {
-   "at": "2026-12-30T20:12:51.123Z",
+   "at": "2026-12-30T20:37:37.168Z",
    "label": "behind: pass 2",
    "segments": [],
    "run_alive": false,
    "anchors": []
   },
   {
-   "at": "2026-12-30T20:12:51.313Z",
+   "at": "2026-12-30T20:37:37.354Z",
    "label": "behind: pass 3",
    "segments": [
     {
@@ -546,7 +546,7 @@
    "anchors": []
   },
   {
-   "at": "2026-12-30T20:12:51.380Z",
+   "at": "2026-12-30T20:37:37.422Z",
    "label": "behind: pass 4",
    "segments": [
     {
@@ -564,7 +564,7 @@
    ]
   },
   {
-   "at": "2026-12-30T20:12:51.421Z",
+   "at": "2026-12-30T20:37:37.462Z",
    "label": "behind: pass 5",
    "segments": [
     {
@@ -582,7 +582,7 @@
    ]
   },
   {
-   "at": "2026-12-30T20:12:51.460Z",
+   "at": "2026-12-30T20:37:37.502Z",
    "label": "behind: pass 6",
    "segments": [
     {

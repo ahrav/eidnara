@@ -5,7 +5,7 @@
   {
    "n": 1,
    "label": "by the document 1",
-   "at": "2026-12-30T20:06:25.176Z",
+   "at": "2026-12-30T20:37:26.056Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-c09",
@@ -50,7 +50,7 @@
      "state": "idle"
     },
     "materialize_reason": "first_render",
-    "output_revision": "40f3-18f620d16d78daa9-1",
+    "output_revision": "5fe6-18f62282b1f1fafb-1",
     "reconcile_pending": false,
     "row_version": 1,
     "served_from": "transform",
@@ -92,7 +92,7 @@
   {
    "n": 2,
    "label": "by the document 2",
-   "at": "2026-12-30T20:06:25.458Z",
+   "at": "2026-12-30T20:37:26.339Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-c09",
@@ -100,7 +100,7 @@
     "base_revision": "h365-h365-c09-2-4c349c6b764a025a",
     "serializer_profile": "pi",
     "render_config": "h365",
-    "previous_output_revision": "40f3-18f620d16d78daa9-1",
+    "previous_output_revision": "5fe6-18f62282b1f1fafb-1",
     "usage": {
      "current_total_input_tokens": 60200,
      "context_limit_tokens": 70000
@@ -141,7 +141,7 @@
      "state": "idle"
     },
     "materialize_reason": "coverage_fold",
-    "output_revision": "40f3-18f620d16d78daa9-2",
+    "output_revision": "5fe6-18f62282b1f1fafb-2",
     "reconcile_pending": false,
     "row_version": 7,
     "served_from": "transform",
@@ -185,7 +185,7 @@
   {
    "n": 3,
    "label": "by the document 3",
-   "at": "2026-12-30T20:06:25.645Z",
+   "at": "2026-12-30T20:37:26.527Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-c09",
@@ -196,7 +196,7 @@
     "base_revision": "h365-h365-c09-3-75033ff312cc3a68",
     "serializer_profile": "pi",
     "render_config": "h365",
-    "previous_output_revision": "40f3-18f620d16d78daa9-2",
+    "previous_output_revision": "5fe6-18f62282b1f1fafb-2",
     "usage": {
      "current_total_input_tokens": 60200,
      "context_limit_tokens": 70000
@@ -237,7 +237,7 @@
      "state": "idle"
     },
     "materialize_reason": "coverage_fold",
-    "output_revision": "40f3-18f620d16d78daa9-3",
+    "output_revision": "5fe6-18f62282b1f1fafb-3",
     "reconcile_pending": false,
     "row_version": 13,
     "served_from": "transform",
@@ -282,7 +282,7 @@
   {
    "n": 4,
    "label": "declares a sequence that names no segment",
-   "at": "2026-12-30T20:06:25.818Z",
+   "at": "2026-12-30T20:37:26.699Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-c09",
@@ -293,7 +293,7 @@
     "base_revision": "h365-h365-c09-4-fabbab0d6251d02b",
     "serializer_profile": "pi",
     "render_config": "h365",
-    "previous_output_revision": "40f3-18f620d16d78daa9-3",
+    "previous_output_revision": "5fe6-18f62282b1f1fafb-3",
     "usage": {
      "current_total_input_tokens": 60200,
      "context_limit_tokens": 70000
@@ -321,7 +321,7 @@
   {
    "n": 5,
    "label": "sent again with the rediscovered boundary",
-   "at": "2026-12-30T20:06:25.848Z",
+   "at": "2026-12-30T20:37:26.729Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-c09",
@@ -332,7 +332,7 @@
     "base_revision": "h365-h365-c09-5-fabbab0d6251d02b",
     "serializer_profile": "pi",
     "render_config": "h365",
-    "previous_output_revision": "40f3-18f620d16d78daa9-3",
+    "previous_output_revision": "5fe6-18f62282b1f1fafb-3",
     "usage": {
      "current_total_input_tokens": 60200,
      "context_limit_tokens": 70000
@@ -373,7 +373,7 @@
      "state": "idle"
     },
     "materialize_reason": "coverage_fold",
-    "output_revision": "40f3-18f620d16d78daa9-4",
+    "output_revision": "5fe6-18f62282b1f1fafb-4",
     "reconcile_pending": false,
     "row_version": 19,
     "served_from": "transform",
@@ -419,7 +419,7 @@
   {
    "n": 6,
    "label": "declares a message that ends no segment",
-   "at": "2026-12-30T20:06:25.948Z",
+   "at": "2026-12-30T20:37:26.828Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-c09",
@@ -430,7 +430,7 @@
     "base_revision": "h365-h365-c09-6-82c074d4fde37fa1",
     "serializer_profile": "pi",
     "render_config": "h365",
-    "previous_output_revision": "40f3-18f620d16d78daa9-4",
+    "previous_output_revision": "5fe6-18f62282b1f1fafb-4",
     "usage": {
      "current_total_input_tokens": 60200,
      "context_limit_tokens": 70000
@@ -458,7 +458,7 @@
  ],
  "looks": [
   {
-   "at": "2026-12-30T20:06:25.451Z",
+   "at": "2026-12-30T20:37:26.332Z",
    "label": "behind: by the document 1",
    "segments": [
     {
@@ -471,7 +471,7 @@
    "anchors": []
   },
   {
-   "at": "2026-12-30T20:06:25.637Z",
+   "at": "2026-12-30T20:37:26.519Z",
    "label": "behind: by the document 2",
    "segments": [
     {
@@ -494,7 +494,7 @@
    ]
   },
   {
-   "at": "2026-12-30T20:06:25.811Z",
+   "at": "2026-12-30T20:37:26.692Z",
    "label": "behind: by the document 3",
    "segments": [
     {
@@ -526,7 +526,7 @@
    ]
   },
   {
-   "at": "2026-12-30T20:06:25.838Z",
+   "at": "2026-12-30T20:37:26.719Z",
    "label": "behind: declares a sequence that names no segment",
    "segments": [
     {
@@ -558,7 +558,7 @@
    ]
   },
   {
-   "at": "2026-12-30T20:06:25.843Z",
+   "at": "2026-12-30T20:37:26.724Z",
    "label": "rediscovery",
    "segments": [
     {
@@ -590,7 +590,7 @@
    ]
   },
   {
-   "at": "2026-12-30T20:06:26.033Z",
+   "at": "2026-12-30T20:37:26.913Z",
    "label": "behind: declares a message that ends no segment",
    "segments": [
     {

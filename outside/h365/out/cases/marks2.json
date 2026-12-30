@@ -5,7 +5,7 @@
   {
    "n": 1,
    "label": "pass 1",
-   "at": "2026-12-30T20:22:30.703Z",
+   "at": "2026-12-30T20:37:38.033Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-marks2",
@@ -50,7 +50,7 @@
      "state": "idle"
     },
     "materialize_reason": "first_render",
-    "output_revision": "558b-18f621b23a843cae-1",
+    "output_revision": "62a6-18f622857bc21861-1",
     "reconcile_pending": false,
     "row_version": 1,
     "served_from": "transform",
@@ -92,7 +92,7 @@
   {
    "n": 2,
    "label": "pass 2",
-   "at": "2026-12-30T20:22:30.985Z",
+   "at": "2026-12-30T20:37:38.308Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-marks2",
@@ -100,7 +100,7 @@
     "base_revision": "h365-h365-marks2-2-3c7eeb71625bba5a",
     "serializer_profile": "pi",
     "render_config": "h365",
-    "previous_output_revision": "558b-18f621b23a843cae-1",
+    "previous_output_revision": "62a6-18f622857bc21861-1",
     "usage": {
      "current_total_input_tokens": 60200,
      "context_limit_tokens": 70000
@@ -141,7 +141,7 @@
      "state": "idle"
     },
     "materialize_reason": "coverage_fold",
-    "output_revision": "558b-18f621b23a843cae-2",
+    "output_revision": "62a6-18f622857bc21861-2",
     "reconcile_pending": false,
     "row_version": 7,
     "served_from": "transform",
@@ -185,7 +185,7 @@
   {
    "n": 3,
    "label": "pass 3",
-   "at": "2026-12-30T20:22:31.169Z",
+   "at": "2026-12-30T20:37:38.492Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-marks2",
@@ -196,7 +196,7 @@
     "base_revision": "h365-h365-marks2-3-b4aff0785e11edb8",
     "serializer_profile": "pi",
     "render_config": "h365",
-    "previous_output_revision": "558b-18f621b23a843cae-2",
+    "previous_output_revision": "62a6-18f622857bc21861-2",
     "usage": {
      "current_total_input_tokens": 60200,
      "context_limit_tokens": 70000
@@ -237,7 +237,7 @@
      "state": "idle"
     },
     "materialize_reason": "coverage_fold",
-    "output_revision": "558b-18f621b23a843cae-3",
+    "output_revision": "62a6-18f622857bc21861-3",
     "reconcile_pending": false,
     "row_version": 13,
     "served_from": "transform",
@@ -282,7 +282,7 @@
  ],
  "looks": [
   {
-   "at": "2026-12-30T20:22:30.976Z",
+   "at": "2026-12-30T20:37:38.301Z",
    "label": "behind: pass 1",
    "segments": [
     {
@@ -295,7 +295,7 @@
    "anchors": []
   },
   {
-   "at": "2026-12-30T20:22:31.161Z",
+   "at": "2026-12-30T20:37:38.484Z",
    "label": "behind: pass 2",
    "segments": [
     {
@@ -318,7 +318,7 @@
    ]
   },
   {
-   "at": "2026-12-30T20:22:31.329Z",
+   "at": "2026-12-30T20:37:38.652Z",
    "label": "behind: pass 3",
    "segments": [
     {

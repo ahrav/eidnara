@@ -5,7 +5,7 @@
   {
    "n": 1,
    "label": "450 short messages, no usage told",
-   "at": "2026-12-30T20:11:22.156Z",
+   "at": "2026-12-30T20:37:34.475Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-s10",
@@ -46,7 +46,7 @@
      "state": "idle"
     },
     "materialize_reason": "first_render",
-    "output_revision": "4475-18f62116922a8d61-1",
+    "output_revision": "61a0-18f62284a7cdc007-1",
     "reconcile_pending": false,
     "row_version": 1,
     "served_from": "transform",
@@ -88,7 +88,7 @@
   {
    "n": 2,
    "label": "two more, no usage told (1)",
-   "at": "2026-12-30T20:11:22.445Z",
+   "at": "2026-12-30T20:37:34.763Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-s10",
@@ -96,7 +96,7 @@
     "base_revision": "h365-h365-s10-2-fb7b236e1ba7b4eb",
     "serializer_profile": "pi",
     "render_config": "h365",
-    "previous_output_revision": "4475-18f62116922a8d61-1"
+    "previous_output_revision": "61a0-18f62284a7cdc007-1"
    },
    "window": {
     "from": "m1",
@@ -127,7 +127,7 @@
      "state": "idle"
     },
     "materialize_reason": "coverage_fold",
-    "output_revision": "4475-18f62116922a8d61-2",
+    "output_revision": "61a0-18f62284a7cdc007-2",
     "reconcile_pending": false,
     "row_version": 7,
     "served_from": "transform",
@@ -171,7 +171,7 @@
   {
    "n": 3,
    "label": "two more, no usage told (2)",
-   "at": "2026-12-30T20:11:22.517Z",
+   "at": "2026-12-30T20:37:34.834Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-s10",
@@ -182,7 +182,7 @@
     "base_revision": "h365-h365-s10-3-8ecf341464a9fbd8",
     "serializer_profile": "pi",
     "render_config": "h365",
-    "previous_output_revision": "4475-18f62116922a8d61-2"
+    "previous_output_revision": "61a0-18f62284a7cdc007-2"
    },
    "window": {
     "from": "m250",
@@ -212,7 +212,7 @@
      "reason": null,
      "state": "idle"
     },
-    "output_revision": "4475-18f62116922a8d61-3",
+    "output_revision": "61a0-18f62284a7cdc007-3",
     "reconcile_pending": false,
     "row_version": 9,
     "served_from": "transform",
@@ -256,7 +256,7 @@
   {
    "n": 4,
    "label": "two more, no usage told (3)",
-   "at": "2026-12-30T20:11:22.557Z",
+   "at": "2026-12-30T20:37:34.874Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-s10",
@@ -267,7 +267,7 @@
     "base_revision": "h365-h365-s10-4-af067d3d1e5f768e",
     "serializer_profile": "pi",
     "render_config": "h365",
-    "previous_output_revision": "4475-18f62116922a8d61-3"
+    "previous_output_revision": "61a0-18f62284a7cdc007-3"
    },
    "window": {
     "from": "m250",
@@ -297,7 +297,7 @@
      "reason": null,
      "state": "idle"
     },
-    "output_revision": "4475-18f62116922a8d61-4",
+    "output_revision": "61a0-18f62284a7cdc007-4",
     "reconcile_pending": false,
     "row_version": 10,
     "served_from": "transform",
@@ -341,7 +341,7 @@
  ],
  "looks": [
   {
-   "at": "2026-12-30T20:11:22.438Z",
+   "at": "2026-12-30T20:37:34.756Z",
    "label": "behind: 450 short messages",
    "segments": [
     {
@@ -354,7 +354,7 @@
    "anchors": []
   },
   {
-   "at": "2026-12-30T20:11:22.511Z",
+   "at": "2026-12-30T20:37:34.829Z",
    "label": "behind: two more (1)",
    "segments": [
     {
@@ -372,7 +372,7 @@
    ]
   },
   {
-   "at": "2026-12-30T20:11:22.551Z",
+   "at": "2026-12-30T20:37:34.868Z",
    "label": "behind: two more (2)",
    "segments": [
     {
@@ -390,7 +390,7 @@
    ]
   },
   {
-   "at": "2026-12-30T20:11:22.590Z",
+   "at": "2026-12-30T20:37:34.906Z",
    "label": "behind: two more (3)",
    "segments": [
     {

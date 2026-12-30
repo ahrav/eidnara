@@ -5,7 +5,7 @@
   {
    "n": 1,
    "label": "by the document 1",
-   "at": "2026-12-30T20:06:26.228Z",
+   "at": "2026-12-30T20:37:27.108Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-c10",
@@ -50,7 +50,7 @@
      "state": "idle"
     },
     "materialize_reason": "first_render",
-    "output_revision": "4122-18f620d1ab83c526-1",
+    "output_revision": "6015-18f62282f0b892a1-1",
     "reconcile_pending": false,
     "row_version": 1,
     "served_from": "transform",
@@ -92,7 +92,7 @@
   {
    "n": 2,
    "label": "by the document 2",
-   "at": "2026-12-30T20:06:26.511Z",
+   "at": "2026-12-30T20:37:27.391Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-c10",
@@ -100,7 +100,7 @@
     "base_revision": "h365-h365-c10-2-4c349c6b764a025a",
     "serializer_profile": "pi",
     "render_config": "h365",
-    "previous_output_revision": "4122-18f620d1ab83c526-1",
+    "previous_output_revision": "6015-18f62282f0b892a1-1",
     "usage": {
      "current_total_input_tokens": 60200,
      "context_limit_tokens": 70000
@@ -141,7 +141,7 @@
      "state": "idle"
     },
     "materialize_reason": "coverage_fold",
-    "output_revision": "4122-18f620d1ab83c526-2",
+    "output_revision": "6015-18f62282f0b892a1-2",
     "reconcile_pending": false,
     "row_version": 7,
     "served_from": "transform",
@@ -185,7 +185,7 @@
   {
    "n": 3,
    "label": "the whole array under a declared boundary",
-   "at": "2026-12-30T20:06:26.696Z",
+   "at": "2026-12-30T20:37:27.576Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-c10",
@@ -196,7 +196,7 @@
     "base_revision": "h365-h365-c10-3-941091ef2013c1b9",
     "serializer_profile": "pi",
     "render_config": "h365",
-    "previous_output_revision": "4122-18f620d1ab83c526-2",
+    "previous_output_revision": "6015-18f62282f0b892a1-2",
     "usage": {
      "current_total_input_tokens": 60200,
      "context_limit_tokens": 70000
@@ -217,7 +217,7 @@
   {
    "n": 4,
    "label": "once more without a boundary",
-   "at": "2026-12-30T20:06:26.732Z",
+   "at": "2026-12-30T20:37:27.613Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-c10",
@@ -225,7 +225,7 @@
     "base_revision": "h365-h365-c10-4-941091ef2013c1b9",
     "serializer_profile": "pi",
     "render_config": "h365",
-    "previous_output_revision": "4122-18f620d1ab83c526-2",
+    "previous_output_revision": "6015-18f62282f0b892a1-2",
     "usage": {
      "current_total_input_tokens": 60200,
      "context_limit_tokens": 70000
@@ -266,7 +266,7 @@
      "state": "idle"
     },
     "materialize_reason": "coverage_fold",
-    "output_revision": "4122-18f620d1ab83c526-3",
+    "output_revision": "6015-18f62282f0b892a1-3",
     "reconcile_pending": false,
     "row_version": 13,
     "served_from": "transform",
@@ -311,7 +311,7 @@
  ],
  "looks": [
   {
-   "at": "2026-12-30T20:06:26.503Z",
+   "at": "2026-12-30T20:37:27.383Z",
    "label": "behind: by the document 1",
    "segments": [
     {
@@ -324,7 +324,7 @@
    "anchors": []
   },
   {
-   "at": "2026-12-30T20:06:26.688Z",
+   "at": "2026-12-30T20:37:27.568Z",
    "label": "behind: by the document 2",
    "segments": [
     {
@@ -347,7 +347,7 @@
    ]
   },
   {
-   "at": "2026-12-30T20:06:26.724Z",
+   "at": "2026-12-30T20:37:27.604Z",
    "label": "behind: the whole array under a declared boundary",
    "segments": [
     {
@@ -370,7 +370,7 @@
    ]
   },
   {
-   "at": "2026-12-30T20:06:26.902Z",
+   "at": "2026-12-30T20:37:27.781Z",
    "label": "behind: once more without a boundary",
    "segments": [
     {

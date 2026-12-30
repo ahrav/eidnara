@@ -5,7 +5,7 @@
   {
    "n": 1,
    "label": "turn 1, answer not applied",
-   "at": "2026-12-30T20:06:16.957Z",
+   "at": "2026-12-30T20:37:17.850Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-c02",
@@ -50,7 +50,7 @@
      "state": "idle"
     },
     "materialize_reason": "first_render",
-    "output_revision": "3f92-18f620cf82d78635-1",
+    "output_revision": "5e85-18f62280c8aafd8a-1",
     "reconcile_pending": false,
     "row_version": 1,
     "served_from": "transform",
@@ -66,7 +66,7 @@
   {
    "n": 2,
    "label": "turn 2, answer not applied",
-   "at": "2026-12-30T20:06:17.240Z",
+   "at": "2026-12-30T20:37:18.132Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-c02",
@@ -114,7 +114,7 @@
      "state": "idle"
     },
     "materialize_reason": "coverage_fold",
-    "output_revision": "3f92-18f620cf82d78635-2",
+    "output_revision": "5e85-18f62280c8aafd8a-2",
     "reconcile_pending": false,
     "row_version": 7,
     "served_from": "transform",
@@ -130,7 +130,7 @@
   {
    "n": 3,
    "label": "turn 3, answer not applied",
-   "at": "2026-12-30T20:06:17.426Z",
+   "at": "2026-12-30T20:37:18.317Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-c02",
@@ -178,7 +178,7 @@
      "state": "idle"
     },
     "materialize_reason": "coverage_fold",
-    "output_revision": "3f92-18f620cf82d78635-3",
+    "output_revision": "5e85-18f62280c8aafd8a-3",
     "reconcile_pending": false,
     "row_version": 13,
     "served_from": "transform",
@@ -194,7 +194,7 @@
   {
    "n": 4,
    "label": "turn 4, answer not applied",
-   "at": "2026-12-30T20:06:17.604Z",
+   "at": "2026-12-30T20:37:18.496Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-c02",
@@ -242,7 +242,7 @@
      "state": "idle"
     },
     "materialize_reason": "coverage_fold",
-    "output_revision": "3f92-18f620cf82d78635-4",
+    "output_revision": "5e85-18f62280c8aafd8a-4",
     "reconcile_pending": false,
     "row_version": 19,
     "served_from": "transform",
@@ -258,7 +258,7 @@
   {
    "n": 5,
    "label": "turn 5, answer not applied",
-   "at": "2026-12-30T20:06:17.775Z",
+   "at": "2026-12-30T20:37:18.666Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-c02",
@@ -306,7 +306,7 @@
      "state": "idle"
     },
     "materialize_reason": "coverage_fold",
-    "output_revision": "3f92-18f620cf82d78635-5",
+    "output_revision": "5e85-18f62280c8aafd8a-5",
     "reconcile_pending": false,
     "row_version": 25,
     "served_from": "transform",
@@ -322,7 +322,7 @@
   {
    "n": 6,
    "label": "turn 6, answer not applied",
-   "at": "2026-12-30T20:06:17.940Z",
+   "at": "2026-12-30T20:37:18.833Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-c02",
@@ -370,7 +370,7 @@
      "state": "idle"
     },
     "materialize_reason": "coverage_fold",
-    "output_revision": "3f92-18f620cf82d78635-6",
+    "output_revision": "5e85-18f62280c8aafd8a-6",
     "reconcile_pending": false,
     "row_version": 31,
     "served_from": "transform",
@@ -386,7 +386,7 @@
  ],
  "looks": [
   {
-   "at": "2026-12-30T20:06:17.232Z",
+   "at": "2026-12-30T20:37:18.124Z",
    "label": "behind: turn 1, answer not applied",
    "segments": [
     {
@@ -399,7 +399,7 @@
    "anchors": []
   },
   {
-   "at": "2026-12-30T20:06:17.417Z",
+   "at": "2026-12-30T20:37:18.308Z",
    "label": "behind: turn 2, answer not applied",
    "segments": [
     {
@@ -422,7 +422,7 @@
    ]
   },
   {
-   "at": "2026-12-30T20:06:17.596Z",
+   "at": "2026-12-30T20:37:18.488Z",
    "label": "behind: turn 3, answer not applied",
    "segments": [
     {
@@ -454,7 +454,7 @@
    ]
   },
   {
-   "at": "2026-12-30T20:06:17.767Z",
+   "at": "2026-12-30T20:37:18.659Z",
    "label": "behind: turn 4, answer not applied",
    "segments": [
     {
@@ -495,7 +495,7 @@
    ]
   },
   {
-   "at": "2026-12-30T20:06:17.933Z",
+   "at": "2026-12-30T20:37:18.826Z",
    "label": "behind: turn 5, answer not applied",
    "segments": [
     {
@@ -545,7 +545,7 @@
    ]
   },
   {
-   "at": "2026-12-30T20:06:18.093Z",
+   "at": "2026-12-30T20:37:18.989Z",
    "label": "behind: turn 6, answer not applied",
    "segments": [
     {

@@ -5,7 +5,7 @@
   {
    "n": 1,
    "label": "by the document 1",
-   "at": "2026-12-30T20:06:15.798Z",
+   "at": "2026-12-30T20:37:16.699Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-c01",
@@ -50,7 +50,7 @@
      "state": "idle"
     },
     "materialize_reason": "first_render",
-    "output_revision": "3f5f-18f620cf3d3343cd-1",
+    "output_revision": "5e52-18f62280839397a6-1",
     "reconcile_pending": false,
     "row_version": 1,
     "served_from": "transform",
@@ -92,7 +92,7 @@
   {
    "n": 2,
    "label": "by the document 2",
-   "at": "2026-12-30T20:06:16.083Z",
+   "at": "2026-12-30T20:37:16.980Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-c01",
@@ -100,7 +100,7 @@
     "base_revision": "h365-h365-c01-2-4c349c6b764a025a",
     "serializer_profile": "pi",
     "render_config": "h365",
-    "previous_output_revision": "3f5f-18f620cf3d3343cd-1",
+    "previous_output_revision": "5e52-18f62280839397a6-1",
     "usage": {
      "current_total_input_tokens": 60200,
      "context_limit_tokens": 70000
@@ -141,7 +141,7 @@
      "state": "idle"
     },
     "materialize_reason": "coverage_fold",
-    "output_revision": "3f5f-18f620cf3d3343cd-2",
+    "output_revision": "5e52-18f62280839397a6-2",
     "reconcile_pending": false,
     "row_version": 7,
     "served_from": "transform",
@@ -185,7 +185,7 @@
   {
    "n": 3,
    "label": "by the document 3",
-   "at": "2026-12-30T20:06:16.272Z",
+   "at": "2026-12-30T20:37:17.168Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-c01",
@@ -196,7 +196,7 @@
     "base_revision": "h365-h365-c01-3-75033ff312cc3a68",
     "serializer_profile": "pi",
     "render_config": "h365",
-    "previous_output_revision": "3f5f-18f620cf3d3343cd-2",
+    "previous_output_revision": "5e52-18f62280839397a6-2",
     "usage": {
      "current_total_input_tokens": 60200,
      "context_limit_tokens": 70000
@@ -237,7 +237,7 @@
      "state": "idle"
     },
     "materialize_reason": "coverage_fold",
-    "output_revision": "3f5f-18f620cf3d3343cd-3",
+    "output_revision": "5e52-18f62280839397a6-3",
     "reconcile_pending": false,
     "row_version": 13,
     "served_from": "transform",
@@ -282,7 +282,7 @@
   {
    "n": 4,
    "label": "by the document 4",
-   "at": "2026-12-30T20:06:16.450Z",
+   "at": "2026-12-30T20:37:17.344Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-c01",
@@ -293,7 +293,7 @@
     "base_revision": "h365-h365-c01-4-fabbab0d6251d02b",
     "serializer_profile": "pi",
     "render_config": "h365",
-    "previous_output_revision": "3f5f-18f620cf3d3343cd-3",
+    "previous_output_revision": "5e52-18f62280839397a6-3",
     "usage": {
      "current_total_input_tokens": 60200,
      "context_limit_tokens": 70000
@@ -334,7 +334,7 @@
      "state": "idle"
     },
     "materialize_reason": "coverage_fold",
-    "output_revision": "3f5f-18f620cf3d3343cd-4",
+    "output_revision": "5e52-18f62280839397a6-4",
     "reconcile_pending": false,
     "row_version": 19,
     "served_from": "transform",
@@ -380,7 +380,7 @@
   {
    "n": 5,
    "label": "by the document 5",
-   "at": "2026-12-30T20:06:16.613Z",
+   "at": "2026-12-30T20:37:17.507Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-c01",
@@ -391,7 +391,7 @@
     "base_revision": "h365-h365-c01-5-9d06390d13c72373",
     "serializer_profile": "pi",
     "render_config": "h365",
-    "previous_output_revision": "3f5f-18f620cf3d3343cd-4",
+    "previous_output_revision": "5e52-18f62280839397a6-4",
     "usage": {
      "current_total_input_tokens": 60200,
      "context_limit_tokens": 70000
@@ -432,7 +432,7 @@
      "state": "idle"
     },
     "materialize_reason": "coverage_fold",
-    "output_revision": "3f5f-18f620cf3d3343cd-5",
+    "output_revision": "5e52-18f62280839397a6-5",
     "reconcile_pending": false,
     "row_version": 25,
     "served_from": "transform",
@@ -479,14 +479,14 @@
  ],
  "looks": [
   {
-   "at": "2026-12-30T20:06:15.788Z",
+   "at": "2026-12-30T20:37:16.689Z",
    "label": "ahead of the first pass",
    "segments": [],
    "run_alive": false,
    "anchors": []
   },
   {
-   "at": "2026-12-30T20:06:16.075Z",
+   "at": "2026-12-30T20:37:16.973Z",
    "label": "behind: by the document 1",
    "segments": [
     {
@@ -499,7 +499,7 @@
    "anchors": []
   },
   {
-   "at": "2026-12-30T20:06:16.264Z",
+   "at": "2026-12-30T20:37:17.160Z",
    "label": "behind: by the document 2",
    "segments": [
     {
@@ -522,7 +522,7 @@
    ]
   },
   {
-   "at": "2026-12-30T20:06:16.442Z",
+   "at": "2026-12-30T20:37:17.337Z",
    "label": "behind: by the document 3",
    "segments": [
     {
@@ -554,7 +554,7 @@
    ]
   },
   {
-   "at": "2026-12-30T20:06:16.606Z",
+   "at": "2026-12-30T20:37:17.499Z",
    "label": "behind: by the document 4",
    "segments": [
     {
@@ -595,7 +595,7 @@
    ]
   },
   {
-   "at": "2026-12-30T20:06:16.761Z",
+   "at": "2026-12-30T20:37:17.655Z",
    "label": "behind: by the document 5",
    "segments": [
     {
