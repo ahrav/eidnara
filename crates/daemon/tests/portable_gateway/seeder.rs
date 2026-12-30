@@ -120,7 +120,7 @@ fn a_refused_statement_root_or_argument_ends_with_one_line_and_1() {
         .stderr(full_device())
         .status();
     assert_eq!(unsaid.expect("the test seeder runs").code(), Some(1));
-    let relative = "XDG_DATA_HOME=\"pinned-data\" is not an absolute path";
+    let relative = "XDG_DATA_HOME=\"pinned-data\" is not an absolute path; a harness given this value goes by $HOME/.local/share";
     assert_eq!(
         seeded(Path::new("pinned-data"), &statement),
         failed(relative)
