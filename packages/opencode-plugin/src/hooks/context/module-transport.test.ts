@@ -55,6 +55,7 @@ import { NOT_TOLD } from "../../shared/moved-address";
 import { type DaemonWay, networkNotice } from "../../shared/network-report";
 import { type AddressSource, sourceFor, watchAddresses } from "../../shared/provider-address";
 import { answerOf } from "../../testing/command-answer";
+import { onStoppedClock } from "../../testing/stopped-clock";
 import { createEidnaraCommandHandler } from "./command-handler";
 import {
     __moduleTransportTest,
@@ -2700,24 +2701,6 @@ describe("a first start under a data root", () => {
         };
     }
 
-    /** Runs `body` with the clock and the timers held still but for its `advance`, so that a busy host spends no budget. */
-    async function onStoppedClock(
-        body: (advance: (ms: number) => void) => Promise<void>,
-    ): Promise<void> {
-        let at = Math.ceil(performance.now());
-        const clock = spyOn(performance, "now").mockImplementation(() => at);
-        jest.useFakeTimers();
-        try {
-            await body((ms) => {
-                at += ms;
-                jest.advanceTimersByTime(ms);
-            });
-        } finally {
-            jest.useRealTimers();
-            clock.mockRestore();
-        }
-    }
-
     // Rejects the three seconds of a first pass, a pass that goes without asking, as one whose tenth of a second runs from
     // its beginning does behind a slow step, and an answer that is read from another directory of the root.
     test.each([
@@ -2725,7 +2708,7 @@ describe("a first start under a data root", () => {
         ["an unfinished copy", [UNFINISHED], 0],
         ["nothing of the daemon's, behind a slow step", [], 150],
     ])("is asked for once by a pass that does not wait for it, over %s", async (_root, holds, stepMs) => {
-        await onStoppedClock((advance) =>
+        await onStoppedClock({ jest, spyOn }, (advance) =>
             underRoot(holds, async (root, demandStart, asked) => {
                 const transport = new HostModuleTransport({ demandStart });
                 const outcome = await firstPass(transport, {
@@ -2755,7 +2738,7 @@ describe("a first start under a data root", () => {
         ["the transport has no start to ask for", [], "no start"],
         ["the data root is refused", [], "refused"],
     ])("is not what a pass waits for where %s", async (_case, holds, kind) => {
-        await onStoppedClock(() =>
+        await onStoppedClock({ jest, spyOn }, () =>
             underRoot(holds, async (root, demandStart) => {
                 if (kind === "a file") writeFileSync(join(root, GENERATIONS), "");
                 if (kind === "refused") process.env.XDG_DATA_HOME = `${root}/data/..`;
@@ -2794,7 +2777,7 @@ describe("a first start under a data root", () => {
             root: string;
         }) => Promise<void>,
     ): Promise<void> {
-        await onStoppedClock((advance) =>
+        await onStoppedClock({ jest, spyOn }, (advance) =>
             underRoot([], async (root) => {
                 const calls = join(root, "calls");
                 const go = (start: number) => writeFileSync(join(root, `go-${start}`), "");
@@ -2975,7 +2958,7 @@ grep -q '"ok":true' answer.json`,
         ],
         ["ends with an error", new Error("a start that threw"), false],
     ])("begins the pause behind the pass where it %s", async (_case, end, failsLater) => {
-        await onStoppedClock((advance) =>
+        await onStoppedClock({ jest, spyOn }, (advance) =>
             underRoot([], async () => {
                 const start = Promise.withResolvers<never>();
                 const demand = mock(async () => {

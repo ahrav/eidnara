@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, jest, mock, spyOn } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -7,6 +7,7 @@ import { HostCallError } from "../../shared/host-client";
 import * as logger from "../../shared/logger";
 import { Database } from "../../shared/sqlite";
 import { closeQuietly } from "../../shared/sqlite-helpers";
+import { onStoppedClock } from "../../testing/stopped-clock";
 import { canonicalJsonLength } from "./edit-recipe";
 import * as eventResolvers from "./event-resolvers";
 import { chargeInvocation } from "./invocation-budget";
@@ -626,15 +627,13 @@ describe("boundary discovery", () => {
         });
         client.awaitsFirstStart = () => timeouts.length < 2;
         const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
-        for (const count of [3, 3, 3])
-            await transform.run(sessionId, { messages: hostArray(sessionId, count) });
+        await onStoppedClock({ jest, spyOn }, async () => {
+            for (const count of [3, 3, 3])
+                await transform.run(sessionId, { messages: hostArray(sessionId, count) });
+        });
 
-        expect(timeouts).toHaveLength(3);
-        for (const timeout of timeouts.slice(0, 2)) {
-            expect(timeout).toBeGreaterThan(0);
-            expect(timeout).toBeLessThanOrEqual(100);
-        }
-        expect(timeouts[2]).toBeGreaterThan(100);
+        // The third pass is no first one, and the start is over.
+        expect(timeouts).toEqual([100, 100, 1_000]);
         expect(bodies).toHaveLength(1);
     });
 
@@ -1562,12 +1561,25 @@ describe("window-scoped fail-open", () => {
                 const host = hostArray(sessionId, 4);
                 Object.assign(host[3]?.info ?? {}, { model: GATED_MODEL });
                 (host[1]?.parts[0] as { text: string }).text = "word ".repeat(words);
-                await transform.run(sessionId, { messages: host });
+                await onStoppedClock({ jest, spyOn }, async (advance) => {
+                    let isOver = false;
+                    let pauses = 0;
+                    const pass = transform.run(sessionId, { messages: host }).finally(() => {
+                        isOver = true;
+                    });
+                    for (let turn = 0; !isOver && turn < 10_000; turn += 1) {
+                        if (told.length > pauses) {
+                            pauses += 1;
+                            advance(1_000);
+                        }
+                        await new Promise((resolve) => setImmediate(resolve));
+                    }
+                    expect(isOver).toBe(true);
+                    await pass;
+                });
                 expect([name, told, bodies.length]).toEqual([name, [...waits], waits.length]);
                 // A pass that waits has the five seconds of a call, also for a first start.
-                expect(timeouts.map((ms = 0) => ms > 4_000 && ms <= 5_000)).toEqual(
-                    waits.length > 0 ? [false, true] : [false],
-                );
+                expect(timeouts).toEqual(waits.length > 0 ? [100, 5_000] : [100]);
             }
         } finally {
             limitSpy.mockRestore();
