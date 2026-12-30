@@ -2307,6 +2307,28 @@ mod tests {
         );
     }
 
+    /// Where the output stands is read by the daemon alone: no JSON carries it, no comparison sees it, and an edit takes it
+    /// away.
+    #[test]
+    fn the_place_of_a_bash_output_stays_in_the_decoded_block() {
+        let decoded = decode(&[
+            json!({ "role": "bashExecution", "command": "ls", "output": "ls", "exitCode": 0,
+            "cancelled": false, "truncated": false, "timestamp": 1 }),
+        ]);
+        let mut block = decoded.messages[0].ck.content()[0].clone();
+        assert_eq!(block.shell_output, Some(13..15));
+        let mut json = serde_json::to_value(&block).unwrap();
+        assert_eq!(
+            json.as_object().unwrap().keys().collect::<Vec<_>>(),
+            ["kind"]
+        );
+        json["shell_output"] = json!({ "start": 13, "end": 15 });
+        let read: WireBlock = serde_json::from_value(json).unwrap();
+        assert_eq!((&read.shell_output, &read), (&None, &block));
+        block.kind_mut();
+        assert_eq!(block.shell_output, None);
+    }
+
     #[test]
     fn an_excluded_bash_execution_carries_no_content_and_replays_its_row() {
         let window = vec![Arc::new(json!({ "id": "a1b2c3d4", "message": {

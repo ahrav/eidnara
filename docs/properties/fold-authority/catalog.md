@@ -1414,7 +1414,10 @@ results of their to-do and `question` calls and, since #2362, of each shell line
 and of no other message (`crates/daemon/src/transform.rs#new_answer_identities`). Each
 has the word `transient` for what is withheld, by which a later pass knows the
 answer once the harness's compaction has taken its result. Whether a shell line is
-withheld goes by the list alone, not by the word in its row, and no test reads its row in a native session. A reset of the folds
+withheld goes by the list alone, not by the word in its row
+(`crates/daemon/src/transient_tests.rs#a_session_that_pi_folds_stores_the_fixed_word_of_a_transient_shell_line`).
+These are the rows that a pass writes. One that stands stays once the tool has left the list, or the list is empty, so an
+empty table is told of a session alone in which no pass had a transient block. A reset of the folds
 keeps the rows that hold the word, in a session of either authority, and deletes the others.
 `crates/daemon/src/transient_answer_tests.rs#an_answer_stays_withheld_once_its_result_has_left_the_window`
 reads the rows. Without a listed tool the guarantee stands as written, and so

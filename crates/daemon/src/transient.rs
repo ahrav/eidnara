@@ -238,7 +238,11 @@ impl TransientAnswers {
             let is_broken_off = message.ck.meta.errored || not_ended.contains(&message.mid);
             let stored = known.get(&message.mid).map_or(&[][..], Vec::as_slice);
             let content = message.ck.content();
-            let mut withheld = withheld_before(content, stored);
+            // Nothing that another than the model wrote is withheld by its stored word: a shell line goes by the list alone.
+            let mut withheld = match &*message.ck.role {
+                "assistant" => withheld_before(content, stored),
+                _ => BTreeSet::new(),
+            };
             let mut is_withheld = is_the_models && is_awaited;
             // Whether a call of the step itself has brought a transient result, which the next step answers.
             let mut opens_the_next = false;
@@ -361,12 +365,8 @@ impl TransientAnswers {
             if !row_id(row, tools).is_some_and(|id| self.include(&id)) {
                 continue;
             }
-            // A shell line has no member for what was said. No source is made of it, so none is left out.
-            if row
-                .get("parts")
-                .or(row.pointer("/message/content"))
-                .is_none()
-            {
+            // No source is made of a shell line, so none is left out.
+            if row.pointer("/message/role").and_then(Value::as_str) == Some("bashExecution") {
                 continue;
             }
             answers += 1;
@@ -516,7 +516,7 @@ fn is_the_word(stored: &BlockIdentity) -> bool {
     stored.byte_fingerprint == TRANSIENT_DIGEST
 }
 
-/// The blocks of `content` that stand in an answer by the word that an earlier pass has `stored` of it: each behind such a block in its step. Where a block was taken out or put in since, so that the kinds do not line up, each that the model said is one. A result and a shell line go by the list alone.
+/// The blocks of `content` that stand in an answer by the word that an earlier pass has `stored` of it: each behind such a block in its step. Where a block was taken out or put in since, so that the kinds do not line up, each that the model said is one.
 fn withheld_before(content: &[WireBlock], stored: &[BlockIdentity]) -> BTreeSet<usize> {
     let is_answer =
         |stored: &BlockIdentity| stored.kind_tag != "tool_result" && is_the_word(stored);
@@ -530,9 +530,7 @@ fn withheld_before(content: &[WireBlock], stored: &[BlockIdentity]) -> BTreeSet<
     let said = content.iter().enumerate().filter(|(index, block)| {
         is_behind &= !is_mark(block.kind(), "step-start");
         is_behind |= stored.get(*index).is_some_and(is_answer);
-        let is_a_result =
-            matches!(block.kind(), BlockKind::ToolResult { .. }) || block.shell_output.is_some();
-        (is_behind || !lines_up) && !is_a_result
+        (is_behind || !lines_up) && !matches!(block.kind(), BlockKind::ToolResult { .. })
     });
     said.map(|(index, _)| index).collect()
 }

@@ -1818,7 +1818,7 @@ fn text_parts(message: &BoundaryMsg) -> Vec<String> {
             if text.is_empty() {
                 return None;
             }
-            let cleaned = if message.role == Role::User {
+            let cleaned = if message.role == Role::User && !block.withheld {
                 clean_user_text(text)
             } else {
                 text.to_string()

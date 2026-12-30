@@ -1454,7 +1454,8 @@ fn text_parts<'a>(message: &FlatMessage<'a>) -> Vec<(String, Option<(&'a str, us
             BlockKind::Media(_) if block.transient => None,
             BlockKind::Text { text } => {
                 let shown = block.shown_text(message.blocks.iter().copied());
-                let cleaned = if message.role == "user" {
+                // A shell line's command is the user's own, whatever it holds.
+                let cleaned = if message.role == "user" && !block.transient {
                     clean_user_text(&shown)
                 } else {
                     shown.trim().to_string()

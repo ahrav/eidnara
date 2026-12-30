@@ -47,7 +47,7 @@ gives the native text and that line's length: `is_typed_text`,
 nothing stood behind them, so the text behind the line has no range and closes
 no tag or fence the line opens.
 `is_typed_text` rejects two forms of native text. The
-first is the form `crates/daemon/src/codec/pi.rs::bash_execution`
+first is the form `crates/daemon/src/codec/pi.rs#bash_execution`
 writes, read by
 `crates/daemon/src/memory_capture.rs::is_pi_bash_execution_text`; a Pi
 `bashExecution` row decodes to one such text block, so it has no range. The

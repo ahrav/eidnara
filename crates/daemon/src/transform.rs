@@ -169,6 +169,7 @@ pub struct UserHintTrace {
 pub enum UserHintSkip {
     NoEligibleTail,
     ExemptTail,
+    /// Also where the text is a transient shell line, whose output would choose what is stored.
     NoTextBlock,
     AlreadyDecided,
     BehindFrontier,
@@ -7546,7 +7547,8 @@ fn withdraw_firing_member(meta: &mut ModuleMeta, mid: &str) {
 }
 
 /// The identity rows by which a later pass knows the transient answers again once the harness's own compaction has taken
-/// their results. A session that the harness folds stores no other.
+/// their results, and those of its transient shell lines, by which none is told. A pass of a session that the harness folds
+/// writes no other.
 fn new_answer_identities(
     store: &MemoryStore,
     req: &TransformRequest,
@@ -7572,7 +7574,7 @@ fn new_answer_identities(
 }
 
 /// Identity adoption belongs to the folding path: only folds, and the walk of the transient answers, read stored identities, so a
-/// native-folds session keeps those of its transient answers alone ([`new_answer_identities`]).
+/// native-folds session writes those of its transient answers and of its transient shell lines alone ([`new_answer_identities`]).
 fn apply_ingress_identities(
     meta: &mut ModuleMeta,
     identities: &mut WindowIdentities,
@@ -29854,6 +29856,40 @@ pub(crate) mod tests {
             run(&s, &request, &spine());
             assert_eq!(USER_HINT_LEXICAL_QUERY_COUNT.with(std::cell::Cell::get), 1);
         });
+    }
+
+    /// The fingerprint of a window that no stored anchor meets is stored and logged, so it says nothing of a transient shell
+    /// line either.
+    #[test]
+    fn the_shape_of_an_absent_window_says_nothing_of_a_transient_shell_line() {
+        let shape = |output: &str, tools: &TransientTools| {
+            let messages = [Arc::new(shell_line("line", 1, "ls", output))];
+            let projection = wire::MessageProjection::new(&messages)
+                .project(tools)
+                .unwrap();
+            absent_shape_fingerprint(&projection.blocks.iter().collect::<Vec<_>>())
+        };
+        let (bash, vault) = (listed("bash"), listed("vault"));
+        assert_eq!(shape("amber maps", &bash), shape("quiet lanterns", &bash));
+        assert_ne!(shape("amber maps", &vault), shape("quiet lanterns", &vault));
+    }
+
+    /// A place that does not fit the text is a codec's fault. Of such a line nothing is kept, and the pass goes on.
+    #[test]
+    fn a_shell_line_whose_place_does_not_fit_is_withheld_whole() {
+        // The text ends at byte 24, and a letter of the output takes bytes 15 and 16.
+        for place in [40..99, 13..99, 16..20] {
+            let mut line = shell_line("line", 1, "ls", "größe");
+            line.ck.content_mut()[0].shell_output = Some(place);
+            let messages = [Arc::new(line)];
+            let projection = wire::MessageProjection::new(&messages)
+                .project(&listed("bash"))
+                .unwrap();
+            let work = tag_mint_inputs(&projection, &CoreState::empty(), None, &HashSet::new());
+            assert_eq!(work.inputs[0].source_bytes, b"");
+            let shown = projection.blocks[0].shown_text(&projection.blocks);
+            assert_eq!(shown, "[answer withheld; bytes=24]");
+        }
     }
 
     /// A stored hint is chosen by the words of the prompt. Those of a shell line whose output the user keeps out choose none.

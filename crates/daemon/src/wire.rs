@@ -201,7 +201,10 @@ impl FlatBlock {
     /// The text of a shell line of the user's, transient or not, with its output's size in the output's place. `None` for any other block.
     pub(crate) fn line_without_output(&self) -> Option<String> {
         let output = self.wire.shell_output.as_ref()?;
-        let (ahead, behind) = (&self.text()[..output.start], &self.text()[output.end..]);
+        let (ahead, behind) = (
+            self.text().get(..output.start)?,
+            self.text().get(output.end..)?,
+        );
         Some(match output.len() {
             0 => self.text().to_owned(),
             bytes => format!("{ahead}[output withheld; bytes={bytes}]{behind}"),
