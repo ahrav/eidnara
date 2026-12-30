@@ -28,12 +28,14 @@ import { join } from "node:path";
 import { MockProvider, type MockResponse } from "../src/mock-provider/server";
 import { pluginEntryPath } from "../src/opencode-runner/spawn";
 import {
+    bookFromRoute,
     type DaemonBook,
     type Difference,
     daemonBook,
     diffBooks,
     markersHeld,
     type RequestBook,
+    type RouteLedger,
     rawStore,
     requestBook,
 } from "../src/outside-h296/ledger";
@@ -78,6 +80,10 @@ const DAEMON_ENV: Record<string, string> = process.env.H296_SUMMARIZER_MS
     : {};
 /** A pause behind each turn, as a person takes one. */
 const TURN_GAP_MS = Number(process.env.H296_TURN_GAP_MS ?? 0);
+/** Whether each request is laid beside the daemon's own route as well (`session.status` with `ledger`, the prototype). */
+const ROUTE = process.env.H296_ROUTE === "1" || process.env.H296_ROUTE === "bare";
+/** The control of the route's cost: `session.status` is asked without `ledger`, so that its answer holds no book. */
+const ROUTE_BARE = process.env.H296_ROUTE === "bare";
 const MODEL_ID = "mock-sonnet";
 
 const EIDNARA = {
@@ -162,6 +168,8 @@ interface Rig {
     daemonLog(): string;
     /** The line that `session.status` gives of the session, which `/eidnara-status` shows. */
     status(): Promise<string>;
+    /** The daemon's own account of `session` as its route gives it; `undefined` where the daemon gives none. */
+    ledgerRoute(session: string): Promise<RouteLedger | undefined>;
     dispose(): Promise<void>;
 }
 
@@ -337,6 +345,12 @@ async function openCodeRig(scratch: string): Promise<Rig> {
                 (await h.host.primaryStatus(sessionId, h.env.workdir, "session.status")).summary ??
                     "",
             ),
+        ledgerRoute: async (session) =>
+            (
+                await h.host.primaryStatus(session, h.env.workdir, "session.status", {
+                    ledger: !ROUTE_BARE,
+                })
+            ).ledger as RouteLedger | undefined,
         dispose: () => h.dispose(),
     };
 }
@@ -531,6 +545,13 @@ async function piRig(
                     )
                 ).summary ?? "",
             ),
+        ledgerRoute: async (session) =>
+            (
+                await stack.contextRequest(
+                    { project_root: env.workdir, harness: "pi", session },
+                    { method: "session.status", session_id: session, ledger: !ROUTE_BARE },
+                )
+            ).ledger as RouteLedger | undefined,
         dispose: async () => {
             await rpc.shutdown().catch(() => undefined);
             await mock.stop().catch(() => undefined);
@@ -616,6 +637,21 @@ describe.skipIf(OUT === "")(`h296 two ledgers: ${HARNESS}, ${CASE}`, () => {
         let steps: Step[] = [];
         let dumped = 0;
         const knownMids = new Map<string, Set<string>>();
+        /** The route's side of each request: what its comparison said beside what the store's said, and what it took. */
+        const routeKnown = new Map<string, Set<string>>();
+        const routeAsked: Promise<void>[] = [];
+        const routeRows: {
+            n: number;
+            turn: number;
+            routeMs: number;
+            compareMs: number;
+            sameVersion: boolean;
+            /** The bytes of the book in the answer. */
+            bytes?: number;
+            route: string[];
+            store: string[];
+            error?: string;
+        }[] = [];
         /** A disturbance's own answer to a request, where it has one. */
         let onRequest: ((row: Row) => MockResponse | null) | undefined;
         const note = (event: string, detail = ""): void => {
@@ -634,6 +670,7 @@ describe.skipIf(OUT === "")(`h296 two ledgers: ${HARNESS}, ${CASE}`, () => {
             ): { row: Row; request: RequestBook } => {
                 const startedAt = performance.now();
                 const request = requestBook(body);
+                const requestMs = performance.now() - startedAt;
                 let daemon: DaemonBook | undefined;
                 let differences: Difference[];
                 try {
@@ -668,6 +705,56 @@ describe.skipIf(OUT === "")(`h296 two ledgers: ${HARNESS}, ${CASE}`, () => {
                 };
                 rows.push(row);
                 appendFileSync(ledger, `${JSON.stringify(row)}\n`);
+                if (ROUTE && !other) {
+                    const askedAt = performance.now();
+                    const storeKinds = [...new Set(differences.map(({ kind }) => kind))].sort();
+                    const storeVersion = daemon?.rowVersion ?? null;
+                    routeAsked.push(
+                        rig
+                            .ledgerRoute(session)
+                            .then((answer) => {
+                                const routeMs = performance.now() - askedAt;
+                                let known = routeKnown.get(session);
+                                if (!known) {
+                                    known = new Set();
+                                    routeKnown.set(session, known);
+                                }
+                                const comparedAt = performance.now();
+                                const kinds = answer
+                                    ? diffBooks(request, bookFromRoute(answer, known)).map(
+                                          ({ kind }) => kind,
+                                      )
+                                    : ["no-ledger"];
+                                return {
+                                    routeMs,
+                                    compareMs: requestMs + performance.now() - comparedAt,
+                                    sameVersion: answer?.row_version === storeVersion,
+                                    bytes: answer ? JSON.stringify(answer).length : 0,
+                                    route: [...new Set(kinds)].sort(),
+                                };
+                            })
+                            .catch((error) => ({
+                                routeMs: performance.now() - askedAt,
+                                compareMs: 0,
+                                sameVersion: false,
+                                route: ["route-failed"],
+                                error: String(error).slice(0, 160),
+                            }))
+                            .then((answered) => {
+                                const routeRow = {
+                                    n: row.n,
+                                    turn: row.turn,
+                                    ...answered,
+                                    store: storeKinds,
+                                };
+                                routeRows.push(routeRow);
+                                appendFileSync(
+                                    join(OUT, "route.jsonl"),
+                                    `${JSON.stringify(routeRow)}\n`,
+                                );
+                            }),
+                    );
+                }
                 if (differences.length > 0 && dumped < 16) {
                     dumped += 1;
                     let store: unknown = null;
@@ -938,6 +1025,11 @@ describe.skipIf(OUT === "")(`h296 two ledgers: ${HARNESS}, ${CASE}`, () => {
             for (const row of differing)
                 for (const { kind } of row.differences) kinds[kind] = (kinds[kind] ?? 0) + 1;
             const checks = rows.map((row) => row.checkMs).sort((a, b) => a - b);
+            await Promise.allSettled(routeAsked);
+            const routeAnswered = routeRows.filter(({ error }) => error === undefined);
+            const routeTimes = routeAnswered
+                .map(({ routeMs, compareMs }) => routeMs + compareMs)
+                .sort((a, b) => a - b);
             const summary = {
                 harness: HARNESS,
                 case: CASE,
@@ -954,6 +1046,29 @@ describe.skipIf(OUT === "")(`h296 two ledgers: ${HARNESS}, ${CASE}`, () => {
                     max: checks.at(-1) ?? null,
                     total: Math.round(checks.reduce((sum, value) => sum + value, 0)),
                 },
+                ...(ROUTE
+                    ? {
+                          route: {
+                              asked: routeRows.length,
+                              answered: routeAnswered.length,
+                              sameVersion: routeAnswered.filter(({ sameVersion }) => sameVersion)
+                                  .length,
+                              sameVerdict: routeAnswered.filter(
+                                  ({ route, store }) => route.length > 0 === store.length > 0,
+                              ).length,
+                              sameKinds: routeAnswered.filter(
+                                  ({ route, store }) => route.join("+") === store.join("+"),
+                              ).length,
+                              sameKindsAtOneVersion: routeAnswered.filter(
+                                  ({ route, store, sameVersion }) =>
+                                      sameVersion && route.join("+") === store.join("+"),
+                              ).length,
+                              medianMs: routeTimes[Math.floor(routeTimes.length / 2)] ?? null,
+                              p95Ms: routeTimes[Math.floor(routeTimes.length * 0.95)] ?? null,
+                              maxMs: routeTimes.at(-1) ?? null,
+                          },
+                      }
+                    : {}),
                 typedNotHeldByDaemon: (() => {
                     try {
                         const held = new Set(

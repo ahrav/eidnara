@@ -8976,6 +8976,114 @@ impl HandlerCore {
             },
             "tail_hygiene": tail_hygiene,
         });
+        // Prototype of outside seat h296: with `"ledger": true` the answer carries the daemon's own account of what
+        // the session's next request holds, as digests, so that a consumer can lay what it sends beside it: the two
+        // frozen head texts, the number of the block that the rendered boundary ends on, each numbered block behind it
+        // with the digest of the bytes its tag was minted over and whether its message still has a stored identity,
+        // and the other frozen edits with the reminders and hints that stand behind a block.
+        if request.get("ledger") == Some(&Value::Bool(true)) {
+            let tags = store.load_tags_for_session(&session_id).unwrap_or_default();
+            let boundary = loaded.core.boundary_id.trim();
+            // `<mid>#<index>` names a part of a message; a block id without that ending is the message.
+            let part = |block: &str| -> (String, u64) {
+                match block.rsplit_once('#') {
+                    Some((mid, index))
+                        if !index.is_empty() && index.bytes().all(|byte| byte.is_ascii_digit()) =>
+                    {
+                        (mid.to_string(), index.parse().unwrap_or(0))
+                    }
+                    _ => (block.to_string(), 0),
+                }
+            };
+            let (boundary_mid, boundary_index) = part(boundary);
+            let boundary_tag = tags
+                .iter()
+                .find(|tag| tag.block_id == boundary)
+                .map(|tag| tag.tag_number)
+                .or_else(|| {
+                    tags.iter()
+                        .filter(|tag| {
+                            let (mid, index) = part(&tag.block_id);
+                            tag.block_id.len() > mid.len()
+                                && mid == boundary_mid
+                                && index <= boundary_index
+                        })
+                        .map(|tag| tag.tag_number)
+                        .max()
+                });
+            let behind: Vec<_> = tags
+                .iter()
+                .filter(|tag| {
+                    boundary.is_empty() || boundary_tag.is_none_or(|at| tag.tag_number > at)
+                })
+                .collect();
+            let mids: std::collections::BTreeSet<String> =
+                behind.iter().map(|tag| part(&tag.block_id).0).collect();
+            let mid_refs: Vec<&str> = mids.iter().map(String::as_str).collect();
+            let held = store
+                .load_block_identities(&session_id, &mid_refs)
+                .unwrap_or_default();
+            let digest = |bytes: &[u8]| sha256_hex(bytes)[..16].to_string();
+            let head = |key: &str| {
+                loaded
+                    .core
+                    .frozen_units
+                    .iter()
+                    .find(|unit| unit.key == key)
+                    .map(|unit| {
+                        json!({
+                            "sha256": digest(unit.frozen_payload.as_bytes()),
+                            "bytes": unit.frozen_payload.len(),
+                        })
+                    })
+            };
+            let mut edits: Vec<Value> = loaded
+                .core
+                .frozen_units
+                .iter()
+                .filter(|unit| unit.key != "m0" && unit.key != "m1")
+                .map(|unit| json!({"key": unit.key, "kind": unit.kind}))
+                .collect();
+            for row in store.load_channel1_appends(&session_id).unwrap_or_default() {
+                if !row.reminder_text.is_empty() {
+                    edits.push(json!({
+                        "key": format!("reminder:{}", row.block_id),
+                        "kind": "reminder_appended",
+                        "block": row.block_id,
+                    }));
+                }
+            }
+            for row in store.load_user_hints(&session_id).unwrap_or_default() {
+                if !row.hint_text.is_empty() {
+                    edits.push(json!({
+                        "key": format!("hint:{}", row.block_id),
+                        "kind": "hint_appended",
+                        "block": row.block_id,
+                    }));
+                }
+            }
+            response["ledger"] = json!({
+                "row_version": loaded.row_version,
+                "m0": head("m0"),
+                "m1": head("m1"),
+                "boundary_id": boundary,
+                "boundary_tag": boundary_tag,
+                "edits": edits,
+                "tags": behind
+                    .iter()
+                    .map(|tag| {
+                        json!({
+                            "n": tag.tag_number,
+                            "block_id": tag.block_id,
+                            "kind": tag.kind,
+                            "sha256": digest(&tag.source_bytes),
+                            "bytes": tag.source_bytes.len(),
+                            "held": held.contains_key(&part(&tag.block_id).0),
+                        })
+                    })
+                    .collect::<Vec<_>>(),
+            });
+        }
         let source_health = self
             .source_health
             .lock()

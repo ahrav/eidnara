@@ -564,3 +564,57 @@ export function markersHeld(dbPath: string, sessions: readonly string[]): string
         db.close();
     }
 }
+
+/** What `session.status` answers under `"ledger": true` on the prototype's daemon. */
+export interface RouteLedger {
+    row_version: number;
+    m0: { sha256: string; bytes: number } | null;
+    m1: { sha256: string; bytes: number } | null;
+    boundary_id: string;
+    boundary_tag: number | null;
+    /** The frozen edits by their key, and a reminder or a hint by the block it stands behind. */
+    edits: { key: string; kind: string; block?: string }[];
+    /** The numbered blocks behind the boundary; `held` where the block's message has a stored identity. */
+    tags: {
+        n: number;
+        block_id: string;
+        kind: string;
+        sha256: string;
+        bytes: number;
+        held: boolean;
+    }[];
+}
+
+/**
+ * The daemon's book as its own route gives it, in the form of `daemonBook`, so that `diffBooks` lays a request
+ * beside it. `known` keeps the messages that the route has shown as held, as `daemonBook` keeps them.
+ */
+export function bookFromRoute(ledger: RouteLedger, known: Set<string> = new Set()): DaemonBook {
+    const head = (id: string, value: RouteLedger["m0"]): Entry | undefined =>
+        value ? { id, sha: value.sha256, bytes: value.bytes, kind: "head" } : undefined;
+    const units = ledger.edits
+        .filter(({ block }) => block === undefined)
+        .map(({ key, kind }) => ({ key, kind, bytes: 0 }));
+    const editOf = (block: string): string | undefined =>
+        units.find(({ key }) => {
+            const target = key.slice(key.lastIndexOf(":") + 1);
+            return target === block || target === midOf(block);
+        })?.kind ?? ledger.edits.find((edit) => edit.block === block)?.kind;
+    for (const { block_id, held } of ledger.tags) if (held) known.add(midOf(block_id));
+    const live = ledger.tags.filter(({ block_id, held }) => held || !known.has(midOf(block_id)));
+    return {
+        ...ABSENT,
+        present: true,
+        rowVersion: ledger.row_version,
+        m0: head("m0", ledger.m0),
+        m1: head("m1", ledger.m1),
+        boundaryId: ledger.boundary_id,
+        boundaryTag: ledger.boundary_id === "" ? null : (ledger.boundary_tag ?? undefined),
+        live: live.map(({ n, block_id, kind, sha256, bytes }) => {
+            const edit = editOf(block_id);
+            return { id: `§${n}§`, sha: sha256, bytes, kind, ...(edit ? { edit } : {}) };
+        }),
+        units,
+        stale: ledger.tags.length - live.length,
+    };
+}
