@@ -674,13 +674,13 @@ impl<'a> Budget<'a> {
         self.deadline.saturating_duration_since((self.clock)())
     }
 
-    /// One of `parts` equal shares of the time this budget has left, from the clock's present instant: a budget of the
-    /// same clock and marks that ends no later than this one. One part is the whole of what is left.
-    fn share(&self, parts: usize) -> Self {
+    /// `kept` of `of` equal parts of the time this budget has left, from the clock's present instant: a budget of the
+    /// same clock and marks that ends no later than this one.
+    fn part(&self, kept: u32, of: u32) -> Self {
         let now = (self.clock)();
         let left = self.deadline.saturating_duration_since(now);
-        let parts = u32::try_from(parts.max(1)).unwrap_or(u32::MAX);
-        let deadline = now.checked_add(left / parts).unwrap_or(self.deadline);
+        let part = left / of.max(1) * kept.min(of);
+        let deadline = now.checked_add(part).unwrap_or(self.deadline);
         Self {
             deadline,
             clock: self.clock,
@@ -968,12 +968,10 @@ fn ranking(memories: Vec<(usize, Memory)>, candidates: Vec<Ranked>) -> Vec<Ranke
 /// The sources are scanned one behind another on the one budget, the first at the tip and
 /// every one behind the first that answers a snapshot at that one, whatever then becomes of that source, so the results
 /// are of one state of the store. A Find of one source gives its scan the whole budget, each to its own end ([`scan`]).
-/// A Find of several shares the budget out, so that a source whose scan does not end costs its own report alone: each
-/// source's first turn has one equal share of the time then left, with one share more kept for the lookups, and what a
-/// source leaves of its share falls to those behind it. A source whose scan its share ended is passed over with no row,
-/// and behind the last source's first turn each such source is scanned once more from its start, on an equal share of
-/// the time then left with one kept for the lookups again. One that this second turn ends too answers as a source that
-/// the deadline ended: `partial` with `deadline` where it read a page, `unavailable` where it read none.
+/// A Find of several holds a part of the budget back, so that a source whose scan does not end costs its own report
+/// alone: each source's scan has three quarters of the time that is left when its turn comes, and the rest stays for the
+/// sources behind it and for the lookups. A source whose scan that time ends has no row in the ranking and answers as a
+/// source that the deadline ended: `partial` with `deadline` where it read a page, `unavailable` where it read none.
 /// A source that answered ahead of it stood at 0, as one whose memory is off does and as
 /// every source of a store with no commit does. Where the gateway has read this store above 0 ahead of the Find, that
 /// source's memory is off. Else one read of no object at the snapshot tells the two apart: it stands at 0 again where the
@@ -1009,14 +1007,12 @@ async fn memories<D: Daemon>(
     // The rows of each source in the ranking, by the source's position.
     let mut kept_of: Vec<Vec<Memory>> = sources.iter().map(|_| Vec::new()).collect();
     let mut reports = Vec::with_capacity(sources.len());
-    // The sources whose scan its share of the budget ended while the budget itself lasted.
-    let mut passed_over = Vec::new();
     // A Find of one source gives its scan the whole budget, and reads the clock where it did before.
-    let shares_out = sources.len() > 1;
+    let holds_back = sources.len() > 1;
     for (position, source) in sources.iter().enumerate() {
         let was_open = snapshot.is_none();
-        // One share for this source, one for each behind it and one for the lookups.
-        let share = shares_out.then(|| budget.share(sources.len() - position + 1));
+        // A quarter of the time left stays for the sources behind this one and for the lookups.
+        let share = holds_back.then(|| budget.part(3, 4));
         let turn = share.as_ref().unwrap_or(budget);
         let scanned = scan(daemon, source, turn, query, scan_bound, &mut snapshot).await;
         reports.push(match scanned {
@@ -1026,32 +1022,12 @@ async fn memories<D: Daemon>(
             }
             Ok(scanned) => {
                 let (report, kept) = turned(scanned, turn, budget);
-                let is_cut = kept.is_empty() && report != Report::Decided(COMPLETE);
-                if is_cut && shares_out && turn.left().is_zero() && !budget.left().is_zero() {
-                    passed_over.push(position);
-                }
                 kept_of[position] = kept;
                 report
             }
             Err(Lost::Source) => Report::Decided(Coverage::Unavailable),
             Err(Lost::Daemon) => return Err(Lost::Daemon),
         });
-    }
-    // The second turn of each source that its share ended: from its start, at the snapshot the others were read at.
-    for (nth, &position) in passed_over.iter().enumerate() {
-        let turn = budget.share(passed_over.len() - nth + 1);
-        let source = &sources[position];
-        let scanned = scan(daemon, source, &turn, query, scan_bound, &mut snapshot).await;
-        reports[position] = match scanned {
-            Ok(Scan::AtZero) => Report::Decided(coverage(None, budget.left().is_zero())),
-            Ok(scanned) => {
-                let (report, kept) = turned(scanned, &turn, budget);
-                kept_of[position] = kept;
-                report
-            }
-            Err(Lost::Source) => Report::Decided(Coverage::Unavailable),
-            Err(Lost::Daemon) => return Err(Lost::Daemon),
-        };
     }
     let rows = kept_of.into_iter().enumerate();
     let mut memories: Vec<(usize, Memory)> = rows

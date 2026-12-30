@@ -826,13 +826,14 @@ async fn one_find_over_four_workspaces_ranks_them_at_one_state_and_cuts_once() {
     assert_eq!(answer, found(&ranked, turned.map(complete).to_vec()));
 }
 
-/// A tie of more rows than one lookup takes is a cause at the cut alone. Where a later source's scan spent the budget
-/// ahead of it, the gap is `deadline`, and with time left it is `read_interrupted`. No row is looked up either way.
+/// A tie of more rows than one lookup takes is a cause at the cut alone, and the gap is `read_interrupted`, also where a
+/// later source's scan ran out of its part of the budget: the scan of a Find of several sources leaves time for the
+/// cut. No row is looked up either way.
 #[tokio::test]
-async fn a_deadline_ahead_of_the_cut_is_an_earlier_cause_than_a_tie_past_the_bound() {
+async fn a_tie_past_the_bound_is_the_cause_also_behind_a_source_whose_scan_ran_out() {
     for (takes, reports) in [
         (0, vec![interrupted("a"), complete("b")]),
-        (5_000, vec![late("a"), word("b", "unavailable")]),
+        (5_000, vec![interrupted("a"), word("b", "unavailable")]),
     ] {
         let double = Workspaces::default();
         for number in 0..65 {
@@ -951,9 +952,10 @@ async fn a_find_over_drawn_workspaces_answers_the_one_sort_of_their_records() {
     );
 }
 
-/// The sources of a Find share its one budget. A source that was decided ahead of the deadline keeps its report; one
-/// with a record that waits for its key at the deadline is `partial`, with no result; one whose turn comes on
-/// a spent budget is `unavailable`, since no page of it was read. No call outlasts the budget.
+/// The sources of a Find share its one budget, and a scan has three quarters of what is left of it when its turn comes.
+/// A source whose scan runs out of that is `unavailable`, since no page of it was read, and the sources ahead of it and
+/// behind it keep their rows; one with a record that waits for its key at the deadline is `partial`, with no result. No
+/// call outlasts the budget.
 #[tokio::test]
 async fn the_sources_of_a_find_share_one_deadline() {
     let double = Workspaces::default();
@@ -964,20 +966,22 @@ async fn the_sources_of_a_find_share_one_deadline() {
     let entries = [("a", "w-a"), ("b", "w-b"), ("c", "w-c"), ("d", "w-d")];
     let unread = |source: &str| word(source, "unavailable");
     let cases = [
+        // The page of `c` is cut at 750 ms, three quarters of the budget: `b` ahead of it and `d` behind it keep their rows.
         (
             1000,
             4,
-            vec![complete("a"), late("b"), unread("c"), unread("d")],
+            vec![complete("a"), complete("b"), unread("c"), complete("d")],
         ),
-        // `c` spends the budget: the row of `d` takes no candidate's place, and `b`, below the cut, waits for nothing.
+        // The row of `d` is the newest of those read and takes the one place, ahead of `b` and of the candidate.
         (
             1000,
             1,
-            vec![complete("b"), late("d"), unread("c"), complete(HOST)],
+            vec![complete("b"), complete("d"), unread("c"), complete(HOST)],
         ),
         // The page of `c` is read in time and its key is not. What `b` confirmed ahead of that stands.
         (600, 4, vec![complete("a"), complete("b"), late("c")]),
-        // Both take their time: the page of `c` gets what `b` left of the budget.
+        // Both take their time: the page of `c` gets three quarters of what `b` left of the budget, and the key of `b`
+        // the rest.
         (600, 4, vec![late("b"), unread("c")]),
         (600, 1, vec![complete("a"), complete("b"), late("c")]),
         (600, 1, vec![complete("a"), late("c"), complete("b")]),
@@ -1000,7 +1004,9 @@ async fn the_sources_of_a_find_share_one_deadline() {
         let sources: Vec<String> = sources.collect();
         let sources: Vec<&str> = sources.iter().map(String::as_str).collect();
         let results: &[(&str, &str)] = match (takes_ms, limit, sources.len()) {
-            (600, 2, _) | (1000, 1, _) => &[(HOST, "mine")],
+            (1000, 4, _) => &[("d", "in-d"), ("b", "in-b")],
+            (1000, 1, _) => &[("d", "in-d")],
+            (600, 2, _) => &[(HOST, "mine")],
             (600, 4, 3) => &[("b", "in-b")],
             _ => &[],
         };
