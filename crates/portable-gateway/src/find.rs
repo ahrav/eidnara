@@ -674,6 +674,20 @@ impl<'a> Budget<'a> {
         self.deadline.saturating_duration_since((self.clock)())
     }
 
+    /// One of `parts` equal shares of the time this budget has left, from the clock's present instant: a budget of the
+    /// same clock and marks that ends no later than this one. One part is the whole of what is left.
+    fn share(&self, parts: usize) -> Self {
+        let now = (self.clock)();
+        let left = self.deadline.saturating_duration_since(now);
+        let parts = u32::try_from(parts.max(1)).unwrap_or(u32::MAX);
+        let deadline = now.checked_add(left / parts).unwrap_or(self.deadline);
+        Self {
+            deadline,
+            clock: self.clock,
+            met: self.met,
+        }
+    }
+
     /// A call invokes `lose` when it finds its connection ended, or the Bind's own route.
     fn lose(&self) -> Lost {
         self.met.lost.store(true, Ordering::Relaxed);
@@ -951,9 +965,16 @@ fn ranking(memories: Vec<(usize, Memory)>, candidates: Vec<Ranked>) -> Vec<Ranke
 /// source in rank order, with where each source's report stands and the snapshot they were read at, which is 0 where no
 /// source answered one. [`Lost`] is the daemon's loss alone.
 ///
-/// The sources are scanned one behind another on the one budget, each to its own end ([`scan`]), the first at the tip and
+/// The sources are scanned one behind another on the one budget, the first at the tip and
 /// every one behind the first that answers a snapshot at that one, whatever then becomes of that source, so the results
-/// are of one state of the store. A source that answered ahead of it stood at 0, as one whose memory is off does and as
+/// are of one state of the store. A Find of one source gives its scan the whole budget, each to its own end ([`scan`]).
+/// A Find of several shares the budget out, so that a source whose scan does not end costs its own report alone: each
+/// source's first turn has one equal share of the time then left, with one share more kept for the lookups, and what a
+/// source leaves of its share falls to those behind it. A source whose scan its share ended is passed over with no row,
+/// and behind the last source's first turn each such source is scanned once more from its start, on an equal share of
+/// the time then left with one kept for the lookups again. One that this second turn ends too answers as a source that
+/// the deadline ended: `partial` with `deadline` where it read a page, `unavailable` where it read none.
+/// A source that answered ahead of it stood at 0, as one whose memory is off does and as
 /// every source of a store with no commit does. Where the gateway has read this store above 0 ahead of the Find, that
 /// source's memory is off. Else one read of no object at the snapshot tells the two apart: it stands at 0 again where the
 /// memory is off, and where it has the state, the store had no commit when the Find began: that is the state searched,
@@ -985,30 +1006,57 @@ async fn memories<D: Daemon>(
     let mut snapshot = None;
     // The sources that answered at 0 ahead of the first that answered a snapshot, where a first commit can explain it.
     let mut at_zero = Vec::new();
-    let mut memories = Vec::new();
+    // The rows of each source in the ranking, by the source's position.
+    let mut kept_of: Vec<Vec<Memory>> = sources.iter().map(|_| Vec::new()).collect();
     let mut reports = Vec::with_capacity(sources.len());
+    // The sources whose scan its share of the budget ended while the budget itself lasted.
+    let mut passed_over = Vec::new();
+    // A Find of one source gives its scan the whole budget, and reads the clock where it did before.
+    let shares_out = sources.len() > 1;
     for (position, source) in sources.iter().enumerate() {
         let was_open = snapshot.is_none();
-        let scanned = scan(daemon, source, budget, query, scan_bound, &mut snapshot).await;
+        // One share for this source, one for each behind it and one for the lookups.
+        let share = shares_out.then(|| budget.share(sources.len() - position + 1));
+        let turn = share.as_ref().unwrap_or(budget);
+        let scanned = scan(daemon, source, turn, query, scan_bound, &mut snapshot).await;
         reports.push(match scanned {
-            Ok(Scan::Decided(coverage)) => Report::Decided(coverage),
             Ok(Scan::AtZero) => {
                 at_zero.extend((was_open && !had_commit).then_some(position));
                 Report::Decided(coverage(None, budget.left().is_zero()))
             }
-            Ok(Scan::Read { kept, gap }) => {
-                let is_late = budget.left().is_zero();
-                if kept.is_empty() || is_late {
-                    Report::Decided(coverage(gap, is_late))
-                } else {
-                    memories.extend(kept.into_iter().map(|memory| (position, memory)));
-                    Report::Open(gap)
+            Ok(scanned) => {
+                let (report, kept) = turned(scanned, turn, budget);
+                let is_cut = kept.is_empty() && report != Report::Decided(COMPLETE);
+                if is_cut && shares_out && turn.left().is_zero() && !budget.left().is_zero() {
+                    passed_over.push(position);
                 }
+                kept_of[position] = kept;
+                report
             }
             Err(Lost::Source) => Report::Decided(Coverage::Unavailable),
             Err(Lost::Daemon) => return Err(Lost::Daemon),
         });
     }
+    // The second turn of each source that its share ended: from its start, at the snapshot the others were read at.
+    for (nth, &position) in passed_over.iter().enumerate() {
+        let turn = budget.share(passed_over.len() - nth + 1);
+        let source = &sources[position];
+        let scanned = scan(daemon, source, &turn, query, scan_bound, &mut snapshot).await;
+        reports[position] = match scanned {
+            Ok(Scan::AtZero) => Report::Decided(coverage(None, budget.left().is_zero())),
+            Ok(scanned) => {
+                let (report, kept) = turned(scanned, &turn, budget);
+                kept_of[position] = kept;
+                report
+            }
+            Err(Lost::Source) => Report::Decided(Coverage::Unavailable),
+            Err(Lost::Daemon) => return Err(Lost::Daemon),
+        };
+    }
+    let rows = kept_of.into_iter().enumerate();
+    let mut memories: Vec<(usize, Memory)> = rows
+        .flat_map(|(position, kept)| kept.into_iter().map(move |memory| (position, memory)))
+        .collect();
     let read_at = snapshot.unwrap_or(0);
     let interrupted = partial(Gap::ReadInterrupted);
     let mut is_explained = true;
@@ -1044,6 +1092,32 @@ async fn memories<D: Daemon>(
         }
     }
     Ok((memories, reports, read_at))
+}
+
+/// Where a source's report stands behind one turn of its scan on the time `turn` gave it, and the rows the turn gives
+/// the ranking: none where the scan read no page it could use, held no row, or ran out of its time. A scan that read its
+/// source to the end, with no gap, is late only where the Find's own `budget` is spent, since its rows are whole; any
+/// other is late where its turn's time is. [`Scan::AtZero`] is the caller's.
+fn turned(scanned: Scan, turn: &Budget<'_>, budget: &Budget<'_>) -> (Report, Vec<Memory>) {
+    match scanned {
+        Scan::Decided(coverage) => (Report::Decided(coverage), Vec::new()),
+        Scan::AtZero => {
+            let spent = budget.left().is_zero();
+            (Report::Decided(coverage(None, spent)), Vec::new())
+        }
+        Scan::Read { kept, gap } => {
+            let is_late = if gap.is_none() {
+                budget.left().is_zero()
+            } else {
+                turn.left().is_zero()
+            };
+            if kept.is_empty() || is_late {
+                (Report::Decided(coverage(gap, is_late)), Vec::new())
+            } else {
+                (Report::Open(gap), kept)
+            }
+        }
+    }
 }
 
 /// Scans the memory of `source` for `query`, at the tip or at `snapshot`, and answers its best rows. The first page it
