@@ -10,19 +10,28 @@ Specification [#1130](https://github.com/ahrav/eidnara/issues/1130), existing-be
 
 `session.delete` is a further path that retires evidence, since [#2026](https://github.com/ahrav/eidnara/issues/2026). `crates/daemon/src/source_capture.rs#retire_page` retires a page's descriptors and then, in the same commit, each evidence object they name for which `crates/kernel/src/slice/write.rs#evidence_standing` answers `retirable`, the negation of the same predicate read inside the writer's transaction (`crates/daemon/src/harness_sources.rs#retire_uncited_evidence`, which the erase of a record uses too). Evidence whose descriptor ended earlier is listed by `crates/kernel/src/source_descriptor.rs#captures_without_live_descriptor`, which leaves out what the predicate holds, and is judged again in the commit. The deletion reads no pin: a hold keeps the artifact's bytes from the collector and not the row, as behind an erase.
 
+The erase of a record and the delete of a project's records are two further paths, since [#2286](https://github.com/ahrav/eidnara/issues/2286). Behind the commit that retires the records, `crates/daemon/src/kernel_routes/erase.rs#retire_claims` lists each capture that a revision or a copy of an erased record cited and that no live row cites, by `crates/kernel/src/source_descriptor.rs#uncited_captures_of_decision`, which reads the same predicate, and retires each through `retire_uncited_evidence`, which judges it again in the commit. So a capture ends with the later of its session's deletion, or its descriptor's expiry, and the end of its last citation by an erase.
+
 ## Failure scenario
 
-A sweep that retired a cited message would leave every capture citation pointing at a retired row. So would a deletion of the message's session that retired each capture of it, cited or not.
+A sweep that retired a cited message would leave every capture citation pointing at a retired row. So would a deletion of the message's session that retired each capture of it, cited or not, and an erase that retired each capture its record cited, also one that another live memory cites or whose session stands.
 
 ## Timing windows and dependencies
 
-A citation committed after the sweep selected the row and before it retired it, or after a deletion listed the row and before its page's commit.
+A citation committed after the sweep selected the row and before it retired it, or after a deletion or an erase listed the row and before its commit.
 
 ## What a test must construct
 
-A `harness_capture` row past `retain_until` cited by a live decision event; a pin added after selection; a retirement attempt while cited; a deleted session with one capture that a live decision cites, one that nothing cites, and one whose descriptor a later run of its tool call retired.
+A `harness_capture` row past `retain_until` cited by a live decision event; a pin added after selection; a retirement attempt while cited; a deleted session with one capture that a live decision cites, one that nothing cites, and one whose descriptor a later run of its tool call retired; an erased record that cites a capture beside another live memory, one of a session that stands, and one whose session was deleted or whose descriptor expired.
 
 ## Investigation log
+
+### Q: Does an erase keep the cited evidence and end the rest?
+
+- Sources examined: `crates/daemon/src/kernel_routes/erase.rs#retire_claims`; the tests of `crates/daemon/tests/workspace_lifecycle/evidence.rs` that `existing-checks.md` lists for an erase and a project's delete, read at the branch of #2286.
+- Findings: Behind the erase the capture of a session that stands, and one that another live memory cites, of the project or of another one, is live and read. The capture that only the erased record cited, whose session was deleted or whose descriptor expired, is retired. Cited evidence of another retention class is read behind it.
+- Missing evidence: a test in which a row comes to cite a capture between the erase's listing and its commit; the commit reads the predicate again, by reading.
+- Conclusion: resolved with answer.
 
 ### Q: Does the deletion of a session keep the cited evidence and end the rest?
 

@@ -1,26 +1,28 @@
 use std::collections::BTreeSet;
 
 use daemon::kernel_route_fixtures::route_request;
+use portable_gateway::SeedStanding;
 use serde_json::{Value, json};
 
 use super::harness::{
-    KERNEL_STORE, MEMORY_STORE, Session, SessionRows, Site, Table, Who, assert_missing,
+    ALIKE, KERNEL_STORE, MEMORY_STORE, Session, SessionRows, Site, Table, Who, assert_missing,
     attribution, content, ended, found, real_build, set,
 };
 use super::support::applied::applied_messages;
 
 const LEDGER: &str = "alice keeps the harbor ledger in the blue drawer";
 
-const NAMES: [&str; 15] = [
+const NAMES: [&str; 19] = [
     "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "1.10", "1.11", "1.12", "1.13",
-    "1.14", "1.15",
+    "1.14", "1.15", "1.16", "1.17", "1.18", "1.19",
 ];
 
 /// Case 1. Through Bind a host can say "two users" in two ways: two principals of one workspace, or a workspace for
 /// each. Under version 2 the first separates the notes that each wrote for itself and nothing else a Find or a Read serves,
 /// as the contract's section on the principal's limit says;
 /// the second, where no statement maps both workspaces to one project, separates everything, so the two users then
-/// share no memory at all. A plugin's route names the person of its launch configuration, which keeps the
+/// share no memory at all. Two principals that read alike and differ in bytes are two. A plugin's route names the person
+/// of its launch configuration, which keeps the
 /// statements each one types apart at one project, and a data root for each does so too. Two people's routes under one
 /// session id at one project are one session, which either deletes.
 #[tokio::test]
@@ -144,6 +146,7 @@ async fn case1_two_users() {
     let own = Site::start().await;
     plugins_path(&site, &own, &mut table).await;
     one_project_root(&site, &own, &mut table).await;
+    names_that_read_alike(&site, &mut table).await;
     offered_twice(&site, &mut table).await;
     table.finish(&NAMES);
 }
@@ -225,7 +228,7 @@ async fn plugins_path(site: &Site, own: &Site, table: &mut Table) {
 
 /// Rows 1.10, 1.11 and 1.13. Bob's route asks for capture work while alice's rule waits, and alice's then takes it.
 async fn capture_work(site: &Site, own: &Site, table: &mut Table) {
-    let nothing = json!({"state": "ready", "completed": 0, "failed": 0, "pending": 0});
+    let nothing = no_work();
     for (name, hers, (daemon, his, person), probe) in [
         (
             "1.10",
@@ -311,35 +314,82 @@ async fn one_project_root(site: &Site, own: &Site, table: &mut Table) {
     );
 }
 
-/// Row 1.15. A plugin that got no answer offers its user's message again, and here names the session's model beside it
+/// Row 1.19. A plugin that got no answer offers its user's message again, and here names the session's model beside it
 /// the second time. The same words under another message id are a second message. Rejects a job id that takes anything of
 /// the call beside the message, and one that leaves the message's id out.
 async fn offered_twice(site: &Site, table: &mut Table) {
     let project = site.project("berth-app");
-    let session = Session::open(site, &project, PI, "1.15", Some("alice")).await;
+    let session = Session::open(site, &project, PI, "1.19", Some("alice")).await;
     let first = session.taken(("typed-1", RULE)).await;
     let mut again = route_request("memory.capture", &session.id, &project);
     again["messages"] = json!([{"id": "typed-1", "role": "user", "text": RULE}]);
     again["model"] = json!("test/model");
-    let again = session.send(again).await.expect("1.15: an answer");
-    assert_eq!(again, first, "1.15: the message offered again");
+    let again = session.send(again).await.expect("1.19: an answer");
+    assert_eq!(again, first, "1.19: the message offered again");
     let typed = |id: &str| (id.to_owned(), RULE.to_owned());
-    assert_eq!(session.queued(), [typed("typed-1")], "1.15");
+    assert_eq!(session.queued(), [typed("typed-1")], "1.19");
     // A real build's daemon has no model here, so it gives no work.
     if !real_build() {
         session.take_rule().await;
     }
     let other = session.taken(("typed-2", RULE)).await;
-    assert_ne!(other["jobs"], first["jobs"], "1.15: another message");
+    assert_ne!(other["jobs"], first["jobs"], "1.19: another message");
     let both = ["typed-1", "typed-2"].map(typed);
-    assert_eq!(session.queued(), both, "1.15");
+    assert_eq!(session.queued(), both, "1.19");
     table.same(
-        "1.15",
+        "1.19",
         "alice's route offers the rule she typed to capture, and offers it again under its message id, the second time \
          with the session's model beside it",
         "one job, the same both times, and the session's queue holds the message once",
         "one offered message",
     );
+}
+
+/// Rows 1.15 to 1.18. Two people of one workspace have names that read alike. Each pair also names its
+/// people in a plugin's routes, behind [`plugins_path`], which names the site's model: each of the two types the rule in
+/// turn, at a project of its own, and the other asks for the work ahead of its owner, as in 1.10, and is served nothing of
+/// it, as in 1.8. A real build's daemon issues no lease for that rule, so it runs none of the plugin's sessions. A build
+/// that folds either name in the daemon's scope, in capture's queue, for what a route captures or for the project memory
+/// that a pass is served fails here, also one that folds at one of these places alone and for one pair's kind of letter
+/// alone. Two places of a pass are not held here: a fold in the reader of its own statements, for which a session's
+/// block is kept, or in the record of what it served passes these rows.
+async fn names_that_read_alike(site: &Site, table: &mut Table) {
+    for (name, (what, first, second)) in ["1.15", "1.16", "1.17", "1.18"].into_iter().zip(ALIKE) {
+        let [one, other] = [first, second].map(|person| Who::new("names", person));
+        (site.keeps_apart(name, [&one, &other], SeedStanding::Own)).await;
+        let (sent, answered) = if !real_build() {
+            for (turn, typist, reader) in [("a", first, second), ("b", second, first)] {
+                let project = site.project(&format!("names-{name}-{turn}"));
+                let id = |session: &str| format!("{session}-{name}-{turn}");
+                let owner = Session::open(site, &project, PI, &id("owner"), Some(typist)).await;
+                let later = Session::open(site, &project, PI, &id("later"), Some(typist)).await;
+                let other = Session::open(site, &project, PI, &id("other"), Some(reader)).await;
+                owner.type_rule().await;
+                assert_eq!(other.next_work().await, no_work(), "probe {name}");
+                owner.submit_rule().await;
+                let served = other.pass().await;
+                assert_eq!(holding_rule(&served), Vec::<&str>::new(), "probe {name}");
+                assert_eq!(holding_rule(&later.pass().await).len(), 1, "probe {name}");
+            }
+            (
+                "; then each in turn types a rule in a plugin's session of a project, the other asks for capture work ahead \
+                 of its owner, and a session of the other and a later one of the owner each send a pass",
+                "; the other is given no work, no string of its pass holds the rule, and the owner is served it",
+            )
+        } else {
+            ("", "")
+        };
+        let [first, second] = [first, second].map(str::escape_default);
+        table.same(
+            name,
+            &format!(
+                "{what}: the principals `{first}` and `{second}` of one workspace each write a note for themselves \
+                 under one note name; the second looks for them and reads the first's by its key, then the first does{sent}"
+            ),
+            &format!("each finds its own alone, and the first's is `missing` to the second{answered}"),
+            "nothing of the first's",
+        );
+    }
 }
 
 /// The harness name and the serializer profile of this case's sessions.
@@ -368,10 +418,15 @@ impl Session<'_> {
         (work, id)
     }
 
-    /// Types [`RULE`] and submits an extraction that the probe writes itself, so it shows nothing of what a model
-    /// extracts. `processed` acknowledges the proposal and no stored record: a caller reads the rule back.
+    /// Types [`RULE`], and submits it as [`Self::submit_rule`] says.
     async fn state_rule(&self) {
         self.type_rule().await;
+        self.submit_rule().await;
+    }
+
+    /// Takes the work of [`RULE`] and submits an extraction that the probe writes itself, so it shows nothing of what a model
+    /// extracts. `processed` acknowledges the proposal and no stored record: a caller reads the rule back.
+    async fn submit_rule(&self) {
         let (work, id) = self.take_rule().await;
         let memory = json!({
             "category": "PROJECT_RULES",
@@ -405,6 +460,11 @@ impl Session<'_> {
         assert!(json!(served).to_string().contains(asked), "{answer}");
         answer
     }
+}
+
+/// The answer to a route's `memory.capture.next` where nothing waits for it, which tells of no other's source.
+fn no_work() -> Value {
+    json!({"state": "ready", "completed": 0, "failed": 0, "pending": 0})
 }
 
 /// The strings of `answer` that hold [`RULE`], the names of its members among them.

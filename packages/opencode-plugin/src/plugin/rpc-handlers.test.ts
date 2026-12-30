@@ -13,7 +13,7 @@ import { createEventHandler } from "../hooks/context/event-handler";
 import { createEventHook } from "../hooks/context/hook-handlers";
 import { resetKernelClientsForTest } from "../hooks/context/kernel-transport";
 import { createLiveSessionState } from "../hooks/context/live-session-state";
-import { HostModuleTransport } from "../hooks/context/module-transport";
+import { configurePrincipal, HostModuleTransport } from "../hooks/context/module-transport";
 import { closeReadOnlySessionDb } from "../hooks/context/read-session-db";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { BoundedSessionMap } from "../shared/bounded-session-map";
@@ -27,6 +27,8 @@ import { KernelClient, type KernelMemorySnapshot, unavailable } from "../shared/
 import { ANTI_MEMORY_CATEGORY, renderAntiMemoryContent } from "../shared/kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "../shared/kernel-client-testing/fake-kernel";
 import { MEMORY_EXTRACTION_WAITS_NOTICE, SETTINGS_REFUSED_NOTICE } from "../shared/memory-capture";
+import { refreshModelLimitsFromApi } from "../shared/models-dev-cache";
+import type { NamedPerson } from "../shared/named-person";
 import type { EidnaraRpcServer } from "../shared/rpc-server";
 import {
     formatMemoryCount,
@@ -40,6 +42,7 @@ import { CAPTURE_OFF_FILES, writeCaptureOffFiles } from "../testing/capture-off-
 import { checkoutTree, youngCheckoutSentence } from "../testing/checkout-tree";
 import { answerOf } from "../testing/command-answer";
 import { gitEntryReads } from "../testing/git-entry-reads";
+import { ALICE, ALICE_LINE, evenBlanks } from "../testing/named-person";
 import { UPDATED_SENTENCE } from "../testing/updated-package";
 import {
     BoundedTtlCache,
@@ -92,6 +95,7 @@ function register(
     named: (sessionId: string) => string | null = () => directory,
     admission: ConfigAdmission = ADMITTED,
     sources: LoadedOffSources = {},
+    personOf?: (sessionId: string, projectRoot: string) => NamedPerson | undefined,
 ): { handlers: Map<string, Handler>; calls: string[]; roots: string[]; looks: unknown[] } {
     const handlers = new Map<string, Handler>();
     const calls: string[] = [];
@@ -103,6 +107,7 @@ function register(
         },
     } as unknown as EidnaraRpcServer;
     const rustModeModuleClient: RustModeModuleClient = {
+        personOf,
         async call(args) {
             calls.push(args.method);
             roots.push(args.projectRoot);
@@ -246,6 +251,41 @@ describe("registerRpcHandlers", () => {
                 awsCredentials: line,
             });
             expect(JSON.stringify(detail)).not.toContain("canary-profile");
+        }
+    });
+
+    test("status-detail says the name that the session's route was opened with, or that there is none", async () => {
+        const sessionId = "ses-handler-person";
+        configurePrincipal({ ...ALICE, name: "mallory" });
+        try {
+            for (const [person, line] of [
+                [ALICE, ALICE_LINE],
+                [undefined, "Name: none"],
+            ] as const) {
+                const none = [undefined, undefined, undefined, undefined, undefined] as const;
+                const asked: unknown[] = [];
+                const { handlers } = register(
+                    {},
+                    DAEMON_STATUS,
+                    ...none,
+                    undefined,
+                    undefined,
+                    (...session) => {
+                        asked.push(session);
+                        return person;
+                    },
+                );
+                // The sidebar shows no name, so its poll looks for none.
+                await handlers.get("sidebar-snapshot")?.({ sessionId });
+                expect(asked).toEqual([]);
+                const detail = (await handlers.get("status-detail")?.({
+                    sessionId,
+                })) as unknown as StatusDetail;
+                expect(evenBlanks(detail.personLine ?? "")).toBe(line);
+                expect(asked).toEqual([[sessionId, process.cwd()]]);
+            }
+        } finally {
+            configurePrincipal(undefined);
         }
     });
 
@@ -1537,6 +1577,31 @@ describe("buildSidebarSnapshot — daemon status", () => {
         expect(detail.usagePercentage).toBe(50);
         expect(detail.native_context_usage_percentage).toBe(50);
         expect(detail.windowGeometry?.usableSoft).toBe(32_000);
+    });
+
+    test("the status carries what OpenCode states for a model whose window is under the floor", async () => {
+        const live = createLiveSessionState();
+        const models = {
+            under: { limit: { context: 12_000 } },
+            floor: { limit: { context: 16_000 } },
+            none: {},
+        };
+        const providers = async () => ({ data: { providers: [{ id: "local", models }] } });
+        await refreshModelLimitsFromApi(live.modelLimits, { config: { providers } });
+        const stated = Object.keys(models).map((modelID) => {
+            live.liveModelBySession.set(modelID, { providerID: "local", modelID });
+            const usage = { current_total_input_tokens: 8_000 };
+            const root = process.cwd();
+            const detail = buildStatusDetail(modelID, root, undefined, undefined, live, undefined, {
+                usage,
+            });
+            return [modelID, detail.windowUnderFloor, detail.windowGeometry?.usableSoft];
+        });
+        expect(stated).toEqual([
+            ["under", 12_000, undefined],
+            ["floor", undefined, 16_000],
+            ["none", undefined, undefined],
+        ]);
     });
 
     test("without daemon usage the sidebar reports the live event usage", () => {

@@ -30,6 +30,7 @@ use serde_json::{Value, json};
 use super::cited::ruling;
 use super::support::data_files::{self, files_holding, listing};
 use super::support::direct_host::{Launch, request_json, try_request_json, wait_for_store};
+pub use super::support::gateway_process::ALIKE;
 use super::support::gateway_process::{
     GatewayProcess as Process, ended as run, erase_command, find, handle_of, private_dir, read,
 };
@@ -663,6 +664,32 @@ impl Site {
         let reached = found(process, handle, "beacon");
         assert_eq!(reached, [BEACON.to_owned()].into(), "probe {probe}");
         assert_eq!(found(process, handle, query), [].into(), "probe {probe}");
+    }
+
+    /// Asserts for `probe` that the second of two Binds reaches nothing of the first's note, by a Find or by its key,
+    /// while it finds a note of its own under the same note name, and that the first then finds and reads its own alone.
+    /// [`Self::bound`] holds each scope to the names as they were sent. One name given twice fails at the second write.
+    pub async fn keeps_apart(
+        &self,
+        probe: &str,
+        [first, second]: [&Who; 2],
+        standing: SeedStanding,
+    ) {
+        let name = format!("lantern-{probe}");
+        let text = "the lantern on the north pier is lit at dusk";
+        let note = self.written(first, &name, text, standing).await;
+        let other = "the lantern on the south pier is dark";
+        let other = self.written(second, &name, other, standing).await;
+        let (mut process, handle) = self.bound(1, second).await;
+        let reached = found(&mut process, &handle, "lantern");
+        assert_eq!(reached, set(&[&other]), "probe {probe}");
+        assert_missing(&mut process, &handle, &note);
+        ended(process);
+        let (mut process, handle) = self.bound(1, first).await;
+        let reached = found(&mut process, &handle, "lantern");
+        assert_eq!(reached, set(&[&note]), "probe {probe}");
+        content(&mut process, &handle, &note, text);
+        ended(process);
     }
 
     /// [`data_files::rows_holding`] of the store `file`, [`KERNEL_STORE`] or [`MEMORY_STORE`].

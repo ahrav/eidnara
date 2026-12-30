@@ -419,7 +419,7 @@ pub fn build_reference_blocks_from_stored(
 }
 
 /// Project memory uses the row and category format of the m0 `<project-memory>` block, without
-/// the closing sentence the delivered block ends with. The summarizer reads the block for the
+/// the closing line the delivered block ends with. The summarizer reads the block for the
 /// project's stated facts, so the `NAMED_FILES` rows, which list paths, are left out.
 #[cfg(test)]
 pub fn render_history_summarizer_memory_block(memories: &[CanonicalMemory]) -> String {
