@@ -2,10 +2,17 @@ import { spawnSync } from "node:child_process";
 import { realpathSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { ensurePiInstall, pinnedOpencodeOnPath } from "../bedrock-peer/harness-runtime";
+import { realDirectory } from "../atomic-publish";
+import { piInstallRoot, pinnedOpencodeOnPath } from "../bedrock-peer/harness-runtime";
 import type { ArmSpec } from "./arms";
 
 const REPO_ROOT = resolve(import.meta.dir, "../../../..");
+
+/**
+ * Where the launcher finds `sudo` and what the script starts ahead of its drop of rights: in no directory that an arm
+ * can write. A test puts its stand-ins there; no harness file can.
+ */
+export const launcher = { path: "/usr/sbin:/usr/bin:/sbin:/bin" };
 
 /** The namespace options every arm runs under; the availability probe creates the same namespaces. */
 const UNSHARE_ARGS = ["--mount", "--pid", "--fork", "--mount-proc", "--propagation", "private"];
@@ -50,10 +57,41 @@ export function assertRunRootMaskable(runRoot: string, shared: readonly string[]
 }
 
 /**
+ * Throws where the sandbox cannot hide the run root `out` from arms that keep `keep`, or cannot name a path. It
+ * checks the root before it exists, so a refused location leaves nothing behind.
+ */
+export function checkRunRoot(out: string, keep: readonly string[]): void {
+    const runRoot = realDirectory(out);
+    // A kept directory can be a link, and the launcher binds what it names.
+    const real = keep.map(realKept);
+    assertRunRootMaskable(runRoot, real);
+    // The launcher takes every path as one plain word; a path it cannot name fails here.
+    for (const path of [...keep, ...real, resolve(out), runRoot]) plainPath(path);
+}
+
+/**
+ * Whether the sandbox hides what stands or will stand at `path`, by its masks of `/tmp` and the home alone, from arms
+ * that keep `keep`.
+ */
+export function isHidden(path: string, keep: readonly string[]): boolean {
+    const real = realDirectory(path);
+    const holds = (dir: string) => within(real, dir);
+    return maskedPaths("/tmp").some(holds) && !keep.map(realKept).some(holds);
+}
+
+/**
  * The namespace's procfs exposes processes in the arm's PID namespace. Namespace PID 1 accepts
  * SIGTERM from an ancestor PID namespace only if PID 1 has installed a SIGTERM handler. dash runs
  * the last command of a `-c` script through `exec`, so the trailing `exit 0` keeps `setpriv` a
- * child of the shell. Exec preserves ignored signal dispositions, so `env --default-signal`
+ * child of the shell. A sudoers file can set `HOME` as it sets `PATH`, so the script restores both. The
+ * directory it was started in lies on the mounts from before the masks, where `..` reaches the other
+ * arms, so it enters that directory again. An arm runs as the user who owns the checkout and the tools, so
+ * each kept path but the arm's own root, the first argument, is read-only with every mount below it.
+ * The mount table names real paths, so each kept directory is bound once and by its real path, which is
+ * read ahead of the masks, and a directory ahead of each one in it, whatever names led to them. No bind
+ * then covers another. A name that a mask cut off from its directory becomes a link to it.
+ * The harness gets the PATH and the HOME of its caller and none of the names that the launcher and `sudo`
+ * add. Exec preserves ignored signal dispositions, so `env --default-signal`
  * restores SIGINT and SIGTERM defaults for the harness. With a non-root invoking UID,
  * `--no-new-privs` keeps `sudo` unprivileged across exec.
  */
@@ -61,20 +99,38 @@ function sandboxScript(hidden: readonly string[]): string {
     const mounts = hidden
         .map((dir) => `mount -t tmpfs -o mode=1777 tmpfs ${plainPath(dir)}`)
         .join("\n");
+    const path = `export PATH=${launcher.path}`;
     return `#!/bin/sh
-AB_PATH="$PATH" exec sudo -n --preserve-env unshare ${UNSHARE_ARGS.join(" ")} /bin/sh -c '
+export AB_PATH="$PATH" AB_HOME="$HOME"
+${path}
+exec sudo -n --preserve-env unshare ${UNSHARE_ARGS.join(" ")} /bin/sh -c '
 set -e
+${path}
+own="$1"
+shift
 keep=""
 while [ "$1" != "--" ]; do keep="$keep $1"; shift; done
 shift
+names=$(for p in $keep; do echo "$p $(readlink -f "$p")"; done)
+keep=$(echo "$names" | cut -d" " -f2 | LC_ALL=C sort -u)
 st=$(mktemp -d /dev/shm/abst.XXXXXX)
-for p in $keep; do mkdir -p "$st$p"; mount --rbind "$p" "$st$p"; done
+n=0
+for p in "$own" $keep; do n=$((n + 1)); mkdir "$st/$n"; mount --rbind "$p" "$st/$n"; done
 ${mounts}
-for p in $keep; do mkdir -p "$p"; mount --rbind "$st$p" "$p"; done
-for p in $keep; do umount -R "$st$p" || true; done
-find "$st" -depth -type d -empty -delete || true
-export PATH="$AB_PATH"
-setpriv --reuid=${process.getuid?.() ?? 0} --regid=${process.getgid?.() ?? 0} --init-groups --no-new-privs --inh-caps=-all --bounding-set=-all -- env --default-signal=INT,TERM "$@"
+n=1
+for p in $keep; do n=$((n + 1)); mkdir -p "$p"; mount --rbind "$st/$n" "$p"; done
+while read -r _ _ _ _ at _; do
+for p in $keep; do case "$at/" in "$p"/*) mount -o remount,bind,ro "$at"; break;; esac; done
+done < /proc/self/mountinfo
+mkdir -p "$(readlink -m "$own")"
+mount --rbind "$st/1" "$own"
+echo "$names" | while read -r p to; do echo "$(readlink -m "$p") $to"; done | LC_ALL=C sort | while read -r p to; do [ -z "$p" ] || [ "$p" -ef "$to" ] || { mkdir -p "$(dirname "$p")"; ln -sT "$to" "$p"; }; done
+cd "$PWD"
+for p in "$st"/*; do umount -R "$p" || true; done
+rmdir "$st"/* "$st" || true
+home="HOME=$AB_HOME"
+[ -n "$AB_HOME" ] || home=-uHOME
+setpriv --reuid=${process.getuid?.() ?? 0} --regid=${process.getgid?.() ?? 0} --init-groups --no-new-privs --inh-caps=-all --bounding-set=-all -- env --default-signal=INT,TERM -u AB_PATH -u AB_HOME -u SUDO_COMMAND -u SUDO_USER -u SUDO_UID -u SUDO_GID "$home" PATH="$AB_PATH" "$@"
 exit 0' sh "$@"
 `;
 }
@@ -114,40 +170,58 @@ export function runsEidnara({ memory }: Pick<ArmSpec, "memory">): boolean {
 }
 
 /** A Pi arm runs Pi under Node, and an Eidnara arm's harness closures hold the Node runtime. */
-function launchesNode(spec: ArmSpec): boolean {
+export function launchesNode(spec: ArmSpec): boolean {
     return runsEidnara(spec) || spec.harness === "pi";
+}
+
+/** The directory that a kept path names; one that is not there throws. Pi can be still to install. */
+function realKept(path: string): string {
+    return path === piInstallRoot() ? path : realpathSync(path);
 }
 
 /**
  * The paths the selected arms need visible: the repository, the Node runtime and the pinned Pi
  * install for arms that launch Node, the OpenCode install for OpenCode arms, both for an Eidnara
  * arm, whose harness closures hold both, and the directory of the driver's Bun for a keyed arm,
- * whose tool server it runs. Every kept path lies beside or below the masked
- * paths; one that contains a masked path would expose it.
+ * whose tool server it runs. `own` holds those of a harness that its file alone describes.
+ * Every kept path lies beside or below the masked paths; one that contains a masked path would
+ * expose it. Nothing is installed here.
  */
-export function sharedKeep(specs: readonly ArmSpec[]): string[] {
-    const keep = [REPO_ROOT];
-    if (specs.some(launchesNode)) keep.push(nodeRoot(), ensurePiInstall());
+export function sharedKeep(specs: readonly ArmSpec[], own: readonly string[] = []): string[] {
+    const keep = [REPO_ROOT, ...own];
+    if (specs.some(launchesNode)) keep.push(nodeRoot(), piInstallRoot());
     if (specs.some((spec) => runsEidnara(spec) || spec.harness === "opencode")) {
         keep.push(opencodeKeepRoot(opencodeBinary()));
     }
     if (specs.some((spec) => spec.memory === "keyed")) keep.push(dirname(process.execPath));
     const masked = ["/tmp", realpathSync(homedir())];
-    const broad = keep.find((path) => masked.some((hidden) => within(hidden, path)));
+    const broad = keep.find((path) => masked.some((hidden) => within(hidden, realKept(path))));
     if (broad !== undefined) {
         throw new Error(`kept path ${broad} contains a masked path; every arm could read it`);
     }
     return keep;
 }
 
-export function sandboxKeep(spec: ArmSpec, armRoot: string): string[] {
-    return [...sharedKeep([spec]), armRoot].map(plainPath);
+/**
+ * The launcher's arguments: the arm's own root, and behind it each shared path once, by any name. The script puts them
+ * in order.
+ */
+export function sandboxKeep(spec: ArmSpec, armRoot: string, own?: readonly string[]): string[] {
+    return [armRoot, ...new Set(sharedKeep([spec], own))].map(plainPath);
 }
 
-/** The PATH inside an arm's sandbox; the Node runtime appears for arms that launch it. */
-export function sandboxPath(spec: ArmSpec): string {
+/** The directory of `program`, and the one of the file that a link there names. */
+export function programDirs(program: string): string[] {
+    return [dirname(program), dirname(realpathSync(program))];
+}
+
+/**
+ * The PATH inside an arm's sandbox, one for every arm of a harness, so that a command a task runs finds the same
+ * programs with each memory means: Pi runs under Node, and OpenCode needs none on its PATH, with or without Eidnara.
+ */
+export function sandboxPath({ harness }: Pick<ArmSpec, "harness">): string {
     const system = ["/usr/local/bin", "/usr/bin", "/bin"];
-    return (launchesNode(spec) ? [join(nodeRoot(), "bin"), ...system] : system).join(":");
+    return (harness === "pi" ? [join(nodeRoot(), "bin"), ...system] : system).join(":");
 }
 
 /**
@@ -180,7 +254,7 @@ export function sandboxAvailable(): boolean {
             "-c",
             '[ "$AB_SANDBOX_PROBE" = preserved ]',
         ],
-        { env: { ...process.env, AB_SANDBOX_PROBE: "preserved" } },
+        { env: { ...process.env, PATH: launcher.path, AB_SANDBOX_PROBE: "preserved" } },
     );
     return probe.status === 0;
 }

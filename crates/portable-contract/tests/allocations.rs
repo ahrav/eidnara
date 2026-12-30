@@ -1,15 +1,16 @@
 //! What decoding an answer asks of the allocator: the bytes the answer keeps, the growth of its lists, and
-//! nothing for what it passes over, compares or reads on a line that is no answer; and that a Read the client
-//! refuses asks for nothing for its key. The fixtures are the cases
+//! nothing for what it passes over, compares or reads on a line that is no answer; and that a Read or an `end` the
+//! client refuses asks for nothing for its key or its source. The fixtures are the cases
 //! named in each test; a figure here is a count of bytes asked, not of bytes live at one time.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
 use portable_contract::{
-    BindAnswer, BindBody, CaptureAnswer, Client, EndAnswer, FindAnswer, FindBody, FindResult,
-    MAX_LINE_BYTES, MAX_TEXT_FIELD_BYTES, MemoryContent, ReachAnswer, ReadAnswer, ReadBody,
-    ReadOutcome, ReadRequest, Refusal, Reply, Retention, SourceReport, WriteAnswer, decode_answer,
+    BindAnswer, BindBody, CaptureAnswer, Client, EndAnswer, EndBody, EndRequest, FindAnswer,
+    FindBody, FindResult, MAX_LINE_BYTES, MAX_TEXT_FIELD_BYTES, MemoryContent, ReachAnswer,
+    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Reply, Retention, SourceReport,
+    WriteAnswer, decode_answer,
 };
 
 /// Counts the bytes each thread asks for; a `realloc` counts its new size, since it may be a new block.
@@ -275,10 +276,48 @@ fn an_outcome_of_a_reach_an_end_or_a_capture_costs_its_request_id_alone() {
         let (answer, bytes) = asked(|| decode_answer::<EndAnswer>(line.as_bytes()));
         assert_eq!((answer.is_some(), bytes), (true, 3), "{outcome}");
     }
-    for outcome in ["accepted", "denied", "unavailable", "idle"] {
+    for outcome in [
+        "accepted",
+        "denied",
+        "unavailable",
+        "idle",
+        "taken",
+        "expired",
+        "later",
+    ] {
         let line = line(outcome);
         let (answer, bytes) = asked(|| decode_answer::<CaptureAnswer>(line.as_bytes()));
         assert_eq!((answer.is_some(), bytes), (true, 3), "{outcome}");
+    }
+}
+
+#[test]
+fn leased_work_costs_each_of_its_strings_once_and_its_line_nothing_where_a_member_is_missing() {
+    let texts = r#","work_id":"a w\u006frk","system":"a system","prompt":"a prompt""#;
+    let numbers = r#","max_output_tokens":1,"lease_ms":1"#;
+    for (outcome, members, kept) in [
+        ("work", [texts, numbers], Some(3 + 6 + 8 + 8)),
+        ("idle", [texts, numbers], Some(3)),
+        ("work", [texts, ""], None),
+        ("work", ["", numbers], None),
+    ] {
+        let [texts, numbers] = members;
+        let line = format!(r#"{{"request_id":"r-1","outcome":"{outcome}"{texts}{numbers}}}"#);
+        let (answer, bytes) = asked(|| decode_answer::<CaptureAnswer>(line.as_bytes()));
+        let expected = (kept.is_some(), kept.unwrap_or(0));
+        assert_eq!((answer.is_some(), bytes), expected, "{line}");
+    }
+    let whole = format!(r#"{{"request_id":"r-1","outcome":"work"{texts}{numbers}}}"#);
+    for member in [
+        "work_id",
+        "system",
+        "prompt",
+        "max_output_tokens",
+        "lease_ms",
+    ] {
+        let line = whole.replace(&format!(r#""{member}":"#), r#""other":"#);
+        let (answer, bytes) = asked(|| decode_answer::<CaptureAnswer>(line.as_bytes()));
+        assert_eq!((answer.is_some(), bytes), (false, 0), "{line}");
     }
 }
 
@@ -456,6 +495,41 @@ fn a_read_the_client_refuses_costs_nothing_for_its_key() {
             ),
             "{reply:?}"
         );
+        asked
+    });
+    assert_eq!(short, long);
+}
+
+/// An `end` that the client refuses itself asks for the same bytes whatever the length of its source: a client that
+/// keeps the name as an ended one ahead of the check of its bound asks for more with the longer one.
+#[test]
+fn an_end_the_client_refuses_costs_nothing_for_its_source() {
+    let [short, long] = [65, 1 << 20].map(|bytes| {
+        let (requests, to_peer) = std::io::pipe().unwrap();
+        let (from_peer, _answers) = std::io::pipe().unwrap();
+        let mut client = Client::new(std::io::BufReader::new(from_peer), to_peer).unwrap();
+        let request = EndRequest {
+            request_id: String::new(),
+            handle: "h-1".to_owned(),
+            source: Some("s".repeat(bytes)),
+        };
+        let (reply, asked) = asked(|| client.end(request, std::time::Duration::from_secs(5)));
+        assert!(
+            matches!(
+                reply,
+                Reply::Answer(EndAnswer {
+                    body: EndBody::Refused {
+                        refusal: Refusal::MalformedRequest
+                    },
+                    ..
+                })
+            ),
+            "{reply:?}"
+        );
+        assert!(client.take_end(), "the gateway is ended");
+        drop(client);
+        let written = std::io::read_to_string(requests).unwrap();
+        assert_eq!(written, "", "no line is written");
         asked
     });
     assert_eq!(short, long);

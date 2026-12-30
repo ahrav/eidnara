@@ -38,10 +38,16 @@ import {
 import { earlierDeliveryText } from "../../shared/kernel-client/state";
 import { MEMORY_MARK_COMMAND, markableId, namedFileAnswer } from "../../shared/memory-mark-command";
 import { MAX_RENDER_FIELD_BYTES, truncateUtf8Bytes } from "../eidnara-search/bounds";
-import { isCaptureRow, readObjectRowsChunked } from "../eidnara-search/kernel-memory-search";
+import {
+    CAPTURE_LABEL,
+    isCaptureRow,
+    PASTED_LABEL,
+    readObjectRowsChunked,
+} from "../eidnara-search/kernel-memory-search";
 import { executeCandidates } from "./candidates";
 import {
     EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES,
+    EIDNARA_MEMORY_SOURCE_ID,
     FINDING_CATEGORY,
     GET_MAX_CLAIMS,
     MERGE_MAX_TARGETS,
@@ -56,8 +62,7 @@ import {
 
 /** Every memory the tool writes lives in this kernel domain. */
 export const EIDNARA_MEMORY_DOMAIN_ID = MEMORY_DOMAIN_ID;
-/** The lineage that a `create` names. A revise and a merge keep their targets' lineage and advance `source_revision`. */
-export const EIDNARA_MEMORY_SOURCE_ID = "eidnara_memory";
+export { EIDNARA_MEMORY_SOURCE_ID };
 export const EIDNARA_MEMORY_ACTOR = "agent:opencode";
 
 function uniqueIds(ids: readonly string[] | undefined): string[] {
@@ -388,6 +393,10 @@ const WRITE_SERVED = {
     note: "Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.",
 } as const;
 
+/** What the answer to an applied archive says that the act did. */
+const ARCHIVE_NOTE =
+    "The memory is hidden from every list, search and read. No action of this tool brings it back. Its text stays stored until the user erases it.";
+
 /** The answer to a rewrite that the admission policy refuses where the read served a target of the user's, else `undefined`. A memory of capture that is served with no label rests on the user's statement or on an approval, and the daemon refuses to rewrite it; capture replaces one of normal sensitivity alone, so a stricter one is not named here. A labeled row may be protected as well, which it does not tell. An archive names one target and asks for no new rule, so its two ways are the user's marks, in the words of the likely-cause answer. */
 function refusedRewriteText(
     action: EidnaraMemoryAction,
@@ -435,6 +444,7 @@ function renderCommit(
         commitSeq: result.receipt.commit_seq,
         knownAsOf: result.known_as_of,
         ...(writtenObjectId === undefined ? {} : { objectId: writtenObjectId, ...WRITE_SERVED }),
+        ...(action === "archive" ? { note: ARCHIVE_NOTE } : {}),
         objects: result.tokens.map((token) => token.object_id),
     });
 }
@@ -707,6 +717,16 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
     const itsMemory = () => `its memory is \`${derivedId("mem", identity, 0)}\``;
     // Every action reads at least one optional string field with `.trim()`, and the wrappers pass raw arguments through when schema parsing fails, so the type check runs once here rather than per action; archive has no shape assertion of its own to carry it.
     assertEidnaraMemoryFieldTypes(input.args);
+    // A later session's search prints a stored text as it stands, so the agent's own text under one of capture's labels would read as that speaker's words, or as a block that the user pasted. The check takes the content that the call states: a revise that states none keeps its predecessor's text, which can be one that capture wrote. `reason` and `evidence` are not checked, although the search prints them behind the text.
+    if (action === "create" || action === "revise" || action === "merge") {
+        const head = input.args.content?.trimStart();
+        const label = (head?.match(CAPTURE_LABEL) ?? head?.match(PASTED_LABEL))?.[0].trimEnd();
+        if (label !== undefined) {
+            throw new MemoryInputError(
+                `content cannot open with "${label}": memory capture puts those words ahead of what was said in a session, and a later session would read your text as that speaker's words. Nothing was written. State the fact in your own words; a rule of the user's is the user's to state, in a message of their own.`,
+            );
+        }
+    }
     const args = withAntiMemoryExpiry(input.args);
     // A generated expiry drifts across UTC day boundaries, so a redelivered call renders a different expiry line under the same operation key; the replay probes compare such requests under the stored expiry instead.
     const generatedExpiry =

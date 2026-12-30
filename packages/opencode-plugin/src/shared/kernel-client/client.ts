@@ -11,6 +11,7 @@ import { caughtField } from "../guarded-read";
 import { Deadline, isConnectTransient, isHostCallError, type MonotonicClock } from "../host-client";
 import { startRefusalOf } from "../host-lifecycle/unconfirmed-daemon";
 import { sessionLog } from "../logger";
+import type { NamedPerson } from "../named-person";
 import { stableStringify } from "../stable-json";
 import {
     cancelled,
@@ -66,6 +67,8 @@ export interface KernelTransport {
     connectionFileExists(): boolean;
     /** An opaque token that changes whenever the connection `call` would send on changes, so the daemon behind it may differ. Tokens and `as_of` positions are only valid against the daemon they were read from, so a body built under one identity must not be sent under another. */
     connectionIdentity?(): string;
+    /** The person whose name the session's route to `projectRoot` was opened with; without a route, the one whom the next route names. */
+    personOf?(sessionId: string, projectRoot: string): NamedPerson | undefined;
     /** Resolves the daemon's raw response. Rejects with `StoreLifecycleError` when the daemon is reachable but its store is not ready to serve, with `ConnectionIdentityChangedError` when the body's `connectionIdentity` no longer matches and nothing was sent, with `LaneFullError` when the call found no place to wait and nothing was sent; any other rejection is a transport failure. */
     call(args: KernelTransportCall): Promise<unknown>;
     /** Rebinds the session route after the daemon reports `route_unbound`. The transport settles within `timeoutMs` and on `signal` exactly as `call` does, so a stalled rebind cannot hold a read or commit past the caller's deadline. */
@@ -686,9 +689,19 @@ export class KernelClient {
         return await this.readAt(args, null, deadline);
     }
 
-    /** The daemon connection the next call would send on; a change between two calls means a different daemon may have answered them. */
+    /**
+     * The daemon connection the next call would send on, and the name that it would send under; a change between two
+     * calls means that a different daemon, or the same one for a different reader, may have answered them.
+     */
     connectionIdentity(): string | undefined {
-        return this.transport.connectionIdentity?.();
+        const connection = this.transport.connectionIdentity?.();
+        const person = this.person();
+        return person === undefined ? connection : `${connection} ${person.name}`;
+    }
+
+    /** The person whose name this session's route was opened with; without a route, the one whom the next route names. `undefined` where that is nobody. */
+    person(): NamedPerson | undefined {
+        return this.transport.personOf?.(this.sessionId, this.projectRoot);
     }
 
     /** A budget on this client's clock, for calls that share it. */
