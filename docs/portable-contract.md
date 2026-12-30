@@ -40,14 +40,14 @@ Three parties take part.
 - A **tool caller** is code the host serves, such as an agent's tool. Its Find and Read carry a handle and no
   field that names a project, a user, a harness or any other authority. The host forwards them; it never hands
   the gateway's channel to a tool caller. In version 2 its `write` carries no such field either, and the host forwards
-  one only under a binding whose Bind listed `write`.
+  one of `memory` alone, only under a binding whose Bind listed `write`.
 
 The gateway cannot tell who wrote a line. In version 1 the roles stay apart by the shape of the messages and by
 the host's own forwarding code: a tool caller's request names no authority, so it can do no more than its
 handle allows. In version 2 the shape does not suffice: a tool caller holds the handle, and a `reach` or an `end` that
 names it takes effect whoever wrote it. So a host that binds version 2 forwards no line that it has not read as a Find
-or a Read or, under a binding whose Bind listed `write`, as a `write`. A `capture` is the host's own line, as a `reach`
-and an `end` are: a host forwards none that a tool caller wrote.
+or a Read or, under a binding whose Bind listed `write`, as a `write` of `memory`. A `capture` and a `write` of
+`host_references` are the host's own lines, as a `reach` and an `end` are: a host forwards none that a tool caller wrote.
 
 Framing:
 
@@ -170,7 +170,7 @@ no client can pair it:
 A request id is 1 to 128 bytes and is never reused by a client within one gateway process; a client that reuses
 one is at fault, and the provider answers that request as any other. The answer carries the decoded id byte for
 byte, though its escaping on the line may differ. It pairs answers and nothing else: it is no idempotency key. Version 1
-defines no write for one to guard, and a `write` of version 2 carries an identity of its own, `write_id`.
+defines no write for one to guard, and in version 2 a `write` of `memory` carries an identity of its own, `write_id`.
 
 A deadline is a budget of work in milliseconds. The provider's budget starts when it takes the request's line up,
 read to its end, the line feed or the end of input, and decoding and the checks spend it; the client's clock starts
@@ -962,8 +962,8 @@ section on what no answer reveals names among its exceptions.
 ## Write
 
 `write` is version 2's request by which a caller adds a record to `memory`, corrects one or retires one, or
-hands in or retires a reference of `host_references`. The host sends it, or forwards it for a tool caller, on a binding
-of version 2 whose Bind listed `write` among its `operations`.
+hands in or retires a reference of `host_references`. The host sends it, or forwards one of `memory` for a tool
+caller, on a binding of version 2 whose Bind listed `write` among its `operations`.
 
 ### Write's request
 
@@ -1199,8 +1199,8 @@ and writes a new one in its place starts a new key, since no link joins the two.
 | `reached` | `reach` | Each alias that the `reach` named is a source of memory, and one that it left out stays `denied` for the binding's life. Send no second `reach` on this binding. |
 | `written` | `write` | For `memory`, the write took effect, now or when it was first sent. For a `put` or a `correct`, keep the key and revision and confirm with Read before relying on the pair as current; for a `retire` of `memory`, drop the key. For `host_references`, the pair sent is acknowledged: for a `refer` the caller has nothing to do; for a `retire` no reference stands under the key. |
 | `ended` | `end` | The source, or without `source` the binding, is ended for the gateway's life. Keep the rule on what the host holds under an ended source. Send no `reach` that names the source; to grant again, start a new gateway. |
-| `denied` | Find, Read, `reach`, `end`, `write`, `capture` | Do not resend; the binding does not allow the request. Bind this gateway first if no Bind has bound it, or bind a new gateway if the binding should allow the request. On a binding of version 2 one case differs: where the source is an alias that Bind's `sources` lists, Bind's `operations` lists `reach`, the binding has answered no `reached` and the host has sent no `end` for that alias or for the whole binding, the host sends a `reach` that names the alias and, once it answers `reached`, the request is sent again. For a `reach`: the same line is denied again. Where this binding has answered `reached`, go on with the map it has. Where an entry named a source that Bind's `sources` does not list, one that an `end` has ended or one that begins `host_`, and other entries are left, send a `reach` without it. Otherwise bind a new gateway with version 2 and with `reach` among `operations`. For an `end`: it ended nothing. Where the binding it was to end still stands, end that binding's gateway. For a `write`: the binding does not allow this write of this source, or was made while memory was off; no `reach` makes the write allowed. For a `capture`: the binding has no capture, or capture is turned off; a `reach` changes neither. |
-| `unavailable` | Find, Read, `write`, `capture` | Resend a bounded number of times, each once the earlier line has its answer or on a new gateway, since a line the client gave up still occupies the gateway; an outcome that stays at a deadline long enough for the store may be a provider that is down or no longer serves the binding's project, or the bound on corrections under keys and revisions, among other causes; an `unavailable` the client made at its own cutoff says nothing of the provider. After the gateway's output ends, start a new gateway and bind again, and, where the binding had a map and the new one is of version 2, send its `reach` again without each source that the host has ended, by an `end` or by ending the gateway in order to take it, where an entry is left, unless the client rule on `version` says to stop or the host has sent an `end` for the whole binding or has begun to end the gateway in order to end the binding. For a `write`: its outcome is unknown; send it again a bounded number of times, each under a new request id but with the same `write_id`, form, pair and content, as applicable, and only on a binding of the same store, workspace identity and principal: on any other it is a first write and can take effect a second time. A caller that has no such binding, or that stops at `unavailable`, may leave a write that stands. For `host_references` a resend is judged against what stands then; before resending a `retire`, decide whether a later hand-in of the same revision should also be retired. For a `capture`: send the same `offer` or `result` again a bounded number of times, each under a new request id, and only on a binding of the same store, workspace, principal and host session. A `result` takes effect at most once, and so does each part of an `offer` for as long as the provider knows it again; on any other binding that allows it, an `offer` hands its parts in anew. For a `work`, ask again; a lease whose answer was lost stands until it ends. |
+| `denied` | Find, Read, `reach`, `end`, `write`, `capture` | Do not resend; the binding does not allow the request. Bind this gateway first if no Bind has bound it, or bind a new gateway if the binding should allow the request. On a binding of version 2 one case differs: where the source is an alias that Bind's `sources` lists, Bind's `operations` lists `reach`, the binding has answered no `reached` and the host has sent no `end` for that alias or for the whole binding, the host sends a `reach` that names the alias and, once it answers `reached`, the request is sent again. For a `reach`: the same line is denied again. Where this binding has answered `reached`, go on with the map it has. Where an entry named a source that Bind's `sources` does not list, one that an `end` has ended or one that begins `host_`, and other entries are left, send a `reach` without it. For a name that begins `host_` no new Bind changes the answer: reach that workspace by an alias of another form, and bind a new gateway first where Bind's `sources` lists none for it. Otherwise bind a new gateway with version 2 and with `reach` among `operations`. For an `end`: it ended nothing. Where the binding it was to end still stands, end that binding's gateway. For a `write`: the binding does not allow this write of this source, or was made while memory was off; no `reach` makes the write allowed. For a `capture`: the binding has no capture, or capture is turned off; a `reach` changes neither. |
+| `unavailable` | Find, Read, `write`, `capture` | Resend a bounded number of times, each once the earlier line has its answer or on a new gateway, since a line the client gave up still occupies the gateway; an outcome that stays at a deadline long enough for the store may be a provider that is down or no longer serves the binding's project, or the bound on corrections under keys and revisions, among other causes; an `unavailable` the client made at its own cutoff says nothing of the provider. After the gateway's output ends, start a new gateway and bind again, and, where the binding had a map and the new one is of version 2, send its `reach` again without each source that the host has ended, by an `end` or by ending the gateway in order to take it, where an entry is left, unless the client rule on `version` says to stop or the host has sent an `end` for the whole binding or has begun to end the gateway in order to end the binding. For a `write`: its outcome is unknown; send it again a bounded number of times, each under a new request id but with the same `write_id`, form, pair and content, as applicable, and only on a binding of the same store, workspace identity and principal: on any other it is a first write and can take effect a second time. A caller that has no such binding, or that stops at `unavailable`, may leave a write that stands. For `host_references` a resend is judged against what stands then; before resending a `retire`, decide whether a later hand-in of the same revision should also be retired. Ahead of a `retire` of `host_references`, send each `refer` of its key whose outcome is unknown again under the retry bound above, with its pair, order and fields unchanged, and defer the `retire` unless each such `refer` answers `written`, `changed` or `missing` on a binding of the same store, workspace identity and principal: a `retire` alone does not bar a `refer` for which the provider knows no order or whose order is above the last one it knows. For a `capture`: send the same `offer` or `result` again a bounded number of times, each under a new request id, and only on a binding of the same store, workspace, principal and host session. A `result` takes effect at most once, and so does each part of an `offer` for as long as the provider knows it again; on any other binding that allows it, an `offer` hands its parts in anew. For a `work`, ask again; a lease whose answer was lost stands until it ends. |
 | an unknown outcome | Find, Read, `reach`, `end`, `write`, `capture` | For a Find and a Read, read it as `unavailable`. For a `reach`: take no alias as mapped, end the gateway and bind a new one. For an `end`: keep the rule on what the host holds under an ended source, and end the gateway. For a `write`, read it as `unavailable`. For a `capture`, read it as `unavailable`. |
 | `inferred` | label | No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it. |
 | `outdated` | label | The store holds the record as stale: what it says may have held once and may hold no longer. Use it as history, and look for the current fact before relying on it. |
@@ -1292,14 +1292,14 @@ A client keeps these rules whatever the provider does:
   is gone with the old process.
 - A `written` answer fits where it names a key and a revision within their bounds and, for a `correct`, the request's
   key and another revision than the request's or, for a `retire` or a `refer`, the request's pair. A `changed`
-  answer fits only for a `correct`, a `retire` or a `refer`: for the first two only where it names another key or
-  another revision than the request, and for a `refer` only where it names the request's key. `missing` fits only for a
-  `correct`, a `retire` or a `refer`, and `record_protected` only for a `correct` or a `retire`. Every other answer of
-  a `write` that decodes fits. At a `write`'s deadline plus the same grace, measured as for a Read, the client
-  answers a still pending `write` that holds no answer `unavailable` itself and drops a later answer. When the gateway's
-  output has ended, it answers `unavailable` for every pending `write` that no line delivered under the output-end rule
-  answers, and for every later `write` to that gateway. The client's own `unavailable` leaves open whether a write it
-  sent took effect.
+  answer fits only in these cases: for `memory`, a `correct` or a `retire` where it names another key or another
+  revision than the request; for `host_references`, a `retire` where it names the request's key at another revision, or
+  a `refer` where it names the request's key. `missing` fits only for a `correct`, a `retire` or a `refer`, and
+  `record_protected` only for a `correct` or a `retire`. Every other answer of a `write` that decodes fits. At a
+  `write`'s deadline plus the same grace, measured as for a Read, the client answers a still pending `write` that holds
+  no answer `unavailable` itself and drops a later answer. When the gateway's output has ended, it answers
+  `unavailable` for every pending `write` that no line delivered under the output-end rule answers, and for every later
+  `write` to that gateway. The client's own `unavailable` leaves open whether a write it sent took effect.
 - An outcome of a `capture` fits where its word is one that the section on Capture gives for the form the request holds,
   or reads as `unavailable`, and every refusal that decodes fits. A `capture` is held as a `write` is: at the deadline
   plus the grace, and when the gateway's output has ended, the client answers a pending `capture` `unavailable` itself.

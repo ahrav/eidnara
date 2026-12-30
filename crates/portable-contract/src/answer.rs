@@ -1250,8 +1250,8 @@ pub enum WriteOutcome {
     Denied,
     /// The write may have taken effect or may still take effect. A caller sends the same `write` of `memory` again to settle
     /// it, in the same store and under the same workspace identity, principal and `write_id`. One of `host_references`, sent
-    /// again a bounded number of times, is judged against what stands then and settles nothing of the first send: a `retire`
-    /// can take out a later hand-in of the same revision.
+    /// again a bounded number of times, is judged against what stands then and does not settle whether the first send took
+    /// effect: a `retire` can take out a later hand-in of the same revision.
     #[serde(other)]
     Unavailable,
 }

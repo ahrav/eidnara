@@ -45,12 +45,12 @@ pub enum Request {
     Find(FindRequest),
     Read(ReadRequest),
     /// Defined by version 2 and sent by the host alone, so a host forwards a tool caller's line only where it decodes as
-    /// a Find or a Read or, under a binding whose Bind listed `write`, as a `write`. A build that serves version 1 alone
-    /// refuses the line.
+    /// a Find or a Read or, under a binding whose Bind listed `write`, as a `write` of `memory`. A build that serves version 1
+    /// alone refuses the line.
     Reach(ReachRequest),
     /// Defined by version 2 and the host's alone, as `reach` is.
     End(EndRequest),
-    /// Defined by version 2. The host sends it or forwards it for a tool caller.
+    /// Defined by version 2. The host sends it, or forwards one of `memory` for a tool caller.
     Write(WriteRequest),
     /// Defined by version 2 and the host's alone, as `reach` is: a host forwards none that a tool caller wrote.
     Capture(CaptureRequest),
@@ -483,7 +483,8 @@ pub struct Malformed {
 ///
 /// A line that decodes is a request of the contract and no more. It does not say who wrote it: Bind, `reach`, `end`
 /// and `capture` are the host's alone, so a host forwards a tool caller's line only where it decodes as a Find or a Read
-/// or, under a binding whose Bind listed `write`, as a `write`. And a provider still refuses with `malformed_request`:
+/// or, under a binding whose Bind listed `write`, as a `write` of `memory`. And a provider still refuses with
+/// `malformed_request`:
 ///
 /// - a present `candidates`, an empty list among them, where an entry's source or every requested source lacks
 ///   `candidates: true`, before it weighs the handle;
