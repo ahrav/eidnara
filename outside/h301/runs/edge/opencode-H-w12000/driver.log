@@ -1,0 +1,7 @@
+[opencode-H-w12000] 2026-12-30T01:36:59.237Z scripted model at http://127.0.0.1:34337, window 12000, output limit 4096, arm H, tools left out: eidnara_search,eidnara_memory,eidnara_note
+[opencode-H-w12000] 2026-12-30T01:36:59.341Z 100 files in /data/tsw/tmp/h301-D3u6hr/t/opencode-e2e-my9gsq5hbrxr/work/notes, 304343 bytes
+[opencode-H-w12000] 2026-12-30T01:36:59.504Z daemon up, data root /data/tsw/tmp/h301-D3u6hr/t/opencode-e2e-my9gsq5hbrxr/data (58 bytes)
+[opencode-H-w12000] 2026-12-30T01:37:05.724Z seeded 30 rules in 6219 ms; rule 1 has 92 bytes, 22 tokens
+[opencode-H-w12000] 2026-12-30T01:37:08.685Z session ses_d3b67f3b8ffeTs6AFx3pYLtZlx; 100 turns
+[opencode-H-w12000] 2026-12-30T01:37:09.765Z turn 2: not answered (1 refused of 2; latest message seen: true; cut: false) {"name":"ContextOverflowError","data":{"message":"prompt is too long: 12132 tokens > 12000 maximum","responseBody":"{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"prompt is too long: 12132 tokens > 12000 maximum\"}}"}}
+[opencode-H-w12000] 2026-12-30T01:37:12.604Z done 6 of 100 turns, 1 answered; first unanswered 2; first refused 2; first cut none; 5 refused of 13; calls {}

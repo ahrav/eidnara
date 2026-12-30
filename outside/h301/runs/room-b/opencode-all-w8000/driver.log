@@ -1,7 +1,0 @@
-[opencode-all-w8000] 2026-12-30T01:08:31.769Z scripted model at http://127.0.0.1:38013, window 8000, output limit 1024, arm all, tools left out: none
-[opencode-all-w8000] 2026-12-30T01:08:31.874Z 100 files in /data/tsw/tmp/h301-D3u6hr/t/opencode-e2e-my9fs4ntcc73/work/notes, 304343 bytes
-[opencode-all-w8000] 2026-12-30T01:08:32.044Z daemon up, data root /data/tsw/tmp/h301-D3u6hr/t/opencode-e2e-my9fs4ntcc73/data (58 bytes)
-[opencode-all-w8000] 2026-12-30T01:08:38.387Z seeded 30 rules in 6343 ms; rule 1 has 92 bytes, 22 tokens
-[opencode-all-w8000] 2026-12-30T01:08:41.347Z session ses_d3b820102ffeo544AmS6Ua0vMN; 100 turns
-[opencode-all-w8000] 2026-12-30T01:08:42.324Z turn 1: not answered (1 refused of 2; latest message seen: false; cut: false) {"name":"ContextOverflowError","data":{"message":"prompt is too long: 13511 tokens > 8000 maximum","responseBody":"{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"prompt is too long: 13511 tokens > 8000 maximum\"}}"}}
-[opencode-all-w8000] 2026-12-30T01:08:45.088Z done 5 of 100 turns, 0 answered; first unanswered 1; first refused 1; first cut none; 5 refused of 9; calls {}

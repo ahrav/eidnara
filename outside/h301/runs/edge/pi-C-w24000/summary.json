@@ -1,0 +1,20 @@
+{
+  "cell": "pi-C-w24000",
+  "harness": "pi",
+  "arm": "C",
+  "window": 24000,
+  "rules": 30,
+  "turns": 100,
+  "done": 100,
+  "answeredTurns": 100,
+  "outputLimit": 4096,
+  "firstCut": 27,
+  "requests": 223,
+  "refused": 0,
+  "toolCalls": {},
+  "dayBytes": 304343,
+  "base": "/data/tsw/tmp/h301-D3u6hr/t/pi-e2e-1798594595997-573cou",
+  "extraConfig": {},
+  "summarizer": "the fixture's own",
+  "planSkip": []
+}

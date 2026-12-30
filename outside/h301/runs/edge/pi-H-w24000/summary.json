@@ -1,0 +1,21 @@
+{
+  "cell": "pi-H-w24000",
+  "harness": "pi",
+  "arm": "H",
+  "window": 24000,
+  "rules": 30,
+  "turns": 100,
+  "done": 100,
+  "answeredTurns": 100,
+  "outputLimit": 4096,
+  "requests": 211,
+  "refused": 0,
+  "toolCalls": {
+    "eidnara_reduce": 9
+  },
+  "dayBytes": 304343,
+  "base": "/data/tsw/tmp/h301-D3u6hr/t/pi-e2e-1798594596001-suqe2q",
+  "extraConfig": {},
+  "summarizer": "the fixture's own",
+  "planSkip": []
+}

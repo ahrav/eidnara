@@ -1,0 +1,24 @@
+{
+  "cell": "opencode-all-w24000",
+  "harness": "opencode",
+  "arm": "all",
+  "window": 24000,
+  "rules": 30,
+  "turns": 100,
+  "done": 100,
+  "answeredTurns": 95,
+  "outputLimit": 4096,
+  "firstUnanswered": 15,
+  "requests": 224,
+  "refused": 0,
+  "toolCalls": {
+    "eidnara_search": 10,
+    "eidnara_memory": 5,
+    "eidnara_note": 5
+  },
+  "dayBytes": 304343,
+  "base": "/data/tsw/tmp/h301-D3u6hr/t/opencode-e2e-my9gx6zx9cvf",
+  "extraConfig": {},
+  "summarizer": "the fixture's own",
+  "planSkip": []
+}

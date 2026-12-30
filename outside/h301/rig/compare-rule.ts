@@ -1,18 +1,35 @@
 // Seat h301: the arm `all` under the tip's bounds and under the rule, two runs each, side by side.
-//   bun outside/h301/rig/compare-rule.ts <runs dir>
+//   bun outside/h301/rig/compare-rule.ts <records dir> [short|r300]
+// `short`: the same five with a summarizer that shortens. `r300`: a memory of 300 rules, one run.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 // biome-ignore lint/suspicious/noExplicitAny: rows of records.
 type Rec = Record<string, any>;
 const root = process.argv[2] as string;
 const load = (name: string): Rec[] => JSON.parse(readFileSync(join(root, `${name}.json`), "utf8")) as Rec[];
-const VARIANTS: [string, string, string][] = [
-    ["tip", "r1", "r2"],
-    ["one share, 20 percent", "rule20", "rule20-b"],
-    ["one share, 10 percent", "rule10", "rule10-b"],
-    ["the fold's line over the room", "room", "room-b"],
-    ["one share of 20 percent and the line over the room", "rule20room", "rule20room-b"],
-];
+const set = process.argv[3] ?? "";
+const VARIANTS: [string, string, string][] =
+    set === "short"
+        ? [
+              ["tip", "short", "short-b"],
+              ["one share, 20 percent", "short-rule20", "short-rule20-b"],
+              ["one share, 10 percent", "short-rule10", "short-rule10-b"],
+              ["the fold's line over the room", "short-room", "short-room-b"],
+              ["one share of 20 percent and the line over the room", "short-rule20room", "short-rule20room-b"],
+          ]
+        : set === "r300"
+          ? [
+                ["tip", "r300-tip", "r300-tip"],
+                ["one share, 20 percent", "r300-rule20", "r300-rule20"],
+                ["one share of 20 percent and the line over the room", "r300-rule20room", "r300-rule20room"],
+            ]
+          : [
+                ["tip", "r1", "r2"],
+                ["one share, 20 percent", "rule20", "rule20-b"],
+                ["one share, 10 percent", "rule10", "rule10-b"],
+                ["the fold's line over the room", "room", "room-b"],
+                ["one share of 20 percent and the line over the room", "rule20room", "rule20room-b"],
+            ];
 const sets = VARIANTS.map(([label, a, b]) => ({ label, a: load(a), b: load(b) }));
 const both = (x: number | string | undefined, y: number | string | undefined) => (x === y ? `${x}` : `${x} / ${y}`);
 for (const harness of ["pi", "opencode"]) {

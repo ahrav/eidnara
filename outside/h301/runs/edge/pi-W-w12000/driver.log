@@ -1,0 +1,22 @@
+[pi-W-w12000] 2026-12-30T01:36:35.992Z scripted model at http://127.0.0.1:38331, window 12000, output limit 4096, arm W, tools left out: eidnara_search,eidnara_reduce
+[pi-W-w12000] 2026-12-30T01:36:36.125Z 100 files in /data/tsw/tmp/h301-D3u6hr/t/pi-e2e-1798594595992-b02tc5/work/notes, 304343 bytes
+[pi-W-w12000] 2026-12-30T01:36:36.301Z daemon up, data root /data/tsw/tmp/h301-D3u6hr/t/pi-e2e-1798594595992-b02tc5/host (60 bytes)
+[pi-W-w12000] 2026-12-30T01:36:37.822Z seeded 30 rules in 1522 ms; rule 1 has 92 bytes, 22 tokens
+[pi-W-w12000] 2026-12-30T01:36:38.575Z session 01a2c497-95f1-72d8-9e6c-c2a30974c518; 100 turns
+[pi-W-w12000] 2026-12-30T01:36:48.625Z turn 25 done
+[pi-W-w12000] 2026-12-30T01:36:58.555Z turn 50 done
+[pi-W-w12000] 2026-12-30T01:36:59.741Z turn 53: not answered (0 refused of 4; latest message seen: true; cut: true) 
+[pi-W-w12000] 2026-12-30T01:37:01.309Z turn 57: not answered (0 refused of 4; latest message seen: true; cut: true) 
+[pi-W-w12000] 2026-12-30T01:37:02.885Z turn 61: not answered (0 refused of 4; latest message seen: true; cut: true) 
+[pi-W-w12000] 2026-12-30T01:37:04.460Z turn 65: not answered (0 refused of 3; latest message seen: true; cut: true) 
+[pi-W-w12000] 2026-12-30T01:37:06.857Z turn 71: not answered (0 refused of 4; latest message seen: true; cut: true) 
+[pi-W-w12000] 2026-12-30T01:37:08.430Z turn 75: not answered (0 refused of 4; latest message seen: true; cut: true) 
+[pi-W-w12000] 2026-12-30T01:37:08.431Z turn 75 done
+[pi-W-w12000] 2026-12-30T01:37:10.011Z turn 79: not answered (0 refused of 4; latest message seen: true; cut: true) 
+[pi-W-w12000] 2026-12-30T01:37:10.798Z turn 81: not answered (0 refused of 4; latest message seen: true; cut: true) 
+[pi-W-w12000] 2026-12-30T01:37:12.375Z turn 85: not answered (0 refused of 3; latest message seen: true; cut: true) 
+[pi-W-w12000] 2026-12-30T01:37:14.389Z turn 90: not answered (0 refused of 3; latest message seen: true; cut: true) 
+[pi-W-w12000] 2026-12-30T01:37:15.574Z turn 93: not answered (0 refused of 4; latest message seen: true; cut: true) 
+[pi-W-w12000] 2026-12-30T01:37:17.146Z turn 97: not answered (0 refused of 3; latest message seen: true; cut: true) 
+[pi-W-w12000] 2026-12-30T01:37:18.333Z turn 100 done
+[pi-W-w12000] 2026-12-30T01:37:20.923Z done 100 of 100 turns, 88 answered; first unanswered 53; first refused none; first cut 10; 0 refused of 357; calls {"eidnara_memory":5,"eidnara_note":5}

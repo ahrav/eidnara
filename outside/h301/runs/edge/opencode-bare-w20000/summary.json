@@ -1,0 +1,19 @@
+{
+  "cell": "opencode-bare-w20000",
+  "harness": "opencode",
+  "arm": "bare",
+  "window": 20000,
+  "rules": 30,
+  "turns": 100,
+  "done": 100,
+  "answeredTurns": 100,
+  "outputLimit": 4096,
+  "requests": 249,
+  "refused": 0,
+  "toolCalls": {},
+  "dayBytes": 304343,
+  "base": "/data/tsw/tmp/h301-D3u6hr/t/opencode-e2e-my9gsxgd0vv9",
+  "extraConfig": {},
+  "summarizer": "the fixture's own",
+  "planSkip": []
+}

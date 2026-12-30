@@ -1,6 +1,0 @@
-[opencode-none-w32000] 2026-12-30T00:58:10.783Z scripted model at http://127.0.0.1:45485, window 32000, output limit 4096, arm none, tools left out: eidnara_search,eidnara_memory,eidnara_note,eidnara_reduce
-[opencode-none-w32000] 2026-12-30T00:58:10.787Z 3 files in /data/tsw/tmp/h301-D3u6hr/t/opencode-e2e-my9feti7798c/work/notes, 11219 bytes
-[opencode-none-w32000] 2026-12-30T00:58:10.953Z daemon up, data root /data/tsw/tmp/h301-D3u6hr/t/opencode-e2e-my9feti7798c/data (58 bytes)
-[opencode-none-w32000] 2026-12-30T00:58:17.348Z seeded 30 rules in 6395 ms; rule 1 has 92 bytes, 22 tokens
-[opencode-none-w32000] 2026-12-30T00:58:20.309Z session ses_d3b8b7af1ffeHIcTjk7TQT1rFS; 3 turns
-[opencode-none-w32000] 2026-12-30T00:58:24.137Z done 3 of 3 turns, 3 answered; first unanswered none; first refused none; first cut none; 0 refused of 10; calls {}

@@ -1,0 +1,7 @@
+[opencode-none-w12000] 2026-12-30T01:36:36.001Z scripted model at http://127.0.0.1:38591, window 12000, output limit 4096, arm none, tools left out: eidnara_search,eidnara_memory,eidnara_note,eidnara_reduce
+[opencode-none-w12000] 2026-12-30T01:36:36.134Z 100 files in /data/tsw/tmp/h301-D3u6hr/t/opencode-e2e-my9gs8815aj4/work/notes, 304343 bytes
+[opencode-none-w12000] 2026-12-30T01:36:36.303Z daemon up, data root /data/tsw/tmp/h301-D3u6hr/t/opencode-e2e-my9gs8815aj4/data (58 bytes)
+[opencode-none-w12000] 2026-12-30T01:36:40.531Z seeded 30 rules in 4228 ms; rule 1 has 92 bytes, 22 tokens
+[opencode-none-w12000] 2026-12-30T01:36:43.492Z session ses_d3b685621ffeeQjZKzdhRcV6Y6; 100 turns
+[opencode-none-w12000] 2026-12-30T01:36:45.979Z turn 1: not answered (0 refused of 61; latest message seen: true; cut: false) {"name":"APIError","data":{"message":"h301 rig: this turn has made more than 60 requests","statusCode":400,"isRetryable":false,"responseHeaders":{"content-length":"120","content-type":"application/json","date":"Wed, 30 Dec 2026 01:36:45 GMT"},"responseBody":"{\"type\":\"error\",\"error\":{\"type\":\
+[opencode-none-w12000] 2026-12-30T01:36:57.969Z done 5 of 100 turns, 0 answered; first unanswered 1; first refused none; first cut none; 0 refused of 308; calls {}

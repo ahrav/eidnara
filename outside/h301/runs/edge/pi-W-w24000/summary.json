@@ -1,0 +1,23 @@
+{
+  "cell": "pi-W-w24000",
+  "harness": "pi",
+  "arm": "W",
+  "window": 24000,
+  "rules": 30,
+  "turns": 100,
+  "done": 100,
+  "answeredTurns": 100,
+  "outputLimit": 4096,
+  "firstCut": 16,
+  "requests": 232,
+  "refused": 0,
+  "toolCalls": {
+    "eidnara_memory": 5,
+    "eidnara_note": 5
+  },
+  "dayBytes": 304343,
+  "base": "/data/tsw/tmp/h301-D3u6hr/t/pi-e2e-1798594595997-gsnch3",
+  "extraConfig": {},
+  "summarizer": "the fixture's own",
+  "planSkip": []
+}

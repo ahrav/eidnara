@@ -36,6 +36,9 @@ const giveUp = Number(arg("give-up", "5"));
 // Keys of the product's configuration laid over the arm's: `--config-extra <json>` or `--config-file <path>`.
 const configFile = arg("config-file", "");
 const extraConfig = JSON.parse(configFile ? readFileSync(configFile, "utf8") : arg("config-extra", "{}")) as Record<string, unknown>;
+// An executable that answers the fixture daemon's summarizer prompts in place of its own, which repeats its input.
+const summarizer = arg("summarizer", "");
+if (summarizer) process.env.EIDNARA_FIXTURE_SUMMARIZER_COMMAND = summarizer;
 const fixtureBin = arg("fixture", join(import.meta.dir, "../../../target/release/examples/direct_host_fixture"));
 // Tools of the product that the scripted model does not call though they are listed (`--plan-skip a,b`).
 const planSkip = arg("plan-skip", "").split(",").filter((name) => name.length > 0);
@@ -525,7 +528,7 @@ if (piEnv) {
 }
 writeFileSync(
     join(out, "summary.json"),
-    JSON.stringify({ cell, harness, arm: armName, window: windowTokens, rules: ruleCount, turns, done, answeredTurns, outputLimit, firstUnanswered, firstRefused, firstCut, requests: control.requests, refused: control.refused, toolCalls: control.toolCalls, dayBytes, base: baseDir, extraConfig }, null, 2),
+    JSON.stringify({ cell, harness, arm: armName, window: windowTokens, rules: ruleCount, turns, done, answeredTurns, outputLimit, firstUnanswered, firstRefused, firstCut, requests: control.requests, refused: control.refused, toolCalls: control.toolCalls, dayBytes, base: baseDir, extraConfig, summarizer: summarizer || "the fixture's own", planSkip }, null, 2),
 );
 note(`done ${done} of ${turns} turns, ${answeredTurns} answered; first unanswered ${firstUnanswered ?? "none"}; first refused ${firstRefused ?? "none"}; first cut ${firstCut ?? "none"}; ${control.refused} refused of ${control.requests}; calls ${JSON.stringify(control.toolCalls)}`);
 server.stop(true);

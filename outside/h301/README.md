@@ -28,18 +28,29 @@ x86_64 host, behind a scripted model.
 - `rig/run-cells.sh`, `rig/matrix.list`: the cells of a list, some at a time; the matrix of 84 cells.
 - `rig/table.ts`: the tables of the requests `OUTSIDE-explore-table-2` to `-4` from a run directory
   (`bun outside/h301/rig/table.ts outside/h301/runs/r1`), with `--json` the records and with `--compare` two runs.
-- `rig/rule.ts`, `rig/cfg/`, `rig/compare-rule.ts`: the one rule set from outside by the product's own keys, the
-  configuration files it wrote, and the table of the tip beside the rule.
-- `rig/blockless.ts`, `rig/block-cost.ts`, `rig/day-spread.ts`: the answered turns without the memory block, what a
-  line of the block costs, and the spread of the day's means between two runs.
+- `rig/rule.ts`, `rig/cfg/`, `rig/compare-rule.ts`, `rig/rule-digest.ts`: the one rule set from outside by the
+  product's own keys, the configuration files it wrote, the table of the tip beside the rule for each run, and the
+  digest of both summarizers.
+- `rig/short-summary.ts`, `rig/summarizer-digest.ts`: a summarizer that shortens, for the fixture daemon's
+  `EIDNARA_FIXTURE_SUMMARIZER_COMMAND` (`--summarizer <path>`), and the table of the two summarizers.
+- `rig/blockless.ts`, `rig/block-cost.ts`, `rig/answering.ts`, `rig/day-spread.ts`: the answered turns without the
+  memory block, what a line of the block costs, the requests on which the model answered in a cell run to its
+  hundredth turn, and the spread of the day's means between two runs.
 - `rig/pack.sh`: how `runs/` was packed.
 - `runs/<run>/<cell>/`: `requests.jsonl.gz` (one line a model request: turn, status, `max_tokens`, and the tokens of
   every part), `turns.jsonl` (answered, refused, cut), `ui.jsonl.gz` (what the person was shown), `summary.json`,
   `driver.log`, `plugin-counts.json` (summaries begun, from the plugin's log), and for the cells that a finding quotes
-  the plugin's log and one whole request. Runs: `r1`, `r2` (the matrix twice on the tip), `noreduce` (five cells in
-  which the model never calls `eidnara_reduce`), `light-f` (request 1 on the light prompt surface), `rule20`,
-  `rule10`, `room`, `rule20room` and their second runs `-b` (the arm `all` under the rule).
-- `out/`: the tables and records as printed from `runs/`.
+  the plugin's log and one whole request. Unpacked: `r1`, `r2` (the matrix twice on the tip), `edge` (the seven arms
+  at 12,000, 20,000 and 24,000 tokens), `edge-long`, `edge-long-b` (OpenCode with the four on at 20,000 and 24,000,
+  to the hundredth turn), `noreduce` (five cells in which the model never calls `eidnara_reduce`).
+- `runs/<run>.tar.gz`, each to be unpacked beside the others (`tar -xzf outside/h301/runs/<run>.tar.gz -C
+  outside/h301/runs`); a second run of the same bounds ends in `-b`: `light-f` (request 1 on the light prompt
+  surface), `rule20`, `rule10`, `room`, `rule20room` (the arm `all` under one share of 20 and of 10 percent, under
+  the fold's line over the room, and under both), `short` and `short-rule20`, `short-rule10`, `short-room`,
+  `short-rule20room` (the same with the shortening summarizer), `r300-tip`, `r300-rule20`, `r300-rule20room` (a
+  memory of 300 rules), `edge-rule20`, `edge-room`, `edge-rule20room` (the rule at 20,000 and 24,000).
+- `out/`: the tables and records as printed from `runs/` by the programs above.
+- `requests/`: the seat's requests to the lead as filed.
 
 ## What it is not
 

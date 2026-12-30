@@ -1,0 +1,22 @@
+{
+  "cell": "opencode-T-w12000",
+  "harness": "opencode",
+  "arm": "T",
+  "window": 12000,
+  "rules": 30,
+  "turns": 100,
+  "done": 5,
+  "answeredTurns": 0,
+  "outputLimit": 4096,
+  "firstUnanswered": 1,
+  "requests": 308,
+  "refused": 0,
+  "toolCalls": {
+    "eidnara_search": 1
+  },
+  "dayBytes": 304343,
+  "base": "/data/tsw/tmp/h301-D3u6hr/t/opencode-e2e-my9gs880ftt5",
+  "extraConfig": {},
+  "summarizer": "the fixture's own",
+  "planSkip": []
+}

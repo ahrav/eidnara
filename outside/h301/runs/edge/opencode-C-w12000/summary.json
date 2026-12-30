@@ -1,0 +1,21 @@
+{
+  "cell": "opencode-C-w12000",
+  "harness": "opencode",
+  "arm": "C",
+  "window": 12000,
+  "rules": 30,
+  "turns": 100,
+  "done": 5,
+  "answeredTurns": 0,
+  "outputLimit": 4096,
+  "firstUnanswered": 1,
+  "firstRefused": 3,
+  "requests": 308,
+  "refused": 2,
+  "toolCalls": {},
+  "dayBytes": 304343,
+  "base": "/data/tsw/tmp/h301-D3u6hr/t/opencode-e2e-my9gsphp659q",
+  "extraConfig": {},
+  "summarizer": "the fixture's own",
+  "planSkip": []
+}
