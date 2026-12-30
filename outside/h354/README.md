@@ -11,7 +11,7 @@ at `e5bbd3833`. Host x86_64, 30 December 2026, 17:41 to 21:41 UTC. No pull reque
 | `proposed-wire-section.md` | a draft of the section that states a commit's identity, each sentence with its cell or its line of code |
 | `records/` | one file a road, as the runs printed them; `e2e-pi-repeat-fail-run*.txt` are the tests at the tip, `e2e-pi-repeat-prototype-run*.txt` at the prototype |
 | `rig/env.sh`, `rig/tool.ts` | the seat's driver: the fixture daemon on a data root of its own, and the plugins' own memory tool body and mark command over the plugins' transport, one process a call (after the rigs of seats h249 and h313) |
-| `../../packages/e2e-tests/tests/repeated-tool-call-id-pi.test.ts`, `repeated-tool-call-id-opencode.test.ts` | three tests each in real Pi and in real OpenCode under a provider that names each turn's tool call `0` |
+| `../../packages/e2e-tests/tests/repeated-tool-call-id-pi.test.ts`, `repeated-tool-call-id-opencode.test.ts` | four tests in real Pi and three in real OpenCode under a provider whose tool-call ids repeat |
 | commits `e91ca4b1d`, `2bc88232c` | the prototype: a Pi tool call under an id that already has a result is another execution; an OpenCode tool call is named by its id and the message that made it |
 
 ## The findings, as filed with the lead
@@ -24,6 +24,8 @@ at `e5bbd3833`. Host x86_64, 30 December 2026, 17:41 to 21:41 UTC. No pull reque
 4. The rule that makes two sends of a write one write stands in no document. (`proposed-wire-section.md`)
 5. A mark typed again from another session or the other harness writes a commit that changes nothing and answers
    "Applied"; in its own session it answers "Unchanged". (cells K1 to K8)
+7. Of two tool calls of one answer whose ids share the part ahead of the bar (`c1|i1`, `c1|i2`), the daemon leaves
+   the second call out and sends its result without it. (fourth test of the Pi file; cells D5 and D6)
 6. A write that is absorbed or refused leaves nothing an operator can read, and the store's record of who wrote a
    memory and when is printed by no command. (cells O1 to O7)
 

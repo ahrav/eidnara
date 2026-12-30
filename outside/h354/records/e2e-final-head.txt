@@ -1,0 +1,47 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/repeated-tool-call-id-pi.test.ts:
+first: {"text":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1,\"knownAsOf\":1,\"objectId\":\"mem_311f9efbe4040b110a4b36920d01ad00\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_311f9efbe4040b110a4b36920d01ad00\"]}","isError":false,"resultsSentToProvider":1}
+second: {"text":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":2,\"knownAsOf\":2,\"objectId\":\"mem_e9fea60c771ce8114d790d7fd2108508\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_e9fea60c771ce8114d790d7fd2108508\"]}","isError":false,"resultsSentToProvider":1}
+(pass) Pi under a provider whose tool-call ids repeat > stores the second turn's memory though its call carries the first turn's id [1337.11ms]
+first: {"text":"one\n","isError":false,"resultsSentToProvider":1}
+second: {"text":"two\n","isError":false,"resultsSentToProvider":1}
+daemon log: 2026-12-30T19:14:39Z daemon: duplicate_tool_use_id session=01a2c860-3995-7524-8448-feb2708cc225 duplicates=1 ids=1 first_id=0 message_index=7 block_index=0 action=drop_later
+138 |                 if (line.includes("duplicate_tool_use_id")) console.log(`daemon log: ${line}`);
+139 |             }
+140 |             expect(first.text).toBe("one\n");
+141 |             expect(second.text).toBe("two\n");
+142 |             expect(first.resultsSentToProvider).toBe(1);
+143 |             expect(second.resultsSentToProvider).toBe(2);
+                                                       ^
+error: expect(received).toBe(expected)
+
+Expected: 2
+Received: 1
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/repeated-tool-call-id-pi.test.ts:143:50)
+      at async withPi (/data/tsw/checkout/packages/e2e-tests/tests/repeated-tool-call-id-pi.test.ts:89:15)
+      at async <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/repeated-tool-call-id-pi.test.ts:132:15)
+(fail) Pi under a provider whose tool-call ids repeat > sends the provider the result of the second turn's call of Pi's own bash [1294.77ms]
+first: {"text":"Saved session note #1.","isError":false,"resultsSentToProvider":1}
+second: {"text":"Saved session note #2.","isError":false,"resultsSentToProvider":1}
+read: {"text":"## Session Notes\n\n- **#2**: Note two: the staging database is read-only.\n- **#1**: Note one: the release is cut on Fridays.\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)","isError":false,"resultsSentToProvider":1}
+(pass) Pi under a provider whose tool-call ids repeat > saves the second turn's session note though its call carries the first turn's id [1390.95ms]
+
+tests/repeated-tool-call-id-opencode.test.ts:
+first: {"text":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1,\"knownAsOf\":1,\"objectId\":\"mem_c34d8143ad01648b153aa0be848da87f\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_c34d8143ad01648b153aa0be848da87f\"]}","status":"completed","resultsSentToProvider":1}
+second: {"text":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":3,\"knownAsOf\":3,\"objectId\":\"mem_811fae8024268fde4f20c0b1fc0553ea\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_811fae8024268fde4f20c0b1fc0553ea\"]}","status":"completed","resultsSentToProvider":2}
+(pass) OpenCode under a provider whose tool-call ids repeat > stores the second turn's memory though its call carries the first turn's id [6508.05ms]
+first: {"text":"one\n","status":"completed","resultsSentToProvider":1}
+second: {"text":"two\n","status":"completed","resultsSentToProvider":2}
+(pass) OpenCode under a provider whose tool-call ids repeat > sends the provider the result of the second turn's call of OpenCode's own bash [6552.68ms]
+first: {"text":"Saved session note #1.","status":"completed","resultsSentToProvider":1}
+second: {"text":"Saved session note #2.","status":"completed","resultsSentToProvider":2}
+read: {"text":"## Session Notes\n\n- **#2**: Note two: the staging database is read-only.\n- **#1**: Note one: the release is cut on Fridays.\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)","status":"completed","resultsSentToProvider":1}
+(pass) OpenCode under a provider whose tool-call ids repeat > saves the second turn's session note though its call carries the first turn's id [6614.41ms]
+
+ 5 pass
+ 1 fail
+ 23 expect() calls
+Ran 6 tests across 2 files. [24.11s]
+exit 1

@@ -164,4 +164,57 @@ describe.skipIf(!(rust.ok && pi.ok))("Pi under a provider whose tool-call ids re
             expect(second.text).toBe("Saved session note #2.");
         });
     }, 600_000);
+
+    // Pi names a tool call of the OpenAI Responses form `call|item`, and pi-ai's own reader notes that the calls of
+    // one turn can share the part ahead of the bar and differ behind it. The expectation is the provider's own rule:
+    // every result that it is sent has its call in the message before.
+    it("sends the provider both calls of one answer whose ids share the part ahead of the bar", async () => {
+        await withPi(async (h, daemonLog) => {
+            const ids = ["c1|i1", "c1|i2"];
+            let published = false;
+            h.mock.reset();
+            h.mock.addMatcher((body) => {
+                if (published) return null;
+                const name = publishedToolName(body, "bash");
+                if (!name) return null;
+                published = true;
+                return {
+                    content: ids.map((id, at) => ({
+                        type: "tool_use",
+                        id,
+                        name,
+                        input: { command: `echo call-${at + 1}` },
+                    })),
+                    stop_reason: "tool_use" as const,
+                    usage: DEFAULT_SCRIPTED_TOOL_USAGE,
+                };
+            });
+            h.mock.setDefault({
+                text: "scripted tool follow-up",
+                usage: DEFAULT_SCRIPTED_TOOL_USAGE,
+            });
+            await h.sendPrompt("Run bash twice.");
+            const blocks = (
+                (h.mock.requests().at(-1)?.body.messages ?? []) as { content?: unknown }[]
+            ).flatMap((message) =>
+                Array.isArray(message.content)
+                    ? (message.content as { type?: string; id?: string; tool_use_id?: string }[])
+                    : [],
+            );
+            const calls = blocks
+                .filter((block) => block.type === "tool_use")
+                .map((block) => block.id);
+            const results = blocks
+                .filter((block) => block.type === "tool_result")
+                .map((block) => block.tool_use_id);
+            console.log(
+                `calls sent: ${JSON.stringify(calls)}; results sent: ${JSON.stringify(results)}`,
+            );
+            for (const line of daemonLog().split("\n")) {
+                if (line.includes("duplicate_tool_use_id")) console.log(`daemon log: ${line}`);
+            }
+            expect(results).toEqual(ids);
+            expect(calls).toEqual(ids);
+        });
+    }, 600_000);
 });

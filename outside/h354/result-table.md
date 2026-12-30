@@ -191,3 +191,5 @@ branch's head.
 | D2 | Pi, the memory and the note test (prototype) | pass |
 | D3 | OpenCode, all three tests (prototype) | pass |
 | D4 | Pi, four turns of `bash` under the ids `0`, `0`, `0`, `other`, release build (`records/e2e-pi-bash-four-turns.txt`) | the request behind the fourth call holds the first turn's pair and the fourth's; the second and the third turn's pairs are absent; the log counts `duplicates=1`, then `duplicates=2` |
+| D5 | Pi, one answer with two calls of `bash` named `c1|i1` and `c1|i2`, release build, three runs of three (`records/e2e-pi-shared-call-part-run*.txt`, `records/e2e-split-ids.txt`); the fourth test of the Pi file | the provider is sent the call `c1|i1` and the results `c1|i1` and `c1|i2`: the second call is left out and its result is sent without it; the log holds `duplicate_tool_use_id ... first_id=c1 ... action=drop_later`; test fails 3 of 3 |
+| D6 | D5 under `c1|i1` and `c2|i2`; D5 with `enabled: false`; D5 against a debug build | both calls and both results are sent in each |

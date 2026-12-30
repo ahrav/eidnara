@@ -1,0 +1,33 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/repeated-tool-call-id-pi.test.ts:
+calls sent: ["c1|i1"]; results sent: ["c1|i1","c1|i2"]
+daemon log: 2026-12-30T19:19:33Z daemon: duplicate_tool_use_id session=01a2c864-b64b-7131-a37b-1534c9f7a2c0 duplicates=1 ids=1 first_id=c1 message_index=3 block_index=1 action=drop_later
+212 |             );
+213 |             for (const line of daemonLog().split("\n")) {
+214 |                 if (line.includes("duplicate_tool_use_id")) console.log(`daemon log: ${line}`);
+215 |             }
+216 |             expect(results).toEqual(ids);
+217 |             expect(calls).toEqual(ids);
+                                ^
+error: expect(received).toEqual(expected)
+
+  [
+    "c1|i1",
+-   "c1|i2",
+  ]
+
+- Expected  - 1
++ Received  + 0
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/repeated-tool-call-id-pi.test.ts:217:27)
+      at async withPi (/data/tsw/checkout/packages/e2e-tests/tests/repeated-tool-call-id-pi.test.ts:89:15)
+      at async <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/repeated-tool-call-id-pi.test.ts:172:15)
+(fail) Pi under a provider whose tool-call ids repeat > sends the provider both calls of one answer whose ids share the part ahead of the bar [1218.46ms]
+
+ 0 pass
+ 3 filtered out
+ 1 fail
+ 2 expect() calls
+Ran 1 test across 1 file. [1.60s]
+exit 1
