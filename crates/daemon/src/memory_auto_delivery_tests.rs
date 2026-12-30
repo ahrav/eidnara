@@ -22962,6 +22962,82 @@ async fn a_plan_the_kernel_committed_counts_for_the_sources_behind_it() {
     );
 }
 
+/// Sends `session.delete` of `s2` and stops it between its two stores.
+async fn cut_delete_of_s2(handler: &Handler) {
+    let stop = &handler.source_capture.stop_after_retirement;
+    stop.store(true, std::sync::atomic::Ordering::Release);
+    let stopped = source_capture_tests::delete_on(&handler.core, test_route(SECOND), "s2").await;
+    assert_eq!(stopped["error"], "injected_stop", "{stopped}");
+}
+
+/// A memory that the Kernel committed ahead of a session's delete stays, also where the store refused the write that
+/// completes its source. The source waits with its plan then, and a delete that ends between the stores abandons it. The
+/// memory is still served, and the next claim adds none. It rejects a delete that leaves the plan to the next claim.
+#[tokio::test]
+async fn a_memory_committed_ahead_of_a_cut_delete_stays_and_its_source_is_abandoned() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let messages = [("m1", "user", PNPM)];
+    let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+    let refusal = "CREATE TRIGGER refuse_completion BEFORE UPDATE OF commit_seq ON memory_capture_jobs \
+                   WHEN NEW.commit_seq IS NOT NULL BEGIN SELECT RAISE(ABORT,'refused'); END";
+    plant_trigger(&store, refusal);
+    drain(&handler, SECOND, "s2", &messages, |text, _| {
+        vec![fact(text)]
+    })
+    .await;
+    let kept = queue_row(&store, &jobs[0]);
+    let waits = (kept.2.as_deref(), kept.3, kept.5.is_some());
+    assert_eq!(waits, (Some("kernel_write_failed"), None, true));
+    let memories = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    assert_eq!(memories.len(), 1, "{memories:?}");
+    store
+        .execute_tag_sql_for_test("DROP TRIGGER refuse_completion")
+        .unwrap();
+
+    cut_delete_of_s2(&handler).await;
+    let ended = queue_row(&store, &jobs[0]);
+    let state = (ended.2.as_deref(), ended.3.is_some(), &*ended.4, ended.5);
+    assert_eq!(state, (Some("dropped_by_user"), true, "", None));
+    end_backoffs(&store);
+    let next = json!({"method": "memory.capture.next", "session_id": "s3", "model": "custom-native/model"});
+    let next = body(
+        handler
+            .handle_native_capture_next(test_route(THIRD), &next)
+            .await,
+    );
+    assert_eq!(next["state"], "ready", "{next}");
+    assert!(
+        !job_outcome(&store, &jobs[0]).0,
+        "no claim completed the source"
+    );
+    let served = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    assert_eq!(served, memories);
+}
+
+/// An answer that was out while a delete ended between the stores stores nothing of the deleted session. One claim holds a
+/// message of the session and one of the session that claims. The answer names a memory for each, and that of the claiming
+/// session alone is stored. It rejects a write that leaves an issued message in the queue.
+#[tokio::test]
+async fn an_answer_that_comes_behind_a_cut_delete_stores_nothing_of_the_session() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let deleted = enqueue(&handler, SECOND, "s2", &[("m1", "user", PNPM)]).await;
+    let own = enqueue(&handler, THIRD, "s3", &[("m2", "user", THURSDAY)]).await;
+    let (work, prompt) = issue(&handler, THIRD, "s3").await;
+    assert_eq!(prompt_texts(&prompt), [PNPM, THURSDAY]);
+    cut_delete_of_s2(&handler).await;
+    answer_extraction(&handler, THIRD, "s3", &work, "no stored memory").await;
+    let ended = queue_row(&store, &deleted[0]);
+    let state = (ended.2.as_deref(), ended.3.is_some(), &*ended.4, ended.5);
+    assert_eq!(state, (Some("dropped_by_user"), true, "", None));
+    assert!(
+        job_outcome(&store, &own[0]).0,
+        "the answer was one that is stored"
+    );
+    let memories = explicit_search(&handler, (FIRST, "s1"), &project).await;
+    let texts: Vec<&str> = memories.iter().map(|(text, _)| text.as_str()).collect();
+    assert_eq!(texts, [stated(THURSDAY)]);
+}
+
 /// A publication that can have moved no row is followed by no read of the
 /// Kernel, so a later source of the batch is frozen while the Kernel's
 /// readers are busy. One batch of a message that holds no memory and a
