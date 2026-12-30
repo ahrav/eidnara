@@ -1,0 +1,15 @@
+1298-1308 (11 lines) fn state_sync_seq_mismatch_error(expected: u64, found: u64) -> Prepare
+1310-1322 (13 lines) fn history_summarizer_history_segment_sync_busy_error(
+1420-1427 (8 lines) fn release_phase(&mut self, phase: &StateSyncSeedPhase) {
+1429-1434 (6 lines) fn set_phase(&mut self, session_id: &str, phase: StateSyncSeedPhase) {
+1441-1456 (16 lines) fn evict_stale_collectors(&mut self, now: Instant) {
+5344-5349 (6 lines) fn set_note_evaluation_capability(&self, resolved_root: &Path, availab
+5482-5487 (6 lines) fn discard_state_sync_seed(&self, session_id: &str) {
+9869-9888 (20 lines) fn handle_authority_status_value(&self, request: &Value) -> PreparedOu
+9987-10038 (52 lines) fn handle_authority_seed_value(&self, request: &Value) -> PreparedOutc
+10040-10148 (109 lines) fn handle_authority_drain_value(&self, request: &Value, method: &str) 
+12299-12793 (495 lines) async fn handle_state_sync_value(
+12795-13010 (216 lines) fn apply_state_sync_wire(
+18500-18516 (17 lines) fn state_sync_seed_content_digest(request: &Value) -> String {
+18708-18791 (84 lines) fn assemble_state_sync_seed(
+functions: 14; lines in them: 1059; dead items in all: 90

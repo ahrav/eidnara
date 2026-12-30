@@ -1,0 +1,33 @@
+diff --git a/crates/daemon/src/lib.rs b/crates/daemon/src/lib.rs
+index 69aec2249..200c1fb27 100644
+--- a/crates/daemon/src/lib.rs
++++ b/crates/daemon/src/lib.rs
+@@ -16666,20 +16666,7 @@ impl HandlerCore {
+                     }
+                     self.handle_status_value(&request)
+                 }
+-                "authority.status" => self.handle_authority_status_value(&request),
+                 "authority.prepare" => self.handle_authority_prepare_value(channel, &request),
+-                "authority.seed" => self.handle_authority_seed_value(&request),
+-                "authority.drain.begin"
+-                | "authority.drain.step"
+-                | "authority.drain.finish"
+-                | "authority.drain_seed"
+-                | "authority.drain_memories"
+-                | "authority.drain_notes"
+-                | "authority.drain_history_segments"
+-                | "authority.drain_reconcile"
+-                | "authority.drain_verify"
+-                | "authority.drain_flip"
+-                | "authority.drain_finish" => self.handle_authority_drain_value(&request, method),
+                 "guidance.get" => self.handle_guidance_value(channel, &request).await,
+                 "manifest.get" => {
+                     self.handle_prompt_surface_manifest_value(channel, &request)
+@@ -16710,7 +16697,6 @@ impl HandlerCore {
+                         .await
+                 }
+                 "transform.boundary" => self.handle_transform_boundary_value(channel, &request),
+-                "state_sync" => self.handle_state_sync_value(channel, request).await,
+                 "agent_drops.append" => self.handle_agent_drops_value(channel, request).await,
+                 "note.evaluate" => note_evaluation_protocol_retired(),
+                 "note.evaluation.register" => {

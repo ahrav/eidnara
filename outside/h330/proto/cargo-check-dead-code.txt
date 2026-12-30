@@ -1,0 +1,417 @@
+warning: constant `STATE_SYNC_SEED_MAX_ID_BYTES` is never used
+    --> crates/daemon/src/lib.rs:1090:7
+     |
+1090 | const STATE_SYNC_SEED_MAX_ID_BYTES: usize = 128;
+     |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+
+warning: constant `STATE_SYNC_SEED_REQUIRED_FINAL_FIELDS` is never used
+    --> crates/daemon/src/lib.rs:1094:7
+     |
+1094 | const STATE_SYNC_SEED_REQUIRED_FINAL_FIELDS: [&str; 6] = [
+     |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+
+warning: constant `STATE_SYNC_SEED_FINAL_ONLY_FIELDS` is never used
+    --> crates/daemon/src/lib.rs:1103:7
+     |
+1103 | const STATE_SYNC_SEED_FINAL_ONLY_FIELDS: [&str; 17] = [
+     |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+
+warning: multiple fields are never read
+    --> crates/daemon/src/lib.rs:1174:5
+     |
+1172 | struct ModuleStateSyncWire {
+     |        ------------------- fields in this struct
+1173 |     #[serde(default)]
+1174 |     session_id: Option<String>,
+     |     ^^^^^^^^^^
+1175 |     shadow_generation: u64,
+     |     ^^^^^^^^^^^^^^^^^
+1176 |     expected_shadow_seq: u64,
+     |     ^^^^^^^^^^^^^^^^^^^
+1177 |     #[serde(default)]
+1178 |     seed_id: Option<String>,
+     |     ^^^^^^^
+1179 |     #[serde(default)]
+1180 |     seed_generation: Option<u64>,
+     |     ^^^^^^^^^^^^^^^
+1181 |     #[serde(default)]
+1182 |     seed_batch_index: Option<usize>,
+     |     ^^^^^^^^^^^^^^^^
+1183 |     #[serde(default)]
+1184 |     seed_batch_total: Option<usize>,
+     |     ^^^^^^^^^^^^^^^^
+1185 |     #[serde(default)]
+1186 |     seed_complete: Option<bool>,
+     |     ^^^^^^^^^^^^^
+1187 |     #[serde(default)]
+1188 |     seed_boundary_id: Option<String>,
+     |     ^^^^^^^^^^^^^^^^
+1189 |     #[serde(default)]
+1190 |     history_segments: Vec<ModuleHistorySegmentWire>,
+     |     ^^^^^^^^^^^^^^^^
+1191 |     #[serde(default)]
+1192 |     user_profile: Option<Vec<String>>,
+     |     ^^^^^^^^^^^^
+...
+1195 |     workspace: Option<Option<ModuleWorkspaceWire>>,
+     |     ^^^^^^^^^
+1196 |     #[serde(default)]
+1197 |     last_todo_state: Option<String>,
+     |     ^^^^^^^^^^^^^^^
+1198 |     #[serde(default)]
+1199 |     project_memory_epoch: Option<u64>,
+     |     ^^^^^^^^^^^^^^^^^^^^
+1200 |     #[serde(default)]
+1201 |     user_profile_version: Option<u64>,
+     |     ^^^^^^^^^^^^^^^^^^^^
+1202 |     #[serde(default)]
+1203 |     acked_watermarks: Option<Value>,
+     |     ^^^^^^^^^^^^^^^^
+1204 |     #[serde(default)]
+1205 |     drop_seeds: Vec<ModuleDropSeedWire>,
+     |     ^^^^^^^^^^
+1206 |     #[serde(default)]
+1207 |     drop_seed_skipped: usize,
+     |     ^^^^^^^^^^^^^^^^^
+1208 |     #[serde(default)]
+1209 |     pending_agent_drops: Vec<PendingAgentDropSeedWire>,
+     |     ^^^^^^^^^^^^^^^^^^^
+1210 |     #[serde(default)]
+1211 |     pending_agent_drops_skipped: usize,
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+1212 |     #[serde(default)]
+1213 |     note_nudge_anchors: Option<Vec<NoteNudgeAnchorSeedWire>>,
+     |     ^^^^^^^^^^^^^^^^^^
+1214 |     #[serde(default)]
+1215 |     auto_search_hint_decisions: Vec<UserHintSeedWire>,
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+1216 |     #[serde(default)]
+1217 |     auto_search_hint_skipped: usize,
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^
+...
+1221 |     user_hints_replace_session: bool,
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+1224 |     todo_synthetic_anchor: Option<Option<TodoSyntheticAnchorSeedWire>>,
+     |     ^^^^^^^^^^^^^^^^^^^^^
+1225 |     #[serde(default)]
+1226 |     emergency_latches: Option<EmergencyLatchSeedWire>,
+     |     ^^^^^^^^^^^^^^^^^
+...
+1229 |     pending_compaction_marker: Option<Option<PendingCompactionMarkerState>>,
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+1232 |     deferred_execute_state: Option<Option<DeferredExecuteState>>,
+     |     ^^^^^^^^^^^^^^^^^^^^^^
+1233 |     #[serde(default)]
+1234 |     channel2_nudge_state: Option<String>,
+     |     ^^^^^^^^^^^^^^^^^^^^
+1235 |     #[serde(default)]
+1236 |     strip_seeds: Vec<ModuleStripSeedWire>,
+     |     ^^^^^^^^^^^
+1237 |     #[serde(default)]
+1238 |     strip_seed_skipped: usize,
+     |     ^^^^^^^^^^^^^^^^^^
+1239 |     #[serde(default)]
+1240 |     reasoning_cleared_through_tag: Option<u64>,
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+1243 |     note_evaluation_available: Option<bool>,
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `ModuleStateSyncWire` has a derived impl for the trait `Debug`, but this is intentionally ignored during dead code analysis
+
+
+warning: fields `block_id`, `related_block_ids`, `drop_mode`, and `payload` are never read
+    --> crates/daemon/src/lib.rs:1249:5
+     |
+1247 | struct ModuleDropSeedWire {
+     |        ------------------ fields in this struct
+1248 |     #[serde(alias = "target_id")]
+1249 |     block_id: String,
+     |     ^^^^^^^^
+1250 |     #[serde(default)]
+1251 |     related_block_ids: Vec<String>,
+     |     ^^^^^^^^^^^^^^^^^
+1252 |     #[serde(alias = "mode")]
+1253 |     drop_mode: String,
+     |     ^^^^^^^^^
+1254 |     #[serde(default)]
+1255 |     payload: Option<String>,
+     |     ^^^^^^^
+     |
+     = note: `ModuleDropSeedWire` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+
+warning: fields `block_id` and `queued_at_ms` are never read
+    --> crates/daemon/src/lib.rs:1260:5
+     |
+1259 | struct PendingAgentDropSeedWire {
+     |        ------------------------ fields in this struct
+1260 |     block_id: String,
+     |     ^^^^^^^^
+1261 |     #[serde(default)]
+1262 |     queued_at_ms: i64,
+     |     ^^^^^^^^^^^^
+     |
+     = note: `PendingAgentDropSeedWire` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+
+warning: fields `message_id` and `text` are never read
+    --> crates/daemon/src/lib.rs:1267:5
+     |
+1266 | struct NoteNudgeAnchorSeedWire {
+     |        ----------------------- fields in this struct
+1267 |     message_id: String,
+     |     ^^^^^^^^^^
+1268 |     text: String,
+     |     ^^^^
+     |
+     = note: `NoteNudgeAnchorSeedWire` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+
+warning: fields `block_id` and `hint_text` are never read
+    --> crates/daemon/src/lib.rs:1273:5
+     |
+1272 | struct UserHintSeedWire {
+     |        ---------------- fields in this struct
+1273 |     block_id: String,
+     |     ^^^^^^^^
+1274 |     #[serde(default)]
+1275 |     hint_text: String,
+     |     ^^^^^^^^^
+     |
+     = note: `UserHintSeedWire` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+
+warning: fields `call_id`, `message_id`, and `state_json` are never read
+    --> crates/daemon/src/lib.rs:1280:5
+     |
+1279 | struct TodoSyntheticAnchorSeedWire {
+     |        --------------------------- fields in this struct
+1280 |     call_id: String,
+     |     ^^^^^^^
+1281 |     message_id: String,
+     |     ^^^^^^^^^^
+1282 |     state_json: String,
+     |     ^^^^^^^^^^
+     |
+     = note: `TodoSyntheticAnchorSeedWire` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+
+warning: fields `last_input_sample`, `has_prior_drop`, and `last_execute_ordinal` are never read
+    --> crates/daemon/src/lib.rs:1287:5
+     |
+1286 | struct EmergencyLatchSeedWire {
+     |        ---------------------- fields in this struct
+1287 |     last_input_sample: f64,
+     |     ^^^^^^^^^^^^^^^^^
+1288 |     has_prior_drop: bool,
+     |     ^^^^^^^^^^^^^^
+1289 |     last_execute_ordinal: u64,
+     |     ^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `EmergencyLatchSeedWire` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+
+warning: fields `message_id` and `strip_kind` are never read
+    --> crates/daemon/src/lib.rs:1294:5
+     |
+1293 | struct ModuleStripSeedWire {
+     |        ------------------- fields in this struct
+1294 |     message_id: String,
+     |     ^^^^^^^^^^
+1295 |     strip_kind: String,
+     |     ^^^^^^^^^^
+     |
+     = note: `ModuleStripSeedWire` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+
+warning: function `state_sync_seq_mismatch_error` is never used
+    --> crates/daemon/src/lib.rs:1298:4
+     |
+1298 | fn state_sync_seq_mismatch_error(expected: u64, found: u64) -> PreparedOutcome {
+     |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+
+warning: function `history_summarizer_history_segment_sync_busy_error` is never used
+    --> crates/daemon/src/lib.rs:1310:4
+     |
+1310 | fn history_summarizer_history_segment_sync_busy_error(
+     |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+
+warning: multiple fields are never read
+    --> crates/daemon/src/lib.rs:1331:5
+     |
+1330 | struct PendingStateSyncSeed {
+     |        -------------------- fields in this struct
+1331 |     seed_id: String,
+     |     ^^^^^^^
+1332 |     generation: u64,
+     |     ^^^^^^^^^^
+1333 |     expected_seq: u64,
+     |     ^^^^^^^^^^^^
+1334 |     total: usize,
+     |     ^^^^^
+1335 |     next_index: usize,
+     |     ^^^^^^^^^^
+1336 |     digests: Vec<String>,
+     |     ^^^^^^^
+1337 |     batches: Vec<ModuleStateSyncWire>,
+     |     ^^^^^^^
+1338 |     bytes: usize,
+1339 |     last_activity: Instant,
+     |     ^^^^^^^^^^^^^
+     |
+     = note: `PendingStateSyncSeed` has a derived impl for the trait `Debug`, but this is intentionally ignored during dead code analysis
+
+
+warning: variants `AwaitingSeed`, `Collecting`, and `Applying` are never constructed
+    --> crates/daemon/src/lib.rs:1345:5
+     |
+1343 | enum StateSyncSeedPhase {
+     |      ------------------ variants in this enum
+1344 |     Idle,
+1345 |     AwaitingSeed { generation: u64, expected_seq: u64 },
+     |     ^^^^^^^^^^^^
+1346 |     Collecting(PendingStateSyncSeed),
+     |     ^^^^^^^^^^
+1347 |     Applying { seed_id: String, bytes: usize },
+     |     ^^^^^^^^
+     |
+     = note: `StateSyncSeedPhase` has a derived impl for the trait `Debug`, but this is intentionally ignored during dead code analysis
+
+
+warning: fields `seed_id`, `final_digest`, `generation`, `expected_seq`, `total`, and `result` are never read
+    --> crates/daemon/src/lib.rs:1352:5
+     |
+1351 | struct CompletedStateSyncSeed {
+     |        ---------------------- fields in this struct
+1352 |     seed_id: String,
+     |     ^^^^^^^
+1353 |     final_digest: String,
+     |     ^^^^^^^^^^^^
+1354 |     generation: u64,
+     |     ^^^^^^^^^^
+1355 |     expected_seq: u64,
+     |     ^^^^^^^^^^^^
+1356 |     total: usize,
+     |     ^^^^^
+1357 |     result: PreparedOutput,
+     |     ^^^^^^
+     |
+     = note: `CompletedStateSyncSeed` has a derived impl for the trait `Debug`, but this is intentionally ignored during dead code analysis
+
+
+warning: field `completed` is never read
+    --> crates/daemon/src/lib.rs:1363:5
+     |
+1361 | struct StateSyncSeedSession {
+     |        -------------------- field in this struct
+1362 |     phase: StateSyncSeedPhase,
+1363 |     completed: Option<CompletedStateSyncSeed>,
+     |     ^^^^^^^^^
+     |
+     = note: `StateSyncSeedSession` has a derived impl for the trait `Debug`, but this is intentionally ignored during dead code analysis
+
+
+warning: field `max_staged_bytes` is never read
+    --> crates/daemon/src/lib.rs:1380:5
+     |
+1376 | struct StateSyncSeedCoordinator {
+     |        ------------------------ field in this struct
+...
+1380 |     max_staged_bytes: usize,
+     |     ^^^^^^^^^^^^^^^^
+     |
+     = note: `StateSyncSeedCoordinator` has a derived impl for the trait `Debug`, but this is intentionally ignored during dead code analysis
+
+
+warning: methods `release_phase`, `set_phase`, and `evict_stale_collectors` are never used
+    --> crates/daemon/src/lib.rs:1420:8
+     |
+1394 | impl StateSyncSeedCoordinator {
+     | ----------------------------- methods in this implementation
+...
+1420 |     fn release_phase(&mut self, phase: &StateSyncSeedPhase) {
+     |        ^^^^^^^^^^^^^
+...
+1429 |     fn set_phase(&mut self, session_id: &str, phase: StateSyncSeedPhase) {
+     |        ^^^^^^^^^
+...
+1441 |     fn evict_stale_collectors(&mut self, now: Instant) {
+     |        ^^^^^^^^^^^^^^^^^^^^^^
+
+
+warning: fields `fingerprint` and `members` are never read
+    --> crates/daemon/src/lib.rs:2037:5
+     |
+2036 | struct ModuleWorkspaceWire {
+     |        ------------------- fields in this struct
+2037 |     fingerprint: String,
+     |     ^^^^^^^^^^^
+2038 |     members: Vec<ModuleWorkspaceMemberWire>,
+     |     ^^^^^^^
+     |
+     = note: `ModuleWorkspaceWire` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+
+warning: field `project_path` is never read
+    --> crates/daemon/src/lib.rs:2043:5
+     |
+2042 | struct ModuleWorkspaceMemberWire {
+     |        ------------------------- field in this struct
+2043 |     project_path: String,
+     |     ^^^^^^^^^^^^
+     |
+     = note: `ModuleWorkspaceMemberWire` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+
+warning: multiple methods are never used
+     --> crates/daemon/src/lib.rs:5344:8
+      |
+ 5227 | impl HandlerCore {
+      | ---------------- methods in this implementation
+...
+ 5344 |     fn set_note_evaluation_capability(&self, resolved_root: &Path, available: bool) {
+      |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+ 5482 |     fn discard_state_sync_seed(&self, session_id: &str) {
+      |        ^^^^^^^^^^^^^^^^^^^^^^^
+...
+ 9869 |     fn handle_authority_status_value(&self, request: &Value) -> PreparedOutcome {
+      |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+ 9987 |     fn handle_authority_seed_value(&self, request: &Value) -> PreparedOutcome {
+      |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+10040 |     fn handle_authority_drain_value(&self, request: &Value, method: &str) -> PreparedOutcome {
+      |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+12299 |     async fn handle_state_sync_value(
+      |              ^^^^^^^^^^^^^^^^^^^^^^^
+...
+12795 |     fn apply_state_sync_wire(
+      |        ^^^^^^^^^^^^^^^^^^^^^
+
+
+warning: function `state_sync_seed_content_digest` is never used
+     --> crates/daemon/src/lib.rs:18500:4
+      |
+18500 | fn state_sync_seed_content_digest(request: &Value) -> String {
+      |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+
+warning: function `assemble_state_sync_seed` is never used
+     --> crates/daemon/src/lib.rs:18708:4
+      |
+18708 | fn assemble_state_sync_seed(
+      |    ^^^^^^^^^^^^^^^^^^^^^^^^
+
+
