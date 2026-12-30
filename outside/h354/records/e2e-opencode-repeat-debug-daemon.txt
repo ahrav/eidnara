@@ -1,0 +1,19 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/repeated-tool-call-id-opencode.test.ts:
+first: {"text":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1,\"knownAsOf\":1,\"objectId\":\"mem_a0146865589dc093a383c46e1a06ccf1\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_a0146865589dc093a383c46e1a06ccf1\"]}","status":"completed","resultsSentToProvider":1}
+second: {"text":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":3,\"knownAsOf\":3,\"objectId\":\"mem_84ca811a99bf72fdf94ff16a84b14a25\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_84ca811a99bf72fdf94ff16a84b14a25\"]}","status":"completed","resultsSentToProvider":2}
+(pass) OpenCode under a provider whose tool-call ids repeat > stores the second turn's memory though its call carries the first turn's id [6979.11ms]
+first: {"text":"one\n","status":"completed","resultsSentToProvider":1}
+second: {"text":"two\n","status":"completed","resultsSentToProvider":2}
+(pass) OpenCode under a provider whose tool-call ids repeat > sends the provider the result of the second turn's call of OpenCode's own bash [6674.08ms]
+first: {"text":"Saved session note #1.","status":"completed","resultsSentToProvider":1}
+second: {"text":"Saved session note #2.","status":"completed","resultsSentToProvider":2}
+read: {"text":"## Session Notes\n\n- **#2**: Note two: the staging database is read-only.\n- **#1**: Note one: the release is cut on Fridays.\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)","status":"completed","resultsSentToProvider":1}
+(pass) OpenCode under a provider whose tool-call ids repeat > saves the second turn's session note though its call carries the first turn's id [6765.33ms]
+
+ 3 pass
+ 0 fail
+ 10 expect() calls
+Ran 3 tests across 1 file. [20.77s]
+exit 0

@@ -1,0 +1,4 @@
+second: {"text":"two\n","isError":false,"resultsSentToProvider":2}
+daemon log: 2026-12-30T19:10:56Z daemon: duplicate_tool_use_id session=01a2c85c-d2d9-7505-b658-20d0f69ae863 duplicates=1 ids=1 first_id=0 message_index=7 block_index=0 action=drop_later
+daemon log: 2026-12-30T19:10:56Z eidnara-host handler callback panicked (details redacted)
+(pass) Pi under a provider whose tool-call ids repeat > sends the provider the result of the second turn's call of Pi's own bash [1410.59ms]

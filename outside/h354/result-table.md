@@ -179,3 +179,14 @@ met in every cell.
 
 Cell X4 of the record is the same mark through the rig's first form, which printed the raw outcome
 (`invalid:not_found`) and not the command's own answer; X11 replaces it.
+
+## 12. The daemon's build profile under a repeated id (`records/e2e-pi-repeat-debug-daemon.txt`, `records/e2e-opencode-repeat-debug-daemon.txt`, `records/e2e-pi-bash-debug-daemon-log.txt`)
+
+One run each of the two test files against a debug build of the daemon of the same commit, with the plugins of the
+branch's head.
+
+| Cell | What | Seen |
+| --- | --- | --- |
+| D1 | Pi, the `bash` test | passes: the provider is sent both pairs. The daemon's log holds `duplicate_tool_use_id ... action=drop_later` and then `eidnara-host handler callback panicked (details redacted)`: the debug build asserts, the pass fails, and Pi sends its own messages |
+| D2 | Pi, the memory and the note test (prototype) | pass |
+| D3 | OpenCode, all three tests (prototype) | pass |

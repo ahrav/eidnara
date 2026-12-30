@@ -101,6 +101,10 @@ async function withPi(
 // it. Wrong implementations that these reject: an identity of a memory write that holds nothing of the request, so
 // that a second request under a repeated id is refused as a reused key; and a window that pairs a call with its
 // result by the id alone, so that the second pair under one id is left out.
+//
+// The second test tells a fault only against a release build of the daemon, which is the build a person runs: name one
+// in `EIDNARA_E2E_DIRECT_HOST_FIXTURE_BIN`. A debug build asserts where the release build leaves the later tool turn out
+// (`enforce_unique_tool_use_ids`), the pass fails, Pi sends its own messages, and the test passes for that reason.
 describe.skipIf(!(rust.ok && pi.ok))("Pi under a provider whose tool-call ids repeat", () => {
     it("stores the second turn's memory though its call carries the first turn's id", async () => {
         await withPi(async (h) => {

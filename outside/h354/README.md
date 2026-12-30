@@ -41,6 +41,8 @@ EIDNARA_E2E_DIRECT_HOST_FIXTURE_BIN=$PWD/../../target/release/examples/direct_ho
   bun test tests/repeated-tool-call-id-pi.test.ts
 ```
 
+Run them against a release build of the daemon, as above: against a debug build the daemon asserts where the release build leaves the later tool turn out, the pass fails, and Pi's second test passes for that reason (`records/e2e-pi-bash-debug-daemon-log.txt`).
+
 At the tip's plugin source all three of Pi fail, and of OpenCode the first and the third (OpenCode sends the provider both results of `bash`). At this branch's head Pi's second test alone fails: the daemon still leaves the later tool turn out of the provider's request. For OpenCode's file put `opencode` 1.19.6 on the PATH and name it in place of the Pi file.
 
 ## To run a cell of the table
