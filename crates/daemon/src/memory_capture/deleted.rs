@@ -20,7 +20,7 @@ pub(super) const RETAINED_BYTES_BOUND: u64 = (MAX_DELETED_SESSIONS
     as u64;
 
 /// The capture commit gate. `session.delete` holds it while it deletes the session's rows, a delete of a project's
-/// memory while it abandons the project's waiting messages, and
+/// memory while it abandons the project's waiting messages, the restore of an archived one until the routes hold its time, and
 /// every writer of a session's text or facts holds it while it writes, so that no deletion runs
 /// between two writes of one hold. A `memory.capture` request, what it left in a route's hold and the checkpoint of a
 /// transform ask what the gate guards which of their messages a deletion keeps out; the other writers ask fences of their own.

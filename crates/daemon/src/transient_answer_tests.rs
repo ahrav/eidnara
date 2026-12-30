@@ -1821,7 +1821,7 @@ async fn a_fragment_is_on_its_way_until_its_write() {
 async fn the_holds_of_all_routes_share_one_budget() {
     let (mut handler, _store, dir, _project) = bound(Arc::default(), "opencode", &[VAULT]).await;
     let core = Arc::get_mut(&mut handler.core).unwrap();
-    core.hold_budget = host_runtime::wire::ByteBudget::new(1_000);
+    core.hold_budget = host_runtime::wire::ByteBudget::new(1_100);
     for id in ["m0", "m1"] {
         assert_eq!(
             offer(&handler, json!([assistant(id, &"say ".repeat(120))])).await,
@@ -1899,7 +1899,8 @@ async fn erase_the_project(handler: &Handler, project: &Path) -> Value {
 /// from it, and with a deletion of the session, a new
 /// bind of the route and a restart. A row of its session in another project's queue keeps it out no more, since the pass
 /// has put the session's lineage on this one. Where the queue, the store or the user's file does not answer, it waits for the later
-/// pass. A queue that asks once, at the offer, stores a message behind the user's no.
+/// pass. A queue that asks once, at the offer, stores a message behind the user's no, and one that asks for the project's
+/// last restore at the offer alone stores a message from ahead of that restore.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn what_is_held_goes_by_what_capture_says_at_the_pass_that_shows_it() {
     let ahead_and_behind = [("u0", "ask"), ("m0", "step, say"), ("u1", "ask")];
@@ -1911,6 +1912,7 @@ async fn what_is_held_goes_by_what_capture_says_at_the_pass_that_shows_it() {
         ("a no and a yes", false, false),
         ("a pass with memory off", false, false),
         ("an erase of the project", false, false),
+        ("a restore of the project", false, false),
         ("a deletion", false, false),
         ("a deletion that has yet to reach the hold", false, false),
         ("a bind", false, false),
@@ -1983,6 +1985,9 @@ async fn what_is_held_goes_by_what_capture_says_at_the_pass_that_shows_it() {
             "an erase of the project" => {
                 erase_the_project(&handler, &project).await;
                 assert_eq!(held(&handler, 7), [""; 0]);
+            }
+            "a restore of the project" => {
+                super::memory_off_tests::restore_anew(&handler, &project).await;
             }
             "a bind" => bind(&handler, 7, &project, "opencode", &[VAULT]),
             "a restart" => {
@@ -2097,6 +2102,81 @@ async fn a_held_fragment_said_behind_a_deletion_is_queued() {
     settled(&handler).await;
     assert_eq!(queued(&dir), ["", "m1"]);
     assert_eq!(held(&handler, 7), [""; 0]);
+}
+
+/// Two routes of one session and one list can serve two projects, and a pass on one shows what the other holds. A held
+/// fragment goes by the last restore of its own project. Where that project was archived and restored behind the message,
+/// a pass on the other project's route queues nothing; where the project of the pass was, and the fragment's own never,
+/// the fragment is queued, and no hold keeps it. Rejects a pass that takes the last restore of its own route for all that
+/// it shows: it reads what was said ahead of a restore, and it drops a person's words for a restore of another project.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn what_is_held_goes_by_the_last_restore_of_its_own_project() {
+    for (restored, is_queued) in [
+        ("the fragment's project", false),
+        ("the pass's project", true),
+    ] {
+        let (handler, store, dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+        let other = dir.path().join("other");
+        std::fs::create_dir(&other).unwrap();
+        bind(&handler, 8, &other, "opencode", &[VAULT]);
+        let mut said = assistant("m0", "say");
+        said["created_at_ms"] = json!(now_ms());
+        assert_eq!(offer_on(&handler, 8, json!([said])).await, 0);
+        let acted_on = if is_queued { &project } else { &other };
+        super::memory_off_tests::restore_anew(&handler, acted_on).await;
+        assert_eq!(held(&handler, 8), ["m0"], "{restored}");
+        pass(&handler, shown_as("opencode", &[("m0", "step, say")])).await;
+        let waits = store.memory_capture_status(&capture_key(&other)).unwrap();
+        assert_eq!(waits.pending, i64::from(is_queued), "{restored}");
+        assert_eq!(held(&handler, 8), [""; 0], "{restored}");
+    }
+}
+
+/// A route bound through a link, behind its directory's removal, queues under the link's spelling, and its session is the
+/// one of the directory's own name too. A deletion sent on the directory's own name is for that project. A pass on that
+/// route that waits behind the deletion comes ahead of the delete's end of the holds, and queues nothing that the link's
+/// route holds: the hold asks the list of deleted sessions with both queues of its route, as the hand-in does. A hold that
+/// asks with the link's queue alone stores the fragment behind the deletion, one with a time by the store's mark and one with
+/// none by the list.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_deletion_on_a_directorys_own_name_keeps_out_what_a_links_route_holds() {
+    for said_at_ms in [None, Some(1)] {
+        what_a_links_route_holds_is_kept_out(said_at_ms).await;
+    }
+}
+
+#[cfg(unix)]
+async fn what_a_links_route_holds_is_kept_out(said_at_ms: Option<i64>) {
+    let (handler, _store, dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+    std::os::unix::fs::symlink(dir.path(), dir.path().join("home")).unwrap();
+    std::fs::remove_dir_all(&project).unwrap();
+    let spelled = dir.path().join("home").join(project.file_name().unwrap());
+    bind(&handler, 8, &spelled, "opencode", &[VAULT]);
+    assert_ne!(capture_key(&spelled), capture_key(&project));
+    let mut said = assistant("m0", "say");
+    if let Some(at) = said_at_ms {
+        said["created_at_ms"] = json!(at);
+    }
+    assert_eq!(offer_on(&handler, 8, json!([said])).await, 0);
+
+    // The deletion has yet to reach the hold: it ends the holds behind the gate's release.
+    let hold = handler.route_hold(test_route(8)).unwrap();
+    let held_there = std::mem::take(&mut *memory_capture::lock_hold(&hold));
+    let delete = json!({ "method": "session.delete", "session_id": SESSION });
+    let deleted = tool_body(handler.dispatch_value(test_route(7), delete).await);
+    assert_eq!(deleted["ok"], true, "{deleted}");
+    *memory_capture::lock_hold(&hold) = held_there;
+    assert_eq!(held(&handler, 8), ["m0"]);
+
+    let shown = shown_as(
+        "opencode",
+        &[("u0", "ask"), ("m0", "step, say"), ("u1", "ask")],
+    );
+    pass(&handler, shown).await;
+    // The mark of the deletion alone.
+    assert_eq!(queued(&dir), [""]);
+    assert_eq!(held(&handler, 8), [""; 0]);
 }
 
 /// The hold's bounds, in fragments and in bytes with what stands beside a fragment: the one that arrives past them is
