@@ -3103,14 +3103,14 @@ pub(super) fn joined_class(kept: Option<Lifetime>, joined: Option<Lifetime>) -> 
 
 /// `memory` with the lead and in the class that a statement of `read` with its
 /// quotation gives it in [`join_read_statements`]: a change that a reading named,
-/// or a memory of the statement's category that names no other memory. Any other
-/// memory as it is.
+/// or a memory of the statement's category that contests nothing. A link of such a
+/// memory to a duplicate stands or falls by that class. Any other memory as it is.
 fn as_joined(memory: &CapturedMemory, read: &[CapturedMemory]) -> CapturedMemory {
     let mut joined = memory.clone();
-    let names_none = memory.duplicate_of.is_none() && memory.contests.is_empty();
     let said = read.iter().find(|said| {
         said.quote == memory.quote
-            && (memory.stands_alone || (names_none && said.category == memory.category))
+            && (memory.stands_alone
+                || (memory.contests.is_empty() && said.category == memory.category))
     });
     if let Some(said) = said.filter(|_| memory.replaces.is_none()) {
         joined.stands_alone = true;

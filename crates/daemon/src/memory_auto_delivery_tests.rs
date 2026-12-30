@@ -5706,8 +5706,13 @@ async fn a_change_a_reading_names_behind_two_failures_is_marked_by_the_class_it_
 /// stored beside work in progress of the same words, and is a rule's copy.
 #[tokio::test]
 async fn a_repeat_behind_two_failures_is_judged_with_what_a_reading_says_of_it() {
-    for (copy_class, class) in [("current_work", "request"), ("lasting", "current_work")] {
+    for (copy_class, class, is_named) in [
+        ("current_work", "request", false),
+        ("current_work", "request", true),
+        ("lasting", "current_work", false),
+    ] {
         let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        approve_each(&handler, [LIMIT_300]).await;
         let message = [("m1", "user", LIMIT_500)];
         capture(&handler, FIRST, "s1", &message, |_, _| {
             vec![classed(LIMIT_500, copy_class)]
@@ -5715,12 +5720,21 @@ async fn a_repeat_behind_two_failures_is_judged_with_what_a_reading_says_of_it()
         .await;
         let copy = memory_id(&handler, &project, &stated(LIMIT_500));
         let read = json!([lasting(LIMIT_500, None)]);
-        let no_change = ("words of no message", "500 clients");
+        let no_change = ("words of no message", "at most 300");
         let message = (LIMIT_500, 2);
-        let plan = plan_of_a_change(&handler, &store, &project, message, read, no_change, |_| {
-            json!([{"category": "PROJECT_RULES", "content": "A limit.", "quote": LIMIT_500,
-                "speaker": "user", "lifetime": class}])
-        })
+        let plan = plan_of_a_change(
+            &handler,
+            &store,
+            &project,
+            message,
+            read,
+            no_change,
+            |rows| {
+                let named = is_named.then(|| ids_containing(rows, "at most 300").remove(0));
+                json!([{"category": "PROJECT_RULES", "content": "A limit.", "quote": LIMIT_500,
+                "speaker": "user", "lifetime": class, "duplicate_of": named}])
+            },
+        )
         .await;
         let memories = plan["memories"].as_array().unwrap();
         assert_eq!(memories.len(), 1, "{plan}");
