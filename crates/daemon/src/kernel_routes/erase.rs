@@ -613,12 +613,14 @@ mod tests {
         let note = [note[0].clone().unwrap().object];
         let mut evidence = published_ids(note.iter()).unwrap().1;
         evidence.push(capture.clone());
-        let spent = CommitIntent {
+        let spent = |tip: i64| CommitIntent {
             producer: PRODUCER.to_owned(),
             request_digest: identity_digest(evidence.join("\u{1f}").as_bytes()),
-            ..intent(&format!("claims:{erased_at}@{}", erased_at + 1))
+            ..intent(&format!("claims:{erased_at}@{tip}"))
         };
-        store.commit(spent, |_| Ok(String::new())).unwrap();
+        store
+            .commit(spent(erased_at + 1), |_| Ok(String::new()))
+            .unwrap();
 
         let until: Until = (Instant::now() + READ_WAIT, &|| false);
         let is_owed = || {
@@ -632,6 +634,9 @@ mod tests {
             .unwrap();
         assert!(retire_claims(&store, &note, erased_at, until).is_ok());
         assert!(!is_owed());
+        // The retirement's own receipt answers the intent built here, so the refusal above was of a receipt with its digest.
+        let replay = store.commit(spent(erased_at + 2), |_| Ok(String::new()));
+        assert!(replay.unwrap().replayed);
     }
 
     /// No route reaches a Kernel store without an open Memory Store; the arm answers that messages can be left. With

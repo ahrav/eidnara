@@ -330,7 +330,8 @@ pub fn claims_intent(erased_at: i64, tip: i64) -> CommitIntent {
 }
 
 /// Spends the operation key of the claims' own commit behind the next erase, and has the claim consumer leave, so that no
-/// checkpoint of it holds the erase at `pending`. A published file that no consumer can pass holds it there still.
+/// checkpoint of it holds the erase at `pending`. A published file holds it there still, since the collector removes none
+/// while no consumer is registered.
 /// Answers the commit of that erase.
 pub fn spend_claims_key(daemon: &KernelDaemon) -> i64 {
     let next = daemon.tip() + 2;

@@ -3657,7 +3657,7 @@ fn a_sessions_captures_without_a_live_descriptor_are_listed_and_ended_evidence_i
     assert_eq!(read(session), left);
 }
 
-/// The Kernel retires objects of the kind `evidence` alone, and an ingest stores a row under any kind. It rejects a
+/// `retire_evidence` takes objects of the kind `evidence` alone, and an ingest stores a row under any kind. It rejects a
 /// standing that calls such a row retirable, which fails the whole commit that then retires it.
 #[test]
 fn evidence_whose_object_is_of_another_kind_is_not_retirable() {

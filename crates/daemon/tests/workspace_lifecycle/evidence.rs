@@ -882,8 +882,8 @@ fn assert_bounded_since(daemon: &KernelDaemon, before: i64) {
 }
 
 /// Evidence that no session wrote, which the erased memory alone cites, is read behind the erase that ends a capture
-/// beside it. So is a row of the capture's class whose object a caller's ingest made of another kind: the Kernel retires
-/// evidence objects alone. It rejects an erase that ends whatever its record cited, and one that such a row fails at
+/// beside it. So is a row of the capture's class whose object a caller's ingest made of another kind: `retire_evidence`
+/// takes evidence objects alone. It rejects an erase that ends whatever its record cited, and one that such a row fails at
 /// each repeat.
 #[tokio::test]
 async fn an_erase_leaves_the_evidence_of_another_class_that_the_memory_cited() {
@@ -915,6 +915,7 @@ async fn an_erase_leaves_the_evidence_of_another_class_that_the_memory_cited() {
     assert_read(&daemon, &measured, &text);
     assert_read(&daemon, &filed, &filed_text);
 }
+
 /// The memory cites the message of a standing session, and the statement that approved it one of a deleted session. It
 /// rejects a repeat that commits once more for a capture that has ended or for one that stays, and an erase that
 /// reads the citations of the record's revisions and not of its copies.
@@ -1053,7 +1054,7 @@ async fn a_repeat_whose_one_retirement_fails_is_pending_with_all_else_done() {
 /// `done`, so the repeat owes the messages alone. The room that the record's six published ids take leaves 250 of them to
 /// the first commit, and the key of the second one is spent: the repeat is `pending` with ten messages read, and the next
 /// one ends them. It rejects an erase that is `done` where a further commit failed, a read that stops at the 256 citations
-/// of one capture, and a commit of one record past 256 objects.
+/// that a correction carries on, and a commit of one record past 256 objects.
 #[tokio::test]
 async fn an_erase_of_one_record_goes_on_behind_a_further_commit_that_failed() {
     const CITED: usize = 260;
