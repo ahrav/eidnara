@@ -496,6 +496,8 @@ enum Road {
     Restart,
     /// The host hands the lease back with one of the four errors.
     Error(&'static str),
+    /// The host reaches nobody (`provider_unavailable`), and again at the second of the leases behind that.
+    SilentTwice,
     /// The host's output is no JSON.
     BadOutput,
     /// The lease ends and another turn is offered ahead of the next ask.
@@ -651,6 +653,10 @@ async fn second_lease(harness: &str, arm: Arm, road: Road, turns: usize, seeded:
                 &host.submit(&first, json!({"error": error})).await,
             ));
         }
+        Road::SilentTwice => {
+            let silent = json!({"error": "provider_unavailable"});
+            told.push(state_of(&host.submit(&first, silent).await));
+        }
         Road::BadOutput => {
             let output = json!({"output": "I could not read that."});
             told.push(state_of(&host.submit(&first, output).await));
@@ -717,9 +723,14 @@ async fn second_lease(harness: &str, arm: Arm, road: Road, turns: usize, seeded:
             break work;
         }
         take(&work, &held);
-        let output = extraction(&work, &rules).to_string();
-        let taken = host.submit(&work, json!({"output": output})).await;
-        assert_eq!(taken["state"], "processed", "{taken}");
+        if road == Road::SilentTwice && rounds == 1 {
+            let silent = json!({"error": "provider_unavailable"});
+            told.push(state_of(&host.submit(&work, silent).await));
+        } else {
+            let output = extraction(&work, &rules).to_string();
+            let taken = host.submit(&work, json!({"output": output})).await;
+            assert_eq!(taken["state"], "processed", "{taken}");
+        }
         rounds += 1;
         assert!(rounds <= 200, "the queue does not empty");
     };
@@ -756,6 +767,7 @@ async fn h353_table_b_second_lease_by_road() {
     let failed = [
         Road::Error("cancelled"),
         Road::Error("provider_unavailable"),
+        Road::SilentTwice,
         Road::Error("model_failed"),
         Road::Error("output_limit"),
         Road::BadOutput,
