@@ -49,6 +49,20 @@ case's people at work at the same time.
 | `s`, `c` | an earlier playing of each, before two changes of the rig (the people of case 6, the reading of rows 6.6 and 6.7) | 81 each | see their notes |
 | `s2` | an earlier serial playing that the rig cut behind case 1 | 23 | - |
 
+## The prototype
+
+One commit of this branch changes the repository's own test target (`9d56af934`, four files under
+`crates/daemon/tests`, 56 insertions and 14 deletions): with `PORTABLE_ISOLATION_USER_TIER` in the environment beside
+`PORTABLE_ISOLATION_DAEMON=build`, the isolation target starts its real build's daemon with `XDG_CONFIG_HOME` at the
+site's user tier, and the nine probes that do not run on a real build today run there. `rig/proto-runs.sh` made the
+five runs whose logs stand under `set/` (`iso-build-with-user-tier.log`, `proto-tier-2.log`, `proto-tier-3.log`,
+`proto-build.log`, `proto-fixture.log`); `set/rows-build-with-user-tier.txt` holds the 81 rows that a real build's
+daemon prints with the user tier, equal line for line to `set/rows-fixture.txt`. It is a prototype for the lead to
+weigh and opens no pull request. `requests/OUTSIDE-explore-rows-a-real-build-never-ran.md` holds what was measured.
+
+`rig/probe-oc6.ts` (`out/probe-oc6.log`) plays rows 6.6, 6.7, 6.11 and 6.12 in OpenCode on the serial playing's data
+root; `rig/stop-roots.sh` stops each daemon of the rig and removes its data root.
+
 ## To play it again
 
 ```bash
