@@ -2324,7 +2324,8 @@ among those held, and a drain still open at the pause's end needs no new trigger
 to take one pass for the latest eligible turn or Pi opening attempt it holds, if
 any, then one for each other eligible OpenCode session whose opening it holds.
 Before each `memory.capture.next`, OpenCode makes a bounded resend of noted
-deletions if one is still open for the project or a note cannot be read; a
+deletions whose request is not still out, if one is still open for the project
+or a note cannot be read; a
 refusal does not by itself stop a turn's claim, but a close during that resend
 does. A
 judging run that a drained `next` started (above) is the daemon's own and can
