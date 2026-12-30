@@ -1,0 +1,4 @@
+pi session files                     18 18 26 26 18 18 26 26 22 22 22 22 14 14 14 14 6 6 2 2
+memory store (context/store.db*)     39 40 47 47 38 38 46 46 41 41 41 42 32 32 32 33 44 45 27 27
+kernel artifact files                2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 . .
+kernel store (kernel.sqlite*)        3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 9 9 6 . .

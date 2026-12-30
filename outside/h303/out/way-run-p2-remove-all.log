@@ -1,0 +1,7 @@
+WAY p2 remove-all pi 00:58:59
+-- before
+kernel store (kernel.sqlite*)        i i i i i i i i i i i i i i i i i i . .
+-- behind
+-- look: block -
+   search -
+   list -

@@ -1,0 +1,46 @@
+--- rows of the session in the Memory Store before | tables
+cache_state.session_id: 1 rows by session_id: ses_d3b861137ffeP15dyFqpwx3aOZ=1
+block_identities.session_id: 36 rows by session_id: ses_d3b861137ffeP15dyFqpwx3aOZ=36
+memory_capture_jobs.session_id: 58 rows by session_id: ses_d3b861137ffeP15dyFqpwx3aOZ=58
+history_segments.session_id: 5 rows by session_id: ses_d3b861137ffeP15dyFqpwx3aOZ=5
+pass_trace.session_id: 1 rows by session_id: ses_d3b861137ffeP15dyFqpwx3aOZ=1
+tags.session_id: 37 rows by session_id: ses_d3b861137ffeP15dyFqpwx3aOZ=37
+tags.source_bytes: 10 rows by session_id: ses_d3b85cb36ffe3j41mxhXdv6AE7=4, ses_d3b861137ffeP15dyFqpwx3aOZ=4, ses_d3b858512ffeIxK0wwoKHBIo5T=2
+user_hints.session_id: 17 rows by session_id: ses_d3b861137ffeP15dyFqpwx3aOZ=17
+overlay_frontiers.session_id: 1 rows by session_id: ses_d3b861137ffeP15dyFqpwx3aOZ=1
+temporal_marks.session_id: 17 rows by session_id: ses_d3b861137ffeP15dyFqpwx3aOZ=17
+transform_session_roots.session_id: 1 rows by session_id: ses_d3b861137ffeP15dyFqpwx3aOZ=1
+total rows that hold ses_d3b861137ffeP15dyFqpwx3aOZ: 184; tables: 55
+
+--- the shell's delete | opencode session delete ses_d3b861137ffeP15dyFqpwx3aOZ
+Session ses_d3b861137ffeP15dyFqpwx3aOZ deleted
+
+--- rows of the session in the Memory Store behind | tables
+cache_state.session_id: 1 rows by session_id: ses_d3b861137ffeP15dyFqpwx3aOZ=1
+block_identities.session_id: 36 rows by session_id: ses_d3b861137ffeP15dyFqpwx3aOZ=36
+memory_capture_jobs.session_id: 58 rows by session_id: ses_d3b861137ffeP15dyFqpwx3aOZ=58
+history_segments.session_id: 5 rows by session_id: ses_d3b861137ffeP15dyFqpwx3aOZ=5
+pass_trace.session_id: 1 rows by session_id: ses_d3b861137ffeP15dyFqpwx3aOZ=1
+tags.session_id: 37 rows by session_id: ses_d3b861137ffeP15dyFqpwx3aOZ=37
+tags.source_bytes: 10 rows by session_id: ses_d3b85cb36ffe3j41mxhXdv6AE7=4, ses_d3b861137ffeP15dyFqpwx3aOZ=4, ses_d3b858512ffeIxK0wwoKHBIo5T=2
+user_hints.session_id: 17 rows by session_id: ses_d3b861137ffeP15dyFqpwx3aOZ=17
+overlay_frontiers.session_id: 1 rows by session_id: ses_d3b861137ffeP15dyFqpwx3aOZ=1
+temporal_marks.session_id: 17 rows by session_id: ses_d3b861137ffeP15dyFqpwx3aOZ=17
+transform_session_roots.session_id: 1 rows by session_id: ses_d3b861137ffeP15dyFqpwx3aOZ=1
+total rows that hold ses_d3b861137ffeP15dyFqpwx3aOZ: 184; tables: 55
+
+--- OpenCode's own list | opencode session list
+Session ID                      Title                                   Updated
+───────────────────────────────────────────────────────────────────────────────
+ses_d3b82d995ffeWFtjqXXUqDgUH6  Deploy branch                           1:07 AM
+ses_d3b858512ffeIxK0wwoKHBIo5T  Deploy branch                           1:06 AM
+ses_d3b842f32ffeGJG6jjuua63feT  New session - 2026-12-30T01:06:18.445Z  1:06 AM
+ses_d3b84b061ffeiTHM5Vt1feyEog  New session - 2026-12-30T01:05:45.374Z  1:05 AM
+ses_d3b85cb36ffe3j41mxhXdv6AE7  Deploy branch                           1:04 AM
+
+-- scan
+opencode data (opencode.db)          38 38 54 55 38 38 55 56 49 50 51 53 35 35 35 35 15 13 2 3
+memory store (context/store.db*)     4 4 12 12 12 12 20 20 29 29 29 29 20 20 20 20 11 11 5 5
+kernel artifact files                2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 . .
+kernel store (kernel.sqlite*)        3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 . .
+

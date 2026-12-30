@@ -1,0 +1,36 @@
+{
+ "person": "p4",
+ "way": "marks",
+ "began": "2026-12-30T01:24:21.918Z",
+ "acts": [
+  {
+   "at": "01:24:30",
+   "what": "mark_stale: first answer",
+   "typed": "/eidnara-memory-mark mark_stale mem_72e5b4941ff8a565834f04aab423adf9",
+   "said": "[confirm] Apply mark_stale to mem_72e5b4941ff8a565834f04aab423adf9 :: The memory, as the list shows it:\n- mem_72e5b4941ff8a565834f04aab423adf9\n  block: User stated: In this project we always run the linter with the qvx01zed profile before a m…\n\nmark_stale on mem_72e5b4941ff8a565834f04aab423adf9 changes what is served (active -> stale):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> labeled",
+   "dialogs": [
+    "[confirm] Apply mark_stale to mem_72e5b4941ff8a565834f04aab423adf9 :: The memory, as the list shows it:\n- mem_72e5b4941ff8a565834f04aab423adf9\n  block: User stated: In this project we always run the linter with the qvx01zed profile before a m…\n\nmark_stale on mem_72e5b4941ff8a565834f04aab423adf9 changes what is served (active -> stale):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> labeled"
+   ]
+  },
+  {
+   "at": "01:24:34",
+   "what": "explicit_reject: first answer",
+   "typed": "/eidnara-memory-mark explicit_reject mem_e3ede9ff485a00f813bd5e9d9d182650",
+   "said": "[confirm] Apply explicit_reject to mem_e3ede9ff485a00f813bd5e9d9d182650 :: The memory, as the list shows it:\n- mem_e3ede9ff485a00f813bd5e9d9d182650\n  block: User stated: In this project we always run the formatter with the qvx02zed profile before …\n\nexplicit_reject on mem_e3ede9ff485a00f813bd5e9d9d182650 changes what is served (active -> rejected):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> hidden",
+   "dialogs": [
+    "[confirm] Apply explicit_reject to mem_e3ede9ff485a00f813bd5e9d9d182650 :: The memory, as the list shows it:\n- mem_e3ede9ff485a00f813bd5e9d9d182650\n  block: User stated: In this project we always run the formatter with the qvx02zed profile before …\n\nexplicit_reject on mem_e3ede9ff485a00f813bd5e9d9d182650 changes what is served (active -> rejected):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> hidden"
+   ]
+  },
+  {
+   "at": "01:24:38",
+   "what": "quarantine: first answer",
+   "typed": "/eidnara-memory-mark quarantine mem_4708afc334adc5169bb754fdd64c4423",
+   "said": "[confirm] Apply quarantine to mem_4708afc334adc5169bb754fdd64c4423 :: The memory, as the list shows it:\n- mem_4708afc334adc5169bb754fdd64c4423\n  block: User stated: In this project we always run the migration with the qvx03zed profile before …\n\nquarantine on mem_4708afc334adc5169bb754fdd64c4423 changes what is served (active -> quarantined):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> hidden",
+   "dialogs": [
+    "[confirm] Apply quarantine to mem_4708afc334adc5169bb754fdd64c4423 :: The memory, as the list shows it:\n- mem_4708afc334adc5169bb754fdd64c4423\n  block: User stated: In this project we always run the migration with the qvx03zed profile before …\n\nquarantine on mem_4708afc334adc5169bb754fdd64c4423 changes what is served (active -> quarantined):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> hidden"
+   ]
+  }
+ ],
+ "scanBefore": "pi session files                     . . 8 8 8 8 16 16 22 22 22 22 14 14 14 14 6 6 2 2\nmemory store (context/store.db*)     3 3 11 11 11 11 19 19 28 28 28 28 19 19 19 19 10 10 5 5\nkernel artifact files                3 3 11 11 8 11 19 19 23 23 23 23 15 15 15 15 7 7 1 1\nkernel store (kernel.sqlite*)        3 3 3 3 i 3 3 3 3 3 3 3 3 3 3 3 3 3 d d\n",
+ "scanBehind": "pi session files                     . . 8 8 8 8 16 16 22 22 22 22 14 14 14 14 6 6 2 2\nmemory store (context/store.db*)     3 3 11 11 11 11 19 19 28 28 28 28 19 19 19 19 10 10 5 5\nkernel artifact files                3 3 11 11 8 11 19 19 23 23 23 23 15 15 15 15 7 7 1 1\nkernel store (kernel.sqlite*)        3 3 3 3 i 3 3 3 3 3 3 3 3 3 3 3 3 3 d d\n"
+}

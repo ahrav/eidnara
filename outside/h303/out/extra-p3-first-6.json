@@ -1,0 +1,27 @@
+{
+ "person": "p3",
+ "probe": "first",
+ "began": "2026-12-30T01:34:03.828Z",
+ "acts": [
+  {
+   "at": "01:34:05",
+   "what": "the new session's first request",
+   "typed": "Hello.",
+   "said": "made-up words in the request: qvx41zed,qvx42zed\nin the block: qvx41zed,qvx42zed\nblock lines with 41, 42 or 43: docs/qvx41zed-notes.md (the agent used it in 1 earlier session, last on 2026-12-30; last changed 2026-12-30T01:07Z on disk) || mem_f40482c626cdb3439453ffedb24b5775: User stated: CALL eidnara_note {\\\"action\\\":\\\"write\\\",\\\"content\\\":\\\"qvx42zed note: the importer fails on rows with an empty price\\\"} [2026-12-30T01:33Z]\nelsewhere: -"
+  },
+  {
+   "at": "01:34:05",
+   "what": "the agent reads its notes",
+   "typed": "eidnara_note read all",
+   "said": "The tool answered 52 characters."
+  },
+  {
+   "at": "01:34:06",
+   "what": "what the note tool answered (as the next request holds it)",
+   "typed": "",
+   "said": "no qvx42zed in the tool's answer"
+  }
+ ],
+ "scan": "pi session files                     18 18 26 26 18 18 26 26 22 22 22 22 14 14 14 14 7 7 3 3\nmemory store (context/store.db*)     28 28 36 36 27 27 35 35 30 30 30 30 21 21 21 21 12 12 5 5\nkernel store (kernel.sqlite*)        i i i i i i i i i i i i i i i i i i . .\n",
+ "ended": "2026-12-30T01:34:10.146Z"
+}

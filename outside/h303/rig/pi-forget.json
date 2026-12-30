@@ -1,0 +1,1 @@
+[{"after":"eidnara:","send":"/eidnara-forget"},{"after":"/eidnara-forget","send":"<ENTER>"},{"after":"Type yes to delete:","send":"yes"},{"after":"yes","send":"<ENTER>"}]

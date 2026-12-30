@@ -1,0 +1,38 @@
+--- the session of the dropped messages, opened again: a typed message | Hello again.
+Noted.
+--- a second typed message | And once more.
+Noted.
+--- what the reading for memory was sent in this cell | 2 calls
+made-up words in the calls: qvx21zed,qvx22zed,qvx23zed,qvx24zed,qvx25zed,qvx26zed,qvx27zed,qvx28zed,qvx29zed,qvx30zed,qvx31zed,qvx32zed,qvx33zed,qvx34zed,qvx35zed,qvx36zed,qvx37zed,qvx38zed; named by the scripted extractor: -
+--- the status | /eidnara-status
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+
+### Model calls of Eidnara's daemon since it started, Dec 30, 2026, 1:03 AM
+- Summaries of this session: 4 calls, 184,532 tokens read, 1,068 output tokens, with the model's reasoning.
+- Not counted: what your harness calls itself, to read your messages for memory and for /eidnara-aug. A call or a report can be missing, so this is no bill.
+--- the list | /eidnara-memory-mark list
+Eidnara Memory
+
+18 memories of /data/tsw/tmp/h303.0aRkP9/o3/work/shop, page 1 of 6.
+
+- mem_11e99f6f7104cd757a811958cdc333e2
+  block: User stated: In this project we always run the review digest with the qvx38zed profile bef…
+- mem_312a82f25929c7780084f44e6112f074
+  block: User stated: In this project we always run the wishlist export with the qvx37zed profile b…
+- mem_a630bf5f53d7ebef0a179dfb30ae4954
+  block: User stated: In this project we always run the basket restore with the qvx36zed profile be…
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+Next page:
+/eidnara-memory-mark list 2
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+-- scan
+opencode data (opencode.db)          62 62 79 82 54 54 71 72 65 64 65 67 49 49 49 49 23 44 3 3
+memory store (context/store.db*)     31 31 39 39 30 30 38 38 33 33 33 33 24 24 24 24 21 21 10 10
+kernel artifact files                2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 . .
+kernel store (kernel.sqlite*)        3 3 3 6 6 6 3 3 3 3 3 3 3 3 3 9 6 3 . .
+

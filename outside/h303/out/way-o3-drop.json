@@ -1,0 +1,40 @@
+{
+ "person": "o3",
+ "way": "drop",
+ "began": "2026-12-30T01:06:12.321Z",
+ "acts": [
+  {
+   "at": "01:06:19",
+   "what": "status before",
+   "typed": "/eidnara-status",
+   "said": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 53 messages wait to be read for memory, the oldest since Dec 30, 2026, 1:04 AM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour."
+  },
+  {
+   "at": "01:06:19",
+   "what": "drop-waiting: first answer",
+   "typed": "/eidnara-memory-mark drop-waiting",
+   "said": "Eidnara Memory: Confirmation Needed\n\nDrop 53 messages of this project in OpenCode (\"/data/tsw/tmp/h303.0aRkP9/o3/work/shop\") that wait to be read for memory? A long one counts as several. One that a model gives back before you answer is dropped as well. Capture makes no memory of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again, and so can the session itself where you delete it and bring it back. The drop keeps a model from reading them for memory, but for one that is at a model already. Where Eidnara manages a session's context window, their words also stay in that session's stored history in Eidnara's store until you delete the session in OpenCode.\n\nNothing was dropped. To drop them, run:\n/eidnara-memory-mark drop-waiting up-to-296-244a30c86a08562f --yes",
+   "dialogs": []
+  },
+  {
+   "at": "01:06:19",
+   "what": "drop-waiting: the line that ends in --yes",
+   "typed": "/eidnara-memory-mark drop-waiting up-to-296-244a30c86a08562f --yes",
+   "said": "Eidnara Memory: Dropped\n\n53 messages of this project in OpenCode (\"/data/tsw/tmp/h303.0aRkP9/o3/work/shop\") dropped. A long one counts as several. Capture makes no memory of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again, and so can the session itself where you delete it and bring it back. The drop keeps a model from reading them for memory, but for one that is at a model already. Where Eidnara manages a session's context window, their words also stay in that session's stored history in Eidnara's store until you delete the session in OpenCode.\n\nA message that was already on its way to a model is not stopped. The drop changes no setting: what Eidnara takes in from now on, also a message that you typed a moment ago, goes the way it went before.\n\nOpenCode still has its sessions: one that you open again sends its history to the model that you then use."
+  },
+  {
+   "at": "01:06:20",
+   "what": "status behind",
+   "typed": "/eidnara-status",
+   "said": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+  },
+  {
+   "at": "01:06:21",
+   "what": "the scripted provider takes the reading for memory again",
+   "typed": "(seat) rm failcapture",
+   "said": ""
+  }
+ ],
+ "scanBefore": "opencode data (opencode.db)          54 53 70 71 46 46 62 63 56 55 56 58 40 40 40 40 24 29 3 3\nmemory store (context/store.db*)     26 26 34 34 25 25 33 33 28 28 28 28 19 19 19 19 10 10 6 6\nkernel artifact files                2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 . .\nkernel store (kernel.sqlite*)        3 3 3 6 6 6 3 3 3 3 3 3 3 3 3 9 6 3 . .\n",
+ "scanBehind": "opencode data (opencode.db)          57 56 73 74 49 49 65 66 59 58 59 61 43 43 43 43 22 30 3 3\nmemory store (context/store.db*)     26 26 34 34 25 25 33 33 28 28 28 28 19 19 19 19 10 10 5 5\nkernel artifact files                2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 . .\nkernel store (kernel.sqlite*)        3 3 3 6 6 6 3 3 3 3 3 3 3 3 3 9 6 3 . .\n"
+}

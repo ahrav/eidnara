@@ -1,0 +1,342 @@
+{
+ "person": "p1",
+ "label": "pidelete",
+ "at": "2026-12-30T00:46:51.387Z",
+ "session": "/data/tsw/tmp/h303.0aRkP9/p1/.pi/agent/sessions/--data-tsw-tmp-h303.0aRkP9-p1-work-shop--/2026-12-30T00-46-51-162Z_01a2c46a-0119-715e-9678-8611b3e47aa4.jsonl",
+ "toldAtOpen": [
+  "[setStatus] eidnara: 0 (0%)"
+ ],
+ "helloAnswer": "Noted.",
+ "block": [
+  "qvx04zed",
+  "qvx06zed",
+  "qvx07zed",
+  "qvx08zed",
+  "qvx09zed",
+  "qvx10zed",
+  "qvx11zed",
+  "qvx12zed",
+  "qvx13zed",
+  "qvx14zed",
+  "qvx15zed",
+  "qvx16zed",
+  "qvx17zed",
+  "qvx18zed"
+ ],
+ "blockText": "<project-memory>\\n<PROJECT_RULES>\\nmem_0675671e212452829c46528250ba476e: User stated: In this project we always run the rollback drill with the qvx18zed profile before a merge.\\nmem_0b8bbdbcdae92cabe2abcaf5b30c9b25: User stated: In this project we always run the schema dump with the qvx08zed profile before a merge.\\nmem_46405222ba02cc3dc44e4e23d2a08370: User stated: In this project we always run the cache purge with the qvx10zed profile before a merge.\\nmem_4f98c4807701039b2b3c2eb285244bde: User stated: In this project we always run the backup copy with the qvx17zed profile before a merge.\\nmem_5855ed708cd9a50910c834e8db6e0b4c: User stated: In this project we always run the audit export with the qvx14zed profile before a merge.\\nmem_634edd17210e7fff5cd543b24cb0ae6c: User stated: In this project we always run the fixture load with the qvx12zed profile before a merge.\\nmem_79715f0f40a04c942aabab796560960e: User stated: In this project we always run the smoke test with the qvx07zed profile before a merge.\\nmem_a3dc171c9cca796cfea3e5bff4631ebe: User stated: In this project we always run the nightly sweep with the qvx13zed profile before a merge.\\nmem_b1d41f39f067f1558d24d416118ef810: User stated: In this project we always run the queue drain with the qvx16zed profile before a merge.\\nmem_cd74309d590912479dcde9a686eb3b75: User stated: In this project we always run the token refresh with the qvx15zed profile before a merge.\\nmem_dc670538fc0acebdced419d65e13f782: User stated: In this project we always run the index rebuild with the qvx11zed profile before a merge.\\nmem_e166256a3655ff0e5ec06bba2ad47a24: User stated: In this project we always run the license check with the qvx09zed profile before a merge.\\nmem_f7e65ceb288982814feb55aa4412c50e: User stated: In this project we always run the changelog with the qvx04zed profile before a merge.\\nmem_f9041869dd6e117ce5afcfc47eac4fee: User stated: In this project we always run the staging deploy with the qvx06zed profile before a merge.\\n</PROJECT_RULES>\\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\\n</project-memory>",
+ "firstRequestMarks": [
+  "qvx04zed",
+  "qvx06zed",
+  "qvx07zed",
+  "qvx08zed",
+  "qvx09zed",
+  "qvx10zed",
+  "qvx11zed",
+  "qvx12zed",
+  "qvx13zed",
+  "qvx14zed",
+  "qvx15zed",
+  "qvx16zed",
+  "qvx17zed",
+  "qvx18zed"
+ ],
+ "search": {
+  "qvx01zed": {
+   "found": false,
+   "others": [
+    "qvx09zed",
+    "qvx10zed",
+    "qvx11zed",
+    "qvx12zed",
+    "qvx13zed",
+    "qvx14zed",
+    "qvx15zed",
+    "qvx16zed",
+    "qvx17zed",
+    "qvx18zed"
+   ],
+   "head": "{\"toolUseId\":\"tooluse_h303_99\",\"content\":[{\"text\":\"§4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nFound 10 results for \\\"linter profile before a merge\\\":\\n\\n[1] [memory] score=0.75 id=mem_0675671e212452829c46528250ba476e category=PROJE"
+  },
+  "qvx02zed": {
+   "found": false,
+   "others": [
+    "qvx09zed",
+    "qvx10zed",
+    "qvx11zed",
+    "qvx12zed",
+    "qvx13zed",
+    "qvx14zed",
+    "qvx15zed",
+    "qvx16zed",
+    "qvx17zed",
+    "qvx18zed"
+   ],
+   "head": "{\"toolUseId\":\"tooluse_h303_100\",\"content\":[{\"text\":\"§7§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nFound 10 results for \\\"formatter profile before a merge\\\":\\n\\n[1] [memory] score=0.75 id=mem_0675671e212452829c46528250ba476e category=P"
+  },
+  "qvx03zed": {
+   "found": false,
+   "others": [
+    "qvx09zed",
+    "qvx10zed",
+    "qvx11zed",
+    "qvx12zed",
+    "qvx13zed",
+    "qvx14zed",
+    "qvx15zed",
+    "qvx16zed",
+    "qvx17zed",
+    "qvx18zed"
+   ],
+   "head": "{\"toolUseId\":\"tooluse_h303_101\",\"content\":[{\"text\":\"§10§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nFound 10 results for \\\"migration profile before a merge\\\":\\n\\n[1] [memory] score=0.75 id=mem_0675671e212452829c46528250ba476e category="
+  },
+  "qvx04zed": {
+   "found": true,
+   "others": [
+    "qvx10zed",
+    "qvx11zed",
+    "qvx12zed",
+    "qvx13zed",
+    "qvx14zed",
+    "qvx15zed",
+    "qvx16zed",
+    "qvx17zed",
+    "qvx18zed"
+   ],
+   "head": "{\"toolUseId\":\"tooluse_h303_102\",\"content\":[{\"text\":\"§13§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nFound 10 results for \\\"changelog profile before a merge\\\":\\n\\n[1] [memory] score=1.00 id=mem_f7e65ceb288982814feb55aa4412c50e category="
+  },
+  "qvx05zed": {
+   "found": false,
+   "others": [
+    "qvx06zed",
+    "qvx10zed",
+    "qvx11zed",
+    "qvx12zed",
+    "qvx13zed",
+    "qvx14zed",
+    "qvx15zed",
+    "qvx16zed",
+    "qvx17zed",
+    "qvx18zed"
+   ],
+   "head": "{\"toolUseId\":\"tooluse_h303_103\",\"content\":[{\"text\":\"§16§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nFound 10 results for \\\"release tag profile before a merge\\\":\\n\\n[1] [memory] score=0.80 id=mem_f9041869dd6e117ce5afcfc47eac4fee categor"
+  },
+  "qvx06zed": {
+   "found": true,
+   "others": [
+    "qvx10zed",
+    "qvx11zed",
+    "qvx12zed",
+    "qvx13zed",
+    "qvx14zed",
+    "qvx15zed",
+    "qvx16zed",
+    "qvx17zed",
+    "qvx18zed"
+   ],
+   "head": "{\"toolUseId\":\"tooluse_h303_104\",\"content\":[{\"text\":\"§19§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nFound 10 results for \\\"staging deploy profile before a merge\\\":\\n\\n[1] [memory] score=1.00 id=mem_f9041869dd6e117ce5afcfc47eac4fee cate"
+  },
+  "qvx07zed": {
+   "found": true,
+   "others": [
+    "qvx13zed",
+    "qvx14zed",
+    "qvx15zed",
+    "qvx16zed",
+    "qvx17zed",
+    "qvx18zed"
+   ],
+   "head": "§22§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 10 results for \"smoke test profile before a merge\":\n\n[1] [memory] score=1.00 id=mem_79715f0f40a04c942aabab796560960e category=PROJECT_RULES match=lexical\nUser stated: In this project "
+  },
+  "qvx08zed": {
+   "found": true,
+   "others": [
+    "qvx13zed",
+    "qvx14zed",
+    "qvx15zed",
+    "qvx16zed",
+    "qvx17zed",
+    "qvx18zed"
+   ],
+   "head": "§25§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 10 results for \"schema dump profile before a merge\":\n\n[1] [memory] score=1.00 id=mem_0b8bbdbcdae92cabe2abcaf5b30c9b25 category=PROJECT_RULES match=lexical\nUser stated: In this project"
+  },
+  "qvx09zed": {
+   "found": true,
+   "others": [
+    "qvx13zed",
+    "qvx14zed",
+    "qvx15zed",
+    "qvx16zed",
+    "qvx17zed",
+    "qvx18zed"
+   ],
+   "head": "§28§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 10 results for \"license check profile before a merge\":\n\n[1] [memory] score=1.00 id=mem_e166256a3655ff0e5ec06bba2ad47a24 category=PROJECT_RULES match=lexical\nUser stated: In this proje"
+  },
+  "qvx10zed": {
+   "found": true,
+   "others": [
+    "qvx13zed",
+    "qvx14zed",
+    "qvx15zed",
+    "qvx16zed",
+    "qvx17zed",
+    "qvx18zed"
+   ],
+   "head": "§31§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 10 results for \"cache purge profile before a merge\":\n\n[1] [memory] score=1.00 id=mem_46405222ba02cc3dc44e4e23d2a08370 category=PROJECT_RULES match=lexical\nUser stated: In this project"
+  },
+  "qvx11zed": {
+   "found": true,
+   "others": [
+    "qvx13zed",
+    "qvx14zed",
+    "qvx15zed",
+    "qvx16zed",
+    "qvx17zed",
+    "qvx18zed"
+   ],
+   "head": "§34§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 10 results for \"index rebuild profile before a merge\":\n\n[1] [memory] score=1.00 id=mem_dc670538fc0acebdced419d65e13f782 category=PROJECT_RULES match=lexical\nUser stated: In this proje"
+  },
+  "qvx12zed": {
+   "found": true,
+   "others": [
+    "qvx13zed",
+    "qvx14zed",
+    "qvx15zed",
+    "qvx16zed",
+    "qvx17zed",
+    "qvx18zed"
+   ],
+   "head": "§37§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 10 results for \"fixture load profile before a merge\":\n\n[1] [memory] score=1.00 id=mem_634edd17210e7fff5cd543b24cb0ae6c category=PROJECT_RULES match=lexical\nUser stated: In this projec"
+  },
+  "qvx13zed": {
+   "found": true,
+   "others": [
+    "qvx12zed",
+    "qvx14zed",
+    "qvx15zed",
+    "qvx16zed",
+    "qvx17zed",
+    "qvx18zed"
+   ],
+   "head": "§40§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 10 results for \"nightly sweep profile before a merge\":\n\n[1] [memory] score=1.00 id=mem_a3dc171c9cca796cfea3e5bff4631ebe category=PROJECT_RULES match=lexical\nUser stated: In this proje"
+  },
+  "qvx14zed": {
+   "found": true,
+   "others": [
+    "qvx12zed",
+    "qvx13zed",
+    "qvx15zed",
+    "qvx16zed",
+    "qvx17zed",
+    "qvx18zed"
+   ],
+   "head": "§43§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 10 results for \"audit export profile before a merge\":\n\n[1] [memory] score=1.00 id=mem_5855ed708cd9a50910c834e8db6e0b4c category=PROJECT_RULES match=lexical\nUser stated: In this projec"
+  },
+  "qvx15zed": {
+   "found": true,
+   "others": [
+    "qvx12zed",
+    "qvx13zed",
+    "qvx14zed",
+    "qvx16zed",
+    "qvx17zed",
+    "qvx18zed"
+   ],
+   "head": "§46§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 10 results for \"token refresh profile before a merge\":\n\n[1] [memory] score=1.00 id=mem_cd74309d590912479dcde9a686eb3b75 category=PROJECT_RULES match=lexical\nUser stated: In this proje"
+  },
+  "qvx16zed": {
+   "found": true,
+   "others": [
+    "qvx12zed",
+    "qvx13zed",
+    "qvx14zed",
+    "qvx15zed",
+    "qvx17zed",
+    "qvx18zed"
+   ],
+   "head": "§49§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 10 results for \"queue drain profile before a merge\":\n\n[1] [memory] score=1.00 id=mem_b1d41f39f067f1558d24d416118ef810 category=PROJECT_RULES match=lexical\nUser stated: In this project"
+  },
+  "qvx17zed": {
+   "found": true,
+   "others": [
+    "qvx12zed",
+    "qvx13zed",
+    "qvx14zed",
+    "qvx15zed",
+    "qvx16zed",
+    "qvx18zed"
+   ],
+   "head": "§52§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 10 results for \"backup copy profile before a merge\":\n\n[1] [memory] score=1.00 id=mem_4f98c4807701039b2b3c2eb285244bde category=PROJECT_RULES match=lexical\nUser stated: In this project"
+  },
+  "qvx18zed": {
+   "found": true,
+   "others": [
+    "qvx12zed",
+    "qvx13zed",
+    "qvx14zed",
+    "qvx15zed",
+    "qvx16zed",
+    "qvx17zed"
+   ],
+   "head": "§55§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 10 results for \"rollback drill profile before a merge\":\n\n[1] [memory] score=1.00 id=mem_0675671e212452829c46528250ba476e category=PROJECT_RULES match=lexical\nUser stated: In this proj"
+  },
+  "qvx19zed": {
+   "found": false,
+   "others": [
+    "qvx11zed",
+    "qvx13zed",
+    "qvx14zed",
+    "qvx15zed",
+    "qvx16zed",
+    "qvx17zed",
+    "qvx18zed"
+   ],
+   "head": "§58§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 10 results for \"docs build profile before a merge\":\n\n[1] [memory] score=0.80 id=mem_dc670538fc0acebdced419d65e13f782 category=PROJECT_RULES match=lexical\nUser stated: In this project "
+  },
+  "qvx20zed": {
+   "found": false,
+   "others": [
+    "qvx12zed",
+    "qvx13zed",
+    "qvx14zed",
+    "qvx15zed",
+    "qvx16zed",
+    "qvx17zed",
+    "qvx18zed"
+   ],
+   "head": "§61§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 10 results for \"quota report profile before a merge\":\n\n[1] [memory] score=0.60 id=mem_0675671e212452829c46528250ba476e category=PROJECT_RULES match=lexical\nUser stated: In this projec"
+  }
+ },
+ "list": {
+  "qvx18zed": "mem_0675671e212452829c46528250ba476e",
+  "qvx17zed": "mem_4f98c4807701039b2b3c2eb285244bde",
+  "qvx16zed": "mem_b1d41f39f067f1558d24d416118ef810",
+  "qvx15zed": "mem_cd74309d590912479dcde9a686eb3b75",
+  "qvx14zed": "mem_5855ed708cd9a50910c834e8db6e0b4c",
+  "qvx13zed": "mem_a3dc171c9cca796cfea3e5bff4631ebe",
+  "qvx12zed": "mem_634edd17210e7fff5cd543b24cb0ae6c",
+  "qvx11zed": "mem_dc670538fc0acebdced419d65e13f782",
+  "qvx10zed": "mem_46405222ba02cc3dc44e4e23d2a08370",
+  "qvx09zed": "mem_e166256a3655ff0e5ec06bba2ad47a24",
+  "qvx08zed": "mem_0b8bbdbcdae92cabe2abcaf5b30c9b25",
+  "qvx07zed": "mem_79715f0f40a04c942aabab796560960e",
+  "qvx06zed": "mem_f9041869dd6e117ce5afcfc47eac4fee",
+  "qvx04zed": "mem_f7e65ceb288982814feb55aa4412c50e",
+  "qvx01zed": "mem_2d396776d34c4630ae71cf54198a3fa4"
+ },
+ "listPages": [
+  "[notify] ## Eidnara Memory\n\n15 memories of /data/tsw/tmp/h303.0aRkP9/p1/work/shop, page 1 of 5.\n\n- mem_0675671e212452829c46528250ba476e\n  block: User stated: In this project we always run the rollback drill with the qvx18zed profile be…\n- mem_4f98c4807701039b2b3c2eb285244bde\n  block: User stated: In this project we always run the backup copy with the qvx17zed profile befor…\n- mem_b1d41f39f067f1558d24d416118ef810\n  block: User stated: In this project we always run the queue drain with the qvx16zed profile befor…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 2\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+  "[notify] ## Eidnara Memory\n\n15 memories of /data/tsw/tmp/h303.0aRkP9/p1/work/shop, page 2 of 5.\n\n- mem_cd74309d590912479dcde9a686eb3b75\n  block: User stated: In this project we always run the token refresh with the qvx15zed profile bef…\n- mem_5855ed708cd9a50910c834e8db6e0b4c\n  block: User stated: In this project we always run the audit export with the qvx14zed profile befo…\n- mem_a3dc171c9cca796cfea3e5bff4631ebe\n  block: User stated: In this project we always run the nightly sweep with the qvx13zed profile bef…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 3\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+  "[notify] ## Eidnara Memory\n\n15 memories of /data/tsw/tmp/h303.0aRkP9/p1/work/shop, page 3 of 5.\n\n- mem_634edd17210e7fff5cd543b24cb0ae6c\n  block: User stated: In this project we always run the fixture load with the qvx12zed profile befo…\n- mem_dc670538fc0acebdced419d65e13f782\n  block: User stated: In this project we always run the index rebuild with the qvx11zed profile bef…\n- mem_46405222ba02cc3dc44e4e23d2a08370\n  block: User stated: In this project we always run the cache purge with the qvx10zed profile befor…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 4\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+  "[notify] ## Eidnara Memory\n\n15 memories of /data/tsw/tmp/h303.0aRkP9/p1/work/shop, page 4 of 5.\n\n- mem_e166256a3655ff0e5ec06bba2ad47a24\n  block: User stated: In this project we always run the license check with the qvx09zed profile bef…\n- mem_0b8bbdbcdae92cabe2abcaf5b30c9b25\n  block: User stated: In this project we always run the schema dump with the qvx08zed profile befor…\n- mem_79715f0f40a04c942aabab796560960e\n  block: User stated: In this project we always run the smoke test with the qvx07zed profile before…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 5\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+  "[notify] ## Eidnara Memory\n\n15 memories of /data/tsw/tmp/h303.0aRkP9/p1/work/shop, page 5 of 5.\n\n- mem_f9041869dd6e117ce5afcfc47eac4fee\n  block: User stated: In this project we always run the staging deploy with the qvx06zed profile be…\n- mem_f7e65ceb288982814feb55aa4412c50e\n  block: User stated: In this project we always run the changelog with the qvx04zed profile before …\n- mem_2d396776d34c4630ae71cf54198a3fa4\n  stale, not in block: User stated: In this project we always run the linter with the qvx01zed profile before a m…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\n\"stale\": you marked it so. To have it back, state the rule again.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+ ],
+ "status": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 36,725 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 36.7k / 150k usable (24.5%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 2 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h303.0aRkP9/p1/work/shop\n- Memories: 15 (1 marked stale)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+ "told": [
+  "[notify] ## Eidnara Memory\n\n15 memories of /data/tsw/tmp/h303.0aRkP9/p1/work/shop, page 1 of 5.\n\n- mem_0675671e212452829c46528250ba476e\n  block: User stated: In this project we always run the rollback drill with the qvx18zed profile be…\n- mem_4f98c4807701039b2b3c2eb285244bde\n  block: User stated: In this project we always run the backup copy with the qvx17zed profile befor…\n- mem_b1d41f39f067f1558d24d416118ef810\n  block: User stated: In this project we always run the queue drain with the qvx16zed profile befor…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at ",
+  "[notify] ## Eidnara Memory\n\n15 memories of /data/tsw/tmp/h303.0aRkP9/p1/work/shop, page 2 of 5.\n\n- mem_cd74309d590912479dcde9a686eb3b75\n  block: User stated: In this project we always run the token refresh with the qvx15zed profile bef…\n- mem_5855ed708cd9a50910c834e8db6e0b4c\n  block: User stated: In this project we always run the audit export with the qvx14zed profile befo…\n- mem_a3dc171c9cca796cfea3e5bff4631ebe\n  block: User stated: In this project we always run the nightly sweep with the qvx13zed profile bef…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at ",
+  "[notify] ## Eidnara Memory\n\n15 memories of /data/tsw/tmp/h303.0aRkP9/p1/work/shop, page 3 of 5.\n\n- mem_634edd17210e7fff5cd543b24cb0ae6c\n  block: User stated: In this project we always run the fixture load with the qvx12zed profile befo…\n- mem_dc670538fc0acebdced419d65e13f782\n  block: User stated: In this project we always run the index rebuild with the qvx11zed profile bef…\n- mem_46405222ba02cc3dc44e4e23d2a08370\n  block: User stated: In this project we always run the cache purge with the qvx10zed profile befor…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at ",
+  "[notify] ## Eidnara Memory\n\n15 memories of /data/tsw/tmp/h303.0aRkP9/p1/work/shop, page 4 of 5.\n\n- mem_e166256a3655ff0e5ec06bba2ad47a24\n  block: User stated: In this project we always run the license check with the qvx09zed profile bef…\n- mem_0b8bbdbcdae92cabe2abcaf5b30c9b25\n  block: User stated: In this project we always run the schema dump with the qvx08zed profile befor…\n- mem_79715f0f40a04c942aabab796560960e\n  block: User stated: In this project we always run the smoke test with the qvx07zed profile before…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at ",
+  "[notify] ## Eidnara Memory\n\n15 memories of /data/tsw/tmp/h303.0aRkP9/p1/work/shop, page 5 of 5.\n\n- mem_f9041869dd6e117ce5afcfc47eac4fee\n  block: User stated: In this project we always run the staging deploy with the qvx06zed profile be…\n- mem_f7e65ceb288982814feb55aa4412c50e\n  block: User stated: In this project we always run the changelog with the qvx04zed profile before …\n- mem_2d396776d34c4630ae71cf54198a3fa4\n  stale, not in block: User stated: In this project we always run the linter with the qvx01zed profile before a m…\n\nThis checkout was made today. Memory is kept by path: anything that ",
+  "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 36,725 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 36.7k / 150k usable (24.5%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 2 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h303.0aRkP9/p1/work/shop\n- Memories: 15 (1 marked stale)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+ ]
+}

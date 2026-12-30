@@ -1,0 +1,34 @@
+{
+ "person": "o3",
+ "probe": "clidelete",
+ "began": "2026-12-30T01:07:19.344Z",
+ "acts": [
+  {
+   "at": "01:07:19",
+   "what": "rows of the session in the Memory Store before",
+   "typed": "tables",
+   "said": "cache_state.session_id: 1 rows by session_id: ses_d3b86ac65ffe0z1Af8nui9PG2L=1\nblock_identities.session_id: 36 rows by session_id: ses_d3b86ac65ffe0z1Af8nui9PG2L=36\nmemory_capture_jobs.session_id: 58 rows by session_id: ses_d3b86ac65ffe0z1Af8nui9PG2L=58\nhistory_segments.session_id: 5 rows by session_id: ses_d3b86ac65ffe0z1Af8nui9PG2L=5\npass_trace.session_id: 1 rows by session_id: ses_d3b86ac65ffe0z1Af8nui9PG2L=1\ntags.session_id: 37 rows by session_id: ses_d3b86ac65ffe0z1Af8nui9PG2L=37\ntags.source_bytes: 12 rows by session_id: ses_d3b861137ffeP15dyFqpwx3aOZ=4, ses_d3b865b4affedK5cZL7oA421rz=4, ses_d3b86ac65ffe0z1Af8nui9PG2L=4\nuser_hints.session_id: 17 rows by session_id: ses_d3b86ac65ffe0z1Af8nui9PG2L=17\noverlay_frontiers.session_id: 1 rows by session_id: ses_d3b86ac65ffe0z1Af8nui9PG2L=1\ntemporal_marks.session_id: 17 rows by session_id: ses_d3b86ac65ffe0z1Af8nui9PG2L=17\ntransform_session_roots.session_id: 1 rows by session_id: ses_d3b86ac65ffe0z1Af8nui9PG2L=1\ntotal rows that hold ses_d3b86ac65ffe0z1Af8nui9PG2L: 186; tables: 55\n"
+  },
+  {
+   "at": "01:07:20",
+   "what": "the shell's delete",
+   "typed": "opencode session delete ses_d3b86ac65ffe0z1Af8nui9PG2L",
+   "said": "Session ses_d3b86ac65ffe0z1Af8nui9PG2L deleted\n",
+   "exit": 0
+  },
+  {
+   "at": "01:07:25",
+   "what": "rows of the session in the Memory Store behind",
+   "typed": "tables",
+   "said": "cache_state.session_id: 1 rows by session_id: ses_d3b86ac65ffe0z1Af8nui9PG2L=1\nblock_identities.session_id: 36 rows by session_id: ses_d3b86ac65ffe0z1Af8nui9PG2L=36\nmemory_capture_jobs.session_id: 58 rows by session_id: ses_d3b86ac65ffe0z1Af8nui9PG2L=58\nhistory_segments.session_id: 5 rows by session_id: ses_d3b86ac65ffe0z1Af8nui9PG2L=5\npass_trace.session_id: 1 rows by session_id: ses_d3b86ac65ffe0z1Af8nui9PG2L=1\ntags.session_id: 37 rows by session_id: ses_d3b86ac65ffe0z1Af8nui9PG2L=37\ntags.source_bytes: 12 rows by session_id: ses_d3b861137ffeP15dyFqpwx3aOZ=4, ses_d3b865b4affedK5cZL7oA421rz=4, ses_d3b86ac65ffe0z1Af8nui9PG2L=4\nuser_hints.session_id: 17 rows by session_id: ses_d3b86ac65ffe0z1Af8nui9PG2L=17\noverlay_frontiers.session_id: 1 rows by session_id: ses_d3b86ac65ffe0z1Af8nui9PG2L=1\ntemporal_marks.session_id: 17 rows by session_id: ses_d3b86ac65ffe0z1Af8nui9PG2L=17\ntransform_session_roots.session_id: 1 rows by session_id: ses_d3b86ac65ffe0z1Af8nui9PG2L=1\ntotal rows that hold ses_d3b86ac65ffe0z1Af8nui9PG2L: 186; tables: 55\n"
+  },
+  {
+   "at": "01:07:26",
+   "what": "OpenCode's own list",
+   "typed": "opencode session list",
+   "said": "Session ID                      Title                                   Updated\n───────────────────────────────────────────────────────────────────────────────\nses_d3b858512ffeIxK0wwoKHBIo5T  Deploy branch                           1:06 AM\nses_d3b842f32ffeGJG6jjuua63feT  New session - 2026-12-30T01:06:18.445Z  1:06 AM\nses_d3b84b061ffeiTHM5Vt1feyEog  New session - 2026-12-30T01:05:45.374Z  1:05 AM\nses_d3b85cb36ffe3j41mxhXdv6AE7  Deploy branch                           1:04 AM\nses_d3b861137ffeP15dyFqpwx3aOZ  Deploy branch                           1:04 AM\nses_d3b865b4affedK5cZL7oA421rz  Deploy branch                           1:04 AM\n"
+  }
+ ],
+ "scan": "opencode data (opencode.db)          36 36 52 54 39 37 54 56 47 46 47 49 31 31 31 31 12 11 2 3\nmemory store (context/store.db*)     26 26 34 34 25 25 33 33 28 28 28 28 19 19 19 19 10 10 5 5\nkernel artifact files                2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 . .\nkernel store (kernel.sqlite*)        3 3 3 6 6 6 3 3 3 3 3 3 3 3 3 9 6 3 . .\n",
+ "ended": "2026-12-30T01:07:31.748Z"
+}

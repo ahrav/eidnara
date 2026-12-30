@@ -1,0 +1,23 @@
+{
+ "person": "o4",
+ "way": "erase",
+ "began": "2026-12-30T01:22:22.941Z",
+ "acts": [
+  {
+   "at": "01:22:29",
+   "what": "erase-record",
+   "typed": "node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h303.0aRkP9/o4/work/shop --key mem_cfee4bfc177f19f94899e8e8a3759707 --operator me",
+   "said": "{\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"}\neidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed\n",
+   "exit": 1
+  },
+  {
+   "at": "01:22:32",
+   "what": "erase-record again (1)",
+   "typed": "node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h303.0aRkP9/o4/work/shop --key mem_cfee4bfc177f19f94899e8e8a3759707 --operator me",
+   "said": "{\"joined\":[],\"state\":\"done\"}\neidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed\n",
+   "exit": 0
+  }
+ ],
+ "scanBefore": "opencode data (opencode.db)          54 52 68 70 48 48 65 69 54 55 56 56 36 40 43 45 30 22 2 12\nmemory store (context/store.db*)     12 12 20 20 25 25 33 33 28 28 28 28 19 19 19 19 10 10 11 11\nkernel artifact files                11 11 19 19 19 19 27 27 23 23 23 23 15 15 15 15 7 7 1 1\nkernel store (kernel.sqlite*)        3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 d d\n",
+ "scanBehind": "opencode data (opencode.db)          55 53 69 74 47 49 66 73 56 57 58 58 38 42 44 46 34 27 4 14\nmemory store (context/store.db*)     12 12 20 20 25 25 33 33 28 28 28 28 19 19 19 19 10 10 15 15\nkernel artifact files                11 11 19 19 17 19 27 27 23 23 23 23 15 15 15 15 7 7 1 1\nkernel store (kernel.sqlite*)        3 3 3 3 i 3 3 3 3 3 3 3 3 3 3 3 3 3 d d\n"
+}

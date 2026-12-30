@@ -1,0 +1,31 @@
+{
+ "person": "o1",
+ "label": "memory-off",
+ "at": "2026-12-30T00:48:21.669Z",
+ "session": "ses_d3b949d61ffeTmFPlPNb6bMCyC",
+ "toldAtOpen": [],
+ "helloAnswer": "Noted.",
+ "block": [],
+ "blockText": "",
+ "firstRequestMarks": [],
+ "search": {
+  "qvx33zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_121\",\"content\":[{\"text\":\"§4§ Error: Memory is disabled by configuration (memory.enabled = false in your own file /data/tsw/tmp/h303.0aRkP9/o1/.config/eidnara/eidnara.jsonc). The plugin read this when it was loaded. After a change of the setting, memory is back in a new ses"
+  },
+  "qvx34zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_122\",\"content\":[{\"text\":\"§7§ Error: Memory is disabled by configuration (memory.enabled = false in your own file /data/tsw/tmp/h303.0aRkP9/o1/.config/eidnara/eidnara.jsonc). The plugin read this when it was loaded. After a change of the setting, memory is back in a new ses"
+  }
+ },
+ "list": {},
+ "listPages": [
+  "Eidnara Memory: Unavailable\n\nMemory is disabled by configuration (memory.enabled = false in your own file /data/tsw/tmp/h303.0aRkP9/o1/.config/eidnara/eidnara.jsonc). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew. (disabled)"
+ ],
+ "status": "Eidnara Status\n\n### Module Cache\n- Usage: 13,073 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 7 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 5 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h303.0aRkP9/o1/.config/eidnara/eidnara.jsonc; session ses_d3b949d6 (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 7 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~27k,ctx_limit=150000}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h303.0aRkP9/o1/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h303.0aRkP9/o1/.config/eidnara/eidnara.jsonc\n- Context: 13.1k / 150k usable (8.7%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1, SOFT+ - ×3\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 21 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h303.0aRkP9/o1/work/shop\n\n**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+ "told": [
+  "[toast error] Eidnara Memory: Unavailable: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+ ]
+}

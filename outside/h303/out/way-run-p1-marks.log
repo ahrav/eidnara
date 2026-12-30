@@ -1,0 +1,14 @@
+WAY p1 marks pi 00:42:26
+-- before
+pi session files                     22 22 30 30 22 26 30 30 70 98 102 102 94 94 94 94 86 86 2 2
+memory store (context/store.db*)     32 32 40 40 31 35 39 39 78 106 110 110 101 101 101 101 92 92 5 5
+kernel artifact files                2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 . .
+kernel store (kernel.sqlite*)        3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 9 9 6 . .
+-- behind
+pi session files                     22 22 30 30 22 26 30 30 70 98 102 102 94 94 94 94 86 86 2 2
+memory store (context/store.db*)     32 32 40 40 31 35 39 39 78 106 110 110 101 101 101 101 92 92 5 5
+kernel artifact files                2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 . .
+kernel store (kernel.sqlite*)        3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 9 9 6 . .
+-- look: block qvx04zed,qvx05zed,qvx06zed,qvx07zed,qvx08zed,qvx09zed,qvx10zed,qvx11zed,qvx12zed,qvx13zed,qvx14zed,qvx15zed,qvx16zed,qvx17zed,qvx18zed
+   search qvx04zed,qvx05zed,qvx06zed,qvx07zed,qvx08zed,qvx09zed,qvx10zed,qvx11zed,qvx12zed,qvx13zed,qvx14zed,qvx15zed,qvx16zed,qvx17zed,qvx18zed
+   list qvx01zed,qvx04zed,qvx05zed,qvx06zed,qvx07zed,qvx08zed,qvx09zed,qvx10zed,qvx11zed,qvx12zed,qvx13zed,qvx14zed,qvx15zed,qvx16zed,qvx17zed,qvx18zed

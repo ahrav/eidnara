@@ -1,0 +1,14 @@
+--- a new session's turn | Hello.
+Noted.
+--- what it told | 
+
+--- rows of session s1 in the Memory Store behind the turn | tables
+tags.source_bytes: 8 rows by session_id: ses_d3b861137ffeP15dyFqpwx3aOZ=4, ses_d3b865b4affedK5cZL7oA421rz=4
+total rows that hold ses_d3b86ac65ffe0z1Af8nui9PG2L: 8; tables: 55
+
+-- scan
+opencode data (opencode.db)          47 47 63 65 44 42 59 61 52 51 54 56 38 38 38 38 19 23 2 3
+memory store (context/store.db*)     14 14 22 22 27 27 35 35 30 30 30 30 21 21 21 21 12 12 5 5
+kernel artifact files                2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 . .
+kernel store (kernel.sqlite*)        3 3 3 6 6 6 3 3 3 3 3 3 3 3 3 9 6 3 . .
+

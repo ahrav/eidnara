@@ -1,0 +1,29 @@
+{
+ "person": "p1",
+ "label": "enabled-off",
+ "at": "2026-12-30T00:48:36.290Z",
+ "session": "/data/tsw/tmp/h303.0aRkP9/p1/.pi/agent/sessions/--data-tsw-tmp-h303.0aRkP9-p1-work-shop--/2026-12-30T00-48-36-060Z_01a2c46b-9adb-71e6-ab9a-8891b691d4c0.jsonl",
+ "toldAtOpen": [],
+ "helloAnswer": "Noted.",
+ "block": [],
+ "blockText": "",
+ "firstRequestMarks": [],
+ "search": {
+  "qvx13zed": {
+   "found": false,
+   "others": [],
+   "head": ""
+  },
+  "qvx14zed": {
+   "found": false,
+   "others": [],
+   "head": ""
+  }
+ },
+ "list": {},
+ "listPages": [
+  "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"/eidnara-memory-mark list\"}],\"timestamp\":1798591717811}\n{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"/eidnara-memory-mark list\"}],\"timestamp\":1798591717811}\n{\"role\":\"assistant\",\"content\":[],\"api\":\"bedrock-converse-stream\",\"provider\":\"amazon-bedrock\",\"model\":\"us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"stopReason\":\"pending\",\"timestamp\":1798591717812}\n{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"Noted.\"}],\"api\":\"bedrock-converse-stream\",\"provider\":\"amazon-bedrock\",\"model\":\"us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"usage\":{\"input\":1639,\"output\":2,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":1641,\"cost\":{\"input\":0.0018029,\"output\":0.000011,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0.0018139,\"totalFromProvider\":false}},\"stopReason\":\"stop\",\"timestamp\":1798591717812,\"rawStopReason\":\"end_turn\",\"durationMs\":7,\"thinkingLevel\":\"medium\"}"
+ ],
+ "status": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"/eidnara-status\"}],\"timestamp\":1798591721814}\n{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"/eidnara-status\"}],\"timestamp\":1798591721814}\n{\"role\":\"assistant\",\"content\":[],\"api\":\"bedrock-converse-stream\",\"provider\":\"amazon-bedrock\",\"model\":\"us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"stopReason\":\"pending\",\"timestamp\":1798591721816}\n{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"Noted.\"}],\"api\":\"bedrock-converse-stream\",\"provider\":\"amazon-bedrock\",\"model\":\"us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"usage\":{\"input\":1665,\"output\":2,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":1667,\"cost\":{\"input\":0.0018315,\"output\":0.000011,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0.0018425,\"totalFromProvider\":false}},\"stopReason\":\"stop\",\"timestamp\":1798591721816,\"rawStopReason\":\"end_turn\",\"durationMs\":7,\"thinkingLevel\":\"medium\"}",
+ "told": []
+}

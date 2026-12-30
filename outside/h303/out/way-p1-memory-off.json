@@ -1,0 +1,29 @@
+{
+ "person": "p1",
+ "way": "memory-off",
+ "began": "2026-12-30T00:48:10.124Z",
+ "acts": [
+  {
+   "at": "00:48:13",
+   "what": "the user file",
+   "typed": "/data/tsw/tmp/h303.0aRkP9/p1/.config/eidnara/eidnara.jsonc",
+   "said": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    },\n    \"enabled\": false\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  }\n}\n"
+  }
+ ],
+ "scanBefore": "pi session files                     22 22 22 28 16 30 28 28 154 210 216 216 218 218 218 218 210 210 2 2\nmemory store (context/store.db*)     31 31 31 40 25 41 39 39 161 217 223 223 228 228 228 228 219 219 5 5\nkernel artifact files                2 2 2 2 . 2 2 2 2 2 2 2 2 2 2 2 2 2 . .\nkernel store (kernel.sqlite*)        3 3 3 3 i 3 3 3 3 3 3 3 3 3 3 3 3 3 . .\n",
+ "scanBehind": "pi session files                     22 22 22 28 16 30 28 28 154 210 216 216 218 218 218 218 210 210 2 2\nmemory store (context/store.db*)     31 31 31 40 25 41 39 39 161 217 223 223 228 228 228 228 219 219 5 5\nkernel artifact files                2 2 2 2 . 2 2 2 2 2 2 2 2 2 2 2 2 2 . .\nkernel store (kernel.sqlite*)        3 3 3 3 i 3 3 3 3 3 3 3 3 3 3 3 3 3 . .\n",
+ "look": {
+  "block": [],
+  "searchFound": [],
+  "listed": [],
+  "toldAtOpen": [
+   "[setStatus] eidnara: 0 (0%)",
+   "[setStatus] Memory is off (memory.enabled = false in your own file /data/tsw/tmp/h303.0aRkP9/p1/.config/eidnara/eidnara.jsonc), and nothing you say in this session is stored as a memory while it is off."
+  ],
+  "told": [
+   "[notify] ## Eidnara Memory: Unavailable\n\nMemory is disabled by configuration (memory.enabled = false in your own file /data/tsw/tmp/h303.0aRkP9/p1/.config/eidnara/eidnara.jsonc). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew. (disabled)",
+   "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 4,757 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 4.8k / 150k usable (3.2%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 2 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h303.0aRkP9/p1/work/shop\n- Memories: disabled\n\n**Memory:** Memory is off (memory.enabled = false in your own file eidnara.jsonc), and nothing you say in this session is stored as a memory while "
+  ]
+ },
+ "ended": "2026-12-30T00:48:27.975Z"
+}

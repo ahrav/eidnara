@@ -1,0 +1,27 @@
+{
+ "person": "p3",
+ "probe": "first",
+ "began": "2026-12-30T01:10:53.899Z",
+ "acts": [
+  {
+   "at": "01:10:55",
+   "what": "the new session's first request",
+   "typed": "Hello.",
+   "said": "made-up words in the request: -\nin the block: -\nblock lines with 41, 42 or 43: -\nelsewhere: -"
+  },
+  {
+   "at": "01:10:55",
+   "what": "the agent reads its notes",
+   "typed": "eidnara_note read all",
+   "said": "The tool answered 52 characters."
+  },
+  {
+   "at": "01:10:56",
+   "what": "what the note tool answered (as the next request holds it)",
+   "typed": "",
+   "said": "no qvx42zed in the tool's answer"
+  }
+ ],
+ "scan": "pi session files                     18 18 26 26 18 18 26 26 22 22 22 22 14 14 14 14 7 7 3 3\nmemory store (context/store.db*)     28 28 36 36 27 27 35 35 30 30 30 30 21 21 21 21 12 12 5 5\nkernel store (kernel.sqlite*)        i i i i i i i i i i i i i i i i i i . .\n",
+ "ended": "2026-12-30T01:11:00.212Z"
+}

@@ -1,0 +1,121 @@
+{
+ "person": "o2",
+ "label": "delete-memory",
+ "at": "2026-12-30T00:58:20.524Z",
+ "session": "ses_d3b8b7a1affeS9TRfMHAfAOnxf",
+ "toldAtOpen": [],
+ "helloAnswer": "Noted.",
+ "block": [],
+ "blockText": "",
+ "firstRequestMarks": [],
+ "search": {
+  "qvx21zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_19\",\"content\":[{\"text\":\"§4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nNo results found for \\\"font subset profile before a merge\\\" in the memories of /data/tsw/tmp/h303.0aRkP9/o2/work/shop.\"}]}"
+  },
+  "qvx22zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_20\",\"content\":[{\"text\":\"§7§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nNo results found for \\\"sitemap build profile before a merge\\\" in the memories of /data/tsw/tmp/h303.0aRkP9/o2/work/shop.\"}]}"
+  },
+  "qvx23zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_21\",\"content\":[{\"text\":\"§10§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nNo results found for \\\"image resize profile before a merge\\\" in the memories of /data/tsw/tmp/h303.0aRkP9/o2/work/shop.\"}]}"
+  },
+  "qvx24zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_22\",\"content\":[{\"text\":\"§13§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nNo results found for \\\"locale merge profile before a merge\\\" in the memories of /data/tsw/tmp/h303.0aRkP9/o2/work/shop.\"}]}"
+  },
+  "qvx25zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_23\",\"content\":[{\"text\":\"§16§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nNo results found for \\\"header check profile before a merge\\\" in the memories of /data/tsw/tmp/h303.0aRkP9/o2/work/shop.\"}]}"
+  },
+  "qvx26zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_24\",\"content\":[{\"text\":\"§19§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nNo results found for \\\"cookie banner profile before a merge\\\" in the memories of /data/tsw/tmp/h303.0aRkP9/o2/work/shop.\"}]}"
+  },
+  "qvx27zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_25\",\"content\":[{\"text\":\"§22§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nNo results found for \\\"pager test profile before a merge\\\" in the memories of /data/tsw/tmp/h303.0aRkP9/o2/work/shop.\"}]}"
+  },
+  "qvx28zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_26\",\"content\":[{\"text\":\"§25§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nNo results found for \\\"ledger sync profile before a merge\\\" in the memories of /data/tsw/tmp/h303.0aRkP9/o2/work/shop.\"}]}"
+  },
+  "qvx29zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_27\",\"content\":[{\"text\":\"§28§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nNo results found for \\\"invoice batch profile before a merge\\\" in the memories of /data/tsw/tmp/h303.0aRkP9/o2/work/shop.\"}]}"
+  },
+  "qvx30zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_28\",\"content\":[{\"text\":\"§31§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nNo results found for \\\"coupon import profile before a merge\\\" in the memories of /data/tsw/tmp/h303.0aRkP9/o2/work/shop.\"}]}"
+  },
+  "qvx31zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_29\",\"content\":[{\"text\":\"§34§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nNo results found for \\\"address lookup profile before a merge\\\" in the memories of /data/tsw/tmp/h303.0aRkP9/o2/work/shop.\"}]}"
+  },
+  "qvx32zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_30\",\"content\":[{\"text\":\"§37§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nNo results found for \\\"tax table profile before a merge\\\" in the memories of /data/tsw/tmp/h303.0aRkP9/o2/work/shop.\"}]}"
+  },
+  "qvx33zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_31\",\"content\":[{\"text\":\"§40§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nNo results found for \\\"parcel label profile before a merge\\\" in the memories of /data/tsw/tmp/h303.0aRkP9/o2/work/shop.\"}]}"
+  },
+  "qvx34zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_32\",\"content\":[{\"text\":\"§43§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nNo results found for \\\"stock recount profile before a merge\\\" in the memories of /data/tsw/tmp/h303.0aRkP9/o2/work/shop.\"}]}"
+  },
+  "qvx35zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_33\",\"content\":[{\"text\":\"§46§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nNo results found for \\\"refund sweep profile before a merge\\\" in the memories of /data/tsw/tmp/h303.0aRkP9/o2/work/shop.\"}]}"
+  },
+  "qvx36zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_34\",\"content\":[{\"text\":\"§49§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nNo results found for \\\"basket restore profile before a merge\\\" in the memories of /data/tsw/tmp/h303.0aRkP9/o2/work/shop.\"}]}"
+  },
+  "qvx37zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_35\",\"content\":[{\"text\":\"§52§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nNo results found for \\\"wishlist export profile before a merge\\\" in the memories of /data/tsw/tmp/h303.0aRkP9/o2/work/shop.\"}]}"
+  },
+  "qvx38zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_36\",\"content\":[{\"text\":\"§55§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nNo results found for \\\"review digest profile before a merge\\\" in the memories of /data/tsw/tmp/h303.0aRkP9/o2/work/shop.\"}]}"
+  },
+  "qvx39zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_37\",\"content\":[{\"text\":\"§58§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nNo results found for \\\"catalog diff profile before a merge\\\" in the memories of /data/tsw/tmp/h303.0aRkP9/o2/work/shop.\"}]}"
+  },
+  "qvx40zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_38\",\"content\":[{\"text\":\"§61§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nNo results found for \\\"price freeze profile before a merge\\\" in the memories of /data/tsw/tmp/h303.0aRkP9/o2/work/shop.\"}]}"
+  }
+ },
+ "list": {},
+ "listPages": [
+  "Eidnara Memory\n\n/data/tsw/tmp/h303.0aRkP9/o2/work/shop has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here."
+ ],
+ "status": "Eidnara Status\n\n### Module Cache\n- Usage: 16,148 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 61 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 41 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h303.0aRkP9/o2/.config/eidnara/eidnara.jsonc; session ses_d3b8b7a1 (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 61 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~26k,ctx_limit=150000}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h303.0aRkP9/o2/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h303.0aRkP9/o2/.config/eidnara/eidnara.jsonc\n- Context: 16.1k / 150k usable (10.8%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1, SOFT+ - ×39\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 21 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h303.0aRkP9/o2/work/shop\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+ "told": [
+  "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+ ]
+}

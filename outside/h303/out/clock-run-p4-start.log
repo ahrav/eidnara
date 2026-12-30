@@ -1,0 +1,39 @@
+--- [01:21:04] the daemon stopped, on the host's clock | eidnara daemon stop
+Daemon stop: stopped (stopped)
+--- [01:21:09] a session under the moved clock: status | /eidnara-status
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. || 
+--- [01:21:09] what it told at its start | 
+[notify] ## Eidnara Status
+
+### Module Cache
+- Usage: 0 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- AWS credentials: environment ready
+- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]
+
+### Memory Project
+- /data/tsw/tmp/h303.0aRkP9/p4/work/shop
+- Memories: 18
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+--- [01:21:10] daemon status, under the moved clock | eidnara daemon status
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 32 d ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (no_required_consumer)
+Check compatibility.daemon: pass (healthy)
+Check compatibility.epochs: pass (healthy)
+Check compatibility.modules: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Check readiness.kernel: warn (no_required_consumer)
+Check readiness.local_embeddings: pass (healthy)
+Check readiness.storage: pass (healthy)
+Check readiness.transport: pass (healthy)
+Versions: release=0.1.0 daemon=ei

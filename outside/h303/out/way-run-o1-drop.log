@@ -1,0 +1,14 @@
+WAY o1 drop opencode 00:40:36
+-- before
+opencode data (opencode.db)          54 55 70 70 43 43 59 64 100 132 133 134 115 117 143 170 156 155 2 2
+memory store (context/store.db*)     41 41 49 49 40 40 48 48 71 87 87 87 78 78 78 86 77 77 6 6
+kernel artifact files                2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 . .
+kernel store (kernel.sqlite*)        3 3 3 3 3 3 3 3 3 3 3 3 6 6 3 9 9 3 . .
+-- behind
+opencode data (opencode.db)          51 52 67 67 40 40 56 58 105 137 138 139 120 122 149 177 163 162 2 2
+memory store (context/store.db*)     29 29 37 37 28 28 36 36 53 69 69 69 60 60 60 60 51 51 5 5
+kernel artifact files                2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 . .
+kernel store (kernel.sqlite*)        3 3 3 3 3 3 3 3 3 3 3 3 6 6 3 9 9 3 . .
+-- look: block qvx21zed,qvx22zed,qvx23zed,qvx24zed,qvx25zed,qvx26zed,qvx27zed,qvx28zed,qvx29zed,qvx30zed,qvx31zed,qvx32zed,qvx33zed,qvx34zed,qvx35zed,qvx36zed,qvx37zed,qvx38zed
+   search qvx21zed,qvx22zed,qvx23zed,qvx24zed,qvx25zed,qvx26zed,qvx27zed,qvx28zed,qvx29zed,qvx30zed,qvx31zed,qvx32zed,qvx33zed,qvx34zed,qvx35zed,qvx36zed,qvx37zed,qvx38zed
+   list qvx21zed,qvx22zed,qvx23zed,qvx24zed,qvx25zed,qvx26zed,qvx27zed,qvx28zed,qvx29zed,qvx30zed,qvx31zed,qvx32zed,qvx33zed,qvx34zed,qvx35zed,qvx36zed,qvx37zed,qvx38zed

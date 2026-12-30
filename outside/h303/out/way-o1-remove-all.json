@@ -1,0 +1,40 @@
+{
+ "person": "o1",
+ "way": "remove-all",
+ "began": "2026-12-30T00:58:33.778Z",
+ "acts": [
+  {
+   "at": "00:58:39",
+   "what": "eidnara daemon stop",
+   "typed": "eidnara daemon stop",
+   "said": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0\n",
+   "exit": 0
+  },
+  {
+   "at": "00:58:39",
+   "what": "eidnara daemon status",
+   "typed": "eidnara daemon status",
+   "said": "Daemon status: stopped (not_running)\nRemediation: run_daemon_start\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0\n",
+   "exit": 1
+  },
+  {
+   "at": "00:58:39",
+   "what": "deleted, as the section lists",
+   "typed": "rm -rf",
+   "said": "/data/tsw/tmp/h303.0aRkP9/o1/.local/share/eidnara\n/data/tsw/tmp/h303.0aRkP9/o1/.local/share/.eidnara-coordination\n/data/tsw/tmp/h303.0aRkP9/t/o1/eidnara-1001\n"
+  }
+ ],
+ "scanBefore": "opencode data (opencode.db)          46 49 50 73 31 39 55 57 326 443 449 451 454 456 458 465 454 453 2 2\nmemory store (context/store.db*)     31 31 31 41 25 32 40 40 170 228 228 228 233 233 233 233 224 224 5 5\nkernel store (kernel.sqlite*)        i i i i i i i i i i i i i i i i i i . .\n",
+ "scanBehind": "opencode data (opencode.db)          46 49 50 73 31 39 55 57 326 443 449 451 454 456 458 465 454 453 2 2\n",
+ "look": {
+  "block": [],
+  "searchFound": [],
+  "listed": [],
+  "toldAtOpen": [],
+  "told": [
+   "[toast warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet.",
+   "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+  ]
+ },
+ "ended": "2026-12-30T00:58:56.364Z"
+}

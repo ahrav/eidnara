@@ -1,0 +1,40 @@
+{
+ "person": "o3",
+ "probe": "downdelete",
+ "began": "2026-12-30T01:08:13.902Z",
+ "acts": [
+  {
+   "at": "01:08:15",
+   "what": "the daemon stopped under an open OpenCode",
+   "typed": "eidnara daemon stop",
+   "said": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0\n",
+   "exit": 0
+  },
+  {
+   "at": "01:08:15",
+   "what": "the session deleted in OpenCode while the daemon is stopped",
+   "typed": "DELETE /session/ses_d3b865b4affedK5cZL7oA421rz",
+   "said": "200 true"
+  },
+  {
+   "at": "01:08:21",
+   "what": "what OpenCode told",
+   "typed": "",
+   "said": ""
+  },
+  {
+   "at": "01:08:21",
+   "what": "daemon status behind the delete",
+   "typed": "eidnara daemon status",
+   "said": "Daemon status: running (healthy)\nReadiness transport: ready (healthy)\nReadiness storage: ready (healthy)\nReadiness local_embeddings: idle (healthy)\nAWS credentials: environment ready\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 5 s ago\nCapture outcomes: given up 0 th"
+  },
+  {
+   "at": "01:08:22",
+   "what": "rows of the session in the Memory Store, OpenCode closed with no later turn",
+   "typed": "tables",
+   "said": "tags.source_bytes: 8 rows by session_id: ses_d3b85cb36ffe3j41mxhXdv6AE7=4, ses_d3b861137ffeP15dyFqpwx3aOZ=4\ntotal rows that hold ses_d3b865b4affedK5cZL7oA421rz: 8; tables: 55\n"
+  }
+ ],
+ "scan": "opencode data (opencode.db)          50 50 66 68 46 48 63 68 56 54 58 60 41 41 41 41 22 24 2 3\nmemory store (context/store.db*)     4 4 12 12 12 12 20 20 29 29 29 29 20 20 20 20 11 11 5 5\nkernel artifact files                2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 . .\nkernel store (kernel.sqlite*)        3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 . .\n",
+ "ended": "2026-12-30T01:08:27.532Z"
+}

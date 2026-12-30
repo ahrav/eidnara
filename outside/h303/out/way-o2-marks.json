@@ -1,0 +1,48 @@
+{
+ "person": "o2",
+ "way": "marks",
+ "began": "2026-12-30T00:52:31.518Z",
+ "acts": [
+  {
+   "at": "00:52:38",
+   "what": "mark_stale: first answer",
+   "typed": "/eidnara-memory-mark mark_stale mem_06e0af923cdc0cd37e39197ba2f4ccb2",
+   "said": "Eidnara Memory: Confirmation Needed\n\nNothing was written. To apply it, run:\n/eidnara-memory-mark mark_stale mem_06e0af923cdc0cd37e39197ba2f4ccb2 --yes\nOr, from a shell in this project's directory:\nopencode run --command eidnara-memory-mark -- mark_stale mem_06e0af923cdc0cd37e39197ba2f4ccb2 --yes\n\nThe memory, as the list shows it:\n- mem_06e0af923cdc0cd37e39197ba2f4ccb2\n  block: User stated: In this project we always run the font subset with the qvx21zed profile befor…\n\nmark_stale on mem_06e0af923cdc0cd37e39197ba2f4ccb2 changes what is served (active -> stale):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> labeled",
+   "dialogs": []
+  },
+  {
+   "at": "00:52:38",
+   "what": "mark_stale: the line that ends in --yes",
+   "typed": "/eidnara-memory-mark mark_stale mem_06e0af923cdc0cd37e39197ba2f4ccb2 --yes",
+   "said": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_06e0af923cdc0cd37e39197ba2f4ccb2\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #265."
+  },
+  {
+   "at": "00:52:38",
+   "what": "explicit_reject: first answer",
+   "typed": "/eidnara-memory-mark explicit_reject mem_01559576ea78036e170ff8b1b3cb87ca",
+   "said": "Eidnara Memory: Confirmation Needed\n\nNothing was written. To apply it, run:\n/eidnara-memory-mark explicit_reject mem_01559576ea78036e170ff8b1b3cb87ca --yes\nOr, from a shell in this project's directory:\nopencode run --command eidnara-memory-mark -- explicit_reject mem_01559576ea78036e170ff8b1b3cb87ca --yes\n\nThe memory, as the list shows it:\n- mem_01559576ea78036e170ff8b1b3cb87ca\n  block: User stated: In this project we always run the sitemap build with the qvx22zed profile bef…\n\nexplicit_reject on mem_01559576ea78036e170ff8b1b3cb87ca changes what is served (active -> rejected):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> hidden",
+   "dialogs": []
+  },
+  {
+   "at": "00:52:38",
+   "what": "explicit_reject: the line that ends in --yes",
+   "typed": "/eidnara-memory-mark explicit_reject mem_01559576ea78036e170ff8b1b3cb87ca --yes",
+   "said": "Eidnara Memory: Applied\n\nexplicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.\nDisposition active -> rejected, by explicit_reject on mem_01559576ea78036e170ff8b1b3cb87ca\nThe memory's text stays in the store and is hidden from every read while the memory is rejected.\nTo take it back, run:\n/eidnara-memory-mark mark_stale mem_01559576ea78036e170ff8b1b3cb87ca\nOnce that is applied, state the rule again. A rule stored again has a new id.\nThe command is refused when this memory has no valid approval.\nAnother copy of the same words that you took out can still hold them back.\nReceipt #266."
+  },
+  {
+   "at": "00:52:38",
+   "what": "quarantine: first answer",
+   "typed": "/eidnara-memory-mark quarantine mem_2c4adf8801f34ef4334733ee1f928168",
+   "said": "Eidnara Memory: Confirmation Needed\n\nNothing was written. To apply it, run:\n/eidnara-memory-mark quarantine mem_2c4adf8801f34ef4334733ee1f928168 --yes\nOr, from a shell in this project's directory:\nopencode run --command eidnara-memory-mark -- quarantine mem_2c4adf8801f34ef4334733ee1f928168 --yes\n\nThe memory, as the list shows it:\n- mem_2c4adf8801f34ef4334733ee1f928168\n  block: User stated: In this project we always run the image resize with the qvx23zed profile befo…\n\nquarantine on mem_2c4adf8801f34ef4334733ee1f928168 changes what is served (active -> quarantined):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> hidden",
+   "dialogs": []
+  },
+  {
+   "at": "00:52:38",
+   "what": "quarantine: the line that ends in --yes",
+   "typed": "/eidnara-memory-mark quarantine mem_2c4adf8801f34ef4334733ee1f928168 --yes",
+   "said": "Eidnara Memory: Applied\n\nquarantine: it should not be used at all. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.\nDisposition active -> quarantined, by quarantine on mem_2c4adf8801f34ef4334733ee1f928168\nThe memory's text stays in the store and is hidden from every read while the memory is quarantined.\nTo take it back, run:\n/eidnara-memory-mark mark_stale mem_2c4adf8801f34ef4334733ee1f928168\nOnce that is applied, state the rule again. A rule stored again has a new id.\nThe command is refused when this memory has no valid approval.\nAnother copy of the same words that you took out can still hold them back.\nReceipt #267."
+  }
+ ],
+ "scanBefore": "opencode data (opencode.db)          49 48 65 64 41 41 57 58 50 51 50 52 35 35 35 35 20 20 2 9\nmemory store (context/store.db*)     26 26 34 34 25 25 33 33 28 28 28 28 19 19 19 19 10 10 5 5\nkernel artifact files                2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 . .\nkernel store (kernel.sqlite*)        3 3 3 3 3 3 3 3 3 6 3 3 3 3 3 9 9 3 . .\n",
+ "scanBehind": "opencode data (opencode.db)          49 48 65 64 41 41 57 58 50 51 50 52 35 35 35 35 20 20 2 9\nmemory store (context/store.db*)     26 26 34 34 25 25 33 33 28 28 28 28 19 19 19 19 10 10 5 5\nkernel artifact files                2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 . .\nkernel store (kernel.sqlite*)        3 3 3 3 3 3 3 3 3 6 3 3 3 3 3 9 9 3 . .\n"
+}

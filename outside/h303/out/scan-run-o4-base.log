@@ -1,0 +1,4 @@
+opencode data (opencode.db)          56 54 71 73 50 50 67 71 58 59 60 60 40 46 50 51 36 26 2 12
+memory store (context/store.db*)     39 39 47 47 37 38 44 45 41 41 39 40 32 30 30 31 30 29 22 22
+kernel artifact files                19 19 27 27 19 19 27 27 23 23 23 23 15 15 15 15 7 7 1 1
+kernel store (kernel.sqlite*)        3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 d d

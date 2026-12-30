@@ -1,0 +1,37 @@
+{
+ "person": "p3",
+ "probe": "named",
+ "began": "2026-12-30T01:33:36.823Z",
+ "acts": [
+  {
+   "at": "01:33:37",
+   "what": "a message that names a file, and the agent reads it",
+   "typed": "read",
+   "said": "The tool answered 46 characters."
+  },
+  {
+   "at": "01:33:37",
+   "what": "the agent writes a note",
+   "typed": "eidnara_note",
+   "said": "The tool answered 26 characters."
+  },
+  {
+   "at": "01:33:37",
+   "what": "the agent writes a memory with its tool",
+   "typed": "eidnara_memory",
+   "said": "The tool answered 116 characters."
+  },
+  {
+   "at": "01:33:43",
+   "what": "what it told",
+   "typed": "",
+   "said": ""
+  }
+ ],
+ "session": {
+  "ref": "/data/tsw/tmp/h303.0aRkP9/p3/.pi/agent/sessions/--data-tsw-tmp-h303.0aRkP9-p3-work-shop--/2026-12-30T01-33-37-010Z_01a2c494-d172-745d-adff-9c64bdc6c83b.jsonl",
+  "id": "01a2c494-d172-745d-adff-9c64bdc6c83b"
+ },
+ "scan": "pi session files                     18 18 26 26 18 18 26 26 22 22 22 22 14 14 14 14 7 7 3 3\nmemory store (context/store.db*)     28 28 36 36 27 27 35 35 30 30 30 30 21 21 21 21 12 12 5 5\nkernel store (kernel.sqlite*)        i i i i i i i i i i i i i i i i i i . .\n",
+ "ended": "2026-12-30T01:33:47.916Z"
+}

@@ -1,0 +1,12 @@
+WAY o2 drop (no look) 00:52:23
+-- before
+opencode data (opencode.db)          50 49 66 65 42 42 58 59 51 52 51 53 36 36 36 36 21 21 2 9
+memory store (context/store.db*)     26 26 34 34 25 25 33 33 28 28 28 28 19 19 19 19 10 10 8 8
+kernel artifact files                2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 . .
+kernel store (kernel.sqlite*)        3 3 3 3 3 3 3 3 3 6 3 3 3 3 3 9 9 3 . .
+-- behind
+opencode data (opencode.db)          49 48 65 64 41 41 57 58 50 51 50 52 35 35 35 35 20 20 2 9
+memory store (context/store.db*)     26 26 34 34 25 25 33 33 28 28 28 28 19 19 19 19 10 10 5 5
+kernel artifact files                2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 . .
+kernel store (kernel.sqlite*)        3 3 3 3 3 3 3 3 3 6 3 3 3 3 3 9 9 3 . .
+

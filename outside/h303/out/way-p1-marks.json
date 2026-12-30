@@ -1,0 +1,103 @@
+{
+ "person": "p1",
+ "way": "marks",
+ "began": "2026-12-30T00:41:28.538Z",
+ "acts": [
+  {
+   "at": "00:41:37",
+   "what": "mark_stale: first answer",
+   "typed": "/eidnara-memory-mark mark_stale mem_2d396776d34c4630ae71cf54198a3fa4",
+   "said": "[confirm] Apply mark_stale to mem_2d396776d34c4630ae71cf54198a3fa4 :: The memory, as the list shows it:\n- mem_2d396776d34c4630ae71cf54198a3fa4\n  block: User stated: In this project we always run the linter with the qvx01zed profile before a m…\n\nmark_stale on mem_2d396776d34c4630ae71cf54198a3fa4 changes what is served (active -> stale):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> labeled",
+   "dialogs": [
+    "[confirm] Apply mark_stale to mem_2d396776d34c4630ae71cf54198a3fa4 :: The memory, as the list shows it:\n- mem_2d396776d34c4630ae71cf54198a3fa4\n  block: User stated: In this project we always run the linter with the qvx01zed profile before a m…\n\nmark_stale on mem_2d396776d34c4630ae71cf54198a3fa4 changes what is served (active -> stale):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> labeled"
+   ]
+  },
+  {
+   "at": "00:41:41",
+   "what": "explicit_reject: first answer",
+   "typed": "/eidnara-memory-mark explicit_reject mem_5423c31dbf400b66cf73bbd70020ddaf",
+   "said": "[confirm] Apply explicit_reject to mem_5423c31dbf400b66cf73bbd70020ddaf :: The memory, as the list shows it:\n- mem_5423c31dbf400b66cf73bbd70020ddaf\n  block: User stated: In this project we always run the formatter with the qvx02zed profile before …\n\nexplicit_reject on mem_5423c31dbf400b66cf73bbd70020ddaf changes what is served (active -> rejected):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> hidden",
+   "dialogs": [
+    "[confirm] Apply explicit_reject to mem_5423c31dbf400b66cf73bbd70020ddaf :: The memory, as the list shows it:\n- mem_5423c31dbf400b66cf73bbd70020ddaf\n  block: User stated: In this project we always run the formatter with the qvx02zed profile before …\n\nexplicit_reject on mem_5423c31dbf400b66cf73bbd70020ddaf changes what is served (active -> rejected):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> hidden"
+   ]
+  },
+  {
+   "at": "00:41:45",
+   "what": "quarantine: first answer",
+   "typed": "/eidnara-memory-mark quarantine mem_f834bc58f1358e19af635023068f9ff2",
+   "said": "[confirm] Apply quarantine to mem_f834bc58f1358e19af635023068f9ff2 :: The memory, as the list shows it:\n- mem_f834bc58f1358e19af635023068f9ff2\n  block: User stated: In this project we always run the migration with the qvx03zed profile before …\n\nquarantine on mem_f834bc58f1358e19af635023068f9ff2 changes what is served (active -> quarantined):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> hidden",
+   "dialogs": [
+    "[confirm] Apply quarantine to mem_f834bc58f1358e19af635023068f9ff2 :: The memory, as the list shows it:\n- mem_f834bc58f1358e19af635023068f9ff2\n  block: User stated: In this project we always run the migration with the qvx03zed profile before …\n\nquarantine on mem_f834bc58f1358e19af635023068f9ff2 changes what is served (active -> quarantined):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> hidden"
+   ]
+  }
+ ],
+ "scanBefore": "pi session files                     22 22 30 30 22 26 30 30 70 98 102 102 94 94 94 94 86 86 2 2\nmemory store (context/store.db*)     32 32 40 40 31 35 39 39 78 106 110 110 101 101 101 101 92 92 5 5\nkernel artifact files                2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 . .\nkernel store (kernel.sqlite*)        3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 9 9 6 . .\n",
+ "scanBehind": "pi session files                     22 22 30 30 22 26 30 30 70 98 102 102 94 94 94 94 86 86 2 2\nmemory store (context/store.db*)     32 32 40 40 31 35 39 39 78 106 110 110 101 101 101 101 92 92 5 5\nkernel artifact files                2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 . .\nkernel store (kernel.sqlite*)        3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 9 9 6 . .\n",
+ "look": {
+  "block": [
+   "qvx04zed",
+   "qvx05zed",
+   "qvx06zed",
+   "qvx07zed",
+   "qvx08zed",
+   "qvx09zed",
+   "qvx10zed",
+   "qvx11zed",
+   "qvx12zed",
+   "qvx13zed",
+   "qvx14zed",
+   "qvx15zed",
+   "qvx16zed",
+   "qvx17zed",
+   "qvx18zed"
+  ],
+  "searchFound": [
+   "qvx04zed",
+   "qvx05zed",
+   "qvx06zed",
+   "qvx07zed",
+   "qvx08zed",
+   "qvx09zed",
+   "qvx10zed",
+   "qvx11zed",
+   "qvx12zed",
+   "qvx13zed",
+   "qvx14zed",
+   "qvx15zed",
+   "qvx16zed",
+   "qvx17zed",
+   "qvx18zed"
+  ],
+  "listed": [
+   "qvx01zed",
+   "qvx04zed",
+   "qvx05zed",
+   "qvx06zed",
+   "qvx07zed",
+   "qvx08zed",
+   "qvx09zed",
+   "qvx10zed",
+   "qvx11zed",
+   "qvx12zed",
+   "qvx13zed",
+   "qvx14zed",
+   "qvx15zed",
+   "qvx16zed",
+   "qvx17zed",
+   "qvx18zed"
+  ],
+  "toldAtOpen": [
+   "[setStatus] eidnara: 0 (0%)"
+  ],
+  "told": [
+   "[notify] ## Eidnara Memory\n\n16 memories of /data/tsw/tmp/h303.0aRkP9/p1/work/shop, page 1 of 6.\n\n- mem_0675671e212452829c46528250ba476e\n  block: User stated: In this project we always run the rollback drill with the qvx18zed profile be…\n- mem_4f98c4807701039b2b3c2eb285244bde\n  block: User stated: In this project we always run the backup copy with the qvx17zed profile befor…\n- mem_b1d41f39f067f1558d24d416118ef810\n  block: User stated: In this project we always run the queue drain with the qvx16zed profile befor…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at ",
+   "[notify] ## Eidnara Memory\n\n16 memories of /data/tsw/tmp/h303.0aRkP9/p1/work/shop, page 2 of 6.\n\n- mem_cd74309d590912479dcde9a686eb3b75\n  block: User stated: In this project we always run the token refresh with the qvx15zed profile bef…\n- mem_5855ed708cd9a50910c834e8db6e0b4c\n  block: User stated: In this project we always run the audit export with the qvx14zed profile befo…\n- mem_a3dc171c9cca796cfea3e5bff4631ebe\n  block: User stated: In this project we always run the nightly sweep with the qvx13zed profile bef…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at ",
+   "[notify] ## Eidnara Memory\n\n16 memories of /data/tsw/tmp/h303.0aRkP9/p1/work/shop, page 3 of 6.\n\n- mem_634edd17210e7fff5cd543b24cb0ae6c\n  block: User stated: In this project we always run the fixture load with the qvx12zed profile befo…\n- mem_dc670538fc0acebdced419d65e13f782\n  block: User stated: In this project we always run the index rebuild with the qvx11zed profile bef…\n- mem_46405222ba02cc3dc44e4e23d2a08370\n  block: User stated: In this project we always run the cache purge with the qvx10zed profile befor…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at ",
+   "[notify] ## Eidnara Memory\n\n16 memories of /data/tsw/tmp/h303.0aRkP9/p1/work/shop, page 4 of 6.\n\n- mem_e166256a3655ff0e5ec06bba2ad47a24\n  block: User stated: In this project we always run the license check with the qvx09zed profile bef…\n- mem_0b8bbdbcdae92cabe2abcaf5b30c9b25\n  block: User stated: In this project we always run the schema dump with the qvx08zed profile befor…\n- mem_79715f0f40a04c942aabab796560960e\n  block: User stated: In this project we always run the smoke test with the qvx07zed profile before…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at ",
+   "[notify] ## Eidnara Memory\n\n16 memories of /data/tsw/tmp/h303.0aRkP9/p1/work/shop, page 5 of 6.\n\n- mem_f9041869dd6e117ce5afcfc47eac4fee\n  block: User stated: In this project we always run the staging deploy with the qvx06zed profile be…\n- mem_93573755dc602ceefbdd0f5b9b257d6e\n  block: User stated: In this project we always run the release tag with the qvx05zed profile befor…\n- mem_f7e65ceb288982814feb55aa4412c50e\n  block: User stated: In this project we always run the changelog with the qvx04zed profile before …\n\nThis checkout was made today. Memory is kept by path: anything that was stated at ",
+   "[notify] ## Eidnara Memory\n\n16 memories of /data/tsw/tmp/h303.0aRkP9/p1/work/shop, page 6 of 6.\n\n- mem_2d396776d34c4630ae71cf54198a3fa4\n  stale, not in block: User stated: In this project we always run the linter with the qvx01zed profile before a m…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\n",
+   "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 36,751 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 36.8k / 150k usable (24.5%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 2 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h303.0aRkP9/p1/work/shop\n- Memories: 16 (1 marked stale)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+  ]
+ },
+ "ended": "2026-12-30T00:42:26.425Z"
+}

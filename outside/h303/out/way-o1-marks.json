@@ -1,0 +1,112 @@
+{
+ "person": "o1",
+ "way": "marks",
+ "began": "2026-12-30T00:41:28.538Z",
+ "acts": [
+  {
+   "at": "00:41:35",
+   "what": "mark_stale: first answer",
+   "typed": "/eidnara-memory-mark mark_stale mem_f5def9bea1221d446769378760e360b6",
+   "said": "Eidnara Memory: Confirmation Needed\n\nNothing was written. To apply it, run:\n/eidnara-memory-mark mark_stale mem_f5def9bea1221d446769378760e360b6 --yes\nOr, from a shell in this project's directory:\nopencode run --command eidnara-memory-mark -- mark_stale mem_f5def9bea1221d446769378760e360b6 --yes\n\nThe memory, as the list shows it:\n- mem_f5def9bea1221d446769378760e360b6\n  block: User stated: In this project we always run the font subset with the qvx21zed profile befor…\n\nmark_stale on mem_f5def9bea1221d446769378760e360b6 changes what is served (active -> stale):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> labeled",
+   "dialogs": []
+  },
+  {
+   "at": "00:41:35",
+   "what": "mark_stale: the line that ends in --yes",
+   "typed": "/eidnara-memory-mark mark_stale mem_f5def9bea1221d446769378760e360b6 --yes",
+   "said": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_f5def9bea1221d446769378760e360b6\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #314."
+  },
+  {
+   "at": "00:41:35",
+   "what": "explicit_reject: first answer",
+   "typed": "/eidnara-memory-mark explicit_reject mem_e145ff1d60d83d08ebfbf0b116f191ca",
+   "said": "Eidnara Memory: Confirmation Needed\n\nNothing was written. To apply it, run:\n/eidnara-memory-mark explicit_reject mem_e145ff1d60d83d08ebfbf0b116f191ca --yes\nOr, from a shell in this project's directory:\nopencode run --command eidnara-memory-mark -- explicit_reject mem_e145ff1d60d83d08ebfbf0b116f191ca --yes\n\nThe memory, as the list shows it:\n- mem_e145ff1d60d83d08ebfbf0b116f191ca\n  block: User stated: In this project we always run the sitemap build with the qvx22zed profile bef…\n\nexplicit_reject on mem_e145ff1d60d83d08ebfbf0b116f191ca changes what is served (active -> rejected):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> hidden",
+   "dialogs": []
+  },
+  {
+   "at": "00:41:35",
+   "what": "explicit_reject: the line that ends in --yes",
+   "typed": "/eidnara-memory-mark explicit_reject mem_e145ff1d60d83d08ebfbf0b116f191ca --yes",
+   "said": "Eidnara Memory: Applied\n\nexplicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.\nDisposition active -> rejected, by explicit_reject on mem_e145ff1d60d83d08ebfbf0b116f191ca\nThe memory's text stays in the store and is hidden from every read while the memory is rejected.\nTo take it back, run:\n/eidnara-memory-mark mark_stale mem_e145ff1d60d83d08ebfbf0b116f191ca\nOnce that is applied, state the rule again. A rule stored again has a new id.\nThe command is refused when this memory has no valid approval.\nAnother copy of the same words that you took out can still hold them back.\nReceipt #315."
+  },
+  {
+   "at": "00:41:35",
+   "what": "quarantine: first answer",
+   "typed": "/eidnara-memory-mark quarantine mem_2fbd0df89a612625b6a66dba5670d429",
+   "said": "Eidnara Memory: Confirmation Needed\n\nNothing was written. To apply it, run:\n/eidnara-memory-mark quarantine mem_2fbd0df89a612625b6a66dba5670d429 --yes\nOr, from a shell in this project's directory:\nopencode run --command eidnara-memory-mark -- quarantine mem_2fbd0df89a612625b6a66dba5670d429 --yes\n\nThe memory, as the list shows it:\n- mem_2fbd0df89a612625b6a66dba5670d429\n  block: User stated: In this project we always run the image resize with the qvx23zed profile befo…\n\nquarantine on mem_2fbd0df89a612625b6a66dba5670d429 changes what is served (active -> quarantined):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> hidden",
+   "dialogs": []
+  },
+  {
+   "at": "00:41:35",
+   "what": "quarantine: the line that ends in --yes",
+   "typed": "/eidnara-memory-mark quarantine mem_2fbd0df89a612625b6a66dba5670d429 --yes",
+   "said": "Eidnara Memory: Applied\n\nquarantine: it should not be used at all. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.\nDisposition active -> quarantined, by quarantine on mem_2fbd0df89a612625b6a66dba5670d429\nThe memory's text stays in the store and is hidden from every read while the memory is quarantined.\nTo take it back, run:\n/eidnara-memory-mark mark_stale mem_2fbd0df89a612625b6a66dba5670d429\nOnce that is applied, state the rule again. A rule stored again has a new id.\nThe command is refused when this memory has no valid approval.\nAnother copy of the same words that you took out can still hold them back.\nReceipt #316."
+  }
+ ],
+ "scanBefore": "opencode data (opencode.db)          74 76 91 94 65 65 81 83 163 227 230 231 214 215 238 263 252 241 2 2\nmemory store (context/store.db*)     32 32 40 40 31 31 39 39 78 110 110 110 101 101 101 101 92 92 5 5\nkernel artifact files                2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 . .\nkernel store (kernel.sqlite*)        3 3 3 3 3 3 3 3 3 3 3 3 6 6 3 9 9 3 . .\n",
+ "scanBehind": "opencode data (opencode.db)          74 76 91 92 65 65 81 83 171 235 238 239 222 223 246 272 261 247 2 2\nmemory store (context/store.db*)     32 32 40 40 31 31 39 39 78 110 110 110 101 101 101 101 92 92 5 5\nkernel artifact files                2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 . .\nkernel store (kernel.sqlite*)        3 3 3 3 3 3 3 3 3 3 3 3 6 6 3 9 9 3 . .\n",
+ "look": {
+  "block": [
+   "qvx24zed",
+   "qvx25zed",
+   "qvx26zed",
+   "qvx27zed",
+   "qvx28zed",
+   "qvx29zed",
+   "qvx30zed",
+   "qvx31zed",
+   "qvx32zed",
+   "qvx33zed",
+   "qvx34zed",
+   "qvx35zed",
+   "qvx36zed",
+   "qvx37zed",
+   "qvx38zed"
+  ],
+  "searchFound": [
+   "qvx24zed",
+   "qvx25zed",
+   "qvx26zed",
+   "qvx27zed",
+   "qvx28zed",
+   "qvx29zed",
+   "qvx30zed",
+   "qvx31zed",
+   "qvx32zed",
+   "qvx33zed",
+   "qvx34zed",
+   "qvx35zed",
+   "qvx36zed",
+   "qvx37zed",
+   "qvx38zed"
+  ],
+  "listed": [
+   "qvx21zed",
+   "qvx24zed",
+   "qvx25zed",
+   "qvx26zed",
+   "qvx27zed",
+   "qvx28zed",
+   "qvx29zed",
+   "qvx30zed",
+   "qvx31zed",
+   "qvx32zed",
+   "qvx33zed",
+   "qvx34zed",
+   "qvx35zed",
+   "qvx36zed",
+   "qvx37zed",
+   "qvx38zed"
+  ],
+  "toldAtOpen": [],
+  "told": [
+   "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
+   "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
+   "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
+   "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
+   "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
+   "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+  ]
+ },
+ "ended": "2026-12-30T00:41:53.390Z"
+}

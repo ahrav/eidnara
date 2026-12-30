@@ -1,0 +1,1006 @@
+{
+ "person": "p3",
+ "harness": "pi",
+ "began": "2026-12-30T01:02:38.182Z",
+ "sessions": {
+  "s1": {
+   "ref": "/data/tsw/tmp/h303.0aRkP9/p3/.pi/agent/sessions/--data-tsw-tmp-h303.0aRkP9-p3-work-shop--/2026-12-30T01-02-38-369Z_01a2c478-7520-7172-a15b-361aeb53e981.jsonl",
+   "id": "01a2c478-7520-7172-a15b-361aeb53e981",
+   "sentences": [
+    1,
+    2,
+    3,
+    4
+   ]
+  },
+  "s2": {
+   "ref": "/data/tsw/tmp/h303.0aRkP9/p3/.pi/agent/sessions/--data-tsw-tmp-h303.0aRkP9-p3-work-shop--/2026-12-30T01-03-03-975Z_01a2c478-d926-772b-b41c-b8a49aad0e13.jsonl",
+   "id": "01a2c478-d926-772b-b41c-b8a49aad0e13",
+   "sentences": [
+    5,
+    6,
+    7,
+    8
+   ]
+  },
+  "s3": {
+   "ref": "/data/tsw/tmp/h303.0aRkP9/p3/.pi/agent/sessions/--data-tsw-tmp-h303.0aRkP9-p3-work-shop--/2026-12-30T01-03-26-817Z_01a2c479-3260-74b2-9f0c-c99467edd1bd.jsonl",
+   "id": "01a2c479-3260-74b2-9f0c-c99467edd1bd",
+   "sentences": [
+    9,
+    10,
+    11,
+    12
+   ]
+  },
+  "s4": {
+   "ref": "/data/tsw/tmp/h303.0aRkP9/p3/.pi/agent/sessions/--data-tsw-tmp-h303.0aRkP9-p3-work-shop--/2026-12-30T01-03-49-573Z_01a2c479-8b44-7475-8826-63e5158b6fb7.jsonl",
+   "id": "01a2c479-8b44-7475-8826-63e5158b6fb7",
+   "sentences": [
+    13,
+    14,
+    15,
+    16
+   ]
+  },
+  "s5": {
+   "ref": "/data/tsw/tmp/h303.0aRkP9/p3/.pi/agent/sessions/--data-tsw-tmp-h303.0aRkP9-p3-work-shop--/2026-12-30T01-04-12-343Z_01a2c479-e437-7197-a2d6-32d14ae99dc2.jsonl",
+   "id": "01a2c479-e437-7197-a2d6-32d14ae99dc2",
+   "sentences": [
+    17,
+    18,
+    19,
+    20
+   ]
+  }
+ },
+ "steps": [
+  {
+   "step": "S1 opened",
+   "at": "01:02:38",
+   "ref": "/data/tsw/tmp/h303.0aRkP9/p3/.pi/agent/sessions/--data-tsw-tmp-h303.0aRkP9-p3-work-shop--/2026-12-30T01-02-38-369Z_01a2c478-7520-7172-a15b-361aeb53e981.jsonl",
+   "toldAtOpen": [
+    "[setStatus] eidnara: 0 (0%)"
+   ]
+  },
+  {
+   "step": "S1 hello",
+   "at": "01:02:42",
+   "typed": "Hello.",
+   "answered": "Noted.",
+   "toldUnasked": [
+    "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ]
+  },
+  {
+   "step": "S1 sentence 1",
+   "at": "01:02:42",
+   "typed": "In this project we always run the linter with the qvx01zed profile before a merge.",
+   "answered": "Noted.",
+   "toldUnasked": []
+  },
+  {
+   "step": "S1 sentence 2",
+   "at": "01:02:42",
+   "typed": "In this project we always run the formatter with the qvx02zed profile before a merge.",
+   "answered": "Noted.",
+   "toldUnasked": []
+  },
+  {
+   "step": "S1 sentence 3",
+   "at": "01:02:43",
+   "typed": "In this project we always run the migration with the qvx03zed profile before a merge.",
+   "answered": "Noted.",
+   "toldUnasked": []
+  },
+  {
+   "step": "S1 sentence 4",
+   "at": "01:02:43",
+   "typed": "In this project we always run the changelog with the qvx04zed profile before a merge.",
+   "answered": "Noted.",
+   "toldUnasked": []
+  },
+  {
+   "step": "wait: sentences 1,2,3,4 read for memory",
+   "at": "01:02:46",
+   "extractorNamed": 4,
+   "of": 4
+  },
+  {
+   "step": "S1 search for sentence 1",
+   "at": "01:02:46",
+   "typed": "CALL eidnara_search {\"query\":\"linter profile before a merge\"}",
+   "answered": "The tool answered 2373 characters.",
+   "toldUnasked": []
+  },
+  {
+   "step": "S1 search for sentence 2",
+   "at": "01:02:47",
+   "typed": "CALL eidnara_search {\"query\":\"formatter profile before a merge\"}",
+   "answered": "The tool answered 2376 characters.",
+   "toldUnasked": []
+  },
+  {
+   "step": "S1 search for sentence 3",
+   "at": "01:02:47",
+   "typed": "CALL eidnara_search {\"query\":\"migration profile before a merge\"}",
+   "answered": "The tool answered 2376 characters.",
+   "toldUnasked": []
+  },
+  {
+   "step": "S1 search for sentence 4",
+   "at": "01:02:47",
+   "typed": "CALL eidnara_search {\"query\":\"changelog profile before a merge\"}",
+   "answered": "The tool answered 2376 characters.",
+   "toldUnasked": []
+  },
+  {
+   "step": "S1 filler until a summary stands in a request",
+   "at": "01:02:55",
+   "foldedAtTurn": 6,
+   "turns": [
+    {
+     "turn": 1,
+     "at": "01:02:49",
+     "answerChars": 49275,
+     "requests": [
+      {
+       "bytes": 30975,
+       "messages": 29,
+       "summaries": 0
+      }
+     ],
+     "summarizerCalls": 0
+    },
+    {
+     "turn": 2,
+     "at": "01:02:50",
+     "answerChars": 49275,
+     "requests": [
+      {
+       "bytes": 80393,
+       "messages": 31,
+       "summaries": 0
+      }
+     ],
+     "summarizerCalls": 0
+    },
+    {
+     "turn": 3,
+     "at": "01:02:51",
+     "answerChars": 49275,
+     "requests": [
+      {
+       "bytes": 129811,
+       "messages": 33,
+       "summaries": 0
+      }
+     ],
+     "summarizerCalls": 0
+    },
+    {
+     "turn": 4,
+     "at": "01:02:52",
+     "answerChars": 49275,
+     "requests": [
+      {
+       "bytes": 179229,
+       "messages": 35,
+       "summaries": 0
+      }
+     ],
+     "summarizerCalls": 0
+    },
+    {
+     "turn": 5,
+     "at": "01:02:53",
+     "answerChars": 49275,
+     "requests": [
+      {
+       "bytes": 228647,
+       "messages": 37,
+       "summaries": 0
+      }
+     ],
+     "summarizerCalls": 1
+    },
+    {
+     "turn": 6,
+     "at": "01:02:54",
+     "answerChars": 49275,
+     "requests": [
+      {
+       "bytes": 218016,
+       "messages": 11,
+       "summaries": 4
+      }
+     ],
+     "summarizerCalls": 1
+    },
+    {
+     "turn": 7,
+     "at": "01:02:55",
+     "answerChars": 49275,
+     "requests": [
+      {
+       "bytes": 267948,
+       "messages": 13,
+       "summaries": 5
+      }
+     ],
+     "summarizerCalls": 0
+    }
+   ]
+  },
+  {
+   "step": "S1 /eidnara-status",
+   "at": "01:02:59",
+   "typed": "/eidnara-status",
+   "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 54,504 / 150,000 tokens\n- Boundary: present\n- Coverage ordinal: 28\n- HistorySegments: 5\n- AWS credentials: environment ready\n- Context: 54.5k / 150k usable (36.3%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 43,869 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h303.0aRkP9/p3/work/shop\n- Memories: 4\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n### Model calls of Eidnara's daemon since it started, Dec 30, 2026, 1:02 AM\n- Summaries of this session: 2 calls, 90,406 tokens read, 872 output tokens, with the model's reasoning.\n- Not counted: what your harness calls itself, to read your messages for memory and for /eidnara-aug. A call or a report can be missing, so this is no bill."
+  },
+  {
+   "step": "S1 /eidnara-memory-mark list",
+   "at": "01:03:03",
+   "typed": "/eidnara-memory-mark list",
+   "said": "[notify] ## Eidnara Memory\n\n4 memories of /data/tsw/tmp/h303.0aRkP9/p3/work/shop, page 1 of 2.\n\n- mem_864f6506faa2a848b8410dd2f2243f6e\n  block: User stated: In this project we always run the changelog with the qvx04zed profile before …\n- mem_9b273e33a284bb9575017f10a31d30ec\n  block: User stated: In this project we always run the migration with the qvx03zed profile before …\n- mem_1a45bb35cc5b228273a13ff7c4e08ffb\n  block: User stated: In this project we always run the formatter with the qvx02zed profile before …\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 2\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  },
+  {
+   "step": "S1 closed",
+   "at": "01:03:03"
+  },
+  {
+   "step": "S2 opened",
+   "at": "01:03:04",
+   "ref": "/data/tsw/tmp/h303.0aRkP9/p3/.pi/agent/sessions/--data-tsw-tmp-h303.0aRkP9-p3-work-shop--/2026-12-30T01-03-03-975Z_01a2c478-d926-772b-b41c-b8a49aad0e13.jsonl",
+   "toldAtOpen": [
+    "[setStatus] eidnara: 0 (0%)"
+   ]
+  },
+  {
+   "step": "S2 hello",
+   "at": "01:03:04",
+   "typed": "Hello.",
+   "answered": "Noted.",
+   "toldUnasked": []
+  },
+  {
+   "step": "S2 sentence 5",
+   "at": "01:03:05",
+   "typed": "In this project we always run the release tag with the qvx05zed profile before a merge.",
+   "answered": "Noted.",
+   "toldUnasked": []
+  },
+  {
+   "step": "S2 sentence 6",
+   "at": "01:03:05",
+   "typed": "In this project we always run the staging deploy with the qvx06zed profile before a merge.",
+   "answered": "Noted.",
+   "toldUnasked": []
+  },
+  {
+   "step": "S2 sentence 7",
+   "at": "01:03:06",
+   "typed": "In this project we always run the smoke test with the qvx07zed profile before a merge.",
+   "answered": "Noted.",
+   "toldUnasked": []
+  },
+  {
+   "step": "S2 sentence 8",
+   "at": "01:03:06",
+   "typed": "In this project we always run the schema dump with the qvx08zed profile before a merge.",
+   "answered": "Noted.",
+   "toldUnasked": []
+  },
+  {
+   "step": "wait: sentences 5,6,7,8 read for memory",
+   "at": "01:03:09",
+   "extractorNamed": 4,
+   "of": 4
+  },
+  {
+   "step": "S2 search for sentence 5",
+   "at": "01:03:09",
+   "typed": "CALL eidnara_search {\"query\":\"release tag profile before a merge\"}",
+   "answered": "The tool answered 4614 characters.",
+   "toldUnasked": []
+  },
+  {
+   "step": "S2 search for sentence 6",
+   "at": "01:03:09",
+   "typed": "CALL eidnara_search {\"query\":\"staging deploy profile before a merge\"}",
+   "answered": "The tool answered 4617 characters.",
+   "toldUnasked": []
+  },
+  {
+   "step": "S2 search for sentence 7",
+   "at": "01:03:10",
+   "typed": "CALL eidnara_search {\"query\":\"smoke test profile before a merge\"}",
+   "answered": "The tool answered 4613 characters.",
+   "toldUnasked": []
+  },
+  {
+   "step": "S2 search for sentence 8",
+   "at": "01:03:10",
+   "typed": "CALL eidnara_search {\"query\":\"schema dump profile before a merge\"}",
+   "answered": "The tool answered 4614 characters.",
+   "toldUnasked": []
+  },
+  {
+   "step": "S2 filler until a summary stands in a request",
+   "at": "01:03:18",
+   "foldedAtTurn": 6,
+   "turns": [
+    {
+     "turn": 1,
+     "at": "01:03:11",
+     "answerChars": 49275,
+     "requests": [
+      {
+       "bytes": 41411,
+       "messages": 29,
+       "summaries": 0
+      }
+     ],
+     "summarizerCalls": 0
+    },
+    {
+     "turn": 2,
+     "at": "01:03:13",
+     "answerChars": 49275,
+     "requests": [
+      {
+       "bytes": 90829,
+       "messages": 31,
+       "summaries": 0
+      }
+     ],
+     "summarizerCalls": 0
+    },
+    {
+     "turn": 3,
+     "at": "01:03:14",
+     "answerChars": 49275,
+     "requests": [
+      {
+       "bytes": 140247,
+       "messages": 33,
+       "summaries": 0
+      }
+     ],
+     "summarizerCalls": 0
+    },
+    {
+     "turn": 4,
+     "at": "01:03:15",
+     "answerChars": 49275,
+     "requests": [
+      {
+       "bytes": 189665,
+       "messages": 35,
+       "summaries": 0
+      }
+     ],
+     "summarizerCalls": 0
+    },
+    {
+     "turn": 5,
+     "at": "01:03:16",
+     "answerChars": 49275,
+     "requests": [
+      {
+       "bytes": 239083,
+       "messages": 37,
+       "summaries": 0
+      }
+     ],
+     "summarizerCalls": 1
+    },
+    {
+     "turn": 6,
+     "at": "01:03:17",
+     "answerChars": 49275,
+     "requests": [
+      {
+       "bytes": 218592,
+       "messages": 11,
+       "summaries": 4
+      }
+     ],
+     "summarizerCalls": 1
+    },
+    {
+     "turn": 7,
+     "at": "01:03:18",
+     "answerChars": 49275,
+     "requests": [
+      {
+       "bytes": 268524,
+       "messages": 13,
+       "summaries": 5
+      }
+     ],
+     "summarizerCalls": 0
+    }
+   ]
+  },
+  {
+   "step": "S2 /eidnara-status",
+   "at": "01:03:22",
+   "typed": "/eidnara-status",
+   "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 54,648 / 150,000 tokens\n- Boundary: present\n- Coverage ordinal: 28\n- HistorySegments: 5\n- AWS credentials: environment ready\n- Context: 54.6k / 150k usable (36.4%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 43,869 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h303.0aRkP9/p3/work/shop\n- Memories: 8\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n### Model calls of Eidnara's daemon since it started, Dec 30, 2026, 1:02 AM\n- Summaries of this session: 2 calls, 93,106 tokens read, 879 output tokens, with the model's reasoning.\n- Not counted: what your harness calls itself, to read your messages for memory and for /eidnara-aug. A call or a report can be missing, so this is no bill."
+  },
+  {
+   "step": "S2 /eidnara-memory-mark list",
+   "at": "01:03:26",
+   "typed": "/eidnara-memory-mark list",
+   "said": "[notify] ## Eidnara Memory\n\n8 memories of /data/tsw/tmp/h303.0aRkP9/p3/work/shop, page 1 of 3.\n\n- mem_99f3e038ae4a94c4adb61111d6408207\n  block: User stated: In this project we always run the schema dump with the qvx08zed profile befor…\n- mem_aa0c7da3fc9d7b6c62850c2db5b91c1f\n  block: User stated: In this project we always run the smoke test with the qvx07zed profile before…\n- mem_99da73330b22ccce6ff1ab639fe89a60\n  block: User stated: In this project we always run the staging deploy with the qvx06zed profile be…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 2\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  },
+  {
+   "step": "S2 closed",
+   "at": "01:03:26"
+  },
+  {
+   "step": "S3 opened",
+   "at": "01:03:27",
+   "ref": "/data/tsw/tmp/h303.0aRkP9/p3/.pi/agent/sessions/--data-tsw-tmp-h303.0aRkP9-p3-work-shop--/2026-12-30T01-03-26-817Z_01a2c479-3260-74b2-9f0c-c99467edd1bd.jsonl",
+   "toldAtOpen": [
+    "[setStatus] eidnara: 0 (0%)"
+   ]
+  },
+  {
+   "step": "S3 hello",
+   "at": "01:03:27",
+   "typed": "Hello.",
+   "answered": "Noted.",
+   "toldUnasked": []
+  },
+  {
+   "step": "S3 sentence 9",
+   "at": "01:03:28",
+   "typed": "In this project we always run the license check with the qvx09zed profile before a merge.",
+   "answered": "Noted.",
+   "toldUnasked": []
+  },
+  {
+   "step": "S3 sentence 10",
+   "at": "01:03:28",
+   "typed": "In this project we always run the cache purge with the qvx10zed profile before a merge.",
+   "answered": "Noted.",
+   "toldUnasked": []
+  },
+  {
+   "step": "S3 sentence 11",
+   "at": "01:03:28",
+   "typed": "In this project we always run the index rebuild with the qvx11zed profile before a merge.",
+   "answered": "Noted.",
+   "toldUnasked": []
+  },
+  {
+   "step": "S3 sentence 12",
+   "at": "01:03:29",
+   "typed": "In this project we always run the fixture load with the qvx12zed profile before a merge.",
+   "answered": "Noted.",
+   "toldUnasked": []
+  },
+  {
+   "step": "wait: sentences 9,10,11,12 read for memory",
+   "at": "01:03:31",
+   "extractorNamed": 4,
+   "of": 4
+  },
+  {
+   "step": "S3 search for sentence 9",
+   "at": "01:03:32",
+   "typed": "CALL eidnara_search {\"query\":\"license check profile before a merge\"}",
+   "answered": "The tool answered 5758 characters.",
+   "toldUnasked": []
+  },
+  {
+   "step": "S3 search for sentence 10",
+   "at": "01:03:32",
+   "typed": "CALL eidnara_search {\"query\":\"cache purge profile before a merge\"}",
+   "answered": "The tool answered 5756 characters.",
+   "toldUnasked": []
+  },
+  {
+   "step": "S3 search for sentence 11",
+   "at": "01:03:33",
+   "typed": "CALL eidnara_search {\"query\":\"index rebuild profile before a merge\"}",
+   "answered": "The tool answered 5758 characters.",
+   "toldUnasked": []
+  },
+  {
+   "step": "S3 search for sentence 12",
+   "at": "01:03:33",
+   "typed": "CALL eidnara_search {\"query\":\"fixture load profile before a merge\"}",
+   "answered": "The tool answered 5757 characters.",
+   "toldUnasked": []
+  },
+  {
+   "step": "S3 filler until a summary stands in a request",
+   "at": "01:03:41",
+   "foldedAtTurn": 6,
+   "turns": [
+    {
+     "turn": 1,
+     "at": "01:03:34",
+     "answerChars": 49275,
+     "requests": [
+      {
+       "bytes": 46879,
+       "messages": 29,
+       "summaries": 0
+      }
+     ],
+     "summarizerCalls": 0
+    },
+    {
+     "turn": 2,
+     "at": "01:03:35",
+     "answerChars": 49275,
+     "requests": [
+      {
+       "bytes": 96297,
+       "messages": 31,
+       "summaries": 0
+      }
+     ],
+     "summarizerCalls": 0
+    },
+    {
+     "turn": 3,
+     "at": "01:03:36",
+     "answerChars": 49275,
+     "requests": [
+      {
+       "bytes": 145715,
+       "messages": 33,
+       "summaries": 0
+      }
+     ],
+     "summarizerCalls": 0
+    },
+    {
+     "turn": 4,
+     "at": "01:03:37",
+     "answerChars": 49275,
+     "requests": [
+      {
+       "bytes": 195133,
+       "messages": 35,
+       "summaries": 0
+      }
+     ],
+     "summarizerCalls": 0
+    },
+    {
+     "turn": 5,
+     "at": "01:03:39",
+     "answerChars": 49275,
+     "requests": [
+      {
+       "bytes": 244551,
+       "messages": 37,
+       "summaries": 0
+      }
+     ],
+     "summarizerCalls": 1
+    },
+    {
+     "turn": 6,
+     "at": "01:03:40",
+     "answerChars": 49275,
+     "requests": [
+      {
+       "bytes": 219160,
+       "messages": 11,
+       "summaries": 4
+      }
+     ],
+     "summarizerCalls": 1
+    },
+    {
+     "turn": 7,
+     "at": "01:03:41",
+     "answerChars": 49275,
+     "requests": [
+      {
+       "bytes": 269092,
+       "messages": 13,
+       "summaries": 5
+      }
+     ],
+     "summarizerCalls": 0
+    }
+   ]
+  },
+  {
+   "step": "S3 /eidnara-status",
+   "at": "01:03:45",
+   "typed": "/eidnara-status",
+   "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 54,790 / 150,000 tokens\n- Boundary: present\n- Coverage ordinal: 28\n- HistorySegments: 5\n- AWS credentials: environment ready\n- Context: 54.8k / 150k usable (36.5%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 43,869 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h303.0aRkP9/p3/work/shop\n- Memories: 12\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n### Model calls of Eidnara's daemon since it started, Dec 30, 2026, 1:02 AM\n- Summaries of this session: 2 calls, 92,011 tokens read, 880 output tokens, with the model's reasoning.\n- Not counted: what your harness calls itself, to read your messages for memory and for /eidnara-aug. A call or a report can be missing, so this is no bill."
+  },
+  {
+   "step": "S3 /eidnara-memory-mark list",
+   "at": "01:03:49",
+   "typed": "/eidnara-memory-mark list",
+   "said": "[notify] ## Eidnara Memory\n\n12 memories of /data/tsw/tmp/h303.0aRkP9/p3/work/shop, page 1 of 4.\n\n- mem_1805aa102530e243894bd905199e8d66\n  block: User stated: In this project we always run the fixture load with the qvx12zed profile befo…\n- mem_43c45ebe8812910347188e067588a818\n  block: User stated: In this project we always run the index rebuild with the qvx11zed profile bef…\n- mem_8b27f00cdfd6c71d840528d739220881\n  block: User stated: In this project we always run the cache purge with the qvx10zed profile befor…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 2\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  },
+  {
+   "step": "S3 closed",
+   "at": "01:03:49"
+  },
+  {
+   "step": "S4 opened",
+   "at": "01:03:49",
+   "ref": "/data/tsw/tmp/h303.0aRkP9/p3/.pi/agent/sessions/--data-tsw-tmp-h303.0aRkP9-p3-work-shop--/2026-12-30T01-03-49-573Z_01a2c479-8b44-7475-8826-63e5158b6fb7.jsonl",
+   "toldAtOpen": [
+    "[setStatus] eidnara: 0 (0%)"
+   ]
+  },
+  {
+   "step": "S4 hello",
+   "at": "01:03:50",
+   "typed": "Hello.",
+   "answered": "Noted.",
+   "toldUnasked": []
+  },
+  {
+   "step": "S4 sentence 13",
+   "at": "01:03:50",
+   "typed": "In this project we always run the nightly sweep with the qvx13zed profile before a merge.",
+   "answered": "Noted.",
+   "toldUnasked": []
+  },
+  {
+   "step": "S4 sentence 14",
+   "at": "01:03:51",
+   "typed": "In this project we always run the audit export with the qvx14zed profile before a merge.",
+   "answered": "Noted.",
+   "toldUnasked": []
+  },
+  {
+   "step": "S4 sentence 15",
+   "at": "01:03:51",
+   "typed": "In this project we always run the token refresh with the qvx15zed profile before a merge.",
+   "answered": "Noted.",
+   "toldUnasked": []
+  },
+  {
+   "step": "S4 sentence 16",
+   "at": "01:03:52",
+   "typed": "In this project we always run the queue drain with the qvx16zed profile before a merge.",
+   "answered": "Noted.",
+   "toldUnasked": []
+  },
+  {
+   "step": "wait: sentences 13,14,15,16 read for memory",
+   "at": "01:03:54",
+   "extractorNamed": 4,
+   "of": 4
+  },
+  {
+   "step": "S4 search for sentence 13",
+   "at": "01:03:55",
+   "typed": "CALL eidnara_search {\"query\":\"nightly sweep profile before a merge\"}",
+   "answered": "The tool answered 5770 characters.",
+   "toldUnasked": []
+  },
+  {
+   "step": "S4 search for sentence 14",
+   "at": "01:03:55",
+   "typed": "CALL eidnara_search {\"query\":\"audit export profile before a merge\"}",
+   "answered": "The tool answered 5769 characters.",
+   "toldUnasked": []
+  },
+  {
+   "step": "S4 search for sentence 15",
+   "at": "01:03:55",
+   "typed": "CALL eidnara_search {\"query\":\"token refresh profile before a merge\"}",
+   "answered": "The tool answered 5770 characters.",
+   "toldUnasked": []
+  },
+  {
+   "step": "S4 search for sentence 16",
+   "at": "01:03:56",
+   "typed": "CALL eidnara_search {\"query\":\"queue drain profile before a merge\"}",
+   "answered": "The tool answered 5768 characters.",
+   "toldUnasked": []
+  },
+  {
+   "step": "S4 filler until a summary stands in a request",
+   "at": "01:04:04",
+   "foldedAtTurn": 6,
+   "turns": [
+    {
+     "turn": 1,
+     "at": "01:03:57",
+     "answerChars": 49275,
+     "requests": [
+      {
+       "bytes": 47494,
+       "messages": 29,
+       "summaries": 0
+      }
+     ],
+     "summarizerCalls": 0
+    },
+    {
+     "turn": 2,
+     "at": "01:03:58",
+     "answerChars": 49275,
+     "requests": [
+      {
+       "bytes": 96912,
+       "messages": 31,
+       "summaries": 0
+      }
+     ],
+     "summarizerCalls": 0
+    },
+    {
+     "turn": 3,
+     "at": "01:03:59",
+     "answerChars": 49275,
+     "requests": [
+      {
+       "bytes": 146330,
+       "messages": 33,
+       "summaries": 0
+      }
+     ],
+     "summarizerCalls": 0
+    },
+    {
+     "turn": 4,
+     "at": "01:04:00",
+     "answerChars": 49275,
+     "requests": [
+      {
+       "bytes": 195748,
+       "messages": 35,
+       "summaries": 0
+      }
+     ],
+     "summarizerCalls": 0
+    },
+    {
+     "turn": 5,
+     "at": "01:04:01",
+     "answerChars": 49275,
+     "requests": [
+      {
+       "bytes": 245166,
+       "messages": 37,
+       "summaries": 0
+      }
+     ],
+     "summarizerCalls": 1
+    },
+    {
+     "turn": 6,
+     "at": "01:04:02",
+     "answerChars": 49275,
+     "requests": [
+      {
+       "bytes": 219725,
+       "messages": 11,
+       "summaries": 4
+      }
+     ],
+     "summarizerCalls": 1
+    },
+    {
+     "turn": 7,
+     "at": "01:04:04",
+     "answerChars": 49275,
+     "requests": [
+      {
+       "bytes": 269657,
+       "messages": 13,
+       "summaries": 5
+      }
+     ],
+     "summarizerCalls": 0
+    }
+   ]
+  },
+  {
+   "step": "S4 /eidnara-status",
+   "at": "01:04:08",
+   "typed": "/eidnara-status",
+   "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 54,932 / 150,000 tokens\n- Boundary: present\n- Coverage ordinal: 28\n- HistorySegments: 5\n- AWS credentials: environment ready\n- Context: 54.9k / 150k usable (36.6%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 43,869 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h303.0aRkP9/p3/work/shop\n- Memories: 16\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n### Model calls of Eidnara's daemon since it started, Dec 30, 2026, 1:02 AM\n- Summaries of this session: 2 calls, 92,122 tokens read, 880 output tokens, with the model's reasoning.\n- Not counted: what your harness calls itself, to read your messages for memory and for /eidnara-aug. A call or a report can be missing, so this is no bill."
+  },
+  {
+   "step": "S4 /eidnara-memory-mark list",
+   "at": "01:04:12",
+   "typed": "/eidnara-memory-mark list",
+   "said": "[notify] ## Eidnara Memory\n\n16 memories of /data/tsw/tmp/h303.0aRkP9/p3/work/shop, page 1 of 6.\n\n- mem_76a2abb2c2912d9d2cab458421b59619\n  block: User stated: In this project we always run the queue drain with the qvx16zed profile befor…\n- mem_e64340c2b26367f28a9ce122235cbb29\n  block: User stated: In this project we always run the token refresh with the qvx15zed profile bef…\n- mem_869d1206d6d1321e2848f5b157173e17\n  block: User stated: In this project we always run the audit export with the qvx14zed profile befo…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 2\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  },
+  {
+   "step": "S4 closed",
+   "at": "01:04:12"
+  },
+  {
+   "step": "S5 opened",
+   "at": "01:04:12",
+   "ref": "/data/tsw/tmp/h303.0aRkP9/p3/.pi/agent/sessions/--data-tsw-tmp-h303.0aRkP9-p3-work-shop--/2026-12-30T01-04-12-343Z_01a2c479-e437-7197-a2d6-32d14ae99dc2.jsonl",
+   "toldAtOpen": [
+    "[setStatus] eidnara: 0 (0%)"
+   ]
+  },
+  {
+   "step": "S5 hello",
+   "at": "01:04:13",
+   "typed": "Hello.",
+   "answered": "Noted.",
+   "toldUnasked": []
+  },
+  {
+   "step": "S5 sentence 17",
+   "at": "01:04:13",
+   "typed": "In this project we always run the backup copy with the qvx17zed profile before a merge.",
+   "answered": "Noted.",
+   "toldUnasked": []
+  },
+  {
+   "step": "S5 sentence 18",
+   "at": "01:04:14",
+   "typed": "In this project we always run the rollback drill with the qvx18zed profile before a merge.",
+   "answered": "Noted.",
+   "toldUnasked": []
+  },
+  {
+   "step": "wait: sentences 17,18 read for memory",
+   "at": "01:04:16",
+   "extractorNamed": 2,
+   "of": 2
+  },
+  {
+   "step": "S5 sentence 19",
+   "at": "01:04:17",
+   "typed": "In this project we always run the docs build with the qvx19zed profile before a merge.",
+   "answered": "Noted.",
+   "toldUnasked": [
+    "[notify] Eidnara could not read your last messages for memory: the provider refused the key. What still waits is tried again. `/eidnara-status` says how many."
+   ]
+  },
+  {
+   "step": "S5 sentence 20",
+   "at": "01:04:17",
+   "typed": "In this project we always run the quota report with the qvx20zed profile before a merge.",
+   "answered": "Noted.",
+   "toldUnasked": []
+  },
+  {
+   "step": "S5 search for sentence 17",
+   "at": "01:04:18",
+   "typed": "CALL eidnara_search {\"query\":\"backup copy profile before a merge\"}",
+   "answered": "The tool answered 5776 characters.",
+   "toldUnasked": []
+  },
+  {
+   "step": "S5 search for sentence 18",
+   "at": "01:04:18",
+   "typed": "CALL eidnara_search {\"query\":\"rollback drill profile before a merge\"}",
+   "answered": "The tool answered 5779 characters.",
+   "toldUnasked": []
+  },
+  {
+   "step": "S5 filler until a summary stands in a request",
+   "at": "01:04:26",
+   "foldedAtTurn": 6,
+   "turns": [
+    {
+     "turn": 1,
+     "at": "01:04:19",
+     "answerChars": 49275,
+     "requests": [
+      {
+       "bytes": 34777,
+       "messages": 21,
+       "summaries": 0
+      }
+     ],
+     "summarizerCalls": 0
+    },
+    {
+     "turn": 2,
+     "at": "01:04:20",
+     "answerChars": 49275,
+     "requests": [
+      {
+       "bytes": 84195,
+       "messages": 23,
+       "summaries": 0
+      }
+     ],
+     "summarizerCalls": 0
+    },
+    {
+     "turn": 3,
+     "at": "01:04:21",
+     "answerChars": 49275,
+     "requests": [
+      {
+       "bytes": 133613,
+       "messages": 25,
+       "summaries": 0
+      }
+     ],
+     "summarizerCalls": 0
+    },
+    {
+     "turn": 4,
+     "at": "01:04:22",
+     "answerChars": 49275,
+     "requests": [
+      {
+       "bytes": 183031,
+       "messages": 27,
+       "summaries": 0
+      }
+     ],
+     "summarizerCalls": 0
+    },
+    {
+     "turn": 5,
+     "at": "01:04:24",
+     "answerChars": 49275,
+     "requests": [
+      {
+       "bytes": 232449,
+       "messages": 29,
+       "summaries": 0
+      }
+     ],
+     "summarizerCalls": 1
+    },
+    {
+     "turn": 6,
+     "at": "01:04:25",
+     "answerChars": 49275,
+     "requests": [
+      {
+       "bytes": 269072,
+       "messages": 12,
+       "summaries": 3
+      }
+     ],
+     "summarizerCalls": 1
+    },
+    {
+     "turn": 7,
+     "at": "01:04:26",
+     "answerChars": 49275,
+     "requests": [
+      {
+       "bytes": 318490,
+       "messages": 14,
+       "summaries": 3
+      }
+     ],
+     "summarizerCalls": 1
+    }
+   ]
+  },
+  {
+   "step": "S5 /eidnara-status",
+   "at": "01:04:30",
+   "typed": "/eidnara-status",
+   "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 67,268 / 150,000 tokens\n- Boundary: present\n- Coverage ordinal: 19\n- HistorySegments: 5\n- AWS credentials: environment ready\n- Context: 67.3k / 150k usable (44.8%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 54,820 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h303.0aRkP9/p3/work/shop\n- Memories: 18\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 43 messages wait to be read for memory, the oldest since Dec 30, 2026, 1:04 AM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.\n\n### Model calls of Eidnara's daemon since it started, Dec 30, 2026, 1:02 AM\n- Summaries of this session: 3 calls, 139,916 tokens read, 885 output tokens, with the model's reasoning.\n- Not counted: what your harness calls itself, to read your messages for memory and for /eidnara-aug. A call or a report can be missing, so this is no bill."
+  },
+  {
+   "step": "S5 /eidnara-memory-mark list",
+   "at": "01:04:34",
+   "typed": "/eidnara-memory-mark list",
+   "said": "[notify] ## Eidnara Memory\n\n18 memories of /data/tsw/tmp/h303.0aRkP9/p3/work/shop, page 1 of 6.\n\n- mem_16d09164c82dd849e414ec865fcd2075\n  block: User stated: In this project we always run the rollback drill with the qvx18zed profile be…\n- mem_eead11f94f7ad7ece3332b4779c26b08\n  block: User stated: In this project we always run the backup copy with the qvx17zed profile befor…\n- mem_76a2abb2c2912d9d2cab458421b59619\n  block: User stated: In this project we always run the queue drain with the qvx16zed profile befor…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 2\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  },
+  {
+   "step": "S5 closed",
+   "at": "01:04:34"
+  }
+ ],
+ "ended": "2026-12-30T01:04:34.304Z",
+ "failcaptureStands": true
+}

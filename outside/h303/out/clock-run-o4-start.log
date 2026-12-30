@@ -1,0 +1,25 @@
+--- [01:21:04] the daemon stopped, on the host's clock | eidnara daemon stop
+Daemon stop: stopped (stopped)
+--- [01:21:06] a session under the moved clock: status | /eidnara-status
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 48 messages wait to be read for memory, the oldest since Dec 30, 2026, 1:18 AM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour. || 
+--- [01:21:06] what it told at its start | 
+
+--- [01:21:07] daemon status, under the moved clock | eidnara daemon status
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 42, leased 0, retrying 6, paused 0, prepared 0; oldest 2 min; sampled 32 d ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (no_required_consumer)
+Check compatibility.daemon: pass (healthy)
+Check compatibility.epochs: pass (healthy)
+Check compatibility.modules: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Check readiness.kernel: warn (no_required_consumer)
+Check readiness.local_embeddings: pass (healthy)
+Check readiness.storage: pass (healthy)
+Check readiness.transport: pass (healthy)
+Versions: release=

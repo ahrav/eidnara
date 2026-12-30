@@ -1,0 +1,27 @@
+{
+ "person": "o3",
+ "probe": "turn",
+ "began": "2026-12-30T01:07:45.021Z",
+ "acts": [
+  {
+   "at": "01:07:47",
+   "what": "a new session's turn",
+   "typed": "Hello.",
+   "said": "Noted."
+  },
+  {
+   "at": "01:07:55",
+   "what": "what it told",
+   "typed": "",
+   "said": ""
+  },
+  {
+   "at": "01:07:56",
+   "what": "rows of session s1 in the Memory Store behind the turn",
+   "typed": "tables",
+   "said": "tags.source_bytes: 8 rows by session_id: ses_d3b861137ffeP15dyFqpwx3aOZ=4, ses_d3b865b4affedK5cZL7oA421rz=4\ntotal rows that hold ses_d3b86ac65ffe0z1Af8nui9PG2L: 8; tables: 55\n"
+  }
+ ],
+ "scan": "opencode data (opencode.db)          47 47 63 65 44 42 59 61 52 51 54 56 38 38 38 38 19 23 2 3\nmemory store (context/store.db*)     14 14 22 22 27 27 35 35 30 30 30 30 21 21 21 21 12 12 5 5\nkernel artifact files                2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 . .\nkernel store (kernel.sqlite*)        3 3 3 6 6 6 3 3 3 3 3 3 3 3 3 9 6 3 . .\n",
+ "ended": "2026-12-30T01:08:02.082Z"
+}

@@ -1,0 +1,14 @@
+--- a message that names a file, and the agent reads it | read
+The tool answered 46 characters.
+--- the agent writes a note | eidnara_note
+The tool answered 26 characters.
+--- the agent writes a memory with its tool | eidnara_memory
+The tool answered 116 characters.
+--- what it told | 
+
+-- scan
+pi session files                     18 18 26 26 18 18 26 26 22 22 22 22 14 14 14 14 7 7 3 3
+memory store (context/store.db*)     34 34 42 42 33 33 41 41 36 36 36 36 27 27 27 27 18 18 5 5
+kernel artifact files                2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 . .
+kernel store (kernel.sqlite*)        3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 12 12 9 . .
+

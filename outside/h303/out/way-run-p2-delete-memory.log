@@ -1,0 +1,9 @@
+WAY p2 delete-memory pi 00:58:33
+-- before
+kernel artifact files                2 2 2 2 . 2 2 2 2 2 2 2 2 2 2 2 2 2 . .
+kernel store (kernel.sqlite*)        3 3 3 3 i 3 3 3 3 3 3 3 3 3 3 3 3 3 . .
+-- behind
+kernel store (kernel.sqlite*)        i i i i i i i i i i i i i i i i i i . .
+-- look: block -
+   search -
+   list -

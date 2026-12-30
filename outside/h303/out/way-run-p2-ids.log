@@ -1,0 +1,12 @@
+WAY p2 ids (no look) 00:52:00
+-- before
+pi session files                     18 18 26 26 18 18 26 26 22 22 22 22 14 14 14 14 6 6 2 2
+memory store (context/store.db*)     26 26 34 34 25 25 33 33 28 28 28 28 19 19 19 19 10 10 6 6
+kernel artifact files                2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 . .
+kernel store (kernel.sqlite*)        3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 12 9 6 . .
+-- behind
+pi session files                     18 18 26 26 18 18 26 26 22 22 22 22 14 14 14 14 6 6 2 2
+memory store (context/store.db*)     26 26 34 34 25 25 33 33 28 28 28 28 19 19 19 19 10 10 6 6
+kernel artifact files                2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 . .
+kernel store (kernel.sqlite*)        3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 12 9 6 . .
+

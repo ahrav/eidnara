@@ -1,0 +1,23 @@
+{
+ "person": "p2",
+ "way": "erase",
+ "began": "2026-12-30T00:52:52.225Z",
+ "acts": [
+  {
+   "at": "00:52:56",
+   "what": "erase-record",
+   "typed": "node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h303.0aRkP9/p2/work/shop --key mem_8de33e72186b9d9c030a4312005be8ec --operator me",
+   "said": "{\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"}\neidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed\n",
+   "exit": 1
+  },
+  {
+   "at": "00:52:59",
+   "what": "erase-record again (1)",
+   "typed": "node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h303.0aRkP9/p2/work/shop --key mem_8de33e72186b9d9c030a4312005be8ec --operator me",
+   "said": "{\"joined\":[],\"state\":\"done\"}\neidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed\n",
+   "exit": 0
+  }
+ ],
+ "scanBefore": "pi session files                     18 18 26 26 18 18 26 26 22 22 22 22 14 14 14 14 6 6 2 2\nmemory store (context/store.db*)     26 26 34 34 25 25 33 33 28 28 28 28 19 19 19 19 10 10 5 5\nkernel artifact files                2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 . .\nkernel store (kernel.sqlite*)        3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 9 9 6 . .\n",
+ "scanBehind": "pi session files                     18 18 26 26 18 18 26 26 22 22 22 22 14 14 14 14 6 6 2 2\nmemory store (context/store.db*)     26 26 34 34 25 25 33 33 28 28 28 28 19 19 19 19 10 10 5 5\nkernel artifact files                2 2 2 2 . 2 2 2 2 2 2 2 2 2 2 2 2 2 . .\nkernel store (kernel.sqlite*)        3 3 3 3 i 3 3 3 3 3 3 3 3 3 3 3 3 3 . .\n"
+}

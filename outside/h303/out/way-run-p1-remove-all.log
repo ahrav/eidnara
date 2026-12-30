@@ -1,0 +1,10 @@
+WAY p1 remove-all pi 00:58:59
+-- before
+pi session files                     22 22 22 28 16 30 28 28 158 214 220 220 222 222 222 222 214 214 2 2
+memory store (context/store.db*)     31 31 31 41 25 42 40 40 166 222 228 228 233 233 233 233 224 224 5 5
+kernel store (kernel.sqlite*)        i i i i i i i i i i i i i i i i i i . .
+-- behind
+pi session files                     22 22 22 28 16 30 28 28 158 214 220 220 222 222 222 222 214 214 2 2
+-- look: block -
+   search -
+   list -

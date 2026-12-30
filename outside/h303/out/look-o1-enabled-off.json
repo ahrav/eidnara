@@ -1,0 +1,29 @@
+{
+ "person": "o1",
+ "label": "enabled-off",
+ "at": "2026-12-30T00:48:39.504Z",
+ "session": "ses_d3b9457b5ffevTx4WvY2uow02S",
+ "toldAtOpen": [],
+ "helloAnswer": "Noted.",
+ "block": [],
+ "blockText": "",
+ "firstRequestMarks": [],
+ "search": {
+  "qvx33zed": {
+   "found": false,
+   "others": [],
+   "head": ""
+  },
+  "qvx34zed": {
+   "found": false,
+   "others": [],
+   "head": ""
+  }
+ },
+ "list": {},
+ "listPages": [
+  "{\"name\":\"UnknownError\",\"data\":{\"message\":\"Unexpected server error. Check server logs for details.\",\"ref\":\"err_a3dade0f\"}}"
+ ],
+ "status": "{\"name\":\"UnknownError\",\"data\":{\"message\":\"Unexpected server error. Check server logs for details.\",\"ref\":\"err_d2fd5481\"}}",
+ "told": []
+}

@@ -1,0 +1,30 @@
+{
+ "person": "p3",
+ "way": "delete-memory",
+ "began": "2026-12-30T01:10:39.011Z",
+ "acts": [
+  {
+   "at": "01:10:43",
+   "what": "delete-memory",
+   "typed": "node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace delete-memory --workspace any --directory /data/tsw/tmp/h303.0aRkP9/p3/work/shop --operator me",
+   "said": "{\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"}\neidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file\n",
+   "exit": 1
+  },
+  {
+   "at": "01:10:46",
+   "what": "delete-memory again (1)",
+   "typed": "node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace delete-memory --workspace any --directory /data/tsw/tmp/h303.0aRkP9/p3/work/shop --operator me",
+   "said": "{\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"}\neidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file\n",
+   "exit": 1
+  },
+  {
+   "at": "01:10:49",
+   "what": "delete-memory again (2)",
+   "typed": "node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace delete-memory --workspace any --directory /data/tsw/tmp/h303.0aRkP9/p3/work/shop --operator me",
+   "said": "{\"joined\":[],\"state\":\"done\"}\neidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file\n",
+   "exit": 0
+  }
+ ],
+ "scanBefore": "pi session files                     18 18 26 26 18 18 26 26 22 22 22 22 14 14 14 14 7 7 3 3\nmemory store (context/store.db*)     28 28 36 36 27 27 35 35 30 30 30 30 21 21 21 21 12 12 5 5\nkernel artifact files                2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 . .\nkernel store (kernel.sqlite*)        3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 12 12 9 . .\n",
+ "scanBehind": "pi session files                     18 18 26 26 18 18 26 26 22 22 22 22 14 14 14 14 7 7 3 3\nmemory store (context/store.db*)     28 28 36 36 27 27 35 35 30 30 30 30 21 21 21 21 12 12 5 5\nkernel store (kernel.sqlite*)        i i i i i i i i i i i i i i i i i i . .\n"
+}

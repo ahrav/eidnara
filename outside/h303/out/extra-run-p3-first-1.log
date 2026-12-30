@@ -1,0 +1,15 @@
+--- the new session's first request | Hello.
+made-up words in the request: qvx01zed,qvx02zed,qvx03zed,qvx04zed,qvx05zed,qvx06zed,qvx07zed,qvx08zed,qvx09zed,qvx10zed,qvx11zed,qvx12zed,qvx13zed,qvx14zed,qvx15zed,qvx16zed,qvx17zed,qvx18zed,qvx41zed,qvx42zed
+in the block: qvx01zed,qvx02zed,qvx03zed,qvx04zed,qvx05zed,qvx06zed,qvx07zed,qvx08zed,qvx09zed,qvx10zed,qvx11zed,qvx12zed,qvx13zed,qvx14zed,qvx15zed,qvx16zed,qvx17zed,qvx18zed,qvx41zed,qvx42zed
+block lines with 41, 42 or 43: docs/qvx41zed-notes.md (the agent used it in 1 earlier session, last on 2026-12-30; last changed 2026-12-30T01:07Z on disk) || mem_0d9901561f0c3282255a85c205488652: User stated: CALL eidnara_note {\"action\":\"write\",\"content\":\"qvx42zed note: the importer fails on rows with an empty price\"} [2026-12-30T01:07Z]
+elsewhere: -
+--- the agent reads its notes | eidnara_note read all
+The tool answered 52 characters.
+--- what the note tool answered (as the next request holds it) | 
+no qvx42zed in the tool's answer
+-- scan
+pi session files                     18 18 26 26 18 18 26 26 22 22 22 22 14 14 14 14 7 7 3 3
+memory store (context/store.db*)     35 35 43 43 34 34 42 42 37 37 37 37 28 28 28 28 19 19 5 5
+kernel artifact files                2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 . .
+kernel store (kernel.sqlite*)        3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 12 12 9 . .
+

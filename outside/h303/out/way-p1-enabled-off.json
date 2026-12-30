@@ -1,0 +1,23 @@
+{
+ "person": "p1",
+ "way": "enabled-off",
+ "began": "2026-12-30T00:48:28.016Z",
+ "acts": [
+  {
+   "at": "00:48:31",
+   "what": "the user file",
+   "typed": "/data/tsw/tmp/h303.0aRkP9/p1/.config/eidnara/eidnara.jsonc",
+   "said": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    }\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  },\n  \"enabled\": false\n}\n"
+  }
+ ],
+ "scanBefore": "pi session files                     22 22 22 28 16 30 28 28 154 210 216 216 218 218 218 218 210 210 2 2\nmemory store (context/store.db*)     31 31 31 47 25 48 46 46 168 224 230 230 235 245 235 235 231 236 5 5\nkernel artifact files                2 2 2 2 . 2 2 2 2 2 2 2 2 2 2 2 2 2 . .\nkernel store (kernel.sqlite*)        3 3 3 3 i 3 3 3 3 3 3 3 3 3 3 3 3 3 . .\n",
+ "scanBehind": "pi session files                     22 22 22 28 16 30 28 28 154 210 216 216 218 218 218 218 210 210 2 2\nmemory store (context/store.db*)     31 31 31 47 25 48 46 46 168 224 230 230 235 245 235 235 231 236 5 5\nkernel artifact files                2 2 2 2 . 2 2 2 2 2 2 2 2 2 2 2 2 2 . .\nkernel store (kernel.sqlite*)        3 3 3 3 i 3 3 3 3 3 3 3 3 3 3 3 3 3 . .\n",
+ "look": {
+  "block": [],
+  "searchFound": [],
+  "listed": [],
+  "toldAtOpen": [],
+  "told": []
+ },
+ "ended": "2026-12-30T00:48:45.833Z"
+}

@@ -1,0 +1,13 @@
+WAY o1 delete-memory opencode 00:49:59
+-- before
+opencode data (opencode.db)          62 57 58 100 31 55 71 73 342 463 470 472 493 496 482 507 513 512 2 2
+memory store (context/store.db*)     31 31 31 41 25 32 40 40 170 228 228 228 233 233 233 233 224 224 5 5
+kernel artifact files                2 2 2 2 . 2 2 2 2 2 2 2 2 2 2 2 2 2 . .
+kernel store (kernel.sqlite*)        3 3 3 3 i 3 3 3 3 3 3 3 3 3 3 3 3 3 . .
+-- behind
+opencode data (opencode.db)          62 57 58 100 31 55 71 73 342 463 470 472 493 496 482 507 513 512 2 2
+memory store (context/store.db*)     31 31 31 41 25 32 40 40 170 228 228 228 233 233 233 233 224 224 5 5
+kernel store (kernel.sqlite*)        i i i i i i i i i i i i i i i i i i . .
+-- look: block -
+   search -
+   list -

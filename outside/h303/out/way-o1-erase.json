@@ -1,0 +1,90 @@
+{
+ "person": "o1",
+ "way": "erase",
+ "began": "2026-12-30T00:42:38.894Z",
+ "acts": [
+  {
+   "at": "00:42:45",
+   "what": "erase-record",
+   "typed": "node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h303.0aRkP9/o1/work/shop --key mem_147ffad950aea0b514632bb526bcef84 --operator me",
+   "said": "{\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"}\neidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed\n",
+   "exit": 1
+  },
+  {
+   "at": "00:42:48",
+   "what": "erase-record again (1)",
+   "typed": "node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h303.0aRkP9/o1/work/shop --key mem_147ffad950aea0b514632bb526bcef84 --operator me",
+   "said": "{\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"}\neidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed\n",
+   "exit": 1
+  },
+  {
+   "at": "00:42:51",
+   "what": "erase-record again (2)",
+   "typed": "node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h303.0aRkP9/o1/work/shop --key mem_147ffad950aea0b514632bb526bcef84 --operator me",
+   "said": "{\"joined\":[],\"state\":\"done\"}\neidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed\n",
+   "exit": 0
+  }
+ ],
+ "scanBefore": "opencode data (opencode.db)          76 60 75 105 64 65 81 83 219 303 307 308 291 291 311 334 324 324 2 2\nmemory store (context/store.db*)     32 32 40 43 34 34 42 42 109 151 151 151 142 142 142 142 133 133 5 5\nkernel artifact files                2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 . .\nkernel store (kernel.sqlite*)        3 3 3 3 3 3 3 3 3 3 3 3 6 6 3 3 3 3 . .\n",
+ "scanBehind": "opencode data (opencode.db)          75 60 75 105 63 64 80 82 226 310 315 316 299 299 319 342 332 332 2 2\nmemory store (context/store.db*)     32 32 40 43 34 34 42 42 109 151 151 151 142 142 142 142 133 133 5 5\nkernel artifact files                2 2 2 2 . 2 2 2 2 2 2 2 2 2 2 2 2 2 . .\nkernel store (kernel.sqlite*)        3 3 3 3 i 3 3 3 3 3 3 3 3 3 3 3 3 3 . .\n",
+ "look": {
+  "block": [
+   "qvx24zed",
+   "qvx26zed",
+   "qvx27zed",
+   "qvx28zed",
+   "qvx29zed",
+   "qvx30zed",
+   "qvx31zed",
+   "qvx32zed",
+   "qvx33zed",
+   "qvx34zed",
+   "qvx35zed",
+   "qvx36zed",
+   "qvx37zed",
+   "qvx38zed"
+  ],
+  "searchFound": [
+   "qvx24zed",
+   "qvx26zed",
+   "qvx27zed",
+   "qvx28zed",
+   "qvx29zed",
+   "qvx30zed",
+   "qvx31zed",
+   "qvx32zed",
+   "qvx33zed",
+   "qvx34zed",
+   "qvx35zed",
+   "qvx36zed",
+   "qvx37zed",
+   "qvx38zed"
+  ],
+  "listed": [
+   "qvx21zed",
+   "qvx24zed",
+   "qvx26zed",
+   "qvx27zed",
+   "qvx28zed",
+   "qvx29zed",
+   "qvx30zed",
+   "qvx31zed",
+   "qvx32zed",
+   "qvx33zed",
+   "qvx34zed",
+   "qvx35zed",
+   "qvx36zed",
+   "qvx37zed",
+   "qvx38zed"
+  ],
+  "toldAtOpen": [],
+  "told": [
+   "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
+   "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
+   "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
+   "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
+   "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+  ]
+ },
+ "ended": "2026-12-30T00:43:09.123Z"
+}

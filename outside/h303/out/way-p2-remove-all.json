@@ -1,0 +1,43 @@
+{
+ "person": "p2",
+ "way": "remove-all",
+ "began": "2026-12-30T00:58:33.778Z",
+ "acts": [
+  {
+   "at": "00:58:38",
+   "what": "eidnara daemon stop",
+   "typed": "eidnara daemon stop",
+   "said": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0\n",
+   "exit": 0
+  },
+  {
+   "at": "00:58:38",
+   "what": "eidnara daemon status",
+   "typed": "eidnara daemon status",
+   "said": "Daemon status: stopped (not_running)\nRemediation: run_daemon_start\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0\n",
+   "exit": 1
+  },
+  {
+   "at": "00:58:38",
+   "what": "deleted, as the section lists",
+   "typed": "rm -rf",
+   "said": "/data/tsw/tmp/h303.0aRkP9/p2/.local/share/eidnara\n/data/tsw/tmp/h303.0aRkP9/p2/.local/share/.eidnara-coordination\n/data/tsw/tmp/h303.0aRkP9/t/p2/eidnara-1001\n"
+  }
+ ],
+ "scanBefore": "kernel store (kernel.sqlite*)        i i i i i i i i i i i i i i i i i i . .\n",
+ "scanBehind": "",
+ "look": {
+  "block": [],
+  "searchFound": [],
+  "listed": [],
+  "toldAtOpen": [
+   "[setStatus] eidnara: 0 (0%)"
+  ],
+  "told": [
+   "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet.",
+   "[notify] ## Eidnara Memory\n\n/data/tsw/tmp/h303.0aRkP9/p2/work/shop has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model ",
+   "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 7,870 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 7.9k / 150k usable (5.2%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 69 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h303.0aRkP9/p2/work/shop\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+  ]
+ },
+ "ended": "2026-12-30T00:58:59.861Z"
+}

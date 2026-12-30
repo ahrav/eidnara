@@ -1,0 +1,4 @@
+block of this session: 04,06,07,08,09,10,11,12,13,14,15,16,17,18
+summarizer call: 184523 bytes, body logged cut; words outside <new_messages>: 04,06,07,08,09,10,11,12,13,14,15,16,17,18; inside: -
+summarizer call: 181812 bytes, body logged cut; words outside <new_messages>: 04,06,07,08,09,10,11,12,13,14,15,16,17,18; inside: -
+other callers in this cell: refused-host, conversation, memory_capture, history_summarizer

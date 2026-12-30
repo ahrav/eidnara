@@ -1,0 +1,1 @@
+[{"after":"eidnara:","send":"/resume"},{"after":"/resume","send":"<ENTER>"},{"after":"ctrl+d delete","send":"<DOWN><DOWN><DOWN><DOWN><DOWN><DOWN>"},{"after":"","send":"<CTRL-D>"},{"after":"Delete session?","send":"<ENTER>"},{"after":"","send":"<ESC>"},{"after":"","send":"/eidnara-forget"},{"after":"/eidnara-forget","send":"<ENTER>"}]

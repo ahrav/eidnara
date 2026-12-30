@@ -1,0 +1,15 @@
+{
+ "person": "o4",
+ "way": "ocdel-s2",
+ "began": "2026-12-30T01:22:38.097Z",
+ "acts": [
+  {
+   "at": "01:22:44",
+   "what": "delete session S2 in OpenCode",
+   "typed": "DELETE /session/ses_d3b7a0135ffeRTCtYLTCrue84W",
+   "said": "200 true"
+  }
+ ],
+ "scanBefore": "opencode data (opencode.db)          55 53 69 74 47 49 66 73 56 57 58 58 38 42 44 46 34 27 4 14\nmemory store (context/store.db*)     12 12 20 20 25 25 33 33 28 28 28 28 19 19 19 19 10 10 15 15\nkernel artifact files                11 11 19 19 17 19 27 27 23 23 23 23 15 15 15 15 7 7 1 1\nkernel store (kernel.sqlite*)        3 3 3 3 i 3 3 3 3 3 3 3 3 3 3 3 3 3 d d\n",
+ "scanBehind": "opencode data (opencode.db)          55 53 69 71 48 50 67 71 60 61 61 61 38 42 44 46 31 24 4 14\nmemory store (context/store.db*)     3 3 11 11 11 11 19 19 28 28 28 28 19 19 19 19 10 10 6 6\nkernel artifact files                3 3 11 11 8 11 19 19 23 23 23 23 15 15 15 15 7 7 1 1\nkernel store (kernel.sqlite*)        3 3 3 3 i 3 3 3 3 3 3 3 3 3 3 3 3 3 d d\n"
+}

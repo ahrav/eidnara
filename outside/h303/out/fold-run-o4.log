@@ -1,0 +1,4 @@
+block of this session: 24,26,27,28,29,30,31,32,33,34,35,36,37,38
+summarizer call: 183335 bytes, body logged cut; words outside <new_messages>: 24,26,27,28,29,30,31,32,33,34,35,36,37,38; inside: -
+summarizer call: 180711 bytes, body logged cut; words outside <new_messages>: 24,26,27,28,29,30,31,32,33,34,35,36,37,38; inside: -
+other callers in this cell: title, conversation, memory_capture, memory_capture-refused, history_summarizer

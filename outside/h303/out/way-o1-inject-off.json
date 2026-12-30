@@ -1,0 +1,48 @@
+{
+ "person": "o1",
+ "way": "inject-off",
+ "began": "2026-12-30T00:47:35.825Z",
+ "acts": [
+  {
+   "at": "00:47:41",
+   "what": "the user file",
+   "typed": "/data/tsw/tmp/h303.0aRkP9/o1/.config/eidnara/eidnara.jsonc",
+   "said": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    },\n    \"auto_inject\": {\n      \"enabled\": false\n    }\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  }\n}\n"
+  }
+ ],
+ "scanBefore": "opencode data (opencode.db)          62 56 61 110 35 59 75 77 338 463 472 474 472 476 497 522 513 512 2 2\nmemory store (context/store.db*)     31 31 31 40 25 31 39 39 161 219 219 219 224 224 224 224 215 215 5 5\nkernel artifact files                2 2 2 2 . 2 2 2 2 2 2 2 2 2 2 2 2 2 . .\nkernel store (kernel.sqlite*)        3 3 3 3 i 3 3 3 3 3 3 3 3 3 3 3 3 3 . .\n",
+ "scanBehind": "opencode data (opencode.db)          62 56 61 110 35 59 75 77 338 463 472 474 472 476 497 522 513 512 2 2\nmemory store (context/store.db*)     31 31 31 40 25 31 39 39 161 219 219 219 224 224 224 224 215 215 5 5\nkernel artifact files                2 2 2 2 . 2 2 2 2 2 2 2 2 2 2 2 2 2 . .\nkernel store (kernel.sqlite*)        3 3 3 3 i 3 3 3 3 3 3 3 3 3 3 3 3 3 . .\n",
+ "look": {
+  "block": [],
+  "searchFound": [
+   "qvx33zed",
+   "qvx34zed"
+  ],
+  "listed": [
+   "qvx21zed",
+   "qvx24zed",
+   "qvx26zed",
+   "qvx27zed",
+   "qvx28zed",
+   "qvx29zed",
+   "qvx30zed",
+   "qvx31zed",
+   "qvx32zed",
+   "qvx33zed",
+   "qvx34zed",
+   "qvx35zed",
+   "qvx36zed",
+   "qvx37zed",
+   "qvx38zed"
+  ],
+  "toldAtOpen": [],
+  "told": [
+   "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
+   "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
+   "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
+   "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
+   "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+  ]
+ },
+ "ended": "2026-12-30T00:47:50.882Z"
+}

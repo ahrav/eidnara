@@ -1,0 +1,36 @@
+{
+ "person": "p4",
+ "way": "drop",
+ "began": "2026-12-30T01:19:28.593Z",
+ "acts": [
+  {
+   "at": "01:19:37",
+   "what": "status before",
+   "typed": "/eidnara-status",
+   "said": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 43 messages wait to be read for memory, the oldest since Dec 30, 2026, 1:17 AM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.\n[setStatus] Memory capture: unconfirmed\n[notify] Eidnara could not read your last messages for memory: the provider refused the key. What still waits is tried again. `/eidnara-status` says how many.\n[setStatus] Memory capture: unconfirmed"
+  },
+  {
+   "at": "01:19:41",
+   "what": "drop-waiting: first answer",
+   "typed": "/eidnara-memory-mark drop-waiting",
+   "said": "[confirm] Drop 43 messages :: Drop 43 messages of this project in Pi (\"/data/tsw/tmp/h303.0aRkP9/p4/work/shop\") that wait to be read for memory? A long one counts as several. One that a model gives back before you answer is dropped as well. Capture makes no memory of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again, and so can the session itself where you delete it and bring it back. The drop keeps a model from reading them for memory, but for one that is at a model already. Where Eidnara manages a session's context window, their words also stay in that session's stored history in Eidnara's store until you delete the session and run /eidnara-forget, or the store is removed, as the README says under \"Deleting what is stored of one Pi session\".",
+   "dialogs": [
+    "[confirm] Drop 43 messages :: Drop 43 messages of this project in Pi (\"/data/tsw/tmp/h303.0aRkP9/p4/work/shop\") that wait to be read for memory? A long one counts as several. One that a model gives back before you answer is dropped as well. Capture makes no memory of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again, and so can the session itself where you delete it and bring it back. The drop keeps a model from reading them for memory, but for one that is at a model already. Where Eidnara manages a session's context window, their words also stay in that session's stored history in Eidnara's store until you delete the session and run /eidnara-forget, or the store is removed, as the README says under \"Deleting what is stored of one Pi session\"."
+   ]
+  },
+  {
+   "at": "01:19:46",
+   "what": "status behind",
+   "typed": "/eidnara-status",
+   "said": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+  },
+  {
+   "at": "01:19:46",
+   "what": "the scripted provider takes the reading for memory again",
+   "typed": "(seat) rm failcapture",
+   "said": ""
+  }
+ ],
+ "scanBefore": "pi session files                     18 18 26 26 18 18 26 26 22 22 22 22 14 14 14 14 6 6 2 2\nmemory store (context/store.db*)     26 26 34 34 25 25 33 33 28 28 28 28 19 19 19 19 10 10 6 6\nkernel artifact files                19 19 27 27 19 19 27 27 23 23 23 23 15 15 15 15 7 7 1 1\nkernel store (kernel.sqlite*)        3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 d d\n",
+ "scanBehind": "pi session files                     18 18 26 26 18 18 26 26 22 22 22 22 14 14 14 14 6 6 2 2\nmemory store (context/store.db*)     26 26 34 34 25 25 33 33 28 28 28 28 19 19 19 19 10 10 5 5\nkernel artifact files                19 19 27 27 19 19 27 27 23 23 23 23 15 15 15 15 7 7 1 1\nkernel store (kernel.sqlite*)        3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 d d\n"
+}

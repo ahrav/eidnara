@@ -1,0 +1,12 @@
+WAY o4 ids (no look) 01:19:08
+-- before
+opencode data (opencode.db)          56 54 71 73 50 50 67 71 58 59 60 60 40 46 50 51 36 26 2 12
+memory store (context/store.db*)     26 26 34 34 25 25 33 33 28 28 28 28 19 19 19 19 10 10 6 6
+kernel artifact files                19 19 27 27 19 19 27 27 23 23 23 23 15 15 15 15 7 7 1 1
+kernel store (kernel.sqlite*)        3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 d d
+-- behind
+opencode data (opencode.db)          52 50 67 69 46 46 63 67 54 55 56 56 36 40 43 45 30 22 2 12
+memory store (context/store.db*)     26 26 34 34 25 25 33 33 28 28 28 28 19 19 19 19 10 10 6 6
+kernel artifact files                19 19 27 27 19 19 27 27 23 23 23 23 15 15 15 15 7 7 1 1
+kernel store (kernel.sqlite*)        3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 d d
+

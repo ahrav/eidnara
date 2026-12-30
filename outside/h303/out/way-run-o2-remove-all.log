@@ -1,0 +1,9 @@
+WAY o2 remove-all opencode 00:58:55
+-- before
+opencode data (opencode.db)          36 35 51 52 33 33 49 50 45 47 45 47 29 30 30 30 10 10 2 2
+kernel store (kernel.sqlite*)        i i i i i i i i i i i i i i i i i i . .
+-- behind
+opencode data (opencode.db)          36 35 51 52 33 33 49 50 45 47 45 47 29 30 30 30 10 10 2 2
+-- look: block -
+   search -
+   list -

@@ -1,0 +1,33 @@
+{
+ "person": "o2",
+ "way": "ocdel-s1345",
+ "began": "2026-12-30T00:55:18.275Z",
+ "acts": [
+  {
+   "at": "00:55:24",
+   "what": "delete session S1 in OpenCode",
+   "typed": "DELETE /session/ses_d3b94f277ffemqXs11atQoLCXM",
+   "said": "200 true"
+  },
+  {
+   "at": "00:55:27",
+   "what": "delete session S3 in OpenCode",
+   "typed": "DELETE /session/ses_d3b9456a3ffeF925x19F9WVc3u",
+   "said": "200 true"
+  },
+  {
+   "at": "00:55:30",
+   "what": "delete session S4 in OpenCode",
+   "typed": "DELETE /session/ses_d3b941092ffep3NGKGS7c6Lmoq",
+   "said": "200 true"
+  },
+  {
+   "at": "00:55:33",
+   "what": "delete session S5 in OpenCode",
+   "typed": "DELETE /session/ses_d3b93c635ffe1Vi98iJH22cheh",
+   "said": "200 true"
+  }
+ ],
+ "scanBefore": "opencode data (opencode.db)          50 49 66 65 43 44 61 64 51 52 50 52 35 35 35 35 20 20 2 9\nmemory store (context/store.db*)     17 17 25 25 11 11 19 19 28 28 28 28 19 19 19 19 10 10 5 5\nkernel artifact files                2 2 2 2 . 2 2 2 2 2 2 2 2 2 2 2 2 2 . .\nkernel store (kernel.sqlite*)        3 3 3 3 i 3 3 3 3 3 3 3 3 3 3 3 3 3 . .\n",
+ "scanBehind": "opencode data (opencode.db)          56 55 72 71 38 38 54 55 57 57 57 59 39 41 47 52 26 29 3 10\nkernel artifact files                2 2 2 2 . 2 2 2 2 2 2 2 2 2 2 2 2 2 . .\nkernel store (kernel.sqlite*)        3 3 3 3 i 3 3 3 3 3 3 3 3 3 3 3 3 3 . .\n"
+}

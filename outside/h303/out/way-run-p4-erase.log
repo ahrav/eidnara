@@ -1,0 +1,12 @@
+WAY p4 erase (no look) 01:22:37
+-- before
+pi session files                     8 8 16 16 18 18 26 26 22 22 22 22 14 14 14 14 6 6 2 2
+memory store (context/store.db*)     12 12 20 20 25 25 33 33 28 28 28 28 19 19 19 19 10 10 5 5
+kernel artifact files                11 11 19 19 19 19 27 27 23 23 23 23 15 15 15 15 7 7 1 1
+kernel store (kernel.sqlite*)        3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 d d
+-- behind
+pi session files                     8 8 16 16 18 18 26 26 22 22 22 22 14 14 14 14 6 6 2 2
+memory store (context/store.db*)     12 12 20 20 25 25 33 33 28 28 28 28 19 19 19 19 10 10 5 5
+kernel artifact files                11 11 19 19 17 19 27 27 23 23 23 23 15 15 15 15 7 7 1 1
+kernel store (kernel.sqlite*)        3 3 3 3 i 3 3 3 3 3 3 3 3 3 3 3 3 3 d d
+

@@ -1,0 +1,40 @@
+{
+ "person": "o1",
+ "way": "delete-memory",
+ "began": "2026-12-30T00:49:30.519Z",
+ "acts": [
+  {
+   "at": "00:49:36",
+   "what": "delete-memory",
+   "typed": "node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace delete-memory --workspace any --directory /data/tsw/tmp/h303.0aRkP9/o1/work/shop --operator me",
+   "said": "{\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"}\neidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file\n",
+   "exit": 1
+  },
+  {
+   "at": "00:49:39",
+   "what": "delete-memory again (1)",
+   "typed": "node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace delete-memory --workspace any --directory /data/tsw/tmp/h303.0aRkP9/o1/work/shop --operator me",
+   "said": "{\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"}\neidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file\n",
+   "exit": 1
+  },
+  {
+   "at": "00:49:42",
+   "what": "delete-memory again (2)",
+   "typed": "node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace delete-memory --workspace any --directory /data/tsw/tmp/h303.0aRkP9/o1/work/shop --operator me",
+   "said": "{\"joined\":[],\"state\":\"done\"}\neidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file\n",
+   "exit": 0
+  }
+ ],
+ "scanBefore": "opencode data (opencode.db)          62 57 58 100 31 55 71 73 342 463 470 472 493 496 482 507 513 512 2 2\nmemory store (context/store.db*)     31 31 31 41 25 32 40 40 170 228 228 228 233 233 233 233 224 224 5 5\nkernel artifact files                2 2 2 2 . 2 2 2 2 2 2 2 2 2 2 2 2 2 . .\nkernel store (kernel.sqlite*)        3 3 3 3 i 3 3 3 3 3 3 3 3 3 3 3 3 3 . .\n",
+ "scanBehind": "opencode data (opencode.db)          62 57 58 100 31 55 71 73 342 463 470 472 493 496 482 507 513 512 2 2\nmemory store (context/store.db*)     31 31 31 41 25 32 40 40 170 228 228 228 233 233 233 233 224 224 5 5\nkernel store (kernel.sqlite*)        i i i i i i i i i i i i i i i i i i . .\n",
+ "look": {
+  "block": [],
+  "searchFound": [],
+  "listed": [],
+  "toldAtOpen": [],
+  "told": [
+   "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+  ]
+ },
+ "ended": "2026-12-30T00:49:59.199Z"
+}

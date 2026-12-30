@@ -1,0 +1,112 @@
+{
+ "person": "o1",
+ "way": "drop",
+ "began": "2026-12-30T00:40:10.231Z",
+ "acts": [
+  {
+   "at": "00:40:17",
+   "what": "status before",
+   "typed": "/eidnara-status",
+   "said": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 95 messages wait to be read for memory, the oldest since Dec 30, 2026, 12:35 AM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour."
+  },
+  {
+   "at": "00:40:17",
+   "what": "drop-waiting: first answer",
+   "typed": "/eidnara-memory-mark drop-waiting",
+   "said": "Eidnara Memory: Confirmation Needed\n\nDrop 95 messages of this project in OpenCode (\"/data/tsw/tmp/h303.0aRkP9/o1/work/shop\") that wait to be read for memory? A long one counts as several. One that a model gives back before you answer is dropped as well. Capture makes no memory of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again, and so can the session itself where you delete it and bring it back. The drop keeps a model from reading them for memory, but for one that is at a model already. Where Eidnara manages a session's context window, their words also stay in that session's stored history in Eidnara's store until you delete the session in OpenCode.\n\nNothing was dropped. To drop them, run:\n/eidnara-memory-mark drop-waiting up-to-348-a0ba3e4d86762431 --yes",
+   "dialogs": []
+  },
+  {
+   "at": "00:40:17",
+   "what": "drop-waiting: the line that ends in --yes",
+   "typed": "/eidnara-memory-mark drop-waiting up-to-348-a0ba3e4d86762431 --yes",
+   "said": "Eidnara Memory: Dropped\n\n95 messages of this project in OpenCode (\"/data/tsw/tmp/h303.0aRkP9/o1/work/shop\") dropped. A long one counts as several. Capture makes no memory of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again, and so can the session itself where you delete it and bring it back. The drop keeps a model from reading them for memory, but for one that is at a model already. Where Eidnara manages a session's context window, their words also stay in that session's stored history in Eidnara's store until you delete the session in OpenCode.\n\nA message that was already on its way to a model is not stopped. The drop changes no setting: what Eidnara takes in from now on, also a message that you typed a moment ago, goes the way it went before.\n\nOpenCode still has its sessions: one that you open again sends its history to the model that you then use."
+  },
+  {
+   "at": "00:40:18",
+   "what": "status behind",
+   "typed": "/eidnara-status",
+   "said": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+  },
+  {
+   "at": "00:40:19",
+   "what": "the scripted provider takes the reading for memory again",
+   "typed": "(seat) rm failcapture",
+   "said": ""
+  }
+ ],
+ "scanBefore": "opencode data (opencode.db)          54 55 70 70 43 43 59 64 100 132 133 134 115 117 143 170 156 155 2 2\nmemory store (context/store.db*)     41 41 49 49 40 40 48 48 71 87 87 87 78 78 78 86 77 77 6 6\nkernel artifact files                2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 . .\nkernel store (kernel.sqlite*)        3 3 3 3 3 3 3 3 3 3 3 3 6 6 3 9 9 3 . .\n",
+ "scanBehind": "opencode data (opencode.db)          51 52 67 67 40 40 56 58 105 137 138 139 120 122 149 177 163 162 2 2\nmemory store (context/store.db*)     29 29 37 37 28 28 36 36 53 69 69 69 60 60 60 60 51 51 5 5\nkernel artifact files                2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 . .\nkernel store (kernel.sqlite*)        3 3 3 3 3 3 3 3 3 3 3 3 6 6 3 9 9 3 . .\n",
+ "look": {
+  "block": [
+   "qvx21zed",
+   "qvx22zed",
+   "qvx23zed",
+   "qvx24zed",
+   "qvx25zed",
+   "qvx26zed",
+   "qvx27zed",
+   "qvx28zed",
+   "qvx29zed",
+   "qvx30zed",
+   "qvx31zed",
+   "qvx32zed",
+   "qvx33zed",
+   "qvx34zed",
+   "qvx35zed",
+   "qvx36zed",
+   "qvx37zed",
+   "qvx38zed"
+  ],
+  "searchFound": [
+   "qvx21zed",
+   "qvx22zed",
+   "qvx23zed",
+   "qvx24zed",
+   "qvx25zed",
+   "qvx26zed",
+   "qvx27zed",
+   "qvx28zed",
+   "qvx29zed",
+   "qvx30zed",
+   "qvx31zed",
+   "qvx32zed",
+   "qvx33zed",
+   "qvx34zed",
+   "qvx35zed",
+   "qvx36zed",
+   "qvx37zed",
+   "qvx38zed"
+  ],
+  "listed": [
+   "qvx21zed",
+   "qvx22zed",
+   "qvx23zed",
+   "qvx24zed",
+   "qvx25zed",
+   "qvx26zed",
+   "qvx27zed",
+   "qvx28zed",
+   "qvx29zed",
+   "qvx30zed",
+   "qvx31zed",
+   "qvx32zed",
+   "qvx33zed",
+   "qvx34zed",
+   "qvx35zed",
+   "qvx36zed",
+   "qvx37zed",
+   "qvx38zed"
+  ],
+  "toldAtOpen": [],
+  "told": [
+   "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
+   "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
+   "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
+   "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
+   "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
+   "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+  ]
+ },
+ "ended": "2026-12-30T00:40:36.645Z"
+}

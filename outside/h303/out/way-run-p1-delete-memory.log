@@ -1,0 +1,13 @@
+WAY p1 delete-memory pi 00:49:58
+-- before
+pi session files                     22 22 22 28 16 30 28 28 158 214 220 220 222 222 222 222 214 214 2 2
+memory store (context/store.db*)     31 31 31 41 25 42 40 40 166 222 228 228 233 233 233 233 224 224 5 5
+kernel artifact files                2 2 2 2 . 2 2 2 2 2 2 2 2 2 2 2 2 2 . .
+kernel store (kernel.sqlite*)        3 3 3 3 i 3 3 3 3 3 3 3 3 3 3 3 3 3 . .
+-- behind
+pi session files                     22 22 22 28 16 30 28 28 158 214 220 220 222 222 222 222 214 214 2 2
+memory store (context/store.db*)     31 31 31 41 25 42 40 40 166 222 228 228 233 233 233 233 224 224 5 5
+kernel store (kernel.sqlite*)        i i i i i i i i i i i i i i i i i i . .
+-- look: block -
+   search -
+   list -

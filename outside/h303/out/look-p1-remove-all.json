@@ -1,0 +1,125 @@
+{
+ "person": "p1",
+ "label": "remove-all",
+ "at": "2026-12-30T00:58:39.062Z",
+ "session": "/data/tsw/tmp/h303.0aRkP9/p1/.pi/agent/sessions/--data-tsw-tmp-h303.0aRkP9-p1-work-shop--/2026-12-30T00-58-38-830Z_01a2c474-cd6d-7628-886a-ce4ba87a15eb.jsonl",
+ "toldAtOpen": [
+  "[setStatus] eidnara: 0 (0%)"
+ ],
+ "helloAnswer": "Noted.",
+ "block": [],
+ "blockText": "",
+ "firstRequestMarks": [],
+ "search": {
+  "qvx01zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_145\",\"content\":[{\"text\":\"§4§ Error: Memory is unavailable while the store opens; it becomes available once opening completes.\"}],\"status\":\"error\"}"
+  },
+  "qvx02zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_146\",\"content\":[{\"text\":\"§7§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nNo results found for \\\"formatter profile before a merge\\\" in the memories of /data/tsw/tmp/h303.0aRkP9/p1/work/shop.\"}],\"status\":\"succes"
+  },
+  "qvx03zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_147\",\"content\":[{\"text\":\"§10§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nNo results found for \\\"migration profile before a merge\\\" in the memories of /data/tsw/tmp/h303.0aRkP9/p1/work/shop.\"}],\"status\":\"succe"
+  },
+  "qvx04zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_148\",\"content\":[{\"text\":\"§13§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nNo results found for \\\"changelog profile before a merge\\\" in the memories of /data/tsw/tmp/h303.0aRkP9/p1/work/shop.\"}],\"status\":\"succe"
+  },
+  "qvx05zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_149\",\"content\":[{\"text\":\"§16§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nNo results found for \\\"release tag profile before a merge\\\" in the memories of /data/tsw/tmp/h303.0aRkP9/p1/work/shop.\"}],\"status\":\"suc"
+  },
+  "qvx06zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_150\",\"content\":[{\"text\":\"§19§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nNo results found for \\\"staging deploy profile before a merge\\\" in the memories of /data/tsw/tmp/h303.0aRkP9/p1/work/shop.\"}],\"status\":\""
+  },
+  "qvx07zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_151\",\"content\":[{\"text\":\"§22§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nNo results found for \\\"smoke test profile before a merge\\\" in the memories of /data/tsw/tmp/h303.0aRkP9/p1/work/shop.\"}],\"status\":\"succ"
+  },
+  "qvx08zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_152\",\"content\":[{\"text\":\"§25§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nNo results found for \\\"schema dump profile before a merge\\\" in the memories of /data/tsw/tmp/h303.0aRkP9/p1/work/shop.\"}],\"status\":\"suc"
+  },
+  "qvx09zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_153\",\"content\":[{\"text\":\"§28§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nNo results found for \\\"license check profile before a merge\\\" in the memories of /data/tsw/tmp/h303.0aRkP9/p1/work/shop.\"}],\"status\":\"s"
+  },
+  "qvx10zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_154\",\"content\":[{\"text\":\"§31§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nNo results found for \\\"cache purge profile before a merge\\\" in the memories of /data/tsw/tmp/h303.0aRkP9/p1/work/shop.\"}],\"status\":\"suc"
+  },
+  "qvx11zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_155\",\"content\":[{\"text\":\"§34§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nNo results found for \\\"index rebuild profile before a merge\\\" in the memories of /data/tsw/tmp/h303.0aRkP9/p1/work/shop.\"}],\"status\":\"s"
+  },
+  "qvx12zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_156\",\"content\":[{\"text\":\"§37§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nNo results found for \\\"fixture load profile before a merge\\\" in the memories of /data/tsw/tmp/h303.0aRkP9/p1/work/shop.\"}],\"status\":\"su"
+  },
+  "qvx13zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_157\",\"content\":[{\"text\":\"§40§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nNo results found for \\\"nightly sweep profile before a merge\\\" in the memories of /data/tsw/tmp/h303.0aRkP9/p1/work/shop.\"}],\"status\":\"s"
+  },
+  "qvx14zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_158\",\"content\":[{\"text\":\"§43§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nNo results found for \\\"audit export profile before a merge\\\" in the memories of /data/tsw/tmp/h303.0aRkP9/p1/work/shop.\"}],\"status\":\"su"
+  },
+  "qvx15zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_159\",\"content\":[{\"text\":\"§46§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nNo results found for \\\"token refresh profile before a merge\\\" in the memories of /data/tsw/tmp/h303.0aRkP9/p1/work/shop.\"}],\"status\":\"s"
+  },
+  "qvx16zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_160\",\"content\":[{\"text\":\"§49§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nNo results found for \\\"queue drain profile before a merge\\\" in the memories of /data/tsw/tmp/h303.0aRkP9/p1/work/shop.\"}],\"status\":\"suc"
+  },
+  "qvx17zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_161\",\"content\":[{\"text\":\"§52§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nNo results found for \\\"backup copy profile before a merge\\\" in the memories of /data/tsw/tmp/h303.0aRkP9/p1/work/shop.\"}],\"status\":\"suc"
+  },
+  "qvx18zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_162\",\"content\":[{\"text\":\"§55§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nNo results found for \\\"rollback drill profile before a merge\\\" in the memories of /data/tsw/tmp/h303.0aRkP9/p1/work/shop.\"}],\"status\":\""
+  },
+  "qvx19zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_163\",\"content\":[{\"text\":\"§58§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nNo results found for \\\"docs build profile before a merge\\\" in the memories of /data/tsw/tmp/h303.0aRkP9/p1/work/shop.\"}],\"status\":\"succ"
+  },
+  "qvx20zed": {
+   "found": false,
+   "others": [],
+   "head": "{\"toolUseId\":\"tooluse_h303_164\",\"content\":[{\"text\":\"§61§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nNo results found for \\\"quota report profile before a merge\\\" in the memories of /data/tsw/tmp/h303.0aRkP9/p1/work/shop.\"}],\"status\":\"su"
+  }
+ },
+ "list": {},
+ "listPages": [
+  "[notify] ## Eidnara Memory\n\n/data/tsw/tmp/h303.0aRkP9/p1/work/shop has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here."
+ ],
+ "status": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 7,879 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 7.9k / 150k usable (5.3%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 69 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h303.0aRkP9/p1/work/shop\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+ "told": [
+  "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet.",
+  "[notify] ## Eidnara Memory\n\n/data/tsw/tmp/h303.0aRkP9/p1/work/shop has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model ",
+  "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 7,879 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 7.9k / 150k usable (5.3%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 69 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h303.0aRkP9/p1/work/shop\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+ ]
+}

@@ -1,0 +1,14 @@
+WAY p1 restore pi 00:49:20
+-- before
+pi session files                     22 22 22 28 16 30 28 28 154 210 216 216 218 218 218 218 210 210 2 2
+memory store (context/store.db*)     31 31 31 47 25 48 46 46 168 224 230 230 235 245 235 235 231 236 5 5
+kernel artifact files                2 2 2 2 . 2 2 2 2 2 2 2 2 2 2 2 2 2 . .
+kernel store (kernel.sqlite*)        3 3 3 3 i 3 3 3 3 3 3 3 3 3 3 3 3 3 . .
+-- behind
+pi session files                     22 22 22 28 16 30 28 28 154 210 216 216 218 218 218 218 210 210 2 2
+memory store (context/store.db*)     31 31 31 47 25 48 46 46 168 224 230 230 235 245 235 235 231 236 5 5
+kernel artifact files                2 2 2 2 . 2 2 2 2 2 2 2 2 2 2 2 2 2 . .
+kernel store (kernel.sqlite*)        3 3 3 3 i 3 3 3 3 3 3 3 3 3 3 3 3 3 . .
+-- look: block qvx04zed,qvx06zed,qvx07zed,qvx08zed,qvx09zed,qvx10zed,qvx11zed,qvx12zed,qvx13zed,qvx14zed,qvx15zed,qvx16zed,qvx17zed,qvx18zed
+   search qvx13zed,qvx14zed
+   list qvx01zed,qvx04zed,qvx06zed,qvx07zed,qvx08zed,qvx09zed,qvx10zed,qvx11zed,qvx12zed,qvx13zed,qvx14zed,qvx15zed,qvx16zed,qvx17zed,qvx18zed

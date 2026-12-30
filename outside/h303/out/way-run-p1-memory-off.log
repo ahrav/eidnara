@@ -1,0 +1,14 @@
+WAY p1 memory-off pi 00:48:27
+-- before
+pi session files                     22 22 22 28 16 30 28 28 154 210 216 216 218 218 218 218 210 210 2 2
+memory store (context/store.db*)     31 31 31 40 25 41 39 39 161 217 223 223 228 228 228 228 219 219 5 5
+kernel artifact files                2 2 2 2 . 2 2 2 2 2 2 2 2 2 2 2 2 2 . .
+kernel store (kernel.sqlite*)        3 3 3 3 i 3 3 3 3 3 3 3 3 3 3 3 3 3 . .
+-- behind
+pi session files                     22 22 22 28 16 30 28 28 154 210 216 216 218 218 218 218 210 210 2 2
+memory store (context/store.db*)     31 31 31 40 25 41 39 39 161 217 223 223 228 228 228 228 219 219 5 5
+kernel artifact files                2 2 2 2 . 2 2 2 2 2 2 2 2 2 2 2 2 2 . .
+kernel store (kernel.sqlite*)        3 3 3 3 i 3 3 3 3 3 3 3 3 3 3 3 3 3 . .
+-- look: block -
+   search -
+   list -
