@@ -92,7 +92,8 @@ impl host_runtime::model_execution::backend::LlmExecutionBackend for IdleBackend
 }
 
 /// The host refuses the send of a review for the session's key or address. No model has seen it, so the attempt is charged nothing. Neither has one where the start ends on its deadline ahead of the send, while its route is still to open; behind the send it can have.
-#[tokio::test(flavor = "current_thread")]
+/// The clock is paused, so it moves only once each task waits: a loaded machine spends none of the deadline.
+#[tokio::test(flavor = "current_thread", start_paused = true)]
 async fn a_review_that_the_host_refuses_for_the_session_was_not_sent() {
     use crate::history_summarizer_producer::host_terminal_for_test;
     use crate::memory_reviewer::host_execution::HostFailure;
@@ -121,12 +122,7 @@ async fn a_review_that_the_host_refuses_for_the_session_was_not_sent() {
             addresses_of("pi"),
             MODEL.to_owned(),
         );
-        let limit = if error == SendError::Deadline {
-            200
-        } else {
-            30_000
-        };
-        let deadline = tokio::time::Instant::now() + Duration::from_millis(limit);
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
         let failed = host
             .unwrap()
             .complete(
@@ -6403,6 +6399,40 @@ async fn a_review_neither_sends_nor_writes_once_the_users_file_was_changed() {
     }
 }
 
+/// A pass whose first look at the user's file has no answer ends at its read of the session and is not counted. One whose look ahead of the request has none has gone on: it sends nothing and is counted. The session stays to be reviewed in both.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_file_that_does_not_answer_leaves_a_pass_uncounted_at_the_session_read_alone() {
+    let later = "Branches are cut on Tuesdays from now on.";
+    for (unanswered, passes) in [(0, 0), (1, 1)] {
+        let rig = thursday_stated().await;
+        rig.publish_later("later-1", 1_700_000_000_000, later).await;
+        rig.settle_capture().await;
+        rig.answers(&[&change("s1", "replaced", "m1", later, "user", "high")]);
+        let mut worker = rig.restarted();
+        let (file, looks) = (
+            rig.handler.capture_consent.clone(),
+            std::sync::atomic::AtomicUsize::new(0),
+        );
+        let consent = crate::memory_capture::UserConsent::of(move || {
+            if looks.fetch_add(1, Ordering::SeqCst) == unanswered {
+                return crate::memory_capture::switch::CaptureWord::Unanswered;
+            }
+            file.word()
+        });
+        Arc::get_mut(&mut worker).unwrap().switched.capture_consent = consent;
+        assert!(rig.store.capture_mark().is_ok(), "enabling state");
+        worker.drain(&CancellationToken::new()).await;
+        assert_eq!(detection_attempts(&rig).len(), 1, "look {unanswered}");
+        assert_eq!(rig.session_counts(), [1 + passes, 1, 0]);
+
+        worker.end_detection_waits_for_test();
+        worker.drain(&CancellationToken::new()).await;
+        assert_eq!(detection_attempts(&rig).len(), 2, "look {unanswered}");
+        assert_eq!(rig.session_counts(), [2 + passes, 2, 0]);
+        assert!(rig.block().await.contains(&stated(later)));
+    }
+}
+
 /// The user's edit that turns the review on falls between the two questions that stand ahead of a request: whether the review is on, and which messages may be read. The message is of the time before that edit, so it is not sent.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_edit_that_turns_the_review_on_opens_no_message_from_before_it() {
@@ -7980,6 +8010,11 @@ async fn a_failed_request_counts_unless_the_host_rules_a_model_out() {
         ),
         ("pi provider ended the response without an answer", None, 1),
         (
+            "opencode provider reported an error inside its answer (overloaded_error) before it exited with status 1",
+            None,
+            1,
+        ),
+        (
             "provider returned 401",
             Some((ErrorClass::AuthRequired, ErrorScope::Model)),
             1,
@@ -8093,6 +8128,19 @@ async fn runs_that_reach_no_provider_spend_the_attempts_and_count_no_request() {
         );
         rig.worker.end_detection_waits_for_test();
     }
+    // The stored receipt states the request that the pass issued, whatever the new count makes of it.
+    let kernel = rig.handler.kernel.kernel_store().unwrap();
+    let receipt: String = rusqlite::Connection::open(kernel.db_path_for_test())
+        .unwrap()
+        .query_row(
+            "SELECT CAST(result_payload AS TEXT) FROM operation_receipts
+              WHERE operation_key LIKE '%#pass#%'
+                AND CAST(result_payload AS TEXT) LIKE '%exhausted: true%'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert!(receipt.contains(" requests: 1,"), "{receipt}");
     rig.answers(&[&change("s1", "replaced", "m1", later, "user", "high")]);
     rig.drain().await;
     assert_eq!(detection_attempts(&rig).len(), 4, "and it is asked no more");
@@ -8118,6 +8166,59 @@ async fn three_routes_that_do_not_open_leave_the_session_to_be_reviewed() {
     assert_eq!(rig.drain().await, 1);
     assert_eq!(rig.session_counts(), [5, 2, 0]);
     assert!(rig.block().await.contains(&stated(later)));
+}
+
+/// A pass that meets a message whose verdict or text cannot be read has gone on with its session: it sends no request and is counted. Once the message reads again, the session is reviewed.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_pass_that_meets_an_unreadable_message_sends_nothing_and_is_counted() {
+    let later = "Branches are cut on Tuesdays from now on.";
+    for damaged in ["verdict", "text"] {
+        let rig = thursday_stated().await;
+        let kernel = rig.handler.kernel.kernel_store().unwrap();
+        let root = kernel.db_path_for_test().parent().unwrap().to_owned();
+        let tip = kernel.tip().unwrap();
+        rig.publish_later("later-1", 1_700_000_000_000, later).await;
+        rig.settle_capture().await;
+        let db = rusqlite::Connection::open(kernel.db_path_for_test()).unwrap();
+        let digests: Vec<String> = db
+            .prepare(
+                "SELECT DISTINCT artifact_digest FROM evidence_meta WHERE created_commit_seq>?1",
+            )
+            .unwrap()
+            .query_map([tip], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert!(!digests.is_empty(), "the message has a text of its own");
+        // The table that each verdict on a text asks for its purge, or the stored text itself, is away for one pass.
+        let turn = |is_away: bool| {
+            if damaged == "verdict" {
+                let names = ["artifact_purge_tombstones", "away"];
+                let [from, to] = if is_away { names } else { [names[1], names[0]] };
+                let rename = format!("ALTER TABLE {from} RENAME TO {to}");
+                return db.execute_batch(&rename).unwrap();
+            }
+            for digest in &digests {
+                let shard = root.join("artifacts/objects").join(&digest[..2]);
+                let names = [shard.join(&digest[2..]), shard.join("away")];
+                let [from, to] = if is_away { [0, 1] } else { [1, 0] };
+                std::fs::rename(&names[from], &names[to]).unwrap();
+            }
+        };
+        rig.answers(&[&change("s1", "replaced", "m1", later, "user", "high")]);
+
+        turn(true);
+        rig.drain().await;
+        assert_eq!(detection_attempts(&rig).len(), 1, "{damaged}");
+        assert_eq!(rig.session_counts(), [2, 1, 0], "{damaged}");
+
+        turn(false);
+        rig.worker.end_detection_waits_for_test();
+        rig.drain().await;
+        assert_eq!(detection_attempts(&rig).len(), 2, "{damaged}");
+        assert_eq!(rig.session_counts(), [3, 2, 0], "{damaged}");
+        assert!(rig.block().await.contains(&stated(later)), "{damaged}");
+    }
 }
 
 /// A pass over more statements than one request lists sends several, and each of them counts.

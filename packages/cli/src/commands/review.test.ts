@@ -1193,6 +1193,7 @@ describe("the session review in the status", () => {
         for (const config of [
             { history_summarizer: chain },
             { memory_reviewer: { enabled: false, model: "prov/reviewer" } },
+            { principal: "a colleague", history_summarizer: chain },
         ]) {
             const off = personsFile(config);
             expect(ofReview(await statusText(off))).toEqual([
@@ -1431,13 +1432,21 @@ describe("the session review in the status", () => {
         }
     });
 
-    test("each counter of a ready block prints once under its own name, in the list's order", async () => {
+    test("the whole status of a ready block is its named lines, with no derived figure and no project", async () => {
         const values = STATUS_COUNTERS.map((name, index) => [name, 100 + index] as const);
         const block = { memory_reviewer_state: "ready", ...Object.fromEntries(values) };
         const lines = await statusText(undefined, block);
-        expect(lines.filter((line) => /^[a-z_]+: /.test(line))).toEqual(
-            values.map(([name, value]) => `${name}: ${value}`),
-        );
+        const [passes, requests, givenUp] = values.slice(-3).map(([, value]) => value);
+        expect(lines).toEqual([
+            "Host health: ok",
+            "MemoryReviewer store: ready",
+            "Activation (disclosure admission, not application): unreported",
+            "Session review: off; you have no configuration file.",
+            "Sampled at: unavailable",
+            ...values.map(([name, value]) => `${name}: ${value}`),
+            `Session review since the daemon started: ${passes} passes, ${requests} requests sent, ${givenUp} sessions given up (last at unavailable).`,
+            "The other counters are overlapping populations over the whole data home, not a total, a ratio, or a per-project view.",
+        ]);
     });
 
     test("--json prints the block as decoded and does not look at the person's file", async () => {
