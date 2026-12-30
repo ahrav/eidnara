@@ -3,9 +3,9 @@ import type { CompactionEntry, SessionEntry } from "@earendil-works/pi-coding-ag
 import { shownPlainText } from "@eidnara/opencode/config/schema/eidnara";
 import {
     behindBlock,
-    endsInMemory,
     lacksHistory,
     summariesSince,
+    withoutMemoryBlock,
 } from "@eidnara/opencode/hooks/context/history-blocks";
 import type { SummaryWait } from "@eidnara/opencode/hooks/context/request-ahead";
 import {
@@ -311,19 +311,6 @@ export interface PiEviction {
 interface Acknowledged {
     boundary: TransformBoundary;
     summary: string;
-}
-
-/**
- * An m0 text without the `<project-memory>` block that ends it, or `undefined` where the block does
- * not begin. The wire document gives the block that place. The daemon escapes its rows, so the last
- * opening tag is the block's own. A mask that begins ahead of the block can take that tag along and
- * leave rows behind it.
- */
-function withoutMemoryBlock(m0: string): string | undefined {
-    if (!endsInMemory(m0)) return m0;
-    const opening = m0.lastIndexOf("\n\n<project-memory>\n");
-    if (opening >= 0) return m0.slice(0, opening);
-    return m0.startsWith("<project-memory>\n") ? "" : undefined;
 }
 
 /**

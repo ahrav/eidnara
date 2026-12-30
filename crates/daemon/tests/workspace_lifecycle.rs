@@ -2,7 +2,8 @@
 //! 7.16): LC1, no file under the data root holds the text of an erased record in any revision once the erase answers
 //! `done`, but for what the section puts outside the operation; LC2, another workspace's rows and answers stand byte for byte; LC3, the key answers `missing`, and a
 //! repeated erase or write takes effect once. `evidence` holds what the three ends of evidence, an erase among them, leave
-//! in a rebuilt search family, in a copy of the data home and in another workspace (issue #2025).
+//! in a rebuilt search family, in a copy of the data home and in another workspace (issue #2025), and what an erase and
+//! a project's delete do with the source message that an erased record cited (issue #2286).
 //!
 //! These are not the daemon's own lifecycle tests (`lifecycle_cli.rs`, `lifecycle_status_query.rs`). Two daemons
 //! serve them: the fixture daemon in a process of its own, with a gateway process or the operator's command beside it,
@@ -32,6 +33,8 @@ mod delete;
 mod evidence;
 #[path = "workspace_lifecycle/files.rs"]
 mod files;
+#[path = "workspace_lifecycle/isolation.rs"]
+mod isolation;
 #[path = "workspace_lifecycle/projection.rs"]
 mod projection;
 #[path = "workspace_lifecycle/route.rs"]
