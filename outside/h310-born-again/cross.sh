@@ -6,6 +6,7 @@
 #   deleted   behind the first project's delete of main1, at once
 #   standing  the control: the first project's main1 stands (no delete)
 #   unused    the control: the neighbour's session takes an id that nobody used (cross9), the first project's delete done
+#   restarted behind the first project's delete of main1 and a stop and a start of the daemon
 # For each: the answers of the tools, the notes of the session in the store, and what a Find of the neighbour serves.
 set -uo pipefail
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/env.sh"
@@ -19,12 +20,13 @@ jq -n '[
      {say:"Always check the wexd01 valve before a deploy."},
      {wait_ms: 8000}]' > "$out/steps.json"
 printf '%s\n' '{"find_read":{"query":"wexc wexd wexe"}}' > "$out/queries.jsonl"
-life() { # <name> <delete yes|no> <session id>
+life() { # <name> <delete yes|no|restart> <session id>; `restart` deletes and then stops and starts the daemon
   local name="$1" del="$2" session="$3" root="cx$1"
   rm -rf "$SCR/$root"; cp -a "$SCR/snap/base" "$SCR/$root"; hstart "$root"; sleep 1
   {
     echo "== $name"
-    if [ "$del" = yes ]; then for s in main1 late1; do echo "the first project's session.delete $s: $(wire "$root" "$acme" pi "$s" '{"method":"session.delete"}' | cut -c1-120)"; done; fi
+    if [ "$del" != no ]; then for s in main1 late1; do echo "the first project's session.delete $s: $(wire "$root" "$acme" pi "$s" '{"method":"session.delete"}' | cut -c1-120)"; done; fi
+    if [ "$del" = restart ]; then hstop "$root"; hstart "$root"; sleep 1; echo "the daemon was stopped and started"; fi
     echo "the neighbour's session $session: $(pi_day "$root" "$zeta" "$out/pi-$name" "$session" "$out/steps.json")"
     jq -c '.[] | select(.tool != null) | {tool, text: (.args.content // .args.action), answer: (.result | tostring | if startswith("{") then (fromjson | "\(.outcome) \(.objectId // "")") else (split("\n") | .[0:3] | join(" / ")) end)}' "$out/pi-$name/$session.out.json"
     echo "notices: $(jq -c '[.[-1].notices[] | .[0:200]]' "$out/pi-$name/$session.out.json")"
@@ -41,3 +43,4 @@ life() { # <name> <delete yes|no> <session id>
 life deleted yes main1
 life standing no main1
 life unused yes cross9
+life restarted restart main1
