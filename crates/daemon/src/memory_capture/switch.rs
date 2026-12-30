@@ -150,6 +150,11 @@ pub(crate) struct LastRestore {
 }
 
 impl LastRestore {
+    pub(crate) fn is_archived(&self) -> bool {
+        let bindings = self.bindings.lock().unwrap_or_else(PoisonError::into_inner);
+        bindings.is_archived(&self.digest)
+    }
+
     /// `read_from` as it holds for the project, and nothing while the project is archived there.
     pub(crate) fn floor(&self, read_from: ReadFrom) -> Option<ReadFrom> {
         let bindings = self.bindings.lock().unwrap_or_else(PoisonError::into_inner);

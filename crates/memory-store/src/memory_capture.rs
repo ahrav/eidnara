@@ -794,7 +794,7 @@ impl MemoryStore {
     /// extraction gives up has been read, and its lease keeps other claims away.
     ///
     /// Nobody holds it for longer than one write of the store. It is taken behind the daemon's capture commit gate, and
-    /// ahead of the store's connection and of the leases. Whoever holds it waits for no gate.
+    /// ahead of the store's connection, of the lock of the daemon's routes and of the leases. Whoever holds it waits for no gate.
     pub fn hold_unread_captures(&self) -> MutexGuard<'_, ()> {
         (self.memory_capture_unread.lock()).unwrap_or_else(PoisonError::into_inner)
     }

@@ -1276,6 +1276,70 @@ async fn what_waits_at_the_gate_meets_the_archive_behind_it() {
     waits_at_the_gate(false, json!({"state": "disabled"})).await;
 }
 
+/// A call for work that has had its first yes hands out nothing where an operator archives the project meanwhile, in its
+/// claim or in its last look at the user's file: it answers as one that comes behind the archive. It keeps no lease and
+/// counts no attempt, and behind the restore the message is handed out. Rejects a call that asks for the archive at its
+/// start alone.
+#[tokio::test]
+async fn a_call_for_work_that_an_archive_overtakes_hands_out_nothing() {
+    for in_its_claim in [true, false] {
+        let (mut handler, _producer, store, _dir, project) = session_over(Some(WHOLE)).await;
+        let digest = capture_key(&project);
+        let text = "Use port 4321 for staging.";
+        let source = CaptureSource {
+            project: &digest,
+            harness: "pi",
+            session_id: "ses",
+            message_id: "u1",
+            role: "user",
+            text,
+        };
+        let hour_ms = 60 * 60 * 1000;
+        store
+            .enqueue_memory_capture(source, now_ms() - hour_ms)
+            .unwrap();
+        let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
+        let (kernel, bindings) = (
+            core.kernel.kernel_store().unwrap(),
+            Arc::clone(&core.bindings),
+        );
+        let archives = {
+            let (once, digest) = (std::sync::Once::new(), digest.clone());
+            move || {
+                once.call_once(|| {
+                    let act = kernel_routes::archive::tests::act_at_the_routes;
+                    act(&kernel, &digest, false, &bindings);
+                });
+            }
+        };
+        if in_its_claim {
+            core.native_capture.lock().unwrap().preparing_for_test = Some(Arc::new(archives));
+        } else {
+            let file = core.capture_consent.clone();
+            let asks = std::sync::atomic::AtomicUsize::new(0);
+            core.capture_consent = memory_capture::UserConsent::of(move || {
+                if asks.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 1 {
+                    archives();
+                }
+                file.word()
+            });
+        }
+        let next =
+            json!({"method": "memory.capture.next", "session_id": "ses", "model": "test/model"});
+        let ask = async || tool_body(handler.dispatch_value(test_route(7), next.clone()).await);
+        assert_eq!(ask().await, json!({"state": "disabled"}), "{in_its_claim}");
+        let waits = store
+            .pending_memory_captures(&digest, "pi", now_ms())
+            .unwrap();
+        let waits: Vec<_> = waits.iter().map(|job| (&*job.text, job.attempts)).collect();
+        assert_eq!(waits, [(text, 0)], "{in_its_claim}");
+        set_archive(&handler, &project, false).await;
+        let offered = ask().await;
+        assert_eq!(offered["state"], "work", "{offered}");
+        assert!(offered.to_string().contains(text), "{offered}");
+    }
+}
+
 /// What a pass's checkpoint passes over in a restored project is taken in another one, under the same session's id. Rejects
 /// a memory of what was taken that holds for the session alone.
 #[tokio::test]
