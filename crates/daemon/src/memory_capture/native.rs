@@ -253,6 +253,12 @@ impl NativeCaptureState {
         }
     }
 
+    pub(crate) fn age_leases_for_test(&mut self, by: Duration) {
+        for lease in self.leases.values_mut() {
+            lease.expires -= by;
+        }
+    }
+
     pub(crate) fn reserved_for_test(&self) -> usize {
         self.leases.len()
     }

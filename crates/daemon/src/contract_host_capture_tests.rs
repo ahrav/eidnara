@@ -379,7 +379,8 @@ async fn a_hosts_route_whose_capture_is_off_takes_no_part_and_stores_no_result()
 }
 
 /// Alone here: a look at the user's file gets no answer in time. Nothing is queued, stored or handed out behind it. On a
-/// host's route each call answers `unavailable` and the lease stands, so the same result is taken once the file answers. On
+/// host's route each call answers `unavailable` and the lease stands, so the same result is taken once the file answers, and
+/// no later than the lease's first end. A `work` that met such a look at its second counts as no attempt. On
 /// a plugin's route it answers as a no does, and the lease has ended.
 #[tokio::test]
 async fn a_look_that_gets_no_answer_is_no_no_to_a_host_and_leaves_its_lease() {
@@ -427,6 +428,22 @@ async fn a_look_that_gets_no_answer_is_no_no_to_a_host_and_leaves_its_lease() {
             looks_answered.store(ahead_of_the_silence, Ordering::SeqCst);
             assert_eq!(host.next().await, refused, "{ahead_of_the_silence}");
         }
+        let key = capture_key(&project);
+        let queued = store.pending_memory_captures(&key, harness, i64::MAX);
+        assert_eq!(queued.unwrap().last().unwrap().attempts, 0);
+
+        looks_answered.store(usize::MAX, Ordering::SeqCst);
+        let work = host.work().await;
+        let ages = |seconds| {
+            let mut leases = handler.native_capture.lock().unwrap();
+            leases.age_leases_for_test(Duration::from_secs(seconds));
+        };
+        ages(100);
+        looks_answered.store(0, Ordering::SeqCst);
+        assert_eq!(host.answer(&work, &output).await, refused);
+        looks_answered.store(usize::MAX, Ordering::SeqCst);
+        ages(80);
+        assert_eq!(host.answer(&work, &output).await["state"], "stale");
     }
 }
 
