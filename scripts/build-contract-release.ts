@@ -207,8 +207,9 @@ export function writeRelease(rootDir: string, text: string): void {
     const manifestPath = join(rootDir, RELEASE_MANIFEST);
     const manifest: unknown = JSON.parse(readFileSync(manifestPath, "utf8"));
     if (!isRecord(manifest)) fail(`${RELEASE_MANIFEST} must be an object`);
+    if (!isRecord(manifest.build)) fail(`${RELEASE_MANIFEST}: build must be an object`);
     manifest.build = {
-        ...(isRecord(manifest.build) ? manifest.build : {}),
+        ...manifest.build,
         path: BUILD_FILE,
         sha256: sha256Hex(text),
         launcher: `${TOP}/${LAUNCHER_PATH}`,
