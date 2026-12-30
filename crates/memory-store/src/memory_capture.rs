@@ -205,10 +205,11 @@ const WAITS_FOR_SESSION_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_
 /// The rows of [`UNPREPARED_IN_QUEUE_SQL`] over every project of one harness, `?1`, each with its project.
 const UNPREPARED_OF_HARNESS_SQL: &str = "SELECT project,job_id,rowid FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE harness=?1 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL";
 const HIGHEST_ROWID_SQL: &str = "SELECT COALESCE(MAX(rowid),0) FROM memory_capture_jobs";
-/// The rows of one project behind row `?2`. `NOT INDEXED` leaves the range of the row numbers as the one way in: the
-/// project's index would lead the read over each finished row of thirty days. The cost grows with the rows of every
-/// project behind that row, and the answer with the messages of this one.
-const QUEUED_BEHIND_SQL: &str = "SELECT session_id,message_id,rowid FROM memory_capture_jobs NOT INDEXED WHERE project=?1 AND rowid>?2 ORDER BY rowid";
+/// The last row behind row `?2` of each message of the project that the JSON array `?3` names, as pairs of a session
+/// and a message id. The read goes by each named session's rows, so its cost grows with the messages of those
+/// sessions behind that row, and its answer with the messages named: neither grows with the finished rows that the
+/// queue keeps for thirty days.
+const QUEUED_BEHIND_SQL: &str = "SELECT job.session_id,job.message_id,MAX(job.rowid) FROM json_each(?3) AS named CROSS JOIN memory_capture_jobs AS job INDEXED BY idx_memory_capture_session_project ON job.session_id=named.value->>0 AND job.project=?1 WHERE job.message_id=named.value->>1 AND job.rowid>?2 GROUP BY job.session_id,job.message_id";
 
 fn pending_capture_counts(
     conn: &storage::GuardedConn<'_>,
@@ -1371,18 +1372,20 @@ impl MemoryStore {
             .map_err(Into::into)
     }
 
-    /// The messages of the project with a row behind `rowid`, from every session and harness and in every state,
-    /// each as its session and its message id with the number of its last row. An enqueue gives a row a number
+    /// The messages of `named`, each a session and a message id, that have a row of the project behind `rowid`, in
+    /// whatever harness and state, each with the number of its last row. An enqueue gives a row a number
     /// above every row the table holds, so of two rows the higher number arrived later, whatever the clock read.
     pub fn memory_captures_queued_behind(
         &self,
         project: &str,
         rowid: i64,
+        named: &[(String, String)],
     ) -> Result<HashMap<(String, String), i64>, MemoryStoreError> {
+        let named = serde_json::to_string(named).expect("pairs of strings serialize");
         self.inner
             .with_conn(|conn| {
                 conn.prepare_cached(QUEUED_BEHIND_SQL)?
-                    .query_map(params![project, rowid], |row| {
+                    .query_map(params![project, rowid, named], |row| {
                         Ok(((row.get(0)?, row.get(1)?), row.get(2)?))
                     })?
                     .collect()
@@ -4729,7 +4732,10 @@ mod tests {
     /// Seven rows behind one source, each queued at an earlier reading of the clock than the row before it: two
     /// completed in the other harness, one of another project, one abandoned, one pending, one with a frozen plan,
     /// and one of the completed messages queued again with other words, which counts at its last row. A drain window
-    /// of further rows follows them, and the read returns each: a drain window bounds the reads of pending sources.
+    /// of further rows follows them. The read returns the named messages alone, and each of them that has a row of the
+    /// project behind the source: none for a message ahead of it, for the source itself, for a message of another
+    /// project or for one never queued. It goes by the named sessions' rows, so a queue that keeps thirty days of
+    /// finished rows adds nothing to it.
     #[test]
     fn the_rows_behind_a_source_are_the_projects_each_message_at_its_last() {
         let dir = tempfile::tempdir().unwrap();
@@ -4771,17 +4777,22 @@ mod tests {
         assert_eq!(store.memory_capture_status("/project").unwrap().failed, 1);
         store.prepare_memory_capture(row(&frozen), "[]").unwrap();
 
-        let behind = |id| {
+        let pair = |session: &str, message: &str| (session.to_owned(), message.to_owned());
+        let mut named: Vec<(String, String)> =
+            ["ahead", "source", "abandoned", "pending", "frozen", "never"]
+                .map(|message| pair("session", message))
+                .into();
+        named.extend(["edited", "settled"].map(|message| pair("other", message)));
+        named.push(pair("elsewhere", "elsewhere"));
+        let behind = |id, named: &[(String, String)]| {
             store
-                .memory_captures_queued_behind("/project", row(id).rowid)
+                .memory_captures_queued_behind("/project", row(id).rowid, named)
                 .unwrap()
         };
-        let queued = |session: &str, message: &str, id| {
-            ((session.to_owned(), message.to_owned()), row(id).rowid)
-        };
+        let queued = |session: &str, message: &str, id| (pair(session, message), row(id).rowid);
         assert!(row(&edited).rowid > row(&frozen).rowid);
         assert_eq!(
-            behind(&source),
+            behind(&source, &named),
             HashMap::from([
                 queued("other", "edited", &edited),
                 queued("other", "settled", &settled),
@@ -4790,7 +4801,7 @@ mod tests {
                 queued("session", "frozen", &frozen),
             ])
         );
-        assert_eq!(behind(&edited), HashMap::new());
+        assert_eq!(behind(&edited, &named), HashMap::new());
 
         let late: Vec<String> = (0..MAX_CAPTURE_BATCH_JOBS)
             .map(|index| format!("late-{index}"))
@@ -4798,7 +4809,16 @@ mod tests {
         for message_id in &late {
             queue("/project", "pi", "session", message_id, fact, 10);
         }
-        assert_eq!(behind(&source).len(), 5 + MAX_CAPTURE_BATCH_JOBS);
+        assert_eq!(
+            behind(&source, &named[2..4]),
+            HashMap::from([
+                queued("session", "abandoned", &abandoned),
+                queued("session", "pending", &pending),
+            ]),
+            "the rows behind hold a drain window of other messages"
+        );
+        named.extend(late.iter().map(|message| pair("session", message)));
+        assert_eq!(behind(&source, &named).len(), 5 + MAX_CAPTURE_BATCH_JOBS);
     }
 
     #[test]
@@ -4899,10 +4919,11 @@ mod tests {
                 .starts_with("SEARCH memory_capture_jobs USING INDEX idx_memory_capture_pending (project=? AND harness=?"),
             "a refused call must read its own queue alone"
         );
-        assert_eq!(
-            plan(QUEUED_BEHIND_SQL, &["", "0"]),
-            ["SEARCH memory_capture_jobs USING INTEGER PRIMARY KEY (rowid>?)"],
-            "the read must visit the rows behind the given one alone"
+        let behind = plan(QUEUED_BEHIND_SQL, &["", "0", "[]"]);
+        let by_session = "SEARCH job USING INDEX idx_memory_capture_session_project (session_id=? AND project=? AND rowid>?)";
+        assert!(
+            behind.iter().any(|step| step == by_session),
+            "the read must visit the named sessions' rows behind the given one alone: {behind:?}"
         );
         let counts = plan(PENDING_COUNTS_SQL, &[""]);
         assert_eq!(
