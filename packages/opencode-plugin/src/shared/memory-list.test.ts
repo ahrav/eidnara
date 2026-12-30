@@ -597,6 +597,8 @@ describe("renderMemoryList", () => {
             '1 of 4 memories of /repo/project with "clippy". 1 of the 4 finds no room',
         );
         expect(found).not.toContain('"no room in block"');
+        expect(found.split("\n")).toContain(`${BUDGET}, and \`eidnara_search\` returns them.`);
+        expect(page).not.toContain(BUDGET);
         // What memory still holds is not stored again, so the shorter form comes behind the mark.
         expect(page).toContain("To shorten a long rule, mark it stale first and then state it");
         kernel.blockLeftOut = undefined;
@@ -613,12 +615,18 @@ describe("renderMemoryList", () => {
             "4 memories of /repo/project. 1 of the 4 finds no room in the block.\n\n- ",
         );
         expect(ids(all)).toEqual([3, 1, 2, 4].map(id));
+        expect(all).toContain(`- ${id(2)}\n  no room in block: User stated: Name`);
+        expect(all).not.toContain(BUDGET);
         expect(all).toContain('"no room in block": it can enter the block and finds no room there');
+        expect(await list("list stated")).toContain(
+            "to list them all. 1 of the 4 finds no room in the block.\n",
+        );
         const missing = await list("list 9");
         expect(missing).toStartWith(
             "4 memories of /repo/project. 1 of the 4 finds no room in the block.\n\nNo page 9: ",
         );
         expect(missing).not.toContain('"no room in block"');
+        expect(missing).toContain(BUDGET);
     });
 
     test("says of a memory asked for by its former id what the list says of its room", async () => {

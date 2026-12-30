@@ -87,7 +87,7 @@ export interface MemoryListRequest {
     words: string[];
 }
 
-/** The bare command, `list [<page>|<words>]` and `list --all [<words>]`; `undefined` for the command's other form. Any other word that begins with `--` is looked for. */
+/** The bare command, `list [<page>|<words>]` and `list --all [<words>]`; `undefined` for the command's other forms. Any other word that begins with `--` is looked for. */
 export function parseMemoryListArgs(raw: string): MemoryListRequest | undefined {
     const [first = "", ...rest] = raw.trim().toLowerCase().split(/\s+/);
     if (first !== "" && first !== LIST_WORD) return undefined;
@@ -445,12 +445,13 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     const found = stored.filter((row) => holdsWords(row, request.words));
     const leftOut = read.block_left_out;
     const withoutRoom = new Set(leftOut);
+    const findsNoRoom = (row: ReadRow) => placeOf(row, withoutRoom) === "no room in block";
     // What explains the room of the rows that are shown.
     const roomLines = (rows: readonly ReadRow[], isTold = leftOut !== undefined) => [
         ...(!isTold && rows.some(entersBlock)
             ? ["Whether each of these finds room in the block cannot be told now."]
             : []),
-        ...(isTold && rows.some((row) => placeOf(row, withoutRoom) === "no room in block")
+        ...(isTold && rows.some(findsNoRoom)
             ? [
                   '"no room in block": it can enter the block and finds no room there, so your next session here starts without it and the agent has to search for it. Open work has a quarter of the block at most. To make room, mark one stale that you no longer need, or set a larger memory.injection_budget_tokens, 20000 at most, in your own configuration file. To shorten a long rule, mark it stale first and then state it in fewer words: what memory still holds is not stored a second time.',
               ]
@@ -520,7 +521,7 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     const total = `${stored.length}${read.truncated ? "+" : ""}`;
     const count = `${total} ${memories} of ${project}`;
     const older = read.truncated ? " Older ones were not read." : "";
-    const left = stored.filter((row) => placeOf(row, withoutRoom) === "no room in block").length;
+    const left = stored.filter(findsNoRoom).length;
     const some = stored.length > 1 ? `${left} of the ${total}` : "It";
     const room = left > 0 ? ` ${some} ${left === 1 ? "finds" : "find"} no room in the block.` : "";
     const paged = request.words.length === 0;
@@ -550,7 +551,12 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
         input.autoInject === false
             ? `"block": it can enter the block${BLOCK_OFF}`
             : '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.',
-        `The block holds up to \`memory.injection_budget_tokens\` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule${searched}.`,
+        // The legend for "no room in block" names the setting too, so where it stands the budget is said once.
+        ...(shown.some(findsNoRoom)
+            ? []
+            : [
+                  `The block holds up to \`memory.injection_budget_tokens\` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule${searched}.`,
+              ]),
         ...roomLines(shown),
         ...(stale?.size
             ? ['"stale": you marked it so. To have it back, state the rule again.']
