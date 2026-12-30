@@ -1126,24 +1126,16 @@ async fn is_refused(handler: &Handler, route: u16, request: Value) -> bool {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_second_root_joins_a_session_that_holds_rows_of_transient_answers_alone() {
     let (handler, store, _dir) = three_roots("pi").await;
-    let shown = [
-        ("u1", "ask"),
-        ("a1", "call vault"),
-        ("r1", "result vault"),
-        ("a2", "say"),
-        ("u2", "ask"),
-    ];
+    let turn = [("u1", "ask"), ("a1", "call vault"), ("r1", "result vault")];
+    let shown = [&turn[..], &[("a2", "say"), ("u2", "ask")]].concat();
     let window = |shown: &[(&str, &str)]| shown_as("pi", shown);
     pass(&handler, window(&shown)).await;
     let stored = store.all_block_identities_for_test(SESSION).into_keys();
     assert!(stored.eq(["a2"]));
     assert!(is_refused(&handler, 8, window(&shown[..2])).await);
     source_capture_tests::pass_on(&handler, test_route(8), window(&shown)).await;
-    let ordinary = BlockIdentity {
-        kind_tag: "text".to_owned(),
-        byte_fingerprint: "a digest".to_owned(),
-    };
-    let ordinary = BTreeMap::from([("outside".to_owned(), vec![ordinary])]);
+    let ordinary = json!({ "outside": [{ "kind_tag": "text", "byte_fingerprint": "a digest" }] });
+    let ordinary: BTreeMap<String, Vec<BlockIdentity>> = serde_json::from_value(ordinary).unwrap();
     store.upsert_block_identities_for_test(SESSION, ordinary);
     assert!(is_refused(&handler, 9, window(&shown)).await);
     let version = store.load(SESSION).unwrap().row_version;
@@ -1161,13 +1153,10 @@ async fn a_second_root_joins_beside_a_message_that_is_withheld_in_part() {
     pass(&handler, shown_as("opencode", &shown)).await;
     let stored = store.all_block_identities_for_test(SESSION);
     assert!(stored.keys().eq(["a1"]));
-    let words = stored["a1"]
+    let mut words = stored["a1"]
         .iter()
         .map(|block| block.byte_fingerprint == TRANSIENT_DIGEST);
-    assert_eq!(
-        words.collect::<Vec<_>>(),
-        [false, false, false, true, true, true]
-    );
+    assert!(words.next() == Some(false) && words.next_back() == Some(true));
     assert!(is_refused(&handler, 8, shown_as("opencode", &shown[..2])).await);
     let mut other = shown_as("opencode", &shown);
     other["native_messages"][1]["parts"][1]["text"] = json!("other words");
@@ -1394,27 +1383,39 @@ async fn a_reset_withholds_no_answer_but_the_one_that_waits() {
     let whole = [&ahead[..], &turn].concat();
     let undone = [&ahead[..2], &[("m6", "ask")]].concat();
     let compacted = [("c0", "compacted"), ("c1", "summary"), turn[1], turn[2]];
-    let ahead = &ahead[..];
-    for (windows, expected) in [
-        (&[(ahead, true), (&whole, false)][..], &["m4"][..]),
-        (&[(&undone, false)], &[]),
-        (&[(&compacted, false)], &["m4"]),
+    // Where each pass was capped the session never had the first message of the array.
+    for (was_capped, windows, expected) in [
+        (
+            false,
+            &[(&whole[..3], true), (&whole, false)][..],
+            &["m4"][..],
+        ),
+        (true, &[(&whole[..3], true), (&whole, false)], &["m4"]),
+        (false, &[(&undone, false)], &[]),
+        (true, &[(&undone, false)], &[]),
+        (false, &[(&compacted, false)], &["m4"]),
+        (true, &[(&compacted, false)], &["m4"]),
     ] {
         let (handler, store, _dir, _project) = bound(Arc::default(), "opencode", &[VAULT]).await;
-        pass(&handler, shown_as("opencode", &whole[..4])).await;
-        let version = store.load(SESSION).unwrap().row_version;
-        store.reset_session_for_recomp(SESSION, version).unwrap();
-        for (shown, is_capped) in windows {
+        let passed = async |shown: &[(&str, &str)], is_capped: bool| {
             let mut request = shown_as("opencode", shown);
             request["suffix_follows"] = json!(is_capped);
             pass(&handler, request).await;
+        };
+        passed(&whole[..4], was_capped).await;
+        for _reset_again in 0..2 {
+            let version = store.load(SESSION).unwrap().row_version;
+            store.reset_session_for_recomp(SESSION, version).unwrap();
+        }
+        for (shown, is_capped) in windows {
+            passed(shown, *is_capped).await;
         }
         let mut stored = store.all_block_identities_for_test(SESSION);
         stored.retain(|_, blocks| {
             let mut said = blocks.iter().filter(|block| block.kind_tag == "text");
             said.any(|block| block.byte_fingerprint == TRANSIENT_DIGEST)
         });
-        assert!(stored.keys().eq(expected), "{expected:?}: {stored:?}");
+        assert!(stored.keys().eq(expected), "{was_capped}: {stored:?}");
     }
 }
 

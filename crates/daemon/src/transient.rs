@@ -180,8 +180,10 @@ impl TransientTools {
 pub(crate) struct LastWindow<'a> {
     /// The last message of its window, by its [`place_of`], where that window held a transient result that no assistant message answered.
     pub(crate) waits_behind: Option<&'a str>,
-    /// The first message of the harness's array, by the beginning of its [`id_digest`]. Behind a reset of a session that never had one it is empty, which each message begins with: no message is withheld that nothing ties to the result.
+    /// The first message of the harness's array, by the beginning of its [`id_digest`].
     pub(crate) first: Option<&'a str>,
+    /// Whether the folds were reset since.
+    pub(crate) is_reset: bool,
 }
 
 /// The transient answers of one window. A transient answer is the first assistant message, or the first step of one that holds several, that the model made behind a transient result: of it no text, no reasoning, no argument of a call and no digest is kept.
@@ -330,7 +332,9 @@ impl TransientAnswers {
                 }
             }
         }
-        let last = LastWindow::of(taken_over.as_ref().unwrap_or(meta));
+        let mut last = LastWindow::of(taken_over.as_ref().unwrap_or(meta));
+        // A new key begins behind a compaction, whatever its summary looks like.
+        last.is_reset &= taken_over.is_none();
         let native = request.native_messages.as_deref().unwrap_or_default();
         let tools = &request.transient_tools;
         Ok(Self::of(&request.messages, native, tools, &known, last))
@@ -426,7 +430,11 @@ impl<'a> LastWindow<'a> {
         let kept = behind.and_then(|behind| behind.split_once('@'));
         Self {
             waits_behind: kept.map(|(_, behind)| behind).or(behind),
-            first: (kept.map(|(first, _)| first)).or(meta.first_message_digest.as_deref()),
+            first: match kept {
+                Some((first, _)) => Some(first).filter(|first| !first.is_empty()),
+                None => meta.first_message_digest.as_deref(),
+            },
+            is_reset: kept.is_some(),
         }
     }
 
@@ -441,15 +449,16 @@ impl<'a> LastWindow<'a> {
         if let Some(at) = messages.iter().rposition(is_last) {
             return Some(at + 1);
         }
+        // OpenCode's own compaction message holds no block, so the first one that counts can stand behind it.
+        let front = messages.iter().find(|one| !one.ck.content().is_empty());
+        let is_compacted = front
+            .is_some_and(|front| front.ck.meta.summary || codec::pi::is_reserved_id(&front.mid));
         // Behind an undo of the very first turn the next prompt stands alone. A compaction leaves its summary ahead of one.
-        if let [only] = messages
-            && is_prompt(only)
-            && !only.ck.meta.summary
-            && !codec::pi::is_reserved_id(&only.mid)
-        {
+        // Behind a reset no fold has taken a message, so what is gone was taken back or comes later, but for a compaction.
+        let is_alone = matches!(messages, [only] if is_prompt(only));
+        if (is_alone || self.is_reset) && !is_compacted {
             return None;
         }
-        // OpenCode's own compaction message holds no block, so the first one that counts can stand behind it.
         let was_seen = messages.iter().any(|message| {
             let digest = id_digest(&message.mid);
             known.contains_key(&message.mid)
