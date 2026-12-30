@@ -18844,6 +18844,71 @@ async fn a_statement_that_a_rule_contests_follows_the_rule_to_its_recorded_repea
     }
 }
 
+/// A contest recorded through the user's work in progress outlives a repeat of that work. Stored: the release day
+/// rule, the package manager, and the user's statement of unfinished work. The assistant then says the work again and
+/// its memory names the work as its copy and the rule as contested, so the rule is contested by the work's row. One
+/// batch: a
+/// correction of the package manager, whose derived successor id holds a row, so that it waits; and the work's
+/// statement again, word for word, as a lasting statement that names the work as its copy. The repeat is recorded
+/// and writes the work's row anew, the rule's record names the new row, and the block still shows the rule with its
+/// contest. A commit that leaves the rule's record ends the contest line with the repeat.
+#[tokio::test]
+async fn a_contest_that_work_in_progress_makes_outlives_a_repeat_of_the_work() {
+    const WORK: &str = "Next, move the release cut from Thursday to Tuesday.";
+    let yarn = "Use yarn for installs in this repository.";
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let stored = [("m0", "user", THURSDAY), ("m1", "user", PNPM)];
+    capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+    let work = [("m5", "user", WORK)];
+    let planned = |_: &str, _: &[Value]| vec![classed(WORK, "current_work")];
+    capture(&handler, FIRST, "s1", &work, planned).await;
+    let said_again = [("m6", "assistant", WORK)];
+    capture(&handler, FIRST, "s1", &said_again, |_, existing| {
+        let id = |s: &str| ids_of(existing, &[&stated(s)]);
+        vec![Extracted {
+            duplicate_of: id(WORK).into_iter().next(),
+            contests: id(THURSDAY),
+            ..fact(WORK)
+        }]
+    })
+    .await;
+    let row = |summary: &str| {
+        let rows = memory_rows(&handler, &project);
+        let found = rows.into_iter().find(|row| row.1 == summary);
+        found.unwrap_or_else(|| panic!("{summary} is stored"))
+    };
+    let first = row(&stated(WORK)).0;
+    assert_eq!(row(&stated(THURSDAY)).3["contested_by"]["memory"], first);
+    let messages = [("m2", "user", yarn), ("m3", "user", WORK)];
+    let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+    let manager = memory_id(&handler, &project, &stated(PNPM));
+    occupy_derived_id(&handler, &project, &jobs[0], &manager, Occupant::Capture);
+    drain(&handler, SECOND, "s2", &messages, |text, existing| {
+        let id = |s: &str| ids_of(existing, &[&stated(s)]);
+        if text == WORK {
+            return vec![Extracted {
+                duplicate_of: id(WORK).into_iter().next(),
+                ..classed(WORK, "lasting")
+            }];
+        }
+        vec![replacing(yarn, &id(PNPM)[0])]
+    })
+    .await;
+    let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
+    assert_eq!(outcomes, [waits_again(), (true, 1, 0, None)]);
+    let (again, rule) = (row(&stated(WORK)), row(&stated(THURSDAY)));
+    assert_ne!(again.0, first, "the repeat writes the work's row anew");
+    assert_eq!(
+        rule.3["contested_by"]["memory"], again.0,
+        "the rule names the work's new row: {rule:?}"
+    );
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert!(
+        line_of(&block, &stated(THURSDAY)).contains("; contested "),
+        "the rule is shown with its contest: {block}"
+    );
+}
+
 /// A statement through which a commit records a contest keeps its row. Stored: the release day and the later
 /// statement that the release moved to Tuesday, which contests the day. The assistant then says the release day
 /// again: its memory names the day as its copy and the later statement as contested. The commit records that contest
