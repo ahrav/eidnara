@@ -5609,64 +5609,67 @@ async fn a_repeat_behind_two_failures_names_a_served_row_that_no_correction_repl
 }
 
 /// An earlier build stored a row under an id in which this build's scanner finds a
-/// secret. At each stage the request offers the others alone, by their stored ids,
+/// secret, or which it cannot read. At each stage the request offers the others
+/// alone, by their stored ids,
 /// and the row takes no place among the 64 that are selected. A correction of it
 /// completes its source and is stored: a plan that named the row would be refused.
 #[tokio::test]
 async fn no_request_shows_a_row_whose_stored_id_holds_a_secret() {
     const FLAGGED: &str = "Use port 4321 for the backup server.";
-    let (handler, store, dir, project) = delivery_handler(capture_config()).await;
-    let samples: Vec<_> = (1..64)
-        .map(|n| {
-            (
-                format!("mem-sample-{n}"),
-                format!("Archive sample {n} is kept."),
-            )
+    let unscannable = crate::served_text::tests::unscannable();
+    for (id, value) in [keyed_credential("db"), (unscannable, "filler".to_owned())] {
+        let (handler, store, dir, project) = delivery_handler(capture_config()).await;
+        let samples: Vec<_> = (1..64)
+            .map(|n| {
+                (
+                    format!("mem-sample-{n}"),
+                    format!("Archive sample {n} is kept."),
+                )
+            })
+            .collect();
+        let samples = samples
+            .iter()
+            .map(|(id, text)| (id.as_str(), text.as_str()));
+        write_agent_notes(&handler, &project, samples.chain([("mem-1", OLD_PORT)])).await;
+        write_row(&handler, &project, "mem-2", "eidnara_memory", FLAGGED).await;
+        let kernel = unguarded_kernel(dir.path());
+        for (table, column) in [
+            ("object_registry", "object_id"),
+            ("decisions", "object_id"),
+            ("admission_decisions", "subject_object_id"),
+        ] {
+            let rename = format!("UPDATE {table} SET {column}=?1 WHERE {column}='mem-2'");
+            assert_eq!(kernel.execute(&rename, [&id]).unwrap(), 1, "{table}");
+        }
+        let stored = memory_rows(&handler, &project);
+        assert!(stored.iter().any(|row| row.0 == id), "{stored:?}");
+
+        handler.native_capture.lock().unwrap().compact_for_test = Some(false);
+        let jobs = enqueue(&handler, SECOND, "s2", &[("m1", "user", NEW_PORT)]).await;
+        for failures in 0..3 {
+            let (work, prompt) = issue(&handler, SECOND, "s2").await;
+            let offered = prompt_memories(&prompt);
+            assert_eq!(offered.len(), if failures == 2 { 8 } else { 64 });
+            assert_eq!(offered[0], OLD_PORT);
+            assert!(!offered.contains(&FLAGGED), "{failures}");
+            assert_eq!(prompt["existing_memories"][0]["id"], "mem-1");
+            assert!(!work.to_string().contains(&value), "{failures}");
+            stop_answer(&handler, SECOND, "s2", &work).await;
+            set_retry_at(&store, &[&jobs[0]], 0);
+        }
+
+        handler.native_capture.lock().unwrap().compact_for_test = None;
+        let correction = "Use port 5000 for the backup server, not 4321.";
+        let message = [("m2", "user", correction)];
+        capture(&handler, FIRST, "s1", &message, |_, existing| {
+            assert!(ids_containing(existing, "backup").is_empty());
+            vec![fact(correction)]
         })
-        .collect();
-    let samples = samples
-        .iter()
-        .map(|(id, text)| (id.as_str(), text.as_str()));
-    write_agent_notes(&handler, &project, samples.chain([("mem-1", OLD_PORT)])).await;
-    write_row(&handler, &project, "mem-2", "eidnara_memory", FLAGGED).await;
-    let (id, value) = keyed_credential("db");
-    let kernel = unguarded_kernel(dir.path());
-    for (table, column) in [
-        ("object_registry", "object_id"),
-        ("decisions", "object_id"),
-        ("admission_decisions", "subject_object_id"),
-    ] {
-        let rename = format!("UPDATE {table} SET {column}=?1 WHERE {column}='mem-2'");
-        assert_eq!(kernel.execute(&rename, [&id]).unwrap(), 1, "{table}");
+        .await;
+        assert_eq!(queue_counts(&store, &project).2, 1);
+        let rows = memory_rows(&handler, &project);
+        assert!(rows.iter().any(|row| row.1 == stated(correction)));
     }
-    let stored = memory_rows(&handler, &project);
-    assert!(stored.iter().any(|row| row.0 == id), "{stored:?}");
-
-    handler.native_capture.lock().unwrap().compact_for_test = Some(false);
-    let jobs = enqueue(&handler, SECOND, "s2", &[("m1", "user", NEW_PORT)]).await;
-    for failures in 0..3 {
-        let (work, prompt) = issue(&handler, SECOND, "s2").await;
-        let offered = prompt_memories(&prompt);
-        assert_eq!(offered.len(), if failures == 2 { 8 } else { 64 });
-        assert_eq!(offered[0], OLD_PORT);
-        assert!(!offered.contains(&FLAGGED), "{failures}");
-        assert_eq!(prompt["existing_memories"][0]["id"], "mem-1");
-        assert!(!work.to_string().contains(&value), "{failures}");
-        stop_answer(&handler, SECOND, "s2", &work).await;
-        set_retry_at(&store, &[&jobs[0]], 0);
-    }
-
-    handler.native_capture.lock().unwrap().compact_for_test = None;
-    let correction = "Use port 5000 for the backup server, not 4321.";
-    let message = [("m2", "user", correction)];
-    capture(&handler, FIRST, "s1", &message, |_, existing| {
-        assert!(ids_containing(existing, "backup").is_empty());
-        vec![fact(correction)]
-    })
-    .await;
-    assert_eq!(queue_counts(&store, &project).2, 1);
-    let rows = memory_rows(&handler, &project);
-    assert!(rows.iter().any(|row| row.1 == stated(correction)));
 }
 
 /// A change reading names the user's words as an exception to a kept rule, and a
