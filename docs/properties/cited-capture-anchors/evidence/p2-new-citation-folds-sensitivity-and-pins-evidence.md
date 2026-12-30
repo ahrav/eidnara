@@ -18,7 +18,7 @@ A sweep after the evidence's `retain_until`.
 
 ## What a test must construct
 
-A cited decision, a sweep at a far-future instant, and a retirement attempt (`crates/daemon/src/source_capture_tests.rs:3837`); the cited decision's class and empty `evidence_id` (`crates/daemon/src/source_capture_tests.rs:3528`).
+A cited decision, a sweep at a far-future instant, and a retirement attempt (`crates/daemon/src/source_capture_tests.rs#cited_capture_evidence_survives_expiry_and_refuses_retirement`); the cited decision's class and empty `evidence_id` (`crates/daemon/src/source_capture_tests.rs#captured_memories_cite_the_blocks_holding_their_quotes_and_anchor_at_head`).
 
 ## Investigation log
 

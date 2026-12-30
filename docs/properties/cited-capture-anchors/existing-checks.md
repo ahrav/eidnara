@@ -59,8 +59,8 @@ part.
 | `crates/kernel/tests/kernel_slice.rs:197` `slice_payloads_redact_before_storage_and_missing_parents_are_typed` | `p2-decision-parents-must-be-live-at-insert` | unaudited |
 | `crates/kernel/tests/kernel_envelope.rs:669` `a_constraint_violation_is_a_conflict_rather_than_an_io_failure` | same | unaudited |
 | `crates/kernel/tests/kernel_anchor_write.rs:404` `a_decision_inserted_before_its_anchor_is_not_found_and_the_commit_rolls_back` | same (anchor clause); `p2-new-anchor-and-registry-share-one-envelope` | unaudited |
-| `crates/kernel/tests/kernel_slice.rs:1630` `a_decision_citing_evidence_is_classified_no_lower_than_that_evidence` | `p2-citing-decision-carries-at-least-its-evidence-class` | unaudited |
-| `crates/kernel/tests/kernel_slice.rs:1703` `a_decision_serves_no_lower_than_its_cited_evidence_reads_today` | same | unaudited |
+| `crates/kernel/tests/kernel_slice.rs#a_decision_citing_evidence_is_classified_no_lower_than_that_evidence` | `p2-citing-decision-carries-at-least-its-evidence-class` | unaudited |
+| `crates/kernel/tests/kernel_slice.rs#a_decision_serves_no_lower_than_its_cited_evidence_reads_today` | same | unaudited |
 | `crates/kernel/tests/kernel_review_acceptance.rs#an_accepted_decision_serves_no_lower_than_the_support_it_cites_reads_today` | same | unaudited |
 | `crates/kernel/tests/kernel_source_descriptors.rs:1895` `retiring_evidence_invalidates_uncited_evidence_and_refuses_cited_evidence` | `p2-cited-evidence-is-never-retired-or-swept` | unaudited |
 | `crates/daemon/tests/harness_sources.rs:3799` `harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages` | same | unaudited |
