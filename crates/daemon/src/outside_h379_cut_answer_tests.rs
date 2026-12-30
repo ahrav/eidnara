@@ -1,0 +1,751 @@
+//! Outside seat h379 (explore, fields): what a cut leaves of an extraction answer that the host's account paid for.
+//!
+//! These are measurements, kept on the seat's own branch and run by hand:
+//!
+//! ```text
+//! cargo test --locked -p daemon --lib h379_ -- --ignored --nocapture --test-threads=1
+//! ```
+//!
+//! They drive the daemon's own handler (`memory.capture`, `memory.capture.next`, `memory.capture.submit`) with no
+//! model. The scripted answer of an extraction holds one decision for each source of the work, in the work's order:
+//! one memory for each rule that a user message states and none for an assistant's message. A row of a table is one
+//! line that begins `H379|`.
+
+use super::*;
+use crate::memory_capture::CAPTURE_SYSTEM_PROMPT;
+
+/// One route of a session, with the calls that its client makes.
+struct Host<'h> {
+    handler: &'h Handler,
+    route: u16,
+    session: String,
+}
+
+impl<'h> Host<'h> {
+    fn bind(handler: &'h Handler, route: u16, binding: SessionBinding) -> Self {
+        let session = binding.session.clone();
+        handler.bind_route(test_route(route), binding);
+        Self {
+            handler,
+            route,
+            session,
+        }
+    }
+
+    fn request(&self, method: &str, fields: Value) -> Value {
+        let mut request = json!({"method": method, "session_id": self.session});
+        let fields = fields.as_object().unwrap().clone();
+        request.as_object_mut().unwrap().extend(fields);
+        request
+    }
+
+    /// One checkpoint, as a plugin sends the messages of a turn.
+    async fn offer(&self, messages: &[(String, &'static str, String)]) {
+        let messages: Vec<Value> = messages
+            .iter()
+            .map(|(id, role, text)| json!({"id": id, "role": role, "text": text}))
+            .collect();
+        let request = self.request("memory.capture", json!({"messages": messages}));
+        let route = test_route(self.route);
+        let offered = tool_body(self.handler.handle_memory_capture(route, &request).await);
+        assert_eq!(offered["state"], "accepted", "{offered}");
+    }
+
+    async fn next(&self) -> Value {
+        let request = self.request("memory.capture.next", json!({}));
+        let route = test_route(self.route);
+        tool_body(
+            self.handler
+                .handle_native_capture_next(route, &request)
+                .await,
+        )
+    }
+
+    async fn submit(&self, work: &Value, fields: Value) -> Value {
+        let mut fields = fields;
+        fields["lease"] = work["lease"].clone();
+        if fields.get("output").is_some()
+            && let Some(model) = work.get("model")
+        {
+            fields["model"] = model.clone();
+        }
+        let request = self.request("memory.capture.submit", fields);
+        let route = test_route(self.route);
+        tool_body(
+            self.handler
+                .handle_native_capture_submit(route, &request)
+                .await,
+        )
+    }
+}
+
+fn binding_of(project: &Path, harness: &str, session: &str) -> SessionBinding {
+    SessionBinding {
+        session: session.to_owned(),
+        ..capture_binding(project, harness)
+    }
+}
+
+fn prompt_of(work: &Value) -> Value {
+    serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap()
+}
+
+fn sql(store: &MemoryStore, statement: &str) {
+    store.execute_tag_sql_for_test(statement).unwrap();
+}
+
+fn count(store: &MemoryStore, statement: &str) -> i64 {
+    let read = store.with_conn_for_test(|conn| conn.query_row(statement, [], |row| row.get(0)));
+    read.unwrap()
+}
+
+const NAMES: [&str; 10] = [
+    "billing", "search", "ingest", "gateway", "auth", "mailer", "ledger", "router", "indexer",
+    "planner",
+];
+
+/// A rule that a user states, new for each `i`, as one sentence.
+fn rule(i: usize) -> String {
+    let name = format!("{}{i}", NAMES[i % NAMES.len()]);
+    match i % 5 {
+        0 => format!("Use port {} for the {name} service in staging.", 4000 + i),
+        1 => format!("Keep the {name} timeout at {} seconds.", 30 + i % 50),
+        2 => format!("Deploy {name} from the release branch only."),
+        3 => format!("Tests for {name} run with the flag --serial."),
+        _ => format!("Log {name} errors at warn, not at error."),
+    }
+}
+
+/// An assistant's text of about `bytes` bytes that states no rule.
+fn reply(i: usize, bytes: usize) -> String {
+    let name = format!("{}{i}", NAMES[i % NAMES.len()]);
+    let mut text = String::new();
+    let mut k = 0;
+    while text.len() < bytes {
+        let line = match (i + k) % 4 {
+            0 => format!("I read {name}/src/lib.rs and the failing case passes an empty slice. "),
+            1 => format!(
+                "The function returns early at line {} before the counter is reset. ",
+                40 + (i * 7 + k * 13) % 400
+            ),
+            2 => format!("I changed the loop and added a test named {name}_empty_input_{k}. "),
+            _ => format!(
+                "Running the suite now: {} passed, 0 failed. ",
+                120 + (i * 3 + k) % 300
+            ),
+        };
+        text.push_str(&line);
+        k += 1;
+    }
+    text.trim_end().to_owned()
+}
+
+/// What a piece is made of: its turns, the rules that each typed message states, and the bytes of each reply.
+#[derive(Clone, Copy)]
+struct Shape {
+    turns: usize,
+    rules: usize,
+    reply_bytes: usize,
+}
+
+impl Shape {
+    fn sources(self) -> usize {
+        self.turns * 2
+    }
+
+    fn stated(self) -> usize {
+        self.turns * self.rules
+    }
+}
+
+/// The rules that each typed message states, by the message's text.
+type Rules = std::collections::HashMap<String, Vec<String>>;
+
+type Message = (String, &'static str, String);
+
+/// The two messages of turn `i`: what the user typed, which is its rules and nothing else, and the reply.
+fn turn(shape: Shape, i: usize, rules: &mut Rules) -> Vec<Message> {
+    let stated: Vec<String> = (0..shape.rules)
+        .map(|k| rule(i * shape.rules + k))
+        .collect();
+    let typed = stated.join(" ");
+    rules.insert(typed.clone(), stated);
+    vec![
+        (format!("ses-u{i}"), "user", typed),
+        (
+            format!("ses-a{i}"),
+            "assistant",
+            reply(i, shape.reply_bytes),
+        ),
+    ]
+}
+
+/// The scripted extractor's answer to `work`, and the place behind each of its decisions. The answer is written as a
+/// model writes it, one decision behind the other with no white space.
+fn scripted(work: &Value, rules: &Rules) -> (String, Vec<usize>) {
+    let prompt = prompt_of(work);
+    let mut answer = String::from("{\"version\":1,\"decisions\":[");
+    let mut edges = Vec::new();
+    for (index, message) in prompt["messages"].as_array().unwrap().iter().enumerate() {
+        let stated = rules
+            .get(message["text"].as_str().unwrap())
+            .filter(|_| message["role"] == "user");
+        let memories: Vec<Value> = stated
+            .into_iter()
+            .flatten()
+            .map(|rule| json!({"category": "CONFIG_VALUES", "content": rule, "quote": rule, "speaker": "user"}))
+            .collect();
+        if index > 0 {
+            answer.push(',');
+        }
+        answer.push_str(&json!({"message_id": message["id"], "memories": memories}).to_string());
+        edges.push(answer.len());
+    }
+    answer.push_str("]}");
+    (answer, edges)
+}
+
+/// What the host does with an answer that was cut, and what the daemon makes of it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Arm {
+    /// The host hands back none of the text and names the cut by one of the words a plugin has for it. The tip.
+    Word(&'static str),
+    /// The host hands back the text as far as it came. The tip.
+    Text,
+    /// The host hands back the text, and the daemon keeps its whole decisions. The first prototype.
+    Keep,
+    /// As `Keep`, and the request behind a cut holds what the cut answer had room for. Both prototypes.
+    KeepSized,
+}
+
+impl Arm {
+    fn name(self) -> String {
+        match self {
+            Self::Word(word) => format!("tip:{word}"),
+            Self::Text => "tip:text".to_owned(),
+            Self::Keep => "keep".to_owned(),
+            Self::KeepSized => "keep+size".to_owned(),
+        }
+    }
+
+    fn keeps(self) -> bool {
+        matches!(self, Self::Keep | Self::KeepSized)
+    }
+}
+
+fn set_arm(handler: &Handler, arm: Arm) {
+    let mut state = handler.native_capture.lock().unwrap();
+    state.keeps_cut_for_test = Some(arm.keeps());
+    state.sizes_behind_cut_for_test = Some(arm == Arm::KeepSized);
+}
+
+/// Which answers are cut, and behind how many bytes.
+#[derive(Clone, Copy)]
+enum Cut {
+    /// No answer.
+    Never,
+    /// The first answer alone.
+    First(usize),
+    /// Every answer that is longer, as a time limit or an output limit cuts it.
+    Each(usize),
+}
+
+/// What one run asked of the host's model and what came of it.
+#[derive(Default)]
+struct Tally {
+    calls: usize,
+    cut_calls: usize,
+    sources_asked: usize,
+    most_sources: usize,
+    input_bytes: usize,
+    /// The bytes of the answers as far as the model wrote them, and those of them that stood in a decision the
+    /// daemon took.
+    output_paid: usize,
+    output_used: usize,
+    /// The waits that the store held when the host asked again, each the time until its first source was due.
+    waited_ms: i64,
+    told: Vec<String>,
+    last: String,
+    stored_rules: usize,
+    stored_sources: i64,
+    given_up: i64,
+    pending: i64,
+    failures: i64,
+    attempts: i64,
+    summaries: Vec<String>,
+}
+
+const PENDING: &str = "commit_seq IS NULL AND abandoned_at_ms IS NULL";
+
+/// The time until the first source that waits is due, by the store's own columns.
+fn next_due_ms(store: &MemoryStore) -> i64 {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64;
+    let due = count(
+        store,
+        &format!(
+            "SELECT COALESCE(MIN(MAX(retry_at_ms,paused_until_ms)),0) FROM memory_capture_jobs WHERE {PENDING}"
+        ),
+    );
+    (due - now).max(0)
+}
+
+/// Ends every wait that the store holds of a source: the clock does not run here.
+fn end_waits(store: &MemoryStore) {
+    sql(
+        store,
+        "UPDATE memory_capture_jobs SET retry_at_ms=0,paused_until_ms=0",
+    );
+}
+
+/// The text of each memory that every reader of `project` is served, sorted.
+fn summaries(handler: &Handler, project: &Path) -> Vec<String> {
+    let read = kernel_routes::read::read_visible(
+        &handler.kernel.kernel_store().unwrap(),
+        &kernel_routes::ProjectBinding::new(project).read_by(None),
+        kernel::Surface::ExplicitSearch,
+        None,
+        kernel_routes::read::RowSelection::DomainDecisions("memory"),
+    );
+    let decisions = read.unwrap().decisions.into_values();
+    let mut summaries: Vec<String> = decisions.map(|decision| decision.payload.summary).collect();
+    summaries.sort();
+    summaries
+}
+
+/// The calls of one run at the most: a queue that a limit lets no arm empty is left there.
+const MOST_CALLS: usize = 300;
+/// The bytes of an answer ahead of its first decision.
+const HEAD: usize = "{\"version\":1,\"decisions\":[".len();
+
+/// The sources that the store took an answer for: those it committed and those whose plan it froze.
+fn taken(store: &MemoryStore) -> i64 {
+    count(
+        store,
+        "SELECT COUNT(*) FROM memory_capture_jobs WHERE commit_seq IS NOT NULL OR prepared_json IS NOT NULL",
+    )
+}
+
+/// The first answer's layout, and how many sources the store had taken behind the first cut answer.
+#[derive(Default)]
+struct First {
+    bytes: usize,
+    edges: Vec<usize>,
+    taken_behind_cut: Option<i64>,
+}
+
+/// One piece of `shape` offered turn by turn, and the host's model asked until the queue gives no work or
+/// [`MOST_CALLS`] calls were made. The host asks again when the first source that waits is due.
+async fn run(arm: Arm, shape: Shape, cut: Cut) -> (Tally, First) {
+    run_on(arm, shape, cut, 0, "pi").await
+}
+
+/// As [`run`], on a project that holds `seeded` rules of an earlier session, and on a route of `harness`: `cli` is
+/// the route of a contract host, which runs the work on a model of its own.
+async fn run_on(arm: Arm, shape: Shape, cut: Cut, seeded: usize, harness: &str) -> (Tally, First) {
+    let (handler, store, _dir, project) =
+        handler_with_store_and_kernel(Arc::default(), default_test_config()).await;
+    set_arm(&handler, arm);
+    let host = Host::bind(&handler, 7, binding_of(&project, harness, "ses"));
+    let mut rules = Rules::new();
+    for start in (0..seeded).step_by(16) {
+        let messages: Vec<Message> = (start..seeded.min(start + 16))
+            .map(|i| {
+                let rule = rule(10_000 + i);
+                rules.insert(rule.clone(), vec![rule.clone()]);
+                (format!("seed-{i}"), "user", rule)
+            })
+            .collect();
+        host.offer(&messages).await;
+        loop {
+            let work = host.next().await;
+            if work["state"] != "work" {
+                break;
+            }
+            let (answer, _) = scripted(&work, &rules);
+            let told = host.submit(&work, json!({"output": answer})).await;
+            assert_eq!(told["state"], "processed", "{told}");
+        }
+    }
+    assert_eq!(summaries(&handler, &project).len(), seeded);
+    for i in 0..shape.turns {
+        host.offer(&turn(shape, i, &mut rules)).await;
+    }
+    let (mut tally, mut first) = (Tally::default(), First::default());
+    loop {
+        tally.waited_ms += next_due_ms(&store);
+        end_waits(&store);
+        let work = host.next().await;
+        if work["state"] != "work" || tally.calls >= MOST_CALLS {
+            tally.last = work["state"].as_str().unwrap_or("?").to_owned();
+            break;
+        }
+        assert_eq!(work["system"], CAPTURE_SYSTEM_PROMPT);
+        let (answer, edges) = scripted(&work, &rules);
+        tally.calls += 1;
+        tally.sources_asked += edges.len();
+        tally.most_sources = tally.most_sources.max(edges.len());
+        tally.input_bytes +=
+            work["system"].as_str().unwrap().len() + work["prompt"].as_str().unwrap().len();
+        if tally.calls == 1 {
+            (first.bytes, first.edges) = (answer.len(), edges.clone());
+        }
+        let limit = match cut {
+            Cut::First(bytes) if tally.calls == 1 => bytes,
+            Cut::Each(bytes) => bytes,
+            _ => usize::MAX,
+        };
+        if answer.len() <= limit {
+            tally.output_paid += answer.len();
+            tally.output_used += answer.len();
+            let told = host.submit(&work, json!({"output": answer})).await;
+            assert_eq!(told["state"], "processed", "{told}");
+            continue;
+        }
+        let text = &answer[..limit];
+        tally.cut_calls += 1;
+        tally.output_paid += text.len();
+        let told = match arm {
+            Arm::Word(word) => host.submit(&work, json!({"error": word})).await,
+            _ => host.submit(&work, json!({"output": text})).await,
+        };
+        if arm.keeps() {
+            // The bytes of the decisions that closed ahead of the cut.
+            let whole = edges.iter().filter(|&&edge| edge <= limit).count();
+            let from = |index: usize| {
+                index
+                    .checked_sub(1)
+                    .map_or(HEAD, |before| edges[before] + 1)
+            };
+            tally.output_used += (0..whole)
+                .map(|index| edges[index] - from(index))
+                .sum::<usize>();
+        }
+        tally
+            .told
+            .push(told["state"].as_str().unwrap_or("?").to_owned());
+        first.taken_behind_cut.get_or_insert_with(|| taken(&store));
+    }
+    let jobs = |condition: &str| {
+        count(
+            &store,
+            &format!("SELECT COUNT(*) FROM memory_capture_jobs WHERE {condition}"),
+        )
+    };
+    tally.stored_sources = jobs("commit_seq IS NOT NULL");
+    tally.given_up = jobs("commit_seq IS NULL AND abandoned_at_ms IS NOT NULL");
+    tally.pending = jobs(PENDING);
+    tally.failures = count(
+        &store,
+        "SELECT COALESCE(SUM(failures),0) FROM memory_capture_jobs",
+    );
+    tally.attempts = count(
+        &store,
+        "SELECT COALESCE(SUM(attempts),0) FROM memory_capture_jobs",
+    );
+    tally.summaries = summaries(&handler, &project);
+    tally.stored_rules = tally.summaries.len() - seeded;
+    (tally, first)
+}
+
+/// The words that the first cut answers were told, the first three of them.
+fn told(tally: &Tally) -> String {
+    let first: Vec<&str> = tally.told.iter().take(3).map(String::as_str).collect();
+    if first.is_empty() {
+        "-".to_owned()
+    } else {
+        first.join(",")
+    }
+}
+
+/// Table A: the first answer of one piece cut once, by the place of the cut and by what the host and the daemon do
+/// with a cut answer. The later answers come whole.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "a measurement of the outside seat h379, run by hand"]
+async fn h379_table_a_one_cut_by_its_place() {
+    let shape = Shape {
+        turns: 8,
+        rules: 2,
+        reply_bytes: 600,
+    };
+    let (uncut, layout) = run(Arm::Text, shape, Cut::Never).await;
+    assert_eq!(uncut.stored_rules, shape.stated());
+    println!(
+        "H379|A|uncut|sources={}|answer_bytes={}|calls={}|input_bytes={}|stored_rules={}|stored_sources={}",
+        shape.sources(),
+        layout.bytes,
+        uncut.calls,
+        uncut.input_bytes,
+        uncut.stored_rules,
+        uncut.stored_sources
+    );
+    println!(
+        "H379|A|arm|place|cut_bytes|whole_at_cut|told|taken_behind_cut|calls|sources_asked|input_bytes|output_paid|output_used|stored_rules|stored_sources|given_up|pending|failures|attempts|waited_ms|same_as_uncut"
+    );
+    // The place behind the `k`th decision, and one inside the decision behind it.
+    let edge = |k: usize| k.checked_sub(1).map_or(HEAD, |before| layout.edges[before]);
+    let inside = |k: usize| (edge(k) + layout.edges[k]) / 2;
+    let n = shape.sources();
+    let places = [
+        ("inside-1".to_owned(), inside(0)),
+        ("behind-1".to_owned(), edge(1)),
+        ("inside-2".to_owned(), inside(1)),
+        ("behind-4".to_owned(), edge(4)),
+        ("inside-5".to_owned(), inside(4)),
+        ("behind-8".to_owned(), edge(8)),
+        ("behind-12".to_owned(), edge(12)),
+        (format!("inside-{n}"), inside(n - 1)),
+        (format!("behind-{n}"), edge(n)),
+        ("last-byte".to_owned(), layout.bytes - 1),
+    ];
+    let arms = [
+        Arm::Word("output_limit"),
+        Arm::Word("provider_unavailable"),
+        Arm::Word("cancelled"),
+        Arm::Text,
+        Arm::Keep,
+        Arm::KeepSized,
+    ];
+    for arm in arms {
+        for (place, bytes) in &places {
+            let (tally, first) = run(arm, shape, Cut::First(*bytes)).await;
+            println!(
+                "H379|A|{}|{place}|{bytes}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+                arm.name(),
+                layout.edges.iter().filter(|&&edge| edge <= *bytes).count(),
+                told(&tally),
+                first.taken_behind_cut.unwrap_or(-1),
+                tally.calls,
+                tally.sources_asked,
+                tally.input_bytes,
+                tally.output_paid,
+                tally.output_used,
+                tally.stored_rules,
+                tally.stored_sources,
+                tally.given_up,
+                tally.pending,
+                tally.failures,
+                tally.attempts,
+                tally.waited_ms,
+                tally.summaries == uncut.summaries
+            );
+        }
+    }
+}
+
+/// Table B: every answer that is longer than a limit is cut there, as a time limit at a model's rate or an output
+/// limit cuts it, by the size of the piece, the limit and the arm.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "a measurement of the outside seat h379, run by hand"]
+async fn h379_table_b_a_limit_on_each_answer() {
+    println!(
+        "H379|B|sources|stated|answer_bytes|limit|limit_bytes|arm|told|calls|cut_calls|sources_asked|most_sources|input_bytes|output_paid|output_used|stored_rules|stored_sources|given_up|pending|failures|waited_ms|last"
+    );
+    for turns in [4, 8, 16] {
+        let shape = Shape {
+            turns,
+            rules: 2,
+            reply_bytes: 600,
+        };
+        let (uncut, layout) = run(Arm::Text, shape, Cut::Never).await;
+        assert_eq!(uncut.stored_rules, shape.stated());
+        let limits = [
+            ("none", usize::MAX),
+            ("3/4", layout.bytes * 3 / 4),
+            ("1/2", layout.bytes / 2),
+            ("1/4", layout.bytes / 4),
+            ("1/8", layout.bytes / 8),
+            ("under-one", 120),
+        ];
+        for (limit, bytes) in limits {
+            for arm in [
+                Arm::Word("output_limit"),
+                Arm::Word("provider_unavailable"),
+                Arm::Text,
+                Arm::Keep,
+                Arm::KeepSized,
+            ] {
+                let (tally, _) = run(arm, shape, Cut::Each(bytes)).await;
+                println!(
+                    "H379|B|{}|{}|{}|{limit}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+                    shape.sources(),
+                    shape.stated(),
+                    layout.bytes,
+                    if bytes == usize::MAX { 0 } else { bytes },
+                    arm.name(),
+                    told(&tally),
+                    tally.calls,
+                    tally.cut_calls,
+                    tally.sources_asked,
+                    tally.most_sources,
+                    tally.input_bytes,
+                    tally.output_paid,
+                    tally.output_used,
+                    tally.stored_rules,
+                    tally.stored_sources,
+                    tally.given_up,
+                    tally.pending,
+                    tally.failures,
+                    tally.waited_ms,
+                    tally.last
+                );
+            }
+        }
+    }
+}
+
+/// What the reader of a cut answer leaves to the tip's reader, and what it keeps: every decision that closed ahead
+/// of the answer's end, with its own bytes, and no torn one.
+#[test]
+fn h379_the_reader_keeps_the_decisions_that_closed_and_no_other() {
+    use crate::memory_capture::whole_decisions_of_cut as kept;
+    let a = r#"{"message_id":"a","memories":[]}"#;
+    // A quotation that holds what closes a decision is no end of one.
+    let b = r#"{"message_id":"b","memories":[{"category":"NAMING","content":"x }]}","quote":"x }]}"}]}"#;
+    let whole = format!(r#"{{"version":1,"decisions":[{a},{b}]}}"#);
+    let only_a = format!(r#"{{"version":1,"decisions":[{a}]}}"#);
+    // A whole answer, bare or in a fence that closes, is left to the tip's reader.
+    assert_eq!(kept(&whole), None);
+    assert_eq!(kept(&format!("```json\n{whole}\n```")), None);
+    assert_eq!(
+        kept(&format!("```json\n{}\n```", &whole[..whole.len() - 3])),
+        None
+    );
+    // So is one that is no JSON for another cause than its end, and one that does not begin as an answer does.
+    let unquoted = format!(r#"{{"version":1,"decisions":[{a},{{"message_id":b,"memories":[]}}"#);
+    assert_eq!(kept(&unquoted), None);
+    assert_eq!(kept(&format!("Here it is: {whole}")), None);
+    assert_eq!(kept(&format!("{whole} and more")), None);
+    assert_eq!(kept(&format!(r#"{{"decisions":[{a},"#)), None);
+    assert_eq!(kept(&format!(r#"{{"version":"1","decisions":[{a},"#)), None);
+    assert_eq!(kept(&format!(r#"[{a},"#)), None);
+    assert_eq!(kept(""), None);
+    // At every place of a cut, the decisions that closed ahead of it are kept, bare and behind an open fence.
+    let behind_a = HEAD + a.len();
+    let behind_b = behind_a + 1 + b.len();
+    for end in 0..whole.len() {
+        let expected = if end < behind_a {
+            None
+        } else if end < behind_b {
+            Some(only_a.clone())
+        } else {
+            Some(whole.clone())
+        };
+        assert_eq!(kept(&whole[..end]), expected, "{end}");
+        assert_eq!(
+            kept(&format!("```json\n{}", &whole[..end])),
+            expected,
+            "{end}"
+        );
+    }
+    // White space between the members, as a model that writes lines leaves it, is read as the tip reads it.
+    let spaced = format!("{{\n  \"version\": 1,\n  \"decisions\": [\n    {a},\n    {b}\n  ");
+    assert_eq!(kept(&spaced), Some(whole.clone()));
+}
+
+/// Table C: the first answer of a small piece cut at every place, with the daemon keeping the whole decisions. One
+/// row: the places, those behind which the store holds other memories than behind the uncut answer, those at which
+/// the store had taken another count of sources than the decisions that closed, those behind which a source was left
+/// waiting or given up, and the most calls of a run.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "a measurement of the outside seat h379, run by hand"]
+async fn h379_table_c_a_cut_at_every_place() {
+    let shape = Shape {
+        turns: 3,
+        rules: 2,
+        reply_bytes: 200,
+    };
+    let step: usize = std::env::var("H379_STEP")
+        .ok()
+        .and_then(|step| step.parse().ok())
+        .unwrap_or(1);
+    for arm in [Arm::Keep, Arm::KeepSized] {
+        let (uncut, layout) = run(arm, shape, Cut::Never).await;
+        assert_eq!(uncut.stored_rules, shape.stated());
+        let (mut places, mut differs, mut taken_not_whole, mut unsettled) = (0, 0, 0, 0);
+        let (mut most_calls, mut failures) = (0, 0);
+        for bytes in (1..layout.bytes).step_by(step) {
+            let (tally, first) = run(arm, shape, Cut::First(bytes)).await;
+            let whole = layout.edges.iter().filter(|&&edge| edge <= bytes).count();
+            places += 1;
+            differs += usize::from(tally.summaries != uncut.summaries);
+            taken_not_whole += usize::from(first.taken_behind_cut != Some(whole as i64));
+            unsettled += usize::from(
+                tally.pending != 0
+                    || tally.given_up != 0
+                    || tally.stored_sources != shape.sources() as i64,
+            );
+            most_calls = most_calls.max(tally.calls);
+            // A cut ahead of the first decision's end keeps nothing, and the tip's failure stands for each source.
+            failures += usize::from(whole > 0 && tally.failures != 0);
+        }
+        println!(
+            "H379|C|arm|sources|answer_bytes|places|differs_from_uncut|taken_not_whole|unsettled|failures_behind_a_kept_cut|most_calls"
+        );
+        println!(
+            "H379|C|{}|{}|{}|{places}|{differs}|{taken_not_whole}|{unsettled}|{failures}|{most_calls}",
+            arm.name(),
+            shape.sources(),
+            layout.bytes
+        );
+    }
+}
+
+/// Table D: the limit of table B on a project that already holds rules, which every later request carries as its
+/// reference memories, and on the route of a contract host.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "a measurement of the outside seat h379, run by hand"]
+async fn h379_table_d_stored_rules_and_a_contract_host() {
+    println!(
+        "H379|D|harness|seeded|sources|answer_bytes|limit|limit_bytes|arm|told|calls|cut_calls|sources_asked|input_bytes|output_paid|output_used|stored_rules|stored_sources|given_up|pending|failures|waited_ms|last"
+    );
+    let shape = Shape {
+        turns: 8,
+        rules: 2,
+        reply_bytes: 600,
+    };
+    for (harness, seeded) in [("pi", 0), ("pi", 64), ("cli", 0), ("cli", 64)] {
+        let (uncut, layout) = run_on(Arm::Text, shape, Cut::Never, seeded, harness).await;
+        assert_eq!(uncut.stored_rules, shape.stated());
+        let limits = [
+            ("none", usize::MAX),
+            ("3/4", layout.bytes * 3 / 4),
+            ("1/2", layout.bytes / 2),
+            ("1/4", layout.bytes / 4),
+        ];
+        for (limit, bytes) in limits {
+            for arm in [
+                Arm::Word("output_limit"),
+                Arm::Word("provider_unavailable"),
+                Arm::Text,
+                Arm::Keep,
+                Arm::KeepSized,
+            ] {
+                let (tally, _) = run_on(arm, shape, Cut::Each(bytes), seeded, harness).await;
+                println!(
+                    "H379|D|{harness}|{seeded}|{}|{}|{limit}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+                    shape.sources(),
+                    layout.bytes,
+                    if bytes == usize::MAX { 0 } else { bytes },
+                    arm.name(),
+                    told(&tally),
+                    tally.calls,
+                    tally.cut_calls,
+                    tally.sources_asked,
+                    tally.input_bytes,
+                    tally.output_paid,
+                    tally.output_used,
+                    tally.stored_rules,
+                    tally.stored_sources,
+                    tally.given_up,
+                    tally.pending,
+                    tally.failures,
+                    tally.waited_ms,
+                    tally.last
+                );
+            }
+        }
+    }
+}

@@ -869,6 +869,81 @@ fn capture_json_text(text: &str) -> Result<&str, &'static str> {
     }
 }
 
+/// The reason of a source for which an answer holds no decision.
+const OMITS_A_SOURCE: &str = "capture output omits a source message";
+/// Outside seat h379, prototype: the reason of a source whose decision stood behind the place where its answer was
+/// cut ([`whole_decisions_of_cut`]). It is no failure of the model and is recorded as none.
+pub(super) const BEHIND_THE_CUT: &str = "capture output was cut ahead of this source";
+
+/// Outside seat h379, prototype. The whole decisions of an answer that ends ahead of its document's end, as a
+/// document of their own. None where the answer is a whole JSON value, where it is no JSON for another cause than
+/// its end, where it does not begin as an answer does, or where no decision stands whole in it: each of those is
+/// read as the tip reads it.
+///
+/// An answer that a deadline, a cancel or the output limit cut is a prefix of `{"version":1,"decisions":[...]}`.
+/// A decision is a JSON object, which says by itself where it ends, so each one that closed ahead of the cut holds
+/// the bytes that the model wrote for it, as a record ahead of a log's torn tail does. The document that is returned
+/// holds those bytes and the version and nothing else of the answer, so [`parse_capture_batch`] checks them as it
+/// checks a whole answer, and a source with no decision among them stands as one that the answer omits.
+pub(crate) fn whole_decisions_of_cut(text: &str) -> Option<String> {
+    fn value<T: serde::de::DeserializeOwned>(body: &str, at: &mut usize) -> Option<T> {
+        let mut stream = serde_json::Deserializer::from_str(&body[*at..]).into_iter::<T>();
+        let value = stream.next()?.ok()?;
+        *at += stream.byte_offset();
+        Some(value)
+    }
+    fn token(body: &str, at: &mut usize, token: char) -> Option<()> {
+        *at += body[*at..].len() - body[*at..].trim_start().len();
+        body[*at..]
+            .starts_with(token)
+            .then(|| *at += token.len_utf8())
+    }
+    if text.len() > MAX_CAPTURE_OUTPUT_BYTES {
+        return None;
+    }
+    let text = text.trim();
+    let body = match text
+        .strip_prefix("```json\n")
+        .or_else(|| text.strip_prefix("```\n"))
+    {
+        // A fence that closes holds a whole answer, whatever stands in it.
+        Some(inner) if inner.ends_with("```") => return None,
+        Some(inner) => inner.trim_end_matches('`').trim_end(),
+        None => text,
+    };
+    match serde_json::from_str::<Value>(body) {
+        Err(error) if error.is_eof() => {}
+        _ => return None,
+    }
+    let mut at = 0;
+    token(body, &mut at, '{')?;
+    (value::<String>(body, &mut at)? == "version").then_some(())?;
+    token(body, &mut at, ':')?;
+    let version: u32 = value(body, &mut at)?;
+    token(body, &mut at, ',')?;
+    (value::<String>(body, &mut at)? == "decisions").then_some(())?;
+    token(body, &mut at, ':')?;
+    token(body, &mut at, '[')?;
+    let mut whole = Vec::new();
+    loop {
+        at += body[at..].len() - body[at..].trim_start().len();
+        let start = at;
+        if !body[at..].starts_with('{') || value::<Value>(body, &mut at).is_none() {
+            break;
+        }
+        whole.push(&body[start..at]);
+        if token(body, &mut at, ',').is_none() {
+            break;
+        }
+    }
+    (!whole.is_empty()).then(|| {
+        format!(
+            "{{\"version\":{version},\"decisions\":[{}]}}",
+            whole.join(",")
+        )
+    })
+}
+
 /// Each source owns its own durable job. A bad quotation for one source must
 /// not discard independently valid facts from another source in the batch.
 ///
@@ -969,7 +1044,7 @@ fn parse_capture_batch(
                 .find(|row| {
                     row.get("message_id").and_then(Value::as_str) == Some(message.id.as_str())
                 })
-                .ok_or("capture output omits a source message")?;
+                .ok_or(OMITS_A_SOURCE)?;
             // Only a statement reading judges that a quotation stands alone
             // and names its lead, and only the daemon names the statement it
             // was typed before, so those members of an extractor's answer

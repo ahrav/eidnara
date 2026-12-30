@@ -24,6 +24,21 @@ pub(super) const RETAINED_BYTES_BOUND: u64 =
 // quality; canonical fallbacks still protect individual requests.
 const COMPACT_CAPTURE_REFERENCES: bool = true;
 
+// Two prototypes of the outside seat h379. Both are off, so this build answers as the tip does; a measurement turns
+// one on through the state's override, as `compact_for_test` does for the references.
+//
+// With the first on, an extraction answer that ends ahead of its document's end is read for the decisions that stand
+// whole in it ([`super::whole_decisions_of_cut`]): each is settled as a whole answer's is, and a source behind the cut
+// has its dispatch taken back and is due again, with no failure recorded.
+const KEEPS_WHOLE_DECISIONS_OF_A_CUT: bool = false;
+// With the second on, the request behind a cut answer holds as many sources as that answer held whole decisions, and
+// twice as many behind each whole answer after it, as a sender sizes its window by what got through.
+const SIZES_BEHIND_A_CUT: bool = false;
+/// The queues of which such a count of sources is held at most.
+const MAX_CUT_WINDOWS: usize = 1024;
+/// The sources of one extraction at the most, at which a window is let go of.
+const MOST_SOURCES: usize = 32;
+
 type LeaseKey = (String, String);
 
 /// The ids held at most of each member of an answer, over all sessions, and the dropped links.
@@ -46,6 +61,13 @@ pub(crate) struct NativeCaptureState {
     pub(super) erases: u64,
     #[cfg(test)]
     pub(crate) compact_for_test: Option<bool>,
+    /// The sources that the next extraction of a queue may hold behind a cut answer ([`SIZES_BEHIND_A_CUT`]), by
+    /// [`CaptureWork::unanswered_queue`].
+    cut_windows: HashMap<u64, usize>,
+    #[cfg(test)]
+    pub(crate) keeps_cut_for_test: Option<bool>,
+    #[cfg(test)]
+    pub(crate) sizes_behind_cut_for_test: Option<bool>,
     /// Runs in each claim before it looks for work.
     #[cfg(test)]
     pub(crate) preparing_for_test: Option<Arc<dyn Fn() + Send + Sync>>,
@@ -101,6 +123,38 @@ impl CaptureWaits {
 }
 
 impl NativeCaptureState {
+    fn keeps_cut(&self) -> bool {
+        let on = KEEPS_WHOLE_DECISIONS_OF_A_CUT;
+        #[cfg(test)]
+        let on = self.keeps_cut_for_test.unwrap_or(on);
+        on
+    }
+
+    /// An answer of `queue` was cut behind `whole` decisions: the next extraction of the queue holds that many sources.
+    fn begin_cut_window(&mut self, queue: u64, whole: usize) {
+        let on = SIZES_BEHIND_A_CUT;
+        #[cfg(test)]
+        let on = self.sizes_behind_cut_for_test.unwrap_or(on);
+        if !on {
+            return;
+        }
+        if self.cut_windows.len() >= MAX_CUT_WINDOWS && !self.cut_windows.contains_key(&queue) {
+            self.cut_windows.clear();
+        }
+        self.cut_windows.insert(queue, whole.max(1));
+    }
+
+    /// An answer of `queue` came whole: the next extraction behind a cut holds twice as many sources, and at the most
+    /// that an extraction holds the window is let go of.
+    fn widen_cut_window(&mut self, queue: u64) {
+        if let Some(window) = self.cut_windows.get_mut(&queue) {
+            *window *= 2;
+            if *window >= MOST_SOURCES {
+                self.cut_windows.remove(&queue);
+            }
+        }
+    }
+
     /// Releases what is held of a source that completed: its reading, its ends without an answer and its dropped links.
     pub(crate) fn forget_reading(&mut self, rowid: i64) {
         self.readings.forget(rowid);
@@ -2171,6 +2225,13 @@ impl CaptureWork {
         if stage >= 1 {
             unprepared.truncate(1);
         }
+        // Behind a cut answer the request holds what that answer had room for (outside seat h379, prototype).
+        {
+            let state = self.native.lock().expect("native capture leases mutex");
+            if let Some(&window) = state.cut_windows.get(&self.unanswered_queue()) {
+                unprepared.truncate(window);
+            }
+        }
         // A batch stands in the order of arrival, whoever leads it.
         unprepared.sort_by_key(|job| job.rowid);
         let model = self.model_at(stage)?;
@@ -2394,7 +2455,16 @@ impl CaptureWork {
             super::states_whole_statements(super::states_whole_message(job), prose, memory)
         };
         let read = |index: usize| plan.read.get(index).cloned().unwrap_or_default();
-        let decisions = match plan.reference_ids.parse(
+        // Outside seat h379, prototype: an answer that ends ahead of its document's end is read for its whole
+        // decisions, and a whole answer as ever.
+        let keeps_cut = (self.native.lock())
+            .expect("native capture leases mutex")
+            .keeps_cut();
+        let kept = keeps_cut
+            .then(|| super::whole_decisions_of_cut(output))
+            .flatten();
+        let output = kept.as_deref().unwrap_or(output);
+        let mut decisions = match plan.reference_ids.parse(
             output,
             &plan.messages,
             &plan.existing,
@@ -2410,6 +2480,29 @@ impl CaptureWork {
                 return Ok(Vec::new());
             }
         };
+        {
+            let queue = self.unanswered_queue();
+            let mut state = self.native.lock().expect("native capture leases mutex");
+            if kept.is_some() {
+                // A source for which the kept decisions hold none stood behind the cut.
+                let mut whole = 0;
+                for decision in &mut decisions {
+                    match decision {
+                        Err(reason) if *reason == super::OMITS_A_SOURCE => {
+                            *decision = Err(super::BEHIND_THE_CUT);
+                        }
+                        _ => whole += 1,
+                    }
+                }
+                reportln!(
+                    "daemon: native memory capture kept {whole} whole decisions of a cut answer for {} sources",
+                    decisions.len()
+                );
+                state.begin_cut_window(queue, whole);
+            } else {
+                state.widen_cut_window(queue);
+            }
+        }
         let answered: Vec<i64> = (plan.jobs.iter().zip(&decisions))
             .filter(|(_, decision)| decision.is_ok())
             .map(|(job, _)| job.rowid)
@@ -2465,6 +2558,14 @@ impl CaptureWork {
             let mut decision = match decision {
                 Ok(decision) => decision,
                 Err(reason) => {
+                    // The call ended ahead of this source's decision, so its dispatch counts for nothing and it is
+                    // due again at once (outside seat h379, prototype). Each such answer settled a source ahead of
+                    // it, so a queue is not asked without end.
+                    if reason == super::BEHIND_THE_CUT {
+                        (self.store.withdraw_memory_capture_attempt(job.row()))
+                            .map_err(|_| "store_failed")?;
+                        continue;
+                    }
                     reportln!("daemon: native memory capture source rejected: {reason}");
                     self.failed(std::slice::from_ref(job), "extraction_failed", now)?;
                     continue;
