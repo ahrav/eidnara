@@ -36,5 +36,5 @@ for x in a b; do
 done
 { echo "segments of twin-1 in the store afterwards: $(sqlite3 "file:$SCR/$tag/eidnara/context/store.db?mode=ro" "select count(*) from history_segments where session_id = 'twin-1'" 2>&1)"
   echo "notices: A $(jq -c '.[-1].notices | map(.[0:60])' "$out/a/twin-1.out.json" 2>/dev/null) B $(jq -c '.[-1].notices | map(.[0:60])' "$out/b/$sb.out.json" 2>/dev/null)"; } > "$out/store.txt"
-rm -rf "$SCR/$tag" "$SCR/$tag.seed.log" "$pre"
+[ "${H320_KEEPROOT:-0}" = 1 ] || rm -rf "$SCR/$tag"; rm -f "$SCR/$tag.seed.log" "$pre"   # H320_KEEPROOT=1 keeps the data root, as to read the daemon's log
 cat "$out/folds.tsv"; cat "$out/store.txt"

@@ -1,0 +1,4 @@
+2026-12-30T07:14:28Z daemon: revert before the first anchor reset twin-1: removed history_segment sequences 1..=20; epoch 1
+2026-12-30T07:14:29Z daemon: first_divergence session=twin-1 {"index":2,"block_id_old":"d1#0","block_id_new":"m1#0","kind":"reordered","approx_token_depth":37}
+2026-12-30T07:14:29Z daemon: first_divergence session=twin-1 {"index":2,"block_id_old":"m1#0","block_id_new":"d1#0","kind":"reordered","approx_token_depth":37}
+2026-12-30T07:14:29Z daemon: first_divergence session=twin-1 {"index":2,"block_id_old":"d1#0","block_id_new":"m1#0","kind":"reordered","approx_token_depth":37}

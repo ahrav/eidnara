@@ -1,0 +1,10 @@
+# raw requests of the OpenCode plugin's kind (harness opencode, session ses_twin1) on the tip build, as ann and as bob
+ann note write (c1): {"content":[{"text":"Saved session note #1.","type":"text"}],"isError":false}
+bob note write (c1): {"content":[{"text":"Saved session note #1.","type":"text"}],"isError":false,"replayed":true}
+bob note read: {"content":[{"text":"## Session Notes\n\n- **#1**: Note mirke01: ask about the tide.\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)","type":"text"}],"isError":false}
+ann capture offer: {"jobs":["aad1684118584094f7771be16fd2f84989d6a97a4dea0a185c1aaf38c0fa4ff6"],"state":"accepted"}
+bob capture offer: {"accepted":[],"state":"project_mismatch"}
+ann capture status: {"completed":0,"failed":0,"pending":1,"prepared":0,"state":"available"}
+bob session.delete: {"deleted_rows":2,"ok":true}
+ann capture status afterwards: {"completed":0,"failed":0,"pending":0,"prepared":0,"state":"available"}
+ann capture offer afterwards: {"jobs":[],"state":"accepted"}
