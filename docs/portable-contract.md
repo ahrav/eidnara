@@ -1726,19 +1726,19 @@ says so.
   request's `sources` and `candidates` plays no part.
 - A query whose words are composed. The build brings each word of a query, a run of characters without Unicode white
   space, into Unicode's Normalization Form C where that form holds fewer characters, counted as code points, than the
-  word as it is sent and leaves the word a term where it has one as it is sent, and then takes from the query the terms
-  that the section above names, in place of taking them from the query as it is sent. A word so composed, as one typed
-  with a combining mark for which the form has one character with its letter, then gives the terms that its Form C
-  gives, and every other word gives its terms as it is sent. A query that takes more than 4,096 bytes behind that step
-  gives its terms as it is sent. The terms are those for the records of `memory` and for candidates alike, under
-  version 1 and under version 2. No text of a record and no field of a candidate is brought into that form, so one that
-  holds a word of the query in other characters than those that the word's terms are taken from can be missed. For a
-  word so composed, those are the characters of its Form C, so a text can be missed that holds in that word a letter
-  and a combining mark, or the parts of a Korean syllable, that Form C joins to one, a character that Form C replaces,
-  or marks that Form C puts in another order, also where the word is typed in the same characters as the text holds.
-  For every other word, those are the characters as it is sent, so a text that holds the word in other characters of
-  the same Form C can be missed. A text that the pinned build finds by a word typed in the text's own characters can so
-  be missed by this build. The pinned build takes the terms of the query as it is sent.
+  word as it is sent (unless the reference function gives a term for the word as it is sent and none for that form),
+  and then takes from the query the terms that the section above names, in place of taking them from the query as it is
+  sent. A word so composed, as one typed with a combining mark for which the form has one character with its letter,
+  then gives the terms that its Form C gives, and every other word gives its terms as it is sent. A query that takes
+  more than 4,096 bytes behind that step gives its terms as it is sent. The terms are those for the records of `memory`
+  and for candidates alike, under version 1 and under version 2. No text of a record and no field of a candidate is
+  brought into that form, so one that holds a word of the query in other characters than those that the word's terms
+  are taken from can be missed. For a word so composed, those are the characters of its Form C, so a text can be missed
+  that holds in that word a letter and a combining mark, or the parts of a Korean syllable, that Form C joins to one, a
+  character that Form C replaces, or marks that Form C puts in another order, also where the word is typed in the same
+  characters as the text holds. For every other word, those are the characters as it is sent, so a text that holds the
+  word in other characters of the same Form C can be missed. A text that the pinned build finds by a word typed in the
+  text's own characters can so be missed by this build. The pinned build takes the terms of the query as it is sent.
 - No index of candidates: `stale` is never reached for `host_records`, and nothing is reconciled after a restart.
 - A Find of `host_records` alone sends the daemon nothing.
 - A Find that searches both `memory` and `host_records` and whose deadline ends the work after `memory` has read at least

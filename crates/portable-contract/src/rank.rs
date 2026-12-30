@@ -82,8 +82,8 @@ pub fn query_terms(query: &str) -> Vec<String> {
 /// rationale, the `lead` and the `quote` alone; a rationale that is no such record it matches whole. And where the
 /// query, trimmed and in its own case, holds a term and equals the `session` or the `message` at the top of such a
 /// record, the scan counts every term as matched. This function ranks the text it is given and knows no record. The scan
-/// also takes a word of the query, and no text of a row, in Unicode's Normalization Form C where that form is shorter and
-/// leaves the word a term. For `cafe` with U+0301 behind it the scan finds a row that holds `caf` and U+00E9, and this
+/// also takes a word of the query, and no text of a row, in Unicode's Normalization Form C where that form is shorter,
+/// unless the word has a term as it is given and none in that form. For `cafe` with U+0301 behind it the scan finds a row that holds `caf` and U+00E9, and this
 /// function does not; a row that holds `cafe` alone is a result here and none there.
 ///
 /// A provider leaves an expired memory out of `entries` (see [`expired`](crate::expired)), so that the cut at

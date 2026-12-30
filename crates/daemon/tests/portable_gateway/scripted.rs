@@ -951,8 +951,25 @@ async fn a_page_is_asked_with_the_terms_of_the_composed_query() {
         ("la TA\u{302}CHE", "la t\u{e2}che"),
         // No term but a stop word is left, so the composed query is asked as it stands.
         ("the a\u{302}", "the \u{e2}"),
-        // The form of this word is one letter and no term, so the word is asked for as it is sent.
+        // The form of this word is one letter and no term, so the word is asked for as it is sent. The rule is of no
+        // script: an Arabic letter and its mark are such a word as well.
         ("the \u{1112}\u{1161}\u{11ab}", "\u{1112}\u{1161}\u{11ab}"),
+        ("\u{627}\u{653}", "\u{627}\u{653}"),
+        // A run that a hyphen joins is one word. Its form is taken where any term is left in it, a stop word too, and
+        // the syllable is then none. Behind a space the syllable is a word of its own.
+        ("\u{1112}\u{1161}\u{11ab}-lamp", "lamp"),
+        (
+            "\u{1112}\u{1161}\u{11ab} lamp",
+            "\u{1112}\u{1161}\u{11ab} lamp",
+        ),
+        ("the-\u{1112}\u{1161}\u{11ab}", "the-\u{d55c}"),
+        // The form of this run is three characters and has no term. The run as it is sent has one, twice.
+        (
+            "\u{1112}\u{1161}\u{11ab}-\u{1112}\u{1161}\u{11ab}",
+            "\u{1112}\u{1161}\u{11ab}",
+        ),
+        // This word has no term as it is sent, and one in its form.
+        ("a\u{323}b", "\u{1ea1}b"),
         // Form KC would shorten this word and Form C keeps it.
         ("\u{ff76}\u{ff9e}\u{ff7d}", "\u{ff76}\u{ff9e}\u{ff7d}"),
         // The mark shortens the word, and the form replaces its other letter as well.

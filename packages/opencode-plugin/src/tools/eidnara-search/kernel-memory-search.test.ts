@@ -2445,13 +2445,15 @@ describe("searchKernelMemoryRows for a word that Unicode writes in two forms", (
     });
 
     test("a session id is compared as it is typed", () => {
-        const session = `visite-${DECOMPOSED}`;
-        const [row] = rowsOf("User stated: Ship it.");
-        if (!row?.decision) throw new Error("no decision");
-        row.object.source_id = "memory_capture";
-        row.decision.payload.rationale = JSON.stringify({ source: "memory_capture", session });
-        const hits = searchKernelMemoryRows({ rows: [row], query: session, limit: 32 });
-        expect(hits?.map((hit) => hit.matchType)).toEqual(["exact"]);
+        for (const session of [`visite-${DECOMPOSED}`, "\u1112\u1161\u11ab"]) {
+            const [row] = rowsOf("User stated: Ship it.");
+            if (!row?.decision) throw new Error("no decision");
+            row.object.source_id = "memory_capture";
+            row.decision.payload.rationale = JSON.stringify({ source: "memory_capture", session });
+            const query = prepareSnapshotWords(session);
+            const hits = searchKernelMemoryRows({ rows: [row], query, limit: 32 });
+            expect(hits?.map((hit) => hit.matchType)).toEqual(["exact"]);
+        }
     });
 
     test("one Korean syllable typed in its parts keeps its term", () => {
