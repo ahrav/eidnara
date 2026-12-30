@@ -272,7 +272,8 @@ pub(crate) mod tests {
     /// A restore that cannot abandon what was queued under the archive fails as a store that is not ready does, and the
     /// archive stands with no commit behind it: over a Memory Store that is not open, which no route reaches a Kernel store
     /// beside, over one whose write does not come in time, and while a publication holds the gate. A restore of an open
-    /// project asks for neither and makes no commit, and an archive that comes behind its read stands. The one that ends
+    /// project, or of a route that may not end an archive, asks for neither and makes no commit, and an archive that comes
+    /// behind its read stands. The one that ends
     /// the archive holds the gate until the routes have its time. Rejects a restore that opens the project over messages it
     /// left, one beside which a publication can write what it abandoned, one that lets a writer in between the abandonment and the time at the routes,
     /// one that waits where there is nothing to do, and one that ends an archive whose messages it did not abandon.
@@ -300,6 +301,7 @@ pub(crate) mod tests {
                 }
             })
         };
+        let may_restore = std::cell::Cell::new(true);
         let restore = |queue: Option<&Arc<MemoryStore>>, within_ms: u64| {
             let mut held = crate::memory_capture::NativeCaptureState::default();
             held.step_for_test = Some(Arc::clone(&step));
@@ -311,7 +313,7 @@ pub(crate) mod tests {
             let cancel = CancelSignal::observing(CancellationToken::new());
             let longest = Some(Duration::from_secs(30));
             let budget = RequestBudget::derive(cancel, Some(within_ms), longest).unwrap();
-            let to = ("operator-1", false, true);
+            let to = ("operator-1", false, may_restore.get());
             set(&store, &project, to, &waiting, &bindings, budget.shared())
         };
         let open = json!({"state": OPEN});
@@ -323,6 +325,9 @@ pub(crate) mod tests {
         assert_eq!(restore(None, 30_000), Ok(open.clone()));
         assert_eq!(refuse(&store, project.digest()), Err(None));
         let tip = store.tip().unwrap();
+        may_restore.set(false);
+        assert_eq!(restore(None, 30_000).unwrap()["state"], ARCHIVED);
+        may_restore.set(true);
         assert_eq!(restore(None, 30_000), Err(KernelError::Io));
         let held = queue.hold_unread_captures();
         assert!(restore(Some(&queue), 100).is_err());
