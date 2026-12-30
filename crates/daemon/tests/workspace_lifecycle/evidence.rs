@@ -773,7 +773,7 @@ async fn a_projects_delete_ends_each_capture_that_only_its_records_cite() {
     assert_eq!(published, (132 + 2 + 1, 132 + 2 + 1 + 309));
 
     let before = daemon.tip();
-    let operator = bind_as(&daemon, daemon.project(), "cli", "ses-operator", None).await;
+    let operator = bind_as(&daemon, 8, daemon.project(), "cli", "ses-operator", None).await;
     let mut request = commit_request(daemon.project(), "delete", "delete", vec![delete()]);
     request["deadline_ms"] = json!(30_000);
     request["session_id"] = json!("ses-operator");
