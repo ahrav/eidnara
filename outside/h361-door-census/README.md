@@ -7,7 +7,7 @@ daemon's sources is its probe.
 - `crates/daemon/src/door_census_tests.rs` holds the probes. From `crates/daemon`:
   `cargo test -p daemon --all-features --locked --lib --no-run`, then
   `../../target/debug/deps/daemon-<hash> door_census_tests --nocapture --test-threads 1`.
-  Eleven tests, about 55 s.
+  Eleven tests at the first commit, fourteen at the branch's head, about 55 s.
 - `census.tsv`: one `CENSUS` line a probe, a maker and a route (552 lines), the line of the dispatch's 72 method names
   (`CENSUS-ARMS`) and the count of probes by door (`CENSUS-DOORS`). Fields: the maker of the session (`NoName`: a
   route with no name; `Alice`: a route that names `alice`), the probe, the route (7 the maker's own; 8 a second root

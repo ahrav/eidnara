@@ -1091,3 +1091,90 @@ async fn door_census_window_at_another_root_as_another_person() {
         shown(&own).chars().take(120).collect::<String>()
     );
 }
+
+/// A message of `alice` waits for a model at a root. What routes of `bob` and of no name at the same root, and a
+/// route of `bob` at a second root, are told of it by the capture family, and what their drop of all that waits takes.
+#[tokio::test(flavor = "current_thread")]
+async fn door_census_capture_queue_of_another_person() {
+    let (handler, store, dir, first) =
+        handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+    let second = dir.path().join("other-project");
+    std::fs::create_dir_all(&second).unwrap();
+    let named = |root: &Path, person: Option<&str>| SessionBinding {
+        principal: person.map(str::to_owned),
+        ..capture_binding(root, "pi")
+    };
+    handler.bind_route(test_route(7), named(&first, Some("alice")));
+    handler.bind_route(test_route(9), named(&first, Some("bob")));
+    handler.bind_route(test_route(10), named(&first, None));
+    handler.bind_route(test_route(13), named(&second, Some("bob")));
+    let ask = |route: u16, body: Value| {
+        let mut request = json!({ "session_id": "ses" });
+        for (name, value) in body.as_object().unwrap() {
+            request[name] = value.clone();
+        }
+        said(&handler, route, request)
+    };
+    let capture = |id: &str, text: &str| json!({ "method": "memory.capture", "messages": [{ "id": id, "role": "user", "text": text }] });
+    let own = ask(
+        7,
+        capture("u1", "Always run the falcon suite before a release."),
+    )
+    .await;
+    println!("SEQ\tcapture-person\t1 capture as alice\t{}", shown(&own));
+    let status = json!({ "method": "memory.capture.status" });
+    println!(
+        "SEQ\tcapture-person\t2 status as alice\t{}",
+        shown(&ask(7, status.clone()).await)
+    );
+    for (route, who) in [
+        (9, "bob at the same root"),
+        (10, "no name at the same root"),
+        (13, "bob at a second root"),
+    ] {
+        println!(
+            "SEQ\tcapture-person\t3 status as {who}\t{}",
+            shown(&ask(route, status.clone()).await)
+        );
+        let count = json!({ "method": "memory.capture.drop", "all": true, "preview": true });
+        let counted = ask(route, count).await;
+        println!(
+            "SEQ\tcapture-person\t4 count of all that waits, as {who}\t{}",
+            shown(&counted)
+        );
+        let mut drop = json!({ "method": "memory.capture.drop", "all": true, "preview": false });
+        if let Some(through) = serde_json::from_str::<Value>(&counted)
+            .ok()
+            .and_then(|v| v.get("through").cloned())
+        {
+            drop["through"] = through;
+        }
+        println!(
+            "SEQ\tcapture-person\t5 drop of all that waits, as {who}\t{}",
+            shown(&ask(route, drop).await)
+        );
+        let again = ask(
+            route,
+            capture("u9", "Always tag the heron release in June."),
+        )
+        .await;
+        println!(
+            "SEQ\tcapture-person\t6 capture under the same session id, as {who}\t{}",
+            shown(&again)
+        );
+        println!(
+            "SEQ\tcapture-person\t7 status as alice behind it\t{}",
+            shown(&ask(7, status.clone()).await)
+        );
+    }
+    let rows = store
+        .with_conn_for_test(|conn| {
+            conn.prepare("SELECT message_id, length(project), abandoned_at_ms IS NOT NULL FROM memory_capture_jobs ORDER BY rowid")?
+                .query_map([], |row| Ok(format!("{}|{}|{}", row.get::<_, String>(0)?, row.get::<_, i64>(1)?, row.get::<_, bool>(2)?)))?
+                .collect::<rusqlite::Result<Vec<_>>>()
+        })
+        .unwrap();
+    println!(
+        "SEQ\tcapture-person\t8 rows of memory_capture_jobs (message|length of the reader's key|dropped)\t{rows:?}"
+    );
+}
