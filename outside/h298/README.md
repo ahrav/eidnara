@@ -1,7 +1,7 @@
 # Outside seat h298 (explore, fields), campaign eid-1: the rig and the records of the bet
 
 This directory stands on the seat's own branch, `eid-outside/eid-1/outside-h298-fields`, and is no part of any tree that
-lands. No gate and no lane runs what it holds, and it opens no pull request. Beside it the branch holds two tests in
+lands. No gate and no lane runs what it holds, and it opens no pull request. Beside it the branch holds three tests in
 `crates/daemon/src/transient_tests.rs` and a prototype of one rule in five files of `crates/daemon/src/` (two test files
 of the crate follow a changed signature), named below.
 
@@ -76,8 +76,13 @@ minutes and 88 of OpenCode about five on 96 cores, fourteen at a time.
   that could not be read, and that no readable list has named since, is not held behind the repair; a list that names
   the tool is a cause that stays. The causes stand in a map of the process too. The existing test is as the default
   branch has it again, and `a_word_of_a_list_that_could_not_be_read_does_not_hold_behind_the_repair` states the cause.
+- The prototype's third commit (`cc5e3711e`), the word goes with the call: a pass takes down the ids of the calls whose
+  results it holds for a cause that stays, and holds a result of such a call in any session of the store, so a session
+  that a fork or an edit begins behind a change of the list holds what its parent withheld.
+  `a_child_session_holds_what_its_parent_withheld` states it. A map of the process as well.
 - Tables: `tables/pi-prototype.md` and `tables/oc-prototype.md` are of the first commit, `tables/pi-prototype-cause.md`
-  and `tables/oc-prototype-cause.md` of the second.
+  and `tables/oc-prototype-cause.md` of the second, `tables/pi-prototype-calls.md` and `tables/oc-prototype-calls.md` of
+  the third (fixture binary `3c9c1d7d…0771`).
 
 ## Limits
 
@@ -85,7 +90,8 @@ One run a cell; the cells say how many of fifty. The daemon is the repository's 
 not `eidnara-host` from a payload; its summarizer repeats every record that it is shown, and the harness's own summary
 is by a scripted model that repeats every made-up word that it is shown, so the counts of summaries are those of models
 that repeat all. The daemon's user file and the plugin's are two files in the rig, written together. Nothing here is a
-test of the repository but the two named above: the expected values are read by a person from the tables.
+test of the repository but the three named above: the expected values are read by a person from the tables.
 
-The prototype's two maps are of the process: the call ids for source capture are kept by the session's id alone, so
-two tests of one run that share a session id can meet in that map; the causes are kept beside the store's number.
+The prototype's maps are of the process: the call ids for source capture are kept by the session's id alone, so
+two tests of one run that share a session id can meet in that map; the causes and the withheld calls are kept beside
+the store's number.
