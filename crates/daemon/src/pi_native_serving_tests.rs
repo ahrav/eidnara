@@ -3298,33 +3298,39 @@ async fn a_look_that_fails_goes_on_with_the_own_statements_that_stood() {
     }
 }
 
-/// The reads of what the look found end by its time as well: those by the ids, and the one of a fact that contests a rule.
+/// The reads of what the look found end by its time as well: those by the ids, and the one of a fact that contests a rule. The
+/// rule is contested where that one is meant alone, since it would end the look in the place of the others.
 #[tokio::test(flavor = "current_thread")]
 async fn the_reads_behind_a_look_for_own_statements_end_by_its_time() {
-    let s = OwnSession::new().await;
-    s.state(9, json!({ "session": "another", "message": "m1" }));
-    let mut said = OwnSession::said_in(1);
-    said["contested_by"] = json!({ "memory": OwnSession::id(9), "stated_seq": 1 });
-    s.state(1, said);
-    let common = s.common();
-    assert_eq!(look_for_a_fold(&s, &common, &[]), Ok(vec![1, 9]));
-    let late = kernel_routes::KernelOutcome::from(kernel::KernelError::Deadline);
-    for point in ["walked", "own rows"] {
-        s.time_looks(None);
-        let project = s.0.bound.kernel_project.clone();
+    let minute = Duration::from_secs(60);
+    for (point, is_contested) in [("walked", false), ("own rows", true)] {
+        let s = OwnSession::new().await;
+        s.state(9, json!({ "session": "another", "message": "m1" }));
+        let mut said = OwnSession::said_in(1);
+        if is_contested {
+            said["contested_by"] = json!({ "memory": OwnSession::id(9), "stated_seq": 1 });
+        }
+        s.state(1, said);
+        let common = s.common();
+        assert_eq!(look_for_a_fold(&s, &common, &[]), Ok(vec![1, 9]));
         let (kernel, (held, is_held)) = (Arc::clone(&s.0.kernel), std::sync::mpsc::channel());
+        s.time_looks(Some(minute));
+        let project = s.0.bound.kernel_project.clone();
         canonical_memory::cut_read_for_test(point, move || {
-            held.send(hold_readers(&kernel)).unwrap();
-            // No reader is free from here on, so this time is spent on every host. The reads ahead have no end.
-            canonical_memory::time_looks_for_test(&project, Some(Duration::from_millis(250)));
+            held.send((hold_readers(&kernel), std::time::Instant::now()))
+                .unwrap();
+            // The reads ahead have a minute, and the one behind the cut has no time left on any host.
+            canonical_memory::time_looks_for_test(&project, Some(Duration::ZERO));
         });
-        let start = std::time::Instant::now();
         let found = look_for_a_fold(&s, &common, &[]);
-        assert_eq!(found, Err(late.clone()), "{point}");
-        // Each read ends by itself, ahead of the readers' own release.
-        let took = start.elapsed();
-        assert!(took < std::time::Duration::from_secs(9), "{point} {took:?}");
-        is_held.try_recv().expect("the look reaches its cut")();
+        let late = kernel_routes::KernelOutcome::from(kernel::KernelError::Deadline);
+        assert_eq!(found, Err(late), "{point}");
+        let (give_back, cut) = is_held.try_recv().expect("the look reaches its cut");
+        assert!(
+            cut.elapsed() < minute,
+            "{point}: the read behind the cut hangs"
+        );
+        give_back();
     }
 }
 
