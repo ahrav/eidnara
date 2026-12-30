@@ -707,3 +707,80 @@ fn the_size_shown_of_what_is_withheld_is_rounded_up() {
         );
     }
 }
+
+/// A later text that holds 24 bytes of what a transient result said repeats it, however its white space runs, and one
+/// that shares a shorter run does not. The shared run of the first pair is the 39 bytes of the sentence, that of the
+/// third is `granite whistle `, 16 bytes. A match by whole texts would miss the first, and one by words the third.
+#[test]
+fn a_later_text_repeats_a_run_of_a_transient_result() {
+    use crate::transient::{REPEATED_RUN_BYTES, Repeats};
+    let mut said = Repeats::of_runs(REPEATED_RUN_BYTES);
+    assert!(!said.holds(&json!("granite whistle borrows a slow umbrella")));
+    said.take(&json!({ "output": ["the vault says: granite whistle borrows a slow umbrella"] }));
+    for (later, repeats) in [
+        (
+            json!("It said: granite whistle borrows a slow umbrella"),
+            true,
+        ),
+        (
+            json!({ "command": "echo granite   whistle\nborrows a slow umbrella" }),
+            true,
+        ),
+        (json!("granite whistle sings"), false),
+        (json!("Noted."), false),
+    ] {
+        assert_eq!(said.holds(&later), repeats, "{later}");
+    }
+}
+
+/// For pairs of the files that `H362_REPEATS` lists, whether the second holds a run of the first, for several lengths of
+/// a run: what the rule would withhold of a text that has nothing to do with the result. `H362_PAIRS` is their count.
+/// With `H362_SLICE` the second is cut to that many bytes from a place inside it, as an answer is shorter than a file.
+#[test]
+fn count_the_repeated_runs() {
+    use crate::transient::Repeats;
+    let Ok(path) = std::env::var("H362_REPEATS") else {
+        return;
+    };
+    let pairs: usize = std::env::var("H362_PAIRS").map_or(2_000, |pairs| pairs.parse().unwrap());
+    let files: Vec<String> = (std::fs::read_to_string(&path).unwrap().lines())
+        .map(str::to_owned)
+        .collect();
+    let text = |file: &String| {
+        let bytes = std::fs::read(file).unwrap_or_default();
+        Value::String(String::from_utf8_lossy(&bytes).into_owned())
+    };
+    let mut out = String::new();
+    for pair in 0..pairs {
+        let (first, second) = (
+            (pair * 7_919 + 1) % files.len(),
+            (pair * 104_729 + 5) % files.len(),
+        );
+        if first == second {
+            continue;
+        }
+        let (result, mut later) = (text(&files[first]), text(&files[second]));
+        if let (Ok(slice), Value::String(whole)) = (std::env::var("H362_SLICE"), &mut later) {
+            let slice: usize = slice.parse().unwrap();
+            let mut from = (pair * 7_919) % whole.len().saturating_sub(slice).max(1);
+            while !whole.is_char_boundary(from) {
+                from -= 1;
+            }
+            let mut to = (from + slice).min(whole.len());
+            while !whole.is_char_boundary(to) {
+                to -= 1;
+            }
+            *whole = whole[from..to].to_owned();
+        }
+        for run in [12, 16, 24, 32, 48, 64, 96] {
+            let mut said = Repeats::of_runs(run);
+            said.take(&result);
+            let repeats = u8::from(said.holds(&later));
+            out.push_str(&format!(
+                "{run}\t{repeats}\t{}\t{}\n",
+                files[first], files[second]
+            ));
+        }
+    }
+    std::fs::write(format!("{path}.repeats"), out).unwrap();
+}

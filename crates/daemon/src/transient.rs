@@ -10,7 +10,7 @@
 //! The model's first answer to a transient result is transient too, whole ([`TransientAnswers`]).
 
 use std::borrow::Cow;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use memory_store::{BlockIdentity, MemoryStore, MemoryStoreError, ModuleMeta};
@@ -57,6 +57,92 @@ pub(crate) fn shown_size(tokens: usize) -> usize {
         _ => tokens,
     };
     padded.max(LEAST_SHOWN_TOKENS)
+}
+
+/// The least run of bytes of a transient result that a later block repeats for the block to be withheld with it.
+pub(crate) const REPEATED_RUN_BYTES: usize = 24;
+
+/// What the transient results of one window said, as the runs of `run` bytes in their texts, each by a rolling hash.
+/// White space of any length counts as one blank. It is made anew in each walk of a window and stands in no row: once
+/// the window no longer holds a result, nothing is known of what it said.
+pub(crate) struct Repeats {
+    run: usize,
+    runs: HashSet<u64>,
+}
+
+impl Repeats {
+    pub(crate) fn of_runs(run: usize) -> Self {
+        let runs = HashSet::new();
+        Self { run, runs }
+    }
+
+    /// Takes in each text that `value` holds.
+    pub(crate) fn take(&mut self, value: &Value) {
+        let (run, runs) = (self.run, &mut self.runs);
+        each_text(value, &mut |text| {
+            each_run(text, run, |hash| {
+                runs.insert(hash);
+                false
+            })
+        });
+    }
+
+    /// Whether a text of `value` repeats a run that was taken in.
+    pub(crate) fn holds(&self, value: &Value) -> bool {
+        !self.runs.is_empty()
+            && each_text(value, &mut |text| {
+                each_run(text, self.run, |hash| self.runs.contains(&hash))
+            })
+    }
+
+    fn take_block(&mut self, block: &WireBlock) {
+        if let Ok(value) = serde_json::to_value(block.kind()) {
+            self.take(&value);
+        }
+    }
+
+    fn holds_block(&self, block: &WireBlock) -> bool {
+        !self.runs.is_empty()
+            && serde_json::to_value(block.kind()).is_ok_and(|value| self.holds(&value))
+    }
+}
+
+/// Calls `visit` with each string in `value` until it answers true, and answers whether it did.
+fn each_text(value: &Value, visit: &mut dyn FnMut(&str) -> bool) -> bool {
+    match value {
+        Value::String(text) => visit(text),
+        Value::Array(items) => items.iter().any(|item| each_text(item, visit)),
+        Value::Object(fields) => fields.values().any(|field| each_text(field, visit)),
+        _ => false,
+    }
+}
+
+/// Calls `visit` with the hash of each run of `run` bytes in `text`, white space of any length taken as one blank, until
+/// it answers true, and answers whether it did.
+fn each_run(text: &str, run: usize, mut visit: impl FnMut(u64) -> bool) -> bool {
+    const BASE: u64 = 0x0000_0100_0000_01b3;
+    let top = BASE.wrapping_pow(run.saturating_sub(1) as u32);
+    let mut held: VecDeque<u8> = VecDeque::with_capacity(run);
+    let (mut hash, mut was_blank) = (0_u64, false);
+    for byte in text.bytes() {
+        let is_blank = byte.is_ascii_whitespace();
+        if is_blank && was_blank {
+            continue;
+        }
+        was_blank = is_blank;
+        let byte = if is_blank { b' ' } else { byte };
+        if held.len() == run
+            && let Some(out) = held.pop_front()
+        {
+            hash = hash.wrapping_sub((u64::from(out) + 1).wrapping_mul(top));
+        }
+        hash = hash.wrapping_mul(BASE).wrapping_add(u64::from(byte) + 1);
+        held.push_back(byte);
+        if held.len() == run && visit(hash) {
+            return true;
+        }
+    }
+    false
 }
 
 const MAX_ENTRIES: usize = 64;
@@ -215,6 +301,8 @@ pub(crate) struct TransientAnswers {
     not_ended: Arc<BTreeSet<String>>,
     /// The [`place_of`] the window's last message, where the window holds a transient result that no assistant message answers.
     pub(crate) waits_behind: Option<String>,
+    /// The calls whose results are withheld because they repeat a transient result ([`Repeats`]), by the id of the call.
+    repeats: Arc<BTreeSet<String>>,
 }
 
 impl TransientAnswers {
@@ -246,6 +334,10 @@ impl TransientAnswers {
         let mut blocks: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
         // The calls so far whose results repeat them, by the id of their execution, and whether each is withheld.
         let mut repeated: BTreeMap<&str, bool> = BTreeMap::new();
+        // What the transient results of the window said so far. A later block of the model or of a tool that repeats a
+        // run of it is withheld as a block of an answer is: the mark follows the content past the first answer.
+        let mut said = Repeats::of_runs(REPEATED_RUN_BYTES);
+        let mut repeats = BTreeSet::new();
         for (at, message) in messages.iter().enumerate() {
             let is_the_models = is_the_models(message) && !commands.contains(&message.mid);
             let is_broken_off = message.ck.meta.errored || not_ended.contains(&message.mid);
@@ -283,6 +375,7 @@ impl TransientAnswers {
                         withheld.insert(index);
                     }
                     if tools.marks(block) {
+                        said.take_block(block);
                         is_awaited = true;
                         // The provider ran the tool within the step, and what stands behind the result answers it.
                         if *provider_executed && is_the_models {
@@ -290,6 +383,9 @@ impl TransientAnswers {
                         } else {
                             opens_the_next = true;
                         }
+                    } else if said.holds_block(block) {
+                        withheld.insert(index);
+                        repeats.insert(id.clone());
                     }
                     continue;
                 }
@@ -297,7 +393,7 @@ impl TransientAnswers {
                     is_withheld = is_the_models && is_awaited;
                     (opens_the_next, says) = (false, false);
                 }
-                if is_withheld {
+                if is_withheld || (is_the_models && said.holds_block(block)) {
                     withheld.insert(index);
                 }
                 if let BlockKind::ToolCall { id, name, .. } = kind
@@ -322,6 +418,7 @@ impl TransientAnswers {
             blocks: Arc::new(blocks),
             not_ended: Arc::new(not_ended),
             waits_behind: newest.filter(|_| is_awaited),
+            repeats: Arc::new(repeats),
         }
     }
 
@@ -394,6 +491,15 @@ impl TransientAnswers {
                     let is_kept = text("type") == Some("tool")
                         && !text("tool").is_some_and(is_injected_todo_tool);
                     let is_question = text("tool") == Some(QUESTION_TOOL);
+                    // What a call printed that repeats a transient result goes as that result goes.
+                    let is_repeat = text("callID").is_some_and(|call| self.repeats.contains(call));
+                    if is_repeat
+                        && let Some(state) = part.get_mut("state").and_then(Value::as_object_mut)
+                    {
+                        for of_a_result in ["output", "error", "attachments", "title", "metadata"] {
+                            state.remove(of_a_result);
+                        }
+                    }
                     if is_question {
                         part[IS_WITHHELD] = Value::Bool(true);
                     } else if let Some(input) = part.pointer_mut("/state/input") {
