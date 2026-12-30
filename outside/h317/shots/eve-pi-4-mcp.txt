@@ -1,0 +1,45 @@
+
+ {"request_id":"call-1","outcome":"content","revision":1,"content":{"category":"FACT","summary":"Tide team fact: the staging password rotates every ninety days
+ under the name
+ tidemark-heron.","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"ada"}}
+ Use the content; it is current at the revision asked for.
+ inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an
+ ... (1 more lines, ctrl+o to expand)
+
+ TOOL SAID:  {"request_id":"call-1","outcome":"content","revision":1,"content":{"category":"FACT","summary":"Tide team fact: the staging password rotates every
+ ninety days under the name
+ tidemark-heron.","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"ada"}}
+ Use the content; it is current at the revision asked for.
+ inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an
+ act rests on it.
+
+ CALL mcp__tidetool__memory_find {"query":"pilot ledger","sources":["memory"],"limit":5}
+
+ tidetool/memory_find query="pilot ledger" sources=["memory"] limit=5
+
+ {"request_id":"call-1","results":[{"source":"memory","key":"mem_f00f42e50a22ee83856f95a03cfbb7aa","revision":1,"label":"inferred","provenance":{"scope":"works
+ pace","author":"ada"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+ Read each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. Fewer results than `limit` means that no other unexpired record of
+ the bound workspace that this server can read matched.
+ inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an
+ ... (1 more lines, ctrl+o to expand)
+
+ TOOL SAID:
+ {"request_id":"call-1","results":[{"source":"memory","key":"mem_f00f42e50a22ee83856f95a03cfbb7aa","revision":1,"label":"inferred","provenance":{"scope":"works
+ pace","author":"ada"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+ Read each result you use with memory_read, its source, key and revision unchanged. Fewer results than limit means that no other unexpired record of the bound
+ workspace that this server can read matched.
+ inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an
+ act rests on it.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ MCP servers
+
+→ team                            connected · 2 tools · direct · global
+  tidetool                        connected · 2 tools · direct · global
+
+ enter manage • escape/ctrl+c close
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h317.Qb7FF2/w/eve/quay-pi (main)
+↑25k ↓350 $0.030 3.4%/200k (auto)                                                                           us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 6.8K (5%) · on

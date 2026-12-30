@@ -1,0 +1,43 @@
+== bun gw.ts order   (05:30:35 UTC; one gateway on the team's data root, bound for ben, tide reached)
++   1 ms > {"bind":{"request_id":"b-1","versions":[2],"workspace":"quay","principal":"ben","host_session":"probe-order-1798608635679","sources":["memory","tide"],"operations":["find","read","reach","end"]}}
++   6 ms < {"request_id":"b-1","version":2,"handle":"6da6822b…","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"quay","principal":"ben"}}
++  51 ms > {"reach":{"request_id":"h-1","handle":"6da6822b…","sources":[{"source":"tide","workspace":"tide"}]}}
++  52 ms < {"request_id":"h-1","outcome":"reached"}
++ 102 ms > {"find":{"request_id":"f-ahead","handle":"6da6822b…","query":"release gate","sources":["memory","tide"],"limit":5,"deadline_ms":5000}}
++ 102 ms > {"end":{"request_id":"e-1","handle":"6da6822b…","source":"tide"}}
++ 102 ms > {"find":{"request_id":"f-behind","handle":"6da6822b…","query":"release gate","sources":["memory","tide"],"limit":5,"deadline_ms":5000}}
++ 104 ms < {"request_id":"f-ahead","results":[{"source":"tide","key":"mem_29c0772f2604e0079554f4bf0669a64e","revision":1,"label":"inferred","provenance":{"scope":"workspace","author":"ada"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"tide","outcome":"complete","freshness":"current"}]}
++ 104 ms < {"request_id":"e-1","outcome":"ended"}
++ 104 ms < {"request_id":"f-behind","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"tide","outcome":"denied"}]}
++ 152 ms > {"reach":{"request_id":"h-2","handle":"6da6822b…","sources":[{"source":"tide","workspace":"tide"}]}}
++ 152 ms < {"request_id":"h-2","outcome":"denied"}
++ 203 ms > {"end":{"request_id":"e-2","handle":"6da6822b…","source":"tide"}}
++ 203 ms > {"read":{"request_id":"r-behind","handle":"6da6822b…","source":"tide","key":"mem_29c0772f2604e0079554f4bf0669a64e","revision":1,"deadline_ms":5000}}
++ 203 ms < {"request_id":"e-2","outcome":"ended"}
++ 203 ms < {"request_id":"r-behind","outcome":"denied"}
++ 253 ms > {"end":{"request_id":"e-3","handle":"6da6822b…"}}
++ 253 ms < {"request_id":"e-3","outcome":"ended"}
++ 303 ms > {"end":{"request_id":"e-4","handle":"6da6822b…"}}
++ 303 ms > {"find":{"request_id":"f-after-binding","handle":"6da6822b…","query":"release gate","sources":["memory","tide"],"limit":5,"deadline_ms":5000}}
++ 303 ms < {"request_id":"e-4","outcome":"denied"}
++ 303 ms < {"request_id":"f-after-binding","results":[],"sources":[{"source":"memory","outcome":"denied"},{"source":"tide","outcome":"denied"}]}
++ 354 ms > {"bind":{"request_id":"b-2","versions":[2],"workspace":"quay","principal":"ben","host_session":"probe-again","sources":["memory","tide"],"operations":["find","read","reach","end"]}}
++ 354 ms < {"request_id":"b-2","refusal":"already_bound"}
+
+== bun gw.ts byhand ben   (05:30:36 UTC; ben is off the roster and his registration is out of his files: a gateway that he starts by hand)
++   1 ms > {"bind":{"request_id":"b-1","versions":[2],"workspace":"quay","principal":"ben","host_session":"probe-byhand-1798608636423","sources":["memory","tide"],"operations":["find","read","reach","end"]}}
++   6 ms < {"request_id":"b-1","version":2,"handle":"42a18173…","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"quay","principal":"ben"}}
++  52 ms > {"reach":{"request_id":"h-1","handle":"42a18173…","sources":[{"source":"tide","workspace":"tide"}]}}
++  52 ms < {"request_id":"h-1","outcome":"reached"}
++ 102 ms > {"read":{"request_id":"r-own","handle":"42a18173…","source":"tide","key":"mem_29c0772f2604e0079554f4bf0669a64e","revision":1,"deadline_ms":5000}}
++ 103 ms < {"request_id":"r-own","outcome":"content","revision":1,"content":{"category":"FACT","summary":"Tide team rule: every release goes through the gate named tidemark-osprey before noon.","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"ada"}}
+
+== bun gw.ts typo   (05:42:06 UTC; the alias misspelled in the end: tied for tide)
++   0 ms > {"bind":{"request_id":"b-1","versions":[2],"workspace":"quay","principal":"cyd","host_session":"probe-typo-1798609326771","sources":["memory","tide"],"operations":["find","read","reach","end"]}}
++   5 ms < {"request_id":"b-1","version":2,"handle":"2b9407b0…","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"quay","principal":"cyd"}}
++  50 ms > {"reach":{"request_id":"h-1","handle":"2b9407b0…","sources":[{"source":"tide","workspace":"tide"}]}}
++  51 ms < {"request_id":"h-1","outcome":"reached"}
++ 101 ms > {"end":{"request_id":"e-typo","handle":"2b9407b0…","source":"tied"}}
++ 101 ms < {"request_id":"e-typo","outcome":"ended"}
++ 151 ms > {"find":{"request_id":"f-after-typo","handle":"2b9407b0…","query":"release gate","sources":["memory","tide"],"limit":5,"deadline_ms":5000}}
++ 153 ms < {"request_id":"f-after-typo","results":[{"source":"tide","key":"mem_29c0772f2604e0079554f4bf0669a64e","revision":1,"label":"inferred","provenance":{"scope":"workspace","author":"ada"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"tide","outcome":"complete","freshness":"current"}]}

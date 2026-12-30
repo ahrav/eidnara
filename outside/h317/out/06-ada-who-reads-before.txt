@@ -1,0 +1,14 @@
+== 05:18 UTC, before the take-back: what ada can read of who is bound to the team's data root
+$ eidnara daemon status --json | jq -c (keys and the parts that name clients)
+{"state":"running","keys":["aws_credentials","bedrock_endpoint","checks","command","effects","memory_capture","network","ok","readiness","reason","remediation","schema","state","versions"],"connections":null}
+$ tail of the daemon log: lines that hold gateway, bind, principal, workspace, reach or end
+3
+$ ps -u $(id -un) -o pid,etimes,args | grep "eidnara-host gateway"
+  17099     316 <S>/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host gateway --tools {"request_id":"launch","versions":[1,2],"workspace":"tide","principal":"ben","host_session":"tools-ben-pi","sources":["memory"],"operations":["find","read"]}
+  17115     316 <S>/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host gateway
+  18507     208 <S>/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host gateway --tools {"request_id":"launch","versions":[1,2],"workspace":"tide","principal":"ben","host_session":"tools-ben-oc","sources":["memory"],"operations":["find","read"]}
+  18522     208 <S>/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host gateway
+  18804     188 <S>/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host gateway --tools {"request_id":"launch","versions":[1,2],"workspace":"tide","principal":"cyd","host_session":"tools-cyd-pi","sources":["memory"],"operations":["find","read"]}
+  18823     188 <S>/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host gateway
+  20223     112 <S>/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host gateway --tools {"request_id":"launch","versions":[1,2],"workspace":"tide","principal":"cyd","host_session":"tools-cyd-oc","sources":["memory"],"operations":["find","read"]}
+  20241     112 <S>/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host gateway

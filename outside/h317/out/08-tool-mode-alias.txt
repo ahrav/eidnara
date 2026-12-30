@@ -1,0 +1,9 @@
+== the tool mode launched with version 2 and an alias (05:30:53 UTC): eidnara-host gateway --tools '{"request_id":"launch","versions":[2],"workspace":"quay","principal":"cyd","host_session":"tools-alias","sources":["memory","tide"],"operations":["find","read","reach","end"]}'
+{"id":3,"isError":null,"text":["{\"request_id\":\"call-1\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"},{\"source\":\"tide\",\"outcome\":\"denied\"}]}","Nothing matched in the memory that this binding may read: no searched word of the query matched the `summary` or `rationale` of an unexpired record that this server can read, or the query holds no word that is searched. This server reads the one workspace that its launch named."]}
+{"id":4,"isError":null,"text":["{\"request_id\":\"call-2\",\"outcome\":\"denied\"}","Do not resend; the binding does not allow the request."]}
+-- its log on standard error:
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":3029,"wait_us":0,"mapped":false,"capabilities":[{"operations":["find","read"],"retention":"durable","source":"memory"},{"candidates":true,"operations":["find"],"retention":"transient","source":"host_records"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"answered","request_id":"call-1","outcome":"complete","duration_us":451,"wait_us":3390}
+{"event":"answered","request_id":"call-2","outcome":"denied","duration_us":14,"wait_us":3848}
+{"event":"input_ended"}

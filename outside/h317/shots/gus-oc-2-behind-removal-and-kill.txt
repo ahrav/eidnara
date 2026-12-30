@@ -1,0 +1,44 @@
+
+  ┃                                                                                                                               Deploy branch
+  ┃  CALL tidetool_memory_read {"source":"memory","key":"mem_48660920040f1c145c9b99bf29e3191e","revision":1}
+  ┃                                                                                                                               Context
+                                                                                                                                  14,660 tokens
+     ⚙ tidetool_memory_read [source=memory, key=mem_48660920040f1c145c9b99bf29e3191e, revision=1]                                 7% used
+                                                                                                                                  $0.03 spent
+     TOOL SAID:  {"request_id":"call-1","outcome":"content","revision":1,"content":{"category":"FACT","summary":"Tide team
+     fact: the staging password rotates every ninety days under the name tidemark-heron.","rationale":""},"provenance":{
+     "source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"ada"}}                        ▼ Eidnara                   v0.1.0
+
+     Use the content; it is current at the revision asked for.                                                                     9.7% / 65%               15K / 150K
+
+     inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution          HistorySegments              9 (0%)
+     with it, and check what it says before an act rests on it.                                                                    Everything else*         15K (100%)
+                                                                                                                                   * System prompt, tools, memory and
+     ▣  Build · Claude Haiku 4.5 (US) · 1.3s                                                                                       conversation, not measured apart.
+                                                                                                                                   Hygiene excludes reasoning.
+                                                                                                                                   Hygiene          0.0% · 0 / 211 tok
+
+                                                                                                                                   HistorySummarizer              idle
+                                                                                                                                   HistorySegments                   0
+
+                                                                                                                                   Memory
+                                                                                                                                   Memories                          0
+                                                                                                                                   Count of  …317.Qb7FF2/w/gus/quay-oc
+
+                                                                                                                                   Stats
+                                                                                                                                   Total tokens                    15K
+
+                                                                                                                                  MCP
+                                                                                                                                  • team Connected
+                                                                                                                                  • tidetool Connected
+
+                                                                                                                                  LSP
+                                                                                                                                  LSPs are disabled
+
+  ┃
+  ┃
+  ┃                                                                                                                               /data/tsw/tmp/h317.Qb7FF2/w/gus/quay-
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                                                 oc:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h317.Qb7FF2/w/gus/quay-oc                                                 14.7K (7%) · $0.03  ctrl+p commands    • OpenCode 1.19.6
+

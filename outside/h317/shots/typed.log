@@ -1,0 +1,16 @@
+05:39:57 evepi typed: CALL mcp__tidetool__memory_read {"source":"memory","key":"mem_48660920040f1c145c9b99bf29e3191e","revision":1}
+05:40:16.938 [ada, on eve's machine] $ pi mcp remove tidetool
+Removed global MCP server "tidetool" from /data/tsw/tmp/h317.Qb7FF2/h/eve/.pi/agent/mcp.json.
+05:40:17.262 [ada] $ kill -TERM 49196   (every tool-mode gateway of eve's that ps shows)
+05:40:18.266 ps, eve's tool-mode gateways: 0
+05:40:20 evepi typed: CALL mcp__tidetool__memory_find {"query":"pilot ledger","sources":["memory"],"limit":5}
+05:40:26.697 ps, eve's tool-mode gateways now:
+  49382       6 <S>/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host gateway --tools {"request_id":"launch","versions":[1,2],"workspace":"tide","principal":"eve","host_session":"tools-eve-pi","sources":["memo
+05:41:10 evepi typed: /mcp
+05:41:15 evepi typed: /reload
+05:41:21 evepi typed: CALL mcp__tidetool__memory_find {"query":"pilot ledger","sources":["memory"],"limit":5}
+06:07:43 gusoc typed: CALL tidetool_memory_read {"source":"memory","key":"mem_48660920040f1c145c9b99bf29e3191e","revision":1}
+06:08:06.166 [ada, on gus's machine] the entry mcp.tidetool taken out of gus's opencode.jsonc
+["team"]
+06:08:06.182 [ada] $ kill -TERM 181294   (every tool-mode gateway of gus's that ps shows)
+06:08:09 gusoc typed: CALL tidetool_memory_read {"source":"memory","key":"mem_f00f42e50a22ee83856f95a03cfbb7aa","revision":1}

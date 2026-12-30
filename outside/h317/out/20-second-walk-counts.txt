@@ -1,0 +1,18 @@
+   fay-pi: the summarizer was asked after 4 fill turns
+== fay-pi (at noon, grant in place): {"at":"05:54:26","bytes":353183,"n":10,"total":4,"system":{},"messages":[{"i":0,"role":"user","text":{"memory_block":1,"summary":3}}]}
+   fay-oc: the summarizer was asked after 4 fill turns
+== fay-oc (at noon, grant in place): {"at":"05:54:41","bytes":386472,"n":9,"total":4,"system":{},"messages":[{"i":0,"role":"user","text":{"memory_block":1,"summary":3}}]}
+== fay-pi (one request behind the take-back, idle): {"at":"05:54:43","bytes":353313,"n":12,"total":4,"system":{},"messages":[{"i":0,"role":"user","text":{"memory_block":1,"summary":3}}]}
+== fay-oc (one request behind the take-back, idle): {"at":"05:54:45","bytes":386602,"n":11,"total":4,"system":{},"messages":[{"i":0,"role":"user","text":{"memory_block":1,"summary":3}}]}
+== fay-pi (one request behind the fold that was at work): {"at":"05:55:16","bytes":601548,"n":16,"total":11,"system":{},"messages":[{"i":0,"role":"user","text":{"memory_block":1,"summary":3}},{"i":1,"role":"user","text":{"summary":7}}]}
+== fay-oc (one request behind the fold that was at work): {"at":"05:55:45","bytes":552806,"n":13,"total":11,"system":{},"messages":[{"i":0,"role":"user","text":{"memory_block":1,"summary":10}}]}
+== fay-pi (one request behind the last take-back): {"at":"05:58:14","bytes":284242,"n":34,"total":17,"system":{},"messages":[{"i":0,"role":"user","text":{"memory_block":1,"summary":3}},{"i":1,"role":"user","text":{"summary":7}},{"i":15,"role":"user","toolResult":1},{"i":16,"role":"assistant","text":{"other":1}},{"i":19,"role":"user","toolResult":1},{"i":20,"role":"assistant","text":{"other":1}},{"i":27,"role":"user","toolResult":1},{"i":28,"role":"assistant","text":{"other":1}}]}
+   fay-pi: the summarizer was asked after 3 fill turns
+== fay-pi (one fold later): {"at":"05:58:28","bytes":193085,"n":7,"total":13,"system":{},"messages":[{"i":0,"role":"user","text":{"memory_block":1,"summary":3}},{"i":1,"role":"user","text":{"summary":9}}]}
+== fay-pi (the same session opened again): {"at":"05:58:33","bytes":106643,"n":7,"total":13,"system":{},"messages":[{"i":0,"role":"user","text":{"memory_block":1,"summary":3}},{"i":1,"role":"user","text":{"summary":9}}]}
+== fay-pi (a new session): {"at":"05:58:38","bytes":19517,"n":3,"total":1,"system":{},"messages":[{"i":0,"role":"user","text":{"memory_block":1}}]}
+== fay-oc (one request behind the last take-back): {"at":"05:58:43","bytes":305957,"n":25,"total":13,"system":{},"messages":[{"i":0,"role":"user","text":{"memory_block":1,"summary":10}},{"i":14,"role":"user","toolResult":1},{"i":15,"role":"assistant","text":{"other":1}}]}
+   fay-oc: the summarizer was asked after 3 fill turns
+== fay-oc (one fold later): {"at":"05:58:56","bytes":303179,"n":7,"total":11,"system":{},"messages":[{"i":0,"role":"user","text":{"memory_block":1,"summary":10}}]}
+== fay-oc (the same session opened again): {"at":"05:59:02","bytes":221348,"n":7,"total":11,"system":{},"messages":[{"i":0,"role":"user","text":{"memory_block":1,"summary":10}}]}
+== fay-oc (a new session): {"at":"05:59:08","bytes":52799,"n":1,"total":1,"system":{},"messages":[{"i":0,"role":"user","text":{"memory_block":1}}]}
