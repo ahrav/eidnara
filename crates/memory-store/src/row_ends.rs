@@ -63,7 +63,8 @@ pub enum FamilyRows {
 
 /// `MemoryStore::delete_session_of`, which deletes by the column `session_id`. Of `notes` it takes the type `session` under
 /// the project of the call alone, so a note of the session under another project stays. Of `memory_capture_jobs` it takes
-/// each row of a session that is proven on the route's project, and else the rows of that route's own queue.
+/// each row of a session that is proven on the route's project, and else the rows of that route's own queue and those of
+/// the same project that name nobody.
 const DELETE: RowEnd = Call("session.delete");
 /// What `session.recomp`, a pass that changes who folds the session, and a revert that leaves nothing folded run.
 const RESET: RowEnd = Call("reset_session");
