@@ -62,7 +62,7 @@ const MAX_ANSWER_OR_COMMENT_AGE_MS: i64 = 48 * 60 * 60 * 1_000;
 
 /// The domain every captured descriptor belongs to; one lineage lives in one domain.
 const CAPTURE_DOMAIN_ID: &str = "harness-capture";
-const PRODUCER: &str = "eidnara-daemon/source-capture";
+pub(crate) const PRODUCER: &str = "eidnara-daemon/source-capture";
 
 /// Declares the closed vocabulary with each variant's report and log name.
 macro_rules! counts {
@@ -1534,6 +1534,8 @@ pub(crate) const SESSION_RETIREMENT_PAGE: usize = 128;
 const SESSION_INVENTORY_PAGES: usize = 16;
 /// How long a session-retirement or document preview waits for a pooled reader, and each hand-over of an artifact to the collector for the writer. No longer than the Kernel's `BUSY_TIMEOUT_MS` (`crates/kernel/src/open.rs`), its wait for a lock that another process holds: [`hand_over`] ends its hand-overs at one that this wait has passed.
 const PREVIEW_WAIT: Duration = Duration::from_secs(5);
+/// The kind of a session-retirement page, which leads its operation key.
+pub(crate) const SESSION_RETIRE: &str = "source-session-retire";
 /// Leads the bytes a session-retirement page's receipt key binds.
 const SESSION_RETIREMENT_FORMAT: &str = "source-session-retire.v1";
 
@@ -1548,7 +1550,7 @@ pub(crate) struct CapturedSession<'a> {
 /// One page of a session's retirement: descriptors in creation order, and the evidence they cite, each as its object id and its artifact's digest.
 type SessionPage = (Vec<String>, Vec<(String, String)>);
 
-/// Hands each artifact that a session's retirement named ([`retire_session_pages`]) to the collector ([`KernelStore::reclaim_artifact`]), each with a wait of its own for the writer. The caller has let go of the capture commit gate: a hand-over runs two write transactions and unlinks durably, and under the gate every capture of another session would wait for all of them. Behind it a capture that commits to the Kernel waits for the writer, which one hand-over holds at a time. The retirement that named the artifacts has ended its lister; the lister of another deletion can run beside a hand-over and holds one of the two pooled readers while it waits for a page to be taken, and a hand-over that finds no reader within its wait ends the hand-overs as any that used up its whole wait. An artifact that the collector leaves, as under a live row of another session, a pin, which a current search projection keeps on each capture it took up, or a descriptor that a registered consumer has yet to pass or that no consumer is registered to pass, or whose hand-over never came, as behind one that used up its whole wait, stays until the collector's own run behind the latest clock of its digest: a repeated deletion does not hand it over again. A hand-over that fails is logged, changes no answer, and may have removed the file already.
+/// Hands each artifact that a session's retirement named ([`retire_session_pages`]) to the collector ([`KernelStore::reclaim_artifact`]), each with a wait of its own for the writer. The caller has let go of the capture commit gate: a hand-over runs two write transactions and unlinks durably, and under the gate every capture of another session would wait for all of them. Behind it a capture that commits to the Kernel waits for the writer, which one hand-over holds at a time. The retirement that named the artifacts has ended its lister; the lister of another deletion can run beside a hand-over and holds one of the two pooled readers while it waits for a page to be taken, and a hand-over that finds no reader within its wait ends the hand-overs as any that used up its whole wait. An artifact that the collector leaves, as under a live row of another session, a pin, which a current search projection keeps on each capture it took up, or a descriptor that a registered consumer has yet to pass or that no consumer is registered to pass, or whose hand-over never came, as behind one that used up its whole wait, is asked for again by the maintenance pass and stays for as long as the collector keeps it; a repeated deletion does not hand it over again. A hand-over that fails is logged, changes no answer, and may have removed the file already.
 pub(crate) fn hand_over(store: &KernelStore, artifacts: &HashSet<String>) {
     let (mut left, mut failed) = (artifacts.len(), 0);
     for digest in artifacts {
@@ -1753,7 +1755,7 @@ pub(crate) fn session_page_intent(session: CapturedSession<'_>, page: &[String])
     let digest = kernel::source_identity::identity_digest(&bytes);
     CommitIntent {
         producer: PRODUCER.to_owned(),
-        operation_key: format!("source-session-retire:{digest}"),
+        operation_key: format!("{SESSION_RETIRE}:{digest}"),
         request_digest: digest,
         actor: session.harness.to_owned(),
         cause: "session deleted".to_owned(),

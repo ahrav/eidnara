@@ -294,7 +294,13 @@ pub fn delete_command(data_root: &Path, args: &[&str]) -> Command {
     workspace_command(data_root, "delete-memory", args)
 }
 
-fn workspace_command(data_root: &Path, act: &str, args: &[&str]) -> Command {
+/// `eidnara-host workspace show`, as [`erase_command`].
+pub fn show_command(data_root: &Path, args: &[&str]) -> Command {
+    workspace_command(data_root, "show", args)
+}
+
+/// `eidnara-host workspace <act>` with `args` under `data_root`, in an environment that holds nothing else.
+pub fn workspace_command(data_root: &Path, act: &str, args: &[&str]) -> Command {
     let mut command = Command::new(BIN);
     command
         .args(["workspace", act])
@@ -395,7 +401,7 @@ pub fn text(summary: &str) -> Value {
 }
 
 /// Two names that read alike and differ in bytes, with what tells them apart. The isolation target names two workspaces
-/// and two people by each pair, and takes the first two pairs through a plugin's route as well, in probes 1.15 and 1.16;
+/// and two people by each pair, and takes each pair through a plugin's route as well, in probes 1.15 to 1.18;
 /// the gateway's tests hold the session of each name to them. No two pairs share a name.
 pub const ALIKE: [(&str, &str, &str); 4] = [
     (

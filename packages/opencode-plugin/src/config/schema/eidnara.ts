@@ -470,7 +470,7 @@ export const EidnaraConfigSchema = z
             "Your name for the statements captured from your sessions, 1 to 256 bytes. Eidnara keeps them under this " +
                 "name and serves them to sessions of the same project that set the same one. It is no password. " +
                 "USER-LEVEL ONLY: project config is ignored. Unset = captured statements belong to the project. " +
-                "OpenCode reads this key when its server starts: restart the server after you change it.",
+                "OpenCode reads this key each time its server starts Eidnara for a directory: restart the server after you change it.",
         ),
         history_summarizer: HistorySummarizerConfigSchema.describe(
             "The models of the history summarizer, which the Eidnara daemon runs, their context window, and disable, which turns it off. The other settings of this block are accepted without effect.",
@@ -1024,6 +1024,8 @@ export interface ConfigKeySource {
     writtenText: string;
     /** `true` when the tier's loader replaces `{env:}` and `{file:}` tokens, keys included, before it parses. */
     tokensSubstituted: boolean;
+    /** The file's tokens that gave no value. */
+    substitutionFailures?: SubstituteFailure[];
 }
 
 /** The message names at most this many unknown key paths and counts the rest. */
@@ -1040,9 +1042,13 @@ export class RefusedConfigError extends Error {}
 
 /** The user file sets a `principal` that no route takes. With the name left out, the statements would be the project's. */
 export class UnusablePrincipalError extends RefusedConfigError {
-    constructor(configPath: string) {
+    constructor({ path, substitutionFailures: failures = [] }: ConfigKeySource) {
+        const isNotUtf8 = failures.some((it) => it.isNotUtf8);
+        const cause = isNotUtf8
+            ? "names a file that is not UTF-8, so its name cannot be read"
+            : "cannot be read as a name of 1 to 256 bytes, or a {env:} or {file:} in it gave no value, or the file does not parse";
         super(
-            `The "principal" in ${shownFilePath(configPath)} cannot be read as a name of 1 to 256 bytes, or a {env:} or {file:} in it gave no value, or the file does not parse. ` +
+            `The "principal" in ${shownFilePath(path)} ${cause}. ` +
                 "Without the name, your statements would be stored as the project's. " +
                 "Correct the file, or take the name out.",
         );
@@ -1059,9 +1065,19 @@ export function writesPrincipal(text: string): boolean {
     return /["']principal["']|\bprincipal\b["'“”‘’]?\s*[:=]/.test(written);
 }
 
-/** Whether the value of a user file's `principal` lost a token that was to be replaced. It is then set to `null` as well. */
-export function lostPrincipalToken(failures: readonly SubstituteFailure[]): boolean {
-    return failures.some(({ path }) => path?.[0] === "principal");
+/**
+ * Whether the `principal` of a user file lost a token that was to be replaced or, in a file that is not UTF-8, holds a U+FFFD:
+ * a lost byte reads so. It is then set to `null` as well. `refusals` are those of `readTierFile`, which refuses a user's file for
+ * its encoding alone.
+ */
+export function lostPrincipal(
+    principal: unknown,
+    failures: readonly SubstituteFailure[],
+    refusals: readonly string[],
+): boolean {
+    const lostByte =
+        refusals.length > 0 && typeof principal === "string" && principal.includes("\uFFFD");
+    return lostByte || failures.some(({ path }) => path?.[0] === "principal");
 }
 
 /** Keeps the name of `raw` in the defaults that stand for it, since without one the statements would be the project's. */
@@ -1069,10 +1085,10 @@ export function keepPrincipal(defaults: EidnaraConfig, raw: Record<string, unkno
     if (typeof raw.principal === "string") defaults.principal = raw.principal;
 }
 
-/** Throws where `parse`, of the user file at `configPath`, holds a `principal` that no route takes. */
-export function refuseUnusablePrincipal(parse: EidnaraConfigParse, configPath: string): void {
+/** Throws where `parse`, of the user file `source`, holds a `principal` that no route takes. */
+export function refuseUnusablePrincipal(parse: EidnaraConfigParse, source: ConfigKeySource): void {
     if (!parse.success && parse.error.issues.some(({ path }) => path[0] === "principal"))
-        throw new UnusablePrincipalError(configPath);
+        throw new UnusablePrincipalError(source);
 }
 
 /**

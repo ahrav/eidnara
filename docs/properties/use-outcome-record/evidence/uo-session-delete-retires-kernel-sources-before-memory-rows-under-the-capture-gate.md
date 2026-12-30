@@ -10,11 +10,13 @@ re-verified at this branch tip.
 ## Evidence trail
 
 References are verified at the #1157 branch tip, the commit that carries this
-revision.
+revision, but for those by a definition's name, which later changes added and
+which resolve in the current tree.
 
 - Handler and step order: `handle_session_delete_value`
-  (`crates/daemon/src/lib.rs:7025`).
-- Test hook `stop_after_retirement`: `crates/daemon/src/lib.rs:7061`.
+  (`crates/daemon/src/lib.rs#handle_session_delete_value`).
+- Test hook `stop_after_retirement`, a field of
+  `crates/daemon/src/source_capture.rs#SourceCapture`.
 - Correction: the spec's `lib.rs:25158, 25911` were test functions that moved by
   31 lines.
 
@@ -24,6 +26,16 @@ revision.
   or use-outcome mark returns before the Memory Store is touched. The hand-over
   of the artifacts to the collector, behind the release of the gate and ahead
   of the answer, is best effort.
+- Since [#2285](https://github.com/ahrav/eidnara/issues/2285) the daemon's
+  maintenance pass looks again at each artifact that a page ended and whose file
+  stands, and asks the collector for it where no live evidence names it
+  (`crates/daemon/src/memory_reviewer/lifecycle.rs#kernel_slice`,
+  `crates/kernel/src/cas/gc.rs#reclaim_ended`). It finds the pages in the
+  commit log by their producer and the kind of their operation key, down to the
+  first commit, one page of the log and at most 128 artifacts a pass
+  (`crates/daemon/src/source_capture_tests.rs#a_restarted_walk_goes_down_a_page_a_pass_to_the_first_commit`,
+  `crates/daemon/src/source_capture_tests.rs#a_pass_asks_for_one_page_and_reads_on_from_where_it_stood`).
+  The collector's checks decide as they do for a hand-over.
 - Since [#2026](https://github.com/ahrav/eidnara/issues/2026) a page's commit
   retires the descriptors first and then the evidence they name, where no other
   live row cites it (`crates/daemon/src/source_capture.rs#retire_page`). Pages
@@ -52,6 +64,10 @@ revision.
   `crates/daemon/src/source_capture_tests.rs#a_session_delete_ends_at_most_128_descriptors_in_one_commit`;
   `crates/daemon/src/source_capture_tests.rs#session_retirement_crosses_inventory_snapshots_and_stops_at_its_page_bound`;
   `crates/daemon/src/source_capture_tests.rs#session_retirement_pages_are_keyed_by_session_and_ids`;
+  `crates/daemon/src/source_capture_tests.rs#a_pass_takes_the_files_that_a_stopped_delete_left`;
+  `crates/daemon/src/source_capture_tests.rs#a_pass_leaves_what_the_collector_keeps_until_it_lets_go`;
+  `crates/daemon/tests/workspace_lifecycle/evidence.rs#a_pass_behind_the_claim_consumers_step_takes_a_deleted_sessions_file`;
+  `crates/daemon/tests/workspace_lifecycle/evidence.rs#a_pass_behind_a_rebuild_takes_a_deleted_sessions_file`;
   `session_delete_waits_for_the_capture_gate_off_the_runtime_worker`
   (`crates/daemon/src/lib.rs#session_delete_waits_for_the_capture_gate_off_the_runtime_worker`);
   `a_delete_marks_the_records_before_the_memory_rows_go_and_a_retry_keeps_the_first_time`
@@ -68,9 +84,10 @@ days later.
 
 Between the Kernel step and the memory delete; between two pages; between a
 page's commit and the hand-over, where a stop of the daemon
-leaves the artifacts to the collector's own run, behind the later of its grace
-of 14 days, from the retirement and from the end of a pin, and the capture's
-retention deadline.
+leaves the artifacts to the maintenance pass, which looks at them again from the
+first pass that holds the Kernel. What no pass gets goes in the collector's own
+run, behind the later of its grace of 14 days, from the retirement and from the
+end of a pin, and the capture's retention deadline.
 
 ## What a test must construct
 
@@ -112,10 +129,13 @@ descriptors, without which no artifact leaves.
   capture's deadline, holds no byte of the text.
   `crates/daemon/src/source_capture_tests.rs#session_retirement_crosses_inventory_snapshots_and_stops_at_its_page_bound`
   takes more pages than one snapshot lists in one call.
-- Missing evidence: a stop of the daemon between a page's commit and the
-  hand-over, and a hand-over that waited out a lock of another process, which
-  ends the hand-overs of its call as any that took its whole wait; both are by
-  reading.
+- Missing evidence: a hand-over that waited out a lock of another process,
+  which ends the hand-overs of its call as any that took its whole wait, is by
+  reading. The state behind a stop of the daemon between a page's commit and the
+  hand-over is laid by
+  `crates/daemon/src/source_capture_tests.rs#a_pass_takes_the_files_that_a_stopped_delete_left`:
+  the pages are committed and the named artifacts dropped, and no process is
+  stopped.
 - Conclusion: resolved with answer.
 
 ### Q: Where does the hand-over stand?

@@ -1928,7 +1928,7 @@ says so.
   the tool was named stays, and the harness's own transcript is outside the store. The daemon writes neither the content
   of a transient answer, including reasoning and call arguments, nor a digest of that content under the data root, into
   a log or into a temporary file; it can keep the answer's size and which tools it called. The exception is a memory or
-  note write that a call of the answer makes where Section 7.19 of the host wire protocol does not have the daemon
+  note write that a call of the answer makes where Section 7.21 of the host wire protocol does not have the daemon
   refuse it, as while no committed pass has shown the daemon the result, or behind a committed window that later
   messages followed: the daemon can take that write, and it then stores what the call wrote, and of a memory write a
   digest too, as it does for any such write. An answer that first reaches the daemon in a window that no longer holds
@@ -1965,7 +1965,10 @@ says so.
   repeated under an operation key that was used before the delete stores no record: where the delete or another erase
   overwrote the text of a revision that the commit wrote, or folded another record into, it is refused as a reused key,
   and otherwise it is answered from its stored receipt, as Sections 7.16 and 7.17 of `docs/host-wire-protocol.md` give.
-  The workspace's id stays in use.
+  The workspace's id stays in use. On builds that support it, `eidnara-host workspace show` tells the holder of the
+  daemon's key how many live memories a workspace holds and how many are kept for one principal, both zero if the store
+  that it reads holds none; it is not an operation of this contract, prints no text or key of a memory and names no
+  principal, but with `--directory` it counts the resolved project and prints its `root`.
 
   The memory of an unmapped workspace is created by the first write under its id, and no request creates it; a
   workspace mapped to an existing project has that project's memory. An archived workspace is one that no binding
