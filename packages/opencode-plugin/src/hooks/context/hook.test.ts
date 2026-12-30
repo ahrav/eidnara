@@ -40,6 +40,7 @@ import {
     openCodeCaptureMessages,
     rejectedRepeatNotice,
 } from "../../shared/memory-capture";
+import { refreshModelLimitsFromApi } from "../../shared/models-dev-cache";
 import {
     __blankScreenForTest,
     endTurns,
@@ -110,12 +111,7 @@ import type { TuiToast } from "./send-session-notification";
 import { __sessionDirectoryTest } from "./session-directory";
 import type { MessageLike } from "./tag-content-primitives";
 import { defaultTransformCaptureAdmission } from "./transform-capture";
-import {
-    BARE_NOTICE,
-    OVER_LIMIT_NOTICE,
-    type RustModeModuleClient,
-    refusedNotice,
-} from "./transform-session-client";
+import { BARE_NOTICE, type RustModeModuleClient, refusedNotice } from "./transform-session-client";
 
 type RecordedCall = {
     sessionId: string;
@@ -7447,13 +7443,15 @@ describe("eidnara hook", () => {
             }
             const { native_messages: window } = body as { native_messages: unknown[] };
             const parts = [{ type: "text", text: "m".repeat(10_000) }];
-            return recipeResponse(body, [{ info: { id: "m0", role: "user" }, parts }, ...window]);
+            return recipeResponse(body, [{ info: { role: "user" }, parts }, ...window]);
         });
         const hook = requireHook(
             createEidnaraHook(
                 createDeps({ client, liveSessionState, rustModeModuleClient: fake.client }),
             ),
         );
+        const NOTICE =
+            /Eidnara's memory and project documents do not fit this model's context window beside this session: with them the request is about 3,6\d\d tokens, and the model can use 1,000, so its requests go out without them\. They cannot come back while they are this large\. A smaller memory\.injection_budget_tokens, or fewer or shorter files in project_docs\.files, makes them take less of it\.$/;
         const declines = async (sessionId: string, toasts: number): Promise<void> => {
             const messages = installOneRawMessage(sessionId);
             Object.assign(messages[0]!.info!, { model });
@@ -7482,20 +7480,20 @@ describe("eidnara hook", () => {
             // What stands is held for as many sessions as a notice on the state of one, which comes once in all of them.
             for (let index = 0; index < MAX_TRACKED_SESSIONS - 1; index += 1)
                 liveSessionState.standingNotices.set(`ses-other-${index}`, "stands");
-            expect(liveSessionState.standingNotices.get("ses-over-limit")).toBe(OVER_LIMIT_NOTICE);
+            expect(liveSessionState.standingNotices.get("ses-over-limit")).toMatch(NOTICE);
             for (let index = 0; index < MAX_TRACKED_SESSIONS - 1; index += 1)
                 liveSessionState.standingNotices.delete(`ses-other-${index}`);
             expect(client.tui.showToast).toHaveBeenLastCalledWith({
                 body: {
                     title: "Eidnara memory",
-                    message: OVER_LIMIT_NOTICE,
+                    message: expect.stringMatching(NOTICE),
                     variant: "warning",
                     duration: 20_000,
                 },
             });
             // A status says it until a request goes out with the block, and not of a session that is gone.
             const stands = (sessionId: string) => liveSessionState.standingNotices.get(sessionId);
-            expect(stands("ses-over-limit")).toBe(OVER_LIMIT_NOTICE);
+            expect(stands("ses-over-limit")).toMatch(NOTICE);
             const deleted = `ses-over-limit-${MAX_LIVE_USAGE_SESSIONS - 1}`;
             expect(stands(deleted)).toBeUndefined();
             const status = await answerOf(
@@ -7505,13 +7503,16 @@ describe("eidnara hook", () => {
                     {},
                 ),
             );
-            expect(status).toContain(`**Memory:** ${OVER_LIMIT_NOTICE}`);
+            expect(status).toContain(`**Memory:** ${stands("ses-over-limit")}`);
             const served = async (): Promise<void> => {
                 limit.mockReturnValue(1_000_000);
                 const output = { messages: installOneRawMessage("ses-over-limit") };
                 Object.assign(output.messages[0]!.info!, { model });
                 await hook["experimental.chat.messages.transform"]({}, output);
-                expect(output.messages[0]?.info?.id).toBe("m0");
+                const texts = output.messages.map(
+                    ({ parts }) => (parts[0] as { text?: string }).text,
+                );
+                expect(texts).toEqual(["m".repeat(10_000), "hello"]);
                 expect(stands("ses-over-limit")).toBeUndefined();
             };
             await served();
@@ -7523,7 +7524,7 @@ describe("eidnara hook", () => {
             ]) {
                 limit.mockReturnValue(1_000);
                 await declines("ses-over-limit", told);
-                expect(stands("ses-over-limit")).toBe(OVER_LIMIT_NOTICE);
+                expect(stands("ses-over-limit")).toMatch(NOTICE);
                 failure = away;
                 await served();
                 failure = undefined;
@@ -7559,7 +7560,8 @@ describe("eidnara hook", () => {
                 admit.mockRestore();
                 expect([then, await held.leave()]).toEqual([then, [0, times]]);
                 // The status says it on, since no request has gone out with the block.
-                expect(stands(sessionId)).toBe(then === "whole" ? undefined : OVER_LIMIT_NOTICE);
+                if (then === "whole") expect(stands(sessionId)).toBeUndefined();
+                else expect(stands(sessionId)).toMatch(NOTICE);
             }
         } finally {
             limit.mockRestore();
@@ -8080,7 +8082,7 @@ describe("eidnara hook", () => {
         try {
             for (const [isServed, notice] of [
                 [false, "Eidnara's daemon is not up yet."],
-                [true, OVER_LIMIT_NOTICE],
+                [true, "do not fit this model's context window beside this session"],
             ] as const) {
                 fake.client.hasSessionRoute = () => isServed;
                 const hook = requireHook(
@@ -8775,11 +8777,12 @@ describe("eidnara hook", () => {
         });
         const NO_ANSWER =
             "The model refused this request as too long, and the last try to summarize gave no answer from its provider. " +
-            'Type /compact to have OpenCode make room now; or send a short message, such as "go on", once the provider answers again.';
+            'Send a short message, such as "go on", once the provider answers again. Or try /compact: where it ' +
+            "succeeds, OpenCode's own summary takes the place of those that Eidnara made of this session.";
         const NO_ANSWER_ELSEWHERE =
             "The model refused a request as too long, and the last try to summarize gave no answer from its provider. " +
-            "Type /compact in that session to have OpenCode make room now; or send a short message there, such as " +
-            '"go on", once the provider answers again.';
+            'Send a short message there, such as "go on", once the provider answers again. Or try /compact there: where it ' +
+            "succeeds, OpenCode's own summary takes the place of those that Eidnara made of that session.";
         const TODAY = [
             "The model refused this request as too long. Your message is still in the session, so send a short one, " +
                 'such as "go on": Eidnara tries to make room ahead of it, and a long session can need a second try. If ' +
@@ -8790,10 +8793,11 @@ describe("eidnara hook", () => {
         ] as const;
         const COMPACT = [
             "The model refused this request as too long, and Eidnara can make no summary in this session. Type /compact, " +
-                'and OpenCode makes one. Your message is still in the session: send a short one behind that, such as "go on".',
+                "and OpenCode makes one, in place of any that Eidnara made. Your message is still in the session: send a short " +
+                'one behind that, such as "go on".',
             "The model refused a request as too long, and Eidnara can make no summary in that session. Type /compact " +
-                "there, and OpenCode makes one. Your message is still in that session: send a short one behind that, such " +
-                'as "go on".',
+                "there, and OpenCode makes one, in place of any that Eidnara made. Your message is still in that session: send a " +
+                'short one behind that, such as "go on".',
         ] as const;
         const NEW = [NO_ANSWER, NO_ANSWER_ELSEWHERE] as const;
 
@@ -11809,6 +11813,191 @@ describe("eidnara hook", () => {
             if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
             else process.env.XDG_CONFIG_HOME = configHome;
         }
+    });
+
+    describe("a model whose window OpenCode states under 16,000 tokens", () => {
+        const NOTICE =
+            "Eidnara has no context window for this model: the harness states 12,000 tokens, and Eidnara reads a " +
+            "window from 16,000 tokens on. It makes no summary to keep this session inside that window. " +
+            "When the model refuses a request as too long, type /compact to have OpenCode make one.";
+        const LINE =
+            "Context: no window for this model (12,000 tokens stated; Eidnara reads one from 16,000 on)";
+        const under = { limit: { context: 12_000 } };
+
+        async function opened(models: Record<string, object>, failure?: Error) {
+            useTempDataHome("hook-no-window-");
+            const client = createClientMock();
+            const liveSessionState = createLiveSessionState();
+            const list = (listed: Record<string, object>) =>
+                refreshModelLimitsFromApi(liveSessionState.modelLimits, {
+                    config: {
+                        providers: async () => ({
+                            data: { providers: [{ id: "local", models: listed }] },
+                        }),
+                    },
+                });
+            await list(models);
+            const fake = createFakeModuleClient(({ method, body }) => {
+                if (method !== "transform") return { result: {} };
+                if (failure) throw failure;
+                return recipeResponse(
+                    body,
+                    (body as { native_messages: unknown[] }).native_messages,
+                );
+            });
+            const hook = requireHook(
+                createEidnaraHook(
+                    createDeps({ client, liveSessionState, rustModeModuleClient: fake.client }),
+                ),
+            );
+            const chooses = (sessionID: string, modelID: string) =>
+                hook["chat.message"]({ sessionID, model: { providerID: "local", modelID } });
+            const pass = async (sessionId: string, modelID: string) => {
+                await chooses(sessionId, modelID);
+                const messages = installOneRawMessage(sessionId);
+                const before = fake.calls.length;
+                await hook["experimental.chat.messages.transform"]({}, { messages });
+                await Bun.sleep(0);
+                const sent = fake.calls.slice(before).map((call) => call.method);
+                expect(sent).toContain("transform");
+            };
+            const toasts = () =>
+                (
+                    client.tui.showToast as unknown as ReturnType<
+                        typeof mock<(toast: { body: TuiToast }) => unknown>
+                    >
+                ).mock.calls
+                    .map(([{ body }]) => body.message)
+                    // Each status that no terminal takes has a toast of its own.
+                    .filter((message) => !message.includes("/eidnara-status was answered"));
+            const status = (sessionID: string) =>
+                answerOf(
+                    hook["command.execute.before"](
+                        { command: "eidnara-status", sessionID, arguments: "" },
+                        { parts: [{ type: "text", text: "" }] },
+                    ),
+                );
+            return { client, liveSessionState, list, chooses, pass, toasts, status };
+        }
+
+        it("is said once in a session, with the figure, and stands in its status", async () => {
+            // The row under the floor is the only one, as with one local model.
+            const { client, pass, toasts, status } = await opened({ under });
+            for (let turn = 0; turn < 4; turn += 1) await pass("ses-under", "under");
+            expect(toasts()).toEqual([NOTICE]);
+            expect(client.tui.showToast).toHaveBeenLastCalledWith({
+                body: {
+                    title: "Eidnara memory",
+                    message: NOTICE,
+                    variant: "warning",
+                    duration: 20_000,
+                },
+            });
+            expect(
+                (await status("ses-under")).split("\n").filter((l) => l.includes("window")),
+            ).toEqual([`- ${LINE}`]);
+            // Another session is told as well.
+            await pass("ses-under-2", "under");
+            expect(toasts()).toEqual([NOTICE, NOTICE]);
+        });
+
+        it("is said where the daemon declines the pass as well", async () => {
+            const refused = new HostCallError("terminal", "refused", "store_load_failed");
+            const { pass, toasts } = await opened({ under }, refused);
+            await pass("ses-declined", "under");
+            expect(toasts()).toEqual([NOTICE]);
+        });
+
+        it("goes by the row of the model itself, whatever a row without its tag states", async () => {
+            const { pass, toasts, status } = await opened({
+                big: { limit: { context: 200_000 } },
+                "big:small": under,
+                tiny: under,
+                "tiny:none": { limit: { context: 0 } },
+            });
+            await pass("ses-none", "tiny:none");
+            expect(toasts()).toEqual([]);
+            expect(await status("ses-none")).not.toContain("- Context:");
+            await pass("ses-small", "big:small");
+            expect(toasts()).toEqual([NOTICE]);
+            const said = await status("ses-small");
+            expect([said.includes(LINE), said.includes("usable")]).toEqual([true, false]);
+        });
+
+        it("is not said of a window that is read, of none, or in a subagent's session", async () => {
+            const { liveSessionState, pass, toasts, status } = await opened({
+                under,
+                floor: { limit: { context: 16_000 } },
+                capped: { limit: { context: 12_000, input: 8_000 } },
+                zero: { limit: { context: 0, output: 0 } },
+                none: {},
+            });
+            for (const [model, line] of [
+                ["floor", "/ 16k usable (0.0%)"],
+                // Its cap on the prompt is what Eidnara counts against, and folds by.
+                ["capped", "/ 8k usable (0.0%)"],
+                ["zero", undefined],
+                ["none", undefined],
+                ["unlisted", undefined],
+            ] as const) {
+                for (let turn = 0; turn < 2; turn += 1) await pass(`ses-${model}`, model);
+                const said = await status(`ses-${model}`);
+                expect([model, said.includes("no window")]).toEqual([model, false]);
+                expect([model, said.includes("- Context:")]).toEqual([model, line !== undefined]);
+                if (line) expect(said).toContain(line);
+            }
+            liveSessionState.subagentSessions.add("ses-child");
+            await pass("ses-child", "under");
+            expect(toasts()).toEqual([]);
+            // The same hook says it where it is due.
+            await pass("ses-under", "under");
+            expect(toasts()).toEqual([NOTICE]);
+        });
+
+        it("is said once where an open session changes into it, and its status follows the model", async () => {
+            const { pass, toasts, status } = await opened({
+                under,
+                small: { limit: { context: 8_192 } },
+                large: { limit: { context: 200_000 } },
+            });
+            await pass("ses-changes", "large");
+            expect(toasts()).toEqual([]);
+            expect(await status("ses-changes")).toContain("/ 200k usable");
+            for (const model of ["under", "large", "small"]) await pass("ses-changes", model);
+            expect(await status("ses-changes")).toContain("(8,192 tokens stated;");
+            await pass("ses-changes", "under");
+            expect(toasts()).toEqual([NOTICE]);
+            expect(await status("ses-changes")).toContain(LINE);
+            // Another session is told the figure of its own model.
+            await pass("ses-small", "small");
+            expect(toasts()).toEqual([NOTICE, NOTICE.replace("12,000", "8,192")]);
+            await pass("ses-changes", "large");
+            const back = await status("ses-changes");
+            expect([back.includes("/ 200k usable"), back.includes("no window")]).toEqual([
+                true,
+                false,
+            ]);
+        });
+
+        it("goes by OpenCode's newest answer, and waits for a turn at which it still holds", async () => {
+            const { client, list, chooses, pass, status } = await opened({ under });
+            const first = screenHeld(client);
+            await pass("ses-waits", "under");
+            await list({ under: { limit: { context: 32_000 } } });
+            expect(await first.leave()).toEqual([0, 0]);
+            expect(await status("ses-waits")).toContain("/ 32k usable");
+            // The user lowers the one model that there is.
+            await list({ under });
+            const second = screenHeld(client);
+            await pass("ses-waits", "under");
+            await chooses("ses-waits", "another");
+            expect(await second.leave()).toEqual([0, 0]);
+            const third = screenHeld(client);
+            await pass("ses-waits", "under");
+            expect(await third.leave()).toEqual([0, 1]);
+            expect(third.said()).toEqual([NOTICE]);
+            expect(await status("ses-waits")).toContain(LINE);
+        });
     });
 
     // In a web page, the desktop and an editor no toast says it.

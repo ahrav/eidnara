@@ -420,7 +420,9 @@ async function searchPass(pass: SearchPass): Promise<EidnaraSearchExecution> {
         notes.push(
             routed.reason === "disabled"
                 ? "Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off."
-                : `Memory: the fused search route is unavailable (${routed.reason}); results come from the legacy snapshot scan.`,
+                : routed.reason === "no_manifest"
+                  ? "Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows."
+                  : `Memory: the fused search route is unavailable (${routed.reason}); results come from the legacy snapshot scan.`,
         );
     }
     if (typeof snapshotQuery !== "string" && snapshotQuery.total > snapshotQuery.terms.length) {
