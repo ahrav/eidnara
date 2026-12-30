@@ -1,0 +1,8 @@
+$ bun run build:native && bun run build:js
+$ test "$(uname -s)-$(uname -m)" = Linux-x86_64 && cargo build --release -p shm-native --locked && cp -f ../../target/release/libshm_native.so ./shm_native.node
+    Finished `release` profile [optimized] target(s) in 0.10s
+$ bun build index.ts --outfile index.js --target node --format esm
+Bundled 1 module in 4ms
+
+  index.js  21.30 KB  (entry point)
+

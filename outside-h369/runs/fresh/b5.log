@@ -1,0 +1,12 @@
+$ (test -f ../shm-native/index.js || bun run --cwd ../shm-native build:js) && bun run --cwd ../pi-plugin build
+$ bun run clean && tsc -p ../fs-observer/tsconfig.build.json && bun build src/index.ts src/subagent-entry.ts --outdir dist --target node --format esm --splitting --external @eidnara/shm-native --external @earendil-works/pi-coding-agent --external @earendil-works/pi-ai --external @earendil-works/pi-tui --external node:sqlite --external jsonc-parser
+$ rm -rf dist
+Bundled 688 modules in 57ms
+
+  index.js                              0.52 MB  (entry point)
+  index-mb68wbwn.js                     2.38 MB  (chunk)
+  index-3qw3p46r.js                     0.99 KB  (chunk)
+  subagent-entry.js                     2.21 KB  (entry point)
+  safe-notification-target-18czba43.js  1.65 KB  (chunk)
+  prompt-context-6kagc2j6.js            2.73 KB  (chunk)
+

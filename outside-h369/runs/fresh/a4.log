@@ -1,0 +1,8 @@
+$ bun run clean && bun run build:tui && bun build src/index.ts --outdir dist --target node --format esm --splitting --external @eidnara/shm-native --external @opencode-ai/plugin --external bun:sqlite --external node:sqlite --external jsonc-parser && tsc -p tsconfig.declarations.json --emitDeclarationOnly
+$ rm -rf dist
+$ bun scripts/build-tui.ts
+error: Cannot find package 'solid-js' from '/home/tsw/.bun/install/cache/@opentui/solid@0.9.19@@@1/index.bun.js'
+
+Bun v1.3.14 (Linux x64)
+error: script "build:tui" exited with code 1
+error: script "build" exited with code 1

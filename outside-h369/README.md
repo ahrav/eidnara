@@ -16,6 +16,8 @@ branch at `e39478d2bd6974257ac84d897780a223775d3544`.
     the person's `list` and `show` there; OpenCode's toasts through its server.
   - `task-by-hand`: the state files of `resumed_task` against the pinned build of release 1.
   - `prototype`, `by-script`: the tip with this branch's first commit.
+  - `fresh`, `fresh-walk`: the header's five lines and the walk on a second tree of the tip with no `node_modules`.
+  - `strace`: the addresses that two cells connected to.
 - `plants/`: the three planted breaks, each a patch against the tip.
 - `h369-dump-instrumentation.patch`: the recording lines, as a patch against this branch's first commit, that the runs with a `dump.jsonl` had in
   the walk; they change no act and no reading of a cell unless `H369_LIST` or `H369_EXTRA_TURN`
