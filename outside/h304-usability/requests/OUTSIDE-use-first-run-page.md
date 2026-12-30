@@ -25,10 +25,10 @@ A comparison lives one workflow with a harness under four memory means and leave
 | Node 24.24.0 and `npm`, first on the PATH | `node --version` | for an arm with Eidnara and for Pi | the same |
 | OpenCode 1.19.6 | `opencode --version` | for the OpenCode harness | the same |
 | a model | AWS credentials that Bedrock answers for in `AWS_REGION`, else `us-west-2`. The command has no other model: the scripted model of the tests can be given in code alone (`main(argv, { upstream })` of `scripts/eval-compare.ts`). | needed | needed |
-| the network | `bun install`; `bun run inputs:fetch` (615 MB); at the first arm with Eidnara the run installs Pi 1.10.0 through npm into `~/.cache/eidnara/e2e` (172 MB) and prints nothing of it | needed | the install of Pi |
+| the network | `bun install`; `bun run inputs:fetch` (615 MB); where an arm with Eidnara or Pi is asked, the first start installs Pi 1.10.0 through npm into `~/.cache/eidnara/e2e` (172 MB) and prints nothing of it | needed | the install of Pi |
 | room | 1.1 GB for each run in `--out`; `target/` grew to 28 GB on the seat's worker, most of it the debug builds that the command makes itself | needed | needed |
 
-**2. Build, in the checkout's root, at the commit that the run will name.** The command builds `eval_runner`, the two plugin bundles and the isolation target itself, and nothing else. After every `git pull` or commit, build the first and the last two of these again: the command does not notice a fixture or a payload of an older commit.
+**2. Build, in the checkout's root, at the commit that the run will name.** The command builds `eval_runner`, the two plugin bundles and the isolation target itself, and nothing else. After every `git pull` or commit, run the fixture's line and the last two lines again: the command does not notice a fixture or a payload of an older commit.
 
 ```
 bun install --frozen-lockfile
