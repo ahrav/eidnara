@@ -1168,8 +1168,8 @@ jobs:
             }
           done
 
-  # Two parts, each on a runner of its own. The end-to-end files run one after
-  # another, since a second file beside them breaks their deadlines.
+  # Two parts, each on a runner of its own. The script `test:rust` of
+  # `packages/e2e-tests` says how many end-to-end files run at once there.
   # `payload` tests the addon, the plugins, and the built payload, with the
   # end-to-end files that dial that payload and the mutation drills. `fixture`
   # runs every other end-to-end file on the daemon examples, which it builds
