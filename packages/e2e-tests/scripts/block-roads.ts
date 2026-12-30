@@ -484,8 +484,11 @@ async function drive(road: Road, world: World, run: Run, note: (what: string) =>
     if (oc && road === "childrestart") {
         await stack.restartHost();
         note("daemon restarted (SIGKILL and start)");
-        await awaitStore(stack, world.workdir);
-        note("stores open");
+        // With BR_NO_AWAIT the subagent types at once, while the daemon's stores can still be opening.
+        if (process.env.BR_NO_AWAIT !== "1") {
+            await awaitStore(stack, world.workdir);
+            note("stores open");
+        }
         return spacedTurns(run, a, "childrestart", Date.now(), [0, 2_000, 6_000, 16_000]);
     }
     if (oc && road === "childaway") {
