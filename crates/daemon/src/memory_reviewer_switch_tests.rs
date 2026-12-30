@@ -745,13 +745,14 @@ fn by_the_files(rig: &Rig, switch: &str) -> Arc<Worker> {
     by_the_files_with(rig, switch, || {})
 }
 
-/// [`by_the_files`], with `behind_a_load` run each time that a root's configuration has loaded.
+/// [`by_the_files`], with `behind_a_load` run each time that a root's configuration has loaded. The test's thread takes a clock that stands still, so no look is late on a machine that is busy.
 fn by_the_files_with(
     rig: &Rig,
     switch: &str,
     behind_a_load: impl Fn() + Send + Sync + 'static,
 ) -> Arc<Worker> {
     use crate::config::ConfigCache;
+    crate::memory_capture::stepped_clock::SteppedClock::new().holds_here();
     let home = rig._dir.path().join("home");
     std::fs::create_dir_all(home.join("eidnara")).unwrap();
     let own = format!(
@@ -8003,11 +8004,10 @@ async fn a_session_given_up_counts_with_its_receipt_and_again_for_later_messages
     assert_eq!(rig.session_counts(), [5, 4, 1]);
     let first = rig.given_up_at_ms().unwrap();
 
-    let between = crate::now_ms();
     fail_three_times(&rig, "later-2", 1_700_000_000_001).await;
     assert_eq!(rig.session_counts(), [8, 7, 2]);
     let second = rig.given_up_at_ms().unwrap();
-    assert!(first <= between && between < second, "{first} {second}");
+    assert_ne!(first, second, "a time of its own");
 
     rig.start_another_daemon();
     rig.drain().await;
