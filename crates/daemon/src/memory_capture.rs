@@ -15278,6 +15278,7 @@ mod tests {
 
     const SAKURA_RULE: &str = "テストは必ず桜サーバーで実行してください。";
     const UME_CORRECTION: &str = "訂正：テストは必ず梅サーバーで実行してください。";
+    const SAKURA_RULE_AMONG_OTHERS: &str = "テストは必ず桜サーバーで実行してください。配布は毎週木曜日に行う。障害の記録は翌朝までに共有する。";
 
     /// The memory parsed from a proposal that quotes all of `typed` and names
     /// `mem_rule`, the user's memory `rule`, as replaced and each of `further`, an
@@ -15338,9 +15339,11 @@ mod tests {
     }
 
     /// What one shared pair decides. The polite ending of a Japanese sentence is
-    /// hiragana and relates nothing. Two limits stand beside it: a Thai clause is
-    /// one run, so its correction shares no word with it, and two Chinese sentences
-    /// about different things that share one common word are read as related.
+    /// hiragana and relates nothing. Three limits stand beside it: this Thai clause
+    /// is one run, so its correction shares no word with it, two sentences about
+    /// different things are read as related where they share one common Chinese
+    /// word, and so are two that share a Japanese particle with the letter before
+    /// it, or an adverb such as `必ず`.
     #[test]
     fn a_shared_pair_relates_two_texts_and_a_shared_polite_ending_does_not() {
         for (rule, typed, replaces) in [
@@ -15351,6 +15354,17 @@ mod tests {
                 "提交前必须更新文档。",
                 Some("mem_rule"),
             ),
+            (
+                SAKURA_RULE,
+                "レポートは毎週金曜日に提出する。",
+                Some("mem_rule"),
+            ),
+            (
+                SAKURA_RULE,
+                "レポートは必ず金曜日に提出する。",
+                Some("mem_rule"),
+            ),
+            (SAKURA_RULE, "鍵を必ず金庫に戻す。", Some("mem_rule")),
         ] {
             let memory = correction_of(rule, &[], typed);
             assert_eq!(
@@ -15362,7 +15376,7 @@ mod tests {
     }
 
     /// The rule has fourteen words. A further target that holds seven of them
-    /// restates it, and one that holds six does not.
+    /// restates it, whatever else it holds, and one that holds six does not.
     #[test]
     fn a_further_target_without_spaces_is_retired_at_half_of_the_rules_pairs() {
         let memory = correction_of(
@@ -15370,17 +15384,42 @@ mod tests {
             &[
                 ("mem_seven", "テストは必ず桜サイトで。"),
                 ("mem_six", "テストは必ず桜で動かす。"),
+                ("mem_long", SAKURA_RULE_AMONG_OTHERS),
             ],
             UME_CORRECTION,
         );
         assert_eq!(memory.replaces.as_deref(), Some("mem_rule"));
-        assert_eq!(memory.also_replaces, ["mem_seven"]);
+        assert_eq!(memory.also_replaces, ["mem_seven", "mem_long"]);
+    }
+
+    /// A limit of the half rule, in either script: two rules built on one phrase
+    /// share most of their words while they ask for different things, so the second
+    /// goes with a correction of the first where the extractor names it as a
+    /// restatement.
+    #[test]
+    fn a_rule_built_on_the_same_phrase_is_retired_where_it_is_named_as_a_restatement() {
+        for (rule, sign, typed) in [
+            (
+                "每次发布前必须备份。",
+                "每次发布前必须签名。",
+                "更正：每次发布前必须归档。",
+            ),
+            (
+                "Always back up before each release.",
+                "Always sign before each release.",
+                "Always archive before each release.",
+            ),
+        ] {
+            let memory = correction_of(rule, &[("mem_sign", sign)], typed);
+            assert_eq!(memory.also_replaces, ["mem_sign"], "{typed}");
+        }
     }
 
     /// The words are worked by hand. A stretch of Japanese or Chinese letters
     /// gives its pairs of neighbouring letters less those of hiragana alone and
     /// ends the run beside it, one such letter gives none, and the middle dot is
-    /// no letter. Other text gives its runs.
+    /// no letter. Other text gives its runs. No run is empty, since the offer counts
+    /// each one in a memory's length.
     #[test]
     fn content_words_of_text_without_spaces_are_its_pairs_of_letters() {
         for (text, words) in [
@@ -15400,6 +15439,10 @@ mod tests {
             ),
             ("npmは使わない", &["npm", "は使", "使わ"]),
             ("DB接続", &["接続"]),
+            (
+                "桜v2サーバーを使う",
+                &["v2", "サー", "ーバ", "バー", "ーを", "を使", "使う"],
+            ),
             ("3月", &[]),
             ("ありがとうございます。", &[]),
             ("人々", &["人々"]),
@@ -15418,6 +15461,7 @@ mod tests {
         ] {
             let expected: BTreeSet<String> = words.iter().map(|word| word.to_string()).collect();
             assert_eq!(content_words(text), expected, "{text}");
+            assert!(word_runs(text).all(|run| !run.is_empty()), "{text}");
         }
     }
 
@@ -17633,15 +17677,13 @@ mod tests {
     /// The note that the user's rule restated goes with the rule where each holds
     /// half of the other's words. The first note holds ten of the rule's
     /// fourteen words among fourteen of its own, the second all fourteen among
-    /// thirty-five.
+    /// thirty-five, and the third five among six.
     #[test]
     fn a_note_without_spaces_is_retired_with_its_rule_only_where_it_states_the_rule() {
         for (note, retired) in [
             ("テストは桜サーバーで必ず実行する。", true),
-            (
-                "テストは必ず桜サーバーで実行してください。配布は毎週木曜日に行う。障害の記録は翌朝までに共有する。",
-                false,
-            ),
+            (SAKURA_RULE_AMONG_OTHERS, false),
+            ("テストサーバー。", false),
         ] {
             let dir = tempfile::tempdir().unwrap();
             let project = ProjectBinding::new(dir.path());
@@ -17657,6 +17699,11 @@ mod tests {
             plan.memories[0].duplicate_of = Some(report.clone());
             publish_plan(&kernel, &project, &rule, &plan);
             let rule = published_id(&rule, 0);
+            let row = kernel
+                .decisions_for_objects_as_of(std::slice::from_ref(&rule), kernel.tip().unwrap())
+                .unwrap()
+                .remove(0);
+            assert_eq!(capture_rationale(&row).restates.as_ref(), Some(&report));
 
             let (corrected, mut plan) = stated_job("corrected", &[UME_CORRECTION.to_owned()]);
             plan.existing = offered_to(&kernel, &project, UME_CORRECTION);
@@ -18460,9 +18507,8 @@ mod tests {
 
     /// Half of the offer ranks by the words shared with the whole batch. The
     /// oldest memory shares five pairs with the message and each newer one two or
-    /// three, and more than 32 short newer ones rank ahead of it by relevance. What
-    /// each newer one shares beside them, words of two letters and pairs of
-    /// hiragana, counts for nothing.
+    /// three, and more than 32 short newer ones rank ahead of it by relevance. Words
+    /// of two letters and pairs of hiragana that both sides hold are no shared words.
     #[test]
     fn a_long_memory_without_spaces_is_offered_for_the_pairs_it_shares_with_the_batch() {
         let long = "テストとサーバーの手順。配布は毎週木曜日に行う。障害の記録は翌朝までに共有する。鍵は年に一度変える。";
@@ -18476,6 +18522,18 @@ mod tests {
         );
         assert_eq!(offered.len(), 64);
         assert_eq!(offered[32], format!("{USER_STATED}: {long}"));
+    }
+
+    /// Two memories hold the same five pairs among nine. The older one holds the
+    /// pair that the message asks for three times and the newer one twice.
+    #[test]
+    fn a_pair_that_a_memory_repeats_ranks_it_ahead_of_a_newer_one() {
+        let (thrice, twice) = ("試験試験試験手順手順。", "試験試験手順手順手順。");
+        let offered = offered_beside(thrice, std::iter::once(twice.to_string()), "試験を行う。");
+        assert_eq!(
+            offered,
+            [thrice, twice].map(|text| format!("{USER_STATED}: {text}"))
+        );
     }
 
     /// The extractor and the reading of changes get their existing memories
