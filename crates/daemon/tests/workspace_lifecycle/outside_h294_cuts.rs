@@ -650,6 +650,24 @@ impl World {
         }
     }
 
+    /// The registry's objects by kind: how many are live and how many ended.
+    fn kinds(&self) -> String {
+        let sql = "SELECT object_kind, SUM(invalidated_commit_seq IS NULL), SUM(invalidated_commit_seq IS NOT NULL)
+                   FROM object_registry GROUP BY object_kind ORDER BY object_kind";
+        let store = kernel(self.root());
+        let Ok(mut statement) = store.prepare(sql) else {
+            return "no answer".to_owned();
+        };
+        let rows = statement.query_map([], |row| {
+            let (kind, live, ended): (String, i64, i64) = (row.get(0)?, row.get(1)?, row.get(2)?);
+            Ok(format!("{kind} {live} live {ended} ended"))
+        });
+        let rows: Vec<String> = rows
+            .map(|rows| rows.flatten().collect())
+            .unwrap_or_default();
+        rows.join(", ")
+    }
+
     fn count(&self, sql: &str, of: &[&str]) -> i64 {
         let store = kernel(self.root());
         store
@@ -836,6 +854,16 @@ impl World {
         tell(
             "a new citation of the uncited capture",
             cite(&store, "dec-note", &uncited, true),
+        );
+        // A recount that takes nothing from the questions above: the registry's objects by kind, live and ended, the
+        // holds that stand, and the references they keep.
+        tell("objects of the registry by kind", self.kinds());
+        let sql = "SELECT COUNT(*) FROM capture_pins WHERE released_at IS NULL";
+        tell("holds that stand", self.count(sql, &[]).to_string());
+        let sql = "SELECT COUNT(*) FROM capture_pin_refs WHERE released_at IS NULL";
+        tell(
+            "references of holds that stand",
+            self.count(sql, &[]).to_string(),
         );
         tell("the lifecycle's record", record(&self.daemon));
         told

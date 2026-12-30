@@ -1,0 +1,17 @@
+grant	82	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal len=4096
+grant	2	pwrite64 /eidnara/context/kernel/acknowledged-commits len=16
+grant	1	openat /eidnara/context/kernel/artifacts/tmp/.artifact-<digest>-<n>.tmp
+grant	1	write /eidnara/context/kernel/artifacts/tmp/.artifact-<digest>-<n>.tmp len=107
+grant	83	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal len=24
+grant	1	renameat2 /eidnara/context/kernel/artifacts/objects/6c/93bcd26905cb42364514b6e70e8997c9e26f60010156e97c1aca585ad70159
+grant	1	unlinkat /eidnara/context/kernel/artifacts/tmp/.artifact-<digest>-<n>.tmp
+erase	29	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal len=4096
+erase	1	pwrite64 /eidnara/context/kernel/acknowledged-commits len=16
+erase	30	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal len=24
+project-erase	33	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal len=4096
+project-erase	1	pwrite64 /eidnara/context/kernel/acknowledged-commits len=16
+project-erase	33	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal len=24
+rebuild	2	write /eidnara/lifecycle/generations/tmp-<hex>/search.sqlite len=53248
+rebuild	1	openat /eidnara/lifecycle/generations/tmp-<hex>/seed-report.json
+rebuild	2	unlinkat /eidnara/lifecycle/generations/<digest>/search.sqlite
+rebuild	2	unlinkat /eidnara/lifecycle/generations/<digest>/seed-report.json
