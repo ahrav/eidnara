@@ -5514,6 +5514,9 @@ async fn plan_of_a_change(
     let id = format!("said-{completed}");
     let (route, message) = ((SECOND, "s2"), (id.as_str(), "user", text));
     let job = enqueue_after_failures(handler, store, project, route, message, failures).await;
+    store
+        .execute_tag_sql_for_test("UPDATE memory_capture_jobs SET retry_at_ms=0,paused_until_ms=0")
+        .unwrap();
     waits(handler, Duration::ZERO, Duration::ZERO);
     loop {
         let (work, prompt) = issue(handler, SECOND, "s2").await;
@@ -5960,17 +5963,24 @@ async fn a_source_with_three_holds_is_not_read_ahead_of_a_newer_one() {
 }
 
 /// The extractor repeats a stored statement, and a statement reading calls the words
-/// lasting. The repeat is judged in the class it is stored in. The reading gives its
-/// class to a request, which is then no copy of work in progress of the same words
-/// and is a rule's copy, and none to work in progress, which is stored as it is.
+/// lasting. At the stage of two the repeat is judged in the class it is stored in.
+/// The reading gives its class to a request, which is then no copy of work in
+/// progress of the same words and is a rule's copy. It gives none to work in progress
+/// that states the words whole, which is stored as it is, also where the extractor
+/// names another rule as what it repeats. At the other stages a request keeps its
+/// class and is a copy of the work.
 #[tokio::test]
 async fn a_repeat_behind_two_failures_is_judged_with_what_a_reading_says_of_it() {
-    for (copy_class, class, is_named, stored_class) in [
-        ("current_work", "request", false, "lasting"),
-        ("current_work", "request", true, "lasting"),
-        ("lasting", "request", false, "lasting"),
-        ("lasting", "current_work", false, "current_work"),
+    for (failures, copy_class, class, is_named, stored_class, is_marked) in [
+        (2, "current_work", "request", false, "lasting", false),
+        (2, "current_work", "request", true, "lasting", false),
+        (1, "current_work", "request", true, "request", true),
+        (3, "current_work", "request", true, "request", true),
+        (2, "lasting", "request", false, "lasting", true),
+        (2, "lasting", "current_work", false, "current_work", false),
+        (2, "request", "current_work", true, "current_work", false),
     ] {
+        let case = format!("{failures}, {copy_class}, {class}, {is_named}");
         let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
         approve_each(&handler, [LIMIT_300]).await;
         let message = [("m1", "user", LIMIT_500)];
@@ -5981,7 +5991,7 @@ async fn a_repeat_behind_two_failures_is_judged_with_what_a_reading_says_of_it()
         let copy = memory_id(&handler, &project, &stated(LIMIT_500));
         let read = json!([lasting(LIMIT_500, None)]);
         let no_change = ("words of no message", "at most 300");
-        let message = (LIMIT_500, 2);
+        let message = (LIMIT_500, failures);
         let plan = plan_of_a_change(
             &handler,
             &store,
@@ -5998,10 +6008,130 @@ async fn a_repeat_behind_two_failures_is_judged_with_what_a_reading_says_of_it()
         .await;
         let memories = plan["memories"].as_array().unwrap();
         assert_eq!(memories.len(), 1, "{plan}");
-        assert_eq!(memories[0]["lifetime"], stored_class, "{plan}");
-        let marked = (copy_class == stored_class).then_some(copy.as_str());
-        assert_eq!(memories[0]["duplicate_of"].as_str(), marked, "{plan}");
+        assert_eq!(memories[0]["lifetime"], stored_class, "{case}: {plan}");
+        let marked = is_marked.then_some(copy.as_str());
+        assert_eq!(
+            memories[0]["duplicate_of"].as_str(),
+            marked,
+            "{case}: {plan}"
+        );
+        let mut rows = explicit_search(&handler, (THIRD, "s3"), &project).await;
+        rows.retain(|row| row.0 == stated(LIMIT_500) && row.1 == "visible");
+        let is_approved = copy_class != "request";
+        let expected = usize::from(is_approved) + usize::from(!is_marked);
+        assert_eq!(rows.len(), expected, "{case}");
     }
+}
+
+/// A list item states nothing on its own, so work in progress in its words takes the
+/// lasting class of the reading and is the rule's copy. Two requests that join into
+/// one statement look for its copy while they are joined, by their own class: the
+/// statement is a copy of the live work in its words and stays a request.
+#[tokio::test]
+async fn a_clause_or_a_run_behind_two_failures_is_judged_with_what_a_reading_says_of_it() {
+    const ITEM: &str = "squash merge every pull request";
+    const FIRST_STEP: &str = "Move the retry budget into the client config.";
+    const SECOND_STEP: &str = "Then drop the budget from the server config.";
+    let list = format!("Team rules:\n- {ITEM}");
+    let steps = format!("{FIRST_STEP} {SECOND_STEP}");
+    let proposed = |quote: &str, class: &str, copy: Option<&str>| {
+        json!({"category": "PROJECT_RULES", "content": format!("A fact: {quote}"), "quote": quote,
+            "speaker": "user", "lifetime": class, "duplicate_of": copy})
+    };
+    for is_run in [false, true] {
+        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        let (text, quote) = if is_run {
+            (&steps, steps.as_str())
+        } else {
+            (&list, ITEM)
+        };
+        let no_change = (
+            "words of no message",
+            if is_run { "4321" } else { "squash" },
+        );
+        if is_run {
+            approve_each(&handler, [OLD_PORT]).await;
+            let message = [("m1", "user", steps.as_str())];
+            capture(&handler, FIRST, "s1", &message, |_, _| {
+                vec![classed(&steps, "current_work")]
+            })
+            .await;
+        } else {
+            let read = json!([lasting(ITEM, None)]);
+            let none = |_: &[Value]| json!([]);
+            plan_of_a_change(&handler, &store, &project, (text, 0), read, no_change, none).await;
+        }
+        let copy = memory_id(&handler, &project, &stated(quote));
+        let read = json!([lasting(quote, None)]);
+        let plan = plan_of_a_change(
+            &handler,
+            &store,
+            &project,
+            (text, 2),
+            read,
+            no_change,
+            |rows| {
+                if is_run {
+                    let named = offered_id(rows, &stated(OLD_PORT), None);
+                    json!([steps.as_str(), SECOND_STEP].map(|part| proposed(
+                        part,
+                        "request",
+                        Some(&named)
+                    )))
+                } else {
+                    json!([proposed(ITEM, "current_work", None)])
+                }
+            },
+        )
+        .await;
+        let memories = plan["memories"].as_array().unwrap();
+        assert_eq!(memories.len(), 1, "{plan}");
+        assert_eq!(memories[0]["quote"], quote, "{plan}");
+        let class = if is_run { "request" } else { "lasting" };
+        assert_eq!(memories[0]["lifetime"], class, "{plan}");
+        assert_eq!(memories[0]["duplicate_of"], copy.as_str(), "{plan}");
+    }
+}
+
+/// A rule and work in progress hold the same words, and the rule is offered first. A
+/// repeat as work in progress names another text as its copy and contests a third
+/// statement. The look behind the named one takes the work, and the link stays though
+/// the contest makes the repeat a request.
+#[tokio::test]
+async fn work_in_progress_behind_two_failures_keeps_the_copy_it_took_ahead_of_its_contest() {
+    const OTHER: &str = "The gateway logs the name of each client.";
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    approve_each(&handler, [LIMIT_300, OTHER]).await;
+    let mut ids = Vec::new();
+    for (id, class) in [("work", "current_work"), ("rule", "lasting")] {
+        capture(&handler, FIRST, "s1", &[(id, "user", LIMIT_500)], |_, _| {
+            vec![classed(LIMIT_500, class)]
+        })
+        .await;
+        let rows = memory_rows(&handler, &project);
+        let row =
+            (rows.iter()).find(|row| row.1 == stated(LIMIT_500) && row.3["lifetime"] == class);
+        ids.push(row.unwrap().0.clone());
+    }
+    let limit = memory_id(&handler, &project, &stated(LIMIT_300));
+    let message = ("m1", "user", LIMIT_500);
+    let plan = plan_behind_two_failures(&handler, &store, &project, message, |existing| {
+        let twins: Vec<_> = (existing.iter())
+            .filter(|row| row["content"] == stated(LIMIT_500).as_str())
+            .map(|row| row["current_work"] == true)
+            .collect();
+        assert_eq!(twins, [false, true], "the rule is offered first");
+        vec![Extracted {
+            duplicate_of: Some(offered_id(existing, &stated(OTHER), None)),
+            contests: vec![offered_id(existing, &stated(LIMIT_300), None)],
+            ..classed(LIMIT_500, "current_work")
+        }]
+    })
+    .await;
+    let repeat = &plan["memories"][0];
+    assert_eq!(repeat["lifetime"], "request", "{plan}");
+    assert_eq!(repeat["contests"], json!([limit]), "{plan}");
+    assert_eq!(repeat["duplicate_of"], ids[0].as_str(), "{plan}");
 }
 
 /// A change in the words of a stored rule. Read with a lead that the rule lacks, it

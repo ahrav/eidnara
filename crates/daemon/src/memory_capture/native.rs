@@ -2413,9 +2413,19 @@ impl CaptureWork {
                     &[],
                 );
             }
+            // Whether a reading says that a memory's words outlive the task.
+            // Such a memory gives way to no rule of another text that it
+            // names, whatever its own class.
+            let outlives: Vec<bool> = (memories.iter())
+                .map(|memory| {
+                    let mut said = read.iter().filter(|said| said.quote == memory.quote);
+                    plan.withheld.is_some() && said.any(super::outlives_its_task)
+                })
+                .collect();
             let mut settle_repeat = |memory: &mut CapturedMemory,
                                      joined: &CapturedMemory,
-                                     reading| {
+                                     reading,
+                                     outlives| {
                 // A run can itself carry the replacement of the old value.
                 if memory.replaces.is_some() {
                     return true;
@@ -2451,7 +2461,7 @@ impl CaptureWork {
                         memory.duplicate_of = Some(copy);
                         return true;
                     }
-                    let stands = reading || super::outlives_its_task(joined);
+                    let stands = outlives || super::outlives_its_task(joined);
                     if let Some(held) = different.clone().find(|row| {
                         let gives_way = (!stands && !is_part(row)) || corrected.contains(&row.id);
                         stated && (is_old(&row.id) || (!row.contested && gives_way))
@@ -2480,8 +2490,8 @@ impl CaptureWork {
                 }
                 true
             };
-            for (memory, joined) in memories.iter_mut().zip(&judged) {
-                settle_repeat(memory, joined, false);
+            for ((memory, joined), outlives) in memories.iter_mut().zip(&judged).zip(outlives) {
+                settle_repeat(memory, joined, false, outlives);
             }
             // A reading of the same words under another category must not write
             // the old value the extractor just suppressed.
@@ -2489,7 +2499,7 @@ impl CaptureWork {
                 read.retain_mut(|statement| {
                     let label = super::quotation_attribution(statement.speaker);
                     statement.content = format!("{label}: {}", statement.quote);
-                    settle_repeat(statement, &statement.clone(), true)
+                    settle_repeat(statement, &statement.clone(), true, true)
                 });
             }
             let whole = |memory: &CapturedMemory| {
@@ -2929,10 +2939,18 @@ impl CaptureWork {
 }
 
 /// Joins the statements a reading named to the memories the extractor's
-/// proposals of the same message settled into. It runs once every link and
-/// class of those memories is final and they hold their failure lines and
-/// selected copies, so each is read here as publication writes it, but for the
-/// lead and the class that a statement gives one here.
+/// proposals of the same message settled into. The run that freezes the source
+/// comes once every link and class of those memories is final and they hold
+/// their failure lines and selected copies, so each is read here as publication
+/// writes it, but for the lead and the class that a statement gives one here.
+///
+/// Other runs tell what the join would give. The ordering of a batch asks it
+/// for the rows a source repeats. At the stage of two one run stands ahead of
+/// the settlement: its memories hold no failure lines, their links are as
+/// collapsed but for one to another text, and `settled_rows` is empty. A second
+/// stands ahead of the selected copies: a memory without a link may still get
+/// one. Of those two only the lead and the class of each memory given are read,
+/// so the join keeps the memories given in their order, ahead of any it adds.
 ///
 /// `read` holds the statements in message order, `memories` the settled
 /// memories of the source, and `text` the message. For each statement, the
