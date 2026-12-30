@@ -1,0 +1,13 @@
+--- src/tools/eidnara-memory/execute.ts	2026-12-30 03:46:59.166288034 +0000
++++ src-h313a/tools/eidnara-memory/execute.ts	2026-12-30 04:17:41.800611129 +0000
+@@ -698,7 +698,9 @@
+ 
+ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Promise<string> {
+     const { client, action, actor, sourceKind, signal } = input;
+-    const { sessionId, toolCallId } = input.identity;
++    // PLANTED FAULT of seat h313 (a repeat that writes twice): every delivery of a call is a write of its own.
++    const { sessionId } = input.identity;
++    const toolCallId = `${input.identity.toolCallId}~${crypto.randomUUID()}`;
+     const identity = { sessionId, toolCallId, projectRoot: client.projectRoot };
+     // Every action reads at least one optional string field with `.trim()`, and the wrappers pass raw arguments through when schema parsing fails, so the type check runs once here rather than per action; archive has no shape assertion of its own to carry it.
+     assertEidnaraMemoryFieldTypes(input.args);

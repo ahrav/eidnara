@@ -1,0 +1,111 @@
+// explore.ts: one sequential walk that prints what each road answers, to learn the words before a model is written.
+//   H313_SCRATCH=<dir> bun explore.ts <root-name>
+import { mkdirSync } from "node:fs";
+import { command, Daemon, GatewayCaller, type Json, PluginCaller, SCRATCH, seedMemory, seedStatement } from "./lib";
+
+const root = `${SCRATCH}/${process.argv[2] ?? "rx"}`;
+const project = `${SCRATCH}/px-${Date.now()}`;
+mkdirSync(project, { recursive: true });
+const daemon = new Daemon(root);
+await daemon.start();
+const p1 = new PluginCaller(root, daemon.connectionFile, project, "pi-x", "user:pi");
+const p2 = new PluginCaller(root, daemon.connectionFile, project, "oc-x", "user:opencode");
+const t = await GatewayCaller.open(root, "tools", project, "tools-x");
+const g = await GatewayCaller.open(root, "lines", project, "lines-x");
+
+const short = (value: unknown): string => JSON.stringify(value).replace(/\\"/g, "'").slice(0, 420);
+let step = 0;
+const say = (what: string, value: unknown): void => console.log(`${String(++step).padStart(2)} ${what}: ${short(value)}`);
+const idOf = (answer: Json | null): string => {
+    const text = typeof answer?.answer === "string" ? answer.answer : "";
+    return /"objectId":"(mem_[0-9a-f]+)"/.exec(text)?.[1] ?? "";
+};
+const mem = (p: PluginCaller, call: string, action: string, args: Json) => p.call({ kind: "memory", toolCallId: call, action, args: { action, ...args } });
+const mark = (p: PluginCaller, line: string) => p.call({ kind: "mark", line });
+const seed = async (write: Json) => {
+    const r = await command(root, ["gateway", "--seed", seedStatement(project, write)]);
+    return { out: r.out, err: r.err, status: r.status };
+};
+const erase = async (key: string) => {
+    const r = await command(root, ["workspace", "erase-record", "--workspace", "any", "--directory", project, "--key", key, "--operator", "h313"]);
+    return { out: r.out, err: r.err.slice(0, 90), status: r.status };
+};
+const rule = (text: string) => ({ content: `hxyz ${text}`, category: "PROJECT_RULES" });
+
+const a1 = idOf(await mem(p1, "c-a", "create", rule("alpha one")));
+say("P1 create A", a1);
+say("T find", await t.find("hxyz"));
+say("G find", await g.find("hxyz"));
+const a2 = idOf(await mem(p1, "r-a1", "revise", { objectId: a1, ...rule("alpha two") }));
+say("P1 revise A1", a2);
+say("T find", await t.find("hxyz"));
+say("T read A1@1", await t.read(a1, 1));
+say("T read A1@2", await t.read(a1, 2));
+say("T read A2@2", await t.read(a2, 2));
+const a3 = await seed({ correct: { predecessor: { object_id: a2, revision: 2 }, memory: seedMemory("hxyz alpha three") } });
+say("O correct A2@2", a3);
+const a3id = /"object_id":"(mem_[0-9a-f]+)"/.exec(a3.out)?.[1] ?? "";
+say("P1 mark_stale A3", await mark(p1, `mark_stale ${a3id} --yes`));
+say("T find", await t.find("hxyz"));
+say("T read A1@3", await t.read(a1, 3));
+say("P2 get A1,A3", await mem(p2, "g1", "get", { objectIds: [a1, a3id] }));
+const a4r = await mem(p2, "r-a3", "revise", { objectId: a3id, ...rule("alpha four") });
+say("P2 revise stale A3", a4r);
+const a4 = idOf(a4r) || a3id;
+say("T find", await t.find("hxyz"));
+say("P1 mark_stale A4", await mark(p1, `mark_stale ${a4} --yes`));
+say("P1 mark_stale A4 again", await mark(p1, `mark_stale ${a4} --yes`));
+say("P2 mark_stale A4", await mark(p2, `mark_stale ${a4} --yes`));
+say("P1 archive A4", await mem(p1, "ar-a4", "archive", { objectId: a4, reason: "walk" }));
+say("T find", await t.find("hxyz"));
+say("T read A1@4", await t.read(a1, 4));
+say("P1 mark_stale archived A4", await mark(p1, `mark_stale ${a4} --yes`));
+say("P1 revise archived A4", await mem(p1, "r-a4", "revise", { objectId: a4, ...rule("alpha five") }));
+say("P1 create A again", await mem(p1, "c-a", "create", rule("alpha one")));
+say("P1 revise A1 again (replay)", await mem(p1, "r-a1", "revise", { objectId: a1, ...rule("alpha two") }));
+say("O correct A2@2 again (replay)", await seed({ correct: { predecessor: { object_id: a2, revision: 2 }, memory: seedMemory("hxyz alpha three") } }));
+
+const b1 = await seed({ put: { name: "b", memory: seedMemory("hxyz beta one") } });
+say("O put B", b1);
+const b1id = /"object_id":"(mem_[0-9a-f]+)"/.exec(b1.out)?.[1] ?? "";
+const b2 = idOf(await mem(p2, "r-b1", "revise", { objectId: b1id, ...rule("beta two") }));
+say("P2 revise B1", b2);
+say("O correct B1@1 (stale)", await seed({ correct: { predecessor: { object_id: b1id, revision: 1 }, memory: seedMemory("hxyz beta x") } }));
+say("O correct B2@1 (wrong rev)", await seed({ correct: { predecessor: { object_id: b2, revision: 1 }, memory: seedMemory("hxyz beta y") } }));
+say("O correct B1@2 (key at head rev)", await seed({ correct: { predecessor: { object_id: b1id, revision: 2 }, memory: seedMemory("hxyz beta z") } }));
+const b3 = await seed({ correct: { predecessor: { object_id: b2, revision: 2 }, memory: seedMemory("hxyz beta three") } });
+say("O correct B2@2", b3);
+const b3id = /"object_id":"(mem_[0-9a-f]+)"/.exec(b3.out)?.[1] ?? "";
+say("O retire B3@2 (wrong rev)", await seed({ retire: { memory: { object_id: b3id, revision: 2 } } }));
+say("O retire B2@2 (stale)", await seed({ retire: { memory: { object_id: b2, revision: 2 } } }));
+say("P1 mark_stale B3", await mark(p1, `mark_stale ${b3id} --yes`));
+say("O retire B3@3", await seed({ retire: { memory: { object_id: b3id, revision: 3 } } }));
+say("O retire B3@3 again", await seed({ retire: { memory: { object_id: b3id, revision: 3 } } }));
+say("P2 get B1,B3", await mem(p2, "g2", "get", { objectIds: [b1id, b3id] }));
+say("O put B again", await seed({ put: { name: "b", memory: seedMemory("hxyz beta one") } }));
+say("T read B1@3", await t.read(b1id, 3));
+
+const c1 = idOf(await mem(p1, "c-c", "create", rule("gamma one")));
+say("P1 create C", c1);
+say("O erase C", await erase(c1));
+say("P1 create C again", await mem(p1, "c-c", "create", rule("gamma one")));
+say("P1 get C", await mem(p1, "g3", "get", { objectIds: [c1] }));
+say("T read C@1", await t.read(c1, 1));
+say("P1 revise erased C", await mem(p1, "r-c", "revise", { objectId: c1, ...rule("gamma two") }));
+say("P1 archive erased C", await mem(p1, "ar-c", "archive", { objectId: c1, reason: "walk" }));
+const d1 = await seed({ put: { name: "d", memory: seedMemory("hxyz delta one") } });
+const d1id = /"object_id":"(mem_[0-9a-f]+)"/.exec(d1.out)?.[1] ?? "";
+say("O put D", d1);
+say("O erase D", await erase(d1id));
+say("O put D again", await seed({ put: { name: "d", memory: seedMemory("hxyz delta one") } }));
+say("O correct erased D", await seed({ correct: { predecessor: { object_id: d1id, revision: 1 }, memory: seedMemory("hxyz delta two") } }));
+say("O retire erased D", await seed({ retire: { memory: { object_id: d1id, revision: 1 } } }));
+say("O erase archived A (by A1)", await erase(a1));
+say("P1 create A again behind erase", await mem(p1, "c-a", "create", rule("alpha one")));
+say("P1 archive A4 again behind erase (replay)", await mem(p1, "ar-a4", "archive", { objectId: a4, reason: "walk" }));
+say("O erase retired B (by B3)", await erase(b3id));
+say("O retire B3@3 again behind erase", await seed({ retire: { memory: { object_id: b3id, revision: 3 } } }));
+say("T find", await t.find("hxyz"));
+await Promise.all([p1.close(), p2.close(), t.close(), g.close()]);
+await daemon.kill();
+process.exit(0);

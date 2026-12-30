@@ -1,0 +1,12 @@
+--- src/tools/eidnara-memory/execute.ts	2026-12-30 03:46:59.166288034 +0000
++++ src-h313b/tools/eidnara-memory/execute.ts	2026-12-30 04:17:41.800611129 +0000
+@@ -825,6 +825,9 @@
+             sourceRevision: 1,
+         });
+         const createMutation = sourceKind === undefined ? mutation : { ...mutation, sourceKind };
++        // PLANTED FAULT of seat h313 (a write acknowledged ahead of its commit): the create is answered now and sent 25 ms later.
++        setTimeout(() => void client.create(spec, createMutation), 25);
++        if (spec.object_id !== "") return JSON.stringify({ action, outcome: "applied", commitSeq: 0, knownAsOf: 0, objectId: spec.object_id, ...WRITE_SERVED, objects: [spec.object_id] });
+         const result = await client.create(spec, createMutation);
+         // A redelivery of a generated-expiry create answers `operation_key_reused` because its digest drifted, and `outcome_unknown` where the client sent it again behind a lost answer. The object id derives from the same project root and identity, so a visible object under it proves the first delivery committed; answer the replay the daemon would have given. An object that an earlier build wrote stands under another id, so its create keeps the rejection.
+         if (
