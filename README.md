@@ -1525,14 +1525,19 @@ exits 1:
   `record` has the state `current`, and run the same command again. Where the status keeps saying `did not advance`,
   it says why; where that names a search file that is gone or damaged, this release may have no command that ends the
   `pending`. The memory's text is replaced in the store all the same. The search files in use are one set for every
-  project on this data root, so the rebuild makes them again for all of these. Where the rebuild answers `not_current`
-  or `unavailable`, see [Disable and recovery](docs/search-projection.md#disable-and-recovery).
+  project on this data root, so the rebuild makes them again for all of these. One rebuild serves every erase made
+  before it, unless a repeat names this cause again. Where the `record` that `search status` prints has the state
+  `disabled`, search was turned off: run `eidnara-host search recover --authorization <a word of your own>` in place of
+  the rebuild, which turns search on again. The word is stored, so take none from the memory that you erase. Where the
+  rebuild answers `not_current` or `unavailable`, see
+  [Disable and recovery](docs/search-projection.md#disable-and-recovery).
 - The memory's text is replaced in the store, and with the cause `claim_artifacts` the daemon had yet to finish its
   work behind the erase when its wait ended, or a copy made for search, or a source message that the memory cited, may
   still stand. Run the same command again after a few seconds; where it keeps answering so for a minute,
   `eidnara-host search status` shows whether search is blocked or was disabled. Where its `record` has the state
   `disabled` and `deregistered` is `false`, run `eidnara-host search abandon --operator <id> --reason <text>`, which
-  stores both values, so put no text of the memory in them; where it answers `abandoned`, run the same erase command again.
+  stores both values, so put no text of the memory in them; where it answers `abandoned`, run the same erase command
+  again and go by the cause that it then names.
   Where memory review is turned on, a review can hold such a copy, also a review of another project whose memory had
   the same words. The erase then stays `pending` until that review lets go, at the latest seven days behind its
   proposal; run the same command again then.

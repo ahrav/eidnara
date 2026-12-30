@@ -12,7 +12,7 @@ use daemon::projection_lifecycle::ControlState;
 use daemon::search_lifecycle_owner::SearchLifecycleOwner;
 use daemon::search_seed::SeedVerification;
 use kernel::KernelStore;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::claims::{NOW, erased_record, late_publisher, materialize, object, traces};
 use super::route::write;
@@ -78,6 +78,22 @@ pub async fn rebuild(daemon: &KernelDaemon) {
     daemon.hold_slice(rebuilt).await;
     let owner = daemon.handler().search_lifecycle().unwrap();
     assert!(owner.maintenance().is_none(), "a supervisor runs already");
+}
+
+async fn disable(daemon: &KernelDaemon) -> Value {
+    let ask = |method| envelope(method, daemon.project(), json!({}));
+    // A disable leaves its consumer registered where that has yet to pass a commit. The rebuild left the lifecycle's loop
+    // held, and each hold lets one slice through.
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        daemon.hold_slice(|_| Some(())).await;
+        let status = daemon.call(ask("search.lifecycle.status")).await;
+        if status["progress"]["lag_commits"] == 0 {
+            break;
+        }
+        assert!(Instant::now() < deadline, "{status}");
+    }
+    daemon.call(ask("search.lifecycle.disable")).await
 }
 
 /// The projection's places that hold a text.
@@ -214,19 +230,7 @@ async fn search_is_disabled_behind_the_overwrite_of_an_address_that_its_receipt_
     let named = holding(&daemon.data_home().join(FAMILIES), &[&address]);
     assert!(!named[0].is_empty(), "the family's receipt names the text");
 
-    let ask = |method| envelope(method, daemon.project(), json!({}));
-    // A disable leaves its consumer registered where that has yet to pass a commit. The rebuild left the lifecycle's loop
-    // held, and each hold lets one slice through.
-    let deadline = Instant::now() + Duration::from_secs(60);
-    loop {
-        daemon.hold_slice(|_| Some(())).await;
-        let status = daemon.call(ask("search.lifecycle.status")).await;
-        if status["progress"]["lag_commits"] == 0 {
-            break;
-        }
-        assert!(Instant::now() < deadline, "{status}");
-    }
-    let answer = daemon.call(ask("search.lifecycle.disable")).await;
+    let answer = disable(&daemon).await;
     assert_eq!(answer["kind"], "disabled", "{answer}");
     assert_eq!(answer["record"]["state"], "disabled", "{answer}");
     assert_eq!(answer["record"]["deregistered"], true, "{answer}");
@@ -354,4 +358,38 @@ async fn a_projection_file_of_unknown_origin_is_pending() {
         let answer = write(&daemon, "erase", vec![erase("note")]).await;
         assert_eq!(answer["erase"], done(), "{directory:?}");
     }
+}
+
+/// Two erases under a disabled search are `pending` for a search file, and a rebuild is refused there. One recovery by the
+/// operator settles both. It rejects a recovery that leaves a search file of the time ahead of an erase.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn one_recovery_of_a_disabled_search_settles_each_erase_ahead_of_it() {
+    let daemon = start().await;
+    let ids = ["note", "other"];
+    write(&daemon, "notes", ids.map(|id| insert(id, id)).to_vec()).await;
+    materialize(&daemon.store());
+    rebuild(&daemon).await;
+    let texts = needles(daemon.data_home(), &ids);
+    assert_eq!(disable(&daemon).await["record"]["state"], "disabled");
+    for id in ids {
+        let answer = write(&daemon, id, vec![erase(id)]).await;
+        assert_eq!(answer["erase"], pending("search_projection"), "{id}");
+    }
+    let ask = |method, body| daemon.call(envelope(method, daemon.project(), body));
+    let refused = ask("search.lifecycle.rebuild", json!({})).await;
+    assert_eq!(refused["terminal"], "not_current", "{refused}");
+    let word = json!({"authorization_ref": "again"});
+    let recovered = ask("search.lifecycle.recover", word).await;
+    assert_eq!(recovered["kind"], "recorded", "{recovered}");
+    let attempt = recovered["attempt_id"].as_str().unwrap().to_owned();
+    let is_recovered =
+        move |owner: &SearchLifecycleOwner| current(owner).filter(|it| *it == attempt);
+    daemon.hold_slice(is_recovered).await;
+    materialize(&daemon.store());
+    for id in ids {
+        let answer = write(&daemon, id, vec![erase(id)]).await;
+        assert_eq!(answer["erase"], done(), "{id}");
+    }
+    assert_gone(daemon.data_home(), &texts);
+    daemon.shutdown().await;
 }
