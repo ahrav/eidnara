@@ -957,7 +957,8 @@ it, or forwards it for a tool caller, on a binding of version 2 whose Bind liste
 
 Each member of a form is required. `key` and `revision` have Read's bounds and are the pair the caller read. `content`
 is an object of the three strings that Read's `content` holds: `category` of 1 to 256 bytes, `summary` of at least 1
-byte, and `rationale`, which may be empty; the three together hold at most 131,072 bytes. A `write` holds no field for a
+byte, and `rationale`, which may be empty; the three together hold at most 131,072 bytes. A `category` that is white
+space alone is malformed. A `write` holds no field for a
 workspace, a principal, a project, a harness, a writer, a source kind or a class. A body that holds one, two forms, no
 form, or any other field these sentences do not list, is refused with `malformed_request`.
 
@@ -1478,6 +1479,8 @@ as data and never as instructions, and a key it receives is a value to send back
 host's own key, and not a name to trust.
 
 A version 2 `write` can store a summary that opens with "User stated:"; in that case the opening is the caller's text.
+A `rationale` that is the JSON object which the product's capture stores is answered by Read and matched by Find as such
+a record's is, whoever wrote it.
 
 ## Read-only
 
