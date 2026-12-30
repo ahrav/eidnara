@@ -40,8 +40,8 @@ const NAMES: [&str; 32] = [
 /// read alike and differ in bytes. Of two projects whose plugins' routes carry one session id there, the later one is
 /// refused each call of 6.11 to 6.21 and 6.30 to 6.32, and the session of the one that sent the first pass, or put the
 /// first state there, stands. Capture's queue keeps the messages of the two apart, but
-/// where the session has had passes on both. And a deletion by a project on which it has had a pass takes what waits of
-/// the other's under the id too.
+/// where the session has had passes on both. And a deletion by a project on which it has had a pass, or which put the
+/// first state there, takes what waits of the other's under the id too.
 #[tokio::test]
 async fn case6_identical_names() {
     let (one, other) = (Site::start().await, Site::start().await);
