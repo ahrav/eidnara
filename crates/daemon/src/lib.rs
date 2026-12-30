@@ -42877,8 +42877,8 @@ mod tests {
 
     /// A person's pass that commits nothing waits for the capture gate as long as a capture's publication does and no
     /// longer. While a holder keeps the gate past that, the pass is answered an error and marks nobody, and her next pass
-    /// marks her. The holder lets go by itself behind twice the bound, so a wait without a bound ends in an accepted pass,
-    /// which this rejects.
+    /// marks her. The holder lets the gate go on the test's signal alone, behind the pass's answer, so a pass that waits
+    /// without a bound is never answered, which this rejects.
     #[tokio::test(flavor = "current_thread")]
     async fn a_mark_waits_for_the_capture_gate_no_longer_than_a_publication() {
         let without_memory = DaemonConfig {
@@ -42886,19 +42886,10 @@ mod tests {
             ..default_test_config()
         };
         let (handler, store, _dir, root) = session_made_by(NOBODYS, without_memory).await;
-        let gate = Arc::clone(&handler.capture_commit_gate);
-        let (held, holding) = std::sync::mpsc::channel();
-        let (release, released) = std::sync::mpsc::channel::<()>();
-        let holder = std::thread::spawn(move || {
-            let _held = gate.lock().unwrap();
-            held.send(()).unwrap();
-            let _ = released.recv_timeout(memory_capture::COMMIT_WAIT * 2);
-        });
-        holding.recv().unwrap();
+        let release = hold(&handler.capture_commit_gate);
         let answer = answer_on(&handler, HERS, stored_window()).await;
         assert!(answer.contains("the capture gate is held"), "{answer}");
-        drop(release);
-        holder.join().unwrap();
+        release();
         passes_settled(&handler).await;
         assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[]));
         accepted_pass(&handler, HERS, stored_window()).await;
