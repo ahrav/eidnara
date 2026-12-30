@@ -1461,7 +1461,8 @@ the store holds the same words. With `"state":"pending"` it exits 1:
   been built before the erase still stands. Run `eidnara-host search rebuild`, run `eidnara-host search status`
   until its `record` has the state `current`, and run the same command again. Where the rebuild answers
   `not_current` or `unavailable`, see [Disable and recovery](docs/search-projection.md#disable-and-recovery).
-- The memory's text is replaced in the store, and with the cause `claim_artifacts` a copy made for search may still
+- The memory's text is replaced in the store, and with the cause `claim_artifacts` a copy made for search, or a source
+  message that the memory cited, may still
   stand. Run the same command again after a few seconds; where it keeps answering so, `eidnara-host search status`
   shows whether search is blocked or was disabled. Where its `record` has the state `disabled` and `deregistered`
   is `false`, run `eidnara-host search abandon --operator <id> --reason <text>`, which stores both values, so put
@@ -1479,9 +1480,11 @@ is a refusal of this run, and settles nothing of an earlier run whose outcome wa
 erase was applied and not printed, or `outcome unknown`, asks for the same command again. Status 2 is for arguments
 that the command does not take.
 
-An erase does not reach the stored history and prompt text of the sessions that were shown the memory, a source
-message that the memory cites, which is stored only where source capture or memory review was turned on, or a page
-that an earlier build freed in the store's file; the contract's section
+An erase does not reach the stored history and prompt text of the sessions that were shown the memory, or a page that
+an earlier build freed in the store's file. A source message that the memory cites, which is stored only where source
+capture or memory review was turned on, stays for as long as its session holds it, which ends with the session's delete
+or, at the earliest, with the message's 30 days, or another memory cites it; where
+neither holds it, the erase ends it, and once the erase prints `done` it can no longer be read; the contract's section
 [Deployment](docs/portable-contract.md#deployment) says what else the store keeps. An open OpenCode session whose own
 start is not refused, but whose requests the daemon refuses, goes on sending the block that it has, with the erased
 words in it, until you close OpenCode or leave that session. A session that typed the text or was shown it keeps it in
@@ -1530,8 +1533,10 @@ A delete does not reach what an erase does not reach, but for four things that i
 workspace, whoever it is kept for; the list of files that your messages named; the text of each message that waited; and
 the Memory Store's log, where it truncated it. Of a message that waited it can leave a copy of the text in the
 Memory Store's file, in a gap where the store moved the message's row. It leaves the project's sessions, their
-histories and summaries, the project's notes, source messages stored where source capture or memory review was turned
-on, and the record of which memories each session was shown; deleting all, as [Removing what Eidnara
+histories and summaries, the project's notes, the source messages of its sessions, which are stored where source
+capture or memory review was turned on, and the record of which memories each session was shown. A source message of a
+session that was deleted before, and that only the deleted memories still cited, ends with them; deleting all, as
+[Removing what Eidnara
 stored](#removing-what-eidnara-stored) says, removes these too.
 
 ## Configuration
