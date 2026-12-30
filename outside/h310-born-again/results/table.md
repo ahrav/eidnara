@@ -37,6 +37,10 @@ restart (`ds2`).
 
 A session under the old id is not given, in its block, the rules that the first session of that id typed: the product
 takes them for its own (0 of 5 in the block of the second `main1`, 5 of 5 in the block of a session of a new id).
+The evidence of a citation: with each of the five memories that the first session's typed rules became, the search
+of a session of a new id prints the quote, the evidence id (`srcev:` and a digest), the message id and the session id
+`main1`, 5 of 5 with no act and 5 of 5 behind `session.delete` of that session, at once and behind a restart, as the
+README says of a deleted session ("The session's id stays with these memories").
 A to-do entry and a file that the read tool printed reached no reader in any life (0 in every answer file), also under
 the old session id. An organization is no name that this build keys anything by. The ways of ending that the source
 names and the shipped command does not have (`archive`, `transfer`, `restore`, `export`) answer
