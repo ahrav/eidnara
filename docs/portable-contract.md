@@ -1381,8 +1381,9 @@ So a later build adds within one version: an answer field that a client reads as
 earlier build of the version never sends it; an answer word with a fallback above; a capability; a source, within
 version 2 only under the form of name that the paragraph below gives; an operation with a capability of its own; and an
 optional request field that a capability gates. A removal, a rename, a changed meaning, a tighter validation, a new
-required request field or a new required answer field takes a new version. A version is fixed from the release that
-first publishes it; until then a build of the default branch may change its words, and release 1 fixed version 1.
+required request field or a new required answer field takes a new version. A version is fixed from the release of
+this contract that first publishes it; until then a build of the default branch or a release of the product may change
+its words, and release 1 fixed version 1.
 
 Version 2 stands beside version 1, and a build that serves both binds the highest version that both lists hold, as
 Bind's answer gives. A version 1 binding on such a build answers release 1's fixtures as release 1 does, reports each
