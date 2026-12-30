@@ -2439,6 +2439,21 @@ describe("searchKernelMemoryRows for a word that Unicode writes in two forms", (
         expect(found(rows, "\u1112\u1161\u11ab\u1100\u1173\u11af")).toEqual([0]);
     });
 
+    test("a capital that has no one character with its mark is searched as it is typed", () => {
+        // The small letter has one, so a word lowered ahead of the composing step would miss this row.
+        expect(found(rowsOf("J\u030cUR one"), "J\u030cUR")).toEqual([0]);
+    });
+
+    test("a session id is compared as it is typed", () => {
+        const session = `visite-${DECOMPOSED}`;
+        const [row] = rowsOf("User stated: Ship it.");
+        if (!row?.decision) throw new Error("no decision");
+        row.object.source_id = "memory_capture";
+        row.decision.payload.rationale = JSON.stringify({ source: "memory_capture", session });
+        const hits = searchKernelMemoryRows({ rows: [row], query: session, limit: 32 });
+        expect(hits?.map((hit) => hit.matchType)).toEqual(["exact"]);
+    });
+
     test("the form is Form C, and its characters are code points", () => {
         // Form KC would shorten the first word. Form C gives the second one character for one, of fewer UTF-16 units.
         for (const word of ["\uff76\uff9e\uff7d", "\u{2f800}\u5b57"])

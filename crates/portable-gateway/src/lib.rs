@@ -932,7 +932,9 @@ impl<D: Daemon> Gateway<D> {
     /// `unavailable`. A daemon lost during
     /// the search answers no result, the candidates' among them, and `unavailable` for each source that was searched.
     ///
-    /// The search takes its terms from the query, without the stop words that the contract's document lists for this
+    /// The search takes its terms from the query, each word of it in Unicode's Normalization Form C where that form is
+    /// shorter, unless the query would then pass 4,096 bytes; no row and no candidate is composed. It leaves out the stop
+    /// words that the contract's document lists for this
     /// build where another term stands and the other terms, joined by spaces, take at most 4,096 bytes. It reads each
     /// source in the
     /// order of the request's `sources`, every one at the first snapshot that one of them answers above 0. It counts the

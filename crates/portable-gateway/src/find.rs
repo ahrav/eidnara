@@ -68,7 +68,9 @@ const STOP_WORDS: [&str; 32] = [
 /// terms of its Form C, which has one character for the two. A word that the form does not shorten, as one with a
 /// letter that it takes apart or with marks that it only puts in another order, stays as it is sent, since a row that
 /// holds the same characters would be missed. A query of ASCII is in the form already, and one that would pass
-/// [`MAX_QUERY_BYTES`], which the daemon's read refuses, stays as it is sent whole.
+/// [`MAX_QUERY_BYTES`], which the daemon's read refuses, stays as it is sent whole. The plugins' `composed` in
+/// `packages/opencode-plugin/src/tools/eidnara-search/bounds.ts` follows this rule but for the bound and the white space
+/// that its comment names.
 fn composed(query: &str) -> String {
     if query.is_ascii() {
         return query.to_owned();

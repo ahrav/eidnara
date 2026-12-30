@@ -952,10 +952,7 @@ async fn two_terms_most_rows_hold_outrank_one_term_a_single_row_holds() {
         "north road end",
         "north road hill",
     ];
-    let mut written = Vec::new();
-    for (index, text) in texts.into_iter().enumerate() {
-        written.push(seeded(&daemon, "ws-alpha", &put(&format!("row-{index}"), text)).await);
-    }
+    let written = rows(&daemon, &texts).await;
     let mut gateway = frozen(&daemon);
     let handle = bound(&mut gateway, "b-1", "ws-alpha").await;
     let newest_first = [4, 3, 2, 1, 0].map(|index| result(&written[index].object_id, 1));
@@ -1124,9 +1121,11 @@ async fn a_row_and_a_candidate_in_the_parts_of_korean_syllables_are_not_found_by
                 [written[1].object_id.as_str(), "strong"],
                 "version {version}, {query:?}: {answer}"
             );
-            for report in answer["sources"].as_array().unwrap() {
-                assert_eq!(report["outcome"], "complete", "{answer}");
-            }
+            assert_eq!(
+                answer["sources"],
+                host_records::answer(vec![])["sources"],
+                "version {version}, {query:?}"
+            );
         }
         let stored = read(&gateway, &read_request(&handle, &written[0].object_id, 1)).await;
         assert_eq!(decoded(&stored)["content"]["summary"], parts);

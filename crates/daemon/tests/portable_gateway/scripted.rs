@@ -858,8 +858,8 @@ async fn a_find_counts_and_asks_with_no_stop_word_beside_another_term() {
     );
 }
 
-/// What the page of a Find for `query`, which is ASCII and does not hold `notes`, is asked for by the contract's
-/// sentence, worked on its bytes without the gateway's crates; `None` where the query has no term.
+/// What the page of a Find for `query`, which is ASCII, is asked for by the contract's sentence, worked on its bytes
+/// without the gateway's crates; `None` where the query has no term.
 fn asked_of_ascii(query: &str) -> Option<String> {
     let lowered = query.to_ascii_lowercase();
     let mut terms: Vec<&str> = Vec::new();
@@ -871,7 +871,8 @@ fn asked_of_ascii(query: &str) -> Option<String> {
     if terms.is_empty() {
         return None;
     }
-    terms.retain(|term| !LISTED.split(' ').any(|listed| listed == *term));
+    let is_listed = |term: &&str| *term != "notes" && LISTED.split(' ').any(|word| word == *term);
+    terms.retain(|term| !is_listed(term));
     Some(if terms.is_empty() {
         query.to_owned()
     } else {
@@ -935,10 +936,10 @@ async fn a_page_is_asked_with_the_terms_of_the_composed_query() {
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
     fixture.calls();
     // Five characters of ten bytes, and four of fourteen in Form C: it takes the note, which is no part of a term,
-    // apart to two of eight bytes, and composes each `a` and its dot below, of three bytes, to one of three.
+    // apart to two of eight bytes, and composes each `a` and its dot below, of three bytes, to one of three. So 292 of
+    // them and eight bytes more take 4,096.
     let note = "\u{1d15e}a\u{323}a\u{323}";
     let edge = format!("{}xxxxxxxx", note.repeat(292));
-    assert_eq!(292 * 14 + "xxxxxxxx".len(), 4_096);
     let edge_asked = "\u{1ea1}\u{1ea1} \u{1ea1}\u{1ea1}xxxxxxxx".to_owned();
     let past = format!("{edge}x");
     let past_asked = "xxxxxxxxx".to_owned();

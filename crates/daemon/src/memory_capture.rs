@@ -17201,20 +17201,32 @@ mod tests {
     }
 
     /// A word can hold one character for a letter and its mark, or the letter and a combining mark. A rule said again in
-    /// the other form writes no row, whichever form is stored, and the stored summary and quotation keep their bytes. A
-    /// session review knows the rule in the other form too, once the user rejected it. A comparison of the bytes writes
-    /// a second row, and a review that compares them writes the rejected rule again.
+    /// the other form writes no row, whichever form is stored, also where the one character is the longer way to write it
+    /// in Form C. The summary, the quotation and the statement record that approves them keep their bytes. A session
+    /// review that looked the rule up ahead of its first write knows the rule in the other form too, once the user
+    /// rejected it, and takes no rule for rejected that was not. A comparison of the bytes, or one by the form that is
+    /// shorter, writes a second row, and a review that compares so writes the rejected rule again.
     #[test]
     fn a_rule_said_again_in_the_other_unicode_form_is_stored_once() {
-        let forms =
-            ["t\u{e2}che", "ta\u{302}che"].map(|word| format!("Chaque {word} passe par la file."));
-        for (stored, twin) in [(&forms[0], &forms[1]), (&forms[1], &forms[0])] {
+        let words = [
+            ("t\u{e2}che", "ta\u{302}che"),
+            ("\u{938}\u{95c}\u{915}", "\u{938}\u{921}\u{93c}\u{915}"),
+        ];
+        let orders = words
+            .into_iter()
+            .flat_map(|(one, two)| [(one, two), (two, one)]);
+        for (stored, twin) in orders {
+            let [stored, twin] =
+                [stored, twin].map(|word| format!("Chaque {word} passe par la file."));
             let dir = tempfile::tempdir().unwrap();
             let project = ProjectBinding::new(dir.path());
             let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
-            let (first, plan) = stated_job("job-first", std::slice::from_ref(stored));
+            let never = "Chaque \u{e9}t\u{e9} vide la file.";
+            let sentences = [twin.as_str(), never].into_iter();
+            let texts = ReviewedTexts::read(&kernel, &project, sentences).unwrap();
+            let (first, plan) = stated_job("job-first", std::slice::from_ref(&stored));
             assert_eq!(publish_plan(&kernel, &project, &first, &plan).result, "1");
-            let (mut second, plan) = stated_job("job-second", std::slice::from_ref(twin));
+            let (mut second, plan) = stated_job("job-second", std::slice::from_ref(&twin));
             second.session_id = "another-session".into();
             let receipt = publish_plan(&kernel, &project, &second, &plan);
             assert_eq!(receipt.result, "0", "{twin:?} behind {stored:?}");
@@ -17227,23 +17239,27 @@ mod tests {
             );
             let id = published_id(&first, 0);
             let tip = kernel.tip().unwrap();
-            let rows = kernel.decisions_for_objects_as_of(std::slice::from_ref(&id), tip);
-            let quote = capture_source(&rows.unwrap()[0]).quote;
-            assert_eq!(quote.as_ref(), Some(stored));
+            let row = |id: String| {
+                let mut rows = kernel.decisions_for_objects_as_of(&[id], tip).unwrap();
+                rows.remove(0)
+            };
+            assert_eq!(
+                capture_source(&row(id.clone())).quote.as_ref(),
+                Some(&stored)
+            );
+            let record = row(format!("stm_{}", &id[4..]));
+            assert_eq!(record.payload.summary, format!("{USER_STATED}: {stored}"));
 
             let reject = kernel::EventKind::ExplicitReject;
             dispose(&kernel, &project, &id, "reject", reject);
-            let sentences = std::iter::once(twin.as_str());
-            let texts =
-                ReviewedTexts::read_within(&kernel, &project, sentences, STATEMENT_SCAN).unwrap();
             let (_, rejected) = kernel
                 .preview(Instant::now() + COMMIT_WAIT, |preview| {
-                    let said = (twin.as_str(), None);
-                    let found = restated(preview, &project, &texts.records, said, Some(false))?;
-                    Ok(is_rejection(found.as_ref()))
+                    let asked =
+                        |said: &str| texts.may_be_rejected(preview, &kernel, &project, said, false);
+                    Ok([asked(&twin)?, asked(never)?])
                 })
                 .unwrap();
-            assert!(rejected, "{twin:?} behind {stored:?}");
+            assert_eq!(rejected, [true, false], "{twin:?} behind {stored:?}");
         }
     }
 
@@ -23278,6 +23294,60 @@ mod tests {
             let other = request("Ferme la tache.".to_owned(), Some(&first));
             assert!(writes_a_row(&records, other).is_some());
         }
+    }
+
+    /// A lead and a request that hold a value are compared behind the mask, in each of the pairs that a masked text can
+    /// need, and each pair knows the other Unicode form. An earlier build stored a lead as typed. The scanner masks the
+    /// masked form of `anew` once more, to another text, so one that is stored masked, and one that is said masked, meet
+    /// their twin in one pair alone. The mask can find a value beside a combining mark that it does not find beside the
+    /// composed letter, so a lead said again in the same characters is known only where the mask reads it as typed.
+    #[test]
+    fn a_masked_lead_and_request_are_known_in_the_other_unicode_form() {
+        let text = "Rotate it every Friday.";
+        let same =
+            |stored: &str, said: &str| is_same_statement((text, Some(stored)), text, Some(said));
+        let forms = ["t\u{e2}che", "ta\u{302}che"];
+        for (stored, twin) in [(forms[0], forms[1]), (forms[1], forms[0])] {
+            let typed = |word: &str| format!("La {word} a pour api_key: {}", made_value());
+            assert!(same(&typed(stored), &typed(twin)), "both as typed");
+            let anew = |word: &str, value: &str| {
+                format!("Run the {word} with --token \t password={value}")
+            };
+            let (value, mark) = (made_value(), "<REDACTED:password>");
+            for word in [stored, twin] {
+                let masked = anew(word, mark);
+                assert_eq!(masked_member(&anew(word, &value)), masked);
+                assert_ne!(masked_member(&masked), masked);
+            }
+            assert!(
+                same(&anew(stored, mark), &anew(twin, &value)),
+                "stored masked"
+            );
+            assert!(
+                same(&anew(stored, &value), &anew(twin, mark)),
+                "said masked"
+            );
+            assert!(!same(&anew(stored, mark), &anew("tache", &value)));
+
+            let records = Records::open();
+            let request = |quote: String, names: Option<&String>| CapturedMemory {
+                lifetime: Some(Lifetime::Request),
+                duplicate_of: names.cloned(),
+                ..memory(&quote)
+            };
+            let first = writes_a_row(&records, request(anew(stored, &value), None)).unwrap();
+            let again = request(anew(twin, &value), Some(&first));
+            assert_eq!(writes_a_row(&records, again), None, "{twin:?}");
+            let mut row = records.stored(first);
+            row.payload.summary = format!("{USER_STATED}: {}", anew(stored, &value));
+            assert!(holds_user_quotation(&row, &anew(twin, &value)), "{twin:?}");
+        }
+        let value = made_value().to_uppercase();
+        let beside = format!("La clef password: {value}e\u{301} suit");
+        let stored = masked_member(&beside);
+        assert_ne!(stored, beside);
+        assert_eq!(masked_member(&composed(&beside)), *composed(&beside));
+        assert!(same(&stored, &beside));
     }
 
     #[test]

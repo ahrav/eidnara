@@ -78,13 +78,13 @@ export const BLOCK_CATEGORIES: ReadonlySet<string> = new Set([
 export interface MemoryListRequest {
     /** Counted from 1. A page past the last one shows the last. */
     page: number;
-    /** Search terms are composed, lowercase and unique. Each term must occur in the memory's text or id, except when `listedNewest` resolves a lone id. */
+    /** Search terms are lowercase and unique. Each term must occur in the memory's text or id, as it is typed or `composed`, except when `listedNewest` resolves a lone id. */
     words: string[];
 }
 
 /** The bare command and `list [<page>|<words>]`; `undefined` for the command's other form. */
 export function parseMemoryListArgs(raw: string): MemoryListRequest | undefined {
-    const [first = "", ...rest] = composed(raw).trim().toLowerCase().split(/\s+/);
+    const [first = "", ...rest] = raw.trim().toLowerCase().split(/\s+/);
     if (first !== "" && first !== LIST_WORD) return undefined;
     const [page = ""] = rest;
     if (rest.length === 1 && /^\d+$/.test(page)) return { page: Number(page), words: [] };
@@ -187,7 +187,7 @@ function listedText(row: ReadRow): string {
 function holdsWords(row: ReadRow, words: readonly string[]): boolean {
     const id = row.object.object_id;
     const text = `${id} ${markableId(id)} ${listedText(row)}`.toLowerCase();
-    return words.every((word) => text.includes(word));
+    return words.every((word) => text.includes(word) || text.includes(composed(word)));
 }
 
 /** What a `moot` record names replaced nothing, so that id is not printed. A caller can have written the record, so a replacing memory's id that is not plain is left out. */

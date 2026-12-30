@@ -15699,6 +15699,53 @@ async fn reusing_a_marked_observation_does_not_replace_a_stored_contest() {
     assert!(!block.contains(REPORT), "{block}");
 }
 
+/// The user states a contested fact again in the other Unicode form, and the extractor names the statement. The repeat
+/// settles the contest as one in the same characters does, whichever form is stored, and the statement keeps its bytes.
+/// A comparison of the bytes leaves the contest open.
+#[tokio::test]
+async fn a_restatement_in_the_other_unicode_form_settles_the_contest() {
+    let forms = ["t\u{e2}che", "ta\u{302}che"];
+    for (stored, twin) in [(forms[0], forms[1]), (forms[1], forms[0])] {
+        let limit = |word: &str| format!("The {word} queue admits at most 300 clients at once.");
+        let (kept, said) = (limit(stored), limit(twin));
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        capture(&handler, FIRST, "s1", &[("m1", "user", &kept)], |_, _| {
+            vec![fact(&kept)]
+        })
+        .await;
+        let observed = ("m2", "assistant", LIMIT_OBSERVED);
+        capture(&handler, SECOND, "s2", &[observed], |_, existing| {
+            vec![Extracted {
+                contests: ids_containing(existing, "300 clients"),
+                ..fact(LIMIT_OBSERVED)
+            }]
+        })
+        .await;
+        let statement = || {
+            let mut rows = memory_rows(&handler, &project);
+            rows.retain(|row| row.1.contains("300 clients"));
+            assert_eq!(rows.len(), 1, "{rows:?}");
+            assert_eq!(rows[0].1, stated(&kept));
+            rows.remove(0).3
+        };
+        assert!(statement().get("contested_by").is_some());
+        capture(
+            &handler,
+            THIRD,
+            "s3",
+            &[("m3", "user", &said)],
+            |_, existing| {
+                vec![Extracted {
+                    duplicate_of: Some(offered_id(existing, &stated(&kept), None)),
+                    ..fact(&said)
+                }]
+            },
+        )
+        .await;
+        assert_eq!(statement().get("contested_by"), None, "{said:?}");
+    }
+}
+
 /// The user states the contested fact again. The extractor names the
 /// statement as the memory that already holds it, so nothing new is written,
 /// and the statement is shown without the contest: the user's own later

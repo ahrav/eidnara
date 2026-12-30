@@ -991,19 +991,33 @@ describe("renderMemoryList", () => {
         for (const word of [composed, decomposed]) {
             expect(ids(await h.list(`list ${word}`))).toEqual([id(1)]);
         }
-        // A stored text is not composed, so neither form finds this one.
+        // No stored text is composed: the word finds this row where it is typed as the row holds it, and not composed.
         h.capture(3, `User stated: Une ${decomposed} par personne.`, false);
-        for (const word of [composed, decomposed]) {
-            expect(ids(await h.list(`list ${word}`))).toEqual([id(1)]);
-        }
-        // Form C lengthens the first word and puts the marks of the second in another order, so each is looked for as it is typed.
+        expect(ids(await h.list(`list ${composed}`))).toEqual([id(1)]);
+        expect(ids(await h.list(`list ${decomposed}`))).toEqual([id(3), id(1)]);
+        // Form C lengthens the first word and puts the marks of the second in another order, so each is looked for as it is typed. The third is lowered first and is looked for in both forms.
         for (const [n, word] of [
             [4, "\u0938\u095c\u0915"],
             [5, "\u062d\u0642\u0651\u064b\u0627"],
+            [6, "J\u030cUR"],
         ] as const) {
             h.capture(n, `User stated: ${word}.`, false);
             expect(ids(await h.list(`list ${word}`))).toEqual([id(n)]);
         }
+        h.capture(7, "User stated: \u01f0ur.", false);
+        expect(ids(await h.list("list J\u030cUR"))).toEqual([id(7), id(6)]);
+        // Each word is judged by itself: this row holds one as it is typed and the other composed.
+        h.capture(8, `User stated: Une ${decomposed} par \u00e9t\u00e9.`, false);
+        expect(ids(await h.list(`list ${decomposed} e\u0301te\u0301`))).toEqual([id(8)]);
+        // An id is stored as its writer gave it and is looked for as it is typed.
+        h.kernel.seedDecision({
+            object_id: `note-${decomposed}`,
+            projectRoot: PROJECT,
+            decision_kind: "PROJECT_RULES",
+            summary: "Ship on Fridays.",
+            source_id: "eidnara_memory",
+        });
+        expect(await h.list(`list note-${decomposed}`)).toContain("Ship on Fridays.");
     });
 
     test("says that no memory has the words with the project's path escaped and the words cut", async () => {
