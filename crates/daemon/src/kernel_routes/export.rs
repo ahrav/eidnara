@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use super::commit::derive_classes;
 use super::project::{ProjectBinding, principal_term};
 use super::read::{MAX_READ_ROW_BYTES, MAX_READ_ROWS, shown_texts};
-use super::{KernelOutcome, kernel_response, read_unit, state_only};
+use super::{InvalidReason, KernelOutcome, kernel_response, read_unit, state_only};
 use crate::HandlerCore;
 use crate::attestation_verifier::attest::Identity;
 use crate::canonical_memory::MEMORY_DOMAIN_ID;
@@ -226,11 +226,16 @@ impl HandlerCore {
         entry: &PassEntry<'_>,
         request: Value,
     ) -> PreparedOutcome {
+        let named = request["project_root"].clone();
         let bound = self.kernel_request(entry.route, request, "kernel.project.export");
         let (scope, ExportRequest {}) = match bound {
             Ok(bound) => bound,
             Err(outcome) => return outcome,
         };
+        // As for `kernel.project.show`: the caller says whose memories the file holds by the root that it named.
+        if scope.project.root().to_str() != named.as_str() {
+            return state_only(KernelOutcome::invalid(InvalidReason::ProjectMismatch));
+        }
         read_unit(entry.runner, move |budget| {
             let read = scope.store.preview_within_budget(budget, |preview| {
                 let archive = super::archive::state_in(preview, scope.project.digest())?;

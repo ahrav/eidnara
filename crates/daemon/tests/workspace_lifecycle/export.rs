@@ -1266,6 +1266,25 @@ async fn a_row_is_handed_over_at_the_present_class_of_its_evidence() {
     assert_eq!(rows[0]["object"]["sensitivity"], "sensitive", "{read}");
 }
 
+/// A route opened through a link is pinned to the project that the link led to, and an export that names the link is
+/// refused without a member. One that names the pinned root is answered.
+///
+/// Rejects the memories of the pinned project under the name of a root that is not its own.
+#[tokio::test]
+async fn an_export_names_the_root_that_its_route_is_pinned_to() {
+    let daemon = KernelDaemon::start().await;
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    let links = tempfile::tempdir().unwrap();
+    let link = links.path().join("link");
+    std::os::unix::fs::symlink(daemon.project(), &link).unwrap();
+    let linked = daemon.bind_root(9, &link).await;
+    let ask = |root: &Path| route_request(METHOD, SESSION, root);
+    let mismatch = json!({"state": {"kind": "invalid", "reason": "project_mismatch"}});
+    assert_eq!(daemon.call_on(linked, ask(&link)).await, mismatch);
+    let answer = daemon.call_on(linked, ask(daemon.project())).await;
+    assert_eq!(answer["rows"][0]["object_id"], "note", "{answer}");
+}
+
 /// A user's file that turns Eidnara off closes a search of the project's memory and not the export's read. Once the project
 /// is archived, a body with a further member is still refused for that member.
 ///
