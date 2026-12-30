@@ -258,3 +258,22 @@ pub(crate) fn was_unread_only(store: u64, session_id: &str, block_id: &str) -> b
     let unread = (UNREAD_ONLY.lock()).unwrap_or_else(PoisonError::into_inner);
     unread.contains(&(store, session_id.to_owned(), block_id.to_owned()))
 }
+
+/// The same prototype's third part, the way of a word into a child session: the ids of the calls whose results a pass of
+/// any session of the store held as transient for a cause that stays. A session that a fork or an edit begins holds no
+/// identity of its parent's results, and knows them by their calls. A map of the process as well, by the store's number.
+static WITHHELD_CALLS: LazyLock<Mutex<BTreeSet<(u64, String)>>> = LazyLock::new(Default::default);
+
+/// Takes down that the result of `call_id` was withheld in `store` for a cause that stays.
+pub(crate) fn note_withheld_call(store: u64, call_id: Option<&str>) {
+    if let Some(call) = call_id {
+        let mut calls = (WITHHELD_CALLS.lock()).unwrap_or_else(PoisonError::into_inner);
+        calls.insert((store, call.to_owned()));
+    }
+}
+
+/// Whether a pass of a session of `store` withheld the result of `call_id` for a cause that stays.
+pub(crate) fn is_withheld_call(store: u64, call_id: Option<&str>) -> bool {
+    let calls = (WITHHELD_CALLS.lock()).unwrap_or_else(PoisonError::into_inner);
+    call_id.is_some_and(|call| calls.contains(&(store, call.to_owned())))
+}

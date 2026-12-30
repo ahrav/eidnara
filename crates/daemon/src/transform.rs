@@ -7220,7 +7220,9 @@ fn relisted(stored: &[BlockIdentity], vector: &[BlockIdentity]) -> Option<Vec<Bl
 /// identity holds the fixed word is a transient result of this pass too, whatever the route's list says of its tool
 /// now. The word has a cause: one that came from nothing but a list that could not be read
 /// ([`crate::transient::was_unread_only`]) does not hold, so a repaired list that does not name the tool lets the result
-/// go as it does without the rule. Answers the call ids of the results that it marks.
+/// go as it does without the rule. And the word goes with the call: a result whose call a pass of another session of
+/// the store withheld for a cause that stays ([`crate::transient::is_withheld_call`]) is held here too, so a session
+/// that a fork or an edit begins holds what its parent withheld. Answers the call ids of the results that it marks.
 fn keep_withheld(
     store: u64,
     session_id: &str,
@@ -7238,23 +7240,28 @@ fn keep_withheld(
             .is_some_and(|identity| {
                 identity.kind_tag == "tool_result" && identity.byte_fingerprint == TRANSIENT_DIGEST
             });
+        // What a pass of the session's parent withheld, a child knows by the call.
+        let call = block.tool_call_id.as_deref();
+        let is_known = crate::transient::is_withheld_call(store, call);
         if block.transient {
             // A list that cannot be read is the cause only of a word that no pass stored ahead of it, and a list that
             // names the tool is a cause that stays.
             if !tools.is_every() {
                 crate::transient::note_unread_only(store, session_id, &block.id, false);
-            } else if !holds_word {
+                crate::transient::note_withheld_call(store, call);
+            } else if !holds_word && !is_known {
                 crate::transient::note_unread_only(store, session_id, &block.id, true);
             }
             continue;
         }
-        if !holds_word {
+        if !holds_word && !is_known {
             continue;
         }
-        if crate::transient::was_unread_only(store, session_id, &block.id) {
+        if !is_known && crate::transient::was_unread_only(store, session_id, &block.id) {
             crate::transient::note_unread_only(store, session_id, &block.id, false);
             continue;
         }
+        crate::transient::note_withheld_call(store, call);
         block.transient = true;
         let own = (projection.identity_by_mid.get_mut(&block.mid))
             .and_then(|identities| identities.get_mut(block.block_index));

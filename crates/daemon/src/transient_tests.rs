@@ -1375,19 +1375,20 @@ fn a_list_changed_at_the_next_bind_holds_from_there() {
     assert_ne!(identities["r3"][0].byte_fingerprint, TRANSIENT_DIGEST);
 }
 
-/// For each bind of `binds`, in a session of the test's own over one window of one result: whether the bind's pass takes
-/// the result for a transient one, and whether its stored identity holds the fixed word behind the pass. The session is
-/// the test's own because the prototype keeps what it knows beside the store in maps of the process.
-fn held_at_each_bind(session: &str, binds: &[TransientTools]) -> Vec<(bool, bool)> {
+/// For each bind of `binds`, a session and its route's list, over one window of one result in one store: whether the
+/// bind's pass takes the result for a transient one, and whether its stored identity holds the fixed word behind the
+/// pass. The sessions are the tests' own because the prototype keeps what it knows beside the store in maps of the
+/// process.
+fn held_at_each_bind(binds: &[(&str, TransientTools)]) -> Vec<(bool, bool)> {
     use crate::transform::tests::{pctx, store};
     let dir = tempfile::tempdir().unwrap();
     let store = store(dir.path());
     let mut held = Vec::new();
-    for tools in binds {
+    for (session, tools) in binds {
         let mut ctx = pctx("git:made", "/nonexistent-docs", 0);
         ctx.transient_tools = tools;
         let mut window = made_window(1, "made up result 1");
-        session.clone_into(&mut window.session_id);
+        (*session).clone_into(&mut window.session_id);
         let passed = transform::transform_with_projection(&store, &window, &ctx).unwrap();
         let result = (passed.projection.blocks.iter())
             .find(|block| block.id == "r1#0")
@@ -1407,9 +1408,9 @@ fn held_at_each_bind(session: &str, binds: &[TransientTools]) -> Vec<(bool, bool
 #[test]
 fn a_result_that_a_pass_withheld_stays_withheld_once_its_tool_is_off_the_list() {
     // Another tool's name keeps this one's results as an empty list does.
-    let binds = [listed(&[VAULT]), listed(&["abacus"])];
-    let held = held_at_each_bind("h298-named", &binds);
-    assert_eq!(held, [(true, true), (true, true)]);
+    let session = "h298-named";
+    let binds = [(session, listed(&[VAULT])), (session, listed(&["abacus"]))];
+    assert_eq!(held_at_each_bind(&binds), [(true, true), (true, true)]);
 }
 
 /// The word has a cause. One that came from nothing but a list that could not be read does not hold: the repaired list
@@ -1418,17 +1419,30 @@ fn a_result_that_a_pass_withheld_stays_withheld_once_its_tool_is_off_the_list() 
 /// the default branch lets it go at the last.
 #[test]
 fn a_word_of_a_list_that_could_not_be_read_does_not_hold_behind_the_repair() {
+    let session = "h298-unread";
     let (unread, repaired) = (TransientTools::every(), listed(&["abacus"]));
     let binds = [
-        unread.clone(),
-        repaired.clone(),
-        listed(&[VAULT]),
-        unread,
-        repaired,
+        (session, unread.clone()),
+        (session, repaired.clone()),
+        (session, listed(&[VAULT])),
+        (session, unread),
+        (session, repaired),
     ];
-    let held = held_at_each_bind("h298-unread", &binds);
     let (kept, withheld) = ((false, false), (true, true));
+    let held = held_at_each_bind(&binds);
     assert_eq!(held, [withheld, kept, withheld, withheld, withheld]);
+}
+
+/// The word goes with the call. A session that a fork begins behind the change of the list holds no identity of its
+/// parent's result, and its first pass holds the result by the call that a pass of the parent withheld. Without the
+/// calls the child's pass takes the result for one that is kept, as the default branch does.
+#[test]
+fn a_child_session_holds_what_its_parent_withheld() {
+    let binds = [
+        ("h298-parent", listed(&[VAULT])),
+        ("h298-child", listed(&["abacus"])),
+    ];
+    assert_eq!(held_at_each_bind(&binds), [(true, true), (true, true)]);
 }
 
 /// The counters of source capture as `host.status` gives them to a client.
