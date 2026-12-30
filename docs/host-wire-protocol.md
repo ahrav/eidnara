@@ -1390,7 +1390,8 @@ that differ only in raw path bytes stay distinct.
 Within a project and harness there is one queue, with its lease, for each principal that a route names (Section 7.2),
 and one for the routes that name none. A source stands in the queue of the route that queued it, and only a route of
 that queue leases, extracts or publishes it. Where no route of a queue opens any more, a source without a frozen plan
-expires as above, and one with a frozen plan stays until such a route opens or its session is deleted. A source that an
+expires as above, and one with a frozen plan stays until such a route opens, its session is deleted, the user drops
+it, or an `erase_project` abandons it (Section 7.17). A source that an
 earlier build queued stands in the queue of the routes that name none, whatever its route named.
 
 A model dispatch is recorded
@@ -2343,8 +2344,8 @@ waits for that drain, and its calls of `memory.capture.next` name no `model`. A
 judging run that a drained `next` started (above) is the daemon's own and can
 outlive the harness that called.
 
-`memory.capture.drop` drops, at the wish of the user, the pending sources that
-hold no frozen plan: those that `waiting_messages` of `session.status` counts,
+`memory.capture.drop` drops, at the wish of the user, the pending sources, those that `waiting_messages` of
+`session.status` counts and those that hold a frozen plan,
 or with `all` those of every project of the route's harness from routes that name the same principal, or from routes
 that name none where the calling route names none. The booleans `all`
 and `preview` are both required, and `preview` counts and writes nothing. Its
@@ -2353,9 +2354,9 @@ answer names as `through` the last source that it counted, where it counted any:
 changes nothing in it, and any other text is `invalid_params`. A drop that sends it back takes nothing
 that was queued behind the count; a drop without it takes all that waits. A
 `preview` that sends it is `invalid_params`. A
-source is dropped as one that expires (`memory.capture`, above): its text is
-released, its identity is retained for 30 days or until its session is deleted, and an extraction that is out
-stores nothing for it. That identity holds the id of its session, so what a fork
+source is dropped as one that expires (`memory.capture`, above): its text is released, and its frozen plan where it
+holds one, its identity is retained for 30 days or until its session is deleted, and an extraction that is out stores
+nothing for it. That identity holds the id of its session, so what a fork
 offers of the same message is a new source. The store of sources is not touched and keeps the
 message for 30 days. With `memory_reviewer.enabled` at any time in these the reviews can
 read it there, send it and change a memory by it. A review asks the user's own file ahead of each
@@ -2379,8 +2380,9 @@ otherwise. A client says then, in its question and in its receipt, that this rev
 messages to its model and change a memory by them, or that nobody could tell whether one is on. A `through` belongs to the count that gave it: the
 order of two sources is known within one process of the daemon alone, and a drop covers what its own question
 counted. One of an earlier process, of another harness, of another principal or none, of a count with another `all`, or,
-where `all` is false, of another project, and one whose number was changed, drops nothing and is answered with `{"state":"outdated"}`. Where the store refuses, the answer
-is `store_failed`. No model tool sends this call; both plugins send it for
+where `all` is false, of another project, and one whose number was changed, drops nothing and is answered with `{"state":"outdated"}`. Where
+the store refuses, or the capture gate stays held for the five seconds that the drop waits for it, the answer is
+`store_failed`; behind such a wait nothing was dropped. No model tool sends this call; both plugins send it for
 `/eidnara-memory-mark drop-waiting`.
 
 `memory.capture.status` returns `available` with project-level `pending`, `prepared`, `completed`, and `failed` counts
