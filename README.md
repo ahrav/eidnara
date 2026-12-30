@@ -166,9 +166,10 @@ sessions, and a long session keeps working inside its context window where the h
   what was said in a session. Its `archive` hides a memory from every list, search and read for good: no action of the
   tool brings it back, and the text stays stored until you erase it. The tool cannot
   revise, archive or merge a rule of yours that capture had approved for the block, or another memory that rests on an
-  approval: take such a rule out yourself, with `/eidnara-memory-mark mark_stale` or `explicit_reject`. To change a
-  rule of yours, state the new rule in a plain sentence, which normally replaces it while memory capture is on; while it
-  is off, mark the old rule stale.
+  approval: take such a rule out yourself, with `/eidnara-memory-mark mark_stale` or `explicit_reject`. A memory that
+  capture recorded and keeps for search alone the tool does not rewrite either: its refusal tells the agent what it can do
+  instead. To change a rule of yours, state the new rule in a plain sentence, which normally replaces it while memory
+  capture is on; while it is off, mark the old rule stale.
 - **Context management.** Earlier turns of a long session are folded into a summarized history, and the agent
   drops spent tool output with `eidnara_reduce`. The output of a step in which the model wrote nothing but reasoning
   and tool calls stays until a summary covers it, whoever asks for the drop, since a provider can refuse reasoning that
@@ -1150,6 +1151,12 @@ The pinned build stands in the repository and not in the crates: `fixtures.ances
 cargo makes for a git dependency. Where the crates are vendored or come from elsewhere, give `from_release` the root of
 a checkout of the tag. Or call `BuildProvider::from_build_file` with the build's file and the `launcher` and
 `payload_dir` that the manifest names; it checks no sum, so check the file against the manifest's `build.sha256` first.
+A build later than this suite may add answer members, which the suite fails as it stands. For such a build ask the
+provider for a client's reading (`BuildProvider::read_as_a_client`, which the tag `contract-release-1` does not hold);
+the report then lists, for each answer line that the suite does not read whole, the first member that its reading did
+not keep: an added member, a member that holds a word which the suite does not know, a member beside such a word that
+the reading drops with it, or a fault of the build in that line. A word that the suite does not know is read as the
+contract has a client read it, so its case may pass or fail: read the list before you rely on a pass.
 
 A run that a signal ends, as a cancelled job is, cleans up nothing: a daemon it had started runs on under the data root
 `contract-<process id>-<number>` in the temporary directory, and the build it unpacked stays beside it in
