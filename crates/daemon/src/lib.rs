@@ -21337,6 +21337,8 @@ mod tests {
     mod contract_host_capture_tests;
     #[path = "fold_authority_handler_tests.rs"]
     mod fold_authority_handler_tests;
+    #[path = "forger_tests.rs"]
+    mod forger_tests;
     #[path = "memory_auto_delivery_tests.rs"]
     mod memory_auto_delivery_tests;
     #[path = "memory_off_tests.rs"]
