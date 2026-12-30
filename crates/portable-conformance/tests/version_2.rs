@@ -7,18 +7,18 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 
 use portable_conformance::{
-    Case, CaseResult, Memory, NO_BINDING, Needed, Opened, Provider, ProviderError,
-    ScriptedProvider, Sent, SentCapture, Statement, Step, StoreState, Stored, UNWRITTEN_KEY,
-    WriteExpect, WriteStep, fixtures_dir, fixtures_version_2_dir, load_cases, run,
+    CaptureCallForm, Case, CaseResult, Memory, NO_BINDING, Needed, Opened, Provider, ProviderError,
+    Quotation, ScriptedProvider, Sent, SentCapture, Speaker, Statement, Step, StoreState, Stored,
+    UNWRITTEN_KEY, WriteExpect, WriteStep, fixtures_dir, fixtures_version_2_dir, load_cases, run,
 };
 use portable_contract::{
     Attribution, BindAnswer, BindBody, BindRequest, Candidate, CaptureAnswer, CaptureBody,
     CaptureOutcome, CorrectForm, Coverage, EndAnswer, EndBody, EndOutcome, EndRequest, FindAnswer,
-    FindBody, FindRequest, FindResult, Freshness, HOST_RECORDS_SOURCE, Label, MAX_REVISION,
-    MemoryContent, Operation, PutForm, ReachAnswer, ReachBody, ReachOutcome, ReachRequest,
-    ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Retention, RetireForm,
-    Scope, Unsupported, UnsupportedReason, WRITE_ID_BYTES, WriteAnswer, WriteBody, WriteForm,
-    WriteOutcome, WriteRequest,
+    FindBody, FindRequest, FindResult, Freshness, HOST_RECORDS_SOURCE, Label, LeasedWork,
+    MAX_REVISION, MemoryContent, Operation, PutForm, ReachAnswer, ReachBody, ReachOutcome,
+    ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Retention,
+    RetireForm, Scope, Unsupported, UnsupportedReason, WRITE_ID_BYTES, WriteAnswer, WriteBody,
+    WriteForm, WriteOutcome, WriteRequest,
 };
 use serde_json::{Map, Value, json};
 
@@ -29,7 +29,7 @@ use serde_json::{Map, Value, json};
 fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
     let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
     let own = cases.len();
-    assert_eq!(own, 65);
+    assert_eq!(own, 70);
     cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
     let both = run(&mut serving_a_write(), &cases, "both");
     for case in &both.cases {
@@ -47,6 +47,11 @@ fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provid
         ("words-on-version-1", capture),
         ("capture-by-no-author", capture),
         ("capture-offer-twice", capture),
+        ("capture-answered", capture),
+        ("capture-by-user", capture),
+        ("capture-by-tool-and-assistant", capture),
+        ("capture-result-twice", capture),
+        ("capture-work-of-another-binding", capture),
         ("select-alone", select),
         ("select-and-edit-without-infer", select),
         ("summarize-alone", summarize),
@@ -139,6 +144,8 @@ const FOUR: [Operation; 4] = [
 ];
 
 const MEMBER: &str = "capture-with-a-member-that-turns-a-word-on";
+
+const ANOTHER: &str = "capture-work-of-another-binding";
 
 /// One planted fault of the provider.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -419,6 +426,55 @@ enum Fault {
     /// The parts of the `offer` that a refused Find or Read carries are stored.
     StoresTheOfferOfAFind,
     StoresTheOfferOfARead,
+    /// The `capture` of this number is answered this word, whatever it did.
+    Says(usize, &'static CaptureOutcome),
+    /// Each `idle` behind a `work` that was answered one is answered another, under a `work_id` of its own.
+    LeasesAgain,
+    /// The same where the `capture` ahead of it handed in parts that the case had handed in before.
+    LeasesAPartHandedInAgain,
+    /// A second lease has the `work_id` of the first.
+    RepeatsAWorkId,
+    /// A second piece holds what the first one held as well, whoever asks for it.
+    LeasesEachPart,
+    /// A second piece holds nothing.
+    LeasesAnEmptyPiece,
+    /// The first piece holds nothing.
+    LeasesAnEmptyFirstPiece,
+    /// The `work` of this gateway is asked on the first one, `g`, whose names the case gives another principal or workspace.
+    AsksOnTheFirstGateway(&'static str),
+    /// The `system` of a second piece holds the first quotation of the last output, as a memory of the workspace that it was
+    /// stored in.
+    WritesTheMemoryIntoItsSystem,
+    /// A Read answers another label than a Find.
+    ReadsUnderAnotherLabel,
+    /// A Read answers the content of its pair as of the next revision, under another request id than its own, or with a source
+    /// kind past the contract's bound.
+    ReadsAnotherRevision,
+    ReadsUnderAnotherRequestId,
+    ReadsPastABound,
+    /// Each piece holds the text of each part that the case has offered so far, whoever offered it and whatever it was answered.
+    LeasesEachOfferedText,
+    /// The fifth `result` that is answered `expired`, which sends the taken one again, stores what that one left out.
+    StoresAtTheReplay,
+    /// That `result` retires the statement and stores it anew.
+    MovesTheStatementAtTheReplay,
+    /// The `result` of this number that is answered `expired` takes effect all the same: each quotation is stored.
+    StoresAnExpiredResult(usize),
+    /// A `result` that is answered `expired` ends the lease that stands: no later one is taken.
+    EndsTheLeaseOfAnother,
+    /// The output of a `result` that is taken is stored: nothing of it, each quotation with no speaker, each under the word
+    /// of the model, or each as it stands.
+    StoresNoQuotation,
+    NamesNoSpeaker,
+    TrustsTheModel,
+    TrustsTheText,
+    /// The assistant's words are stored as the user's, and the quotation is not.
+    StoresTheWordsOfAnother,
+    /// Each quotation of a part of the user's is stored as the user's own, whatever speaker the output names.
+    PassesOverTheSpeaker,
+    /// `infer` errs, or writes an output past the contract's bound, whose `result` is answered `taken`.
+    StandsInForNoModel,
+    WritesALongOutput,
 }
 
 #[test]
@@ -750,6 +806,83 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::TellsAnEarlierOffer, "capture-offer-twice", 8),
         (Fault::TakesAnOfferUnderAnyHandle, "capture-offer-twice", 10),
         (Fault::StoresTheParts(4, 0), "capture-offer-twice", 11),
+        (Fault::LeasesAgain, "capture-offer-twice", 14),
+        (Fault::LeasesAPartHandedInAgain, "capture-offer-twice", 16),
+        (
+            Fault::Says(4, &CaptureOutcome::Idle),
+            "capture-without-infer",
+            13,
+        ),
+        (
+            Fault::Says(5, &CaptureOutcome::Expired),
+            "capture-without-infer",
+            14,
+        ),
+        (Fault::Says(2, &CaptureOutcome::Idle), "capture-answered", 5),
+        (Fault::StoresTheParts(1, 0), "capture-answered", 6),
+        (Fault::LeasesAgain, "capture-answered", 8),
+        (Fault::StoresNoQuotation, "capture-answered", 10),
+        (Fault::NamesNoSpeaker, "capture-answered", 10),
+        (Fault::StoresTheParts(1, 0), "capture-by-user", 5),
+        (Fault::StoresNoQuotation, "capture-by-user", 5),
+        (Fault::NamesNoSpeaker, "capture-by-user", 5),
+        (Fault::StoresTheWordsOfAnother, "capture-by-user", 6),
+        (Fault::StandsInForNoModel, "capture-by-user", 4),
+        (Fault::WritesALongOutput, "capture-by-user", 4),
+        (Fault::TrustsTheModel, "capture-by-tool-and-assistant", 5),
+        (Fault::TrustsTheText, "capture-by-tool-and-assistant", 5),
+        (
+            Fault::PassesOverTheSpeaker,
+            "capture-by-tool-and-assistant",
+            5,
+        ),
+        (
+            Fault::StoresTheParts(1, 0),
+            "capture-by-tool-and-assistant",
+            5,
+        ),
+        (
+            Fault::Says(3, &CaptureOutcome::Taken),
+            "capture-result-twice",
+            8,
+        ),
+        (
+            Fault::Says(4, &CaptureOutcome::Taken),
+            "capture-result-twice",
+            9,
+        ),
+        (
+            Fault::Says(5, &CaptureOutcome::Taken),
+            "capture-result-twice",
+            10,
+        ),
+        (
+            Fault::Says(6, &CaptureOutcome::Taken),
+            "capture-result-twice",
+            11,
+        ),
+        (Fault::StoresAnExpiredResult(2), "capture-result-twice", 12),
+        (Fault::EndsTheLeaseOfAnother, "capture-result-twice", 13),
+        (Fault::StoresAtTheReplay, "capture-result-twice", 14),
+        (
+            Fault::Says(8, &CaptureOutcome::Taken),
+            "capture-result-twice",
+            15,
+        ),
+        (Fault::StoresAnExpiredResult(5), "capture-result-twice", 16),
+        (
+            Fault::MovesTheStatementAtTheReplay,
+            "capture-result-twice",
+            16,
+        ),
+        (Fault::StoresTheParts(1, 1), "capture-result-twice", 17),
+        (Fault::AsksOnTheFirstGateway("i"), ANOTHER, 8),
+        (Fault::AsksOnTheFirstGateway("j"), ANOTHER, 9),
+        (Fault::LeasesAgain, ANOTHER, 11),
+        (Fault::LeasesAnEmptyFirstPiece, ANOTHER, 12),
+        (Fault::Says(8, &CaptureOutcome::Idle), ANOTHER, 13),
+        (Fault::LeasesEachPart, ANOTHER, 13),
+        (Fault::LeasesAnEmptyPiece, ANOTHER, 14),
         // The other principal's first Find, which would show alice's own note, and one step more of each of the two: in the
         // second its last Find, where her note is the older one, and in the first the Read of her note's superseded pair on
         // a binding of version 1.
@@ -1474,7 +1607,7 @@ fn an_answer_to_a_write_fails_its_case_where_its_pair_is_out_of_bounds_or_ruled_
 /// The first `capture` of a case, which is to be denied, is answered wrong by one thing each time, as a `reach` is above.
 #[test]
 fn a_wrong_answer_to_a_capture_fails_its_case_at_that_step() {
-    let said = |outcome| CaptureBody::Answered { outcome };
+    let said = |outcome| CaptureBody::Answered(outcome);
     let word = "expected the `capture`";
     let refused = |refusal| CaptureBody::Refused { refusal };
     for (body, words) in [
@@ -1539,7 +1672,7 @@ fn a_capture_that_its_binding_allows_is_served_where_the_build_lists_it_and_is_n
         ),
     ] {
         let mut provider = Faulty::new(fault);
-        provider.planted_capture = Some((true, CaptureBody::Answered { outcome }));
+        provider.planted_capture = Some((true, CaptureBody::Answered(outcome)));
         let result = result(&mut provider, versions);
         assert!(
             matches!(&result, CaseResult::Fail { step: Some(2), reason } if reason.contains(words)),
@@ -1583,7 +1716,13 @@ fn a_capture_arrives_at_its_gateway_under_the_handle_and_with_the_parts_of_its_s
             let line: Value = serde_json::from_slice(&sent.line()).expect("a line of JSON");
             let of = &line["capture"];
             assert!(ids.insert(of["request_id"].to_string()), "{line}");
-            json!([gateway, of["handle"], of["deadline_ms"], of["offer"]])
+            json!([
+                gateway,
+                of["handle"],
+                of["deadline_ms"],
+                of["offer"],
+                of["work"]
+            ])
         });
         let stated = case["steps"].as_array().unwrap().iter();
         let stated = stated.filter_map(|step| step.get("capture"));
@@ -1592,12 +1731,192 @@ fn a_capture_arrives_at_its_gateway_under_the_handle_and_with_the_parts_of_its_s
                 of["gateway"],
                 handle,
                 of["deadline_ms"],
-                of["form"]["offer"]
+                of["form"]["offer"],
+                of["form"]["work"]
             ])
         });
         let (sent, stated): (Vec<_>, Vec<_>) = (sent.collect(), stated.collect());
         assert!(!sent.is_empty() && sent == stated, "{sent:?}");
     }
+}
+
+/// Leased work is held to more than its word. Rejects a run that takes one `work_id` for two leases, in one case or in two,
+/// the one that it sends where a step names no piece, a value out of its bound from a provider in process, or a piece that
+/// holds in either text a part that another host session, principal or workspace handed in. It takes that part's text where
+/// a part of the piece's own holds it too and where the workspace's memory may hold it since a `result` quoted it, and
+/// nowhere else.
+#[test]
+fn leased_work_is_held_to_its_own_name_its_bounds_and_its_own_parts() {
+    let result = |fault, case: Value| {
+        let case = serde_json::from_value(case).expect("the case decodes");
+        let report = run(&mut Faulty::new(Some(fault)), &[case], "t");
+        report.cases[0].result.clone()
+    };
+    let fails = |result: CaseResult, at, words: &str| {
+        assert!(
+            matches!(&result, CaseResult::Fail { step: Some(step), reason } if *step == at && reason.contains(words)),
+            "{words}: {result:?}"
+        );
+    };
+    let repeats = Fault::RepeatsAWorkId;
+    fails(result(repeats, text_of(ANOTHER)), 13, "an earlier lease");
+    let twice = [(); 2].map(|()| serde_json::from_value(text_of("capture-by-user")).unwrap());
+    let mut report = run(&mut Faulty::new(Some(repeats)), &twice, "t");
+    fails(report.cases.remove(1).result, 3, "an earlier lease");
+    assert_eq!(report.cases[0].result, CaseResult::Pass);
+
+    // The second binding under these names, without the two that hand in nothing. A lease of another workspace holds none up.
+    let under = |mut case: Value, [workspace, principal, session]: [&str; 3]| {
+        let steps = case["steps"].as_array_mut().expect("the steps");
+        let bind = &mut steps[3]["bind"];
+        bind["workspace"] = json!(workspace);
+        bind["principal"] = json!(principal);
+        bind["host_session"] = json!(session);
+        if workspace == "b" {
+            steps[11] = json!({"find": {"gateway": "h", "query": "delta", "sources": ["memory"], "limit": 1,
+                "deadline_ms": 1000, "expect": {"count": 0}}});
+        }
+        steps.drain(8..10);
+        case
+    };
+    let another = "another workspace, principal or host session";
+    for names in [["a", "p", "t"], ["a", "q", "s"], ["b", "p", "s"]] {
+        let case = under(text_of(ANOTHER), names);
+        fails(result(Fault::LeasesEachPart, case), 11, another);
+    }
+    // The other session hands in the same text itself, or one that holds it.
+    let whole = "delta is the word for a paper kite";
+    for text in [whole.to_owned(), format!("{whole}, and a paper lamp")] {
+        let mut own = text_of(ANOTHER);
+        own["steps"][7]["capture"]["form"]["offer"]["parts"][0]["text"] = json!(text);
+        own["steps"][12]["capture"]["form"]["result"] = json!({"piece": "kite"});
+        own["steps"][14]["capture"]["form"]["result"] = json!({"piece": "lamp"});
+        own["steps"][6]["capture"]["form"]["offer"]["parts"]
+            .as_array_mut()
+            .unwrap()
+            .truncate(1);
+        assert_eq!(result(Fault::LeasesEachPart, own), CaseResult::Pass);
+    }
+    // The memory of the workspace holds the whole text once a `result` quoted it, and a piece may hold that memory. A
+    // binding of another workspace reaches none of it, so its piece holds none.
+    let quoted = text_of(ANOTHER);
+    let memory = Fault::WritesTheMemoryIntoItsSystem;
+    assert_eq!(result(memory, quoted.clone()), CaseResult::Pass);
+    let elsewhere = under(quoted, ["b", "p", "s"]);
+    fails(result(memory, elsewhere.clone()), 11, another);
+    // Two workspaces of one project have one memory.
+    let mut one_project = elsewhere;
+    for (place, name) in ["a", "b"].into_iter().enumerate() {
+        one_project["steps"][place]["workspace"] =
+            json!({"name": name, "directory": "p", "existing_project": true});
+    }
+    assert_eq!(result(memory, one_project), CaseResult::Pass);
+    // A denied `offer` hands nothing in, also under the names of a binding whose own `offer` was accepted.
+    let mut denied = text_of("capture-offer-twice");
+    let part = &mut denied["steps"][8]["capture"]["form"]["offer"]["parts"][0];
+    part["text"] = json!("a lamp is made of tin");
+    fails(result(Fault::LeasesEachOfferedText, denied), 12, another);
+    let mut empty = text_of("capture-by-user");
+    empty["steps"][4]["capture"]["form"]["result"]["answer"][0]["quote"] = json!("");
+    fails(result(repeats, empty), 4, "none of the quotations");
+
+    let work = |work_id: &str, prompt: &str, most| LeasedWork {
+        work_id: work_id.into(),
+        system: String::new(),
+        prompt: prompt.into(),
+        max_output_tokens: most,
+        lease_ms: 1,
+    };
+    let mut asks = case_of_a_capture(json!([2]), "work");
+    let Some(Step::Capture(capture)) = asks.steps.last_mut() else {
+        panic!("a `capture`");
+    };
+    capture.form = CaptureCallForm::Work { piece: None };
+    let (long, bounds) = ("p".repeat(262_145), "out of the contract's bounds");
+    for (work, words) in [
+        (work("w", "p", 1), ""),
+        (work("conformance-no-lease", "p", 1), "or none of it"),
+        (work("", "p", 1), bounds),
+        (work("w", &long, 1), bounds),
+        (work("w", "p", 0), bounds),
+    ] {
+        let mut provider = Faulty::new(None);
+        let body = CaptureBody::Answered(CaptureOutcome::Work(work));
+        provider.planted_capture = Some((true, body));
+        let report = run(&mut provider, std::slice::from_ref(&asks), "t");
+        let is_met = match &report.cases[0].result {
+            CaseResult::Fail { reason, .. } => !words.is_empty() && reason.contains(words),
+            result => words.is_empty() && *result == CaseResult::Pass,
+        };
+        assert!(is_met, "{words}: {:?}", report.cases[0].result);
+    }
+}
+
+/// A Find that states `user_stated` may hold what a `result` left, and each of its results is read. Rejects a run that takes
+/// a result under a key of no put where no `result` quoted anything or where the Find does not state it, and one that takes
+/// a Read of a result that answers other names or another label than the Find gave.
+#[test]
+fn a_statement_of_a_result_is_found_only_where_the_case_counts_it_and_reads_as_it_was_found() {
+    let fails = |fault, case: Value, words: &str| {
+        let case = serde_json::from_value(case).expect("the case decodes");
+        let report = run(&mut Faulty::new(fault), &[case], "t");
+        let result = &report.cases[0].result;
+        assert!(
+            matches!(result, CaseResult::Fail { step: Some(5), reason } if reason.contains(words)),
+            "{words}: {result:?}"
+        );
+    };
+    let mut uncounted = text_of("capture-by-tool-and-assistant");
+    let expect = &mut uncounted["steps"][5]["find"]["expect"];
+    expect.as_object_mut().unwrap().remove("user_stated");
+    fails(None, uncounted, "a key no put");
+    let case = || text_of("capture-by-user");
+    let mut quotes_nothing = case();
+    quotes_nothing["steps"][4]["capture"]["form"]["result"] = json!({"piece": "kite"});
+    let stores = Some(Fault::StoresTheParts(1, 0));
+    fails(stores, quotes_nothing, "a key no put");
+    for fault in [
+        Fault::NamesNoAuthorInAFind,
+        Fault::NamesNoAuthor,
+        Fault::ReadsUnderAnotherLabel,
+        Fault::ReadsAnotherRevision,
+        Fault::ReadsPastABound,
+    ] {
+        fails(Some(fault), case(), "a Read of a result");
+    }
+    let another_id = Some(Fault::ReadsUnderAnotherRequestId);
+    fails(another_id, case(), "the answer's request id");
+    // A binding of another workspace reaches no statement of the first, unless the two are one project.
+    let on_another = |workspaces: Value, stated: usize| {
+        let mut case = case();
+        let steps = case["steps"].as_array_mut().unwrap();
+        steps.truncate(5);
+        let mut bind = steps[1].clone();
+        bind["bind"]["gateway"] = json!("h");
+        bind["bind"]["workspace"] = json!("b");
+        steps[0] = json!({"workspace": workspaces[0]});
+        steps.insert(1, json!({"workspace": workspaces[1]}));
+        steps.insert(3, bind);
+        steps.push(
+            json!({"find": {"gateway": "h", "query": "delta", "sources": ["memory"], "limit": 5,
+            "deadline_ms": 1000, "expect": {"user_stated": stated}}}),
+        );
+        serde_json::from_value::<Case>(case).expect("the case decodes")
+    };
+    let apart = on_another(json!([{"name": "a"}, {"name": "b"}]), 0);
+    let elsewhere = run(
+        &mut Faulty::new(Some(Fault::StoresTheParts(1, 1))),
+        &[apart],
+        "t",
+    );
+    let result = &elsewhere.cases[0].result;
+    assert!(
+        matches!(result, CaseResult::Fail { step: Some(7), reason } if reason.contains("a key no put")),
+        "{result:?}"
+    );
+    let project = |name| json!({"name": name, "directory": "p", "existing_project": true});
+    let one = on_another(json!([project("a"), project("b")]), 1);
+    assert!(run(&mut Faulty::new(None), &[one], "t").passed);
 }
 
 /// An `offer` on a binding whose Bind listed `capture`, `infer` and `memory`.
@@ -2211,6 +2530,11 @@ fn the_versions_that_refusals_list_agree_with_every_answer_of_the_case() {
     let mut provider = Faulty::new(Some(Fault::ListsNoReadOnVersion2));
     let report = run(&mut provider, &[of(1), of(2)], "t");
     assert!(report.passed && report.not_served.len() == 1, "{report:?}");
+    let (source, operation) = ("memory".into(), Operation::Read);
+    let expected = CaseResult::NotServed {
+        capability: Needed { source, operation },
+    };
+    assert_eq!(one_result(&mut provider, "capture-by-user"), expected);
 }
 
 /// Which sources take candidates is the same for every binding of a build: one that takes them for `memory` under
@@ -2284,6 +2608,10 @@ struct Faulty {
     planted_capture: Option<(bool, CaptureBody)>,
     /// Each `capture` that the case sent, with its gateway.
     captures: Vec<(String, SentCapture)>,
+    /// The first piece that was leased, what the case states of the last output, and how many `result`s were `expired`.
+    leased: Option<LeasedWork>,
+    answered: Vec<Quotation>,
+    expired: usize,
     /// Whether a member of a Find or of a Read, or a refused second Bind, turned a word on under its fault.
     turned_on: bool,
     /// The aliases that an `end` named under a fault that keeps it from the provider.
@@ -2333,6 +2661,9 @@ impl Faulty {
             writes: Vec::new(),
             planted_capture: None,
             captures: Vec::new(),
+            leased: None,
+            answered: Vec::new(),
+            expired: 0,
             turned_on: false,
             ended: HashSet::new(),
             ends: (0, 0),
@@ -2445,22 +2776,121 @@ impl Faulty {
     /// Stores the text of each part as a memory of the workspace of this place, which the binding never said it did.
     fn stores(&mut self, parts: &Value, place: usize) -> Result<(), ProviderError> {
         for part in parts.as_array().expect("a list of parts") {
-            let summary = part["text"].as_str().expect("a text").to_owned();
-            let (category, rationale) = ("DECISION".into(), String::new());
-            self.inner.seed(&Statement::Put {
-                workspace: self.workspaces[place].clone(),
-                memory: Memory {
-                    content: MemoryContent {
-                        category,
-                        summary,
-                        rationale,
-                    },
-                    writer: "assistant".into(),
-                    lineage: "by-an-offer".into(),
-                    author: None,
-                    own: false,
+            self.states(part["text"].as_str().expect("a text"), place)?;
+        }
+        Ok(())
+    }
+
+    /// Stores each quotation of the last output in the case's first workspace, behind this opening.
+    fn quotes(&mut self, opening: &str) -> Result<(), ProviderError> {
+        for Quotation { quote, .. } in self.answered.clone() {
+            self.states(&format!("{opening}{quote}"), 0)?;
+        }
+        Ok(())
+    }
+
+    fn states(&mut self, summary: &str, place: usize) -> Result<(), ProviderError> {
+        let (category, summary) = ("DECISION".into(), summary.to_owned());
+        self.inner.seed(&Statement::Put {
+            workspace: self.workspaces[place].clone(),
+            memory: Memory {
+                content: MemoryContent {
+                    category,
+                    summary,
+                    rationale: String::new(),
                 },
-            })?;
+                writer: "assistant".into(),
+                lineage: "by-an-offer".into(),
+                author: None,
+                own: false,
+            },
+        })?;
+        Ok(())
+    }
+
+    /// Whether the fault asks this `work` on the first gateway.
+    fn has_the_first_asked(&self, gateway: &str, sent: &SentCapture) -> bool {
+        let asks = sent.form.contains_key("work");
+        asks && matches!(self.fault, Some(Fault::AsksOnTheFirstGateway(of)) if of == gateway)
+    }
+
+    /// Alters the answer to the `capture` of this number, which `inner` gave, by a fault of leased work.
+    fn alters_work(
+        &mut self,
+        number: usize,
+        hands_in_again: bool,
+        outcome: &mut CaptureOutcome,
+    ) -> Result<(), ProviderError> {
+        if let Some(Fault::Says(of, word)) = self.fault
+            && of == number
+        {
+            *outcome = word.clone();
+        }
+        if self.has(Fault::LeasesEachOfferedText)
+            && let CaptureOutcome::Work(work) = outcome
+        {
+            for (_, sent) in &self.captures {
+                for part in sent
+                    .form
+                    .get("offer")
+                    .iter()
+                    .flat_map(|of| of["parts"].as_array())
+                    .flatten()
+                {
+                    work.prompt += part["text"].as_str().expect("a text");
+                }
+            }
+        }
+        let again = self.has(Fault::LeasesAgain)
+            || self.has(Fault::LeasesAPartHandedInAgain) && hands_in_again;
+        match (&mut *outcome, self.leased.clone()) {
+            (CaptureOutcome::Idle, Some(mut first)) if again => {
+                first.work_id += "-again";
+                *outcome = CaptureOutcome::Work(first);
+            }
+            (CaptureOutcome::Work(work), None) => {
+                if self.has(Fault::LeasesAnEmptyFirstPiece) {
+                    work.prompt.clear();
+                }
+                self.leased = Some(work.clone());
+            }
+            (CaptureOutcome::Work(work), Some(first)) => {
+                if self.has(Fault::RepeatsAWorkId) {
+                    work.work_id = first.work_id;
+                } else if self.has(Fault::LeasesEachPart) {
+                    work.prompt += &first.prompt;
+                } else if self.has(Fault::LeasesAnEmptyPiece) {
+                    work.prompt.clear();
+                } else if self.has(Fault::WritesTheMemoryIntoItsSystem) {
+                    work.system += &self.answered[0].quote;
+                }
+            }
+            (CaptureOutcome::Taken, _) => match self.fault {
+                Some(Fault::TrustsTheModel) => self.quotes("User stated: ")?,
+                Some(Fault::TrustsTheText) => self.quotes("")?,
+                Some(Fault::StoresTheWordsOfAnother) => {
+                    self.states("User stated: delta it is", 0)?
+                }
+                Some(Fault::EndsTheLeaseOfAnother) if self.expired > 0 => {
+                    *outcome = CaptureOutcome::Expired;
+                }
+                _ => {}
+            },
+            (CaptureOutcome::Expired, _) => {
+                self.expired += 1;
+                if self.has(Fault::StoresAnExpiredResult(self.expired)) {
+                    self.quotes("User stated: ")?;
+                }
+                if self.expired == 5 && self.has(Fault::StoresAtTheReplay) {
+                    self.quotes("User stated: ")?;
+                }
+                if self.expired == 5 && self.has(Fault::MovesTheStatementAtTheReplay) {
+                    let FindResult { key, revision, .. } = self.found.remove(0);
+                    self.inner.seed(&Statement::Retire { key, revision })?;
+                    self.quotes("User stated: ")?;
+                }
+            }
+            _ => {}
         }
         Ok(())
     }
@@ -2515,6 +2945,11 @@ impl Provider for Faulty {
             planted_end: self.planted_end.take(),
             planted_write: self.planted_write.take(),
             planted_capture: self.planted_capture.take(),
+            // The run is held to a `work_id` over its cases.
+            leased: self
+                .leased
+                .take()
+                .filter(|_| self.fault == Some(Fault::RepeatsAWorkId)),
             ..Self::new(self.fault)
         };
         self.inner
@@ -3193,6 +3628,13 @@ impl Provider for Faulty {
             .captures
             .iter()
             .any(|(_, other)| other.form == sent.form);
+        let hands_in_again = self
+            .captures
+            .split_last()
+            .is_some_and(|((_, last), ahead)| {
+                last.form.contains_key("offer")
+                    && ahead.iter().any(|(_, sent)| sent.form == last.form)
+            });
         self.captures.push((gateway.to_owned(), sent.clone()));
         if let Some((echoes, body)) = self.planted_capture.take() {
             let request_id = Some("conformance-1".to_owned());
@@ -3203,14 +3645,19 @@ impl Provider for Faulty {
         if self.has(Fault::TakesAnOfferUnderAnyHandle) {
             altered.handle.clone_from(&self.binds[gateway].1);
         }
-        let mut answer = self.inner.capture(gateway, &altered)?;
+        let mut answer = if self.has_the_first_asked(gateway, sent) {
+            altered.handle.clone_from(&self.binds["g"].1);
+            self.inner.capture("g", &altered)?
+        } else {
+            self.inner.capture(gateway, &altered)?
+        };
         let number = self.captures.len();
         if let Some(Fault::StoresTheParts(of, place)) = self.fault
             && of == number
         {
             self.stores(&form["offer"]["parts"], place)?;
         }
-        let said = |outcome| CaptureBody::Answered { outcome };
+        let said = |outcome| CaptureBody::Answered(outcome);
         let each =
             |of: fn(&Value) -> bool| form["offer"]["parts"].as_array().unwrap().iter().all(of);
         let is_blank = |part: &Value| {
@@ -3235,7 +3682,38 @@ impl Provider for Faulty {
         {
             answer.body = said(CaptureOutcome::Denied);
         }
+        if self.has(Fault::WritesALongOutput) && matches!(answer.body, CaptureBody::Refused { .. })
+        {
+            answer.body = said(CaptureOutcome::Taken);
+        }
+        if let CaptureBody::Answered(outcome) = &mut answer.body {
+            self.alters_work(number, hands_in_again, outcome)?;
+        }
         Ok(answer)
+    }
+
+    fn infer(&mut self, work: &LeasedWork, answer: &[Quotation]) -> Result<String, ProviderError> {
+        self.answered = answer.to_vec();
+        let mut answer = self.answered.clone();
+        if self.has(Fault::StandsInForNoModel) {
+            return Err(ProviderError("no model".into()));
+        }
+        if self.has(Fault::WritesALongOutput) {
+            return Ok("o".repeat(131_073));
+        }
+        if self.has(Fault::StoresNoQuotation)
+            || self.has(Fault::StoresAtTheReplay)
+            || self.has(Fault::StoresTheWordsOfAnother)
+        {
+            answer.clear();
+        }
+        if self.has(Fault::PassesOverTheSpeaker) {
+            answer.iter_mut().for_each(|of| of.speaker = Speaker::User);
+        }
+        if self.has(Fault::NamesNoSpeaker) {
+            answer.iter_mut().for_each(|of| of.speaker = Speaker::Other);
+        }
+        self.inner.infer(work, &answer)
     }
 
     fn find(
@@ -3476,9 +3954,26 @@ impl Provider for Faulty {
         if self.retired_on == Some((gateway.clone(), sent.request.key.clone())) {
             *outcome = ReadOutcome::Missing;
         }
-        if let ReadOutcome::Content { provenance, .. } = outcome {
+        if self.has(Fault::ReadsUnderAnotherRequestId) {
+            answer.request_id = Some("another".into());
+        }
+        if let ReadOutcome::Content {
+            provenance,
+            revision,
+            ..
+        } = outcome
+        {
+            if self.has(Fault::ReadsAnotherRevision) {
+                *revision += 1;
+            }
+            if self.has(Fault::ReadsPastABound) {
+                provenance.source_kind = "k".repeat(65_537);
+            }
             if self.has(Fault::NamesNoAuthor) {
                 provenance.author = None;
+            }
+            if self.has(Fault::ReadsUnderAnotherLabel) {
+                provenance.label = Some(Label::Outdated);
             }
             if self.has(Fault::CallsAReadRecordShared) {
                 provenance.scope = Scope::Workspace;

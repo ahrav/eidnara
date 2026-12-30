@@ -780,6 +780,38 @@ async fn a_persons_repeat_of_her_own_statement_is_judged_by_her_own_records() {
     );
 }
 
+/// A report is looked up in the scope of its own route. What alice took out keeps the agent's report of the same words
+/// out of her memory, and out of nobody else's. What was taken out of the workspace's memory keeps no report out of bob's.
+#[tokio::test]
+async fn a_report_that_a_person_rejected_stays_out_of_that_persons_memory_alone() {
+    let rig = Rig::new().await;
+    let report = |id: &'static str| (id, "assistant", REPORTED_LINE);
+    let said = |_: &[Value]| fact(REPORTED_LINE);
+    rig.state(ALICE, report("m1"), said).await;
+    rig.reject(ALICE, REPORTED_LINE).await;
+
+    rig.state(BOB, report("m2"), said).await;
+    rig.state(ALICE_LATER, report("m3"), said).await;
+    let served = [row_of(AGENT, REPORTED_LINE, "labeled")];
+    assert_eq!(rig.page(BOB_LATER).await, served);
+    assert_eq!(rig.page(ALICE_LAST).await, []);
+    assert_eq!(rig.rows_of(REPORTED_LINE).len(), 3);
+
+    rig.state(NOBODY, report("m4"), said).await;
+    assert_eq!(rig.page(NOBODY_LATER).await, served);
+
+    let report = |id: &'static str| (id, "assistant", ASSISTANT_NOTE);
+    let said = |_: &[Value]| fact(ASSISTANT_NOTE);
+    rig.state(NOBODY, report("m5"), said).await;
+    rig.reject(NOBODY, ASSISTANT_NOTE).await;
+    rig.state(BOB, report("m6"), said).await;
+    let page = rig.page(BOB_LATER).await;
+    assert!(
+        page.contains(&row_of(AGENT, ASSISTANT_NOTE, "labeled")),
+        "{page:?}"
+    );
+}
+
 /// Where she corrects a statement of the workspace, the old value that she names in the same message or in an earlier
 /// one of the batch is no statement of hers, in whatever form the extractor or a reading quotes it. One that she goes
 /// back to in a later message is, and so is one that no lasting statement of her own contradicts: her assistant does, or
