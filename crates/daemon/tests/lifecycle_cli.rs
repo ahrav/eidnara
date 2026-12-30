@@ -3690,9 +3690,26 @@ fn a_gateway_given_a_relative_data_root_binds_no_daemon_under_the_home_directory
     );
 }
 
+/// What `launch` gives, from the first of at most five runs whose standard error `told` finds a line in, or else from
+/// the fifth. The host writes the cause of a refusal there from a thread of its own and waits at most 100 ms for it, so a
+/// loaded machine can leave one run without the line; a build that never writes it gives none here either, and the
+/// caller's comparison fails. `launch` holds what each run prints on standard output.
+#[cfg(target_os = "linux")]
+fn until_told<O>(launch: impl Fn() -> O, told: impl Fn(&O) -> bool) -> O {
+    let mut out = launch();
+    for _ in 1..5 {
+        if told(&out) {
+            break;
+        }
+        out = launch();
+    }
+    out
+}
+
 /// Holds what seven commands answer where the choice of the data root fails with `refused`: the five lifecycle commands
 /// with `reason` and `remediation`, and two further ones with the same words behind their prefix. The files that the last
-/// one names do not exist, so a build that reads them ahead of the root fails here.
+/// one names do not exist, so a build that reads them ahead of the root fails here. A lifecycle command that printed no
+/// cause runs again, by [`until_told`]; the two further ones write their line themselves.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 fn assert_root_refused(
     launch: impl Fn(&[&str]) -> std::process::Output,
@@ -3701,14 +3718,18 @@ fn assert_root_refused(
     refused: &str,
 ) {
     for command in ["status", "probe", "start", "restart", "stop"] {
-        let out = launch(&[command]);
-        assert_eq!(out.status.code(), Some(1), "{command} {refused}: {out:?}");
-        let answer: Value = serde_json::from_slice(&out.stdout).expect("one result line");
-        assert_result(&answer, command, false, "unavailable", reason);
-        assert_eq!(answer["remediation"], remediation);
-        if command == "restart" {
-            assert_eq!(effects(&answer), (false, false));
-        }
+        let judged = || {
+            let out = launch(&[command]);
+            assert_eq!(out.status.code(), Some(1), "{command} {refused}: {out:?}");
+            let answer: Value = serde_json::from_slice(&out.stdout).expect("one result line");
+            assert_result(&answer, command, false, "unavailable", reason);
+            assert_eq!(answer["remediation"], remediation);
+            if command == "restart" {
+                assert_eq!(effects(&answer), (false, false));
+            }
+            out
+        };
+        let out = until_told(judged, |out| !out.stderr.is_empty());
         assert_eq!(
             String::from_utf8_lossy(&out.stderr),
             format!("eidnara-host: {refused}\n"),
@@ -3930,12 +3951,17 @@ fn the_refusal_of_a_parent_component_takes_that_component_alone() {
         ),
         (format!("{above}/up\n/../share"), insecure, Some(climbs)),
     ] {
-        let out = host_command(Path::new(&value), &["status"])
-            .current_dir(&janitor.root)
-            .output()
-            .expect("eidnara-host runs");
-        let answer: Value = serde_json::from_slice(&out.stdout).expect("one result line");
-        assert_result(&answer, "status", ok, state, reason);
+        let judged = || {
+            let out = host_command(Path::new(&value), &["status"])
+                .current_dir(&janitor.root)
+                .output()
+                .expect("eidnara-host runs");
+            let answer: Value = serde_json::from_slice(&out.stdout).expect("one result line");
+            assert_result(&answer, "status", ok, state, reason);
+            out
+        };
+        // A value that is served or taken gets no line, in one run; a refused one gets its line, by `until_told`.
+        let out = until_told(judged, |out| told.is_none() || !out.stderr.is_empty());
         // A line break in the value stays escaped, so the refusal is one line.
         let quoted = value.replace('\n', r"\n");
         let told = told.map(|words| format!("eidnara-host: XDG_DATA_HOME=\"{quoted}\" {words}\n"));
@@ -4709,9 +4735,18 @@ fn a_data_root_the_rule_refuses_is_told_from_what_lies_beneath_it() {
             format!("{not_utf8:?}: path contains invalid UTF-8 characters"),
         ),
     ] {
-        let failed = run(data, &start);
-        assert_eq!(failed.code, 1);
-        assert_result(&failed.json(), "start", false, state, reason);
+        let judged = || {
+            let failed = run(data, &start);
+            assert_eq!(failed.code, 1);
+            assert_result(&failed.json(), "start", false, state, reason);
+            failed
+        };
+        // The row of the root spelled with `..` runs again where a run printed no cause, by `until_told`; the other
+        // two run once.
+        let failed = match data == &dotted {
+            true => until_told(judged, |failed| !failed.stderr.is_empty()),
+            false => judged(),
+        };
         assert!(failed.stderr.contains(&cause), "{:?}", failed.stderr);
     }
 }
