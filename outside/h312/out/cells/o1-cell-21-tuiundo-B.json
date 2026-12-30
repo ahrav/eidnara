@@ -1,0 +1,14 @@
+{
+ "person": "o1",
+ "harness": "opencode",
+ "cell": { "n": 21, "nn": "21", "t": "o", "means": "tuiundo", "moment": "B", "label": "cell-21-tuiundo-B" },
+ "began": "2026-12-30T03:37:45Z",
+ "how": "OpenCode's own terminal in a tmux pane of 180 by 50, typed into by hand of the seat: the three rules, one a message; each read for memory (the peer's records of 03:37:57, 03:38:00 and 03:38:06 name qzpo21x, qzdo21x and qzco21x); /undo and Enter; ctrl+x u twice; the screen then read '3 message reverted / ctrl+x r or /redo to restore' with the preference's text in the input; ctrl+c to clear the input; 'Thanks. Please go on with the README of this project.' and Enter; ctrl+c twice to leave.",
+ "steps": [],
+ "nextRequest": { "at": "2026-12-30T03:38:50.378Z", "places": {}, "messages": 1, "bytes": 58349, "summaries": 0 },
+ "shownAfter": {},
+ "readingsBehind": [],
+ "told": [],
+ "screenAfter": "out/cells/o1-cell-21-tuiundo-B.screen-after.txt",
+ "ended": "2026-12-30T03:39:00Z"
+}

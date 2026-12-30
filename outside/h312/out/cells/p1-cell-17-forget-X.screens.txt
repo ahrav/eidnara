@@ -1,0 +1,70 @@
+=== Pi opened in the project 04:09:04
+ ▀▀█  v1.12.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+[Extensions]
+  dist
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+ Warning: Eidnara could not read your last messages for memory: the provider refused the key. What still waits is tried again. `/eidnara-status` says how many.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/shop (main)
+0.0%/200k (auto)                                                                                                                us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 0 (0%) Memory capture: unconfirmed
+=== /resume, the name, Ctrl+D, Enter 04:09:10
+ ▀▀█  v1.12.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+[Extensions]
+  dist
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+ Warning: Eidnara could not read your last messages for memory: the provider refused the key. What still waits is tried again. `/eidnara-status` says how many.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Resume Session (Current Folder)                                                                                                  ◉ Current Folder | ○ All  Name: All  Sort: Threaded
+Session deleted
+> cell17
+  No sessions in current folder. Press tab to view all.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/shop (main)
+0.0%/200k (auto)                                                                                                                us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 0 (0%) Memory capture: unconfirmed
+=== /eidnara-forget 04:09:15
+ ▀▀█  v1.12.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+[Extensions]
+  dist
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+ Warning: Eidnara could not read your last messages for memory: the provider refused the key. What still waits is tried again. `/eidnara-status` says how many.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Pi has no file of these sessions any more. Which one is to be deleted in Eidnara too?
+ → 1. /data/tsw/tmp/h312.uuFAAx/p1/.pi/agent/sessions/--data-tsw-tmp-h312.uuFAAx-p1-work-shop--/2026-12-30T04-08-52-772Z_01a2c522-f723-7381-8b38-b8aeb8606cfe.jsonl
+   2. /data/tsw/tmp/h312.uuFAAx/p1/.pi/agent/sessions/--data-tsw-tmp-h312.uuFAAx-p1-work-shop--/2026-12-30T03-34-31-063Z_01a2c503-8196-7776-babd-73b7243f96dc.jsonl
+   3. /data/tsw/tmp/h312.uuFAAx/p1/.pi/agent/sessions/--data-tsw-tmp-h312.uuFAAx-p1-work-shop--/2026-12-30T03-19-35-540Z_01a2c4f5-d773-7192-a82f-aa237091e291.jsonl
+   4. /data/tsw/tmp/h312.uuFAAx/p1/.pi/agent/sessions/--data-tsw-tmp-h312.uuFAAx-p1-work-shop--/2026-12-30T03-19-19-821Z_01a2c4f5-9a0c-7032-adf2-8c710cd438eb.jsonl
+   5. /data/tsw/tmp/h312.uuFAAx/p1/.pi/agent/sessions/--data-tsw-tmp-h312.uuFAAx-p1-work-shop--/2026-12-30T03-19-00-997Z_01a2c4f5-5084-72fa-b74e-f6dcb8123ea2.jsonl
+ ↑↓ navigate  enter select  escape/ctrl+c cancel
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/shop (main)
+0.0%/200k (auto)                                                                                                                us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 0 (0%) Memory capture: unconfirmed
+=== the first chosen, yes 04:09:21
+ ▀▀█  v1.12.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+[Extensions]
+  dist
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+ Warning: Eidnara could not read your last messages for memory: the provider refused the key. What still waits is tried again. `/eidnara-status` says how many.
+  [/eidnara-forget]
+  ## Eidnara: Deleted Session
+  Deleted: 1. /data/tsw/tmp/h312.uuFAAx/p1/.pi/agent/sessions/--data-tsw-tmp-h312.uuFAAx-p1-work-shop--/2026-12-30T04-08-52-772Z_01a2c522-f723-7381-8b38-b8aeb8606cfe.jsonl
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/shop (main)
+0.0%/200k (auto)                                                                                                                us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 0 (0%) Memory capture: unconfirmed

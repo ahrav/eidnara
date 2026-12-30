@@ -1,0 +1,17 @@
+CELL-DONE o1 cell-01-undo-A ok 03:16:35
+CELL-DONE o1 cell-03-undo-C ok 03:16:51
+CELL-DONE o1 cell-04-redo-A ok 03:17:02
+CELL-DONE o1 cell-05-redo-B ok 03:17:12
+CELL-DONE o1 cell-06-redo-C ok 03:17:28
+CELL-DONE o1 cell-07-revert-A ok 03:17:40
+CELL-DONE o1 cell-08-revert-B ok 03:17:49
+CELL-DONE o1 cell-09-revert-C ok 03:18:06
+CELL-DONE o1 cell-10-fork-A ok 03:18:17
+CELL-DONE o1 cell-11-fork-B ok 03:18:26
+CELL-DONE o1 cell-12-fork-C ok 03:18:42
+CELL-DONE o1 cell-13-edit-A ok 03:18:54
+CELL-DONE o1 cell-14-edit-B ok 03:19:03
+CELL-DONE o1 cell-15-edit-C ok 03:19:20
+CELL-DONE o1 cell-16-delete-A ok 03:19:31
+CELL-DONE o1 cell-17-delete-B ok 03:19:40
+CELL-DONE o1 cell-18-delete-C ok 03:19:57

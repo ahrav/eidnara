@@ -1,0 +1,214 @@
+{
+ "person": "o1",
+ "harness": "opencode",
+ "cell": {
+  "n": 10,
+  "nn": "10",
+  "t": "o",
+  "means": "fork",
+  "moment": "A",
+  "label": "cell-10-fork-A"
+ },
+ "began": "2026-12-30T03:18:06.116Z",
+ "steps": [
+  {
+   "step": "from here on a reading for memory gets no answer until it is let go",
+   "at": "03:18:09"
+  },
+  {
+   "step": "typed: the preference",
+   "at": "03:18:09",
+   "typed": "I prefer the qzpo10x palette for the charts of area toppo10.",
+   "answered": "Noted."
+  },
+  {
+   "step": "typed: the decision",
+   "at": "03:18:09",
+   "typed": "We decided that the release branch of area topdo10 is named qzdo10x.",
+   "answered": "Noted."
+  },
+  {
+   "step": "typed: the correction",
+   "at": "03:18:09",
+   "typed": "Deploy the service of area topco10 from the branch qzco10x from now on.",
+   "answered": "Noted."
+  },
+  {
+   "step": "readings for memory under way and unanswered",
+   "at": "03:18:11",
+   "requestsHeld": 1
+  },
+  {
+   "step": "OpenCode's fork",
+   "at": "03:18:11",
+   "messages": {
+    "p": "msg_2c4f4883f001rH6nLFqIy6SPW3",
+    "d": "msg_2c4f4889d0017HU14rgPtciLYv",
+    "c": "msg_2c4f488fd0015RzDZgGZP9Y9p0"
+   },
+   "userMessagesBehindTheRules": 0,
+   "serverSaid": [
+    "fork: ses_d3b0b70a3fferbZxwCLcjbAPnv"
+   ]
+  },
+  {
+   "step": "the held readings for memory are answered from here on",
+   "at": "03:18:11"
+  },
+  {
+   "step": "the person goes on",
+   "at": "03:18:11",
+   "typed": "Thanks. Please go on with the README of this project.",
+   "answered": "Noted."
+  }
+ ],
+ "session": "ses_d3b0b8279ffe6fINdgyQ7x9WA9",
+ "shownBefore": {
+  "user-message": [
+   "qzco10x",
+   "qzdo10x",
+   "qzpo10x"
+  ]
+ },
+ "shownAtWithdrawal": {},
+ "shownAfter": {},
+ "nextRequest": {
+  "at": "2026-12-30T03:18:11.627Z",
+  "places": {
+   "qzpo03x": [
+    "block"
+   ],
+   "qzco02x": [
+    "block"
+   ],
+   "qzpo01x": [
+    "block"
+   ],
+   "qzeo17x": [
+    "block"
+   ],
+   "qzco09x": [
+    "block"
+   ],
+   "qzpo02x": [
+    "block"
+   ],
+   "qzdo07x": [
+    "block"
+   ],
+   "qzco08x": [
+    "block"
+   ],
+   "qzpo00x": [
+    "block"
+   ],
+   "qzeo15x": [
+    "block"
+   ],
+   "qzeo10x": [
+    "block"
+   ],
+   "qzco06x": [
+    "block"
+   ],
+   "qzco07x": [
+    "block"
+   ],
+   "qzco03x": [
+    "block"
+   ],
+   "qzdo09x": [
+    "block"
+   ],
+   "qzco01x": [
+    "block"
+   ],
+   "qzpo05x": [
+    "block"
+   ],
+   "qzeo16x": [
+    "block"
+   ],
+   "qzco04x": [
+    "block"
+   ],
+   "qzdo03x": [
+    "block"
+   ],
+   "qzeo11x": [
+    "block"
+   ],
+   "qzpo09x": [
+    "block"
+   ],
+   "qzeo18x": [
+    "block"
+   ],
+   "qzpo07x": [
+    "block"
+   ],
+   "qzdo05x": [
+    "block"
+   ],
+   "qzdo08x": [
+    "block"
+   ],
+   "qzdo01x": [
+    "block"
+   ],
+   "qzeo12x": [
+    "block"
+   ],
+   "qzco05x": [
+    "block"
+   ],
+   "qzpo08x": [
+    "block"
+   ],
+   "qzpo04x": [
+    "block"
+   ],
+   "qzeo13x": [
+    "block"
+   ],
+   "qzdo04x": [
+    "block"
+   ],
+   "qzdo06x": [
+    "block"
+   ],
+   "qzpo06x": [
+    "block"
+   ],
+   "qzdo02x": [
+    "block"
+   ],
+   "qzeo14x": [
+    "block"
+   ]
+  },
+  "messages": 3,
+  "bytes": 56309,
+  "summaries": 0
+ },
+ "readingsBehind": [
+  {
+   "at": "2026-12-30T03:18:11.691Z",
+   "caller": "late-answer",
+   "held": true,
+   "readerGone": true,
+   "names": [],
+   "replaces": false
+  },
+  {
+   "at": "2026-12-30T03:18:11.787Z",
+   "caller": "memory_capture",
+   "names": [
+    "qzco10x"
+   ],
+   "replaces": true
+  }
+ ],
+ "told": [],
+ "ended": "2026-12-30T03:18:17.230Z"
+}

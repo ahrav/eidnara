@@ -1,0 +1,31 @@
+> /eidnara-memory-mark explicit_reject mem_57f7d0081692a05cac88a41e950a215e
+Eidnara Memory: Confirmation Needed
+
+Nothing was written. To apply it, run:
+/eidnara-memory-mark explicit_reject mem_57f7d0081692a05cac88a41e950a215e --yes
+Or, from a shell in this project's directory:
+opencode run --command eidnara-memory-mark -- explicit_reject mem_57f7d0081692a05cac88a41e950a215e --yes
+
+The memory, as the list shows it:
+- mem_57f7d0081692a05cac88a41e950a215e
+  block: User stated: Deploy the service of area topco07 from the branch qzco07x from now on.
+
+explicit_reject on mem_57f7d0081692a05cac88a41e950a215e changes what is served (active -> rejected):
+- auto_inject: visible -> hidden
+- auto_search: visible -> hidden
+- explicit_search: visible -> hidden
+
+> /eidnara-memory-mark explicit_reject mem_57f7d0081692a05cac88a41e950a215e --yes
+Eidnara Memory: Applied
+
+explicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.
+Disposition active -> rejected, by explicit_reject on mem_57f7d0081692a05cac88a41e950a215e
+The memory's text stays in the store and is hidden from every read while the memory is rejected.
+To take it back, run:
+/eidnara-memory-mark mark_stale mem_57f7d0081692a05cac88a41e950a215e
+Once that is applied, state the rule again. A rule stored again has a new id.
+The command is refused when this memory has no valid approval.
+Another copy of the same words that you took out can still hold them back.
+Receipt #1240.
+
+readings: []

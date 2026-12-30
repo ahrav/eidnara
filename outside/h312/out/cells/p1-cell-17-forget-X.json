@@ -1,0 +1,46 @@
+{
+ "person": "p1",
+ "harness": "pi",
+ "cell": {
+  "n": 17,
+  "nn": "17",
+  "t": "p",
+  "means": "forget",
+  "moment": "X",
+  "label": "cell-17-forget-X"
+ },
+ "session": "/data/tsw/tmp/h312.uuFAAx/p1/.pi/agent/sessions/--data-tsw-tmp-h312.uuFAAx-p1-work-shop--/2026-12-30T04-08-52-772Z_01a2c522-f723-7381-8b38-b8aeb8606cfe.jsonl",
+ "steps": [
+  {
+   "step": "from here on the provider refuses a reading for memory (403)",
+   "at": "04:08:54"
+  },
+  {
+   "step": "typed",
+   "at": "04:08:54",
+   "typed": "I prefer the qzpp17x palette for the charts of area toppp17.",
+   "answered": "Noted."
+  },
+  {
+   "step": "typed",
+   "at": "04:08:55",
+   "typed": "We decided that the release branch of area topdp17 is named qzdp17x.",
+   "answered": "Noted."
+  },
+  {
+   "step": "typed",
+   "at": "04:08:55",
+   "typed": "Deploy the service of area topcp17 from the branch qzcp17x from now on.",
+   "answered": "Noted."
+  },
+  {
+   "step": "the readings were refused and the messages wait",
+   "at": "04:08:57",
+   "refused": 3
+  }
+ ],
+ "told": [
+  "[notify] Eidnara could not read your last messages for memory: the provider refused the key. What still waits is tried again. `/eidnara-status` says how many."
+ ],
+ "how": "the second half was typed at Pi's terminal by the seat; see the screens beside this file"
+}

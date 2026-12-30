@@ -1,0 +1,28 @@
+[
+ {
+  "at": "2026-12-30T03:25:53.909Z",
+  "typed": "Hello.",
+  "said": "Noted.",
+  "toldBeside": []
+ },
+ {
+  "at": "2026-12-30T03:25:55.218Z",
+  "typed": "Always deploy the service of area topcp02 from the branch qzep02x.",
+  "said": "Noted.",
+  "toldBeside": []
+ },
+ {
+  "at": "2026-12-30T03:26:00.422Z",
+  "typed": "SLEEP 4",
+  "said": "",
+  "toldBeside": []
+ },
+ {
+  "at": "2026-12-30T03:26:05.654Z",
+  "typed": "/eidnara-memory-mark list topcp02",
+  "said": "[notify] ## Eidnara Memory\n\n1 of 37 memories of /data/tsw/tmp/h312.uuFAAx/p1/work/shop with \"topcp02\".\n\n- mem_ce78bf5bb31a2213d9b52d4c837d430f\n  block: User stated: Always deploy the service of area topcp02 from the branch qzep02x.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+  "toldBeside": [
+   "[notify] ## Eidnara Memory\n\n1 of 37 memories of /data/tsw/tmp/h312.uuFAAx/p1/work/shop with \"topcp02\".\n\n- mem_ce78bf5bb31a2213d9b52d4c837d430f\n  block: User stated: Always deploy the service of area topcp02 from the branch qzep02x.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  ]
+ }
+]

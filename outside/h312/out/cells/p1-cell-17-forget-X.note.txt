@@ -1,0 +1,2 @@
+Cell 17 (forget, X): as cell 16, but the provider went on refusing the reading for memory (403) until the README's steps were done
+(Pi opened in the project, /resume, the name, Ctrl+D, Enter, /eidnara-forget, the first of the list, yes); only then did it answer again.

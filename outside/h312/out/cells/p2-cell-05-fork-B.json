@@ -1,0 +1,150 @@
+{
+ "person": "p2",
+ "harness": "pi",
+ "cell": {
+  "n": 5,
+  "nn": "05",
+  "t": "p",
+  "means": "fork",
+  "moment": "B",
+  "label": "cell-05-fork-B"
+ },
+ "began": "2026-12-30T03:44:59.213Z",
+ "steps": [
+  {
+   "step": "typed: the preference",
+   "at": "03:45:01",
+   "typed": "I prefer the qzpp05x palette for the charts of area toppp05.",
+   "answered": "Noted."
+  },
+  {
+   "step": "typed: the decision",
+   "at": "03:45:01",
+   "typed": "We decided that the release branch of area topdp05 is named qzdp05x.",
+   "answered": "Noted."
+  },
+  {
+   "step": "typed: the correction",
+   "at": "03:45:01",
+   "typed": "Deploy the service of area topcp05 from the branch qzcp05x from now on.",
+   "answered": "Noted."
+  },
+  {
+   "step": "wait: the three rules read for memory",
+   "at": "03:45:01",
+   "extractorNamed": 3,
+   "of": 3
+  },
+  {
+   "step": "Pi's fork from the preference's message",
+   "at": "03:45:04",
+   "answer": "{\"id\":\"h312-9\",\"type\":\"response\",\"command\":\"fork\",\"success\":true,\"data\":{\"text\":\"I prefer the qzpp05x palette for the charts of area toppp05.\",\"cancelled\":false}}",
+   "newFile": "/data/tsw/tmp/h312.uuFAAx/p2/.pi/agent/sessions/--data-tsw-tmp-h312.uuFAAx-p2-work-shop--/2026-12-30T03-45-04-351Z_01a2c50d-2b5f-767d-b866-3baf63a07e2d.jsonl"
+  },
+  {
+   "step": "the person goes on in the fork",
+   "at": "03:45:04",
+   "typed": "Thanks. Please go on with the README of this project.",
+   "answered": "Noted."
+  }
+ ],
+ "session": "/data/tsw/tmp/h312.uuFAAx/p2/.pi/agent/sessions/--data-tsw-tmp-h312.uuFAAx-p2-work-shop--/2026-12-30T03-44-59-406Z_01a2c50d-180d-767d-b866-3bac9fc2fa23.jsonl",
+ "shownBefore": {
+  "user-message": [
+   "qzcp05x",
+   "qzdp05x",
+   "qzpp05x"
+  ]
+ },
+ "shownAfter": {},
+ "nextRequest": {
+  "at": "2026-12-30T03:45:04.533Z",
+  "places": {
+   "qzdp03x": [
+    "block"
+   ],
+   "qzep11x": [
+    "block"
+   ],
+   "qzep12x": [
+    "block"
+   ],
+   "qzdp02x": [
+    "block"
+   ],
+   "qzdp05x": [
+    "block"
+   ],
+   "qzpp04x": [
+    "block"
+   ],
+   "qzpp05x": [
+    "block"
+   ],
+   "qzcp01x": [
+    "block"
+   ],
+   "qzep13x": [
+    "block"
+   ],
+   "qzpp01x": [
+    "block"
+   ],
+   "qzpp02x": [
+    "block"
+   ],
+   "qzcp05x": [
+    "block"
+   ],
+   "qzep08x": [
+    "block"
+   ],
+   "qzdp04x": [
+    "block"
+   ],
+   "qzpp03x": [
+    "block"
+   ],
+   "qzcp03x": [
+    "block"
+   ],
+   "qzep10x": [
+    "block"
+   ],
+   "qzep14x": [
+    "block"
+   ],
+   "qzcp04x": [
+    "block"
+   ],
+   "qzep07x": [
+    "block"
+   ],
+   "qzdp01x": [
+    "block"
+   ],
+   "qzcp02x": [
+    "block"
+   ],
+   "qzep09x": [
+    "block"
+   ],
+   "qzep06x": [
+    "block"
+   ]
+  },
+  "messages": 5,
+  "bytes": 21481,
+  "summaries": 0
+ },
+ "readingsBehind": [
+  {
+   "at": "2026-12-30T03:45:04.556Z",
+   "caller": "memory_capture",
+   "names": [],
+   "replaces": false
+  }
+ ],
+ "told": [],
+ "ended": "2026-12-30T03:45:06.605Z"
+}

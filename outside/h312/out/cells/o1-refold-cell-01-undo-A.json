@@ -1,0 +1,110 @@
+{
+ "person": "o1",
+ "cellLabel": "cell-01-undo-A",
+ "at": "2026-12-30T03:35:59.529Z",
+ "foldedAt": 8,
+ "turns": [
+  {
+   "turn": 1,
+   "bytes": 58517,
+   "messages": 7,
+   "summaries": 0,
+   "requestHolds": {}
+  },
+  {
+   "turn": 2,
+   "bytes": 124270,
+   "messages": 9,
+   "summaries": 0,
+   "requestHolds": {}
+  },
+  {
+   "turn": 3,
+   "bytes": 190023,
+   "messages": 11,
+   "summaries": 0,
+   "requestHolds": {}
+  },
+  {
+   "turn": 4,
+   "bytes": 255776,
+   "messages": 13,
+   "summaries": 0,
+   "requestHolds": {}
+  },
+  {
+   "turn": 5,
+   "bytes": 321529,
+   "messages": 15,
+   "summaries": 0,
+   "requestHolds": {}
+  },
+  {
+   "turn": 6,
+   "bytes": 387282,
+   "messages": 17,
+   "summaries": 0,
+   "requestHolds": {}
+  },
+  {
+   "turn": 7,
+   "bytes": 453035,
+   "messages": 19,
+   "summaries": 0,
+   "requestHolds": {}
+  },
+  {
+   "turn": 8,
+   "bytes": 518967,
+   "messages": 17,
+   "summaries": 1,
+   "requestHolds": {
+    "qzpo01x": [
+     "block"
+    ],
+    "qzco01x": [
+     "block"
+    ],
+    "qzdo01x": [
+     "block"
+    ]
+   }
+  },
+  {
+   "turn": 9,
+   "bytes": 584720,
+   "messages": 19,
+   "summaries": 1,
+   "requestHolds": {
+    "qzpo01x": [
+     "block"
+    ],
+    "qzco01x": [
+     "block"
+    ],
+    "qzdo01x": [
+     "block"
+    ]
+   }
+  },
+  {
+   "turn": 10,
+   "bytes": 650475,
+   "messages": 21,
+   "summaries": 1,
+   "requestHolds": {
+    "qzpo01x": [
+     "block"
+    ],
+    "qzco01x": [
+     "block"
+    ],
+    "qzdo01x": [
+     "block"
+    ]
+   }
+  }
+ ],
+ "harnessShows": [],
+ "told": []
+}

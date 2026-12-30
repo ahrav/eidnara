@@ -1,0 +1,42 @@
+[
+ {
+  "at": "2026-12-30T03:30:11.506Z",
+  "typed": "/eidnara-memory-mark mark_stale mem_130a70e262d6e1053e7f48a328e62924 --yes",
+  "said": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_130a70e262d6e1053e7f48a328e62924\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #783.",
+  "toldBeside": [
+   "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+  ]
+ },
+ {
+  "at": "2026-12-30T03:30:12.720Z",
+  "typed": "/eidnara-memory-mark mark_stale mem_01e5a07793a972a9e4ac6f8d5f622c98",
+  "said": "Eidnara Memory: Confirmation Needed\n\nNothing was written. To apply it, run:\n/eidnara-memory-mark mark_stale mem_01e5a07793a972a9e4ac6f8d5f622c98 --yes\nOr, from a shell in this project's directory:\nopencode run --command eidnara-memory-mark -- mark_stale mem_01e5a07793a972a9e4ac6f8d5f622c98 --yes\n\nThe memory, as the list shows it:\n- mem_01e5a07793a972a9e4ac6f8d5f622c98\n  block: User stated: I prefer the qzpo03x palette for the charts of area toppo03.\n\nmark_stale on mem_01e5a07793a972a9e4ac6f8d5f622c98 changes what is served (active -> stale):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> labeled",
+  "toldBeside": [
+   "[toast info] Eidnara Memory: Confirmation Needed: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+  ]
+ },
+ {
+  "at": "2026-12-30T03:30:13.934Z",
+  "typed": "/eidnara-memory-mark mark_stale mem_01e5a07793a972a9e4ac6f8d5f622c98 --yes",
+  "said": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_01e5a07793a972a9e4ac6f8d5f622c98\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #784.",
+  "toldBeside": [
+   "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+  ]
+ },
+ {
+  "at": "2026-12-30T03:30:15.147Z",
+  "typed": "/eidnara-memory-mark explicit_reject mem_76e34065d3c5ff4b323f31720fb8f204",
+  "said": "Eidnara Memory: Confirmation Needed\n\nNothing was written. To apply it, run:\n/eidnara-memory-mark explicit_reject mem_76e34065d3c5ff4b323f31720fb8f204 --yes\nOr, from a shell in this project's directory:\nopencode run --command eidnara-memory-mark -- explicit_reject mem_76e34065d3c5ff4b323f31720fb8f204 --yes\n\nThe memory, as the list shows it:\n- mem_76e34065d3c5ff4b323f31720fb8f204\n  block: User stated: We decided that the release branch of area topdo03 is named qzdo03x.\n\nexplicit_reject on mem_76e34065d3c5ff4b323f31720fb8f204 changes what is served (active -> rejected):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> hidden",
+  "toldBeside": [
+   "[toast info] Eidnara Memory: Confirmation Needed: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+  ]
+ },
+ {
+  "at": "2026-12-30T03:30:16.363Z",
+  "typed": "/eidnara-memory-mark explicit_reject mem_76e34065d3c5ff4b323f31720fb8f204 --yes",
+  "said": "Eidnara Memory: Applied\n\nexplicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.\nDisposition active -> rejected, by explicit_reject on mem_76e34065d3c5ff4b323f31720fb8f204\nThe memory's text stays in the store and is hidden from every read while the memory is rejected.\nTo take it back, run:\n/eidnara-memory-mark mark_stale mem_76e34065d3c5ff4b323f31720fb8f204\nOnce that is applied, state the rule again. A rule stored again has a new id.\nThe command is refused when this memory has no valid approval.\nAnother copy of the same words that you took out can still hold them back.\nReceipt #785.",
+  "toldBeside": [
+   "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+  ]
+ }
+]

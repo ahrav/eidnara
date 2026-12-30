@@ -1,0 +1,11 @@
+> /eidnara-memory-mark explicit_reject mem_c0094a36b4908af6cb3a0d529a13c256
+[confirm] Apply explicit_reject to mem_c0094a36b4908af6cb3a0d529a13c256 :: The memory, as the list shows it:
+- mem_c0094a36b4908af6cb3a0d529a13c256
+  block: User stated: Deploy the service of area topcp10 from the branch qzcp10x from now on.
+
+explicit_reject on mem_c0094a36b4908af6cb3a0d529a13c256 changes what is served (active -> rejected):
+- auto_inject: visible -> hidden
+- auto_search: visible -> hidden
+- explicit_search: visible -> hidden
+
+readings: []

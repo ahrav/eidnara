@@ -1,0 +1,10 @@
+[
+ {
+  "at": "2026-12-30T04:15:50.978Z",
+  "typed": "/eidnara-memory-mark explicit_reject mem_c0094a36b4908af6cb3a0d529a13c256",
+  "said": "[confirm] Apply explicit_reject to mem_c0094a36b4908af6cb3a0d529a13c256 :: The memory, as the list shows it:\n- mem_c0094a36b4908af6cb3a0d529a13c256\n  block: User stated: Deploy the service of area topcp10 from the branch qzcp10x from now on.\n\nexplicit_reject on mem_c0094a36b4908af6cb3a0d529a13c256 changes what is served (active -> rejected):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> hidden",
+  "toldBeside": [
+   "[confirm] Apply explicit_reject to mem_c0094a36b4908af6cb3a0d529a13c256 :: The memory, as the list shows it:\n- mem_c0094a36b4908af6cb3a0d529a13c256\n  block: User stated: Deploy the service of area topcp10 from the branch qzcp10x from now on.\n\nexplicit_reject on mem_c0094a36b4908af6cb3a0d529a13c256 changes what is served (active -> rejected):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> hidden"
+  ]
+ }
+]

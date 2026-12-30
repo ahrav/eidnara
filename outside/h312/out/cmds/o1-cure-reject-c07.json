@@ -1,0 +1,18 @@
+[
+ {
+  "at": "2026-12-30T04:15:47.810Z",
+  "typed": "/eidnara-memory-mark explicit_reject mem_57f7d0081692a05cac88a41e950a215e",
+  "said": "Eidnara Memory: Confirmation Needed\n\nNothing was written. To apply it, run:\n/eidnara-memory-mark explicit_reject mem_57f7d0081692a05cac88a41e950a215e --yes\nOr, from a shell in this project's directory:\nopencode run --command eidnara-memory-mark -- explicit_reject mem_57f7d0081692a05cac88a41e950a215e --yes\n\nThe memory, as the list shows it:\n- mem_57f7d0081692a05cac88a41e950a215e\n  block: User stated: Deploy the service of area topco07 from the branch qzco07x from now on.\n\nexplicit_reject on mem_57f7d0081692a05cac88a41e950a215e changes what is served (active -> rejected):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> hidden",
+  "toldBeside": [
+   "[toast info] Eidnara Memory: Confirmation Needed: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+  ]
+ },
+ {
+  "at": "2026-12-30T04:15:49.027Z",
+  "typed": "/eidnara-memory-mark explicit_reject mem_57f7d0081692a05cac88a41e950a215e --yes",
+  "said": "Eidnara Memory: Applied\n\nexplicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.\nDisposition active -> rejected, by explicit_reject on mem_57f7d0081692a05cac88a41e950a215e\nThe memory's text stays in the store and is hidden from every read while the memory is rejected.\nTo take it back, run:\n/eidnara-memory-mark mark_stale mem_57f7d0081692a05cac88a41e950a215e\nOnce that is applied, state the rule again. A rule stored again has a new id.\nThe command is refused when this memory has no valid approval.\nAnother copy of the same words that you took out can still hold them back.\nReceipt #1240.",
+  "toldBeside": [
+   "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+  ]
+ }
+]

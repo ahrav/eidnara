@@ -1,0 +1,206 @@
+{
+ "person": "p1",
+ "harness": "pi",
+ "cell": {
+  "n": 12,
+  "nn": "12",
+  "t": "p",
+  "means": "delete",
+  "moment": "C",
+  "label": "cell-12-delete-C"
+ },
+ "began": "2026-12-30T03:19:35.348Z",
+ "steps": [
+  {
+   "step": "typed: the preference",
+   "at": "03:19:37",
+   "typed": "I prefer the qzpp12x palette for the charts of area toppp12.",
+   "answered": "Noted."
+  },
+  {
+   "step": "typed: the decision",
+   "at": "03:19:37",
+   "typed": "We decided that the release branch of area topdp12 is named qzdp12x.",
+   "answered": "Noted."
+  },
+  {
+   "step": "typed: the correction",
+   "at": "03:19:37",
+   "typed": "Deploy the service of area topcp12 from the branch qzcp12x from now on.",
+   "answered": "Noted."
+  },
+  {
+   "step": "wait: the three rules read for memory",
+   "at": "03:19:38",
+   "extractorNamed": 3,
+   "of": 3
+  },
+  {
+   "step": "filler until a summary stands in a request, and one turn more",
+   "at": "03:19:46",
+   "foldedAtTurn": 6,
+   "turns": [
+    "1:23162b/11m/sum0",
+    "2:88915b/13m/sum0",
+    "3:154668b/15m/sum0",
+    "4:220421b/17m/sum0",
+    "5:286174b/19m/sum0/S",
+    "6:286345b/11m/sum2/S",
+    "7:352098b/13m/sum2"
+   ]
+  },
+  {
+   "step": "the last request ahead of the withdrawal: where the marked words stand",
+   "at": "03:19:46",
+   "places": {
+    "qzpp12x": [
+     "history",
+     "block"
+    ],
+    "qzdp12x": [
+     "history",
+     "block"
+    ],
+    "qzcp12x": [
+     "history",
+     "block"
+    ],
+    "qzpp11x": [
+     "block"
+    ],
+    "qzpp04x": [
+     "block"
+    ],
+    "qzdp05x": [
+     "block"
+    ],
+    "qzcp03x": [
+     "block"
+    ],
+    "qzup09x": [
+     "block"
+    ],
+    "qzcp06x": [
+     "block"
+    ],
+    "qzpp01x": [
+     "block"
+    ],
+    "qzrp08x": [
+     "block"
+    ],
+    "qzsp07x": [
+     "block"
+    ],
+    "qzpp03x": [
+     "block"
+    ],
+    "qzcp01x": [
+     "block"
+    ],
+    "qzrp09x": [
+     "block"
+    ],
+    "qzdp01x": [
+     "block"
+    ],
+    "qzdp06x": [
+     "block"
+    ],
+    "qzdp10x": [
+     "block"
+    ],
+    "qzrp07x": [
+     "block"
+    ],
+    "qzdp11x": [
+     "block"
+    ],
+    "qzpp02x": [
+     "block"
+    ],
+    "qzpp10x": [
+     "block"
+    ],
+    "qzsp08x": [
+     "block"
+    ],
+    "qzpp00x": [
+     "block"
+    ],
+    "qzdp03x": [
+     "block"
+    ],
+    "qzpp05x": [
+     "block"
+    ],
+    "qzdp04x": [
+     "block"
+    ],
+    "qzup07x": [
+     "block"
+    ],
+    "qzcp10x": [
+     "block"
+    ],
+    "qzcp04x": [
+     "block"
+    ],
+    "qzpp06x": [
+     "block"
+    ],
+    "qzcp05x": [
+     "block"
+    ],
+    "qzsp09x": [
+     "block"
+    ],
+    "qzdp02x": [
+     "block"
+    ],
+    "qzcp11x": [
+     "block"
+    ],
+    "qzcp02x": [
+     "block"
+    ],
+    "qzup08x": [
+     "block"
+    ]
+   },
+   "messages": 13,
+   "bytes": 352098
+  },
+  {
+   "step": "Pi's list: /resume, the session's name typed, Ctrl+D, Enter",
+   "at": "03:19:55",
+   "terminalUp": true,
+   "picked": " Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.\n[Extensions]\n  dist\n Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\nResume Session (Current Folder)                                                                                                  ◉ Current Folder | ○ All  Name: All  Sort: Threaded\ntab scope · re:<pattern> regex · \"phrase\" exact\nctrl+s sort · ctrl+n named · ctrl+d delete · ctrl+p path (off) · ctrl+r rename\n> cell12\n› cell12                                                                                                                                                                      23 now\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n~/work/shop (main)\n0.0%/200k (auto)                                                                                                                us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium\neidnara: 0 (0%)",
+   "asked": " Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\nResume Session (Current Folder)                                                                                                  ◉ Current Folder | ○ All  Name: All  Sort: Threaded\nDelete session? enter confirm · escape/ctrl+c cancel\n> cell12\n› cell12                                                                                                                                                                      23 now\n──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── [cut at 900 of 1136]",
+   "done": " Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\nResume Session (Current Folder)                                                                                                  ◉ Current Folder | ○ All  Name: All  Sort: Threaded\nSession deleted\n> cell12\n  No sessions in current folder. Press tab to view all.\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n~/work/shop (main)\n0.0%/200k (auto)                                                                                                           [cut at 900 of 974]",
+   "fileStands": false
+  }
+ ],
+ "session": "/data/tsw/tmp/h312.uuFAAx/p1/.pi/agent/sessions/--data-tsw-tmp-h312.uuFAAx-p1-work-shop--/2026-12-30T03-19-35-540Z_01a2c4f5-d773-7192-a82f-aa237091e291.jsonl",
+ "foldedAtTurn": 6,
+ "shownBefore": {
+  "compaction": [
+   "qzcp12x",
+   "qzdp12x",
+   "qzpp12x"
+  ],
+  "user-message": [
+   "qzcp12x",
+   "qzdp12x",
+   "qzpp12x"
+  ]
+ },
+ "toldInRpc": [],
+ "shownAfter": {
+  "no-file": []
+ },
+ "nextRequest": "no request of the conversation behind the withdrawal",
+ "readingsBehind": [],
+ "told": [],
+ "ended": "2026-12-30T03:19:56.847Z"
+}

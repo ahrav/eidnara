@@ -1,0 +1,50 @@
+
+  ┃                                                                                                                                         Deploy branch
+  ┃  Thanks. Please go on with the README of this project.
+  ┃                                                                                                                                         Context
+                                                                                                                                            14,590 tokens
+     Noted.                                                                                                                                 7% used
+                                                                                                                                            $0.02 spent
+     ▣  Build · Claude Haiku 4.5 (US) · 82ms
+
+                                                                                                                                              ▼ Eidnara                   v0.1.0
+
+                                                                                                                                             9.7% / 65%               15K / 150K
+
+                                                                                                                                             HistorySegments              9 (0%)
+                                                                                                                                             Everything else*         15K (100%)
+                                                                                                                                             * System prompt, tools, memory and
+                                                                                                                                             conversation, not measured apart.
+                                                                                                                                             Hygiene excludes reasoning.
+                                                                                                                                             Hygiene           0.0% · 0 / 12 tok
+
+                                                                                                                                             HistorySummarizer              idle
+                                                                                                                                             HistorySegments                   0
+
+                                                                                                                                             Memory
+                                                                                                                                             Memories        59 (1 marked stale)
+                                                                                                                                             Count of  …h312.uuFAAx/o1/work/shop
+
+                                                                                                                                             Stats
+                                                                                                                                             Total tokens                    15K
+
+
+                                                                                                                                            LSP
+                                                                                                                                            LSPs are disabled
+
+
+
+
+
+
+
+
+
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                                                           ~/work/shop:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h312.uuFAAx/o1/work/shop                                                            14.6K (7%) · $0.02  ctrl+p commands    • OpenCode 1.19.6
+

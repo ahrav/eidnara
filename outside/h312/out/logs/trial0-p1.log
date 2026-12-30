@@ -1,0 +1,5 @@
+opened 2026-12-30T03:03:13.487Z
+hello -> Noted.
+rule -> Noted.
+callers: refused-host,refused-host,refused-host,conversation,memory_capture,conversation,memory_capture
+told: ["[setStatus] eidnara: 0 (0%)","[setStatus] eidnara: 0 (0%) · off","[notify] This request went out without the project's memory: Eidnara's daemon is not up yet.","[setStatus] eidnara: 4.5K (3%) · off","[setStatus] eidnara: 4.5K (3%) · on","[setStatus] eidnara: 4.6K (3%) · on"]

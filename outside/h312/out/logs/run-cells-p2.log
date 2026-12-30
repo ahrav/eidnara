@@ -1,0 +1,14 @@
+CELL-DONE p2 cell-01-tree-A ok 03:44:05
+CELL-DONE p2 cell-02-tree-B ok 03:44:24
+CELL-DONE p2 cell-03-tree-C ok 03:44:48
+CELL-DONE p2 cell-04-fork-A ok 03:44:59
+CELL-DONE p2 cell-05-fork-B ok 03:45:06
+CELL-DONE p2 cell-06-fork-C ok 03:45:19
+CELL-DONE p2 cell-07-edit-A ok 03:45:48
+CELL-DONE p2 cell-08-edit-B ok 03:46:12
+CELL-DONE p2 cell-09-edit-C ok 03:46:42
+CELL-DONE p2 cell-10-delete-A ok 03:47:01
+CELL-DONE p2 cell-11-delete-B ok 03:47:17
+CELL-DONE p2 cell-12-delete-C ok 03:47:39
+CELL-DONE p2 cell-13-tree-W ok 03:48:01
+CELL-DONE p2 cell-14-delete-W ok 03:48:21

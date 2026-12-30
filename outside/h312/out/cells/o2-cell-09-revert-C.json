@@ -1,0 +1,342 @@
+{
+ "person": "o2",
+ "harness": "opencode",
+ "cell": {
+  "n": 9,
+  "nn": "09",
+  "t": "o",
+  "means": "revert",
+  "moment": "C",
+  "label": "cell-09-revert-C"
+ },
+ "began": "2026-12-30T03:46:24.943Z",
+ "steps": [
+  {
+   "step": "typed: the preference",
+   "at": "03:46:28",
+   "typed": "I prefer the qzpo09x palette for the charts of area toppo09.",
+   "answered": "Noted."
+  },
+  {
+   "step": "typed: the decision",
+   "at": "03:46:28",
+   "typed": "We decided that the release branch of area topdo09 is named qzdo09x.",
+   "answered": "Noted."
+  },
+  {
+   "step": "typed: the correction",
+   "at": "03:46:28",
+   "typed": "Deploy the service of area topco09 from the branch qzco09x from now on.",
+   "answered": "Noted."
+  },
+  {
+   "step": "wait: the three rules read for memory",
+   "at": "03:46:28",
+   "extractorNamed": 3,
+   "of": 3
+  },
+  {
+   "step": "filler until a summary stands in a request, and one turn more",
+   "at": "03:46:38",
+   "foldedAtTurn": 8,
+   "turns": [
+    "1:56567b/9m/sum0",
+    "2:122320b/11m/sum0",
+    "3:188073b/13m/sum0",
+    "4:253826b/15m/sum0",
+    "5:319579b/17m/sum0",
+    "6:385332b/19m/sum0",
+    "7:451085b/21m/sum0/S",
+    "8:451256b/13m/sum2",
+    "9:517009b/15m/sum2"
+   ]
+  },
+  {
+   "step": "the last request ahead of the withdrawal: where the marked words stand",
+   "at": "03:46:38",
+   "places": {
+    "qzpo09x": [
+     "history",
+     "block"
+    ],
+    "qzdo09x": [
+     "history",
+     "block"
+    ],
+    "qzco09x": [
+     "history",
+     "block"
+    ],
+    "qzdo02x": [
+     "block"
+    ],
+    "qzco01x": [
+     "block"
+    ],
+    "qzeo15x": [
+     "block"
+    ],
+    "qzeo14x": [
+     "block"
+    ],
+    "qzeo13x": [
+     "block"
+    ],
+    "qzpo03x": [
+     "block"
+    ],
+    "qzdo08x": [
+     "block"
+    ],
+    "qzpo08x": [
+     "block"
+    ],
+    "qzpo05x": [
+     "block"
+    ],
+    "qzco08x": [
+     "block"
+    ],
+    "qzeo18x": [
+     "block"
+    ],
+    "qzco07x": [
+     "block"
+    ],
+    "qzco06x": [
+     "block"
+    ],
+    "qzeo11x": [
+     "block"
+    ],
+    "qzeo17x": [
+     "block"
+    ],
+    "qzpo04x": [
+     "block"
+    ],
+    "qzeo16x": [
+     "block"
+    ],
+    "qzdo07x": [
+     "block"
+    ],
+    "qzpo07x": [
+     "block"
+    ],
+    "qzco04x": [
+     "block"
+    ],
+    "qzco03x": [
+     "block"
+    ],
+    "qzpo02x": [
+     "block"
+    ],
+    "qzdo06x": [
+     "block"
+    ],
+    "qzeo19x": [
+     "block"
+    ],
+    "qzdo01x": [
+     "block"
+    ],
+    "qzeo12x": [
+     "block"
+    ],
+    "qzdo03x": [
+     "block"
+    ],
+    "qzpo01x": [
+     "block"
+    ],
+    "qzeo10x": [
+     "block"
+    ],
+    "qzco05x": [
+     "block"
+    ],
+    "qzpo06x": [
+     "block"
+    ],
+    "qzdo05x": [
+     "block"
+    ],
+    "qzdo04x": [
+     "block"
+    ],
+    "qzeo20x": [
+     "block"
+    ],
+    "qzco02x": [
+     "block"
+    ]
+   },
+   "messages": 15,
+   "bytes": 517009
+  },
+  {
+   "step": "OpenCode's revert",
+   "at": "03:46:38",
+   "messages": {
+    "p": "msg_2c50e745d001ILkBIeaaUSXW0C",
+    "d": "msg_2c50e74b9001n3ncIgexHG6B3o",
+    "c": "msg_2c50e7522001qrWVek9PtRv9aP"
+   },
+   "userMessagesBehindTheRules": 9,
+   "serverSaid": [
+    "200 {\"id\":\"ses_d3af1966affessPdXqGV4KBCCq\",\"slug\":\"silent-ea [cut at 60 of 681]"
+   ]
+  },
+  {
+   "step": "the person goes on",
+   "at": "03:46:38",
+   "typed": "Thanks. Please go on with the README of this project.",
+   "answered": "Noted."
+  }
+ ],
+ "session": "ses_d3af1966affessPdXqGV4KBCCq",
+ "foldedAtTurn": 8,
+ "shownBefore": {
+  "user-message": [
+   "qzco09x",
+   "qzdo09x",
+   "qzpo09x"
+  ]
+ },
+ "shownAtWithdrawal": {
+  "reverted-user-message": [
+   "qzco09x",
+   "qzdo09x",
+   "qzpo09x"
+  ],
+  "revert-point": [
+   "msg_2c50e745d001ILkBIeaaUSXW0C"
+  ]
+ },
+ "shownAfter": {},
+ "nextRequest": {
+  "at": "2026-12-30T03:46:38.853Z",
+  "places": {
+   "qzdo02x": [
+    "block"
+   ],
+   "qzco01x": [
+    "block"
+   ],
+   "qzeo15x": [
+    "block"
+   ],
+   "qzeo14x": [
+    "block"
+   ],
+   "qzeo13x": [
+    "block"
+   ],
+   "qzpo03x": [
+    "block"
+   ],
+   "qzdo08x": [
+    "block"
+   ],
+   "qzpo08x": [
+    "block"
+   ],
+   "qzpo05x": [
+    "block"
+   ],
+   "qzco08x": [
+    "block"
+   ],
+   "qzeo18x": [
+    "block"
+   ],
+   "qzco07x": [
+    "block"
+   ],
+   "qzco06x": [
+    "block"
+   ],
+   "qzeo11x": [
+    "block"
+   ],
+   "qzeo17x": [
+    "block"
+   ],
+   "qzpo04x": [
+    "block"
+   ],
+   "qzeo16x": [
+    "block"
+   ],
+   "qzdo07x": [
+    "block"
+   ],
+   "qzpo07x": [
+    "block"
+   ],
+   "qzco04x": [
+    "block"
+   ],
+   "qzco03x": [
+    "block"
+   ],
+   "qzpo02x": [
+    "block"
+   ],
+   "qzdo06x": [
+    "block"
+   ],
+   "qzeo19x": [
+    "block"
+   ],
+   "qzdo01x": [
+    "block"
+   ],
+   "qzeo12x": [
+    "block"
+   ],
+   "qzdo03x": [
+    "block"
+   ],
+   "qzpo01x": [
+    "block"
+   ],
+   "qzeo10x": [
+    "block"
+   ],
+   "qzco05x": [
+    "block"
+   ],
+   "qzpo06x": [
+    "block"
+   ],
+   "qzdo05x": [
+    "block"
+   ],
+   "qzdo04x": [
+    "block"
+   ],
+   "qzeo20x": [
+    "block"
+   ],
+   "qzco02x": [
+    "block"
+   ]
+  },
+  "messages": 3,
+  "bytes": 56077,
+  "summaries": 0
+ },
+ "readingsBehind": [
+  {
+   "at": "2026-12-30T03:46:38.921Z",
+   "caller": "memory_capture",
+   "names": [],
+   "replaces": false
+  }
+ ],
+ "told": [],
+ "ended": "2026-12-30T03:46:41.447Z"
+}

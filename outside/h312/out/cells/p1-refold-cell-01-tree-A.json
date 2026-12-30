@@ -1,0 +1,96 @@
+{
+ "person": "p1",
+ "cellLabel": "cell-01-tree-A",
+ "at": "2026-12-30T03:35:56.494Z",
+ "foldedAt": 6,
+ "turns": [
+  {
+   "turn": 1,
+   "bytes": 23085,
+   "messages": 9,
+   "summaries": 0,
+   "requestHolds": {}
+  },
+  {
+   "turn": 2,
+   "bytes": 89077,
+   "messages": 11,
+   "summaries": 0,
+   "requestHolds": {}
+  },
+  {
+   "turn": 3,
+   "bytes": 154830,
+   "messages": 13,
+   "summaries": 0,
+   "requestHolds": {}
+  },
+  {
+   "turn": 4,
+   "bytes": 220583,
+   "messages": 15,
+   "summaries": 0,
+   "requestHolds": {}
+  },
+  {
+   "turn": 5,
+   "bytes": 286336,
+   "messages": 17,
+   "summaries": 0,
+   "requestHolds": {}
+  },
+  {
+   "turn": 6,
+   "bytes": 352240,
+   "messages": 14,
+   "summaries": 1,
+   "requestHolds": {
+    "qzpp01x": [
+     "block"
+    ],
+    "qzcp01x": [
+     "block"
+    ],
+    "qzdp01x": [
+     "block"
+    ]
+   }
+  },
+  {
+   "turn": 7,
+   "bytes": 417993,
+   "messages": 16,
+   "summaries": 1,
+   "requestHolds": {
+    "qzpp01x": [
+     "block"
+    ],
+    "qzcp01x": [
+     "block"
+    ],
+    "qzdp01x": [
+     "block"
+    ]
+   }
+  },
+  {
+   "turn": 8,
+   "bytes": 286781,
+   "messages": 10,
+   "summaries": 3,
+   "requestHolds": {
+    "qzpp01x": [
+     "block"
+    ],
+    "qzcp01x": [
+     "block"
+    ],
+    "qzdp01x": [
+     "block"
+    ]
+   }
+  }
+ ],
+ "harnessShows": [],
+ "told": []
+}

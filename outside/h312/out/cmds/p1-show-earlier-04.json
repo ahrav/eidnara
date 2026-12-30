@@ -1,0 +1,42 @@
+[
+ {
+  "at": "2026-12-30T03:41:52.166Z",
+  "typed": "/eidnara-memory-mark show mem_6e5c90f65ec634eb6e169d4fc05b75a2",
+  "said": "[notify] ## Eidnara Memory\n\nmem_6e5c90f65ec634eb6e169d4fc05b75a2 is an earlier version of mem_c41cb7645f1fe63cc7c83bb6a1131ac2; this answer is for the newest.\n- mem_c41cb7645f1fe63cc7c83bb6a1131ac2\n  block: User stated: Deploy the service of area topcp04 from the branch qzcp04x from now on.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c4f3-9df4-7316-813f-23f0fca6de25\n  message: 9e5d45fd\n  quoted sentence: \"Deploy the service of area topcp04 from the branch qzcp04x from now on.\"\n\nIt can enter the block.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.",
+  "toldBeside": [
+   "[notify] ## Eidnara Memory\n\nmem_6e5c90f65ec634eb6e169d4fc05b75a2 is an earlier version of mem_c41cb7645f1fe63cc7c83bb6a1131ac2; this answer is for the newest.\n- mem_c41cb7645f1fe63cc7c83bb6a1131ac2\n  block: User stated: Deploy the service of area topcp04 from the branch qzcp04x from now on.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c4f3-9df4-7316-813f-23f0fca6de25\n  message: 9e5d45fd\n  quoted sentence: \"Deploy the service of area topcp04 from the branch qzcp04x from now on.\"\n\nIt can enter the block.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`."
+  ]
+ },
+ {
+  "at": "2026-12-30T03:41:57.404Z",
+  "typed": "/eidnara-memory-mark list mem_6e5c90f65ec634eb6e169d4fc05b75a2",
+  "said": "[notify] ## Eidnara Memory\n\nmem_6e5c90f65ec634eb6e169d4fc05b75a2 is an earlier version of mem_c41cb7645f1fe63cc7c83bb6a1131ac2; this answer is for the newest.\n- mem_c41cb7645f1fe63cc7c83bb6a1131ac2\n  block: User stated: Deploy the service of area topcp04 from the branch qzcp04x from now on.",
+  "toldBeside": [
+   "[notify] ## Eidnara Memory\n\nmem_6e5c90f65ec634eb6e169d4fc05b75a2 is an earlier version of mem_c41cb7645f1fe63cc7c83bb6a1131ac2; this answer is for the newest.\n- mem_c41cb7645f1fe63cc7c83bb6a1131ac2\n  block: User stated: Deploy the service of area topcp04 from the branch qzcp04x from now on."
+  ]
+ },
+ {
+  "at": "2026-12-30T03:42:02.613Z",
+  "typed": "/eidnara-memory-mark show mem_c41cb7645f1fe63cc7c83bb6a1131ac2",
+  "said": "[notify] ## Eidnara Memory\n\n- mem_c41cb7645f1fe63cc7c83bb6a1131ac2\n  block: User stated: Deploy the service of area topcp04 from the branch qzcp04x from now on.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c4f3-9df4-7316-813f-23f0fca6de25\n  message: 9e5d45fd\n  quoted sentence: \"Deploy the service of area topcp04 from the branch qzcp04x from now on.\"\n\nIt can enter the block.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.",
+  "toldBeside": [
+   "[notify] ## Eidnara Memory\n\n- mem_c41cb7645f1fe63cc7c83bb6a1131ac2\n  block: User stated: Deploy the service of area topcp04 from the branch qzcp04x from now on.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c4f3-9df4-7316-813f-23f0fca6de25\n  message: 9e5d45fd\n  quoted sentence: \"Deploy the service of area topcp04 from the branch qzcp04x from now on.\"\n\nIt can enter the block.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`."
+  ]
+ },
+ {
+  "at": "2026-12-30T03:42:07.839Z",
+  "typed": "/eidnara-memory-mark list qzep04x",
+  "said": "[notify] ## Eidnara Memory\n\nNo memory of /data/tsw/tmp/h312.uuFAAx/p1/work/shop has \"qzep04x\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+  "toldBeside": [
+   "[notify] ## Eidnara Memory\n\nNo memory of /data/tsw/tmp/h312.uuFAAx/p1/work/shop has \"qzep04x\". A rejected memory is not listed, and one that a correction replaced can be missing as well."
+  ]
+ },
+ {
+  "at": "2026-12-30T03:42:13.073Z",
+  "typed": "/eidnara-status",
+  "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Memory Project\n- /data/tsw/tmp/h312.uuFAAx/p1/work/shop\n- Memories: 41 (1 marked stale)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+  "toldBeside": [
+   "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Memory Project\n- /data/tsw/tmp/h312.uuFAAx/p1/work/shop\n- Memories: 41 (1 marked stale)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+  ]
+ }
+]

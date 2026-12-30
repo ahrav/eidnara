@@ -1,0 +1,107 @@
+=== Pi opened in the project 04:11:28
+ ▀▀█  v1.12.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+[Extensions]
+  dist
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/shop (main)
+0.0%/200k (auto)                                                                                                                us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 0 (0%)
+=== /resume, the name typed 04:11:31
+ ▀▀█  v1.12.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+[Extensions]
+  dist
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Resume Session (Current Folder)                                                                                                  ◉ Current Folder | ○ All  Name: All  Sort: Threaded
+tab scope · re:<pattern> regex · "phrase" exact
+ctrl+s sort · ctrl+n named · ctrl+d delete · ctrl+p path (off) · ctrl+r rename
+> cell16
+› cell16                                                                                                                                                                       9 now
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/shop (main)
+0.0%/200k (auto)                                                                                                                us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 0 (0%)
+=== Ctrl+D, Enter 04:11:34
+ ▀▀█  v1.12.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+[Extensions]
+  dist
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Resume Session (Current Folder)                                                                                                  ◉ Current Folder | ○ All  Name: All  Sort: Threaded
+Session deleted
+> cell16
+  No sessions in current folder. Press tab to view all.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/shop (main)
+0.0%/200k (auto)                                                                                                                us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 0 (0%)
+=== /eidnara-forget 04:11:39
+ ▀▀█  v1.12.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+[Extensions]
+  dist
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Pi has no file of these sessions any more. Which one is to be deleted in Eidnara too?
+ → 1. /data/tsw/tmp/h312.uuFAAx/p2/.pi/agent/sessions/--data-tsw-tmp-h312.uuFAAx-p2-work-shop--/2026-12-30T04-11-16-756Z_01a2c525-2993-7333-af34-ab638f55bb97.jsonl
+   2. /data/tsw/tmp/h312.uuFAAx/p2/.pi/agent/sessions/--data-tsw-tmp-h312.uuFAAx-p2-work-shop--/2026-12-30T03-48-01-847Z_01a2c50f-e0b6-7187-a27f-ab71f9bb666b.jsonl
+   3. /data/tsw/tmp/h312.uuFAAx/p2/.pi/agent/sessions/--data-tsw-tmp-h312.uuFAAx-p2-work-shop--/2026-12-30T03-47-17-791Z_01a2c50f-349e-73a3-ad2d-c8e23d77ddc6.jsonl
+   4. /data/tsw/tmp/h312.uuFAAx/p2/.pi/agent/sessions/--data-tsw-tmp-h312.uuFAAx-p2-work-shop--/2026-12-30T03-47-02-065Z_01a2c50e-f730-7762-b021-409f45739fad.jsonl
+   5. /data/tsw/tmp/h312.uuFAAx/p2/.pi/agent/sessions/--data-tsw-tmp-h312.uuFAAx-p2-work-shop--/2026-12-30T03-46-42-245Z_01a2c50e-a9c4-77c6-b30f-8f098213ec9c.jsonl
+ ↑↓ navigate  enter select  escape/ctrl+c cancel
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/shop (main)
+0.0%/200k (auto)                                                                                                                us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 0 (0%)
+=== Enter on the first of the list 04:11:41
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+[Extensions]
+  dist
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Pi has no file any more at:
+ 1. /data/tsw/tmp/h312.uuFAAx/p2/.pi/agent/sessions/--data-tsw-tmp-h312.uuFAAx-p2-work-shop--/2026-12-30T04-11-16-756Z_01a2c525-2993-7333-af34-ab638f55bb97.jsonl
+ The session's id is 01a2c525-2993-7333-af34-ab638f55bb97.
+ A file that you moved looks the same, and so does one on a disk that is not mounted now. If it can be either, answer no.
+ If this session is still open in another Pi, answer no and close that one first: it would store the session anew.
+ A yes deletes what Eidnara's daemon stored of this session: the summaries, the messages and the text that the model was shown. A message that still waits to be read for memory
+ goes with them. It does not come back. What stays: the memories made of what you typed there, the text of the agent's notes, a message or an output of a tool that a memory cites,
+ with source capture on also the records of failed commands, which can quote what a command printed, and your backups.
+ Type yes to delete:
+>
+ enter submit  escape/ctrl+c cancel
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/shop (main)
+0.0%/200k (auto)                                                                                                                us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 0 (0%)
+=== yes 04:11:45
+ ▀▀█  v1.12.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+[Extensions]
+  dist
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+  [/eidnara-forget]
+  ## Eidnara: Deleted Session
+  Deleted: 1. /data/tsw/tmp/h312.uuFAAx/p2/.pi/agent/sessions/--data-tsw-tmp-h312.uuFAAx-p2-work-shop--/2026-12-30T04-11-16-756Z_01a2c525-2993-7333-af34-ab638f55bb97.jsonl
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/shop (main)
+0.0%/200k (auto)                                                                                                                us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 0 (0%)

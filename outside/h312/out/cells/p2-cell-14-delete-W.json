@@ -1,0 +1,91 @@
+{
+ "person": "p2",
+ "harness": "pi",
+ "cell": {
+  "n": 14,
+  "nn": "14",
+  "t": "p",
+  "means": "delete",
+  "moment": "W",
+  "label": "cell-14-delete-W"
+ },
+ "began": "2026-12-30T03:48:01.654Z",
+ "steps": [
+  {
+   "step": "from here on the provider refuses a reading for memory (403)",
+   "at": "03:48:03"
+  },
+  {
+   "step": "typed: the preference",
+   "at": "03:48:03",
+   "typed": "I prefer the qzpp14x palette for the charts of area toppp14.",
+   "answered": "Noted."
+  },
+  {
+   "step": "typed: the decision",
+   "at": "03:48:04",
+   "typed": "We decided that the release branch of area topdp14 is named qzdp14x.",
+   "answered": "Noted."
+  },
+  {
+   "step": "typed: the correction",
+   "at": "03:48:04",
+   "typed": "Deploy the service of area topcp14 from the branch qzcp14x from now on.",
+   "answered": "Noted."
+  },
+  {
+   "step": "the readings for memory were refused and the messages wait",
+   "at": "03:48:05",
+   "refused": 3
+  },
+  {
+   "step": "the provider answers readings for memory again from here on",
+   "at": "03:48:14",
+   "refusedSoFar": 5
+  },
+  {
+   "step": "Pi's list: /resume, the session's name typed, Ctrl+D, Enter",
+   "at": "03:48:14",
+   "terminalUp": true,
+   "picked": "[Extensions]\n  dist\n Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.\n Warning: Eidnara could not read your last messages for memory: the provider refused the key. What still waits is tried again. `/eidnara-status` says how many.\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\nResume Session (Current Folder)                                                                                                  ◉ Current Folder | ○ All  Name: All  Sort: Threaded\ntab scope · re:<pattern> regex · \"phrase\" exact\nctrl+s sort · ctrl+n named · ctrl+d delete · ctrl+p path (off) · ctrl+r rename\n> cell14\n› cell14                                                                                                                                                                       9 now\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n~/work/shop (main)\n0.0%/200k (auto)                                                                                                                us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium\neidnara: 0 (0%) Memory capture: unconfirmed",
+   "asked": " Warning: Eidnara could not read your last messages for memory: the provider refused the key. What still waits is tried again. `/eidnara-status` says how many.\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\nResume Session (Current Folder)                                                                                                  ◉ Current Folder | ○ All  Name: All  Sort: Threaded\nDelete session? enter confirm · escape/ctrl+c cancel\n> cell14\n› cell14                                                                                                                                                                       9 now\n─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── [cut at 900 of 1189]",
+   "done": " Warning: Eidnara could not read your last messages for memory: the provider refused the key. What still waits is tried again. `/eidnara-status` says how many.\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\nResume Session (Current Folder)                                                                                                  ◉ Current Folder | ○ All  Name: All  Sort: Threaded\nSession deleted\n> cell14\n  No sessions in current folder. Press tab to view all.\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n~/work/shop (main)\n0.0%/200k (auto)                                                                                  [cut at 900 of 1027]",
+   "fileStands": false
+  }
+ ],
+ "session": "/data/tsw/tmp/h312.uuFAAx/p2/.pi/agent/sessions/--data-tsw-tmp-h312.uuFAAx-p2-work-shop--/2026-12-30T03-48-01-847Z_01a2c50f-e0b6-7187-a27f-ab71f9bb666b.jsonl",
+ "shownBefore": {
+  "user-message": [
+   "qzcp14x",
+   "qzdp14x",
+   "qzpp14x"
+  ]
+ },
+ "toldInRpc": [
+  "[notify] Eidnara could not read your last messages for memory: the provider refused the key. What still waits is tried again. `/eidnara-status` says how many."
+ ],
+ "shownAfter": {
+  "no-file": []
+ },
+ "nextRequest": "no request of the conversation behind the withdrawal",
+ "readingsBehind": [
+  {
+   "at": "2026-12-30T03:48:06.853Z",
+   "caller": "memory_capture",
+   "names": [
+    "qzpp14x"
+   ],
+   "replaces": false
+  },
+  {
+   "at": "2026-12-30T03:48:08.781Z",
+   "caller": "memory_capture",
+   "names": [],
+   "replaces": false
+  }
+ ],
+ "told": [
+  "[notify] Eidnara could not read your last messages for memory: the provider refused the key. What still waits is tried again. `/eidnara-status` says how many."
+ ],
+ "ended": "2026-12-30T03:48:21.374Z"
+}

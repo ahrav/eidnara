@@ -1,0 +1,206 @@
+{
+ "person": "o2",
+ "harness": "opencode",
+ "cell": {
+  "n": 8,
+  "nn": "08",
+  "t": "o",
+  "means": "revert",
+  "moment": "B",
+  "label": "cell-08-revert-B"
+ },
+ "began": "2026-12-30T03:46:15.581Z",
+ "steps": [
+  {
+   "step": "typed: the preference",
+   "at": "03:46:19",
+   "typed": "I prefer the qzpo08x palette for the charts of area toppo08.",
+   "answered": "Noted."
+  },
+  {
+   "step": "typed: the decision",
+   "at": "03:46:19",
+   "typed": "We decided that the release branch of area topdo08 is named qzdo08x.",
+   "answered": "Noted."
+  },
+  {
+   "step": "typed: the correction",
+   "at": "03:46:19",
+   "typed": "Deploy the service of area topco08 from the branch qzco08x from now on.",
+   "answered": "Noted."
+  },
+  {
+   "step": "wait: the three rules read for memory",
+   "at": "03:46:19",
+   "extractorNamed": 3,
+   "of": 3
+  },
+  {
+   "step": "OpenCode's revert",
+   "at": "03:46:22",
+   "messages": {
+    "p": "msg_2c50e4fa9001fSPC99Cb2cnGs9",
+    "d": "msg_2c50e5006001EDo0ciLHaL1bEq",
+    "c": "msg_2c50e506e001Xe58T8qV84ushZ"
+   },
+   "userMessagesBehindTheRules": 2,
+   "serverSaid": [
+    "200 {\"id\":\"ses_d3af1bb07ffeAPrN1wQ013XScX\",\"slug\":\"calm-cany [cut at 60 of 676]"
+   ]
+  },
+  {
+   "step": "the person goes on",
+   "at": "03:46:22",
+   "typed": "Thanks. Please go on with the README of this project.",
+   "answered": "Noted."
+  }
+ ],
+ "session": "ses_d3af1bb07ffeAPrN1wQ013XScX",
+ "shownBefore": {
+  "user-message": [
+   "qzco08x",
+   "qzdo08x",
+   "qzpo08x"
+  ]
+ },
+ "shownAtWithdrawal": {
+  "reverted-user-message": [
+   "qzco08x",
+   "qzdo08x",
+   "qzpo08x"
+  ],
+  "revert-point": [
+   "msg_2c50e4fa9001fSPC99Cb2cnGs9"
+  ]
+ },
+ "shownAfter": {},
+ "nextRequest": {
+  "at": "2026-12-30T03:46:22.348Z",
+  "places": {
+   "qzdo02x": [
+    "block"
+   ],
+   "qzeo09x": [
+    "block"
+   ],
+   "qzco01x": [
+    "block"
+   ],
+   "qzeo15x": [
+    "block"
+   ],
+   "qzeo14x": [
+    "block"
+   ],
+   "qzeo13x": [
+    "block"
+   ],
+   "qzpo03x": [
+    "block"
+   ],
+   "qzpo05x": [
+    "block"
+   ],
+   "qzeo18x": [
+    "block"
+   ],
+   "qzco07x": [
+    "block"
+   ],
+   "qzco06x": [
+    "block"
+   ],
+   "qzeo11x": [
+    "block"
+   ],
+   "qzeo17x": [
+    "block"
+   ],
+   "qzpo04x": [
+    "block"
+   ],
+   "qzeo16x": [
+    "block"
+   ],
+   "qzdo07x": [
+    "block"
+   ],
+   "qzpo07x": [
+    "block"
+   ],
+   "qzco04x": [
+    "block"
+   ],
+   "qzco03x": [
+    "block"
+   ],
+   "qzpo02x": [
+    "block"
+   ],
+   "qzdo06x": [
+    "block"
+   ],
+   "qzeo19x": [
+    "block"
+   ],
+   "qzdo01x": [
+    "block"
+   ],
+   "qzeo12x": [
+    "block"
+   ],
+   "qzdo03x": [
+    "block"
+   ],
+   "qzpo01x": [
+    "block"
+   ],
+   "qzeo10x": [
+    "block"
+   ],
+   "qzco05x": [
+    "block"
+   ],
+   "qzpo06x": [
+    "block"
+   ],
+   "qzdo05x": [
+    "block"
+   ],
+   "qzdo04x": [
+    "block"
+   ],
+   "qzeo20x": [
+    "block"
+   ],
+   "qzco02x": [
+    "block"
+   ]
+  },
+  "messages": 3,
+  "bytes": 55838,
+  "summaries": 0
+ },
+ "readingsBehind": [
+  {
+   "at": "2026-12-30T03:46:22.305Z",
+   "caller": "memory_capture",
+   "names": [],
+   "replaces": false
+  },
+  {
+   "at": "2026-12-30T03:46:22.396Z",
+   "caller": "memory_capture",
+   "names": [],
+   "replaces": false
+  },
+  {
+   "at": "2026-12-30T03:46:22.465Z",
+   "caller": "memory_capture",
+   "names": [],
+   "replaces": false
+  }
+ ],
+ "told": [],
+ "ended": "2026-12-30T03:46:24.942Z"
+}

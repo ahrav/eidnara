@@ -1,0 +1,82 @@
+{
+ "person": "o2",
+ "harness": "opencode",
+ "cell": {
+  "n": 20,
+  "nn": "20",
+  "t": "o",
+  "means": "delete",
+  "moment": "W",
+  "label": "cell-20-delete-W"
+ },
+ "began": "2026-12-30T03:48:47.473Z",
+ "steps": [
+  {
+   "step": "from here on the provider refuses a reading for memory (403)",
+   "at": "03:48:51"
+  },
+  {
+   "step": "typed: the preference",
+   "at": "03:48:51",
+   "typed": "I prefer the qzpo20x palette for the charts of area toppo20.",
+   "answered": "Noted."
+  },
+  {
+   "step": "typed: the decision",
+   "at": "03:48:51",
+   "typed": "We decided that the release branch of area topdo20 is named qzdo20x.",
+   "answered": "Noted."
+  },
+  {
+   "step": "typed: the correction",
+   "at": "03:48:51",
+   "typed": "Deploy the service of area topco20 from the branch qzco20x from now on.",
+   "answered": "Noted."
+  },
+  {
+   "step": "the readings for memory were refused and the messages wait",
+   "at": "03:48:53",
+   "refused": 3
+  },
+  {
+   "step": "OpenCode's delete",
+   "at": "03:48:53",
+   "messages": {
+    "p": "msg_2c510a36a0016ge5et428TZ2y3",
+    "d": "msg_2c510a3cc001Bdo51SEZqR1QLU",
+    "c": "msg_2c510a447001xq3dxW6i3rhCXQ"
+   },
+   "userMessagesBehindTheRules": 0,
+   "serverSaid": [
+    "delete: 200 true"
+   ]
+  },
+  {
+   "step": "the provider answers readings for memory again from here on",
+   "at": "03:48:53",
+   "refusedSoFar": 3
+  }
+ ],
+ "session": "ses_d3aef69acffevIyQCKh9c2uDLr",
+ "shownBefore": {
+  "user-message": [
+   "qzco20x",
+   "qzdo20x",
+   "qzpo20x"
+  ]
+ },
+ "shownAtWithdrawal": {
+  "session-gone": [
+   "404 {\"name\":\"NotFoundError\",\"data\":{\"message\":\"Session not found: ses_d3aef69acffevIyQCKh9c2uDLr\"}}"
+  ]
+ },
+ "shownAfter": {
+  "session-gone": [
+   "404 {\"name\":\"NotFoundError\",\"data\":{\"message\":\"Session not found: ses_d3aef69acffevIyQCKh9c2uDLr\"}}"
+  ]
+ },
+ "nextRequest": "no request of the conversation behind the withdrawal",
+ "readingsBehind": [],
+ "told": [],
+ "ended": "2026-12-30T03:49:00.131Z"
+}

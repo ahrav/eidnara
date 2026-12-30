@@ -1,0 +1,50 @@
+
+
+                                                                                                                                             ┃                                   ┃
+                                                                                                                                             ┃  The current session was deleted  ┃
+                                                                                                                                             ┃                                   ┃
+
+
+
+
+
+
+
+
+
+                                                  Sessions                                                                     esc
+
+                                                  Search
+
+                                                  Today
+                                                  Deploy branch
+                                                  Deploy branch
+                                                  New session - 2026-12-30T04:15:45.983Z
+                                                  Deploy branch
+                                                  Deploy branch
+                                                  Deploy branch
+                                                  Deploy branch
+                                                  Deploy branch
+                                                  Deploy branch
+                                                  Deploy branch
+                                                  Deploy branch
+                                                  Deploy branch
+                                                  Deploy branch
+                                                  Deploy branch
+                                                  Deploy branch
+                                                  Deploy branch
+                                                  Deploy branch
+                                                  Deploy branch
+
+                                                  pin/unpin ctrl+f  delete ctrl+d  rename ctrl+r
+
+
+
+
+
+
+
+
+
+  ~/work/shop:main                                                                                                                                                          1.19.6
+

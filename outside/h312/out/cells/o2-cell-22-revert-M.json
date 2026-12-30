@@ -1,0 +1,489 @@
+{
+ "person": "o2",
+ "harness": "opencode",
+ "cell": {
+  "n": 22,
+  "nn": "22",
+  "t": "o",
+  "means": "revert",
+  "moment": "M",
+  "label": "cell-22-revert-M"
+ },
+ "began": "2026-12-30T03:58:41.171Z",
+ "steps": [
+  {
+   "step": "a turn ahead of the rules",
+   "at": "03:58:44",
+   "typed": "The early1 module reads the ledger of area early1keep.",
+   "answered": "Noted."
+  },
+  {
+   "step": "a turn ahead of the rules",
+   "at": "03:58:44",
+   "typed": "The early2 module reads the ledger of area early2keep.",
+   "answered": "Noted."
+  },
+  {
+   "step": "typed: the preference",
+   "at": "03:58:44",
+   "typed": "I prefer the qzpo22x palette for the charts of area toppo22.",
+   "answered": "Noted."
+  },
+  {
+   "step": "typed: the decision",
+   "at": "03:58:45",
+   "typed": "We decided that the release branch of area topdo22 is named qzdo22x.",
+   "answered": "Noted."
+  },
+  {
+   "step": "typed: the correction",
+   "at": "03:58:45",
+   "typed": "Deploy the service of area topco22 from the branch qzco22x from now on.",
+   "answered": "Noted."
+  },
+  {
+   "step": "wait: the three rules read for memory",
+   "at": "03:58:45",
+   "extractorNamed": 3,
+   "of": 3
+  },
+  {
+   "step": "filler until a summary stands in a request, and one turn more",
+   "at": "03:58:55",
+   "foldedAtTurn": 8,
+   "turns": [
+    "1:59673b/17m/sum0",
+    "2:125426b/19m/sum0",
+    "3:191179b/21m/sum0",
+    "4:256932b/23m/sum0",
+    "5:322685b/25m/sum0",
+    "6:388438b/27m/sum0",
+    "7:454191b/29m/sum0/S",
+    "8:519755b/17m/sum3",
+    "9:585508b/19m/sum3"
+   ]
+  },
+  {
+   "step": "the last request ahead of the withdrawal: where the marked words stand",
+   "at": "03:58:55",
+   "places": {
+    "qzpo22x": [
+     "history",
+     "block"
+    ],
+    "qzdo22x": [
+     "history",
+     "block"
+    ],
+    "qzco22x": [
+     "history",
+     "block"
+    ],
+    "qzco10x": [
+     "block"
+    ],
+    "qzco19x": [
+     "block"
+    ],
+    "qzdo02x": [
+     "block"
+    ],
+    "qzuo14x": [
+     "block"
+    ],
+    "qzdo17x": [
+     "block"
+    ],
+    "qzdo12x": [
+     "block"
+    ],
+    "qzpo10x": [
+     "block"
+    ],
+    "qzdo09x": [
+     "block"
+    ],
+    "qzco01x": [
+     "block"
+    ],
+    "qzpo11x": [
+     "block"
+    ],
+    "qzro13x": [
+     "block"
+    ],
+    "qzpo03x": [
+     "block"
+    ],
+    "qzdo08x": [
+     "block"
+    ],
+    "qzpo17x": [
+     "block"
+    ],
+    "qzpo08x": [
+     "block"
+    ],
+    "qzpo05x": [
+     "block"
+    ],
+    "qzco18x": [
+     "block"
+    ],
+    "qzco08x": [
+     "block"
+    ],
+    "qzco07x": [
+     "block"
+    ],
+    "qzdo18x": [
+     "block"
+    ],
+    "qzco06x": [
+     "block"
+    ],
+    "qzpo19x": [
+     "block"
+    ],
+    "qzco12x": [
+     "block"
+    ],
+    "qzpo04x": [
+     "block"
+    ],
+    "qzeo16x": [
+     "block"
+    ],
+    "qzdo07x": [
+     "block"
+    ],
+    "qzpo07x": [
+     "block"
+    ],
+    "qzco11x": [
+     "block"
+    ],
+    "qzdo19x": [
+     "block"
+    ],
+    "qzro14x": [
+     "block"
+    ],
+    "qzco04x": [
+     "block"
+    ],
+    "qzco17x": [
+     "block"
+    ],
+    "qzco03x": [
+     "block"
+    ],
+    "qzco09x": [
+     "block"
+    ],
+    "qzpo02x": [
+     "block"
+    ],
+    "qzdo06x": [
+     "block"
+    ],
+    "qzdo01x": [
+     "block"
+    ],
+    "qzdo03x": [
+     "block"
+    ],
+    "qzdo10x": [
+     "block"
+    ],
+    "qzpo01x": [
+     "block"
+    ],
+    "qzso14x": [
+     "block"
+    ],
+    "qzco05x": [
+     "block"
+    ],
+    "qzpo06x": [
+     "block"
+    ],
+    "qzpo09x": [
+     "block"
+    ],
+    "qzuo15x": [
+     "block"
+    ],
+    "qzdo11x": [
+     "block"
+    ],
+    "qzso15x": [
+     "block"
+    ],
+    "qzuo13x": [
+     "block"
+    ],
+    "qzdo05x": [
+     "block"
+    ],
+    "qzpo12x": [
+     "block"
+    ],
+    "qzso13x": [
+     "block"
+    ],
+    "qzdo04x": [
+     "block"
+    ],
+    "qzro15x": [
+     "block"
+    ],
+    "qzeo20x": [
+     "block"
+    ],
+    "qzpo18x": [
+     "block"
+    ],
+    "qzco02x": [
+     "block"
+    ]
+   },
+   "messages": 19,
+   "bytes": 585508
+  },
+  {
+   "step": "OpenCode's revert",
+   "at": "03:58:55",
+   "messages": {
+    "p": "msg_2c519b0db001FwbewhERwnMvll",
+    "d": "msg_2c519b15c001eJbcXHh7qlqMuX",
+    "c": "msg_2c519b1d3001d7pGGIthAeUeHh"
+   },
+   "userMessagesBehindTheRules": 11,
+   "serverSaid": [
+    "200 {\"id\":\"ses_d3ae65a7fffeZ1q6jFFRqJebPr\",\"slug\":\"curious-s [cut at 60 of 692]"
+   ]
+  },
+  {
+   "step": "the person goes on",
+   "at": "03:58:55",
+   "typed": "Thanks. Please go on with the README of this project.",
+   "answered": "Noted."
+  }
+ ],
+ "session": "ses_d3ae65a7fffeZ1q6jFFRqJebPr",
+ "foldedAtTurn": 8,
+ "shownBefore": {
+  "user-message": [
+   "qzco22x",
+   "qzdo22x",
+   "qzpo22x"
+  ]
+ },
+ "shownAtWithdrawal": {
+  "reverted-user-message": [
+   "qzco22x",
+   "qzdo22x",
+   "qzpo22x"
+  ],
+  "revert-point": [
+   "msg_2c519b0db001FwbewhERwnMvll"
+  ]
+ },
+ "shownAfter": {},
+ "nextRequest": {
+  "at": "2026-12-30T03:58:55.586Z",
+  "places": {
+   "qzco10x": [
+    "block"
+   ],
+   "qzco19x": [
+    "block"
+   ],
+   "qzdo02x": [
+    "block"
+   ],
+   "qzuo14x": [
+    "block"
+   ],
+   "qzdo17x": [
+    "block"
+   ],
+   "qzdo12x": [
+    "block"
+   ],
+   "qzpo10x": [
+    "block"
+   ],
+   "qzdo09x": [
+    "block"
+   ],
+   "qzco01x": [
+    "block"
+   ],
+   "qzpo11x": [
+    "block"
+   ],
+   "qzro13x": [
+    "block"
+   ],
+   "qzpo03x": [
+    "block"
+   ],
+   "qzdo08x": [
+    "block"
+   ],
+   "qzpo22x": [
+    "block"
+   ],
+   "qzpo17x": [
+    "block"
+   ],
+   "qzpo08x": [
+    "block"
+   ],
+   "qzpo05x": [
+    "block"
+   ],
+   "qzco18x": [
+    "block"
+   ],
+   "qzco08x": [
+    "block"
+   ],
+   "qzco07x": [
+    "block"
+   ],
+   "qzdo18x": [
+    "block"
+   ],
+   "qzco06x": [
+    "block"
+   ],
+   "qzpo19x": [
+    "block"
+   ],
+   "qzco12x": [
+    "block"
+   ],
+   "qzpo04x": [
+    "block"
+   ],
+   "qzeo16x": [
+    "block"
+   ],
+   "qzdo07x": [
+    "block"
+   ],
+   "qzco22x": [
+    "block"
+   ],
+   "qzpo07x": [
+    "block"
+   ],
+   "qzco11x": [
+    "block"
+   ],
+   "qzdo19x": [
+    "block"
+   ],
+   "qzro14x": [
+    "block"
+   ],
+   "qzco04x": [
+    "block"
+   ],
+   "qzco17x": [
+    "block"
+   ],
+   "qzco03x": [
+    "block"
+   ],
+   "qzco09x": [
+    "block"
+   ],
+   "qzpo02x": [
+    "block"
+   ],
+   "qzdo06x": [
+    "block"
+   ],
+   "qzdo01x": [
+    "block"
+   ],
+   "qzdo03x": [
+    "block"
+   ],
+   "qzdo22x": [
+    "block"
+   ],
+   "qzdo10x": [
+    "block"
+   ],
+   "qzpo01x": [
+    "block"
+   ],
+   "qzso14x": [
+    "block"
+   ],
+   "qzco05x": [
+    "block"
+   ],
+   "qzpo06x": [
+    "block"
+   ],
+   "qzpo09x": [
+    "block"
+   ],
+   "qzuo15x": [
+    "block"
+   ],
+   "qzdo11x": [
+    "block"
+   ],
+   "qzso15x": [
+    "block"
+   ],
+   "qzuo13x": [
+    "block"
+   ],
+   "qzdo05x": [
+    "block"
+   ],
+   "qzpo12x": [
+    "block"
+   ],
+   "qzso13x": [
+    "block"
+   ],
+   "qzdo04x": [
+    "block"
+   ],
+   "qzro15x": [
+    "block"
+   ],
+   "qzeo20x": [
+    "block"
+   ],
+   "qzpo18x": [
+    "block"
+   ],
+   "qzco02x": [
+    "block"
+   ]
+  },
+  "messages": 3,
+  "bytes": 59066,
+  "summaries": 1
+ },
+ "readingsBehind": [
+  {
+   "at": "2026-12-30T03:58:55.668Z",
+   "caller": "memory_capture",
+   "names": [],
+   "replaces": false
+  }
+ ],
+ "told": [],
+ "ended": "2026-12-30T03:58:58.182Z"
+}

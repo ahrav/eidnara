@@ -1,0 +1,10 @@
+turn 1 1285 ms answer 65610 conv 52011b/3m/sum0 others memory_capture,memory_capture,memory_capture
+turn 2 888 ms answer 65610 conv 117762b/5m/sum0 others memory_capture,memory_capture
+turn 3 899 ms answer 65610 conv 183513b/7m/sum0 others memory_capture,memory_capture
+turn 4 895 ms answer 65610 conv 249264b/9m/sum0 others memory_capture,memory_capture
+turn 5 896 ms answer 65610 conv 315017b/11m/sum0 others memory_capture,memory_capture
+turn 6 910 ms answer 65610 conv 380770b/13m/sum0 others memory_capture,memory_capture
+turn 7 900 ms answer 65610 conv 446523b/15m/sum0 others memory_capture,memory_capture,history_summarizer
+turn 8 918 ms answer 65610 conv 446539b/13m/sum1 others memory_capture,memory_capture
+FOLDED at turn 8
+told: []
