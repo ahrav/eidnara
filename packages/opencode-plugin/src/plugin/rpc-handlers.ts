@@ -76,6 +76,7 @@ import {
 import { beginsWithMemories, blockMemoryCount, countMemories } from "../shared/memory-list";
 import { memoryRoots, shownRootEnd, youngCheckoutNotice } from "../shared/memory-project";
 import { modelUsageLines } from "../shared/model-usage";
+import { getSdkWindowUnderFloor } from "../shared/models-dev-cache";
 import type { EidnaraRpcServer } from "../shared/rpc-server";
 import type { SidebarSnapshot, StatusDetail } from "../shared/rpc-types";
 import { awsCredentialsHealth, formatAwsCredentialsHealth } from "../shared/source-health";
@@ -784,6 +785,10 @@ export function buildStatusDetail(
                 activeModel.providerID,
                 activeModel.modelID,
                 liveSessionState.modelLimits,
+            );
+            detail.windowUnderFloor = getSdkWindowUnderFloor(
+                liveSessionState.modelLimits,
+                activeModel,
             );
         }
 
