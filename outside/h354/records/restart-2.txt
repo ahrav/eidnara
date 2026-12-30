@@ -1,0 +1,25 @@
+## (the daemon is ended with SIGTERM and started again on the same data root)
+daemon up again, pid 26752
+## T11 the same create again behind a restart of the daemon (sess-1 call-1)
+call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-1 toolCallId=call-1 action=create args={"category":"PROJECT_RULES","content":"Deploys go out on Tuesdays only."}
+{"answer":"{\"action\":\"create\",\"outcome\":\"already applied\",\"commitSeq\":2,\"knownAsOf\":2,\"objectId\":\"mem_72e4d22b66324b512bfc5be68c9f8f72\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_72e4d22b66324b512bfc5be68c9f8f72\"]}"}
+count: {"memories":8,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## A7 the archive again behind the restart (sess-3 call-20)
+call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-3 toolCallId=call-20 action=archive args={"objectId":"mem_ad23d25b4dd9d5d0944879855e641cdc","reason":"the staging database is gone"}
+{"answer":"{\"action\":\"archive\",\"outcome\":\"already applied\",\"commitSeq\":7,\"knownAsOf\":7,\"note\":\"The memory is hidden from every list, search and read. No action of this tool brings it back. Its text stays stored until the user erases it.\",\"objects\":[\"mem_ad23d25b4dd9d5d0944879855e641cdc\"]}"}
+count: {"memories":8,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## Z10 id 0 again behind the restart: create B (sess-9)
+call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-9 toolCallId=0 action=create args={"category":"CONSTRAINTS","content":"Never force-push to the release branch."}
+{"answer":"Error: The operation key was already used."}
+count: {"memories":8,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## S12 the seeding put again behind the restart
+statement: {"workspace":"ws-a","directory":"/data/tsw/tmp/h354.zNa8wu/proj/alpha","existing_project":true,"write":{"put":{"name":"n1","memory":{"category":"FACT","summary":"the harbor opens at six","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+stdout: {"object_id":"mem_bc647286e140cb4bd688a7014fd64610","revision":1}
+stderr: 
+status: 0
+## the daemon's log, whole
+Error: "another direct-host fixture is live at this state root; its control socket still accepts connections"
+2026-12-30T18:18:49Z daemon: the user's configuration file /data/tsw/tmp/h354.zNa8wu/cfg/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-30T18:18:49Z daemon: memory_reviewer activation gate closed: no activation record
+2026-12-30T18:19:06Z daemon: the user's configuration file /data/tsw/tmp/h354.zNa8wu/cfg/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-30T18:19:06Z daemon: memory_reviewer activation gate closed: no activation record

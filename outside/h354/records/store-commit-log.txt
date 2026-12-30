@@ -1,0 +1,22 @@
+1|plugin|39cf26b38ba65f94b2e3d801...|portable-seeder|portable_seed|2026-12-30 17:55:05
+2|plugin|8d7e5054f6244befd59cb66f...|agent:pi|call-1|2026-12-30 17:55:05
+3|plugin|8d7e5054f6244befd59cb66f...|agent:pi|call-2|2026-12-30 17:55:06
+4|plugin|8d7e5054f6244befd59cb66f...|agent:pi|call-1|2026-12-30 17:55:06
+5|plugin|8d7e5054f6244befd59cb66f...|agent:pi|call-9|2026-12-30 17:59:25
+6|plugin|8d7e5054f6244befd59cb66f...|agent:pi|call-10|2026-12-30 17:59:25
+7|plugin|8d7e5054f6244befd59cb66f...|agent:pi|call-20 reason: the staging database is gone|2026-12-30 17:59:43
+8|plugin|8d7e5054f6244befd59cb66f...|agent:pi|0|2026-12-30 17:59:44
+9|plugin|8d7e5054f6244befd59cb66f...|agent:pi|call-x|2026-12-30 17:59:59
+10|plugin|8d7e5054f6244befd59cb66f...|agent:pi||2026-12-30 17:59:59
+11|plugin|8d7e5054f6244befd59cb66f...|agent:opencode|0|2026-12-30 18:06:41
+12|plugin|8d7e5054f6244befd59cb66f...|user:pi|/eidnara-memory-mark mark_stale mem_72e4d22b66324b512bfc5be6|2026-12-30 18:09:37
+13|plugin|8d7e5054f6244befd59cb66f...|user:pi|/eidnara-memory-mark mark_stale mem_72e4d22b66324b512bfc5be6|2026-12-30 18:09:37
+14|plugin|8d7e5054f6244befd59cb66f...|user:opencode|/eidnara-memory-mark mark_stale mem_72e4d22b66324b512bfc5be6|2026-12-30 18:09:37
+15|plugin|8d7e5054f6244befd59cb66f...|user:pi|/eidnara-memory-mark mark_stale mem_72e4d22b66324b512bfc5be6|2026-12-30 18:09:37
+16|plugin|8d7e5054f6244befd59cb66f...|user:pi|/eidnara-memory-mark explicit_reject mem_72e4d22b66324b512bf|2026-12-30 18:09:38
+17|plugin|8d7e5054f6244befd59cb66f...|user:opencode|/eidnara-memory-mark explicit_reject mem_72e4d22b66324b512bf|2026-12-30 18:09:38
+18|eidnara-host|8d7e5054f6244befd59cb66f...|operator|workspace_erase_record|2026-12-30 18:10:35
+19|eidnara-host|8d7e5054f6244befd59cb66f...|operator|workspace_erase_record|2026-12-30 18:10:35
+20|eidnara-host|8d7e5054f6244befd59cb66f...|operator|workspace_erase_record|2026-12-30 18:10:35
+21|plugin|8d7e5054f6244befd59cb66f...|agent:pi|call-y|2026-12-30 18:10:35
+22|plugin|8d7e5054f6244befd59cb66f...|portable-seeder|portable_seed|2026-12-30 18:18:05

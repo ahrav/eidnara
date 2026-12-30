@@ -10,8 +10,8 @@ host() { local root=$1; shift; run "$root" "$HOSTBIN" "$@"; }
 # up <root>: start the fixture daemon on the root and wait for its ready line and for the store
 up() {
   local root=$1; mkdir -p -m 700 "$root"
-  ( cd "$S" && run "$root" "$FIXTURE" --state-root "$root" > "$root.out" 2> "$root.err" & echo $! > "$root.pid" )
-  for i in $(seq 1 600); do grep -q '"status":"ready"' "$root.out" 2>/dev/null && break; sleep 0.1; done
+  ( cd "$S" && exec env -i PATH=/opt/node/line-24/bin:/usr/bin:/bin HOME=$S/home XDG_CONFIG_HOME=$S/cfg XDG_DATA_HOME="$root" "$FIXTURE" --state-root "$root" > "$root.out" 2>> "$root.err" ) & echo $! > "$root.pid"
+  for i in $(seq 1 600); do grep -q "\"status\":\"ready\"" "$root.out" 2>/dev/null && break; sleep 0.1; done
   grep -q '"status":"ready"' "$root.out" || { echo "daemon not ready"; return 1; }
   touch "$root/eidnara/portable-seeding.marker"
   for i in $(seq 1 600); do

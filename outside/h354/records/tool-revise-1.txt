@@ -30,3 +30,7 @@ count: {"memories":4,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tm
 call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-3 toolCallId=call-10 action=revise args={"objectId":"mem_bf93dd803f655f886724fbb9474ef012","content":"The staging database listens on port 5434.","reason":"moved again"}
 {"threw":"MemoryInputError: memory not found or not visible from this project: mem_bf93dd803f655f886724fbb9474ef012. A call with this tool-call id has already written mem_ad23d25b4dd9d5d0944879855e641cdc. That write could not be matched with this request; a secret that is masked in the stored text is one cause. Read mem_ad23d25b4dd9d5d0944879855e641cdc with eidnara_memory get before you write again."}
 count: {"memories":4,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## V8 the first revise again (sess-3 call-10), now that the memory it wrote has been archived (A1)
+call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-3 toolCallId=call-10 action=revise args={"objectId":"mem_bf93dd803f655f886724fbb9474ef012","content":"The staging database listens on port 5434.","reason":"the port moved"}
+{"threw":"MemoryInputError: memory not found or not visible from this project: mem_bf93dd803f655f886724fbb9474ef012"}
+count: {"memories":8,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}

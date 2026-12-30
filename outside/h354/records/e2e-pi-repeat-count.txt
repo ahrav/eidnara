@@ -1,0 +1,17 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/repeated-tool-call-id-pi.test.ts:
+request 0: user:text: user:text: user:text:
+request 1: user:text: user:text: user:text: assistant:tool_use:0 user:tool_result:0
+request 0: user:text: user:text: user:text: assistant:tool_use:0 user:tool_result:0 assistant:text: user:text:
+request 1: user:text: user:text: user:text: assistant:tool_use:0 user:tool_result:0 assistant:text: user:text:
+first answer: {"action":"create","outcome":"applied","commitSeq":1,"knownAsOf":1,"objectId":"mem_e9d3e866c664defc12fe5a25ccced533","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_e9d3e866c664defc12fe5a25ccced533"]}
+second answer: {"action":"create","outcome":"applied","commitSeq":1,"knownAsOf":1,"objectId":"mem_e9d3e866c664defc12fe5a25ccced533","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_e9d3e866c664defc12fe5a25ccced533"]}
+workspace show: {"memories":1,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/pi-e2e-1798653802907-p8gjv7/work"} eidnara-host workspace: read; nothing was written
+(pass) Pi memory tool under a provider whose tool-call ids repeat > stores the second turn's memory though its call carries the first turn's id [1329.64ms]
+
+ 1 pass
+ 0 fail
+ 3 expect() calls
+Ran 1 test across 1 file. [1.71s]
+exit 0
