@@ -82,7 +82,9 @@ const MAX_UNKNOWN_RESENDS: usize = 8;
 /// - `workspace erase-record --workspace <id> --key <key> --operator portable-conformance`, with `--directory <dir>`
 ///   ahead of `--operator` for an existing project: an operator's erase of one record. It prints a JSON object with
 ///   `state` `done` and ends with 0. Where it prints `pending` with a `cause` in words and ends with 1, the provider sends
-///   the same command again, but at the `cause` `search_projection`.
+///   the same command again, but at the `cause` `search_projection`; so it does for up to 10 s where the first line on
+///   standard error says that the act was `refused with daemon_busy` or `daemon_unreachable`, or that its `outcome` is
+///   `unknown`.
 /// - `workspace delete-memory --workspace <id> --operator portable-conformance`: an operator's delete of one workspace's
 ///   memory, with the answers of an erase.
 /// - `stop`, at [`BuildProvider::stop`] or else the provider's drop, behind a `start` that failed or whose store did not
@@ -619,7 +621,6 @@ impl BuildProvider {
         if memory.own {
             statement["own"] = json!(true);
         }
-        self.mark()?;
         let text = statement.to_string();
         let mut args = vec!["gateway"];
         for part in arguments(&text) {
@@ -629,6 +630,7 @@ impl BuildProvider {
         let (mut unknown, mut unknown_sends) = (None::<String>, 0);
         loop {
             self.runs_its_own_daemon()?;
+            self.mark()?;
             let ran = finish(&mut self.command(&args))?;
             if ran.status.success() {
                 let head = serde_json::from_slice(&ran.stdout);
@@ -712,14 +714,16 @@ impl BuildProvider {
         answer
     }
 
-    /// Runs the operator's command `workspace` with `act` behind it, again while it answers `pending` within `window`,
-    /// until it answers `done`. Any other end fails with the last answer, and so does the cause `search_projection` at once,
-    /// which asks for a rebuild of the search ahead of a repeat.
+    /// Runs the operator's command `workspace` with `act` behind it until it answers `done`: again while it answers
+    /// `pending` within `window`, and in it for as long as a seed is sent again, within [`RESEND_WINDOW`] of the last
+    /// `pending` or else of the start, where the command [asks for it](asks_again). Any other end fails with the last
+    /// answer, and so does the cause `search_projection` at once, which asks for a rebuild of the search ahead of a repeat.
     fn operated(&self, act: &[&str], window: Duration) -> Result<(), ProviderError> {
         let mut args = vec!["workspace"];
         args.extend(act);
         args.extend(["--operator", OPERATOR]);
-        let deadline = Instant::now() + window;
+        let mut answered = Instant::now();
+        let deadline = answered + window;
         loop {
             self.runs_its_own_daemon()?;
             let ran = finish(&mut self.command(&args))?;
@@ -732,9 +736,15 @@ impl BuildProvider {
             let pending = answer["state"] == "pending"
                 && answer["cause"].as_str().is_some_and(clears)
                 && status.code() == Some(1);
-            if !pending || Instant::now() >= deadline {
-                let [answer, said] = [&ran.stdout, &ran.stderr]
-                    .map(|said| String::from_utf8_lossy(said).trim().to_owned());
+            let [answer, said] = [&ran.stdout, &ran.stderr]
+                .map(|said| String::from_utf8_lossy(said).trim().to_owned());
+            let now = Instant::now();
+            if pending {
+                answered = now;
+            }
+            let asks = answer.is_empty() && asks_again(&said);
+            let again = pending || asks && now < answered + RESEND_WINDOW;
+            if !again || now >= deadline {
                 let name = act[0];
                 return Err(error(format!(
                     "`workspace {name}` ended with {status}, {answer}: {said}"
@@ -758,6 +768,14 @@ impl BuildProvider {
 
 fn retryable(word: &str) -> bool {
     serde_json::from_value::<Refusal>(json!(word)).is_ok_and(Refusal::retryable)
+}
+
+/// Whether an operator's command that printed no answer says that the same command is to be sent again: it reached no
+/// daemon that took it and wrote nothing, or it cannot tell the act's outcome.
+fn asks_again(said: &str) -> bool {
+    let line = said.lines().next().unwrap_or_default();
+    let refused = (line.split_once(" refused with ")).and_then(|(_, rest)| rest.split_once(';'));
+    refused.is_some_and(|(word, _)| retryable(word)) || line.contains(" outcome unknown (")
 }
 
 /// A head the seeding mode printed for another write than the one sent leaves that write's outcome unknown.

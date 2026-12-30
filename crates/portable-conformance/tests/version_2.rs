@@ -3186,7 +3186,6 @@ impl Provider for Faulty {
                 results.retain(|result| *on != gateway || result.key != *key);
             }
             results.retain(|result| !self.holds_out(&gateway, &result.key));
-            results.truncate(limit);
             if let Some(Fault::FindsNothingUnder(operation)) = self.fault
                 && self.binds[&gateway].0.request.allows(operation)
             {
@@ -3195,6 +3194,7 @@ impl Provider for Faulty {
             if self.has(Fault::FillsTheLimitBySource) {
                 results.retain(|r| places.contains(&(r.source.clone(), r.key.clone())));
             }
+            results.truncate(limit);
             if self.has(Fault::KeepsItsPlaces) {
                 results.retain(|result| !self.ended.contains(&result.source));
                 let ended = (sources.iter_mut()).filter(|r| self.ended.contains(&r.source));

@@ -1463,7 +1463,8 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 /// product does on success); `SEED_ANSWERS` lists the seeding mode's answers in order, `ok` for the head `o-1` at
 /// revision 1, `ok2` for `o-2` at revision 2, `o-<n>/<r>` for `o-<n>` at revision `<r>`, and any other word for the
 /// standard error line `SAY_<word>` holds. `ACTS` lists the answers of an operator's `workspace` commands in order: `done`,
-/// `refused` for a line on standard error alone, `unread` for a line that is no JSON, `uncaused` for a `pending` with no
+/// `refused` for a line on standard error alone, `daemon_<word>` for such a line of a refusal with that word, `unsure` for
+/// one of an unknown outcome, `unread` for a line that is no JSON, `uncaused` for a `pending` with no
 /// cause, and any other word for a `pending` with that cause; `-<n>` behind a word
 /// ends its command with that status. A
 /// served gateway, by `GATEWAY`, reads one line and answers with a member the contract does not define, its process
@@ -1585,10 +1586,13 @@ case "$1" in
     exit 1 ;;
   workspace)
     answer=$(next ACTS acts)
+    act=${2%-*}
     case "$answer" in
       done) echo '{"joined":[],"state":"done"}'; exit 0 ;;
       done-*) echo '{"joined":[],"state":"done"}'; exit "${answer#done-}" ;;
-      refused) echo 'eidnara-host workspace: refused; nothing was written' >&2; exit 1 ;;
+      refused) echo "eidnara-host workspace: $act refused with malformed_request; nothing was written" >&2; exit 1 ;;
+      daemon_*) echo "eidnara-host workspace: $act refused with $answer; nothing was written" >&2; exit 1 ;;
+      unsure) echo "eidnara-host workspace: $act outcome unknown (unavailable: reason_withheld); the $act may have begun, so run the same command again" >&2; exit 1 ;;
       uncaused) echo '{"joined":[],"state":"pending"}'; exit 1 ;;
       unread) echo 'no answer of the command'; exit 1 ;;
       *-[0-9]) echo "{\"cause\":\"${answer%-*}\",\"joined\":[],\"state\":\"pending\"}"; exit "${answer##*-}" ;;
@@ -2058,9 +2062,10 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
 }
 
 /// An erase and a delete run the build's command with the workspace, the key and one operator's word, and with the directory
-/// for an existing project alone. A `pending` that a repeat can clear sends the same command again until it is `done`,
+/// for an existing project alone. A `pending` that a repeat can clear, a refusal of a busy or an unreachable daemon and an
+/// unknown outcome send the same command again until it is `done`,
 /// and the memory then stands under no pair, while one of another workspace stands. `search_projection`, which no repeat
-/// clears, a refusal, a line that is no answer, a `pending` with no cause, and a `done` or a `pending` that ends with
+/// clears, any other refusal, a line that is no answer, a `pending` with no cause, and a `done` or a `pending` that ends with
 /// another status than its own fail the statement with what the command printed at once; the same statement then sends the
 /// command again. Rejects a provider that takes the first answer, one that repeats whatever it reads or at the causes of
 /// today alone, and one that forgets the pair of an erase that failed.
@@ -2096,6 +2101,22 @@ fn an_operators_act_is_repeated_while_a_repeat_can_clear_its_pending() {
             None,
         ),
         ("mapped", &erase, "done done", &of_project, 1, None),
+        (
+            "plain",
+            &erase,
+            "daemon_busy unsure claim_artifacts daemon_unreachable done done",
+            &erased,
+            5,
+            None,
+        ),
+        (
+            "plain",
+            &delete,
+            "unsure daemon_unreachable records daemon_busy done done",
+            &deleted,
+            5,
+            None,
+        ),
         (
             "plain",
             &delete,
@@ -2201,7 +2222,8 @@ fn an_operators_act_is_repeated_while_a_repeat_can_clear_its_pending() {
 
 /// A delete of a workspace that the open case does not state, or that maps an existing project, sends nothing. Neither does
 /// an erase, a delete or a seeded put behind the provider's stop, or an act once another directory stands at the data
-/// root's path: the daemon there would be another run's. Behind a restart of the store the acts are sent again.
+/// root's path: the daemon there would be another run's. Behind a restart of the store the acts are sent again. A provider
+/// that has seeded nothing lays no seeding marker behind its stop either.
 #[test]
 fn an_operators_act_reaches_no_other_runs_daemon_and_no_workspace_of_another_case() {
     let recorded = Recorded::new();
@@ -2264,6 +2286,17 @@ fn an_operators_act_reaches_no_other_runs_daemon_and_no_workspace_of_another_cas
         assert!(provider.seed(write).is_err(), "behind the stop: {write:?}");
     }
     assert_eq!(recorded.calls(), sent);
+    let unmarked = Recorded::new();
+    let mut provider = unmarked.provider(&[]);
+    provider.open(None).expect("the launcher starts");
+    provider.seed(&stated("plain")).expect("a workspace");
+    provider.stop().expect("the daemon stops");
+    assert!(provider.seed(&recorded_put("plain")).is_err());
+    let marker = "data/eidnara/portable-seeding.marker";
+    assert!(
+        !unmarked.scratch.path().join(marker).exists(),
+        "a marker behind the stop"
+    );
 }
 
 /// A Bind of the workspace `ws` for Find under the request id `b`, which the recording launcher's gateways echo.
