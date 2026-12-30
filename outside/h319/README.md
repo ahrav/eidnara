@@ -40,8 +40,12 @@ Claude Code 2.1.358, Node.js 24.24.0 and Bun 1.3.14 on an x86_64 host, behind a 
   `pi-agent`, `oc-agent`, `pi-agent2`, `oc-agent2` the agent's tool; `*-files-*` the named file.
 - `out/facts-<cell>.txt`: each day in short. `out/same-r1-r2.txt`: the release against itself (867 of 888 figures
   alike). `out/same-r1-t1.txt`: the release against the tip (826 of 888). `out/counts.txt`: the counts.
-- `logs/`: what setup printed (`setup-*.txt`), the builds, the five runs of Claude Code (`claude-plain-*.log`,
-  `claude-row*.log`, `claude-requests.jsonl`), the tool mode with no daemon (`toolmode-nodaemon.err`).
+- `logs/`: what setup printed (`setup-*.txt`), the builds, the runs of Claude Code (`claude-plain-*.log` and
+  `claude-row*.log` on the release, `claude-plain-tip*` on the tip, `claude-requests.jsonl`), the tool mode with no daemon (`toolmode-nodaemon.err`).
+- `prototype/matrix-reasons.patch`: the words that the findings ask for, as a patch against the tip `b21f05bf5`
+  (the three harness files and the README's three rows as `support-matrix.ts` prints them, `prototype/rows.txt`),
+  made by `rig/prototype.ts`; `bun test packages/e2e-tests/scripts/support-matrix.test.ts` passes on it. It is
+  no commit of this branch, which is cut from an older base that lacks those files.
 - `requests/`: the seat's requests to the lead as filed.
 
 Every request that the scripted model was sent (`peer-logs.tar.gz`), the kept `context` directory of each cell of
