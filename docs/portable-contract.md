@@ -236,6 +236,8 @@ which the host then runs on a model of its own; `infer` is no request, and no ca
 - `host_session` names the host's own session. The gateway derives its session with the daemon from the
   workspace, the principal and the host session, so two Binds that differ in any of the three get different
   sessions.
+- `workspace`, `principal` and `host_session` are each compared byte for byte as decoded values, without normalization,
+  trimming or folding letter case. A bound answer's `scope` returns the same decoded `workspace` and `principal` values.
 - `sources` and `operations` list what the host allows this binding; step 4 of the check order gives what a Find
   or Read outside them answers. A source or an operation word the build does not serve is allowed here and served
   nowhere, so a host of a later version can bind to an earlier build with the words it knows.
@@ -902,7 +904,7 @@ The further fields, each required with its outcome:
 | `label` | string | a label word, as in Find; left out where Find leaves it out | no |
 | `scope` | string | `workspace`: the record belongs to the workspace and is shared by its principals. Under version 2 also `principal`: the record is found and read under the binding's principal alone | yes |
 | `author` | string | 1 to 256 bytes, under version 2 alone: the principal in whose name the revision was written; left out where none was named | no |
-| `applies_to` | string | 1 to 256 bytes, under version 2 alone: the one principal the record applies to; left out where it applies to the whole workspace | no |
+| `applies_to` | string | 1 to 256 bytes, under version 2 alone: the one principal the record applies to; left out where the store names none | no |
 
 The scope, the author and the applicability are three stored values. A provider answers each as stored and derives none
 from another: a record's `author` can differ from the binding's principal, and neither `author` nor `applies_to` decides
@@ -1268,8 +1270,8 @@ Requests are closed and answers are open.
   Under version 2 a line is undecodable too, and the client discards it, where a result's `provenance` is
   no object or holds no `scope`, and where the `author` or the `applies_to` of a result's or of a `content` answer's
   provenance is present and is no string of 1 to 256 bytes: read as absent, a broken `applies_to` would say that the
-  record applies to the whole workspace. A result with no `provenance` decodes, and tells the client none of the
-  three.
+  store names no principal the record applies to. A result with no `provenance` decodes, and tells the client none of
+  the three.
   A refusal word of Bind's other than `malformed_request` on a Find, Read, `end` or `capture` answer is
   an unknown refusal there, and so is `already_bound` or `unsupported_version` on a `reach` answer. On a `write` answer
   every refusal word but `malformed_request`, `write_id_reused` and `record_protected` is an unknown refusal, and those

@@ -628,6 +628,28 @@ describe("Pi /eidnara-status", () => {
         expect(noLimit?.text).toContain("42k / 80k usable (52.5%)");
     });
 
+    it("says that the model has no window here only where it states one under 16,000 tokens", async () => {
+        const { pi, run } = harness();
+        const module = fakeModuleClient(() => ({ result: DAEMON_STATUS }));
+        registerCtxStatusCommand(pi, statusDeps(module.client));
+        // Pi's count of the usage names a window of its own, as behind a virtual model: that of the last answer.
+        const counted =
+            "- Context: 42k / 100k usable (42.0%) — window 100k − 0 reserve [shared_upfront]";
+        for (const [contextWindow, line] of [
+            [
+                12_000,
+                "- Context: no window for this model (12,000 tokens stated; Eidnara reads one from 16,000 on)",
+            ],
+            [16_000, counted],
+            [0, counted],
+        ] as const) {
+            const model = { provider: "local", id: "small", contextWindow };
+            const entry = (await run("eidnara-status", "", { model })).at(-1);
+            const said = entry?.text.split("\n").filter((line) => line.startsWith("- Context:"));
+            expect([contextWindow, said]).toEqual([contextWindow, [line]]);
+        }
+    });
+
     it("resolves project settings and the daemon route from the same invoking cwd", async () => {
         const { pi, run } = harness();
         const module = fakeModuleClient(() => ({ result: {} }));

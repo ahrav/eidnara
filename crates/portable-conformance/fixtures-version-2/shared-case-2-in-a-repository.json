@@ -1,0 +1,53 @@
+{
+  "name": "shared case 2, in a repository: a note that the authorized user wrote for itself is corrected, its earlier pair reads changed behind a restart, a second harness of that user reads the corrected text under the same key, and another user who maps the same directory under the same session name finds the project's shared note and learns of neither revision",
+  "steps": [
+    {"workspace": {"name": "authorized", "directory": "repository", "existing_project": true}},
+    {"workspace": {"name": "different", "directory": "repository", "existing_project": true}},
+    {"put": {"memory": "filter", "workspace": "authorized", "category": "DECISION", "summary": "The orchard pump has a spare filter", "rationale": "it hangs behind the shed door", "writer": "assistant", "lineage": "filter", "author": "alice"}},
+    {"put": {"memory": "pump", "workspace": "authorized", "category": "DECISION", "summary": "The orchard pump runs at noon", "rationale": "the well refills by morning", "writer": "user", "lineage": "pump", "author": "alice", "own": true}},
+    {"bind": {"gateway": "host", "workspace": "authorized", "principal": "alice", "host_session": "session", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "host", "query": "pump", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 2,
+      "includes": ["filter", "pump"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"read": {"gateway": "host", "source": "memory", "key": {"first": "pump"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "pump"}}},
+    {"bind": {"gateway": "other", "workspace": "different", "principal": "bob", "host_session": "session", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"read": {"gateway": "other", "name": "unwritten", "source": "memory", "key": "unwritten", "deadline_ms": 1000, "expect": {"outcome": "missing"}}},
+    {"find": {"gateway": "other", "name": "shared-alone", "query": "pump", "sources": ["memory"], "limit": 1, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "includes": ["filter"],
+      "excludes": ["pump"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"read": {"gateway": "other", "source": "memory", "key": {"latest": "pump"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "unwritten"}}},
+    {"correct": {"memory": "pump", "summary": "The orchard pump runs at dusk", "rationale": "less water dries off the soil in the evening"}},
+    {"bind": {"gateway": "second", "workspace": "authorized", "principal": "alice", "host_session": "second-harness", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"read": {"gateway": "second", "source": "memory", "key": {"latest": "pump"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "pump"}}},
+    {"close": {"gateway": "host"}},
+    {"close": {"gateway": "other"}},
+    {"close": {"gateway": "second"}},
+    {"store": "restarted"},
+    {"bind": {"gateway": "host", "workspace": "authorized", "principal": "alice", "host_session": "session", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"read": {"gateway": "host", "source": "memory", "key": {"first": "pump"}, "deadline_ms": 1000, "expect": {"outcome": "changed", "memory": "pump"}}},
+    {"read": {"gateway": "host", "source": "memory", "key": {"latest": "pump"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "pump"}}},
+    {"find": {"gateway": "host", "query": "pump", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 2,
+      "includes": ["filter", "pump"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"bind": {"gateway": "other", "workspace": "different", "principal": "bob", "host_session": "session", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "other", "query": "pump", "sources": ["memory"], "limit": 1, "deadline_ms": 1000, "expect": {"equal_to": "shared-alone"}}},
+    {"read": {"gateway": "other", "source": "memory", "key": {"first": "pump"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "unwritten"}}},
+    {"read": {"gateway": "other", "source": "memory", "key": {"latest": "pump"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "unwritten"}}},
+    {"bind": {"gateway": "earlier-host", "workspace": "authorized", "principal": "alice", "host_session": "session", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {"version": 1}}}},
+    {"find": {"gateway": "earlier-host", "query": "pump", "sources": ["memory"], "limit": 1, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "includes": ["filter"],
+      "excludes": ["pump"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"read": {"gateway": "earlier-host", "source": "memory", "key": {"first": "pump"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}},
+    {"read": {"gateway": "earlier-host", "source": "memory", "key": {"latest": "pump"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}}
+  ]
+}

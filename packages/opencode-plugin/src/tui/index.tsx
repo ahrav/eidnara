@@ -19,7 +19,7 @@ import { fixConflicts } from "../shared/conflict-fixer";
 import { formatThresholdPercent } from "../shared/format-threshold";
 import { formatMemoryStatus } from "../shared/rpc-types";
 import { formatTailHygiene } from "../shared/tail-hygiene-status";
-import { formatWindowDerivationLine } from "../shared/window-geometry";
+import { formatWindowDerivationLine, noWindowLine } from "../shared/window-geometry";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../shared/with-timeout";
 import { nativeCompactionContextLabel } from "./compaction-off";
 import {
@@ -470,6 +470,9 @@ export const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                 <text fg={t().textMuted}>
                     {formatWindowDerivationLine(s().inputTokens, s().windowGeometry!)}
                 </text>
+            )}
+            {s().windowUnderFloor !== undefined && (
+                <text fg={t().textMuted}>{noWindowLine(s().windowUnderFloor!)}</text>
             )}
 
             {/* Segmented breakdown bar: flex row of colored boxes filling
