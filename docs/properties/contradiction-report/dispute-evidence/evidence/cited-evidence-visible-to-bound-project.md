@@ -102,8 +102,7 @@ versus `not_found`) would reveal that E exists.
   (`kernel_routes.rs:6293`).
 - An `insert_decision` citing uncited evidence earlier in the dispute's
   envelope: lands; the same dispute alone: `not_found`. Constructed by
-  `an_insert_citing_evidence_makes_it_citable_later_in_the_same_commit`
-  (`kernel_routes.rs:6524`).
+  `crates/daemon/tests/kernel_routes.rs#an_insert_citing_evidence_makes_it_citable_later_in_the_same_commit`.
 - Not constructed: an asserted-edge citer. The `asserted_edges` branch of
   the SQL (`crates/kernel/src/envelope.rs#evidence_cited_in`) is read, not
   exercised, and no Rust code under `crates/` writes `asserted_edges`, so

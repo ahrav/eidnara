@@ -294,7 +294,7 @@ and the commit; the read runs in the writer transaction, as in the
 liveness record. The sequential form (preview, citer retired, commit) is
 constructed by `kernel_routes.rs:6425`. A citer written earlier in the
 same envelope counts: `apply` runs operations in order in one transaction
-(`crates/daemon/src/kernel_routes/commit.rs#apply`), and `kernel_routes.rs:6525` observes it.
+(`crates/daemon/src/kernel_routes/commit.rs#apply`), and `crates/daemon/tests/kernel_routes.rs#an_insert_citing_evidence_makes_it_citable_later_in_the_same_commit` observes it.
 Required faults and enabling state: two bound projects in one Kernel
 store; evidence cited only by the other project; evidence cited by both
 projects with the foreign scope sorting first; evidence cited by both
@@ -309,7 +309,7 @@ writer and no test:
 no Rust code under `crates/` inserts into `asserted_edges`, so the arm is
 read, not exercised.
 Existing check: `kernel_routes.rs:5804`, `:5726`, `:6294`, `:6425`,
-`:6525`; `kernel_slice.rs:2337`, `:2492`. Status unaudited.
+`crates/daemon/tests/kernel_routes.rs#an_insert_citing_evidence_makes_it_citable_later_in_the_same_commit`; `kernel_slice.rs:2337`, `:2492`. Status unaudited.
 Impact: accepting a foreign id would attach another project's evidence to
 this project's finding and reveal its existence through the answer.
 Open questions:
