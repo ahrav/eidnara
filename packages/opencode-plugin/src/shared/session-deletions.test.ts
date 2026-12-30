@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
-import {
+import fs, {
     chmodSync,
     existsSync,
     mkdirSync,
@@ -402,6 +402,54 @@ describe("deletions the daemon has not confirmed", () => {
         expect(told).toEqual([expect.stringContaining(`not running: ${a}. `), undefined]);
     });
 
+    it("ends the round at a failure of the daemon also where the deletion was noted anew meanwhile", async () => {
+        await deleteWhileOff("twice", "next");
+        const client = daemon(async () => {
+            const clock = spyOn(Date, "now").mockReturnValue(1);
+            await deleteWhileOff("twice").finally(() => clock.mockRestore());
+            throw new Error("the daemon is off");
+        });
+        await resendDeletions(client);
+        expect(client.deleted()).toEqual(["twice"]);
+        expect(noteFiles()).toHaveLength(2);
+    });
+
+    // A mode stops nothing of root's.
+    it.if(process.getuid?.() !== 0)(
+        "holds its own project alone once it is confirmed and its note cannot be removed",
+        async () => {
+            await deleteWhileOff("gone");
+            const directory = join(getEidnaraStorageDir(), "deletions");
+            chmodSync(directory, 0o500);
+            try {
+                const client = daemon();
+                await resendDeletions(client);
+                expect(client.deleted()).toEqual(["gone"]);
+                expect(open()).toEqual([true, false]);
+            } finally {
+                chmodSync(directory, 0o700);
+            }
+        },
+    );
+
+    it("goes on behind a refused one whose place among the notes cannot be set", async () => {
+        await deleteWhileOff("refused", "next");
+        const client = daemon(async (sessionId) => {
+            if (sessionId === "refused")
+                throw new HostCallError("terminal", "refused", "source_retirement_failed");
+        });
+        const real = { ...fs };
+        // What is no function throws where it is called.
+        mock.module("node:fs", () => ({ ...real, default: real, utimesSync: undefined }));
+        try {
+            await resendDeletions(client);
+        } finally {
+            mock.module("node:fs", () => ({ ...real, default: real }));
+        }
+        expect(client.deleted()).toEqual(["refused", "next"]);
+        expect(noteFiles()).toHaveLength(1);
+    });
+
     it("goes to the project of its newest event, whatever an older one named", async () => {
         const older = deleteDaemonSession(off(), "twice", join(project, "launch"));
         await expect(older).rejects.toThrow("off");
@@ -433,7 +481,7 @@ describe("deletions the daemon has not confirmed", () => {
         await resendDeletions({ deleteSession });
         expect(asked.splice(0)).toEqual([true, false, true, false]);
         const first = () => deleteDaemonSession({ deleteSession }, "gone", project);
-        await expect(first()).rejects.toThrow("withdrawn");
+        await first();
         expect(asked.splice(0)).toEqual([true, false]);
         rmSync(getEidnaraStorageDir(), { recursive: true });
         writeFileSync(getEidnaraStorageDir(), "");

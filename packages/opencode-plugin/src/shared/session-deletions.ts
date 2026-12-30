@@ -183,17 +183,21 @@ export function isDeletionOpen(client: DeletingClient, projectRoot: string, unre
     });
 }
 
-/** The open deletion of the session itself, whatever project it names. One whose request is under way counts also where
- * its note is gone, since it can still arrive. A note that cannot be read is no session's, but for the `last` one that was
- * read of this session: that stays open while its file stands and cannot be read. */
+/** Whether a deletion is of the session itself, whatever project it names, and may be for the client's store. */
+const isOpenOf = (client: DeletingClient, sessionId: string) => (note: Deletion) =>
+    note.sessionId === sessionId && isForStoreOf(client, note) !== false;
+
+/** The open deletion of the session. One whose request is under way counts also where its note is gone, since it can still
+ * arrive. A note that cannot be read is no session's, but for the `last` one that was read of this session: that stays open
+ * while its file stands and cannot be read. */
 export function openDeletionOf(client: DeletingClient, sessionId: string, last?: Deletion) {
-    const lastFile = last && join(notesDirectory(), noteName(last));
-    const isUnread = lastFile && !readNote(lastFile) && touchedAt(lastFile) !== undefined;
-    return (
-        [...readNotes(), ...[...underWay].map((out) => out.deletion)].find(
-            (note) => note.sessionId === sessionId && isForStoreOf(client, note) !== false,
-        ) ?? (isUnread ? last : undefined)
-    );
+    // By its own name, where the directory cannot be listed.
+    const file = last && join(notesDirectory(), noteName(last));
+    const again = file && readNote(file);
+    const isUnread = file && !again && touchedAt(file) !== undefined;
+    const known = [...readNotes(), ...[...underWay].map((out) => out.deletion)];
+    if (again) known.push(again);
+    return known.find(isOpenOf(client, sessionId)) ?? (isUnread ? last : undefined);
 }
 
 /** What the sessions of a project are told, once for the `project` named here, where a deletion of one is noted for another
@@ -223,10 +227,16 @@ async function send(client: DeletingClient, file: string, deletion: Deletion, is
     const { promise: ended, resolve } = Promise.withResolvers<void>();
     const out = { file, deletion, ended };
     underWay.add(out);
-    const mayGo = () => !isNoted || isDeepStrictEqual(readNote(file), deletion);
+    let isWithdrawn = false;
+    const mayGo = () => {
+        isWithdrawn = isNoted && !isDeepStrictEqual(readNote(file), deletion);
+        return !isWithdrawn;
+    };
     try {
         await client.deleteSession?.(sessionId, projectRoot, mayGo);
         dropNote(file, deletion);
+    } catch (error) {
+        if (!isWithdrawn) throw error;
     } finally {
         underWay.delete(out);
         resolve();
@@ -269,12 +279,10 @@ async function sendNoted(client: DeletingClient, sessionId?: string): Promise<vo
         const deletion = readNote(file);
         if (!deletion || !isForStoreOf(client, deletion)) continue;
         if (sessionId !== undefined && sessionId !== deletion.sessionId) continue;
-        const isNoted = () => isDeepStrictEqual(readNote(file), deletion);
-        if ([...underWay].some((out) => out.file === file) || !isNoted()) continue;
+        if ([...underWay].some((out) => out.file === file)) continue;
         try {
             await send(client, file, deletion);
         } catch (error) {
-            if (!isNoted()) continue;
             if (isHostCallError(error) && error.code === ANOTHER_PROJECTS) {
                 sessionLog.warn(deletion.sessionId, "its deletion is given up: another project's");
                 dropNote(file, deletion);
@@ -310,7 +318,8 @@ export async function resendDeletionOf(client: CallingClient, sessionId: string)
         await client.call({ sessionId, projectRoot, method, body }).catch(() => {});
         client.closeSession?.(sessionId);
     }
-    const out = () => [...underWay].find((sent) => sent.deletion.sessionId === sessionId);
+    const isOwn = isOpenOf(client, sessionId);
+    const out = () => [...underWay].find((sent) => isOwn(sent.deletion));
     while (out()) await out()?.ended;
     await sendNoted(client, sessionId);
 }

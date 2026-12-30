@@ -172,18 +172,13 @@ function useTempDataHome(prefix: string): string {
     return dir;
 }
 
-/** Sets the times of the notes, so that a round sends the one noted first ahead. Two set by a round can be the same. */
+/** Sets the times of the notes, so that a round begins with the "-older" one. Two that a round sets can be the same. */
 function orderNotes(): void {
     const notes = join(getEidnaraStorageDir(), "deletions");
-    const noted = readdirSync(notes).map((name) => {
-        const { sessionId } = JSON.parse(readFileSync(join(notes, name), "utf8"));
-        return { name, sessionId };
-    });
-    // By the names that the tests give: "older" stands for the first.
-    noted.sort(
-        (a, b) => Number(b.sessionId.endsWith("older")) - Number(a.sessionId.endsWith("older")),
-    );
-    for (const [at, { name }] of noted.entries()) utimesSync(join(notes, name), at + 1, at + 1);
+    for (const file of readdirSync(notes).map((name) => join(notes, name))) {
+        const at = readFileSync(file, "utf8").includes("-older") ? 1 : 2;
+        utimesSync(file, at, at);
+    }
 }
 
 /** One raw user message stands in for the OpenCode session DB. */
@@ -13701,8 +13696,7 @@ describe("rust-mode guidance fetch", () => {
                 },
             );
 
-            // Rejects a deletion behind the first request of its session, by whichever way that comes, one sent again, and one
-            // left out since an older one of another session fails.
+            // Rejects a deletion behind any first request of its session, one sent again, and one that an older one holds up.
             it.each([
                 "prompts",
                 "commands",
@@ -13855,6 +13849,8 @@ describe("rust-mode guidance fetch", () => {
                 for (let turn = 0; turn < 3; turn++) {
                     await session.opens(BACK);
                     await session.prompts(BACK);
+                    await session.answers(BACK);
+                    await session.lists(BACK);
                     await session.requests(BACK);
                     expect(await session.writes(BACK)).toBe(
                         "Error: Eidnara holds nothing of this session until an earlier deletion of it is confirmed; the note was not written.",
@@ -13903,8 +13899,7 @@ describe("rust-mode guidance fetch", () => {
                 await unseen.prompts(BACK);
                 await unseen.turnEnds("ses-next");
                 expect(unseen.told()).toEqual([]);
-                const { home } = unseen;
-                const seen = laterProcess({ store: "managed-default", home });
+                const seen = laterProcess({ store: "managed-default", home: unseen.home });
                 seen.failing.set(BACK, off());
                 const send = mock(() => true);
                 const elsewhereShown = { sessionId: "ses-another", protocol: 2, send } as const;
@@ -13947,8 +13942,13 @@ describe("rust-mode guidance fetch", () => {
                     failing.clear();
                     const notes = join(getEidnaraStorageDir(), "deletions");
                     const [name = ""] = readdirSync(notes);
-                    for (const path of [join(notes, name), notes]) {
-                        chmodSync(path, 0);
+                    // The last one can be searched and not listed.
+                    for (const [path, mode] of [
+                        [join(notes, name), 0],
+                        [notes, 0],
+                        [notes, 0o100],
+                    ] as const) {
+                        chmodSync(path, mode);
                         try {
                             await prompts(BACK);
                             expect(await writes(BACK)).toContain("Eidnara holds nothing");
@@ -13976,8 +13976,7 @@ describe("rust-mode guidance fetch", () => {
                 expect(await writes(BACK)).toContain("Eidnara holds nothing");
             });
 
-            // Rejects a release by the note alone, behind which a late prompt would be stored, and a note that is written over
-            // for a project in which the daemon does not know the session.
+            // Rejects a release by the note alone, and a note for a project in which the daemon does not know the session.
             it.each([
                 "held",
                 "asked for",
