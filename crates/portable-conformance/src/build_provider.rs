@@ -1,6 +1,6 @@
 //! The provider for a real build, [`BuildProvider`].
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
@@ -138,6 +138,8 @@ pub struct BuildProvider {
     /// Whether each answer line of a gateway is read as a client of the contract reads it; see
     /// [`BuildProvider::read_as_a_client`].
     as_a_client: bool,
+    /// What the strict reading says of the lines that were read as a client, each sentence once.
+    ahead: BTreeSet<String>,
     scratch: Scratch,
     /// Whether a `stop` is owed: set ahead of each `start`, cleared by a `stop` that reads `stopped`.
     running: bool,
@@ -416,6 +418,7 @@ impl BuildProvider {
             identity,
             direct: false,
             as_a_client: false,
+            ahead: BTreeSet::new(),
             scratch,
             running: false,
             ready: false,
@@ -431,9 +434,18 @@ impl BuildProvider {
     /// by the contract crate's decoder alone: a member that this crate's release does not define is passed over, as the
     /// contract's section Evolution has a client do. Without it the provider holds a line to what its decoding keeps,
     /// which is right for the build of this crate's own release and fails every case on a later build of the same
-    /// version that sends a member more.
+    /// version that sends a member more. What the strict reading would have said of such a line is kept for
+    /// [`BuildProvider::ahead`].
     pub fn read_as_a_client(&mut self) {
         self.as_a_client = true;
+    }
+
+    /// What the build sent that this crate's release does not define, as the strict reading words it, each sentence
+    /// once and in order: empty unless the provider reads as a client and the build is ahead of this crate. A caller
+    /// prints it beside the report, since it says which side to update: the suite.
+    #[must_use]
+    pub fn ahead(&self) -> Vec<String> {
+        self.ahead.iter().cloned().collect()
     }
 
     /// Ends every gateway and stops the daemon the provider started, and fails where a gateway did not close cleanly
@@ -685,14 +697,17 @@ impl BuildProvider {
             self.store.gateways.insert(name.to_owned(), gateway);
         }
         let as_a_client = self.as_a_client;
+        let ahead = &mut self.ahead;
         let gateway = self.store.gateways.get_mut(name).expect("started");
         let answer = (gateway.answer(line, wait)).and_then(|answer| {
-            let read = |line| {
-                if as_a_client {
-                    decode_answer(line).ok_or_else(|| error("the gateway's answer does not decode"))
-                } else {
-                    decoded(line, "the gateway's").map_err(ProviderError)
+            let read = |line| match decoded(line, "the gateway's") {
+                Err(strict) if as_a_client => {
+                    let answer = decode_answer(line)
+                        .ok_or_else(|| error("the gateway's answer does not decode"))?;
+                    ahead.insert(strict);
+                    Ok(answer)
                 }
+                read => read.map_err(ProviderError),
             };
             answer.as_deref().map(read).transpose()
         });

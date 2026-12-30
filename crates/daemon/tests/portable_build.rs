@@ -2075,6 +2075,10 @@ fn an_answer_with_a_dropped_member_reads_as_its_refusal_once_the_provider_reads_
         ),
         "{answer:?}"
     );
+    assert_eq!(
+        provider.ahead(),
+        ["the gateway's answer holds what its decoding does not keep, first at `more`"]
+    );
     recorded.exited();
 }
 

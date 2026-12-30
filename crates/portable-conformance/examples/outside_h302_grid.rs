@@ -1,7 +1,8 @@
 //! Seat h302's grid runner: the case files of one directory run through this release's own `BuildProvider`
 //! against the `eidnara-host` of any build. Arguments: launcher, data root, payload directory, case directory, and
 //! optionally the word `as-a-client`, under which the provider reads each answer as a client of the contract does.
-//! It prints the suite's report as one JSON line, or one line that opens `GRID-ERROR`.
+//! It prints the suite's report as one JSON line, or one line that opens `GRID-ERROR`, and behind it one line that opens
+//! `GRID-AHEAD` for each sentence of what the build sent that this release does not define.
 
 use std::path::PathBuf;
 
@@ -38,6 +39,11 @@ fn main() {
             serde_json::to_string(&report).expect("the report is JSON")
         ),
         Err(error) => println!("GRID-ERROR cases: {error:?}"),
+    }
+    for sentence in provider.ahead() {
+        println!(
+            "GRID-AHEAD the build is ahead of this suite's release, which is the side to update: {sentence}"
+        );
     }
     if let Err(error) = provider.stop() {
         println!("GRID-ERROR stop: {error:?}");
