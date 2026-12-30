@@ -300,7 +300,7 @@ impl HandlerCore {
                 .collect()
         };
         let gate = Arc::clone(&self.capture_commit_gate);
-        let last_restore = self.last_restore(binding);
+        let routes = Arc::clone(&self.bindings);
         let _ = self.admission().spawn_blocking(move || {
             let _pins = pins;
             // A look can last, so each stands ahead of the gate that a deletion waits for. A hold is one route's, of one word.
@@ -316,7 +316,13 @@ impl HandlerCore {
                     CaptureWord::Yes { .. } | CaptureWord::No { .. } => None,
                     CaptureWord::Unanswered | CaptureWord::Failed => continue,
                 };
-                // Under the gate, as at an offer: what was said ahead of the project's last restore is passed over.
+                // Under the gate, as at an offer: what was said ahead of the last restore of the fragments' own project is
+                // passed over. A route of another project can hold them, and the project's digest opens the queue's name.
+                let digest = shown[0].queue.project.split(':').next().unwrap_or_default();
+                let last_restore = switch::LastRestore {
+                    bindings: Arc::clone(&routes),
+                    digest: digest.to_owned(),
+                };
                 let read_from = read_from.and_then(|from| last_restore.floor(from));
                 for fragment in shown {
                     let is_it = |held: &Arc<Offered>| Arc::ptr_eq(held, &fragment);

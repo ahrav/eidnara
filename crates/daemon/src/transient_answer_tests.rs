@@ -2029,6 +2029,34 @@ async fn what_is_held_goes_by_what_capture_says_at_the_pass_that_shows_it() {
     }
 }
 
+/// Two routes of one session and one list can serve two projects, and a pass on one shows what the other holds. A held
+/// fragment goes by the last restore of its own project. Where that project was archived and restored behind the message,
+/// a pass on the other project's route queues nothing; where the project of the pass was, and the fragment's own never,
+/// the fragment is queued, and no hold keeps it. Rejects a pass that takes the last restore of its own route for all that
+/// it shows: it reads what was said ahead of a restore, and it drops a person's words for a restore of another project.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn what_is_held_goes_by_the_last_restore_of_its_own_project() {
+    for (restored, is_queued) in [
+        ("the fragment's project", false),
+        ("the pass's project", true),
+    ] {
+        let (handler, store, dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+        let other = dir.path().join("other");
+        std::fs::create_dir(&other).unwrap();
+        bind(&handler, 8, &other, "opencode", &[VAULT]);
+        let mut said = assistant("m0", "say");
+        said["created_at_ms"] = json!(now_ms());
+        assert_eq!(offer_on(&handler, 8, json!([said])).await, 0);
+        let acted_on = if is_queued { &project } else { &other };
+        super::memory_off_tests::restore_anew(&handler, acted_on).await;
+        assert_eq!(held(&handler, 8), ["m0"], "{restored}");
+        pass(&handler, shown_as("opencode", &[("m0", "step, say")])).await;
+        let waits = store.memory_capture_status(&capture_key(&other)).unwrap();
+        assert_eq!(waits.pending, i64::from(is_queued), "{restored}");
+        assert_eq!(held(&handler, 8), [""; 0], "{restored}");
+    }
+}
+
 /// The hold's bounds, in fragments and in bytes with what stands beside a fragment: the one that arrives past them is
 /// dropped, and what was there stays. What stands behind the session's window, which no pass shows any more, gives way.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
