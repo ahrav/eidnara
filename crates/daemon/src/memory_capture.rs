@@ -18150,6 +18150,37 @@ mod tests {
         assert!(searched_rows(&kernel, &project).is_empty());
     }
 
+    type Store = (tempfile::TempDir, ProjectBinding, kernel::KernelStore);
+
+    fn open_store() -> Store {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        (dir, project, kernel)
+    }
+
+    /// Commits [`REPORTED`] under `label` as the quotation of job `key`, behind
+    /// `lead` where one is given. Returns the id that its row has where one is
+    /// written.
+    fn quote_reported(store: &Store, label: &str, key: &str, lead: Option<&str>) -> String {
+        let (_, project, kernel) = store;
+        let (mut source, mut plan) = stated_job(key, &[REPORTED.to_string()]);
+        source.session_id = key.into();
+        if let Some(lead) = lead {
+            source.text = format!("{lead} {REPORTED}");
+        }
+        let said = &mut plan.memories[0];
+        said.content = format!("{label}: {REPORTED}");
+        said.lead = lead.map(str::to_owned);
+        if label == ASSISTANT_REPORTED {
+            source.role = "assistant".into();
+        } else {
+            said.speaker = Some(Speaker::Other);
+        }
+        publish_plan(kernel, project, &source, &plan);
+        published_id(&source, 0)
+    }
+
     /// A lead says where a relayed line came from and makes it no other text. A
     /// line that a person took out is stored rejected again under any lead that a
     /// later message gives it, also where the memory tool had revised its row. An
@@ -18158,24 +18189,9 @@ mod tests {
     /// as before, and rejected where a memory of the words was taken out as well.
     #[test]
     fn a_relayed_text_that_was_taken_out_stays_out_behind_any_lead() {
-        type Store = (tempfile::TempDir, ProjectBinding, kernel::KernelStore);
-        let open = || {
-            let dir = tempfile::tempdir().unwrap();
-            let project = ProjectBinding::new(dir.path());
-            let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
-            (dir, project, kernel)
-        };
-        let relay = |(_, project, kernel): &Store, key: &str, lead: Option<&str>| {
-            let (mut source, mut plan) = stated_job(key, &[REPORTED.to_string()]);
-            source.session_id = key.into();
-            if let Some(lead) = lead {
-                source.text = format!("{lead} {REPORTED}");
-            }
-            let said = &mut plan.memories[0];
-            said.content = format!("{RELAYED_TEXT}: {REPORTED}");
-            (said.speaker, said.lead) = (Some(Speaker::Other), lead.map(str::to_owned));
-            publish_plan(kernel, project, &source, &plan);
-            published_id(&source, 0)
+        let open = open_store;
+        let relay = |store: &Store, key: &str, lead: Option<&str>| {
+            quote_reported(store, RELAYED_TEXT, key, lead)
         };
         let (wiki, vendor) = (Some("The wiki says:"), Some("The vendor wrote:"));
         let rejected = Some(kernel::Disposition::Rejected);
@@ -18201,20 +18217,6 @@ mod tests {
             );
             assert!(searched_rows(kernel, project).is_empty(), "{case}");
         }
-        // Beside a revised row that stands, a relayed text behind a lead leaves
-        // nothing open, as one with no lead.
-        let store = open();
-        let (dir, _, kernel) = &store;
-        let standing = relay(&store, "job-first", None);
-        let prose = (r#""rationale":"{"#, r#""rationale":"Checked by hand: {"#);
-        rewrite_stored(dir, &standing, prose);
-        LOGGED_NOTES.with(|logged| logged.borrow_mut().clear());
-        let led = relay(&store, "job-wiki", wiki);
-        assert_eq!(
-            dispositions(kernel, &[&led]),
-            [Some(kernel::Disposition::Active)]
-        );
-        assert!(LOGGED_NOTES.with(|logged| logged.take()).is_empty());
         for is_taken_out in [false, true] {
             let store = open();
             let (_, project, kernel) = &store;
@@ -18258,6 +18260,162 @@ mod tests {
             dispositions(kernel, &[&other]),
             [Some(kernel::Disposition::Active)]
         );
+    }
+
+    /// A quarantine takes a quotation's words out under any lead, as a rejection
+    /// does. The only earlier fact of the words is quarantined. The words quoted
+    /// again are stored rejected under either label: behind a lead where the fact
+    /// has none, behind the fact's lead, behind another, and with none where the
+    /// fact has one. Explicit search serves neither row, and the fact keeps its mark.
+    #[test]
+    fn a_quotation_of_quarantined_words_stays_out_behind_any_lead() {
+        let (wiki, vendor) = (Some("The wiki says:"), Some("The vendor wrote:"));
+        let leads = [
+            (None, wiki),
+            (vendor, vendor),
+            (vendor, wiki),
+            (vendor, None),
+        ];
+        for label in [RELAYED_TEXT, ASSISTANT_REPORTED] {
+            for (stored, quoted) in leads {
+                let case = format!("{label} under {stored:?}, again under {quoted:?}");
+                let store = open_store();
+                let (_, project, kernel) = &store;
+                let first = quote_reported(&store, label, "job-first", stored);
+                let kind = kernel::EventKind::Quarantine;
+                dispose(kernel, project, &first, "quarantine", kind);
+                let again = quote_reported(&store, label, "job-again", quoted);
+                let marks = [
+                    Some(kernel::Disposition::Quarantined),
+                    Some(kernel::Disposition::Rejected),
+                ];
+                assert_eq!(dispositions(kernel, &[&first, &again]), marks, "{case}");
+                assert!(searched_rows(kernel, project).is_empty(), "{case}");
+            }
+        }
+    }
+
+    /// An approved fact under one lead is another statement than the words
+    /// relayed under another lead: the relayed text is stored for explicit search.
+    /// Once a fact of the words was taken out, the words relayed under a third lead
+    /// are stored rejected. The approved fact answers a quotation with no lead,
+    /// which writes nothing, and it is delivered throughout.
+    #[test]
+    fn two_named_leads_keep_an_approved_fact_and_a_relayed_text_apart() {
+        use kernel::Disposition::{Active, Rejected};
+        let store = open_store();
+        let (_, project, kernel) = &store;
+        let relay = |key: &str, lead: &str| quote_reported(&store, RELAYED_TEXT, key, Some(lead));
+        let (mut source, mut plan) = stated_job("job-led", &[REPORTED.to_string()]);
+        source.session_id = "job-led".into();
+        let own = &mut plan.memories[0];
+        (own.lead, own.stands_alone) = (Some("The wiki says:".into()), true);
+        publish_plan(kernel, project, &source, &plan);
+        let approved = published_id(&source, 0);
+        let delivered = [format!("{USER_STATED}: {REPORTED}")];
+        assert_eq!(delivered_rows(kernel, project), delivered);
+
+        let bare = quote_reported(&store, RELAYED_TEXT, "job-plain", None);
+        assert!(object_state(kernel, &bare).is_none());
+        let other = relay("job-vendor", "The vendor wrote:");
+        let labeled = kernel::SurfaceVisibility::Labeled;
+        let relayed = (format!("{RELAYED_TEXT}: {REPORTED}"), labeled);
+        assert!(searched_rows(kernel, project).contains(&relayed));
+        reject_report(kernel, project, &other);
+        let third = relay("job-log", "The log says:");
+        assert_eq!(
+            dispositions(kernel, &[&approved, &other, &third]),
+            [Some(Active), Some(Rejected), Some(Rejected)]
+        );
+        assert!(!searched_rows(kernel, project).contains(&relayed));
+        assert_eq!(delivered_rows(kernel, project), delivered);
+    }
+
+    /// A relayed text behind a lead asks a standing row that is not approved with
+    /// no lead, so a reason in prose on that row leaves nothing open. A reason that
+    /// opens with `{` behind white space is read as a record: where it does not
+    /// decode, the relayed text is stored unchecked, which the log says.
+    #[test]
+    fn a_reason_that_opens_as_a_record_and_does_not_decode_leaves_a_relayed_text_unchecked() {
+        for (reason, is_unchecked) in [("Checked by hand: {", false), (" {{", true)] {
+            let store = open_store();
+            let (dir, _, kernel) = &store;
+            let standing = quote_reported(&store, RELAYED_TEXT, "job-first", None);
+            let revised = format!(r#""rationale":"{reason}"#);
+            rewrite_stored(dir, &standing, (r#""rationale":"{"#, &revised));
+            LOGGED_NOTES.with(|logged| logged.borrow_mut().clear());
+            let led = quote_reported(&store, RELAYED_TEXT, "job-wiki", Some("The wiki says:"));
+            assert_eq!(
+                dispositions(kernel, &[&standing, &led]),
+                [Some(kernel::Disposition::Active); 2],
+                "{reason:?}"
+            );
+            let noted = is_unchecked.then(|| unchecked_note(&led));
+            assert_eq!(
+                LOGGED_NOTES.with(|logged| logged.take()),
+                Vec::from_iter(noted),
+                "{reason:?}"
+            );
+        }
+    }
+
+    /// The lookup asks each row that is not approved with no lead, and only a row
+    /// that was taken out keeps the words out. Beside a disputed row, a
+    /// contradicted one and the labeled successor of a statement that a review
+    /// retired, each under another lead, a relayed text is stored for explicit
+    /// search.
+    #[test]
+    fn a_relayed_text_behind_another_lead_is_stored_beside_a_row_that_nobody_took_out() {
+        use kernel::EventKind::{Contradict, MarkDisputed};
+        let (wiki, vendor) = (Some("The wiki says:"), Some("The vendor wrote:"));
+        let labeled = kernel::SurfaceVisibility::Labeled;
+        let relayed = (format!("{RELAYED_TEXT}: {REPORTED}"), labeled);
+        for (mark, served) in [(Some(MarkDisputed), 2), (Some(Contradict), 1), (None, 1)] {
+            let store = open_store();
+            let (_, project, kernel) = &store;
+            if let Some(kind) = mark {
+                let first = quote_reported(&store, RELAYED_TEXT, "job-first", vendor);
+                dispose(kernel, project, &first, "mark", kind);
+            } else {
+                let (mut source, mut plan) = stated_job("job-own", &[REPORTED.to_string()]);
+                source.session_id = "job-own".into();
+                let own = &mut plan.memories[0];
+                (own.lead, own.stands_alone) = (vendor.map(str::to_owned), true);
+                publish_plan(kernel, project, &source, &plan);
+                let own = [published_id(&source, 0)];
+                let tip = kernel.tip().unwrap();
+                let row = kernel
+                    .decisions_for_objects_as_of(&own, tip)
+                    .unwrap()
+                    .remove(0);
+                let intent = kernel::CommitIntent {
+                    producer: "test".into(),
+                    operation_key: project.operation_key("test", "retire").unwrap(),
+                    request_digest: "0".repeat(64),
+                    actor: "test".into(),
+                    cause: "a review retires the statement".into(),
+                };
+                let retire = |envelope: &mut kernel::Envelope<'_>| {
+                    let change = Change {
+                        effect: "moot".into(),
+                        memory: "mem_later".into(),
+                        session: "session".into(),
+                        message: "message".into(),
+                    };
+                    let successor = retire_reviewed_statement(envelope, project, &row, change, 0)?;
+                    Ok(successor.expect("the review retires the statement"))
+                };
+                let deadline = Instant::now() + COMMIT_WAIT;
+                kernel.commit_before(deadline, intent, retire).unwrap();
+                assert!(delivered_rows(kernel, project).is_empty());
+            }
+            let led = quote_reported(&store, RELAYED_TEXT, "job-wiki", wiki);
+            let active = [Some(kernel::Disposition::Active)];
+            assert_eq!(dispositions(kernel, &[&led]), active, "{mark:?}");
+            let found = searched_rows(kernel, project);
+            let found = found.iter().filter(|row| **row == relayed).count();
+            assert_eq!(found, served, "{mark:?}");
+        }
     }
 
     /// A report that is rejected between another report's lookup and its commit is
