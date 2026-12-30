@@ -135,7 +135,7 @@ export interface RecordRow {
     task: string;
     prompt_digest: string;
     answer: string | null;
-    censored: "hard_deadline_ms" | null;
+    censored: "hard_deadline_ms" | SpentBudget | null;
     elapsed_ms: number;
     model_calls: ModelCall[];
     tool_calls: { name: string; key: string }[];
@@ -398,6 +398,31 @@ function modelCall({ role, caller, status, ms, reported }: Heard): ModelCall {
     };
 }
 
+/** The stated budgets that a task's own calls are held against behind its end, in the order of `TaskBudgets`. */
+const CHARGED = ["max_model_calls", "max_tool_calls", "max_tokens_in", "max_tokens_out"] as const;
+export type SpentBudget = (typeof CHARGED)[number];
+
+/**
+ * The first stated budget that the harness's own calls of a task passed, or null. The driver stops a task at its
+ * deadline alone, so a task past another budget has ended and is written as censored by that budget. The product's
+ * calls are upkeep and count against none; a token figure that never arrived adds nothing.
+ */
+export function pastBudget(
+    budget: GivenInputs["budget"],
+    { model_calls, tool_calls }: Pick<RecordRow, "model_calls" | "tool_calls">,
+): SpentBudget | null {
+    const own = model_calls.filter(({ owner }) => owner === "harness");
+    const sum = (of: "tokens_in" | "cache_read" | "cache_write" | "tokens_out") =>
+        own.reduce((total, call) => total + (call[of] ?? 0), 0);
+    const spent: Record<SpentBudget, number> = {
+        max_model_calls: own.length,
+        max_tool_calls: tool_calls.length,
+        max_tokens_in: sum("tokens_in") + sum("cache_read") + sum("cache_write"),
+        max_tokens_out: sum("tokens_out"),
+    };
+    return CHARGED.find((name) => spent[name] > budget[name]) ?? null;
+}
+
 function upkeepOf(arm: Arm, modelCalls: readonly ModelCall[]): RecordRow["upkeep"] {
     if (arm.spec.memory === "none") return "none";
     if (arm.spec.memory === "keyed") return { log: { bytes: arm.keyedLog().length } };
@@ -423,7 +448,7 @@ async function taskRow(
     living: LivingArm,
     at: { id: string; session: number; turn: number },
     task: Workflow["tasks"][number],
-    { time, permissions }: GivenInputs,
+    { time, permissions, budget }: GivenInputs,
     harness: string,
 ): Promise<{ row: RecordRow; stored?: number }> {
     const { arm, calls } = living;
@@ -450,16 +475,19 @@ async function taskRow(
     arm.logTurn({ ...at, user: task.prompt, answer: isAnswered ? answer : "" });
     const request = main.mainRequest(at.id);
     const modelCalls = calls.filter((call) => call.turn === at.id).map(modelCall);
+    const toolCalls = main.toolCalls
+        .filter(({ turn }) => turn === at.id)
+        .map(({ name, input }) => ({ name, key: sha256(canonicalJson([name, input])) }));
     const row: RecordRow = {
         task: task.id,
         prompt_digest: sha256(task.prompt),
         answer: isAnswered ? answer : null,
-        censored: timedOut ? "hard_deadline_ms" : null,
+        censored: timedOut
+            ? "hard_deadline_ms"
+            : pastBudget(budget, { model_calls: modelCalls, tool_calls: toolCalls }),
         elapsed_ms: timedOut ? time.task_deadline_ms : Math.round(ms),
         model_calls: modelCalls,
-        tool_calls: main.toolCalls
-            .filter(({ turn }) => turn === at.id)
-            .map(({ name, input }) => ({ name, key: sha256(canonicalJson([name, input])) })),
+        tool_calls: toolCalls,
         stages: {
             ...stages,
             model_input: request ? { text: requestText(request) } : NO_REQUEST,

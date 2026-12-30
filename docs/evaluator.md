@@ -4750,7 +4750,7 @@ upkeep:
 | --- | --- |
 | `task`, `prompt_digest` | The task's id and the lower-hex SHA-256 digest of its prompt. |
 | `answer` | The answer, or null. |
-| `censored` | The `CensorReason` that ended the task, or null. |
+| `censored` | The `CensorReason` that ended the task, or null. The driver ends a task at the deadline alone. A task whose own calls or tokens passed another stated budget (`max_model_calls`, `max_tool_calls`, `max_tokens_in`, `max_tokens_out`, in that order) is written as censored by the first such budget behind its end, with the time that it took; `max_no_progress_iterations` is held against no row. |
 | `elapsed_ms` | The time taken. A task that a deadline stopped states that deadline, and one that another budget stopped states the time at which it was stopped. |
 | `model_calls` | For each call its `owner` (`harness` or `product`), `tokens_in`, `cache_read`, `cache_write`, `tokens_out`, and `elapsed_ms`. `tokens_in` leaves out the cached tokens. Each of the four token figures is a count, or null where it never arrived, as when a deadline cuts a call off. A finished call whose answer leaves out a cache figure states 0 for it. |
 | `tool_calls` | For each call its `name` and its `key`, the lower-hex SHA-256 digest of the name and the canonical arguments. |

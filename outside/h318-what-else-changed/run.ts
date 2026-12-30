@@ -241,6 +241,7 @@ function plant(name: string, context: Context): string[] {
         else if (kind === "env") setEnv(value.slice(0, value.indexOf("=")), value.slice(value.indexOf("=") + 1));
         else if (kind === "window" && context.model) context.model.contextTokens = Number(value);
         else if (kind === "output" && context.model) context.model.outputTokens = Number(value);
+        else if (kind === "model" && context.model) context.model.id = value;
         else if (kind === "file") {
             const path = join(context.root, value.slice(0, value.indexOf("=")));
             mkdirSync(dirname(path), { recursive: true });

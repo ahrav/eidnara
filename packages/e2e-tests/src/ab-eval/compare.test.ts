@@ -11,6 +11,7 @@ import {
     fusedOf,
     livedRun,
     type Means,
+    pastBudget,
     type RecordHead,
     type RecordRow,
     recordText,
@@ -119,6 +120,50 @@ const WORKFLOW: Comparison["workflow"] = {
 
 const HARNESSES = resolve(import.meta.dir, "../../harnesses");
 const OPENCODE = readHarness(join(HARNESSES, "opencode.json"));
+
+describe("pastBudget", () => {
+    const budget = {
+        max_model_calls: 2,
+        max_tool_calls: 1,
+        max_tokens_in: 100,
+        max_tokens_out: 10,
+        max_no_progress_iterations: 3,
+        context_window_tokens: 1000,
+    };
+    const call = (owner: "harness" | "product", tokens: (number | null)[] = [1, 0, 0, 1]) => {
+        const [tokens_in, cache_read, cache_write, tokens_out] = tokens as (number | null)[];
+        return { owner, tokens_in, cache_read, cache_write, tokens_out, elapsed_ms: 1 } as never;
+    };
+    const tool = { name: "read", key: "k" };
+
+    // The stated budgets were written into every head and held against no row: a means that made two calls a task
+    // under a budget of one was scored beside a means that kept it.
+    it("names the first stated budget that a task's own calls passed, and none that they only reached", () => {
+        const two = [call("harness"), call("harness")];
+        expect(pastBudget(budget, { model_calls: two, tool_calls: [tool] })).toBeNull();
+        const three = [...two, call("harness")];
+        expect(pastBudget(budget, { model_calls: three, tool_calls: [] })).toBe("max_model_calls");
+        expect(pastBudget(budget, { model_calls: two, tool_calls: [tool, tool] })).toBe(
+            "max_tool_calls",
+        );
+        expect(pastBudget(budget, { model_calls: three, tool_calls: [tool, tool] })).toBe(
+            "max_model_calls",
+        );
+    });
+
+    it("leaves the product's calls out, and counts cached tokens in and a missing figure as nothing", () => {
+        const upkeep = [call("harness"), call("harness"), call("product", [500, 0, 0, 500])];
+        expect(pastBudget(budget, { model_calls: upkeep, tool_calls: [] })).toBeNull();
+        const cached = [call("harness", [40, 30, 31, 1])];
+        expect(pastBudget(budget, { model_calls: cached, tool_calls: [] })).toBe("max_tokens_in");
+        const exact = [call("harness", [40, 30, 30, 10])];
+        expect(pastBudget(budget, { model_calls: exact, tool_calls: [] })).toBeNull();
+        const long = [call("harness", [1, 0, 0, 11])];
+        expect(pastBudget(budget, { model_calls: long, tool_calls: [] })).toBe("max_tokens_out");
+        const unseen = [call("harness", [null, null, null, null])];
+        expect(pastBudget(budget, { model_calls: unseen, tool_calls: [] })).toBeNull();
+    });
+});
 
 describe("armPlace", () => {
     // A harness prints its working directory into every request, so a place of `<age>-<means>` hands the model the
