@@ -52470,7 +52470,7 @@ mod tests {
             producer.block_cancel.store(true, Ordering::SeqCst);
             producer.block_close.store(true, Ordering::SeqCst);
             let began = Instant::now();
-            let deleted = tokio::time::timeout(bound * 3, deleted_ses(&handler))
+            let deleted = tokio::time::timeout(bound + TEST_WAIT_BUDGET, deleted_ses(&handler))
                 .await
                 .expect("the delete hangs on the runner");
             assert_eq!(deleted["ok"], json!(true), "{deleted}");
@@ -52633,7 +52633,8 @@ mod tests {
             assert_eq!(deleted["ok"], json!(true), "{deleted}");
             let live = &handler.live_history_summarizer_sessions;
             while live.lock().unwrap().contains_key("ses") {
-                assert!(began.elapsed() < bound * 3, "the firing hangs on its start");
+                let limit = bound + TEST_WAIT_BUDGET;
+                assert!(began.elapsed() < limit, "the firing hangs on its start");
                 tokio::time::sleep(TEST_WAIT_POLL).await;
             }
             assert!(producer.cancels.lock().unwrap().is_empty());
