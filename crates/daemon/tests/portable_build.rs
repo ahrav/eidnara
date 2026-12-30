@@ -2065,7 +2065,7 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
 /// for an existing project alone. A `pending` that a repeat can clear, a refusal of a busy or an unreachable daemon and an
 /// unknown outcome send the same command again until it is `done`,
 /// and the memory then stands under no pair, while one of another workspace stands. `search_projection`, which no repeat
-/// clears, any other refusal, a line that is no answer, a `pending` with no cause, and a `done` or a `pending` that ends with
+/// clears, any other refusal, a ninth unknown outcome, a line that is no answer, a `pending` with no cause, and a `done` or a `pending` that ends with
 /// another status than its own fail the statement with what the command printed at once; the same statement then sends the
 /// command again. Rejects a provider that takes the first answer, one that repeats whatever it reads or at the causes of
 /// today alone, and one that forgets the pair of an erase that failed.
@@ -2142,6 +2142,14 @@ fn an_operators_act_is_repeated_while_a_repeat_can_clear_its_pending() {
             Some("nothing was written"),
         ),
         ("plain", &erase, "a_later_cause done done", &erased, 2, None),
+        (
+            "plain",
+            &delete,
+            "unsure unsure unsure unsure unsure unsure unsure unsure unsure done",
+            &deleted,
+            9,
+            Some("outcome unknown"),
+        ),
         (
             "plain",
             &erase,

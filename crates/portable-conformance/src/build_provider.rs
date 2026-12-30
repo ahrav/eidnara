@@ -83,8 +83,8 @@ const MAX_UNKNOWN_RESENDS: usize = 8;
 ///   ahead of `--operator` for an existing project: an operator's erase of one record. It prints a JSON object with
 ///   `state` `done` and ends with 0. Where it prints `pending` with a `cause` in words and ends with 1, the provider sends
 ///   the same command again, but at the `cause` `search_projection`; so it does for up to 10 s where the first line on
-///   standard error says that the act was `refused with daemon_busy` or `daemon_unreachable`, or that its `outcome` is
-///   `unknown`.
+///   standard error says that the act was `refused with daemon_busy` or `daemon_unreachable`, and up to eight times where
+///   it says that the act's `outcome` is `unknown`.
 /// - `workspace delete-memory --workspace <id> --operator portable-conformance`: an operator's delete of one workspace's
 ///   memory, with the answers of an erase.
 /// - `stop`, at [`BuildProvider::stop`] or else the provider's drop, behind a `start` that failed or whose store did not
@@ -715,14 +715,19 @@ impl BuildProvider {
     }
 
     /// Runs the operator's command `workspace` with `act` behind it until it answers `done`: again while it answers
-    /// `pending` within `window`, and in it for as long as a seed is sent again, within [`RESEND_WINDOW`] of the last
-    /// `pending` or else of the start, where the command [asks for it](asks_again). Any other end fails with the last
-    /// answer, and so does the cause `search_projection` at once, which asks for a rebuild of the search ahead of a repeat.
-    fn operated(&self, act: &[&str], window: Duration) -> Result<(), ProviderError> {
+    /// `pending` within `window`, and in it as a seed is sent again: at a refusal that [wrote nothing](refused_unwritten)
+    /// within `refusals` of the last `pending` or else of the start, and at an unknown outcome up to
+    /// [`MAX_UNKNOWN_RESENDS`] times. Any other end fails with the last answer, and so does the cause `search_projection`
+    /// at once, which asks for a rebuild of the search ahead of a repeat.
+    fn operated(
+        &self,
+        act: &[&str],
+        [window, refusals]: [Duration; 2],
+    ) -> Result<(), ProviderError> {
         let mut args = vec!["workspace"];
         args.extend(act);
         args.extend(["--operator", OPERATOR]);
-        let mut answered = Instant::now();
+        let (mut answered, mut unknown_runs) = (Instant::now(), 0);
         let deadline = answered + window;
         loop {
             self.runs_its_own_daemon()?;
@@ -742,8 +747,12 @@ impl BuildProvider {
             if pending {
                 answered = now;
             }
-            let asks = answer.is_empty() && asks_again(&said);
-            let again = pending || asks && now < answered + RESEND_WINDOW;
+            let line = said.lines().next().filter(|_| answer.is_empty());
+            let unknown = line.is_some_and(|line| line.contains(" outcome unknown ("));
+            unknown_runs += usize::from(unknown);
+            let again = pending
+                || unknown && unknown_runs <= MAX_UNKNOWN_RESENDS
+                || line.is_some_and(refused_unwritten) && now < answered + refusals;
             if !again || now >= deadline {
                 let name = act[0];
                 return Err(error(format!(
@@ -770,12 +779,11 @@ fn retryable(word: &str) -> bool {
     serde_json::from_value::<Refusal>(json!(word)).is_ok_and(Refusal::retryable)
 }
 
-/// Whether an operator's command that printed no answer says that the same command is to be sent again: it reached no
-/// daemon that took it and wrote nothing, or it cannot tell the act's outcome.
-fn asks_again(said: &str) -> bool {
-    let line = said.lines().next().unwrap_or_default();
+/// Whether the first line of an operator's command that printed no answer says that the act reached no daemon that took it:
+/// a busy or an unreachable one, where nothing was written.
+fn refused_unwritten(line: &str) -> bool {
     let refused = (line.split_once(" refused with ")).and_then(|(_, rest)| rest.split_once(';'));
-    refused.is_some_and(|(word, _)| retryable(word)) || line.contains(" outcome unknown (")
+    refused.is_some_and(|(word, _)| retryable(word))
 }
 
 /// A head the seeding mode printed for another write than the one sent leaves that write's outcome unknown.
@@ -901,7 +909,7 @@ impl Provider for BuildProvider {
                 {
                     act.extend(["--directory", directory]);
                 }
-                self.operated(&act, PENDING_WINDOW)?;
+                self.operated(&act, [PENDING_WINDOW, RESEND_WINDOW])?;
                 self.store.memories.remove(key);
                 return Ok(None);
             }
@@ -911,7 +919,7 @@ impl Provider for BuildProvider {
                     return Err(error(DELETES_NO_PROJECT));
                 }
                 let act = ["delete-memory", "--workspace", workspace];
-                self.operated(&act, PENDING_WINDOW)?;
+                self.operated(&act, [PENDING_WINDOW, RESEND_WINDOW])?;
                 (self.store.memories).retain(|_, kept| kept.workspace != *workspace);
                 return Ok(None);
             }
@@ -1593,34 +1601,54 @@ mod tests {
         std::fs::remove_dir_all(&dir).expect("the directory goes");
     }
 
-    /// The launcher answers `pending` at its first run and `done` at each later one, so a provider that passes over the
-    /// window's end takes the `done`. Here the window is over at its start.
+    /// The launcher gives one answer at its first run and `done` at each later one, so a provider that passes over the end
+    /// of a window takes the `done`. The windows are over at the start: that of the repeats for a `pending`, and that of
+    /// the refusals. An unknown outcome, which can come behind the second one, asks for the same command again all the
+    /// same, until the first is over.
     #[test]
-    fn a_command_that_is_pending_at_its_window_s_end_is_run_no_more() {
+    fn a_window_that_is_over_ends_the_runs_of_a_command_but_at_an_unknown_outcome() {
         let base = std::env::temp_dir().join(format!("window-{}", std::process::id()));
-        std::fs::create_dir_all(base.join("data")).expect("the data root");
+        std::fs::create_dir(&base).expect("a directory");
         let launcher = base.join("launcher");
         let text = r#"#!/bin/sh
 if [ -e "$XDG_DATA_HOME/ran" ]; then echo '{"state":"done"}'; exit 0; fi
 : > "$XDG_DATA_HOME/ran"
-echo '{"state":"pending","cause":"claim_artifacts"}'
+printf '%s' "$ANSWER"
+echo "$SAID" >&2
 exit 1
 "#;
         std::fs::write(&launcher, text).expect("the launcher");
         let mode = std::os::unix::fs::PermissionsExt::from_mode(0o700);
         std::fs::set_permissions(&launcher, mode).expect("the mode");
-        let launch = Launch {
-            launcher,
-            ..Launch::default()
-        };
-        let mut provider = BuildProvider::new(launch, &base.join("data")).expect("the provider");
-        provider.ready = true;
-        let ended = provider.operated(&["erase-record"], Duration::ZERO);
-        let again = provider.operated(&["erase-record"], Duration::ZERO);
-        drop(provider);
+        let pending = r#"{"state":"pending","cause":"claim_artifacts"}"#;
+        let unknown = "delete outcome unknown (deadline_expired: reason_withheld); run it again";
+        let busy = "delete refused with daemon_busy; nothing was written";
+        let ended = [
+            (pending, "", [Duration::ZERO; 2]),
+            ("", unknown, [PENDING_WINDOW, Duration::ZERO]),
+            ("", unknown, [Duration::ZERO; 2]),
+            ("", busy, [PENDING_WINDOW, Duration::ZERO]),
+        ]
+        .map(|(answer, said, windows)| {
+            let data = base.join("data");
+            std::fs::create_dir(&data).expect("the data root");
+            let launch = Launch {
+                launcher: launcher.clone(),
+                env: vec![
+                    ("ANSWER".into(), answer.into()),
+                    ("SAID".into(), said.into()),
+                ],
+                ..Launch::default()
+            };
+            let mut provider = BuildProvider::new(launch, &data).expect("the provider");
+            provider.ready = true;
+            let ended = provider.operated(&["delete-memory"], windows);
+            drop(provider);
+            std::fs::remove_dir_all(&data).expect("the data root goes");
+            ended.map_err(|error| error.0.contains(answer) && error.0.contains(said))
+        });
         std::fs::remove_dir_all(&base).expect("the directory goes");
-        assert!(ended.is_err_and(|error| error.0.contains("claim_artifacts")));
-        assert_eq!(again, Ok(()), "the second run is this call's");
+        assert_eq!(ended, [Err(true), Ok(()), Err(true), Err(true)]);
     }
 
     /// A child that another thread of the process forks holds a copy of the lease's open file until it replaces its
