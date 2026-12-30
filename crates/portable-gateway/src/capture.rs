@@ -56,8 +56,12 @@ pub(crate) async fn capture<D: Daemon>(
             }
         }
     };
+    let left = budget.left();
+    if left.is_zero() {
+        return CaptureOutcome::Unavailable;
+    }
     // An answer that came is read whatever time is left: that of a `work` alone holds the name of its lease.
-    let outcome = match daemon.capture(route, step, budget.left()).await {
+    let outcome = match daemon.capture(route, step, left).await {
         Ok(answer) => (serde_json::from_slice::<StepAnswer>(&answer).ok())
             .and_then(|answer| answer.outcome(step)),
         Err(CallFailed::RouteEnded | CallFailed::Unanswered) => {

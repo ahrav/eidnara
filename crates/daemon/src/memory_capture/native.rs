@@ -12,6 +12,17 @@ pub(crate) const LEASE_DURATION: Duration = Duration::from_secs(180);
 // A `work` answer says nothing of the lease's length, and the portable gateway tells its hosts this one.
 const _: () = assert!(LEASE_DURATION.as_millis() == portable_gateway::LEASE_MS as u128);
 const MAX_NATIVE_PROMPT_BYTES: usize = 240 * 1024;
+// The gateway hands these on as they stand, within the contract's bounds of an `offer`, a `work` and a `result`.
+const _: () = {
+    use super::reading::{STATEMENT_CHANGE_SYSTEM_PROMPT, STATEMENT_READING_SYSTEM_PROMPT};
+    assert!(portable_contract::MAX_OFFER_PARTS <= MAX_CAPTURE_MESSAGES);
+    assert!(portable_contract::MAX_OFFER_TEXT_BYTES <= MAX_CAPTURE_INPUT_BYTES);
+    assert!(portable_contract::MAX_WORK_OUTPUT_BYTES <= MAX_CAPTURE_OUTPUT_BYTES);
+    assert!(MAX_NATIVE_PROMPT_BYTES <= portable_contract::MAX_WORK_PROMPT_BYTES);
+    assert!(CAPTURE_SYSTEM_PROMPT.len() <= portable_contract::MAX_WORK_SYSTEM_BYTES);
+    assert!(STATEMENT_READING_SYSTEM_PROMPT.len() <= portable_contract::MAX_WORK_SYSTEM_BYTES);
+    assert!(STATEMENT_CHANGE_SYSTEM_PROMPT.len() <= portable_contract::MAX_WORK_SYSTEM_BYTES);
+};
 
 mod compact_references;
 use compact_references::ReferenceIds;
@@ -919,6 +930,10 @@ impl HandlerCore {
             return invalid_params_error(
                 "native capture requires bounded output or a recognized error",
             );
+        }
+        // A contract host's binding that has no capture ends no lease of another one's.
+        if binding.is_observational() && !capture_enabled(&binding) {
+            return respond(json!({"state":"disabled"}));
         }
         let key = (capture_project(&binding), binding.harness.clone());
         let plan = loop {
@@ -2107,6 +2122,12 @@ impl CaptureWork {
         });
         let (reference_ids, prompt) =
             ReferenceIds::offer(compact_references && !linked, &messages, &existing, prompt);
+        let prompt = match reference_ids {
+            ReferenceIds::Canonical if self.binding.is_observational() => {
+                compact_references::render_with_no_position(&messages, &existing)?
+            }
+            _ => prompt,
+        };
         Ok(Some((
             NativePlan {
                 reference_ids,

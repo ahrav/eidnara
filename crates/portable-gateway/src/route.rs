@@ -314,6 +314,7 @@ pub struct HandedIn<'a> {
     /// `user` or `assistant`.
     pub role: &'static str,
     pub text: &'a str,
+    /// When the part was handed in: the daemon passes over one of ahead of the change by which the user turned capture on.
     pub created_at_ms: u64,
 }
 

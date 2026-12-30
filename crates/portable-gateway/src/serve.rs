@@ -472,7 +472,7 @@ pub(crate) async fn answer<D: Daemon>(
     // A shed Find, Read or `capture` is worked on the budget its deadline gives from its arrival, which ended during its wait,
     // before its take-up, so it passes the checks as any line does and then answers as a spent budget answers, with
     // no call: `search`, the lookup a Read starts with and `capture` return before any call once the budget is spent. Its wall
-    // time stays the take-up's, and nothing reads it.
+    // time stays the take-up's, which nothing then reads.
     let start = |deadline_ms: u32| {
         let given_up = Duration::from_millis(u64::from(deadline_ms) + u64::from(CLIENT_GRACE_MS));
         if waited > given_up {
@@ -521,7 +521,12 @@ pub(crate) async fn answer<D: Daemon>(
             Answered::of(&answer, answer.request_id.clone(), outcome)
         }
         Ok(Request::Capture(request)) => {
-            let answer = gateway.capture(&request, start(request.deadline_ms)).await;
+            let mut received = start(request.deadline_ms);
+            // A part was said ahead of its line's arrival, and the user may have turned capture on during the wait.
+            let waited_ms = waited.as_micros().div_ceil(1_000);
+            let waited_ms = u64::try_from(waited_ms).unwrap_or(u64::MAX);
+            received.unix_ms = received.unix_ms.saturating_sub(waited_ms);
+            let answer = gateway.capture(&request, received).await;
             let outcome = match &answer.body {
                 CaptureBody::Refused { refusal } => word(refusal),
                 CaptureBody::Answered(outcome) => word(outcome),

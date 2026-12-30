@@ -14,8 +14,9 @@
 //! [`serve`], [`serve_arrivals`] and [`serve_tools`] send diagnostics to the caller's writer.
 //! It never starts a daemon and sends no start request: it connects to the connection file its caller names, and
 //! every route it opens is on the module `context` with harness `cli`, which takes no part in the daemon's
-//! background work and in the capture of no other session: a `capture` alone queues anything on it, and gets work of what
-//! its own session handed in.
+//! background work. A `capture` alone queues anything on it, and is leased the waiting parts of its own session alone. A
+//! `work` can also finish the commit of a result that another session of the workspace and the principal handed back, of
+//! which its answer tells nothing.
 //!
 //! Bind, `reach`, `end`, Find, Read, `write`, `capture` and [`seed`] take a request the contract crate's `decode_request`
 //! accepted, or one built in code that it would accept; Bind, `reach`, `end` and [`seed`] refuse a request built in code outside those
@@ -890,7 +891,9 @@ impl<D: Daemon> Gateway<D> {
     /// where the daemon gives none out. A `result` is `taken` where the daemon settled the lease with it, and `expired`
     /// where it knows no such lease of this binding's workspace, principal and host session, or, with no call, where
     /// `work_id` has not the form of one. The daemon's `disabled` is `denied`, whatever the form: its word where capture is
-    /// turned off, and also where its look at the user's file gets no answer in time. A
+    /// turned off, and also where its look at the user's file gets no answer in time. Such a `denied` stores nothing of an
+    /// output, but can end the lease that a `result` names, and a `work` can have finished the commit of an earlier result. A
+    /// statement is kept for the binding's principal alone. A
     /// spent budget, a full queue, a store that failed, a host session that the daemon still knows under another root of the
     /// workspace, a call that failed and an answer that says none of the above are
     /// `unavailable`.

@@ -25,6 +25,60 @@ struct Offered<'a> {
     current_work: bool,
 }
 
+/// The prompt of `messages` beside the rows of `existing`, each under its id of `ids` and without its place in the store.
+fn render<'a>(
+    messages: &[CaptureMessage],
+    existing: &'a [ExistingCaptureMemory],
+    ids: impl Iterator<Item = &'a str>,
+) -> serde_json::Result<String> {
+    let offered = ids.zip(existing).map(|(id, row)| {
+        // A new canonical field must explicitly be offered or withheld here.
+        let ExistingCaptureMemory {
+            id: _,
+            source_revision: _,
+            created_commit_seq: _,
+            category,
+            content,
+            can_replace,
+            automatic,
+            contested,
+            current_work,
+            lead: _,
+        } = row;
+        Offered {
+            id,
+            category,
+            content,
+            can_replace: *can_replace,
+            user_statement: *automatic,
+            contested: *contested,
+            current_work: *current_work,
+        }
+    });
+    #[derive(Serialize)]
+    struct Prompt<'a> {
+        existing_memories: Vec<Offered<'a>>,
+        messages: &'a [CaptureMessage],
+    }
+    serde_json::to_string(&Prompt {
+        existing_memories: offered.collect(),
+        messages,
+    })
+}
+
+/// The canonical prompt for a contract host, which no answer may tell a position in the store.
+pub(super) fn render_with_no_position(
+    messages: &[CaptureMessage],
+    existing: &[ExistingCaptureMemory],
+) -> Result<String, &'static str> {
+    render(
+        messages,
+        existing,
+        existing.iter().map(|row| row.id.as_str()),
+    )
+    .map_err(|_| "capture input cannot be encoded")
+}
+
 /// Room for an encoded object id in the extracted source's plan, before optional
 /// failure lines or pasted blocks. The store still checks the actual plan and its text.
 fn serialized_id_limit(messages: &[CaptureMessage], canonical_bytes: usize) -> usize {
@@ -82,43 +136,7 @@ impl ReferenceIds {
         {
             return (Self::Canonical, canonical);
         }
-        let offered: Vec<_> = names
-            .iter()
-            .zip(existing)
-            .map(|(id, row)| {
-                // A new canonical field must explicitly be offered or withheld here.
-                let ExistingCaptureMemory {
-                    id: _,
-                    source_revision: _,
-                    created_commit_seq: _,
-                    category,
-                    content,
-                    can_replace,
-                    automatic,
-                    contested,
-                    current_work,
-                    lead: _,
-                } = row;
-                Offered {
-                    id,
-                    category,
-                    content,
-                    can_replace: *can_replace,
-                    user_statement: *automatic,
-                    contested: *contested,
-                    current_work: *current_work,
-                }
-            })
-            .collect();
-        #[derive(Serialize)]
-        struct Prompt<'a> {
-            existing_memories: Vec<Offered<'a>>,
-            messages: &'a [CaptureMessage],
-        }
-        match serde_json::to_string(&Prompt {
-            existing_memories: offered,
-            messages,
-        }) {
+        match render(messages, existing, names.iter().map(String::as_str)) {
             Ok(compact) if compact.len() < canonical.len() => (Self::Ordinals(names), compact),
             _ => (Self::Canonical, canonical),
         }
