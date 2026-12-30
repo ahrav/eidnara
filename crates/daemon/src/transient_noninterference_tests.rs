@@ -48,6 +48,9 @@ struct Run {
     /// Whether a second daemon then opens the root and takes one more pass.
     #[serde(default)]
     restart: bool,
+    /// Whether the root is also read behind the turn's last request and behind the fold's first run.
+    #[serde(default)]
+    snapshots: bool,
 }
 
 /// The step behind the answer: the answer calls an unlisted tool, the tool answers, the model says more, the person types.
@@ -465,14 +468,15 @@ fn store_leaves(name: &str, path: &Path, into: &mut BTreeMap<String, String>) {
 }
 
 /// Every leaf below `root`: a store's cells, a text file's lines, and of any other file its length and its SHA-256.
+/// A file or a directory that is gone by the time it is read, as a daemon's work in progress can be, is passed over.
 fn tree_leaves(root: &Path) -> BTreeMap<String, String> {
     let mut into = BTreeMap::new();
     let mut directories = vec![root.to_path_buf()];
     while let Some(directory) = directories.pop() {
-        let mut entries: Vec<PathBuf> = std::fs::read_dir(directory)
-            .unwrap()
-            .map(|entry| entry.unwrap().path())
-            .collect();
+        let Ok(entries) = std::fs::read_dir(directory) else {
+            continue;
+        };
+        let mut entries: Vec<PathBuf> = entries.flatten().map(|entry| entry.path()).collect();
         entries.sort();
         for path in entries {
             let name = path.strip_prefix(root).unwrap().display().to_string();
@@ -485,7 +489,9 @@ fn tree_leaves(root: &Path) -> BTreeMap<String, String> {
                 into.insert(format!("{name}#other"), "1".to_owned());
                 continue;
             }
-            let bytes = std::fs::read(&path).unwrap();
+            let Ok(bytes) = std::fs::read(&path) else {
+                continue;
+            };
             into.insert(format!("{name}#bytes"), bytes.len().to_string());
             if bytes.starts_with(b"SQLite format 3\0") {
                 store_leaves(&name, &path, &mut into);
@@ -621,11 +627,20 @@ async fn play(run: &Run) -> Played {
     let mut served = Vec::new();
     let mut stated = run.usage.iter().copied();
     let mut tokens = || stated.next().unwrap_or(1_000);
+    // What stood below the root at an earlier moment, under the moment's name: a later pass can write over it.
+    let mut earlier = BTreeMap::new();
+    let mut look = |moment: &str| {
+        if run.snapshots {
+            let leaves = tree_leaves(&run.root).into_iter();
+            earlier.extend(leaves.map(|(key, value)| (format!("@{moment}/{key}"), value)));
+        }
+    };
     for held in requests {
         let request = run.request(&window(held, 0), 0, tokens(), "cfg0");
         served.push(source_capture_tests::pass(&handler, request).await);
         settled(&handler).await;
     }
+    look("turn");
     let offer = match &run.echo {
         None => json!([{ "id": "a4", "role": "assistant", "text": run.answer }]),
         Some(echo) => json!([
@@ -674,6 +689,8 @@ async fn play(run: &Run) -> Played {
         wait_for_count(&producer.starts, 1).await;
         wait_for_idle(&store).await;
     }
+    settled(&handler).await;
+    look("fold");
     let request = run.request(&window(rows.len(), folds + 2), 0, 48_000, "cfg1");
     served.push(source_capture_tests::pass(&handler, request).await);
     settled(&handler).await;
@@ -713,6 +730,7 @@ async fn play(run: &Run) -> Played {
     };
 
     let mut tree = tree_leaves(&run.root);
+    tree.extend(earlier);
     tree.insert("#fired".to_owned(), is_fired.to_string());
     let counts = handler.source_capture.report(false, now_ms());
     leaves("#source_capture", &counts, &mut tree);
@@ -991,6 +1009,7 @@ impl Said {
             usage: Vec::new(),
             calls: Vec::new(),
             restart: false,
+            snapshots: true,
         }
     }
 }
