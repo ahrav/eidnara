@@ -545,6 +545,15 @@ describe("Pi status dialog", () => {
         );
     });
 
+    it("tells a session with a name what waits under none", async () => {
+        const { ctx, rows } = renderingContext("ses-status-under-no-name", 120);
+        const waiting_under_no_name = { count: 2, oldest_at_ms: Date.now() - 60_000 };
+        const source = daemonSource({ ...DAEMON_STATUS, waiting_under_no_name });
+        await showStatusDialog(fakePi, ctx as never, deps(), source);
+        const text = rows().map((row) => row.replace(/^│ | *│$/g, ""));
+        expect(text.join(" ")).toContain("2 messages from sessions here with no name set (");
+    });
+
     it("says what the calls of Eidnara's daemon took, and nothing where the daemon counts none", async () => {
         const tokens = { input: 5_000, output: 900, cache_read: 0, cache_write: 0 };
         const row = { kind: "summary", calls: 3, refused: 1, ...tokens };

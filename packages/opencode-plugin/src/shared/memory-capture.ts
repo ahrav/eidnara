@@ -274,7 +274,10 @@ const WAITING_HERE_CAN_BE_DROPPED =
 const OTHER_KEY = "shows a key that Eidnara's daemon was started without";
 
 /** What `member` of a `session.status` counts, and the words for a count of the route's own queue; `undefined` where none waits. */
-function waitingIn(status: unknown, member = "waiting_messages") {
+function waitingIn(
+    status: unknown,
+    member: "waiting_messages" | "waiting_under_no_name" = "waiting_messages",
+) {
     const {
         count,
         oldest_at_ms: oldest,
@@ -374,6 +377,14 @@ export function memoryStatusText(
         loss,
     ];
     return texts.filter((text) => text !== undefined).join(" ") || undefined;
+}
+
+/**
+ * `status` for {@link memoryStatusText} where the daemon was asked under a folder that OpenCode did not name for the
+ * session: what waits under no name there can be another project's, so nothing is said of it.
+ */
+export function statusOfRoot(status: object | undefined, isRootKnown: boolean): object | undefined {
+    return isRootKnown ? status : { ...status, waiting_under_no_name: undefined };
 }
 
 /** What a session of a named person is told of `waiting_under_no_name`: no session of the name reads these. */

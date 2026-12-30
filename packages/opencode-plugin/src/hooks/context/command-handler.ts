@@ -25,6 +25,7 @@ import {
     editorPromptMark,
     markOpenCodeCommandParts,
     memoryStatusText,
+    statusOfRoot,
     TYPED_AT,
 } from "../../shared/memory-capture";
 import {
@@ -945,15 +946,16 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 const offers = isSubagent ? undefined : deps.offersCapture?.(sessionId);
                 // What is said in a subagent's session is never taken, whatever a file says.
                 const projectOff = isSubagent ? undefined : deps.projectCaptureOff?.(sessionId);
+                const isRootKnown = (await deps.namedProjectRoot?.(sessionId)) === projectRoot;
+                const counted = statusOfRoot(rustStatus, isRootKnown);
                 const memory = [
                     deps.memoryOffUnread,
                     deps.standingNotice?.(sessionId),
                     captureStatusText(rustStatus, offers === true),
-                    memoryStatusText(rustStatus, deps.memoryNotice, projectOff, offers),
+                    memoryStatusText(counted, deps.memoryNotice, projectOff, offers),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
-                const named = await deps.namedProjectRoot?.(sessionId);
-                const usage = modelUsageLines(rustStatus, named === projectRoot);
+                const usage = modelUsageLines(rustStatus, isRootKnown);
                 if (usage.length > 0) lines.push("", ...usage);
                 const combinedStatus = lines.join("\n");
                 result += result ? `\n\n${combinedStatus}` : combinedStatus;

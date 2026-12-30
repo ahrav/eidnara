@@ -72,6 +72,7 @@ import {
     memoryOffNotice,
     memoryStatusText,
     projectCaptureOffText,
+    statusOfRoot,
 } from "../shared/memory-capture";
 import { beginsWithMemories, blockMemoryCount, countMemories } from "../shared/memory-list";
 import { memoryRoots, shownRootEnd, youngCheckoutNotice } from "../shared/memory-project";
@@ -991,7 +992,7 @@ export function registerRpcHandlers(
     const locate = async (
         sessionId: string,
         requested: unknown,
-    ): Promise<{ dir: string; owner: SessionOwner | undefined }> => {
+    ): Promise<{ dir: string; owner: SessionOwner | undefined; named?: string }> => {
         const pinned = await resolveSessionDirectory(
             {
                 ...sessionDirectoryDeps,
@@ -1008,10 +1009,11 @@ export function registerRpcHandlers(
         if (named === undefined) return { dir: pinned, owner: undefined };
         const at = realDirectory(named);
         const owner = at === home ? own : ownersByDirectory.get(at);
-        if (!owner) return { dir: pinned, owner };
+        if (!owner) return { dir: pinned, owner, named };
         return {
             dir: owner.liveSessionState.sessionDirectoryBySession.get(sessionId) ?? named,
             owner,
+            named,
         };
     };
 
@@ -1066,7 +1068,7 @@ export function registerRpcHandlers(
         const sessionId = String(params.sessionId ?? "");
         const modelKey = params.modelKey ? String(params.modelKey) : undefined;
         if (!sessionId) return { error: "unavailable" };
-        const { dir, owner } = await locate(sessionId, params.directory);
+        const { dir, owner, named } = await locate(sessionId, params.directory);
         const inputs = await loadPollInputs(sessionId, dir, owner, false);
         const standing = owner?.liveSessionState.standingNotices.get(sessionId);
         const cause = owner?.foldAuthority && compactionOffText(owner.foldAuthority.startup);
@@ -1105,7 +1107,12 @@ export function registerRpcHandlers(
         const memory = [
             owner?.memoryOffUnread,
             standing,
-            memoryStatusText(inputs.moduleStatus, owner?.memoryNotice, projectOff, offers),
+            memoryStatusText(
+                statusOfRoot(inputs.moduleStatus, named === dir),
+                owner?.memoryNotice,
+                projectOff,
+                offers,
+            ),
         ].filter((text) => text !== undefined);
         if (memory.length > 0) detail.memoryNotice = memory.join(" ");
         const capture = captureStatusText(inputs.moduleStatus, offers === true);
