@@ -460,9 +460,11 @@ describe("storedAndLeftOut", () => {
         const end = "… [truncated] (eidnara_memory get mem_a reads more of it)";
         const cut = (text: string) => text.slice(0, 1024 - Buffer.byteLength(end)).trim();
         // The product cuts a text at 1024 bytes: here behind a line that is no record's, and here in a text with none.
-        const parts = `User stated: Its parts are\n{"retries":\n30111} ${"part ".repeat(200)}`;
+        // Each line end of a text counts three bytes in an answer, so with these lines ahead of it a text that was cut is of the bound's length also without the words at its end.
+        const steps = "of it\n".repeat(30);
+        const parts = `User stated: Its parts are\n${steps}{"retries":\n30111} ${"part ".repeat(200)}`;
         const own = `User stated: Send ${"w".repeat(966)}\n{"retries":30111} to the ledger.`;
-        const payload = `User stated: Send this payload:\n{"retries":30111,"note":"${"n".repeat(1100)}"}`;
+        const payload = `User stated: Send this payload:\n${steps}{"retries":30111,"note":"${"n".repeat(1100)}"}`;
         const reviewed = {
             lifetime: "lasting",
             message: "msg_invented",
@@ -472,9 +474,9 @@ describe("storedAndLeftOut", () => {
             source: "memory_capture",
         };
         const escaped = JSON.stringify({ ...record, lead: 'For "tabs":' });
-        const anchors = `User stated: Send\n{"anchors":[30111],"meta":{"lifetime":"x"},"note":"${"n".repeat(1100)}"}`;
+        const anchors = `User stated: Send\n${steps}{"anchors":[30111],"meta":{"lifetime":"x"},"note":"${"n".repeat(1100)}"}`;
         const begun = `User stated: A record begins ${"w".repeat(948)}\n{"anchor":"head_unavailable","citation":`;
-        const two = `User stated: The record was\n{"anchor":"x",\n"note":"${"n".repeat(1100)}`;
+        const two = `User stated: The record was\n${steps}{"anchor":"x",\n"note":"${"n".repeat(1100)}`;
         const lines = ["User stated: one", "two", "three", "four", "w".repeat(757)];
         // A session review can put one of three members ahead of the others in a record that it rewrites.
         const rewritten = ["changed_by", "contested_by", "ended_by"].map(

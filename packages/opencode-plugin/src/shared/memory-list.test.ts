@@ -13,6 +13,7 @@ import {
     CONTEST_EXCERPT_CHARS,
     contestMemoryId,
 } from "../tools/eidnara-search/kernel-memory-search";
+import { Deadline } from "./host-client";
 import { KernelClient } from "./kernel-client";
 import { ANTI_MEMORY_CATEGORY, renderAntiMemoryContent } from "./kernel-client/anti-memory";
 import {
@@ -1648,36 +1649,57 @@ describe("renderMemoryList", () => {
         }
     });
 
+    /** Runs `judge` with every deadline on a clock that stands still, so a stalled runner cannot run out the time of the check of a contest. */
+    async function onStillClock(judge: () => Promise<void>): Promise<void> {
+        const start = Deadline.start.bind(Deadline);
+        const still = spyOn(Deadline, "start").mockImplementation((ms) => start(ms, () => 0));
+        try {
+            await judge();
+        } finally {
+            still.mockRestore();
+        }
+    }
+
     // Rejects a line under a row that escapes the joiners which the row prints, and one that lets a bidi control through.
     test("prints joined emoji as written where one memory of the list quotes another", async () => {
-        const h = harness();
-        h.capture(1, `Assistant reported: Ship ${FAMILY} \u202Eon Friday.`, true);
-        h.capture(2, `User stated: Ship ${FAMILY} on Monday.`, false, {
-            contested_by: { memory: id(1), stated_seq: 1 },
+        await onStillClock(async () => {
+            const h = harness();
+            h.capture(1, `Assistant reported: Ship ${FAMILY} \u202Eon Friday.`, true);
+            h.capture(2, `User stated: Ship ${FAMILY} on Monday.`, false, {
+                contested_by: { memory: id(1), stated_seq: 1 },
+            });
+            expect(await h.list()).toContain(
+                `  block, contested: User stated: Ship ${FAMILY} on Monday.\n  contested by ${id(1)}: "Assistant reported: Ship ${FAMILY} \\u202eon Friday."\n`,
+            );
         });
-        expect(await h.list()).toContain(
-            `  block, contested: User stated: Ship ${FAMILY} on Monday.\n  contested by ${id(1)}: "Assistant reported: Ship ${FAMILY} \\u202eon Friday."\n`,
-        );
     });
 
     // Rejects a joiner kept for the quotation mark or the cut's ellipsis behind it, and one escaped ahead of the writer's own ellipsis.
     test("judges a joiner at the end of the words that a contested row quotes by those words alone", async () => {
-        // The 240th character of the third report is the first joiner of the emoji.
-        const letters = "a".repeat(218);
-        for (const [report, own, quoted] of [
-            ["Ship it.\u200D", "Ship it.\\u200d", "Ship it.\\u200d"],
-            ["\u0645\u06CC\u200C\u2026", "\u0645\u06CC\u200C\u2026", "\u0645\u06CC\u200C\u2026"],
-            [`${letters}${FAMILY}`, `${letters.slice(0, 70)}…`, `${letters}\u{1F468}\\u200d…`],
-        ] as const) {
-            const h = harness();
-            h.capture(1, `Assistant reported: ${report}`, true);
-            h.capture(2, "User stated: Ship on Monday.", false, {
-                contested_by: { memory: id(1), stated_seq: 1 },
-            });
-            const page = await h.list();
-            expect(page).toContain(`  not in block: Assistant reported: ${own}\n`);
-            expect(page).toContain(`  contested by ${id(1)}: "Assistant reported: ${quoted}"\n`);
-        }
+        await onStillClock(async () => {
+            // The 240th character of the third report is the first joiner of the emoji.
+            const letters = "a".repeat(218);
+            for (const [report, own, quoted] of [
+                ["Ship it.\u200D", "Ship it.\\u200d", "Ship it.\\u200d"],
+                [
+                    "\u0645\u06CC\u200C\u2026",
+                    "\u0645\u06CC\u200C\u2026",
+                    "\u0645\u06CC\u200C\u2026",
+                ],
+                [`${letters}${FAMILY}`, `${letters.slice(0, 70)}…`, `${letters}\u{1F468}\\u200d…`],
+            ] as const) {
+                const h = harness();
+                h.capture(1, `Assistant reported: ${report}`, true);
+                h.capture(2, "User stated: Ship on Monday.", false, {
+                    contested_by: { memory: id(1), stated_seq: 1 },
+                });
+                const page = await h.list();
+                expect(page).toContain(`  not in block: Assistant reported: ${own}\n`);
+                expect(page).toContain(
+                    `  contested by ${id(1)}: "Assistant reported: ${quoted}"\n`,
+                );
+            }
+        });
     });
 
     // Rejects a cut between code points, and one inside an escape.
